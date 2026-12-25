@@ -114,7 +114,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   // 6
   const many = Array.from({ length: 2001 }, (_, i) => msg(i === 2000 ? "walnut" : `event ${i}`));
   mk("iiiiiiiiiiiiiiii", many);
-  const X6 = openXchat({ dir: join(home, "cx6"), chats: { ...chats, list: () => [{ id: "iiiiiiiiiiiiiiii" }] }, now: () => t });
+  const X6 = openXchat({ dir: join(home, "part6"), chats: { ...chats, list: () => [{ id: "iiiiiiiiiiiiiiii" }] }, now: () => t });
   onAfter = (n) => { if (n === 0) t += 5000; };
   const r6 = X6.personSearch("walnut", 5);
   onAfter = null;
@@ -124,7 +124,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   X.read(me, "jjjjjjjjjjjjjjjj");
   ok(X.cacheChars() <= CACHE_CHARS, "7: the caches never hold more than their bound, even for one chat over it", X.cacheChars());
   // 13
-  const d13 = join(home, "cx13");
+  const d13 = join(home, "part13");
   mkdirSync(d13, { recursive: true });
   writeFileSync(join(d13, "settings.json"), JSON.stringify({ v: 1, data: { agents: true, private: ["bbbbbbbbbbbbbbbb"] } }));
   const X13 = openXchat({ dir: d13, chats, now: () => t });

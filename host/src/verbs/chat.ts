@@ -1,12 +1,18 @@
 // The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
-//   chat.create {agent: "claude"|"codex"|"open", title?}   -> {conversation}   (its meta; "open": an open model, chat.set model: its id)
-//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels}
+//   chat.create {agent: "claude"|"codex"|"open", title?, key?} -> {conversation}   (its meta; "open": an open model,
+//                                                             chat.set model: its id; key: the client's own name for
+//                                                             it: the same one again gives the conversation it made)
+//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels,
+//                                                             home, work}   (home: the home folder's path; work: the
+//                                                             folder the agents work in, as a path of the host's
+//                                                             files, fs.*; null when it's outside the home folder)
 //                                                             (claudeModels: the Claude models the host offers, for the
 //                                                             menu, [{id, label, line}], the default first; a Claude
 //                                                             conversation's model is always one of their ids)
-//   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
-//                                                             what's open beside the chat, xchat/context-note.ts)
+//   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
+//                                                             what's open beside the chat, xchat/context-note.ts;
+//                                                             turn: the one a steer is for: refused if another runs, or none)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
@@ -20,6 +26,7 @@
 //   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.remove {conversation}                             -> {removed}
+//   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
 // {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
@@ -28,8 +35,10 @@ import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
+import { AccountError } from "../agents/accounts.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
-import { MAX_MESSAGE } from "../chats/chats.ts";
+import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
+import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -44,11 +53,15 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+const idOf = (o: Record<string, unknown>) => {
+  const id = str(o, "id", { max: 64 });
+  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  return id;
+};
 /** A message's own id, its text, and what's open beside the chat (P6): the context is checked here, given to the agent as
  *  a note after the message, and never logged. */
 const messageOf = (o: Record<string, unknown>) => {
-  const id = str(o, "id", { max: 64 });
-  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  const id = idOf(o);
   const text = str(o, "text", { max: MAX_MESSAGE });
   if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
   if (o.context === undefined) return { id, text };
@@ -61,25 +74,42 @@ const questionOf = (o: Record<string, unknown>) => {
   if (!QUESTION_ID_RE.test(q)) throw new VerbError(ERR.BAD_PARAMS, "question: a question's id (q1, q2, …)");
   return q;
 };
+const keyOf = (o: Record<string, unknown>) => {
+  const k = str(o, "key", { max: 64 });
+  if (!MSG_ID_RE.test(k)) throw new VerbError(ERR.BAD_PARAMS, "key: letters, digits, _ and -, at most 64");
+  return k;
+};
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
     name: "chat.create",
-    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }) }; },
-    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title)) }),
+    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
+    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList() }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
       const o = obj(raw);
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
+      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), m: messageOf(o) };
     },
-    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; },
+    handler: (p) => {
+      known(p.conversation);
+      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
+      // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
+      catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
+    },
+  });
+  // (taken back: it never runs, or it's said that it has begun; also one that hasn't come yet)
+  t.register({
+    name: "chat.cancel",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), id: idOf(o) }; },
+    handler: (p) => { known(p.conversation); return { state: chats.withdraw(p.conversation, p.id) }; },
   });
   t.register({
     name: "chat.questions",
@@ -136,5 +166,10 @@ export function registerChatVerbs(t: VerbTable, chats: Chats) {
     name: "chat.remove",
     params: (raw) => ({ conversation: convOf(obj(raw)) }),
     handler: (p) => ({ removed: chats.remove(p.conversation) }),
+  });
+  t.register({
+    name: "chat.models",
+    params: (raw) => (obj(raw), {}),
+    handler: async () => (models ? await models.get() : { claude: { models: [], efforts: [] }, codex: { models: [] } }),
   });
 }

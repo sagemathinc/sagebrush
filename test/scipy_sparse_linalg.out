@@ -1,0 +1,838 @@
+112 True True
+127 True True
+138 True True
+151 True True
+170 True True
+190-196 (True, True)
+224-246 (True, True)
+290 array([ 0.95105652, -0.95105652,  0.98768834, -0.98768834])
+292 array([ 0.95105652, -0.95105652,  0.98768834, -0.98768834])
+263-289 (True, True)
+ties array([3, 2, 1, 0])
+stable array([2, 3, 0, 1])
+operator (<2x2 MatrixLinearOperator with dtype=float64>, (2, 2), 'float64', <2x2 _AdjointMatrixOperator with dtype=float64>, <2x2 _TransposedLinearOperator with dtype=float64>, <2x2 _CustomLinearOperator with dtype=float64>, <2x2 _CustomLinearOperator with dtype=float64>, <2x2 Block with dtype=float64>, <2x2 MatrixLinearOperator with dtype=float64>)
+subclass (array([6., 7.]), array([6., 7.]), array([[17.,  7.],
+       [ 7., 10.]]))
+left product array([2.+1.j, 2.+6.j])
+columns (array([[6.],
+       [7.]]), array([[17.,  7.],
+       [ 7., 10.]]), array([[17.,  7.],
+       [ 7., 10.]]))
+transpose (array([2.-1.j, 2.-6.j]), array([2.+1.j, 2.+6.j]), array([2.-1.j, 2.-6.j]))
+composition (<2x2 _ProductLinearOperator with dtype=float64>, <2x2 _SumLinearOperator with dtype=float64>, <2x2 _ScaledLinearOperator with dtype=float64>, array([93., 81.]))
+adjoint array([  3.-24.j, -42.-24.j])
+operator identity (True, True, False)
+batch array([[6., 7.],
+       [6., 7.]])
+inferred <3x3 _CustomLinearOperator with dtype=int8>
+matvec shape ValueError: Dimension mismatch: `x` must have a shape ending in `(2,)`, or shape `(2, 1)`. Given shape: (3,)
+matmat shape ValueError: Dimension mismatch: (2, 2), (1, 2)
+dot shape ValueError: Dimension mismatch: array input `x` must have shape `(2,)` or a shape ending in `(2, K)` for some integer `K`. Given shape: (3,)
+bad scalar ValueError: Scalar operands are not allowed, use '*' instead
+missing adjoint NotImplementedError: rmatvec is not defined
+bad sum ValueError: cannot add <2x2 MatrixLinearOperator with dtype=float64> and <3x3 MatrixLinearOperator with dtype=float64>: shape mismatch
+eigsh LM array([-10.,   7.,   9.])
+values LM array([  7.,   9., -10.])
+eigsh SM array([-2.,  1.,  3.])
+values SM array([ 3., -2.,  1.])
+eigsh LA array([4., 7., 9.])
+values LA array([4., 7., 9.])
+eigsh SA array([-10.,  -5.,  -2.])
+values SA array([ -2.,  -5., -10.])
+eigsh BE array([-10.,   7.,   9.])
+values BE array([-10.,   7.,   9.])
+shift normal 2.25 array([1., 2., 3.])
+shift normal 3.1 array([2., 3., 4.])
+shift buckling 2.25 array([2., 3., 4.])
+shift buckling 3.1 array([3., 4., 5.])
+shift cayley 2.25 array([2., 3., 4.])
+shift cayley 3.1 array([2., 3., 4.])
+eigs LM array([7.+0.j, 8.+0.j])
+eigs SM array([2.+0.j, 1.+0.j])
+eigs LR array([7.+0.j, 8.+0.j])
+eigs SR array([2.+0.j, 1.+0.j])
+Arnoldi order 4 array([2.+0.j, 1.+0.j])
+Arnoldi order 5 array([3.+0.j, 1.+0.j, 2.+0.j])
+Arnoldi order 6 array([1.+0.j, 3.+0.j, 2.+0.j])
+Arnoldi order 7 array([1.+0.j, 2.+0.j, 3.+0.j])
+eigs shift array([2.+0.j, 3.+0.j])
+eigs LI array([7.+7.j, 7.-7.j])
+eigs SI array([1.+1.j, 1.-1.j])
+eigs odd array([7.-7.j])
+imaginary signed array([8.+1.j, 7.+2.j])
+Hermitian array([8., 7.])
+shift restart array([2., 3.])
+short loose array([6.2689201 , 7.92155311])
+narrow restart ArpackNoConvergence: ARPACK error -1: No convergence (81 iterations, 1/2 eigenvectors converged)
+partial ('ARPACK error -1: No convergence (2 iterations, 1/2 eigenvectors converged)', array([7.97647435]), array([[-0.02445376],
+       [ 0.00520523],
+       [-0.00661246],
+       [-0.02497695],
+       [ 0.00670942],
+       [ 0.05786054],
+       [-0.09814495],
+       [-0.99281522]]))
+single dtype('float32')
+fallback array([2.38196601, 4.61803399])
+k ValueError: k must be greater than 0.
+eigs k ValueError: k=0 must be greater than 0.
+op fallback TypeError: Cannot use scipy.linalg.eigh for LinearOperator A with k >= N.
+square ValueError: expected square matrix (shape=(8, 2))
+which ValueError: which must be one of LM SM LA SA BE
+complex ValueError: which='BE' cannot be used with complex matrix A
+mode ValueError: unrecognized mode 'bad'
+ncv ValueError: ncv must be k+1<ncv<=n, ncv=3
+zero operator ArpackError: ARPACK error -9: Starting vector is zero.
+invariant array([1., 1.])
+v0 ArpackError: ARPACK error -9: Starting vector is zero.
+maxiter ValueError: maxiter must be positive, maxiter=0
+no convergence eigsh ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+no convergence eigs ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+svds array([7., 8.])
+svds SM array([1., 2.])
+svds u None
+singular vectors (array([3.08582948, 4.37943141]), True, True)
+svds k ValueError: `k` must be an integer satisfying `0 < k < min(A.shape)`.
+svds ncv ValueError: `ncv` must be an integer satisfying `k < ncv < min(A.shape)`.
+svds v0 ArpackError: ARPACK error -9: Starting vector is zero.
+svds tol ValueError: `tol` must be a non-negative floating point value.
+sparse k TypeError: Cannot use scipy.linalg.eigh for sparse A with k >= N. Use scipy.linalg.eigh(A.toarray()) or reduce k.
+sparse singular shift RuntimeError: Factor is exactly singular
+sparse singular inv RuntimeError: Factor is exactly singular
+sparse rectangular ValueError: matrix must be square (has shape (2, 1))
+sparse operator array([6., 7.])
+sparse eigen array([7., 8.])
+spsolve array([0.09090909, 0.63636364])
+spsolve dense array([0.09090909, 0.63636364])
+spsolve rhs ValueError: matrix - rhs dimension mismatch ((2, 2) - 8)
+sparse norm (np.float64(5.196152422706632), np.float64(5.0), array([4.12310563, 3.16227766]))
+sparse inv array([[ 0.27272727, -0.09090909],
+       [-0.09090909,  0.36363636]])
+dense norm TypeError: input is not sparse. use numpy.linalg.norm
+dense inv TypeError: Input must be a sparse arrays
+complex solve array([0.66666667-0.66666667j, 1.33333333+0.33333333j])
+complex exponential array([11.40190938+17.36725509j, 22.80381875 -8.68362755j])
+exponential array([157.20731212, 112.12085606])
+interval array([[ 1.        ,  2.        ],
+       [ 6.17530469,  6.87373699],
+       [32.1351618 , 26.62374324]])
+interval error ValueError: at least two time points are required
+cg (array([0.09090909, 0.63636364]), 0)
+cg limited (array([0.25, 0.5 ]), 1)
+cg zero (array([0., 0.]), 0)
+cg shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+bicgstab (array([0.09090909, 0.63636364]), 0)
+bicgstab limited (array([0.1  , 0.575]), 1)
+bicgstab zero (array([0., 0.]), 0)
+bicgstab shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+gmres (array([0.09090909, 0.63636364]), 0)
+gmres limited (array([0.09090909, 0.63636364]), 0)
+gmres zero (array([0., 0.]), 0)
+gmres shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+minres (array([0.09090909, 0.63636364]), 0)
+minres limited (array([0.23529412, 0.47058824]), 1)
+minres zero (array([0., 0.]), 0)
+minres shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+cg atol (array([0., 0.]), 0)
+step [0.25 0.5 ]
+step [0.09090909 0.63636364]
+cg callback (array([0.09090909, 0.63636364]), 0)
+bicgstab breakdown (array([0., 0.]), -11)
+gmres restart (array([0.0855615 , 0.59893048]), 2)
+minres x0 shift (array([-0.23076923,  0.76923077]), 1)
+minres shift (array([0.06451613, 0.77419355]), 0)
+bad atol ValueError: 'scipy.sparse.linalg.cg' called with invalid `atol`=-1; if set, `atol` must be a real, non-negative number.
+Schur 8 LM 3 array([-3.88+0.j,  3.12+0.j, -2.88+0.j])
+Schur 8 LM 6 array([-3.88+0.j,  3.12+0.j, -2.88+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j])
+Schur 10 LM 8 array([ 5.8+0.j, -3.2+0.j,  4.8+0.j, -2.2+0.j,  3.8+0.j, -1.2+0.j,
+        2.8+0.j,  1.8+0.j])
+Schur 10 SM 8 array([-3.2+0.j, -2.2+0.j,  3.8+0.j, -1.2+0.j,  2.8+0.j,  1.8+0.j,
+        0.8+0.j, -0.2+0.j])
+Schur 10 LR 8 array([ 5.8+0.j,  4.8+0.j,  3.8+0.j, -1.2+0.j,  2.8+0.j,  1.8+0.j,
+        0.8+0.j, -0.2+0.j])
+Schur 10 SR 8 array([-3.2+0.j, -2.2+0.j,  3.8+0.j, -1.2+0.j,  2.8+0.j,  1.8+0.j,
+        0.8+0.j, -0.2+0.j])
+GETV0 array([ 0.5222794 ,  0.57212861, -0.74377273, -0.09922812, -0.25840395,
+        0.85352998])
+restart real (array([-2.74676454+0.j        , -2.31832932+1.36543475j,
+       -2.31832932-1.36543475j]), True)
+limited real ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+restart complex (array([-4.60441167-1.13100704j,  0.20790578-3.05654964j,
+        1.75731764+1.78425333j]), True)
+limited complex ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+wide svds array([4.14569159, 4.57683412])
+limited svds ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/2 eigenvectors converged)
+tridiagonal vectors eigsh array([[-0.00090373, -0.00005096],
+       [-0.00561277, -0.00039471],
+       [-0.02834262, -0.00261185],
+       [-0.11372888, -0.01461347],
+       [-0.33680426, -0.0667465 ],
+       [-0.63083706, -0.23543188],
+       [-0.42693663, -0.57979517],
+       [ 0.54089068, -0.77700307]])
+tridiagonal vectors eigs array([[-0.00005096+0.j,  0.00090373+0.j],
+       [-0.00039471+0.j,  0.00561277+0.j],
+       [-0.00261185+0.j,  0.02834262+0.j],
+       [-0.01461347+0.j,  0.11372888+0.j],
+       [-0.0667465 +0.j,  0.33680426+0.j],
+       [-0.23543188+0.j,  0.63083706+0.j],
+       [-0.57979517+0.j,  0.42693663+0.j],
+       [-0.77700307+0.j, -0.54089068+0.j]])
+tri LM 2 None False array([-4.62619418,  3.86619418])
+tri SM 2 None False array([-0.88372679,  0.12372679])
+tri LA 2 None False array([2.33067853, 3.86619418])
+tri SA 2 None False array([-4.62619418, -3.09067853])
+tri BE 2 None False array([-4.62619418,  3.86619418])
+symmetric LM 2 None False array([-6.8172589 ,  6.63298646])
+symmetric SM 2 None False array([-1.6217839 ,  0.94323137])
+symmetric LA 2 None False array([3.98136746, 6.63298646])
+symmetric SA 2 None False array([-6.8172589 , -4.39740362])
+symmetric BE 2 None False array([-6.8172589 ,  6.63298646])
+diag LM 2 None False array([-3.88+0.j,  3.12+0.j])
+diag SM 2 None False array([-0.88+0.j,  0.12+0.j])
+diag LR 2 None False array([3.12+0.j, 2.12+0.j])
+diag SR 2 None False array([-3.88+0.j, -2.88+0.j])
+diag LI 2 None False array([-3.88+0.j,  3.12+0.j])
+diag SI 2 None False array([-0.88+0.j,  0.12+0.j])
+real LM 2 None False array([ 2.83265062+0.j        , -1.69185437-0.66212284j])
+real SM 2 None False array([ 0.04271052+0.j        , -1.02690939+0.12557105j])
+real LR 2 None False array([2.83265062+0.j        , 1.20646359-1.35530426j])
+real SR 2 None False array([-1.69185437+0.66212284j, -1.69185437-0.66212284j])
+real LI 2 None False array([1.20646359+1.35530426j, 1.20646359-1.35530426j])
+real SI 2 None False array([2.83265062+0.j, 0.04271052+0.j])
+complex LM 2 None False array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j])
+complex SM 2 None False array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j])
+complex LR 2 None False array([3.25566505-0.69284109j, 1.69646805+1.53183038j])
+complex SR 2 None False array([-2.62931946-2.14976207j, -2.17299868-0.06097287j])
+complex LI 2 None False array([0.37974146+3.91435859j, 1.69646805+1.53183038j])
+complex SI 2 None False array([-0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+tri LM 3 None False array([-4.62619418, -3.09067853,  3.86619418])
+tri SM 3 None False array([-0.88372679,  0.12372679,  1.15893346])
+tri LA 3 None False array([1.15893346, 2.33067853, 3.86619418])
+tri SA 3 None False array([-4.62619418, -3.09067853, -1.91893346])
+tri BE 3 None False array([-4.62619418,  2.33067853,  3.86619418])
+symmetric LM 3 None False array([-6.8172589 , -4.39740362,  6.63298646])
+symmetric SM 3 None False array([-2.18426001, -1.6217839 ,  0.94323137])
+symmetric LA 3 None False array([3.16464275, 3.98136746, 6.63298646])
+symmetric SA 3 None False array([-6.8172589 , -4.39740362, -2.18426001])
+symmetric BE 3 None False array([-6.8172589 ,  3.98136746,  6.63298646])
+diag LM 3 None False array([-3.88+0.j,  3.12+0.j, -2.88+0.j])
+diag SM 3 None False array([ 1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LR 3 None False array([3.12+0.j, 2.12+0.j, 1.12+0.j])
+diag SR 3 None False array([-3.88+0.j, -2.88+0.j, -1.88+0.j])
+diag LI 3 None False array([-3.88+0.j,  3.12+0.j, -2.88+0.j])
+diag SI 3 None False array([ 1.12+0.j, -0.88+0.j,  0.12+0.j])
+real LM 3 None False array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j])
+real SM 3 None False array([-1.02690939+0.12557105j, -1.02690939-0.12557105j,
+        0.04271052+0.j        ])
+real LR 3 None False array([2.83265062+0.j        , 1.20646359+1.35530426j,
+       1.20646359-1.35530426j])
+real SR 3 None False array([-1.69185437+0.66212284j, -1.69185437-0.66212284j,
+       -1.02690939+0.12557105j])
+real LI 3 None False array([ 1.20646359+1.35530426j,  1.20646359-1.35530426j,
+       -1.69185437+0.66212284j])
+real SI 3 None False array([ 2.83265062+0.j        ,  0.04271052+0.j        ,
+       -1.02690939+0.12557105j])
+complex LM 3 None False array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex SM 3 None False array([ 1.17051297-1.32002812j, -2.17299868-0.06097287j,
+       -0.97786129+0.76493263j])
+complex LR 3 None False array([3.25566505-0.69284109j, 1.17051297-1.32002812j,
+       1.69646805+1.53183038j])
+complex SR 3 None False array([-2.62931946-2.14976207j, -2.17299868-0.06097287j,
+       -0.97786129+0.76493263j])
+complex LI 3 None False array([ 0.37974146+3.91435859j,  1.69646805+1.53183038j,
+       -0.97786129+0.76493263j])
+complex SI 3 None False array([-0.8714473 -3.39530958j, -2.62931946-2.14976207j,
+        1.17051297-1.32002812j])
+tri LM 6 None False array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+tri SM 6 None False array([-3.09067853, -1.91893346, -0.88372679,  0.12372679,  1.15893346,
+        2.33067853])
+tri LA 6 None False array([-1.91893346, -0.88372679,  0.12372679,  1.15893346,  2.33067853,
+        3.86619418])
+tri SA 6 None False array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  0.12372679,
+        1.15893346])
+tri BE 6 None False array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+symmetric LM 6 None False array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SM 6 None False array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+symmetric LA 6 None False array([-2.18426001, -1.6217839 ,  0.94323137,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SA 6 None False array([-6.8172589 , -4.39740362, -2.18426001, -1.6217839 ,  0.94323137,
+        3.16464275])
+symmetric BE 6 None False array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+diag LM 6 None False array([-3.88+0.j,  3.12+0.j, -2.88+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j])
+diag SM 6 None False array([-2.88+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LR 6 None False array([ 3.12+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag SR 6 None False array([-3.88+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LI 6 None False array([-3.88+0.j,  3.12+0.j, -2.88+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j])
+diag SI 6 None False array([-2.88+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+real LM 6 None False array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j,  1.20646359-1.35530426j,
+        1.20646359+1.35530426j, -1.02690939+0.12557105j])
+real SM 6 None False array([ 0.04271052+0.j        , -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437+0.66212284j])
+real LR 6 None False array([ 2.83265062+0.j        ,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  0.04271052+0.j        ])
+real SR 6 None False array([-1.69185437-0.66212284j, -1.69185437+0.66212284j,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+        0.04271052+0.j        ,  1.20646359-1.35530426j])
+real LI 6 None False array([ 1.20646359+1.35530426j,  1.20646359-1.35530426j,
+       -1.69185437+0.66212284j, -1.69185437-0.66212284j,
+       -1.02690939+0.12557105j, -1.02690939-0.12557105j])
+real SI 6 None False array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j, -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  0.04271052+0.j        ])
+complex LM 6 None False array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j,
+        1.69646805+1.53183038j, -2.17299868-0.06097287j])
+complex SM 6 None False array([ 3.25566505-0.69284109j, -2.62931946-2.14976207j,
+        1.17051297-1.32002812j,  1.69646805+1.53183038j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex LR 6 None False array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+       -0.8714473 -3.39530958j,  1.17051297-1.32002812j,
+        1.69646805+1.53183038j, -0.97786129+0.76493263j])
+complex SR 6 None False array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex LI 6 None False array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+        1.17051297-1.32002812j,  1.69646805+1.53183038j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex SI 6 None False array([ 3.25566505-0.69284109j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+tri LM 2 0.375 False array([0.12372679, 1.15893346])
+tri SM 2 0.375 False array([-4.62619418,  3.86619418])
+tri LA 2 0.375 False array([1.15893346, 2.33067853])
+tri SA 2 0.375 False array([-0.88372679,  0.12372679])
+tri BE 2 0.375 False array([0.12372679, 1.15893346])
+symmetric LM 2 0.375 False array([-1.6217839 ,  0.94323137])
+symmetric SM 2 0.375 False array([-6.8172589 ,  6.63298646])
+symmetric LA 2 0.375 False array([0.94323137, 3.16464275])
+symmetric SA 2 0.375 False array([-2.18426001, -1.6217839 ])
+symmetric BE 2 0.375 False array([-1.6217839 ,  0.94323137])
+diag LM 2 0.375 False array([0.12+0.j, 1.12+0.j])
+diag SM 2 0.375 False array([-3.88+0.j, -2.88+0.j])
+diag LR 2 0.375 False array([1.12+0.j, 2.12+0.j])
+diag SR 2 0.375 False array([ 0.12+0.j, -0.88+0.j])
+diag LI 2 0.375 False array([0.12+0.j, 1.12+0.j])
+diag SI 2 0.375 False array([-3.88+0.j, -2.88+0.j])
+real LM 2 0.375 False array([ 0.04271052+0.j        , -1.02690939+0.12557105j])
+real SM 2 0.375 False array([ 2.83265062+0.j        , -1.69185437-0.66212284j])
+real LR 2 0.375 False array([2.83265062+0.j        , 1.20646359+1.35530426j])
+real SR 2 0.375 False array([ 0.04271052+0.j        , -1.02690939-0.12557105j])
+real LI 2 0.375 False array([1.20646359-1.35530426j, 1.20646359+1.35530426j])
+real SI 2 0.375 False array([0.04271052+0.j, 2.83265062+0.j])
+complex LM 2 0.375 False array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j])
+complex SM 2 0.375 False array([ 0.37974146+3.91435859j, -2.62931946-2.14976207j])
+complex LR 2 0.375 False array([1.17051297-1.32002812j, 3.25566505-0.69284109j])
+complex SR 2 0.375 False array([-0.97786129+0.76493263j, -2.17299868-0.06097287j])
+complex LI 2 0.375 False array([ 1.17051297-1.32002812j, -0.8714473 -3.39530958j])
+complex SI 2 0.375 False array([-0.97786129+0.76493263j,  1.69646805+1.53183038j])
+tri LM 3 0.375 False array([-0.88372679,  0.12372679,  1.15893346])
+tri SM 3 0.375 False array([-4.62619418, -3.09067853,  3.86619418])
+tri LA 3 0.375 False array([1.15893346, 2.33067853, 3.86619418])
+tri SA 3 0.375 False array([-1.91893346, -0.88372679,  0.12372679])
+tri BE 3 0.375 False array([0.12372679, 1.15893346, 2.33067853])
+symmetric LM 3 0.375 False array([-2.18426001, -1.6217839 ,  0.94323137])
+symmetric SM 3 0.375 False array([-6.8172589 , -4.39740362,  6.63298646])
+symmetric LA 3 0.375 False array([0.94323137, 3.16464275, 3.98136746])
+symmetric SA 3 0.375 False array([-4.39740362, -2.18426001, -1.6217839 ])
+symmetric BE 3 0.375 False array([-1.6217839 ,  0.94323137,  3.16464275])
+diag LM 3 0.375 False array([ 0.12+0.j,  1.12+0.j, -0.88+0.j])
+diag SM 3 0.375 False array([ 3.12+0.j, -3.88+0.j, -2.88+0.j])
+diag LR 3 0.375 False array([1.12+0.j, 2.12+0.j, 3.12+0.j])
+diag SR 3 0.375 False array([ 0.12+0.j, -0.88+0.j, -1.88+0.j])
+diag LI 3 0.375 False array([ 0.12+0.j,  1.12+0.j, -0.88+0.j])
+diag SI 3 0.375 False array([ 3.12+0.j, -3.88+0.j, -2.88+0.j])
+real LM 3 0.375 False array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j])
+real SM 3 0.375 False array([ 2.83265062+0.j        , -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j])
+real LR 3 0.375 False array([1.20646359-1.35530426j, 1.20646359+1.35530426j,
+       2.83265062+0.j        ])
+real SR 3 0.375 False array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j])
+real LI 3 0.375 False array([ 1.20646359-1.35530426j,  1.20646359+1.35530426j,
+       -1.69185437-0.66212284j])
+real SI 3 0.375 False array([ 0.04271052+0.j        ,  2.83265062+0.j        ,
+       -1.02690939-0.12557105j])
+complex LM 3 0.375 False array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j,
+        1.69646805+1.53183038j])
+complex SM 3 0.375 False array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex LR 3 0.375 False array([1.17051297-1.32002812j, 1.69646805+1.53183038j,
+       3.25566505-0.69284109j])
+complex SR 3 0.375 False array([-0.97786129+0.76493263j, -2.17299868-0.06097287j,
+       -2.62931946-2.14976207j])
+complex LI 3 0.375 False array([ 1.17051297-1.32002812j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex SI 3 0.375 False array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        0.37974146+3.91435859j])
+tri LM 6 0.375 False array([-3.09067853, -1.91893346, -0.88372679,  0.12372679,  1.15893346,
+        2.33067853])
+tri SM 6 0.375 False array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  2.33067853,
+        3.86619418])
+tri LA 6 0.375 False array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+tri SA 6 0.375 False array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  0.12372679,
+        3.86619418])
+tri BE 6 0.375 False array([-1.91893346, -0.88372679,  0.12372679,  1.15893346,  2.33067853,
+        3.86619418])
+symmetric LM 6 0.375 False array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+symmetric SM 6 0.375 False array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric LA 6 0.375 False array([-6.8172589 , -4.39740362,  0.94323137,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SA 6 0.375 False array([-6.8172589 , -4.39740362, -2.18426001, -1.6217839 ,  3.98136746,
+        6.63298646])
+symmetric BE 6 0.375 False array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+diag LM 6 0.375 False array([ 0.12+0.j,  1.12+0.j,  2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j])
+diag SM 6 0.375 False array([ 2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -3.88+0.j, -2.88+0.j])
+diag LR 6 0.375 False array([ 1.12+0.j,  2.12+0.j,  3.12+0.j, -1.88+0.j, -3.88+0.j, -2.88+0.j])
+diag SR 6 0.375 False array([ 0.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -3.88+0.j, -2.88+0.j])
+diag LI 6 0.375 False array([ 0.12+0.j,  1.12+0.j,  2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j])
+diag SI 6 0.375 False array([ 2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -3.88+0.j, -2.88+0.j])
+real LM 6 0.375 False array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437-0.66212284j])
+real SM 6 0.375 False array([ 2.83265062+0.j        , -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j,  1.20646359-1.35530426j,
+        1.20646359+1.35530426j, -1.02690939-0.12557105j])
+real LR 6 0.375 False array([ 2.83265062+0.j        ,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j, -1.02690939+0.12557105j])
+real SR 6 0.375 False array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j, -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j,  1.20646359-1.35530426j])
+real LI 6 0.375 False array([ 1.20646359-1.35530426j,  1.20646359+1.35530426j,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+       -1.69185437-0.66212284j, -1.69185437+0.66212284j])
+real SI 6 0.375 False array([ 0.04271052+0.j        ,  2.83265062+0.j        ,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+       -1.69185437-0.66212284j, -1.69185437+0.66212284j])
+complex LM 6 0.375 False array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j,
+        1.69646805+1.53183038j,  3.25566505-0.69284109j,
+       -2.17299868-0.06097287j, -0.8714473 -3.39530958j])
+complex SM 6 0.375 False array([ 1.69646805+1.53183038j,  3.25566505-0.69284109j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex LR 6 0.375 False array([ 1.17051297-1.32002812j,  1.69646805+1.53183038j,
+        3.25566505-0.69284109j,  0.37974146+3.91435859j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex SR 6 0.375 False array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex LI 6 0.375 False array([ 1.17051297-1.32002812j,  3.25566505-0.69284109j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex SI 6 0.375 False array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        3.25566505-0.69284109j,  0.37974146+3.91435859j,
+       -2.17299868-0.06097287j, -2.62931946-2.14976207j])
+tri LM 2 None True array([-4.62619418,  3.86619418])
+tri SM 2 None True array([-0.88372679,  0.12372679])
+tri LA 2 None True array([2.33067853, 3.86619418])
+tri SA 2 None True array([-4.62619418, -3.09067853])
+tri BE 2 None True array([-4.62619418,  3.86619418])
+symmetric LM 2 None True array([-6.8172589 ,  6.63298646])
+symmetric SM 2 None True array([-1.6217839 ,  0.94323137])
+symmetric LA 2 None True array([3.98136746, 6.63298646])
+symmetric SA 2 None True array([-6.8172589 , -4.39740362])
+symmetric BE 2 None True array([-6.8172589 ,  6.63298646])
+diag LM 2 None True array([ 3.12+0.j, -3.88+0.j])
+diag SM 2 None True array([-0.88+0.j,  0.12+0.j])
+diag LR 2 None True array([3.12+0.j, 2.12+0.j])
+diag SR 2 None True array([-3.88+0.j, -2.88+0.j])
+diag LI 2 None True array([ 3.12+0.j, -3.88+0.j])
+diag SI 2 None True array([-0.88+0.j,  0.12+0.j])
+real LM 2 None True array([ 2.83265062+0.j        , -1.69185437-0.66212284j])
+real SM 2 None True array([ 0.04271052+0.j        , -1.02690939+0.12557105j])
+real LR 2 None True array([2.83265062+0.j        , 1.20646359-1.35530426j])
+real SR 2 None True array([-1.69185437+0.66212284j, -1.69185437-0.66212284j])
+real LI 2 None True array([1.20646359+1.35530426j, 1.20646359-1.35530426j])
+real SI 2 None True array([2.83265062+0.j, 0.04271052+0.j])
+complex LM 2 None True array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j])
+complex SM 2 None True array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j])
+complex LR 2 None True array([3.25566505-0.69284109j, 1.69646805+1.53183038j])
+complex SR 2 None True array([-2.62931946-2.14976207j, -2.17299868-0.06097287j])
+complex LI 2 None True array([0.37974146+3.91435859j, 1.69646805+1.53183038j])
+complex SI 2 None True array([-0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+tri LM 3 None True array([-4.62619418, -3.09067853,  3.86619418])
+tri SM 3 None True array([-0.88372679,  0.12372679,  1.15893346])
+tri LA 3 None True array([1.15893346, 2.33067853, 3.86619418])
+tri SA 3 None True array([-4.62619418, -3.09067853, -1.91893346])
+tri BE 3 None True array([-4.62619418,  2.33067853,  3.86619418])
+symmetric LM 3 None True array([-6.8172589 , -4.39740362,  6.63298646])
+symmetric SM 3 None True array([-2.18426001, -1.6217839 ,  0.94323137])
+symmetric LA 3 None True array([3.16464275, 3.98136746, 6.63298646])
+symmetric SA 3 None True array([-6.8172589 , -4.39740362, -2.18426001])
+symmetric BE 3 None True array([-6.8172589 ,  3.98136746,  6.63298646])
+diag LM 3 None True array([ 3.12+0.j, -3.88+0.j, -2.88+0.j])
+diag SM 3 None True array([ 1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LR 3 None True array([3.12+0.j, 2.12+0.j, 1.12+0.j])
+diag SR 3 None True array([-3.88+0.j, -2.88+0.j, -1.88+0.j])
+diag LI 3 None True array([ 3.12+0.j, -3.88+0.j, -2.88+0.j])
+diag SI 3 None True array([ 1.12+0.j, -0.88+0.j,  0.12+0.j])
+real LM 3 None True array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j])
+real SM 3 None True array([-1.02690939+0.12557105j, -1.02690939-0.12557105j,
+        0.04271052+0.j        ])
+real LR 3 None True array([2.83265062+0.j        , 1.20646359+1.35530426j,
+       1.20646359-1.35530426j])
+real SR 3 None True array([-1.69185437+0.66212284j, -1.69185437-0.66212284j,
+       -1.02690939+0.12557105j])
+real LI 3 None True array([ 1.20646359+1.35530426j,  1.20646359-1.35530426j,
+       -1.69185437+0.66212284j])
+real SI 3 None True array([ 2.83265062+0.j        ,  0.04271052+0.j        ,
+       -1.02690939+0.12557105j])
+complex LM 3 None True array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex SM 3 None True array([ 1.17051297-1.32002812j, -2.17299868-0.06097287j,
+       -0.97786129+0.76493263j])
+complex LR 3 None True array([3.25566505-0.69284109j, 1.69646805+1.53183038j,
+       1.17051297-1.32002812j])
+complex SR 3 None True array([-2.62931946-2.14976207j, -2.17299868-0.06097287j,
+       -0.97786129+0.76493263j])
+complex LI 3 None True array([ 0.37974146+3.91435859j,  1.69646805+1.53183038j,
+       -0.97786129+0.76493263j])
+complex SI 3 None True array([-0.8714473 -3.39530958j, -2.62931946-2.14976207j,
+        1.17051297-1.32002812j])
+tri LM 6 None True array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+tri SM 6 None True array([-3.09067853, -1.91893346, -0.88372679,  0.12372679,  1.15893346,
+        2.33067853])
+tri LA 6 None True array([-1.91893346, -0.88372679,  0.12372679,  1.15893346,  2.33067853,
+        3.86619418])
+tri SA 6 None True array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  0.12372679,
+        1.15893346])
+tri BE 6 None True array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+symmetric LM 6 None True array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SM 6 None True array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+symmetric LA 6 None True array([-2.18426001, -1.6217839 ,  0.94323137,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SA 6 None True array([-6.8172589 , -4.39740362, -2.18426001, -1.6217839 ,  0.94323137,
+        3.16464275])
+symmetric BE 6 None True array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+diag LM 6 None True array([ 3.12+0.j, -3.88+0.j,  2.12+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j])
+diag SM 6 None True array([ 2.12+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LR 6 None True array([ 3.12+0.j,  2.12+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag SR 6 None True array([-3.88+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+diag LI 6 None True array([ 3.12+0.j, -3.88+0.j,  2.12+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j])
+diag SI 6 None True array([ 2.12+0.j, -2.88+0.j, -1.88+0.j,  1.12+0.j, -0.88+0.j,  0.12+0.j])
+real LM 6 None True array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j,  1.20646359-1.35530426j,
+        1.20646359+1.35530426j, -1.02690939+0.12557105j])
+real SM 6 None True array([ 0.04271052+0.j        , -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437+0.66212284j])
+real LR 6 None True array([ 2.83265062+0.j        ,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  0.04271052+0.j        ])
+real SR 6 None True array([-1.69185437-0.66212284j, -1.69185437+0.66212284j,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+        0.04271052+0.j        ,  1.20646359-1.35530426j])
+real LI 6 None True array([ 1.20646359+1.35530426j,  1.20646359-1.35530426j,
+       -1.69185437+0.66212284j, -1.69185437-0.66212284j,
+       -1.02690939+0.12557105j, -1.02690939-0.12557105j])
+real SI 6 None True array([ 2.83265062+0.j        , -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j, -1.02690939+0.12557105j,
+       -1.02690939-0.12557105j,  0.04271052+0.j        ])
+complex LM 6 None True array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j,
+        1.69646805+1.53183038j, -2.17299868-0.06097287j])
+complex SM 6 None True array([ 3.25566505-0.69284109j, -2.62931946-2.14976207j,
+        1.69646805+1.53183038j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex LR 6 None True array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+       -0.8714473 -3.39530958j,  1.69646805+1.53183038j,
+        1.17051297-1.32002812j, -0.97786129+0.76493263j])
+complex SR 6 None True array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex LI 6 None True array([ 0.37974146+3.91435859j,  3.25566505-0.69284109j,
+        1.69646805+1.53183038j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+complex SI 6 None True array([ 3.25566505-0.69284109j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j,  1.17051297-1.32002812j,
+       -2.17299868-0.06097287j, -0.97786129+0.76493263j])
+tri LM 2 0.375 True array([0.12372679, 1.15893346])
+tri SM 2 0.375 True array([-4.62619418,  3.86619418])
+tri LA 2 0.375 True array([1.15893346, 2.33067853])
+tri SA 2 0.375 True array([-0.88372679,  0.12372679])
+tri BE 2 0.375 True array([0.12372679, 1.15893346])
+symmetric LM 2 0.375 True array([-1.6217839 ,  0.94323137])
+symmetric SM 2 0.375 True array([-6.8172589 ,  6.63298646])
+symmetric LA 2 0.375 True array([0.94323137, 3.16464275])
+symmetric SA 2 0.375 True array([-2.18426001, -1.6217839 ])
+symmetric BE 2 0.375 True array([-1.6217839 ,  0.94323137])
+diag LM 2 0.375 True array([0.12+0.j, 1.12+0.j])
+diag SM 2 0.375 True array([-2.88+0.j, -3.88+0.j])
+diag LR 2 0.375 True array([1.12+0.j, 2.12+0.j])
+diag SR 2 0.375 True array([ 0.12+0.j, -0.88+0.j])
+diag LI 2 0.375 True array([0.12+0.j, 1.12+0.j])
+diag SI 2 0.375 True array([-2.88+0.j, -3.88+0.j])
+real LM 2 0.375 True array([ 0.04271052+0.j        , -1.02690939+0.12557105j])
+real SM 2 0.375 True array([ 2.83265062+0.j        , -1.69185437-0.66212284j])
+real LR 2 0.375 True array([2.83265062+0.j        , 1.20646359+1.35530426j])
+real SR 2 0.375 True array([ 0.04271052+0.j        , -1.02690939-0.12557105j])
+real LI 2 0.375 True array([1.20646359-1.35530426j, 1.20646359+1.35530426j])
+real SI 2 0.375 True array([0.04271052+0.j, 2.83265062+0.j])
+complex LM 2 0.375 True array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j])
+complex SM 2 0.375 True array([ 0.37974146+3.91435859j, -2.62931946-2.14976207j])
+complex LR 2 0.375 True array([1.17051297-1.32002812j, 3.25566505-0.69284109j])
+complex SR 2 0.375 True array([-0.97786129+0.76493263j, -2.17299868-0.06097287j])
+complex LI 2 0.375 True array([ 1.17051297-1.32002812j, -0.8714473 -3.39530958j])
+complex SI 2 0.375 True array([-0.97786129+0.76493263j,  1.69646805+1.53183038j])
+tri LM 3 0.375 True array([-0.88372679,  0.12372679,  1.15893346])
+tri SM 3 0.375 True array([-4.62619418, -3.09067853,  3.86619418])
+tri LA 3 0.375 True array([1.15893346, 2.33067853, 3.86619418])
+tri SA 3 0.375 True array([-1.91893346, -0.88372679,  0.12372679])
+tri BE 3 0.375 True array([0.12372679, 1.15893346, 2.33067853])
+symmetric LM 3 0.375 True array([-2.18426001, -1.6217839 ,  0.94323137])
+symmetric SM 3 0.375 True array([-6.8172589 , -4.39740362,  6.63298646])
+symmetric LA 3 0.375 True array([0.94323137, 3.16464275, 3.98136746])
+symmetric SA 3 0.375 True array([-4.39740362, -2.18426001, -1.6217839 ])
+symmetric BE 3 0.375 True array([-1.6217839 ,  0.94323137,  3.16464275])
+diag LM 3 0.375 True array([ 0.12+0.j,  1.12+0.j, -0.88+0.j])
+diag SM 3 0.375 True array([ 3.12+0.j, -2.88+0.j, -3.88+0.j])
+diag LR 3 0.375 True array([1.12+0.j, 2.12+0.j, 3.12+0.j])
+diag SR 3 0.375 True array([ 0.12+0.j, -0.88+0.j, -1.88+0.j])
+diag LI 3 0.375 True array([ 0.12+0.j,  1.12+0.j, -0.88+0.j])
+diag SI 3 0.375 True array([ 3.12+0.j, -2.88+0.j, -3.88+0.j])
+real LM 3 0.375 True array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j])
+real SM 3 0.375 True array([ 2.83265062+0.j        , -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j])
+real LR 3 0.375 True array([1.20646359-1.35530426j, 1.20646359+1.35530426j,
+       2.83265062+0.j        ])
+real SR 3 0.375 True array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j])
+real LI 3 0.375 True array([ 1.20646359-1.35530426j,  1.20646359+1.35530426j,
+       -1.69185437-0.66212284j])
+real SI 3 0.375 True array([ 0.04271052+0.j        ,  2.83265062+0.j        ,
+       -1.02690939-0.12557105j])
+complex LM 3 0.375 True array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j,
+        1.69646805+1.53183038j])
+complex SM 3 0.375 True array([ 0.37974146+3.91435859j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex LR 3 0.375 True array([1.17051297-1.32002812j, 1.69646805+1.53183038j,
+       3.25566505-0.69284109j])
+complex SR 3 0.375 True array([-0.97786129+0.76493263j, -2.17299868-0.06097287j,
+       -2.62931946-2.14976207j])
+complex LI 3 0.375 True array([ 1.17051297-1.32002812j, -0.8714473 -3.39530958j,
+       -2.62931946-2.14976207j])
+complex SI 3 0.375 True array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        0.37974146+3.91435859j])
+tri LM 6 0.375 True array([-3.09067853, -1.91893346, -0.88372679,  0.12372679,  1.15893346,
+        2.33067853])
+tri SM 6 0.375 True array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  2.33067853,
+        3.86619418])
+tri LA 6 0.375 True array([-4.62619418, -3.09067853, -1.91893346,  1.15893346,  2.33067853,
+        3.86619418])
+tri SA 6 0.375 True array([-4.62619418, -3.09067853, -1.91893346, -0.88372679,  0.12372679,
+        3.86619418])
+tri BE 6 0.375 True array([-1.91893346, -0.88372679,  0.12372679,  1.15893346,  2.33067853,
+        3.86619418])
+symmetric LM 6 0.375 True array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+symmetric SM 6 0.375 True array([-6.8172589 , -4.39740362, -2.18426001,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric LA 6 0.375 True array([-6.8172589 , -4.39740362,  0.94323137,  3.16464275,  3.98136746,
+        6.63298646])
+symmetric SA 6 0.375 True array([-6.8172589 , -4.39740362, -2.18426001, -1.6217839 ,  3.98136746,
+        6.63298646])
+symmetric BE 6 0.375 True array([-4.39740362, -2.18426001, -1.6217839 ,  0.94323137,  3.16464275,
+        3.98136746])
+diag LM 6 0.375 True array([ 0.12+0.j,  1.12+0.j,  2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j])
+diag SM 6 0.375 True array([ 2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -2.88+0.j, -3.88+0.j])
+diag LR 6 0.375 True array([ 1.12+0.j,  2.12+0.j,  3.12+0.j, -1.88+0.j, -2.88+0.j, -3.88+0.j])
+diag SR 6 0.375 True array([ 0.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -2.88+0.j, -3.88+0.j])
+diag LI 6 0.375 True array([ 0.12+0.j,  1.12+0.j,  2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j])
+diag SI 6 0.375 True array([ 2.12+0.j,  3.12+0.j, -0.88+0.j, -1.88+0.j, -2.88+0.j, -3.88+0.j])
+real LM 6 0.375 True array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437-0.66212284j])
+real SM 6 0.375 True array([ 2.83265062+0.j        , -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j,  1.20646359-1.35530426j,
+        1.20646359+1.35530426j, -1.02690939-0.12557105j])
+real LR 6 0.375 True array([ 2.83265062+0.j        ,  1.20646359+1.35530426j,
+        1.20646359-1.35530426j, -1.69185437+0.66212284j,
+       -1.69185437-0.66212284j, -1.02690939+0.12557105j])
+real SR 6 0.375 True array([ 0.04271052+0.j        , -1.02690939-0.12557105j,
+       -1.02690939+0.12557105j, -1.69185437-0.66212284j,
+       -1.69185437+0.66212284j,  1.20646359-1.35530426j])
+real LI 6 0.375 True array([ 1.20646359-1.35530426j,  1.20646359+1.35530426j,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+       -1.69185437-0.66212284j, -1.69185437+0.66212284j])
+real SI 6 0.375 True array([ 0.04271052+0.j        ,  2.83265062+0.j        ,
+       -1.02690939-0.12557105j, -1.02690939+0.12557105j,
+       -1.69185437-0.66212284j, -1.69185437+0.66212284j])
+complex LM 6 0.375 True array([ 1.17051297-1.32002812j, -0.97786129+0.76493263j,
+        1.69646805+1.53183038j,  3.25566505-0.69284109j,
+       -2.17299868-0.06097287j, -0.8714473 -3.39530958j])
+complex SM 6 0.375 True array([ 1.69646805+1.53183038j,  3.25566505-0.69284109j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex LR 6 0.375 True array([ 1.17051297-1.32002812j,  1.69646805+1.53183038j,
+        3.25566505-0.69284109j,  0.37974146+3.91435859j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex SR 6 0.375 True array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex LI 6 0.375 True array([ 1.17051297-1.32002812j,  3.25566505-0.69284109j,
+        0.37974146+3.91435859j, -2.17299868-0.06097287j,
+       -0.8714473 -3.39530958j, -2.62931946-2.14976207j])
+complex SI 6 0.375 True array([-0.97786129+0.76493263j,  1.69646805+1.53183038j,
+        3.25566505-0.69284109j,  0.37974146+3.91435859j,
+       -2.17299868-0.06097287j, -2.62931946-2.14976207j])
+svds LM 1 array([5.31198743])
+CSR LM 1 array([-4.62619418])
+op LM 1 array([-4.62619418])
+svds SM 1 array([0.01812621])
+CSR SM 1 array([0.12372679])
+op SM 1 array([0.12372679])
+svds LM 2 array([3.55603461, 5.31198743])
+CSR LM 2 array([ 3.86619418, -4.62619418])
+op LM 2 array([ 3.86619418, -4.62619418])
+svds SM 2 array([0.01812621, 0.46139785])
+CSR SM 2 array([-0.88372679,  0.12372679])
+op SM 2 array([-0.88372679,  0.12372679])
+svds LM 3 array([3.03147618, 3.55603461, 5.31198743])
+CSR LM 3 array([-3.09067853,  3.86619418, -4.62619418])
+op LM 3 array([-3.09067853,  3.86619418, -4.62619418])
+svds SM 3 array([0.01812621, 0.46139785, 0.94921392])
+CSR SM 3 array([ 1.15893346, -0.88372679,  0.12372679])
+op SM 3 array([ 1.15893346, -0.88372679,  0.12372679])
+svds LM 4 array([2.1204823 , 3.03147618, 3.55603461, 5.31198743])
+CSR LM 4 array([ 2.33067853, -3.09067853,  3.86619418, -4.62619418])
+op LM 4 array([ 2.33067853, -3.09067853,  3.86619418, -4.62619418])
+svds SM 4 array([0.01812621, 0.46139785, 0.94921392, 1.45985198])
+CSR SM 4 array([-1.91893346,  1.15893346, -0.88372679,  0.12372679])
+op SM 4 array([-1.91893346,  1.15893346, -0.88372679,  0.12372679])
+svds LM 5 array([1.45985198, 2.1204823 , 3.03147618, 3.55603461, 5.31198743])
+CSR LM 5 array([-1.91893346,  2.33067853, -3.09067853,  3.86619418, -4.62619418])
+op LM 5 array([-1.91893346,  2.33067853, -3.09067853,  3.86619418, -4.62619418])
+svds SM 5 array([0.01812621, 0.46139785, 0.94921392, 1.45985198, 2.1204823 ])
+CSR SM 5 array([ 2.33067853, -1.91893346,  1.15893346, -0.88372679,  0.12372679])
+op SM 5 array([ 2.33067853, -1.91893346,  1.15893346, -0.88372679,  0.12372679])
+svds LM 6 array([0.94921392, 1.45985198, 2.1204823 , 3.03147618, 3.55603461,
+       5.31198743])
+CSR LM 6 array([ 1.15893346, -1.91893346,  2.33067853, -3.09067853,  3.86619418,
+       -4.62619418])
+op LM 6 array([ 1.15893346, -1.91893346,  2.33067853, -3.09067853,  3.86619418,
+       -4.62619418])
+svds SM 6 array([0.01812621, 0.46139785, 0.94921392, 1.45985198, 2.1204823 ,
+       3.03147618])
+CSR SM 6 array([-3.09067853,  2.33067853, -1.91893346,  1.15893346, -0.88372679,
+        0.12372679])
+op SM 6 array([-3.09067853,  2.33067853, -1.91893346,  1.15893346, -0.88372679,
+        0.12372679])
+values only 6 3 LM array([ 1.26263268+0.j,  1.84828036+0.j, -2.42971855+0.j])
+values only 6 3 SM array([-0.43019111-0.89290097j, -0.43019111+0.89290097j,
+        0.48489264+0.j        ])
+values only 6 3 LR array([0.48489264+0.j, 1.26263268+0.j, 1.84828036+0.j])
+values only 6 3 SR array([-0.43019111-0.89290097j, -0.43019111+0.89290097j,
+       -2.42971855+0.j        ])
+values only 6 3 LI array([ 1.26263268+0.j        , -0.43019111+0.89290097j,
+       -0.43019111-0.89290097j])
+values only 6 3 SI array([ 0.48489264+0.j,  1.84828036+0.j, -2.42971855+0.j])
+values only 6 4 LM array([-2.42971855+0.j        ,  1.84828036+0.j        ,
+        1.26263268+0.j        , -0.43019111-0.89290097j])
+values only 6 4 SM array([ 1.26263268+0.j        , -0.43019111+0.89290097j,
+       -0.43019111-0.89290097j,  0.48489264+0.j        ])
+values only 6 4 LR array([ 1.84828036+0.j        ,  1.26263268+0.j        ,
+        0.48489264+0.j        , -0.43019111+0.89290097j])
+values only 6 4 SR array([ 0.48489264+0.j        , -0.43019111+0.89290097j,
+       -0.43019111-0.89290097j, -2.42971855+0.j        ])
+values only 6 4 LI array([ 1.26263268+0.j        , -2.42971855+0.j        ,
+       -0.43019111+0.89290097j, -0.43019111-0.89290097j])
+values only 6 4 SI array([ 0.48489264+0.j,  1.84828036+0.j, -2.42971855+0.j,  1.26263268+0.j])
+values only 9 3 LM array([1.93931023-1.44763897j, 1.93931023+1.44763897j,
+       0.80103481-2.18724462j])
+values only 9 3 SM array([-0.47991324+0.j        , -1.15815118+0.j        ,
+       -1.10514138+1.62480269j])
+values only 9 3 LR array([1.93931023-1.44763897j, 1.93931023+1.44763897j,
+       2.00990241+0.j        ])
+values only 9 3 SR array([-1.10514138+1.62480269j, -1.10514138-1.62480269j,
+       -1.15815118+0.j        ])
+values only 9 3 LI array([ 0.80103481-2.18724462j,  0.80103481+2.18724462j,
+       -1.10514138+1.62480269j])
+values only 9 3 SI array([-0.47991324+0.j, -1.15815118+0.j,  2.00990241+0.j])
+values only 9 7 LM array([-1.10514138-1.62480269j, -1.10514138+1.62480269j,
+        2.00990241+0.j        ,  0.80103481-2.18724462j,
+        0.80103481+2.18724462j,  1.93931023-1.44763897j,
+        1.93931023+1.44763897j])
+values only 9 7 SM array([ 0.80103481+2.18724462j,  0.80103481-2.18724462j,
+        2.00990241+0.j        , -1.10514138+1.62480269j,
+       -1.10514138-1.62480269j, -1.15815118+0.j        ,
+       -0.47991324+0.j        ])
+values only 9 7 LR array([ 2.00990241+0.j        ,  1.93931023-1.44763897j,
+        1.93931023+1.44763897j,  0.80103481-2.18724462j,
+        0.80103481+2.18724462j, -0.47991324+0.j        ,
+       -1.10514138+1.62480269j])
+values only 9 7 SR array([-1.15815118+0.j        , -1.10514138-1.62480269j,
+       -1.10514138+1.62480269j, -0.47991324+0.j        ,
+        0.80103481+2.18724462j,  0.80103481-2.18724462j,
+        1.93931023+1.44763897j])
+values only 9 7 LI array([ 2.00990241+0.j        ,  1.93931023+1.44763897j,
+        1.93931023-1.44763897j, -1.10514138+1.62480269j,
+       -1.10514138-1.62480269j,  0.80103481-2.18724462j,
+        0.80103481+2.18724462j])
+values only 9 7 SI array([-1.10514138-1.62480269j, -1.10514138+1.62480269j,
+        1.93931023+1.44763897j,  1.93931023-1.44763897j,
+       -1.15815118+0.j        ,  2.00990241+0.j        ,
+       -0.47991324+0.j        ])
+values only 12 3 LM array([ 3.74240563+0.j        , -3.72298909+0.j        ,
+       -2.1263709 +2.24481962j])
+values only 12 3 SM array([ 0.09514999+0.j        , -1.79447817+0.j        ,
+        1.14081334-1.85017204j])
+values only 12 3 LR array([2.33215866+0.67265393j, 2.33215866-0.67265393j,
+       3.74240563+0.j        ])
+values only 12 3 SR array([-2.1263709 +2.24481962j, -2.1263709 -2.24481962j,
+       -3.72298909+0.j        ])
+values only 12 3 LI array([-2.1263709 -2.24481962j, -2.1263709 +2.24481962j,
+       -0.89368957+2.04684601j])
+values only 12 3 SI array([ 0.09514999+0.j, -1.79447817+0.j,  3.74240563+0.j])
+values only 12 10 LM array([ 1.14081334+1.85017204j,  1.14081334-1.85017204j,
+       -0.89368957-2.04684601j, -0.89368957+2.04684601j,
+        2.33215866-0.67265393j,  2.33215866+0.67265393j,
+       -2.1263709 +2.24481962j, -2.1263709 -2.24481962j,
+       -3.72298909+0.j        ,  3.74240563+0.j        ])
+values only 12 10 SM array([-2.1263709 +2.24481962j, -2.1263709 -2.24481962j,
+        2.33215866+0.67265393j,  2.33215866-0.67265393j,
+       -0.89368957-2.04684601j, -0.89368957+2.04684601j,
+        1.14081334-1.85017204j,  1.14081334+1.85017204j,
+       -1.79447817+0.j        ,  0.09514999+0.j        ])
+values only 12 10 LR array([ 3.74240563+0.j        ,  2.33215866-0.67265393j,
+        2.33215866+0.67265393j,  1.14081334-1.85017204j,
+        1.14081334+1.85017204j,  0.09514999+0.j        ,
+       -0.89368957-2.04684601j, -0.89368957+2.04684601j,
+       -1.79447817+0.j        , -2.1263709 +2.24481962j])
+values only 12 10 SR array([-3.72298909+0.j        , -2.1263709 +2.24481962j,
+       -2.1263709 -2.24481962j, -1.79447817+0.j        ,
+       -0.89368957-2.04684601j, -0.89368957+2.04684601j,
+        0.09514999+0.j        ,  1.14081334+1.85017204j,
+        1.14081334-1.85017204j,  2.33215866+0.67265393j])
+values only 12 10 LI array([ 3.74240563+0.j        , -3.72298909+0.j        ,
+        2.33215866-0.67265393j,  2.33215866+0.67265393j,
+        1.14081334-1.85017204j,  1.14081334+1.85017204j,
+       -0.89368957+2.04684601j, -0.89368957-2.04684601j,
+       -2.1263709 -2.24481962j, -2.1263709 +2.24481962j])
+values only 12 10 SI array([-0.89368957-2.04684601j, -0.89368957+2.04684601j,
+        1.14081334+1.85017204j,  1.14081334-1.85017204j,
+        2.33215866+0.67265393j,  2.33215866-0.67265393j,
+       -1.79447817+0.j        ,  0.09514999+0.j        ,
+       -3.72298909+0.j        ,  3.74240563+0.j        ])

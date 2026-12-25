@@ -9,6 +9,7 @@
 //     the host lanes. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
@@ -171,6 +172,10 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const opts: SearchOptions = { matchCase: false, wholeWord: false };
   let hits: Hit[] = [], capped = false, total = 0, idx = -1, ms = 0, query = "", threadId: string | null = null;
   let target: (FindTarget & { until: number }) | null = null;
+  // (till when the turn of the hit gone to is still to be opened, as it wasn't drawn yet when the person searched: in that
+  //  chat only, for that query only, and not once they have done anything else on the page)
+  let owed = 0;
+  for (const type of ["pointerdown", "click", "keydown", "wheel", "popstate"]) addEventListener(type, (e) => { if (!(e.target instanceof Node && bar.contains(e.target))) owed = 0; }, { capture: true, passive: true });
   let domCache = new Map<HTMLElement, Range[]>();
   const opened = new Set<HTMLDetailsElement>();
   let flashEl: HTMLElement | null = null;
@@ -224,6 +229,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       const h = hits[idx];
       // (the Turns view shows one turn at a time: the one holding the hit, opened)
       if (go && !o.node(h.turn ?? h.entry) && o.reveal?.(h.turn ?? h.entry)) domCache = new Map();
+      if (go) owed = o.node(h.turn ?? h.entry) ? 0 : Date.now() + 15_000;
       cur = rangeOf(h);
       // (the hits near the current one, all highlighted; the rest are a step away)
       for (let i = Math.max(0, idx - 150); i < Math.min(hits.length, idx + 150); i++) { const r = i === idx ? cur : rangeOf(hits[i]); if (r) all.push(r); }
@@ -292,8 +298,13 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       if (k >= 0) { idx = k; target = null; paint(true, true); return; }
     }
     if (target && Date.now() > target.until) target = null;
-    if (!hits.length) idx = -1;
-    else if (how === "keep" && was) { const k = hits.findIndex((h) => same(h, was)); idx = k >= 0 ? k : Math.min(idx, hits.length - 1); }
+    if (!hits.length) { idx = -1; owed = 0; }
+    else if (how === "keep" && was) {
+      const k = hits.findIndex((h) => same(h, was));
+      idx = k >= 0 ? k : Math.min(idx, hits.length - 1);
+      // (the hit still to be gone to isn't there any more: not to another in its place)
+      if (k < 0 && owed) { owed = 0; go = scroll = false; }
+    }
     else { idx = firstInView(); scroll = true; }
     paint(scroll, go);
   };
@@ -304,7 +315,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
 
   let typing: ReturnType<typeof setTimeout> | undefined;
-  input.oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = input.value; run("new", true); }, 60); };
+  input.oninput = () => { owed = 0; clearTimeout(typing); typing = setTimeout(() => { query = input.value; run("new", true); }, 60); };
   input.onkeydown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -344,6 +355,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       input.focus();
       input.select();
       clearTimeout(typing);
+      owed = 0;
       // (searched again even for the same words: the chat went on while the bar was closed)
       const how = input.value !== query || o.thread()?.id !== threadId || oo ? "new" : "keep";
       query = input.value;
@@ -353,6 +365,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       if (bar.hidden) return;
       bar.hidden = true;
       target = null;
+      owed = 0;
       // (a search still to come, of what was just typed or of the chat drawn again: not after this)
       clearTimeout(typing);
       clearTimeout(soon);
@@ -362,8 +375,16 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     refresh() {
       if (bar.hidden || !query) return;
       clearTimeout(soon);
-      // (another chat shown: its hits from what's in view; the same chat drawn again: the same hit kept)
-      soon = setTimeout(() => run(o.thread()?.id !== threadId ? "new" : "keep"), o.thread()?.id !== threadId ? 0 : 150);
+      if (o.thread()?.id !== threadId) owed = 0;
+      // (another chat shown: its hits from what's in view; the same chat drawn again: the same hit kept, and gone to if it
+      //  wasn't drawn as it was searched for)
+      soon = setTimeout(() => {
+        if (o.thread()?.id !== threadId) { owed = 0; run("new"); return; }
+        const till = owed;
+        run("keep", Date.now() < till);
+        // (not drawn yet: still only till then)
+        if (owed) owed = till;
+      }, o.thread()?.id !== threadId || Date.now() < owed ? 0 : 150);
     },
     isOpen: () => !bar.hidden,
     state: () => ({ open: !bar.hidden, query, count: hits.length, capped, index: idx, current: idx >= 0 ? hits[idx] : null, ms, thread: threadId }),
@@ -498,8 +519,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   input.oninput = () => { clearTimeout(typing); typing = setTimeout(run, 300); };
   input.onkeydown = (e) => {
     if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); run(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); }
   };
+  // (from any of its buttons too, as ✕'s title says)
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); api.close(); } });
   scope.onchange = () => run();
   const toggle = (b: HTMLButtonElement, k: "matchCase" | "wholeWord") => { opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); run(); };
   caseB.onclick = () => toggle(caseB, "matchCase");
@@ -524,10 +546,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (input.value.trim()) run();
     },
     close() {
+      // (the keyboard was in what goes: on the button that opens it again)
+      const had = box.contains(document.activeElement);
       box.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       o.list.hidden = false;
+      if (had) { btn.focus(); untilLetGo(); }
     },
     state: () => ({
       open: !box.hidden, scope: scope.value, query,

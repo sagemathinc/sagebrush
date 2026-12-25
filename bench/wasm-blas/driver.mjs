@@ -126,13 +126,14 @@ const cdpLog = out + ".cdp.jsonl";
 writeFileSync(cdpLog, "");
 
 async function main() {
+  // (the port counts once its whole line is there: the file exists, empty, before Chrome writes it. Taken as read then,
+  // it gave port 0 and used up every try within a few milliseconds, with no sleep: Dec 23, master CI)
   let port;
   for (let i = 0; i < 200 && !port; i++) {
-    const f = join(udd, "DevToolsActivePort");
-    if (existsSync(f)) port = Number(readFileSync(f, "utf8").split("\n")[0]);
-    else await sleep(50);
+    try { port = Number(/^(\d{1,5})\r?\n/.exec(readFileSync(join(udd, "DevToolsActivePort"), "utf8"))?.[1] ?? 0); } catch { /* (not there yet) */ }
+    if (!port) await sleep(50);
   }
-  if (!port) throw new Error("no DevToolsActivePort");
+  if (!port) throw new Error("no DevTools port: Chrome didn't start, or announced none, in 10 s");
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);

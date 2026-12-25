@@ -7,8 +7,9 @@
 // page, a4paper and geometry were dropped, and the preview's page was always Letter at one width.
 //   bun web/latex/test-latex-geometry.mjs
 import katex from "katex";
-import { setKatex, installTables, installGeometry } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installGeometry } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { Engine, declaresGeometry } from "./engine/pipeline.mjs";
 import { pageOf } from "./engine/page.mjs";
 import * as geometryCode from "./engine/geometry.mjs";
@@ -310,6 +311,134 @@ installGeometry(geometryCode);
   { const t = Date.now(), p = page("\\usepackage[left={" + " ".repeat(20000) + "1cm},right=" + "9".repeat(20000) + "x]{geometry}"); check("a length after 20,000 spaces, and 20,000 digits: read once, not again and again", near(p.margins[0], 10) && Date.now() - t < 3000, [p, Date.now() - t]); }
   check("a factor past TeX's largest length is none", near(page("\\usepackage[textwidth=" + "9".repeat(400) + "\\paperwidth]{geometry}").textwidth, 430.00462, 0.01), null);
   check("class options geometry has with a value, given without one: the class's page, no error", near(page("\\usepackage[pass]{geometry}", "article", "margin,papersize").textwidth, 345), null);
+  // (the paper alone, w x h in inches, \the\paperwidth and \the\paperheight: geometry's options over the class's own page as
+  //  it lies, a named paper upright, one turn at most; the class's papers; macros, \dimexpr, passed options)
+  const G = (o) => "\\usepackage[" + o + "]{geometry}", IN2 = "paperwidth=11in,paperheight=8.5in";
+  for (const [opt, pre, w, h, unread] of [
+    ["a4paper,landscape", G(IN2), 8.5, 11], ["landscape", G(IN2), 11, 8.5], ["", G("landscape," + IN2), 8.5, 11], ["landscape", G("portrait," + IN2), 8.5, 11],
+    ["landscape", G("paperwidth=4in"), 4, 8.5], ["landscape", G("paperheight=6in"), 11, 6], ["landscape", G("portrait,paperwidth=5in"), 8.5, 5], ["a4paper,landscape", G("paperwidth=5in"), 11.693, 5],
+    ["landscape", G("a5paper,paperwidth=5in"), 8.268, 5], ["landscape", G("paperwidth=5in,a5paper"), 8.268, 5.827], ["landscape", G("papersize={5in,8in}"), 5, 8], ["", G("papersize={5in,8in},landscape"), 8, 5],
+    ["landscape", G("a5paper") + "\\geometry{paperwidth=5in}", 8.268, 5], ["", G("paperwidth=5in,paperheight=8in") + "\\geometry{landscape}", 8, 5],
+    ["letterpaper,a4paper", "", 8.5, 11], ["a4paper,letterpaper", "", 8.5, 11], ["a5paper,a4paper", "", 5.827, 8.268], ["executivepaper,legalpaper", "", 7.25, 10.5], ["letterpaper,a4paper", G("margin=1in"), 8.268, 11.693],
+    ["a4paper", "\\newcommand{\\pw}{8.5in}" + G("paperwidth=\\pw,paperheight=11in"), 8.5, 11], ["a4paper", "\\newcommand{\\pw}{8.5in}" + G("a5paper") + "\\geometry{paperwidth=\\pw,paperheight=11in}", 8.5, 11],
+    ["a4paper", G("paperwidth=\\dimexpr8in+0.5in\\relax,paperheight=11in"), 8.5, 11], ["a4paper", G("paperwidth=.5\\paperwidth"), 4.134, 11.693],
+    ["a4paper", "\\PassOptionsToPackage{paperwidth=8.5in,paperheight=11in}{geometry}\\usepackage{geometry}", 8.5, 11], ["", "\\PassOptionsToPackage{letterpaper}{geometry}" + G("a5paper"), 5.827, 8.268],
+    ["", G("paperwidth=0.9999in,paperheight=2in,margin=.1in"), 0.9999, 2], ["", G("paperwidth=100.0001in,paperheight=9in"), 100.0001, 9],
+    ["", "\\newlength{\\pw}\\setlength{\\pw}{5in}" + G("paperwidth=\\pw"), 8.5, 11, true], ["", "\\newlength{\\pw}" + G("paperwidth=\\pw,a5paper"), 5.827, 8.268],
+  ]) {
+    const p = page(pre, "article", opt), e = w === 0.9999 || w === 100.0001 ? 0.00001 : 0.001;
+    check(`the paper of [${opt}] ${pre}: ${w} x ${h} in`, near(p.paper[0] / 25.4, w, e) && near(p.paper[1] / 25.4, h, e) && !!p.unread === !!unread, p);
+  }
+  // (\paperwidth and \paperheight in geometry's options: in a length of the paper's own, the paper as the options before it
+  //  have it, a named one upright; in any other, the paper as it was before that \usepackage or \geometry. pdflatex's
+  //  \the\paperwidth, \the\paperheight, \the\textwidth, \oddsidemargin + 1in, \the\textheight, pt)
+  for (const [opt, pre, pw, ph, tw, left, th] of [
+    ["", "\\usepackage[a4paper,paperwidth=\\dimexpr\\paperwidth+6mm\\relax,paperheight=\\dimexpr\\paperheight+6mm\\relax]{geometry}", 614.58, 862.118, 430.204, 92.188, 603.48],
+    ["", "\\usepackage[paperwidth=6in,paperheight=\\paperwidth]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["", "\\usepackage[paperheight=\\paperwidth,paperwidth=6in]{geometry}", 433.62, 614.295, 303.533, 65.044, 430.005],
+    ["", "\\usepackage[paperwidth=6in,margin=.1\\paperwidth]{geometry}", 433.62, 794.97, 310.754, 61.433, 672.104],
+    ["", "\\usepackage[margin=.1\\paperwidth,paperwidth=6in]{geometry}", 433.62, 794.97, 310.754, 61.433, 672.104],
+    ["", "\\usepackage[a5paper,margin=.1\\paperwidth]{geometry}", 421.101, 597.508, 298.234, 61.433, 474.641],
+    ["", "\\usepackage[margin=.1\\paperwidth,a5paper]{geometry}", 421.101, 597.508, 298.234, 61.433, 474.641],
+    ["", "\\usepackage[a5paper,left=.1\\paperwidth,textwidth=.5\\paperwidth]{geometry}", 421.101, 597.508, 307.147, 61.433, 418.254],
+    ["", "\\usepackage[a5paper,landscape,margin=.1\\paperwidth]{geometry}", 597.508, 421.101, 474.641, 61.433, 298.234],
+    ["", "\\usepackage[landscape,a5paper,margin=.1\\paperheight]{geometry}", 597.508, 421.101, 438.504, 79.502, 262.097],
+    ["", "\\usepackage[a5paper,landscape,paperwidth=\\paperheight]{geometry}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["", "\\usepackage[landscape,paperwidth=\\paperheight,a5paper]{geometry}", 597.508, 421.101, 418.254, 89.627, 294.769],
+    ["", "\\usepackage[papersize={6in,\\paperwidth}]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["", "\\usepackage[papersize={\\paperheight,\\paperwidth}]{geometry}", 794.97, 794.97, 556.477, 119.247, 556.477],
+    ["", "\\usepackage[papersize={6in,7in},papersize={\\paperheight,\\paperwidth}]{geometry}", 505.89, 505.89, 354.121, 75.884, 354.121],
+    ["", "\\usepackage[paperwidth=6in]{geometry}\\geometry{margin=.1\\paperwidth}", 433.62, 794.97, 346.891, 43.365, 708.241],
+    ["", "\\usepackage[margin=1in]{geometry}\\geometry{paperwidth=6in}\\geometry{paperheight=\\paperwidth}", 433.62, 433.62, 289.08, 72.27, 289.08],
+    ["", "\\usepackage[a5paper]{geometry}\\geometry{paperheight=\\paperwidth}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["", "\\usepackage[a5paper]{geometry}\\geometry{landscape}\\geometry{margin=.1\\paperwidth}", 597.508, 421.101, 477.999, 59.754, 301.592],
+    ["", "\\usepackage[a5paper,landscape]{geometry}\\geometry{paperwidth=\\paperheight}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["", "\\usepackage[paperwidth=5in,paperwidth=1.5\\paperwidth]{geometry}", 542.025, 794.97, 379.416, 81.305, 556.477],
+    ["", "\\usepackage[a5paper,paperwidth=1.2\\paperwidth,a6paper]{geometry}", 298.754, 421.101, 209.127, 44.814, 294.769],
+    ["", "\\usepackage[a6paper,papersize={2\\paperwidth,2\\paperheight}]{geometry}", 597.508, 842.202, 418.254, 89.627, 589.539],
+    ["", "\\usepackage[paper=a5paper,margin=.1\\paperwidth]{geometry}", 421.101, 597.508, 298.234, 61.433, 474.641],
+    ["", "\\usepackage[paperwidth=5in,a5paper,paperheight=\\paperwidth]{geometry}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["", "\\usepackage[landscape,margin=.1\\paperwidth]{geometry}", 794.97, 614.295, 672.104, 61.433, 491.429],
+    ["", "\\usepackage[landscape,paperheight=\\paperwidth]{geometry}", 614.295, 614.295, 430.005, 92.145, 430.005],
+    ["", "\\usepackage[a5paper,reset,margin=.1\\paperwidth]{geometry}", 614.295, 794.97, 491.429, 61.433, 672.104],
+    ["", "\\usepackage[landscape]{geometry}\\geometry{margin=.1\\paperwidth}", 794.97, 614.295, 635.966, 79.502, 455.291],
+    ["", "\\usepackage[landscape]{geometry}\\geometry{paperheight=\\paperwidth}", 614.295, 614.295, 430.005, 92.145, 430.005],
+    ["", "\\usepackage[a5paper,landscape]{geometry}\\geometry{portrait,margin=.1\\paperwidth}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["", "\\usepackage[a5paper]{geometry}\\geometry{paperwidth=1.5\\paperwidth}\\geometry{margin=.1\\paperwidth}", 631.651, 597.508, 505.313, 63.169, 471.17],
+    ["", "\\usepackage[headsep=.05\\paperheight,a5paper,includehead]{geometry}", 421.101, 597.508, 294.769, 63.166, 366.503],
+    ["", "\\usepackage[a5paper,textwidth=.5\\paperwidth,paperwidth=1.5\\paperwidth]{geometry}", 631.651, 597.508, 307.147, 162.252, 418.254],
+    ["a4paper", "\\usepackage[a4paper,paperwidth=\\dimexpr\\paperwidth+6mm\\relax,paperheight=\\dimexpr\\paperheight+6mm\\relax]{geometry}", 614.58, 862.118, 430.204, 92.188, 603.48],
+    ["a4paper", "\\usepackage[paperwidth=6in,paperheight=\\paperwidth]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["a4paper", "\\usepackage[paperheight=\\paperwidth,paperwidth=6in]{geometry}", 433.62, 597.508, 303.533, 65.044, 418.254],
+    ["a4paper", "\\usepackage[paperwidth=6in,margin=.1\\paperwidth]{geometry}", 433.62, 845.047, 314.111, 59.754, 725.538],
+    ["a4paper", "\\usepackage[margin=.1\\paperwidth,paperwidth=6in]{geometry}", 433.62, 845.047, 314.111, 59.754, 725.538],
+    ["a4paper", "\\usepackage[a5paper,margin=.1\\paperwidth]{geometry}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["a4paper", "\\usepackage[margin=.1\\paperwidth,a5paper]{geometry}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["a4paper", "\\usepackage[a5paper,left=.1\\paperwidth,textwidth=.5\\paperwidth]{geometry}", 421.101, 597.508, 298.754, 59.754, 418.254],
+    ["a4paper", "\\usepackage[a5paper,landscape,margin=.1\\paperwidth]{geometry}", 597.508, 421.101, 477.999, 59.754, 301.592],
+    ["a4paper", "\\usepackage[landscape,a5paper,margin=.1\\paperheight]{geometry}", 597.508, 421.101, 428.488, 84.51, 252.081],
+    ["a4paper", "\\usepackage[a5paper,landscape,paperwidth=\\paperheight]{geometry}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["a4paper", "\\usepackage[landscape,paperwidth=\\paperheight,a5paper]{geometry}", 597.508, 421.101, 418.254, 89.627, 294.769],
+    ["a4paper", "\\usepackage[papersize={6in,\\paperwidth}]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["a4paper", "\\usepackage[papersize={\\paperheight,\\paperwidth}]{geometry}", 845.047, 845.047, 591.53, 126.758, 591.53],
+    ["a4paper", "\\usepackage[papersize={6in,7in},papersize={\\paperheight,\\paperwidth}]{geometry}", 505.89, 505.89, 354.121, 75.884, 354.121],
+    ["a4paper", "\\usepackage[paperwidth=6in]{geometry}\\geometry{margin=.1\\paperwidth}", 433.62, 845.047, 346.891, 43.365, 758.318],
+    ["a4paper", "\\usepackage[margin=1in]{geometry}\\geometry{paperwidth=6in}\\geometry{paperheight=\\paperwidth}", 433.62, 433.62, 289.08, 72.27, 289.08],
+    ["a4paper", "\\usepackage[a5paper]{geometry}\\geometry{paperheight=\\paperwidth}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["a4paper", "\\usepackage[a5paper]{geometry}\\geometry{landscape}\\geometry{margin=.1\\paperwidth}", 597.508, 421.101, 477.999, 59.754, 301.592],
+    ["a4paper", "\\usepackage[a5paper,landscape]{geometry}\\geometry{paperwidth=\\paperheight}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["a4paper", "\\usepackage[paperwidth=5in,paperwidth=1.5\\paperwidth]{geometry}", 542.025, 845.047, 379.416, 81.305, 591.53],
+    ["a4paper", "\\usepackage[a5paper,paperwidth=1.2\\paperwidth,a6paper]{geometry}", 298.754, 421.101, 209.127, 44.814, 294.769],
+    ["a4paper", "\\usepackage[a6paper,papersize={2\\paperwidth,2\\paperheight}]{geometry}", 597.508, 842.202, 418.254, 89.627, 589.539],
+    ["a4paper", "\\usepackage[paper=a5paper,margin=.1\\paperwidth]{geometry}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["a4paper", "\\usepackage[paperwidth=5in,a5paper,paperheight=\\paperwidth]{geometry}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["a4paper", "\\usepackage[landscape,margin=.1\\paperwidth]{geometry}", 845.047, 597.508, 725.538, 59.754, 477.999],
+    ["a4paper", "\\usepackage[landscape,paperheight=\\paperwidth]{geometry}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["a4paper", "\\usepackage[a5paper,reset,margin=.1\\paperwidth]{geometry}", 597.508, 845.047, 477.999, 59.754, 725.538],
+    ["a4paper", "\\usepackage[landscape]{geometry}\\geometry{margin=.1\\paperwidth}", 845.047, 597.508, 676.027, 84.51, 428.488],
+    ["a4paper", "\\usepackage[landscape]{geometry}\\geometry{paperheight=\\paperwidth}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["a4paper", "\\usepackage[a5paper,landscape]{geometry}\\geometry{portrait,margin=.1\\paperwidth}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["a4paper", "\\usepackage[a5paper]{geometry}\\geometry{paperwidth=1.5\\paperwidth}\\geometry{margin=.1\\paperwidth}", 631.651, 597.508, 505.313, 63.169, 471.17],
+    ["a4paper", "\\usepackage[headsep=.05\\paperheight,a5paper,includehead]{geometry}", 421.101, 597.508, 294.769, 63.166, 363.999],
+    ["a4paper", "\\usepackage[a5paper,textwidth=.5\\paperwidth,paperwidth=1.5\\paperwidth]{geometry}", 631.651, 597.508, 298.754, 166.449, 418.254],
+    ["landscape", "\\usepackage[a4paper,paperwidth=\\dimexpr\\paperwidth+6mm\\relax,paperheight=\\dimexpr\\paperheight+6mm\\relax]{geometry}", 862.118, 614.58, 603.48, 129.319, 430.204],
+    ["landscape", "\\usepackage[paperwidth=6in,paperheight=\\paperwidth]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["landscape", "\\usepackage[paperheight=\\paperwidth,paperwidth=6in]{geometry}", 433.62, 794.97, 303.533, 65.044, 556.477],
+    ["landscape", "\\usepackage[paperwidth=6in,margin=.1\\paperwidth]{geometry}", 433.62, 614.295, 274.616, 79.502, 455.291],
+    ["landscape", "\\usepackage[margin=.1\\paperwidth,paperwidth=6in]{geometry}", 433.62, 614.295, 274.616, 79.502, 455.291],
+    ["landscape", "\\usepackage[a5paper,margin=.1\\paperwidth]{geometry}", 597.508, 421.101, 438.504, 79.502, 262.097],
+    ["landscape", "\\usepackage[margin=.1\\paperwidth,a5paper]{geometry}", 597.508, 421.101, 438.504, 79.502, 262.097],
+    ["landscape", "\\usepackage[a5paper,left=.1\\paperwidth,textwidth=.5\\paperwidth]{geometry}", 597.508, 421.101, 397.485, 79.502, 294.769],
+    ["landscape", "\\usepackage[a5paper,landscape,margin=.1\\paperwidth]{geometry}", 597.508, 421.101, 438.504, 79.502, 262.097],
+    ["landscape", "\\usepackage[landscape,a5paper,margin=.1\\paperheight]{geometry}", 597.508, 421.101, 474.641, 61.433, 298.234],
+    ["landscape", "\\usepackage[a5paper,landscape,paperwidth=\\paperheight]{geometry}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["landscape", "\\usepackage[landscape,paperwidth=\\paperheight,a5paper]{geometry}", 597.508, 421.101, 418.254, 89.627, 294.769],
+    ["landscape", "\\usepackage[papersize={6in,\\paperwidth}]{geometry}", 433.62, 433.62, 303.533, 65.044, 303.533],
+    ["landscape", "\\usepackage[papersize={\\paperheight,\\paperwidth}]{geometry}", 614.295, 614.295, 430.005, 92.145, 430.005],
+    ["landscape", "\\usepackage[papersize={6in,7in},papersize={\\paperheight,\\paperwidth}]{geometry}", 505.89, 505.89, 354.121, 75.884, 354.121],
+    ["landscape", "\\usepackage[paperwidth=6in]{geometry}\\geometry{margin=.1\\paperwidth}", 433.62, 614.295, 346.891, 43.365, 527.566],
+    ["landscape", "\\usepackage[margin=1in]{geometry}\\geometry{paperwidth=6in}\\geometry{paperheight=\\paperwidth}", 433.62, 433.62, 289.08, 72.27, 289.08],
+    ["landscape", "\\usepackage[a5paper]{geometry}\\geometry{paperheight=\\paperwidth}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["landscape", "\\usepackage[a5paper]{geometry}\\geometry{landscape}\\geometry{margin=.1\\paperwidth}", 597.508, 421.101, 477.999, 59.754, 301.592],
+    ["landscape", "\\usepackage[a5paper,landscape]{geometry}\\geometry{paperwidth=\\paperheight}", 597.508, 597.508, 418.254, 89.627, 418.254],
+    ["landscape", "\\usepackage[paperwidth=5in,paperwidth=1.5\\paperwidth]{geometry}", 542.025, 614.295, 379.416, 81.305, 430.005],
+    ["landscape", "\\usepackage[a5paper,paperwidth=1.2\\paperwidth,a6paper]{geometry}", 421.101, 298.754, 294.769, 63.166, 209.127],
+    ["landscape", "\\usepackage[a6paper,papersize={2\\paperwidth,2\\paperheight}]{geometry}", 842.202, 597.508, 589.539, 126.332, 418.254],
+    ["landscape", "\\usepackage[paper=a5paper,margin=.1\\paperwidth]{geometry}", 597.508, 421.101, 438.504, 79.502, 262.097],
+    ["landscape", "\\usepackage[paperwidth=5in,a5paper,paperheight=\\paperwidth]{geometry}", 421.101, 421.101, 294.769, 63.166, 294.769],
+    ["landscape", "\\usepackage[landscape,margin=.1\\paperwidth]{geometry}", 794.97, 614.295, 635.966, 79.502, 455.291],
+    ["landscape", "\\usepackage[landscape,paperheight=\\paperwidth]{geometry}", 794.97, 794.97, 556.477, 119.247, 556.477],
+    ["landscape", "\\usepackage[a5paper,reset,margin=.1\\paperwidth]{geometry}", 794.97, 614.295, 635.966, 79.502, 455.291],
+    ["landscape", "\\usepackage[landscape]{geometry}\\geometry{margin=.1\\paperwidth}", 794.97, 614.295, 635.966, 79.502, 455.291],
+    ["landscape", "\\usepackage[landscape]{geometry}\\geometry{paperheight=\\paperwidth}", 794.97, 794.97, 556.477, 119.247, 556.477],
+    ["landscape", "\\usepackage[a5paper,landscape]{geometry}\\geometry{portrait,margin=.1\\paperwidth}", 421.101, 597.508, 301.592, 59.754, 477.999],
+    ["landscape", "\\usepackage[a5paper]{geometry}\\geometry{paperwidth=1.5\\paperwidth}\\geometry{margin=.1\\paperwidth}", 597.508, 631.651, 477.999, 59.754, 512.142],
+    ["landscape", "\\usepackage[headsep=.05\\paperheight,a5paper,includehead]{geometry}", 597.508, 421.101, 418.254, 89.627, 252.053],
+    ["landscape", "\\usepackage[a5paper,textwidth=.5\\paperwidth,paperwidth=1.5\\paperwidth]{geometry}", 597.508, 631.651, 397.485, 100.011, 442.154],
+  ]) {
+    const p = page(pre, "article", opt);
+    check(`the paper's own lengths, [${opt}] ${pre}`, p && [[p.paper[0] * MM, pw], [p.paper[1] * MM, ph], [p.textwidth, tw], [p.margins[0] * MM, left], [(p.paper[1] - p.margins[2] - p.margins[3]) * MM, th]].every(([a, b]) => near(a, b, 0.045)), { p, want: [pw, ph, tw, left, th] });
+  }
   // (a document's own \geometry, without the package, its own: TeX shows "Type: Euclidean")
   const own = new Engine().update("\\documentclass{article}\\newcommand{\\geometry}[1]{Type: #1}\\begin{document}\\geometry{Euclidean}\\end{document}");
   check("a document's own \\geometry, without the package: its own command", own.chunks.join("").includes("Type: Euclidean") && near(own.page.textwidth, 345), own.chunks.join("").slice(0, 300));
@@ -324,6 +453,24 @@ installGeometry(geometryCode);
   check("the worker's reply has the page", rep.page && near(rep.page.paper[0], 210) && near(rep.page.textwidth, A4[0] - 2 * 30 * MM, 0.01), rep.page);
   check("an ordinary document's page: its width the class's own (the preview's usual width)", (() => { const p = page(""); return p.textwidth === p.base; })(), null);
   check("an ordinary two-column page: its width the class's own too (one column drawn, not wider)", ["twocolumn", "twocolumn,a4paper", "twocolumn,11pt"].every((o) => { const p = page("", "article", o); return p.textwidth === p.base; }) && (() => { const p = page("", "amsart", "twocolumn"); return p.textwidth === p.base; })(), null);
+  // (\\dimexpr's signs, pdfLaTeX's: a minus of a minus is a sum)
+  for (const [o, w] of [["5in--1in", 433.62], ["5in - - 1in", 433.62], ["5in+-1in", 289.08], ["-1in+6in", 361.35], ["5in-+-1in", 433.62], [".5\\paperheight+1in", 469.755]]) {
+    const p = page(`\\usepackage[paperwidth=\\dimexpr ${o}\\relax]{geometry}`); check("\\dimexpr " + o, near(p.paper[0], w / MM) && !p.unread, p.paper);
+  }
+  // (a long run of signs costs its length; a paper named as an object's own method is no paper; \\geometry's options aren't
+  //  a macro's text (pdfLaTeX: undefined key), a macro in a value is read)
+  { const t = Date.now(), p = page("\\usepackage[left=\\dimexpr " + "+".repeat(60000) + "\\relax]{geometry}"); check("60,000 signs in a \\dimexpr take under 2 s", p && Date.now() - t < 2000, Date.now() - t); }
+  for (const o of ["constructorpaper", "paper=constructorpaper"]) check("geometry's " + o + ": Letter still", near(page(`\\usepackage[${o}]{geometry}`).paper[0], 215.9), null);
+  check("\\geometry{\\opts}: not read", near(page("\\newcommand{\\opts}{a4paper,margin=2cm}\\usepackage{geometry}\\geometry{\\opts}").paper[0], 215.9), null);
+  check("\\geometry{paperwidth=\\pw}: read", near(page("\\newcommand{\\pw}{5in}\\usepackage{geometry}\\geometry{paperwidth=\\pw}").paper[0], 127), null);
+  // (the other classes' papers, pdfLaTeX's: [given, article, memoir and REVTeX, IEEEtran and mnras])
+  for (const [o, a, m, i] of [["letterpaper,a4paper", 215.9, 210, 210], ["a4paper,letterpaper", 215.9, 215.9, 210], ["a5paper,a4paper", 148, 210, 210], ["a4paper,a5paper", 148, 148, 210]])
+    for (const [cls, w] of [["article", a], ["elsarticle", a], ["memoir", m], ["revtex4-2", m], ["IEEEtran", i], ["mnras", i], ["tufte-handout", i]]) { const p = page("", cls, o); check(`${cls}[${o}]`, near(p.paper[0], w), p.paper); }
+  // (KOMA's papers, pdfLaTeX's: the last a4paper, a5paper or b5paper given wins, else the last paper given)
+  for (const [o, w, h] of [["a4paper,legalpaper", 210, 297], ["letterpaper,a5paper", 148, 210], ["a5paper,b5paper", 176, 250], ["b5paper,a5paper", 148, 210], ["legalpaper,letterpaper", 215.9, 279.4], ["letterpaper,legalpaper", 215.9, 355.6],
+    ["a4paper,paper=letter", 210, 297], ["paper=a5,letterpaper", 215.9, 279.4], ["letterpaper,paper=a5", 148, 210], ["legalpaper,paper=letter", 215.9, 279.4], ["paper=constructor", 210, 297]]) {
+    const p = page("", "scrartcl", o); check("scrartcl's paper: " + o, near(p.paper[0], w) && near(p.paper[1], h), p.paper);
+  }
   check("pageOf: an unknown class is the article's", near(pageOf("someclass", "11pt", null).textwidth, 360), null);
 }
 

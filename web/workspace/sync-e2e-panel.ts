@@ -22,7 +22,7 @@
 import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
-import { FORKED, NO_DEVICE, SETUP_PENDING, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
+import { FORKED, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
   /** the account's key chain as the server answers it (its status, and its entries when 200) */
@@ -70,6 +70,8 @@ export const PENDING_POLL_MS = 4000;
 export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes of approving it. If you didn't approve it, choose Don't add it.`;
 export const STILL_HELD = "Your sign-in isn't recent enough. Choose Confirm it's you first, then finish adding the device.";
 export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
+/** A setup stopped by a key chain this version can't read: a newer client's, or (nothing being pinned here yet) a server's. */
+export const UPDATE_SETUP = "Setup stopped: this page can't read your account's encryption keys. Your other device may use a newer version of Sagebrush: reload this page, or update Sagebrush, and start again. If it happens again, someone may be interfering: tell us.";
 const LABEL_MAX = 64;
 // (a setup code: an enrollment session id, 26 lowercase base32 characters, the mailbox's own form)
 const SESSION = /^[a-z2-7]{25}[aeimquy4]$/;
@@ -115,6 +117,7 @@ function enrollWords(e: unknown): string {
   if (code === "no_chain") return "End-to-end encryption isn't on for this account yet.";
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return FORKED;
+  if (code === "unsupported_op") return UPDATE_SETUP;
   if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here. Update it or use the desktop app.";
   return "The setup couldn't finish. Check your connection and start again.";
 }
@@ -576,7 +579,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     else if (chain.entries.length > 0) {
       // ("on in this browser" only from this browser's own device, loaded and verified as sync does; none, or one this
       // browser refuses, says what it is instead)
-      let k: { recoveryUnconfirmed: boolean } | null = null, code: string | null = null;
+      let k: { recoveryUnconfirmed: boolean } | null = null, code: string | null = null, stuck = false;
       // (the account this answer is about: read once, before the load, and every decision below is about it)
       let loadedFor: string | null = null;
       try {
@@ -586,6 +589,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         else k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       } catch (e) {
         code = (e as { code?: string })?.code ?? "unknown";
+        stuck = (e as { pending?: boolean })?.pending === true;
       }
       if (mine !== gen) return;
       if (k) {
@@ -643,6 +647,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       }
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
+      // (no reset offered: this device's keys are fine. A setup waiting here can still be started over; asking again before
+      //  a reload answers the same, so the polling ends)
+      else if (code === "unsupported_op") {
+        out.push(line(UPDATE_NEEDED));
+        if (stuck) out.push(h("p", {}, btn("Start over…", () => void startOver())));
+        wasPending = null;
+        clearTimeout(pendingTimer);
+      }
       else out.push(line("Can't check end-to-end encryption right now."));
     } else {
       const s = deps.sync();

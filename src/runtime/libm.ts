@@ -416,8 +416,52 @@ function checkint(y: number): number {
   if (Math.abs(y) >= 9007199254740992) return 2;
   return y % 2 !== 0 ? 1 : 2;
 }
+// x ** n for n = 2, 3, ..., 16, or 0 where glibc's own steps have to answer. The power is found to about twice the digits
+// of a float (each product with its error, split by hand), so the distance e of the nearest float r from the exact value
+// is known. glibc's result is off by at most 0.54 units in the last place (its source gives this bound; ours has the same
+// bits), and every float but r by at least one unit less e. So where e is at most 0.45 of a unit, r is glibc's result too.
+function wholePow(x: number, n: number): number {
+  const size = Math.abs(x);
+  if (!(size > 1e-135 && size < 1e135)) return 0;
+  if (n === 2) {
+    const p = x * x, c = 134217729 * x, a = c - (c - x), b = x - a, err = b * b - (p - a * a - 2 * a * b);
+    return Math.abs(err) <= 0.45 * (p + p * 1.1102230246251568e-16 - p) ? p : 0;
+  }
+  let h = 1, l = 0, bh = x, bl = 0;
+  for (;;) {
+    if (n & 1) {
+      if (h === 1 && l === 0) { h = bh; l = bl; } else {
+        const p = h * bh, c = 134217729 * h, a = c - (c - h), b = h - a, d = 134217729 * bh, e = d - (d - bh), f = bh - e;
+        const err = b * f - (p - a * e - b * e - a * f) + (h * bl + l * bh);
+        h = p + err;
+        l = err - (h - p);
+      }
+    }
+    n >>= 1;
+    if (n === 0) break;
+    const p = bh * bh, c = 134217729 * bh, a = c - (c - bh), b = bh - a;
+    // (past this range a product's error is not a float)
+    if (!(p > 1e-140 && p < 1e140)) return 0;
+    const err = b * b - (p - a * a - 2 * a * b) + 2 * bh * bl;
+    bh = p + err;
+    bl = err - (bh - p);
+  }
+  const r = Math.abs(h);
+  if (!(r > 1e-270 && r < 1e270)) return 0;
+  const unit = r + r * 1.1102230246251568e-16 - r;
+  return Math.abs(l) <= 0.45 * unit ? h : 0;
+}
+
 /** x^y as glibc's pow (C semantics: pow(0, -1) = inf, pow(-8, 1/3) = NaN) */
 export function glibcPow(x: number, y: number): number {
+  if (y >= 2 && y <= 16 && y === Math.floor(y)) {
+    const r = wholePow(x, y);
+    if (r !== 0) return r;
+  }
+  return longPow(x, y);
+}
+/** By glibc's own steps, for every x and y. */
+export function longPow(x: number, y: number): number {
   let neg = false;
   const topx = phi(x) >>> 20, topy = phi(y) >>> 20;
   if (((topx - 0x001) >>> 0) >= 0x7ff - 0x001 || (((topy & 0x7ff) - 0x3be) >>> 0) >= 0x43e - 0x3be) {

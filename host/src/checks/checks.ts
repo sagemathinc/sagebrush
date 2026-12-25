@@ -251,21 +251,22 @@ export class Checker {
       });
     });
   }
-  /** gh, if it's here and signed in (asked at most every 10 minutes; its output never kept or shown). */
+  /** gh, if it's here and signed in: a yes is kept for 10 minutes, a no for 15 seconds (gh says no too when it can't reach
+   *  GitHub, so one dropped connection never turns GitHub off for long). Its output is never kept or shown. */
   private async gh(): Promise<{ ok: true; gh: string } | { ok: false; why: string }> {
     const g = this.o.gh ? this.o.gh() : Bun.which("gh", { PATH: process.env.PATH ?? "" });
     if (!g) return { ok: false, why: "no gh on this host" };
     // (one sign-in check at a time, shared by every check that asks meanwhile)
-    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > 10 * 60_000) {
+    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > (this.auth.ok ? 10 * 60_000 : 15_000)) {
       if (!this.authing) {
         this.authing = (async () => {
           await this.slot();
-          try { this.auth = { gh: g, at: this.now(), ok: (await this.exec(g, ["auth", "status"])).code === 0 }; } finally { this.free(); this.authing = null; }
+          try { const ok = (await this.exec(g, ["auth", "status"])).code === 0; this.auth = { gh: g, at: this.now(), ok }; } finally { this.free(); this.authing = null; }
         })();
       }
       await this.authing;
     }
-    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host" };
+    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host, or can't reach GitHub now" };
   }
   // (a freed slot is handed straight to the next waiter, so no new caller slips in between: never more than CONCURRENT)
   private async slot() { if (this.active >= CONCURRENT) { await new Promise<void>((r) => this.waiting.push(r)); return; } this.active++; }

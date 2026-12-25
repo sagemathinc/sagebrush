@@ -6,6 +6,7 @@ field is Q[x]/(f) for f monic irreducible.  For the proof policy see lib/_erh.py
 
     from sagebrush import nf
     nf.factor_integer(2**64 + 1)          # [(274177, 1), (67280421310721, 1)]
+    nf.dlog(9, 2, 23, 11)                 # 5: 2**5 == 9 modulo 23, 2 of order 11
     nf.nf_data([-11, 0, 0, 1])["disc"]    # -3267
     nf.primes_above([-11, 0, 0, 1], 5)    # [(5, e=1, f=1, pi), ...]
     nf.bnf([-11, 0, 0, 1])                # class group [2], regulator, w (GRH)
@@ -44,6 +45,18 @@ def is_prime(n):
     """Test n for primality. Deterministic below 2**64, Baillie-PSW
     (probable prime) above it. False always proves non-primality."""
     return call("is_prime", n=str(int(n)))
+
+
+def dlog(h, g, p, q):
+    """The x in [0, q) with g**x == h modulo p, in the subgroup of prime
+    order q of the integers modulo an odd prime p of at most 1024 bits.  h
+    and g are any integers, taken modulo p.  g must have order q and h be
+    a power of g: ValueError otherwise, and for a p or q that is not prime.
+    The powers of g are tried in turn for q below 2**16.  Beyond, the first
+    sqrt(q) / 8 or so are tried, so a small x takes about x
+    multiplications, and then Pollard's rho takes about sqrt(q)
+    multiplications and a small table whatever q and x are."""
+    return int(call("dlog", h=str(int(h)), g=str(int(g)), p=str(int(p)), q=str(int(q))))
 
 
 def nf_data(f):

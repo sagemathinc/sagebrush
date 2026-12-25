@@ -5,8 +5,8 @@ PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.ndimage (image filte
 morphology, measurements, interpolation and Fourier filters), scipy.optimize
 (minimize, minimize_scalar, brentq and the other bracketing root finders),
 scipy.signal (filters, windows, spectra, systems and peaks), scipy.datasets,
-scipy.spatial distances and k-d trees, scipy.special and scipy.stats' distributions.  (Under CPython, use SciPy
-itself.)"""
+scipy.sparse arrays, graphs and linear algebra (sparse.linalg), scipy.spatial distances and k-d trees,
+scipy.special and scipy.stats' distributions.  (Under CPython, use SciPy itself.)"""
 __version__ = "0.0.sagebrush"
 try:
     from _not_yet import missing as _missing
@@ -14,7 +14,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("constants", "datasets", "fft", "integrate", "interpolate", "io", "linalg", "ndimage", "optimize", "signal", "spatial", "special", "stats")
+_SUBMODULES = ("constants", "datasets", "fft", "integrate", "interpolate", "io", "linalg", "ndimage", "optimize", "signal", "sparse", "spatial", "special", "stats")
 
 
 def __getattr__(name):

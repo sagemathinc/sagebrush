@@ -162,6 +162,24 @@ try {
     ok(J(await paired()) === J([false, false, false]), "this browser's paired hosts are forgotten with it, as with Sign out", await paired());
   }
 
+  // ---- signed out, and the hosts' key can't be deleted yet: as with Sign out, that isn't over until it can be
+  {
+    const begun = () => P.ev(`localStorage.getItem("sb-hosts-leaving") !== null`), out = `idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`;
+    await open(PLAIN);
+    await P.ev(`(localStorage.removeItem("sb-hosts-leaving"), true)`);
+    await pair();
+    await dialog();
+    await P.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-host-device-v1"); q.onsuccess = () => { window.held = q.result; r(true); }; })`);
+    cookie = null;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(out, 20000);
+    ok(await begun(), "signed out while the hosts' key is in use: the sign-out is kept as begun, for the next page to finish");
+    await P.ev(`(held.close(), click(${J(EVERY)}))`);
+    await P.until(`!idle()`, 5000).catch(() => {});
+    await P.until(out, 20000);
+    ok(!(await begun()) && J(await paired()) === J([false, false, false]), "and it is over once the key is gone", [await begun(), await paired()]);
+  }
+
   // ---- another account signed in to this browser since the page loaded (in another tab)
   {
     const s = await open(PLAIN);
