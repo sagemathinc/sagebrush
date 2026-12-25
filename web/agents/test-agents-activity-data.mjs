@@ -5,7 +5,7 @@
 // what doesn't show written out, counted as the host counts it.
 //   bun web/agents/test-agents-activity-data.mjs
 import { ended, inChat, openActivity } from "./activity/data.ts";
-import { HIDDEN_SRC, written } from "./activity/view.ts";
+import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
 import { invisibleIn } from "../../host/src/sensors/sensors.ts";
 

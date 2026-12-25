@@ -25,6 +25,11 @@ const STUBS = new URL("./stubs/", import.meta.url).pathname;
 
 // ================= words, prompts, the loop's helpers
 ok(scrub(`key ${KEY} and sk-ant-${"x".repeat(30)} and mine-secret-123`, ["mine-secret-123"]) === "key [key] and [key] and [key]", "scrub: a known secret, and anything shaped like a provider's key, out of text");
+// (one key the start of the other, either way round: none of the longer one's end is left)
+for (const keys of [["k7Qp-2xZ", "k7Qp-2xZw9Rt_4m"], ["k7Qp-2xZw9Rt_4m", "k7Qp-2xZ"]]) {
+  const s = scrub("long k7Qp-2xZw9Rt_4m, short k7Qp-2xZ.", new Set(keys));
+  ok(s === "long [key], short [key].", `scrub: two keys, one the start of the other, the ${keys[0].length === 8 ? "shorter" : "longer"} given first: both whole`, s);
+}
 ok(isBatchId("openai/gpt-oss-20b:batch") && !isBatchId("openai/gpt-oss-20b"), "a :batch id is known as one");
 const names = new Map([["write", new Set(["path", "content"])], ["turn_meta", new Set(["subject", "priority"])], ["read", new Set(["path", "offset", "limit"])], ["ls", new Set(["path"])]]);
 ok(JSON.stringify(textToolCall('{"turn_meta": {"subject": "x"}}', names)) === '{"name":"turn_meta","args":{"subject":"x"}}' && textToolCall('{"name": "write", "arguments": "{\\"path\\": \\"a\\"}"}', names)?.args.path === "a" && textToolCall('{"name": "rm", "arguments": {}}', names) === null && textToolCall("Hello there", names) === null, "a tool call written as text is recognized only for a tool the model has");

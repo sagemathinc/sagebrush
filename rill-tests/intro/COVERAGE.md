@@ -13,6 +13,14 @@ prompt as literal inputs. The two schematic calls retain their ellipses.
 Help uses a text pager, the browser launcher is disabled, and graphics demos
 run without echoing their code or asking for input.
 
+Six cases show whole help pages: `intro-1-05`, `06`, `07` and `11`, and
+`intro-12-06` and `07`. The pages' text is not kept. In its place the
+recording has one line of our own per page, `[help page: <topic>, package
+<package>]`, which is not R's output; the exit status and stderr are R's.
+These lines were put in by hand, so recording the files again must keep them.
+Rill has no help pages: it answers these cases with a note on stderr, so none
+of them is exact. Output that equals such a line would not count as exact.
+
 Measured at Rill's `track/r` revision
 `3288f2d6d9c64f74f37fa0cf944a5c1ff3ea0095`. The oracle was R 4.5.3 with
 glibc 2.43, C.UTF-8, UTC and ICU 78.3. See the [oracle record](../PROVENANCE.json).

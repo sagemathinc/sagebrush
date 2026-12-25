@@ -14,9 +14,9 @@ import { join } from "node:path";
 //     last below;
 //   - a prime power q^2 in the order (two digits, each the engine's) and two large primes
 //     beside small ones;
-//   - no logarithm: the same errors, with no search; the base 0 and the target 0 of log, which
-//     are not units, refused as in Sage 10.10; the target 0 in discrete_log, by the table, which
-//     raises for its inverse;
+//   - no logarithm: the same errors, with no search; the base 0 and the target 0, which are not
+//     units, refused as in Sage; the target 0 in discrete_log, by the table, which raises for its
+//     inverse;
 //   - a logarithm of 2, 3 or 1000 where q = 2^100 + 955 is beyond rho's reach: the engine tries
 //     the first powers of the base before rho;
 //   - a composite modulus and a prime modulus of 1026 bits keep the table; 1024 bits is the

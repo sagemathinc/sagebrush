@@ -34,15 +34,25 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
- "lib/_sage_series.py :: Series._check_var :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a, b)) #0": {
-  "class": "none",
-  "owner": "power series",
-  "reason": "a TypeError for a series and a polynomial (or a quotient of two) in other variables: QQ[[u]] and QQ['x'] have no common parent, as in Sage; not a cap"
- },
  "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for operands without a common parent (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: Series._meet :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a, b)) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a TypeError for a series and a polynomial (or a quotient of two) in other variables: QQ[[u]] and QQ['x'] have no common parent, as in Sage; not a cap"
+ },
+ "lib/_sage_series.py :: Series._meet :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._R, o._R)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for operands without a common parent (Sage's coercion refusal); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
@@ -87,6 +97,11 @@
   "class": "none",
   "owner": "power series",
   "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
+ },
+ "lib/_sage_series.py :: Series._target_base :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, o.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for operands without a common parent (Sage's coercion refusal); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._trig :: raise TypeError(\"unsupported operand parent(s) for //: '%s' and '%s'\" % (prec.parent(), prec.parent())) #0": {
   "class": "none",

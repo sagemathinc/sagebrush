@@ -1,7 +1,7 @@
 // repr(), str(), format() and `str % args`.
 
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, unbox, typeName, isinstance, toPyExc } from "./object";
-import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned, plainDict } from "./ops";
+import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bytesHooks, bitLengthSmallCopies, bitLengthSmallCopiesSigned, plainDict } from "./ops";
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
@@ -1065,9 +1065,18 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
           if (v instanceof PyBytes) body = Buffer.from(v.a.subarray(0, v.n)).toString("latin1");
           else {
             const f = lookupType(typeOf(v), "__bytes__");
-            if (f === undefined) raise(T.TypeError, `%b requires a bytes-like object, or an object that implements __bytes__, not '${typeOf(v).$name}'`);
-            const r = lookupSpecial(v, "__bytes__")(v);
-            body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
+            if (f === undefined) {
+              // (a buffer: its bytes, a strided one's too)
+              const b = bytesHooks.take(v, true) ?? raise(T.TypeError, `%b requires a bytes-like object, or an object that implements __bytes__, not '${typeOf(v).$name}'`);
+              try {
+                body = Buffer.from(b[0]).toString("latin1");
+              } finally {
+                b[1]();
+              }
+            } else {
+              const r = lookupSpecial(v, "__bytes__")(v);
+              body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
+            }
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
         else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(asciiValue(v));
