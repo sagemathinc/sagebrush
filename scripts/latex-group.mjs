@@ -249,7 +249,9 @@ export const LATEX_LAZY_CAPS = {
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 76039, gzip: 29271 },
+  //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
+  //  measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 77863, gzip: 30045 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -277,6 +279,10 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
+  //  5,543 / 2,458: Dec 22, a text command's argument outside the math alphabet around it: 5,479 / 2,394 measured + 64,
+  //  Node's gzip)
+  //  6,460 / 2,933: Dec 22, the review of #22980 (a math alphabet followed by TeX's groups: \bf and its kin, boxes, cells, the
+  //  document's own commands): 6,396 / 2,869 measured + 64, Node's gzip)
   //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
   //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
   //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
@@ -292,7 +298,8 @@ export const LATEX_LAZY_CAPS = {
   //  10,868 / 4,088: Dec 22, tabular in math re-measured: 10,804 / 4,024 measured + 64, Node's gzip)
   //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
   //  12,899 / 4,940: Dec 24, the tabular with both: 12,835 / 4,876 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 12899, gzip: 4940 },
+  //  13,978 / 5,475: Dec 24, a math alphabet followed by TeX's groups, with all of these: 13,914 / 5,411 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 13978, gzip: 5475 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -322,8 +329,8 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: { label: "the LaTeX natbib chunk", raw: 12680, gzip: 5542 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3617, gzip: 1736 },
+  // (reference names: Dec 25 2026: 4,655 / 2,209 measured + 64, with footnotes' own formats and formulas kept in a title \nameref copies)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 4719, gzip: 2273 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
