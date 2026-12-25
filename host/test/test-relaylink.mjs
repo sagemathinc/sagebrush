@@ -4,8 +4,10 @@
 // (link/loopback.ts): a text frame reaches the channel as text, which refuses it (the channel is binary).
 // And a relay under a base path (the hosted relay, under /relay on its site): host/src/relay/address.ts, the pairing
 // link naming the base whole, and every socket the link opens under it.
+// And pipes whose line has stopped: one given up is over here too, though the line never finishes its close.
 //   bun host/test/test-relaylink.mjs
 // ci: checks.1 order=62 runner=bun
+import net from "node:net";
 import { join } from "node:path";
 import { loadKeys } from "../src/link/keys.ts";
 import { pairingQuery, relayForLink } from "../src/link/pair-link.ts";
@@ -152,5 +154,49 @@ relay.stop(true);
   ok(await until(() => accepts.includes("prefixed:" + PIPE)) && seen.every((p) => p.startsWith("/relay/v1/")), "…and accepts a pipe at <base>/v1/accept: every socket under the base path", seen);
   l2.stop();
   prefixed.stop(true);
+}
+
+// ---- pipes whose line has stopped (a proxy that takes nothing more from the host): the host's side of each is over soon
+// after it's given up; any other close waits for the line
+{
+  let ctl = null, reg = null;
+  const at = new Map(), got = new Map(), S = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    fetch: (req, s) => { const u = new URL(req.url); return s.upgrade(req, { data: { pipe: u.searchParams.get("pipe") } }) ? undefined : new Response("no", { status: 400 }); },
+    websocket: {
+      open(ws) { if (ws.data.pipe) at.set(ws.data.pipe[0], ws); else { ctl = ws; ws.send(JSON.stringify({ t: "challenge", nonce: "n3" })); } },
+      message(ws, m) { const k = ws.data.pipe?.[0]; if (!k) reg = m; else if (typeof m !== "string") got.set(k, (got.get(k) ?? 0) + m.length); },
+      close(ws, code) { if (ws.data.pipe) got.set(ws.data.pipe[0] + " closed", code); },
+    },
+  });
+  const held = new Map(), proxy = net.createServer((s) => {
+    const to = net.connect(S.port, "127.0.0.1");
+    s.on("error", () => to.destroy()); to.on("error", () => s.destroy()); s.on("close", () => to.destroy()); to.pipe(s);
+    s.once("data", (d) => { to.write(d); const k = /^GET \/v1\/accept\?pipe=(.)/.exec(String(d))?.[1]; if (k) { s.pause(); held.set(k, () => s.pipe(to)); } else s.pipe(to); });
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const pipes = [], l4 = relayLink({ relay: `ws://127.0.0.1:${proxy.address().port}`, keys, log: () => {}, accept: (raw) => { const p = { raw, over: false }; pipes.push(p); return { message() {}, closed() { p.over = true; } }; } });
+  await until(() => reg); ctl.send(JSON.stringify({ t: "ok", id: keys.id })); await until(() => l4.up);
+  for (const k of ["B", "Q", "W"]) { ctl.send(JSON.stringify({ t: "open", pipe: k.repeat(22) })); await until(() => at.has(k)); }
+  await sleep(200);
+  const [B, Q, W] = pipes, piece = new Uint8Array(65_000);
+  // (the relay says how much may be on its way, so the rest waits in the host itself, not in the socket)
+  at.get("B").send(JSON.stringify({ t: "read", n: 0, max: 2 << 20 }));
+  await sleep(100);
+  for (let n = 0; n < 60 << 20; n += piece.length) B.raw.send(piece);
+  await sleep(300);
+  ok(!B.over, "a line that has stopped: a few of the largest messages may wait for it");
+  for (let n = 0; n < 10 << 20; n += piece.length) B.raw.send(piece);
+  Q.raw.close(4408, "idle");
+  const sent = 20 * piece.length; for (let n = 0; n < 20; n++) W.raw.send(piece);
+  W.raw.close(1000);
+  ok(await until(() => B.over, 6000), "more than may wait: the pipe is given up, and over here too");
+  ok(await until(() => Q.over, 6000), "one closed for being quiet: over here too");
+  await sleep(1000);
+  ok(!W.over && !got.get("W"), "any other close isn't cut short", [W.over, got.get("W")]);
+  held.get("W")();
+  ok(await until(() => W.over) && got.get("W") === sent && got.get("W closed") === 1000, "…once its line moves again, all that was sent before it comes, then the close", [got.get("W"), got.get("W closed")]);
+  ok(l4.up, "…and the link is up all the while");
+  l4.stop(); proxy.close(); S.stop(true);
 }
 done();

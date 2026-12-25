@@ -30,6 +30,10 @@ export function dial(url: string): WebSocket {
   return new WebSocket(u.href, { headers: { Host: host } } as never);
 }
 
+/** A line that has stopped doesn't finish a close either, so nothing here would hear that its pipe is over: it's cut off
+ *  this long after one. */
+const CUT_MS = 2000;
+
 export type RelayLinkOptions = {
   relay: string;
   keys: HostKeys;
@@ -61,7 +65,11 @@ export function relayLink(o: RelayLinkOptions) {
     const line = paced((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(m); }, () => raw.close(4413, "too much waiting for a reader"));
     const raw: RawSock = {
       send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
-      close: (code, reason) => { try { ws.close(code, reason); } catch {} },
+      close: (code, reason) => {
+        try { ws.close(code, reason); } catch {}
+        // (closed for being quiet, or too far behind: the line may have stopped. Any other close waits for what was sent)
+        if (code === 4408 || code === 4413) setTimeout(() => ws.terminate(), CUT_MS).unref();
+      },
     };
     const h = o.accept(raw);
     ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)), ...READS }));
