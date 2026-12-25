@@ -235,6 +235,26 @@ def run(f, n, times):
   } finally { auto.on = false; }
 });
 
+test("the checks draw no random number of their own: a seed gives the same numbers with the switch on", () => {
+  // (many short calls: each check of one that draws nothing repeats it, src/jit/auto.ts)
+  const out = both(`
+import numpy as np
+def walk(n):
+    s = 0.0
+    for i in range(n): s += np.random.random() - 0.5
+    return s
+def store(a, n):
+    for i in range(n): a[i] += 1.0
+    return n
+np.random.seed(17)
+a = np.zeros(4); t = 0.0
+for k in range(40000):
+    t += walk(3); store(a, 4)
+print(repr(t), a, np.random.random(3))
+`);
+  assert.match(out, /40000/);
+});
+
 test("a function whose compiled form was wrong is not called by compiled code either, and a check runs nothing compiled", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());

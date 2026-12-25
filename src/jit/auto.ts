@@ -23,7 +23,7 @@ const MISSES = 8;
 const CHECK = 0.01;
 /** How much faster a compiled call is taken to be until a check has measured it. */
 const ASSUMED = 5;
-/** A check of a call shorter than this (ms) times it so many times each way. */
+/** A check of a call shorter than this (ms), both ways, times it so many times each way. */
 const SHORT = 0.02, TIMES = 8;
 
 /** (check: Infinity, every call is checked) */
@@ -124,7 +124,7 @@ export class Hot {
     if (why !== null) this.wrong(why, args);
     else {
       this.saved = 0;
-      const short = held.pure && t < SHORT && tuning.check !== Infinity;
+      const short = held.pure && t < SHORT && held.ms < SHORT && tuning.check !== Infinity;
       if (short) t = this.shortest(args, held, t);
       this.on = true;
       // (half the last measurement: one slow moment is not the rule. The shortest of several says enough, once the
