@@ -69,3 +69,9 @@ Z = CyclotomicField(5)
 z = Z.gen()
 show(lambda: (abs(z), (1-z).abs(), (1-z).abs(80, 1)))
 show(lambda: Z.maximal_order()(1-z).abs(prec=80, i=0))
+
+# A rational real part at a purely imaginary root in degree twelve.
+M = NumberField(x^12-2, 'm', embedding=CC(0,1))
+m = M.gen()
+show(lambda: abs(m^11-m^3+3*m-7))
+show(lambda: abs(m^2+m-1))
