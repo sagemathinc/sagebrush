@@ -139,3 +139,6 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
   #board-page .head, #board-page .posts, #board-page .reply { padding-left: 14px; padding-right: 14px; }
 }
 #board-page .b-end { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-left: auto; }
+@media (forced-colors: active) {
+  #board-page .b-chip[aria-pressed="true"], #board-page .th.on { outline: 2px solid Highlight; outline-offset: -2px; }
+}

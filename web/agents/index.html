@@ -906,6 +906,27 @@
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
   .remember-msg { right: 52px; } .user:hover > .remember-msg { opacity: 1; }
   #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  /* (the dialog that asks whether to pair: its buttons as the other host dialogs') */
+  dialog.sb-hosts-dlg .row:has(> .sb-yes) { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  dialog.sb-hosts-dlg .row > .sb-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes):disabled { opacity: .5; cursor: default; }
+  /* (a finger: the list's and the header's buttons large enough for one) */
+  @media (pointer: coarse) {
+    body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h, body.ui-next main > .top button { min-height: 36px; box-sizing: border-box; }
+    body.ui-next :is(.sb-cs-btn, .sb-find-btn, #activity-btn, #chat-close) { min-width: 36px; }
+    body.ui-next #threads :is(.thread-more, .tnew-host, .tcaret), body.ui-next nav.side .ft-act { min-width: 36px; }
+    body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next nav.side .ft-row { min-height: 36px; }
+    dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { min-height: 40px; }
+  }
+  /* (forced colors, as Windows' contrast themes: the signs that are only a color keep theirs, what is shown or chosen
+     has an outline, and one's own messages a border) */
+  @media (forced-colors: active) {
+    .conn, .thread .dot, .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
+    .thread.on, #threads .asks-row.on, .ft-row.sel, #side-board.on { outline: 2px solid Highlight; outline-offset: -2px; }
+    .user .bubble { border: 1px solid CanvasText; }
+  }
 </style>
 </head>
 <body class="agents-host">
