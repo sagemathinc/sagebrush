@@ -9038,7 +9038,12 @@ def _in_ring(e, ring):
         if op[0] == "mul":
             c, k = B(1), 0
             for t in op[1:]:
-                m = monomial(Expression(t))
+                try:
+                    m = monomial(Expression(t))
+                except TypeError:
+                    if not algebraic:
+                        raise
+                    return None  # (fraction may take the numbers as one)
                 if m is None:
                     return None
                 c, k = c * m[0], k + m[1]
@@ -9074,6 +9079,26 @@ def _in_ring(e, ring):
             return u, v
         if tag == "mul":
             u, v = one, one
+            numbers = [t for t in args if not t._names()] if algebraic else []
+            if len(numbers) > 1:
+                try:
+                    for t in numbers:
+                        _in_base(B, t)
+                except TypeError:
+                    # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
+                    # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
+                    # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
+                    whole = len(numbers) == len(args)
+                    if whole or (len(numbers) == 2 and any(t.is_numeric() and t.imag_part() != 0 for t in numbers)
+                                 and any(t._op()[0] == "pow" for t in numbers)):
+                        c = numbers[0]
+                        for t in numbers[1:]:
+                            c = c * t
+                        try:
+                            u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
+                        except TypeError:
+                            if whole:
+                                raise
             for t in args:
                 a, b = fraction(t)
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
