@@ -10259,6 +10259,82 @@ async function sealedRefusedEdit() {
   }
 }
 
+async function sealedRefusedHeld() {
+  // (edits past the bound for versions kept here: the newest waits for the one before it, and what each was made from is known
+  // when one before it is refused, so the last one is the file on both devices, with no copy)
+  const cap = W.PINS.capBytes;
+  for (const [how, saves, nth, last] of [
+    // (the third has the text the refused first had, and goes up: the last one is made from it)
+    ["the same text saved again", ["x", "two", "x", "last"], 0, "last"],
+    // (the last is the first again, which is up: the third is made from that one, not from the last)
+    ["back to the version before", ["first", "two", "three", "first"], 1, "first"],
+  ]) {
+    const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = `sealed, a refused edit, the newest one held, ${how}`, p = "/f.txt";
+    await f.provider.chain(true);
+    let a = viewClient(wa, sealedWith(f));
+    const b = viewClient(wb, sealedWith(f, pb)), both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+    await ctl("set", { set: { serverNotices: true } });
+    try {
+      await wa.create(p, { content: "original" });
+      // (the third's text is up already, in a file of its own, for no version of it is kept here)
+      await wa.create("/k.txt", { content: saves[2] });
+      check(await until(async () => (await contentOf(wb, p)) === "original" && (await contentOf(wb, "/k.txt")) === saves[2] && (await both()), 15_000), `${t}: (there on both)`);
+      const ns = nsOf(a), n = await metaGet(wa.ws, `sync:${ns}:dseq`);
+      await stop(a);
+      const ob = new W.Outbox(wa, await W.switchTo(wa, ns));
+      for (const [i, text] of saves.entries()) {
+        if (i === saves.length - 1) W.PINS.capBytes = 0;
+        await wa.write(p, text);
+        await ob.scan();
+      }
+      W.PINS.capBytes = cap;
+      const recs = await ob.records(), st = (await all(wa.ws, "pending")).find((x) => x.id === recs[0].id)?.byNs?.[ns];
+      check(recs.length === 3 && st?.held === true, `${t}: (three to go up, the last held): ` + J([recs.map((r) => r.op.op), st]));
+      await ctl("refuseSealed", { dseq: n + nth, code: "invalid" });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => (await contentOf(wb, p)) === last && (await contentOf(wa, p)) === last && (await outbox(wa)) === 0 && (await both()), 20_000), `${t}: the last on both: ` + J([await contentOf(wa, p), await contentOf(wb, p), a.status]));
+      const names = await Promise.all([wa, wb].map(async (w) => (await w.list("/")).map((e) => e.path).sort().join()));
+      check(names.every((x) => x === "/f.txt,/k.txt"), `${t}: no copy: ` + J(names));
+      const up = (await serverOps(wa)).mine.filter((o) => o.dseq >= n).map((o) => o.dseq - n);
+      check(up.length === 3 && !up.includes(nth), `${t}: (all but the refused one went up): ` + J(up));
+    } finally {
+      W.PINS.capBytes = cap;
+      await ctl("refuseSealed", { dseq: -1, code: "invalid" });
+      await ctl("set", { set: { serverNotices: false } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
+async function sealedAddressLate() {
+  // (where a file's contents are comes with the log's page, which may be kept just between a download's look for it and its
+  // look whether the log is read: looked for once more, and downloaded)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, a download as its page is kept";
+  await f.provider.chain(true);
+  const a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb)), get = b.metaGet;
+  let looked = 0, there = false, between = 0;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b)), 15_000), `${t}: (both synced)`);
+    b.metaGet = async function (k) {
+      if (/:addr:/.test(k) && !there) { looked++; return undefined; }
+      const v = await get.call(this, k), c = this.conn;
+      // (all of the log read, and no rebuild: from here on it is there)
+      if (/:rebuild$/.test(k) && looked && !there && c && !v && !c.rebuilding && !c.discover && !this.unread(c) && this.cursor >= c.target) { there = true; between++; }
+      return v;
+    };
+    await wa.create("/f.txt", { content: "its text" });
+    check(await until(async () => (await contentOf(wb, "/f.txt").catch(() => undefined)) === "its text" && (await settled(wb, b)), 15_000), `${t}: downloaded: ` + J([looked, between, b.status, await refusedOf(wb, b)]));
+    check(looked > 0 && between === 1, `${t}: (it came between the two looks): ` + J([looked, between]));
+  } finally {
+    delete b.metaGet;
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
 async function sealedRefusedTwice() {
   // (the same content saved twice with another between, as an undo does, and some of it refused: each later edit is made from
   // the one before it, so the last one is the file on both devices, with no copy)
@@ -11667,7 +11743,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
