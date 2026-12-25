@@ -445,7 +445,7 @@ async function cases() {
       release();
       const done = await m.drain(5000), ours = [...disk.files.keys()].filter((p) => text(disk, p) === "ours");
       check(done && ours.join() === (end ?? "") && text(disk, "/a.txt") === "theirs, outside" && text(disk, "/after.txt") === "after" && m.left.size === 0, `a file changed outside, then ${what} at once: over, ours ${end ? "at " + end : "nowhere"}, theirs left alone ` + JSON.stringify([done, ours, [...m.left.keys()]]));
-      check(told[0]?.[0] === "/a.txt" && told[0][1] === (end ?? "/a.txt"), "...and the person told " + (end ? "the name it ends at " : "it wasn't changed ") + JSON.stringify(told));
+      check(told.length === 1 && told[0][0] === "/a.txt" && told[0][1] === (end ?? "/a.txt"), "...and the person told once, " + (end ? "the name it ends at " : "it wasn't changed ") + JSON.stringify(told));
       m.close();
     }
     {
@@ -564,6 +564,224 @@ async function cases() {
       await m.drain(5000);
       check(files.get("/f.txt") === "f" && !line("leave") && !line("error"), "...the disk working again: neither line left (" + (document.getElementById("sb-disk-banner")?.textContent ?? "") + ")");
       check(await W.beforeLeave(m, undefined, 5000), "...and the page change goes through");
+      m.close();
+      sessionStorage.clear();
+    }
+  }
+
+  // ---- 4g. a file followed by what happened to it, not by its name: a name used again, a deletion told late, a save made
+  // later, each its own
+  {
+    const over = (ws, verbs) => new Proxy(ws, { get: (o, k) => (verbs[k] ? (...a) => verbs[k](o, ...a) : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+    const gate = () => { let go; const p = new Promise((r) => (go = r)); return [p, go]; };
+    const missing = () => Object.assign(new Error("not here"), { code: "missing" }), until = async (f) => { for (let i = 0; i < 500 && !f(); i++) await tick(1); };
+    const all = (disk) => JSON.stringify([...disk.files.keys()].sort().map((p) => [p, p.endsWith(".ipynb") ? nbSource(text(disk, p)) : text(disk, p)]));
+    // (/a.txt "ours", changed outside, then `then` done before any of it reaches the disk)
+    const outside = async (then, sleep = fast) => {
+      const ws = await launch(), disk = memDisk(), told = [], m = new W.DiskMirror(ws, disk, new Map(), { conflict: (p, kept) => told.push([p, kept]) }, sleep).start();
+      await ws.create("/a.txt", { content: enc("ours") });
+      await ws.create("/block.txt", { content: enc("1") });
+      await m.drain(5000);
+      await disk.external("/a.txt", "theirs, outside");
+      const release = disk.hold("/block.txt");
+      await ws.write("/block.txt", enc("1"));
+      await then(ws);
+      release();
+      await m.drain(5000);
+      return { ws, disk, told, m };
+    };
+    {
+      const { disk, told, m } = await outside(async (ws) => { await ws.rename("/a.txt", "/b.txt"); await ws.rename("/b.txt", "/c.txt"); await ws.create("/b.txt", { content: enc("new") }); });
+      check(all(disk) === JSON.stringify([["/a.txt", "theirs, outside"], ["/b.txt", "new"], ["/block.txt", "1"], ["/c.txt", "ours"]]) && told.join() === "/a.txt,/c.txt", "changed outside, renamed twice, the first new name used again: each file its own contents " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      const { disk, told, m } = await outside(async (ws) => { await ws.rename("/a.txt", "/b.txt"); await ws.rename("/b.txt", "/a.txt"); });
+      check(all(disk) === JSON.stringify([["/a (from Sagebrush).txt", "ours"], ["/a.txt", "theirs, outside"], ["/block.txt", "1"]]) && JSON.stringify(told) === '[["/a.txt","/a (from Sagebrush).txt"]]', "changed outside, renamed and renamed back: one copy of ours beside theirs, told once by its name " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      const { disk, told, m } = await outside(async (ws) => { await ws.rename("/a.txt", "/b.txt"); const t = await ws.remove("/b.txt"); await ws.emptyTrash([t.path]); });
+      check(all(disk) === JSON.stringify([["/a.txt", "theirs, outside"], ["/block.txt", "1"]]) && JSON.stringify(told) === '[["/a.txt","/a.txt"]]', "changed outside, renamed, deleted for good: told once, of the file that changed " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      const long = "/" + "\u754c".repeat(100) + ".txt";
+      const { disk, told, m } = await outside(async (ws) => { await ws.rename("/a.txt", "/b.txt"); await ws.rename("/b.txt", long); });
+      const at = [...disk.files.keys()].find((k) => text(disk, k) === "ours");
+      check(told.length === 1 && told[0][0] === "/a.txt" && told[0][1] === at && / \(long name\)/.test(at) && disk.files.size === 3, "changed outside, renamed, then to a name too long for the disk: told by the name it has there " + JSON.stringify(told.map((x) => x.map((y) => y.slice(-20)))));
+      m.close();
+    }
+    {
+      const waits = [];
+      const { ws, disk, m } = await outside(async (ws) => { await ws.rename("/a.txt", "/b.txt"); await ws.rename("/b.txt", "/c.txt"); await ws.forget("/c.txt"); }, async (ms) => { waits.push(ms); await tick(); });
+      check([...m.left.keys()].join() === "/c.txt" && waits.join() === "1000,2000,5000", "changed outside, renamed twice, then gone: one file left out, by its last name, one set of waits " + JSON.stringify([[...m.left.keys()], waits]));
+      await ws.create("/c.txt", { content: enc("again") });
+      await m.drain(5000);
+      check(m.left.size === 0 && text(disk, "/c.txt") === "again", "...made and saved again: nothing left out any more " + JSON.stringify([...m.left.keys()]));
+      m.close();
+    }
+    {
+      // (the folder it is in then can't move: its name is another program's folder on disk)
+      const ws = await launch(), disk = memDisk(), told = [], m = mirror(ws, disk, new Map(), { conflict: (p, kept) => told.push([p, kept]) });
+      await ws.mkdir("/F");
+      await ws.create("/F/a.txt", { content: enc("ours") });
+      await m.drain(5000);
+      await disk.external("/F/a.txt", "theirs, outside");
+      await disk.external("/G/x.txt", "another program's");
+      const release = disk.hold("/block.txt");
+      await ws.create("/block.txt", { content: enc("1") });
+      await ws.rename("/F/a.txt", "/F/b.txt");
+      await ws.rename("/F", "/G");
+      release();
+      await m.drain(5000);
+      check(text(disk, "/F/b.txt") === "ours" && told.some((x) => x.join() === "/F/a.txt,/F/b.txt"), "changed outside, renamed, its folder then not moved: told by the name it has " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    for (const how of ["Trash", "renamed", "folder"]) {
+      // (a new file whose first read fails, moved, and another made at its name before the next read)
+      const ws = await launch(), disk = memDisk(), [held, go] = gate(), told = [], p = how === "folder" ? "/F/a.txt" : "/a.txt";
+      let first = true;
+      if (how === "folder") await ws.mkdir("/F");
+      const m = mirror(over(ws, { read: async (o, q) => { if (q === p && first) { first = false; await held; throw Object.assign(new Error("not read"), { code: "storage" }); } return o.read(q); } }), disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      await ws.create(p, { content: enc("one") });
+      let t, to = "/b.txt";
+      if (how === "Trash") t = await ws.remove(p);
+      else if (how === "folder") { await ws.rename("/F", "/G"); to = "/G/a.txt"; await ws.mkdir("/F"); } else await ws.rename(p, to);
+      await ws.create(p, { content: enc("two") });
+      if (t) to = (await ws.restore(t.path)).path;
+      go();
+      await m.drain(5000);
+      check(text(disk, to) === "one" && text(disk, p) === "two" && disk.files.size === 2 && told.length === 0, `a file not read before it was moved (${how}) and its name used again: both files' own contents ` + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    for (const how of ["renamed", "deleted for good"]) {
+      // (its read answered only after that: not there any more, and no trouble to tell of)
+      const ws = await launch(), disk = memDisk(), waits = [], failed = [], [held, go] = gate();
+      const m = new W.DiskMirror(over(ws, { read: async (o, p) => { if (p === "/a.txt") await held; return o.read(p); } }), disk, new Map(), { error: (p, e) => e && failed.push(p) }, async (ms) => { waits.push(ms); await tick(); }).start();
+      await ws.create("/a.txt", { content: enc("ours") });
+      if (how === "renamed") await ws.rename("/a.txt", "/b.txt"); else { const t = await ws.remove("/a.txt"); await ws.emptyTrash([t.path]); }
+      go();
+      await m.drain(5000);
+      check(all(disk) === (how === "renamed" ? '[["/b.txt","ours"]]' : "[]") && !waits.length && !failed.length && m.left.size === 0, `a file ${how} before it was read: no failure said, nothing waited for ` + JSON.stringify([all(disk), waits, failed]));
+      m.close();
+    }
+    for (const what of ["a quit at once", "an earlier save still being written", "the workspace not answering at first"]) {
+      // (a notebook's save that found no path, then the deletion told, as from another page)
+      const ws = await launch(), disk = memDisk(), [held, go] = gate();
+      let hear, looked = false, bad = 0;
+      const e = await ws.create("/n.ipynb", { content: NB("old") });
+      const m = mirror(over(ws, {
+        pathOf: async (o, ...a) => { await held; const r = await o.pathOf(...a); looked = true; return r; },
+        stat: async (o, p) => { if (p === "/n.ipynb" && bad-- > 0) throw new Error("the storage doesn't answer"); return o.stat(p); },
+        watch: (o, f) => o.watch((c) => { if (c.ops.some((x) => x.op === "forget")) hear = () => f(c); else f(c); }),
+      }), disk);
+      let release = () => {};
+      if (what.startsWith("an earlier")) { release = disk.hold("/n.ipynb"); await ws.write("/n.ipynb", NB("older")); await tick(20); }
+      m.docSaved(e.ref);
+      await ws.forget("/n.ipynb");
+      go();
+      await until(() => looked && hear && (what.startsWith("an earlier") || !m.pending));
+      await tick(5);
+      if (what.startsWith("the workspace")) bad = 2;
+      hear();
+      const quit = W.keepAll(m, undefined, 5000);
+      release();
+      const r = await quit;
+      check(r.count === 1 && r.not[0]?.startsWith("/n.ipynb: ") && m.left.size === 1, `a notebook's deletion told after its save, ${what}: unsaved, and said ` + JSON.stringify([r, all(disk)]));
+      m.close();
+    }
+    {
+      // (two missing saves, another file's between them; the second one, its tries spent by the first, made a new save)
+      const ws = await launch(), disk = memDisk(), [held, go] = gate();
+      let away = Infinity, there = false;
+      const m = new W.DiskMirror(over(ws, { stat: async (o, p) => (p === "/c.txt" && !there ? null : o.stat(p)), read: async (o, p) => { if (p === "/c.txt") { await held; if (away-- > 0) throw missing(); } return o.read(p); } }), disk, new Map(), {}, async () => { if (away <= 0) there = true; await tick(); }).start();
+      await ws.create("/c.txt", { content: enc("one") });
+      const release = disk.hold("/block.txt");
+      await ws.create("/block.txt", { content: enc("1") });
+      await ws.write("/c.txt", enc("one again"));
+      go();
+      await until(() => m.left.size);
+      const queued = m.pending;
+      away = 1;
+      await ws.write("/c.txt", enc("two"));
+      const merged = m.pending;
+      release();
+      await m.drain(5000);
+      check(queued === 2 && merged === 2 && text(disk, "/c.txt") === "two" && m.left.size === 0, "a save in the place of one whose tries were spent: tries of its own, on disk " + JSON.stringify([queued, merged, all(disk), [...m.left.keys()]]));
+      m.close();
+    }
+    {
+      // (a missing notebook's write and its save, whose path is looked up only once the tries have begun)
+      const ws = await launch(), disk = memDisk(), waits = [], [held, go] = gate(), [slow, read] = gate();
+      const e = await ws.create("/two.ipynb", { content: NB("old") });
+      let looked = false;
+      const m = new W.DiskMirror(over(ws, { pathOf: async (o, ...a) => { await held; const r = await o.pathOf(...a); looked = true; return r; }, read: async (o, p) => { if (p === "/two.ipynb") await slow; return o.read(p); } }), disk, new Map(), {}, async (ms) => { waits.push(ms); go(); await until(() => looked); await tick(5); }).start();
+      await ws.write("/two.ipynb", NB("new"));
+      m.docSaved(e.ref);
+      await ws.forget("/two.ipynb");
+      await ws.create("/later.txt", { content: enc("later") });
+      read();
+      await m.drain(5000);
+      check(waits.join() === "1000,2000,5000" && [...m.left.keys()].join() === "/two.ipynb" && text(disk, "/later.txt") === "later", "a missing notebook queued twice, the second's path not known yet: one set of waits " + JSON.stringify([waits, [...m.left.keys()]]));
+      m.close();
+    }
+    {
+      // (a notebook's save not read at first, the notebook renamed before it is)
+      const ws = await launch(), disk = memDisk(), told = [], [held, go] = gate();
+      const e = await ws.create("/a.ipynb", { content: NB("old") });
+      let armed = false;
+      const m = mirror(over(ws, { read: async (o, p) => { if (armed && p === "/a.ipynb") { armed = false; await held; throw Object.assign(new Error("not read"), { code: "storage" }); } return o.read(p); } }), disk, new Map(), { conflict: (a, b) => told.push([a, b]) });
+      m.docSaved(e.ref);
+      await m.drain(5000);
+      const m2 = nbSource(text(disk, "/a.ipynb"));
+      armed = true;
+      m.docSaved(e.ref);
+      await until(() => !armed);
+      await ws.rename("/a.ipynb", "/b.ipynb");
+      go();
+      await m.drain(5000);
+      check(m2 === "old" && all(disk) === '[["/b.ipynb","old"]]' && told.length === 0, "a notebook's save not read before it was renamed: one file, under the new name, no conflict said " + all(disk) + JSON.stringify(told));
+      m.close();
+    }
+    {
+      // (a folder whose name the disk can't keep, never on it, renamed twice at once: what is in it on disk)
+      const long = "/" + "\u754c".repeat(100), ws = await launch(), disk = memDisk();
+      await ws.mkdir(long);
+      await ws.create(long + "/a.txt", { content: enc("in it") });
+      const m = mirror(ws, disk), release = disk.hold("/block.txt");
+      await ws.create("/block.txt", { content: enc("1") });
+      await ws.rename(long, "/B");
+      await ws.rename("/B", "/C");
+      release();
+      await m.drain(5000);
+      check(all(disk) === '[["/C/a.txt","in it"],["/block.txt","1"]]', "a folder never on disk, renamed twice at once: its files under the last name " + all(disk));
+      m.close();
+    }
+    {
+      // (the app's page: a page change refused with two writes waiting, one of them then left out: still two, then one)
+      const ws = await launch(), [held, go] = gate(), [full, free] = gate();
+      sessionStorage.clear();
+      const invoke = async (cmd, args, opts) => {
+        if (cmd === "disk_list") return [];
+        if (cmd === "disk_stat") return null;
+        if (cmd === "disk_write") { const p = decodeURIComponent(opts.headers["Sagebrush-Path"]); await full; return { path: p, dir: false, size: args.length, mtime: 1, sha256: await W.sha256Hex(args) }; }
+      };
+      const m = await W.diskWorkspace(over(ws, { read: async (o, p) => { if (p === "/g.txt") await held; return o.read(p); } }), invoke, () => {});
+      m.sleep = fast;
+      const said = () => document.querySelector("#sb-disk-banner [data-kind=leave]")?.textContent ?? "";
+      await ws.create("/g.txt", { content: enc("x") });
+      await ws.forget("/g.txt");
+      await ws.create("/h.txt", { content: enc("h") });
+      const stay = await W.beforeLeave(m, undefined, 100), one = said();
+      go();
+      await until(() => m.left.size);
+      await tick(5);
+      const two = said(), { count } = await W.keepAll(m, undefined, 50);
+      free();
+      await m.drain(5000);
+      check(!stay && /\(2\)/.test(one) && count === 2 && /\(2\)/.test(two) && /1 change to files/.test(two) && /\(1\)/.test(said()) && !/to files/.test(said()), "a page change refused with two writes waiting, one then left out, the other then saved: 2, 2, 1 " + JSON.stringify([one, two, said()].map((x) => x.slice(0, 110))));
+      m.dismissLeft();
       m.close();
       sessionStorage.clear();
     }
