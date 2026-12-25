@@ -379,6 +379,11 @@
   "owner": "NumPy shim",
   "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  },
+ "src/runtime/numpy.ts :: holdsMatrix :: if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: how deep the search of nested lists for a numpy.matrix goes, MAX_DIMS as in discover, past which building the array raises NumPy's own ValueError"
+ },
  "src/runtime/numpy.ts :: holdsObjArray :: if (!isSeq(x) || strLike(x) || anyArray(x) || path.length >= MAX_DIMS || path.includes(x)) return false; #0": {
   "class": "none",
   "owner": "NumPy shim",

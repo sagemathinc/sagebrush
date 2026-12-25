@@ -12,7 +12,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport, warnsOnWrite } from "../runtime/numpy";
-import { glibcPow } from "../runtime/libm";
+import { glibcPow, glibcPowf } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
 import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
@@ -67,6 +67,9 @@ export interface Ctx {
 export const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
+const words = new WeakMap<any, Uint32Array>();
+/** A float32 array's data as its bits, other data as it is: a signaling NaN read as a number and stored is another. */
+export const bitsOf = (d: any): any => d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d;
 /** Old values of elements that are `step` apart. */
 class Strided {
   constructor(readonly v: any, readonly step: number) {}
@@ -78,7 +81,7 @@ export function rollback(c: Ctx): void {
   if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) {
     const was = log[k + 2];
     if (typeof was !== "object") log[k][log[k + 1]] = was;
-    else if (was instanceof Strided) for (let i = 0, p = log[k + 1]; i < was.v.length; i++, p += was.step) log[k][p] = was.v[i];
+    else if (was instanceof Strided) for (let i = 0, p = log[k + 1], d = bitsOf(log[k]); i < was.v.length; i++, p += was.step) d[p] = was.v[i];
     else log[k].set(was, log[k + 1]);
   }
   if (c.gens !== null) {
@@ -140,7 +143,7 @@ function classify(x: any, depth: number): Ty | null {
         if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || warnsOnWrite(x) || !ArrayBuffer.isView(x.data)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
-        const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
+        const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : x.dt === D.float32 ? NP_F32 : x.dt === D.int32 ? NP_I32 : null;
         // (the layout is a hint to the code generator; loads and stores always use the strides)
         return el === null ? null : { k: "arr", el, rank: nd as 1 | 2, layout: "C" };
       }
@@ -154,6 +157,8 @@ function classify(x: any, depth: number): Ty | null {
       }
       if (c === NS.scalarClass("int64")) return typeof x.$v === "number" || typeof x.$v === "bigint" ? NP_INT : null;
       if (c === NS.scalarClass("bool")) return NP_BOOL;
+      if (c === NS.scalarClass("float32")) return typeof x.$v === "number" || x.$v instanceof Obj.FloatBox ? NP_F32 : null;
+      if (c === NS.scalarClass("int32")) return typeof x.$v === "number" ? NP_I32 : null;
       return null;
     }
   }
@@ -163,6 +168,7 @@ const PY_INT: ScalarTy = { k: "scalar", rep: "int", box: "py" }, PY_FLOAT: Scala
 const PY_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "py" };
 const NP_INT: ScalarTy = { k: "scalar", rep: "i64", box: "np" }, NP_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "np" };
 const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
+const NP_F32: ScalarTy = { k: "scalar", rep: "f32", box: "np" }, NP_I32: ScalarTy = { k: "scalar", rep: "i32", box: "np" };
 const QQ_INT: ScalarTy = { k: "scalar", rep: "int", box: "qq" };
 /** Sage's class of rationals, or undefined before Sage is loaded. */
 let QQ: any, fromInts: any;
@@ -193,11 +199,12 @@ export function unbox(k: string, x: any): any {
       if (typeof x === "number") return x;
       if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
       return bail("a float NaN with a payload");
-    case "f64:np": {
+    case "i32:np": return x.$v;
+    case "f64:np": case "f32:np": {
       const v = x.$v;
       if (typeof v === "number") return v;
       if (v instanceof Obj.FloatBox && v.nanBits === undefined) return v.v;
-      return bail("an np.float64 NaN with a payload");
+      return bail("a NumPy float NaN with a payload");
     }
     case "i64:np":
       return typeof x.$v === "number" && x.$v <= SAFE && x.$v >= -SAFE ? x.$v : bail("an np.int64 past 2**53");
@@ -251,6 +258,10 @@ function boxScalar(k: string, v: any): any {
       return O.f64Make(v);
     case "i64:np":
       return NS.scalar("int64", v + 0);
+    case "f32:np":
+      return NS.scalar("float32", v);
+    case "i32:np":
+      return NS.scalar("int32", v + 0);
     case "bool:np": {
       const [tt, ff] = O.f64Bools();
       return tt !== null ? (v ? tt : ff) : NS.scalar("bool", v ? 1 : 0);
@@ -411,6 +422,27 @@ export const H = {
   F(r: number): number {
     return fin(r) ? r : bail("np.float64 result not finite");
   },
+  /** A float32 result, rounded to one, finite. The operands are float32: one double operation, rounded, is exact. */
+  F32(r: number): number {
+    const x = Math.fround(r);
+    return fin(x) ? x : bail("np.float32 result not finite");
+  },
+  F32div(a: number, b: number): number {
+    return b === 0 ? bail("np.float32 division by zero") : H.F32(a / b);
+  },
+  F32pow(x: number, y: number): number {
+    const r = glibcPowf(x, y);
+    return fin(r) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -126) ? r : bail("an np.float32 power the interpreter answers");
+  },
+  /** `v` as a float32: NumPy warns where a finite one is past its range. */
+  f32(v: number): number {
+    const x = Math.fround(v);
+    return fin(x) || !fin(v) ? x : bail("a float past float32's range");
+  },
+  /** An integer that has to be an int32: NumPy raises for one that is not, and a result wraps. */
+  i32(v: number): number {
+    return (v | 0) === v ? v + 0 : bail("an integer past int32's range");
+  },
   Fdiv(a: number, b: number): number {
     return b === 0 ? bail("np.float64 division by zero") : H.F(a / b);
   },
@@ -448,6 +480,17 @@ export const H = {
   bx(i: number, n: number): number {
     return i >= 0 && i < n ? i : bail("index out of range");
   },
+  /** An element of a float32 array. */
+  ld32(d: any, k: number): number {
+    const v = d[k];
+    return v === v || !H.loud(d, k) ? v : bail("a float32 NaN that arithmetic would change");
+  },
+  /** Whether a NaN is a signaling one: read as a number it becomes another. */
+  loud(d: any, k: number): boolean {
+    let b = words.get(d);
+    if (!b) words.set(d, b = bitsOf(d) as Uint32Array);
+    return (b[k] & 0x400000) === 0;
+  },
   /** A store into an array the call did not make: logged, so a deopt puts it back. */
   st(c: Ctx, d: any, k: number, v: number): void {
     const snaps = c.snaps;
@@ -457,7 +500,9 @@ export const H = {
       return;
     }
     const log = (c.log ??= []);
-    log.push(d, k, d[k]);
+    const was = d[k];
+    // (a NaN as its bits)
+    log.push(d, k, was === was ? was : d.slice(k, k + 1));
     d[k] = v;
     // (a long log: each array it names copied as it is now, and no more entries; a deopt puts the copies back, then
     //  the log's older values)
@@ -465,6 +510,10 @@ export const H = {
       c.snaps = new Map();
       for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
     }
+  },
+  /** An element about to be stored over in some other way. */
+  note(c: Ctx, d: any, k: number): void {
+    H.st(c, d, k, d[k]);
   },
   /** An array's data copied for rollback, the copies admitted as working memory first (numpy.ts admitWork: past
    *  the limit a MemoryError, so the call rolls back and the interpreter answers, as its own admission would). */
@@ -479,8 +528,8 @@ export const H = {
     if (c.snaps !== null || d.length <= 4096 || (c.pieces += step === 1 ? n : 4 * n) > d.length) return H.keep(c, d);
     const log = (c.log ??= []);
     if (step === 1) { log.push(d, k, d.slice(k, k + n)); return; }
-    const v = new d.constructor(n);
-    for (let i = 0, p = k; i < n; i++, p += step) v[i] = d[p];
+    const from = bitsOf(d), v = new from.constructor(n);
+    for (let i = 0, p = k; i < n; i++, p += step) v[i] = from[p];
     log.push(d, k, new Strided(v, step));
   },
   /** An array about to be stored into as a whole: its data kept the first time in this call. */
@@ -500,7 +549,7 @@ export const H = {
   },
   alloc(el: string, shape: number[]): NDArray {
     for (const n of shape) if (!(Number.isInteger(n) && n >= 0)) bail("negative dimensions");
-    return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : D.bool);
+    return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : el === "f32:np" ? D.float32 : el === "i32:np" ? D.int32 : D.bool);
   },
   ones(a: NDArray): NDArray {
     a.data.fill(1);

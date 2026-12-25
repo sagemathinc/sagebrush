@@ -336,8 +336,10 @@ test("Python contract: guards for what can raise or warn; NumPy's floor of an in
   assert.equal(ty("math", [NP_INT], { flavor: "np", imm: "trunc" }), "i64:np");
   assert.equal(ty("math", [NP_FLOAT], { flavor: "np", imm: "floor" }), "f64:np");
   assert.equal(ty("math", [PY_FLOAT], { flavor: "py", imm: "floor", deopt: "inf or nan" }), "int:py");
-  // (np.float32(3) + 1.0 is np.float32, np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
-  assert.throws(() => ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), Refusal);
+  assert.equal(ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), "f32:np");
+  assert.equal(ty("add", [scalar("f32", "np"), scalar("i32", "np")], { flavor: "py" }), "f64:np");
+  assert.equal(ty("mul", [scalar("i32", "np"), PY_INT], { flavor: "py" }), "i32:np");
+  // (np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
   assert.throws(() => ty("add", [NP_INT, scalar("u64", "np")], { flavor: "py" }), Refusal);
   // (np.add(1, 2) is np.int64)
   assert.equal(ty("add", [PY_INT, PY_INT], { flavor: "np" }), "i64:np");

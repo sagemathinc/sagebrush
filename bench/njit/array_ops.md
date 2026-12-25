@@ -12,6 +12,7 @@ Made by `node dist/src/cli.js bench/njit/array_ops.py` on the same machine. Each
 | `c = np.where(m, a, b)` | 0.9 | 0.9 | 2.9 | 11.1 | 5.7 | 3.3 |
 | `c = np.exp(a)` | 0.9 | 0.9 | 1.0 | 1.0 | 1.0 | 1.0 |
 | `s += a.sum()` | 1.7 | 1.6 | 1.0 | 19.0 | 8.7 | 1.1 |
+| `s += a.std()` | 0.9 | 0.9 | 0.9 | 0.9 | 0.9 | 1.0 |
 | `s += np.linalg.norm(a)` | 0.9 | 0.9 | 1.0 | 1.0 | 1.0 | 1.0 |
 | `s += a @ b` | 0.7 | 0.7 | 0.9 | 1.0 | 1.0 | 1.0 |
 | `c = A.sum(axis=0)` | 0.9 | 0.9 | 1.0 | 0.9 | 1.0 | 1.0 |
