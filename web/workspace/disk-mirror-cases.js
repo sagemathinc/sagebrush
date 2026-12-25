@@ -239,7 +239,7 @@ async function cases() {
     await ws.create("/gone.txt", { content: enc("here") });
     let away = back ? 3 : Infinity, reads = 0, hold = null;
     // (`back`: not there for the first reads, as while a move is told, then there)
-    const seen = new Proxy(ws, { get: (o, k) => (k === "read" ? async (p) => { if (p === "/gone.txt") { reads++; if (away-- > 0) throw Object.assign(new Error("/gone.txt isn't in this workspace"), { code: "missing" }); } return o.read(p); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+    const seen = new Proxy(ws, { get: (o, k) => (k === "stat" ? async (p) => (p === "/gone.txt" && away > 0 ? null : o.stat(p)) : k === "read" ? async (p) => { if (p === "/gone.txt") { reads++; if (away-- > 0) throw Object.assign(new Error("/gone.txt isn't in this workspace"), { code: "missing" }); } return o.read(p); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
     const m = new W.DiskMirror(seen, disk, new Map(), { gone: (l) => left.push([...l].map(([p, e]) => [p, e.message])), error: (p, e) => failed.push(e === null ? null : p) }, async (ms) => { await hold; await fast(ms); }).start();
     await ws.write("/gone.txt", enc("here again"));
     await ws.create("/after.txt", { content: enc("after") });
@@ -264,6 +264,20 @@ async function cases() {
       await m.drain(5000);
       check(text(disk, "/gone.txt") === "back" && m.left.size === 0 && left.at(-1).length === 0, "a file gone, there again and saved: on disk, and no longer named");
     }
+    m.close();
+  }
+
+  // ---- 4d. only the workspace saying that a file isn't there leaves its write out: a read failing for another reason, a
+  // file there without its contents, or a question that can't be answered is tried again until it is written
+  for (const [why, code, stat] of [["storage failing", "storage", null], ["there, its contents not", "missing", null], ["not found, and whether it is there unknown", "missing", "fails"]]) {
+    const ws = await launch(), disk = memDisk(), left = [];
+    await ws.create("/kept.txt", { content: enc("before") });
+    let bad = 12, reads = 0;
+    const seen = new Proxy(ws, { get: (o, k) => (k === "stat" && stat ? async (p) => { if (p === "/kept.txt" && bad > 0) throw new Error("the storage doesn't answer"); return o.stat(p); } : k === "read" ? async (p) => { if (p === "/kept.txt") { reads++; if (bad-- > 0) throw Object.assign(new Error("not read"), { code }); } return o.read(p); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+    const m = mirror(seen, disk, new Map(), { gone: (l) => left.push([...l]) });
+    await ws.write("/kept.txt", enc("after"));
+    await m.drain(5000);
+    check(text(disk, "/kept.txt") === "after" && left.length === 0 && reads === 13, `a read failing twelve times (${why}): never left out, written once it is read ` + JSON.stringify([left, reads]));
     m.close();
   }
 

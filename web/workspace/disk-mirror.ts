@@ -427,7 +427,7 @@ export class DiskMirror {
       for (let j = i - 1; j >= (this.running && this.started ? 1 : 0); j--) {
         const u = this.q[j];
         if (!touches(u, slot.path)) continue;
-        if (u.k === "write" && u.path === slot.path) { u.bytes = slot.bytes; u.capture = slot.capture; this.q.splice(i, 1); this.changed(); }
+        if (u.k === "write" && u.path === slot.path) { u.bytes = slot.bytes; u.capture = slot.capture; u.gone = 0; this.q.splice(i, 1); this.changed(); }
         break;
       }
     }, () => {});
@@ -512,7 +512,7 @@ export class DiskMirror {
       for (let i = this.q.length - 1; i >= (this.running && this.started ? 1 : 0); i--) {
         const u = this.q[i];
         if (!touches(u, t.path)) continue;
-        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; this.changed(); return; }
+        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; u.gone = 0; this.changed(); return; }
         break;
       }
     }
@@ -549,6 +549,11 @@ export class DiskMirror {
     }
   }
 
+  /** Whether the workspace says there is nothing at `p` (a question it couldn't answer isn't a yes). */
+  private async notThere(p: string): Promise<boolean> {
+    if (!p) return false;
+    try { return !(await this.ws.stat(p)); } catch { return false; }
+  }
   private async pump() {
     if (this.running) return;
     this.running = true;
@@ -575,13 +580,15 @@ export class DiskMirror {
             this.on.skipped?.((t.k === "move" ? t.to : t.path) || "a notebook", e);
             continue;
           }
-          // (a file that isn't in the workspace any more, and no task waiting that says where it went: tried again a
-          // few times, then left out, said, so it never keeps every later save from the disk)
-          if (t.k === "write" && e instanceof CaptureError && isMissing(e.cause) && (t.gone = (t.gone ?? 0) + 1) > GONE_TRIES) {
+          // (a file the workspace says isn't there, and no task waiting that says where it went: tried again a few
+          // times, then left out, said, so it never keeps every later save from the disk.  A read that failed for any
+          // other reason, or a file that is there without its contents, is never left out)
+          if (t.k === "write") t.gone = e instanceof CaptureError && isMissing(e.cause) && (await this.notThere(t.path)) ? (t.gone ?? 0) + 1 : 0;
+          if (t.k === "write" && t.gone! > GONE_TRIES) {
             this.q.shift();
             this.tries = 0;
             if (this.failing) { this.failing = null; this.on.error?.("", null); }
-            this.left.set(t.path || "a notebook", e);
+            this.left.set(t.path, e);
             this.on.gone?.(this.left);
             continue;
           }
