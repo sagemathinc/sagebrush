@@ -126,7 +126,7 @@ try {
 
   // ---- the host's page; the chat's agent and model
   await click("#threads .thost .thost-name");
-  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").innerText.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
+  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").textContent.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
   await ev(`(document.querySelector("dialog.host-page-dlg").close(), true)`);
   await click("#who");
   ok("HC-choice", await seen(`document.querySelectorAll("dialog.host-chat-dlg[open] select").length >= 2`), "the header opens the chat's agent and model", await ev(text("dialog.host-chat-dlg")));
@@ -136,7 +136,7 @@ try {
 
   // ---- ＋ New chat asks where; a chat in this browser, and back
   await click("#new");
-  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a computer/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
+  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a host/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);
