@@ -119,9 +119,7 @@ function place() {
   // (the box leaves out the blank lines at the ends)
   const off = c && editor.value.trim() && c.text.trim() === editor.value.trim() ? c.text.indexOf(editor.value) : -1;
   if (!c || off < 0) return;
-  editor.focusAt(c.a - off);
-  const f = editor.field;
-  if (f && c.b > c.a) f.setSelectionRange(f.selectionStart, Math.min(f.value.length, f.selectionStart + c.b - c.a));
+  editor.focusAt(c.a - off, c.b - off);
 }
 /** The words for a new chat asked for, till one is made and shown (with hosts it's asked where first; not made then, they
  *  wait for the next one); the new one they are in now; the chats there were before. */
