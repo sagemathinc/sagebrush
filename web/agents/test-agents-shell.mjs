@@ -215,6 +215,8 @@ try {
   // ---- a newer build: Reload in the side panel at its narrowest, and a toggle drawn since
   {
     await A.until(`typeof window.__sbCheckPageBuild === 'function'`, 5000);
+    // (once the page has its width again: just after a phone's the list is still as narrow as can be)
+    await A.until(`Number(document.querySelector('#sep-side').getAttribute('aria-valuenow')) > 200`, 5000);
     await A.ev(`(document.querySelector('#sep-side').focus(), true)`);
     for (let i = 0; i < 40 && (await A.ev(`Number(document.querySelector('#sep-side').getAttribute('aria-valuenow'))`)) > 200; i++) for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
     await sleep(200);
