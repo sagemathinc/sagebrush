@@ -236,10 +236,11 @@ function latestOf(cur: Pending, rec: Op): Pending {
   const { folder, ...was } = cur;
   return { ...was, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) }, ...(folder !== undefined && !PLACING.has(rec.op) ? { folder } : {}) } satisfies Pending;
 }
-/** The local ops one transaction of noteSince reads at most. */
-export const SINCE = { page: 500 };
-/** What was changed here while namespace `ns` had no live lease, noted as a save under one notes its own (noteChange): the
- * ops after `from`, or after what `ns` has looked at, a page of them (with meta, ops and pending).  Until each is noted,
+/** The local ops one transaction of noteSince reads at most; and (tests) what runs between two of them. */
+export const SINCE: { page: number; between?: () => Promise<void> } = { page: 500 };
+/** What was changed here and isn't noted (while namespace `ns` had no live lease, say), noted as a save under one notes its
+ * own (noteChange): the ops after `from`, or after what `ns` has looked at, by their numbers in this browser's log and by no
+ * clock, a page of them (with meta, ops and pending).  Asked by whatever takes or renews a lease, its last page with it.  Until each is noted,
  * nothing of the server's may be applied: its version would be put in the place of a change nothing here says is one.
  * Returns where the page ended, or null once no op is left. */
 export async function noteSince(tx: IDBTransaction, ns: string, from?: number): Promise<number | null> {

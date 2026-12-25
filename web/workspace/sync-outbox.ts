@@ -27,7 +27,7 @@ import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -261,12 +261,10 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { stale: true as const };
       // (EXACT-ONLY: without the marker, any sync meta written since the detection read is old sync state: refused)
       if ((await req(meta.get(PROTO_KEY))) !== PROTO && ((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true as const };
-      // (what was changed here while its lease wasn't live is noted first, a page a transaction, the last of it with the lease:
-      // from then on each save notes its own.  The server's log may be read as soon as the lease is there)
-      if (!cur || cur.off || cur.ns !== ns) {
-        const to = await noteSince(tx, ns, noted);
-        if (to !== null) return { noted: to };
-      }
+      // (what was changed here and isn't noted is noted first, a page a transaction, the last of it with the lease: from
+      // then on each save notes its own.  The server's log may be read as soon as the lease is there)
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return { noted: to };
       // (task #14: the namespace left queued for its ledger's deletion, the one taken out of the queue; a full queue:
       // nothing done, one cleanup step, and again (the compare-and-set read again in the next transaction))
       if (!(await queueObsolete(meta, cur?.ns, ns))) return null;
@@ -290,6 +288,7 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
     }
     if ("noted" in r) {
       noted = r.noted;
+      await SINCE.between?.();
       continue;
     }
     if ("stale" in r) return null;
@@ -307,14 +306,20 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
  * moves the epoch: only the enable flow (switchTo) does that. */
 export async function renewLease(w: Workspace, ns: string, epoch: number): Promise<Lease> {
   checkNs(ns);
-  return inTx(w.ws, "meta", "readwrite", async (tx) => {
-    const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
-    const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
-    if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
-    const lease = { ns, gen: cur.gen + 1 };
-    metaWrite(meta, CURRENT, lease);
-    return lease;
-  });
+  for (let noted: number | undefined; ; await SINCE.between?.()) {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
+      const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
+      if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return to;
+      const lease = { ns, gen: cur.gen + 1 };
+      metaWrite(meta, CURRENT, lease);
+      return lease;
+    });
+    if (typeof r !== "number") return r;
+    noted = r;
+  }
 }
 /** The current lease, if any. */
 export async function currentLease(w: Workspace): Promise<Lease | undefined> {
