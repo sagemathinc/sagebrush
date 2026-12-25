@@ -85,8 +85,11 @@ const build = (ps, s, t) => offlineInventory(ps, sizes(ps, s), sizes(ps, t));
 ok(!refuses(() => build(lazy(OFFLINE_CAPS.files), 1, 1), /./), "K2: exactly the file cap passes");
 ok(refuses(() => build(lazy(OFFLINE_CAPS.files + 1), 1, 1), /files >/), "K2: one file over the cap is refused");
 {
-  // (split into entries under the entry cap, so only the stored cap is at its boundary)
-  const n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1, each = OFFLINE_CAPS.stored / n;
+  // (split into equal entries under the entry cap, so only the stored cap is at its boundary: the first count over the
+  // fewest that divides the cap exactly; 80 MiB in 6 isn't whole bytes, in 8 it's 10 MiB each)
+  let n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1;
+  while (OFFLINE_CAPS.stored % n) n++;
+  const each = OFFLINE_CAPS.stored / n;
   ok(Number.isInteger(each) && each < OFFLINE_CAPS.maxEntry && n <= OFFLINE_CAPS.files, `K2 (setup): ${n} entries of ${each} bytes`);
   ok(!refuses(() => build(lazy(n), each, 1), /./) && refuses(() => offlineInventory(lazy(n), new Map(lazy(n).map((p, i) => [p, each + (i === 0 ? 1 : 0)])), sizes(lazy(n), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
 }
