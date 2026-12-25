@@ -78,9 +78,17 @@ export async function openStorage(b) {
  * `last`, if given, is done just before the last step of a first browser (sync is turned on as its dialog closes).
  * Resolves to how ("first", "added", "on"), or null: sync isn't on. */
 export async function turnOn(b, by = null, last = null, ms = 30_000) {
+  const how = await turnOnSteps(b, by, last, ms);
+  // (why not: what the panel and its dialogs say)
+  if (!how) for (const [who, x] of [["here", b], ["the other", by]]) if (x) console.log(`turn on sync, ${who}: ` + (await x.ev(`[".sync", ".sync-e2e", "dialog[open]"].map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join(" | ").slice(0, 400)).concat("said: " + JSON.stringify(window.e2eSaid ?? null)).join(" / ")`).catch(String)));
+  return how;
+}
+async function turnOnSteps(b, by = null, last = null, ms = 30_000) {
   if (!(await openStorage(b))) return null;
   const add = "Set up this browser from another device…";
   if (!(await b.until(`${shown("Turn on sync…")} || ${shown(add)}`, 20_000))) return null;
+  // (what the encryption section says meanwhile, for a failure: it may say it for a moment only)
+  await b.ev(`(() => { const e = document.querySelector(".sync-e2e"), said = (window.e2eSaid = []); new MutationObserver(() => { const t = e.textContent.slice(-300); if (said.at(-1) !== t) said.push(t); }).observe(e, { childList: true, subtree: true, characterData: true }); })()`);
   let how = "on";
   if (!(await b.ev(press("Turn on sync…")))) {
     how = "added";
@@ -104,7 +112,8 @@ export async function turnOn(b, by = null, last = null, ms = 30_000) {
     how = "first";
     await b.ev(`document.querySelector(".e2e-code-dialog input[type=checkbox]").click()`);
     await last?.();
-    await b.ev(press("Close"));
+    // (its own Close: the page has others)
+    await b.ev(`[...document.querySelectorAll(".e2e-code-dialog button")].find((x) => x.textContent === "Close").click()`);
   }
   return (await b.until(on, ms)) ? how : null;
 }
