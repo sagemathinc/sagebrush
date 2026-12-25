@@ -339,6 +339,7 @@ export class CodexDriver {
     const end = (outcome: string, message?: string, by?: Ended) => {
       if (st.ended) return;
       st.ended = true;
+      this.waiting.delete(stopWaiting);
       if (!st.began && before) void before.then(freeSlot, freeSlot);
       else if (hold) void hold.then(freeSlot, freeSlot);
       else freeSlot();
@@ -468,7 +469,6 @@ export class CodexDriver {
     };
     const stopWaiting = () => end("interrupted");
     const begin = async () => {
-      this.waiting.delete(stopWaiting);
       if (st.ended) return;
       if (this.stopped) return end("interrupted");
       st.began = true;
@@ -482,6 +482,7 @@ export class CodexDriver {
         }
         mine = me;
         me.turn = hooks;
+        this.waiting.delete(stopWaiting);
         // (its thread was lost: the message again, with what the new one hasn't been told)
         const lost = me.anew;
         me.anew = false;
@@ -490,7 +491,9 @@ export class CodexDriver {
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
-    if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
+    // (till it has its process, which stopAll ends with its turn)
+    this.waiting.add(stopWaiting);
+    if (before) { void before.then(begin, begin); } else void begin();
     const self = this;
     const canSteer = () => !(st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn);
     return {

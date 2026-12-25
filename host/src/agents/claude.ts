@@ -306,7 +306,9 @@ export class ClaudeDriver {
       if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"), { by: "program", why: "memory" });
       // (the machine had no room for its processes as it started, or for its file, being written: it has some later)
       if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
-      t.end("error", tailOf(errTail, "Claude Code stopped."), endOf(p));
+      // (one that never said anything, and wasn't ended by a signal, couldn't start: it never had the message)
+      const ended = endOf(p);
+      t.end("error", tailOf(errTail, "Claude Code stopped."), me.said || ended.why === "signal" ? ended : undefined);
     })().catch(() => {});
     return me;
   }

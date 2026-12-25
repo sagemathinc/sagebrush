@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { join } from "node:path";
 import { endOf } from "../src/agents/turn.ts";
 import { Chats } from "../src/chats/chats.ts";
-import { Endings } from "../src/chats/endings.ts";
+import { Endings, LATE_STOP } from "../src/chats/endings.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("endings");
@@ -18,15 +18,20 @@ process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+/** whether an agent was given the person's late Stop */
+const heardLate = (agent) => (agent === "claude" ? lines(process.env.STUB_REQUESTS).at(-1)?.text === LATE_STOP : lines(process.env.STUB_LOG).filter((x) => x.method === "turn/start" || x.method === "turn/steer").at(-1)?.params.input[0].text === LATE_STOP);
 /** every text an agent was given, in order */
 const given = (agent) => agent === "claude" ? lines(process.env.STUB_REQUESTS).map((x) => x.text) : lines(process.env.STUB_LOG).filter((x) => x.turnStart).map((x) => x.turnStart.text);
 const FROM = "[From this host, not the person's words: ";
 const PERSON = /^\[From this host, not the person's words: the person stopped (your last turn|an earlier turn of yours)\. Don't take that work up again unless [^\]]*\]\n\n/;
-const NOBODY = (why) => (t) => t.startsWith(`${FROM}your last turn was cut off because ${why}. Nobody stopped you, whatever your session says. Check what the commands it cut off did, then go on.]\n\n`);
+const NOBODY = (why) => (t) => t.startsWith(`${FROM}your last turn was cut off because ${why}. This host had received no Stop from the person, whatever your session says. Check what the commands it cut off did, then go on.]\n\n`);
+
+const HELD = (which) => (x) => x.startsWith(`${FROM}the person stopped ${which}, and hasn't written since. Don't take that work up again unless they ask.]\n\n`);
 
 const pids = new Map();
+let heard = () => {};
 const open = (name) => new Chats({
-  dir: join(home, name), onEvent: () => {},
+  dir: join(home, name), onEvent: (e) => heard(e),
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: (pid, runs) => { if (runs) pids.set("claude", pid); } },
   codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) pids.set("codex", pid); } },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
@@ -42,7 +47,11 @@ for (const agent of ["claude", "codex"]) {
   const say = (text, more = {}) => C.send(id, { id: `m${++n}`, text, ...more });
   const next = async (text, more) => { const k = given(agent).length; say(text, more); await until(() => given(agent).length > k); await idle(); return given(agent).at(-1); };
   /** a turn with a tool running */
-  const running = async () => { const k = evs().length; say(work); await until(() => evs().slice(k).some((e) => e.params.event?.type === "tool_call_started"), 15_000); };
+  const began = async (go) => { const k = evs().length; go(); const at = () => evs().slice(k).find((e) => e.params.event?.type === "tool_call_started"); await until(at, 15_000); if (!at()) ok(false, `${agent}: (a turn with a tool running)`); return at()?.params.turn_id; };
+  const running = () => began(() => say(work));
+  /** the next text it's given, by a wake */
+  const woken = async (text) => { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text }); await until(() => given(agent).length > k); await idle(); return given(agent).at(-1); };
+  const again = async () => { C.stopAll(); await idle(); C = open(name); };
   const only = async (what) => { const t = await next("and another"); ok(t === "and another", `${agent}: …${what}: once, not with the turn after`, t); };
 
   await next("hello");
@@ -58,19 +67,117 @@ for (const agent of ["claude", "codex"]) {
   await only("said");
 
   // ---- Stop, and then it's other agents that write: it stands until the person does
-  const HELD = (which) => (x) => x.startsWith(`${FROM}the person stopped ${which}, and hasn't written since. Don't take that work up again unless they ask.]\n\n`);
   await running();
   C.interrupt(id); await idle();
   const a1 = await next("first", { from: "helper" }), a2 = await next("second", { from: "helper" });
   ok(HELD("your last turn")(a1) && HELD("an earlier turn of yours")(a2), `${agent}: Stop, then two messages from another agent: each says the person stopped it`, [a1, a2]);
-  { const k = evs().length; say(work, { from: "helper" }); await until(() => evs().slice(k).some((e) => e.params.event?.type === "tool_call_started"), 15_000); }
-  C.stopAll(); await idle(); C = open(name);
+  await began(() => C.wake(id, { id: `w${++n}`, text: work }));
+  await again();
+  ok(ends().at(-1).ended?.by === "host", `${agent}: (a wake's turn, its tool running, ended by the host)`, ends().at(-1));
   { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "it's five" }); await until(() => given(agent).length > k); await idle(); t = given(agent).at(-1); }
   ok(HELD("an earlier turn of yours")(t), `${agent}: …also with a wake, after a restart that ended another turn`, t);
   t = await next("what now");
   ok(PERSON.test(t) && t.includes("stopped an earlier turn of yours. ") && t.endsWith("]\n\nwhat now"), `${agent}: …until the person writes`, t);
   t = await next("third", { from: "helper" });
   ok(!t.includes(FROM), `${agent}: …and not after that`, t);
+
+  // ---- a Stop for a turn that was cut off already: it's that turn's, whatever was written of it
+  for (const restart of [false, true]) {
+    const T = await running();
+    process.kill(pids.get(agent), "SIGTERM"); await idle();
+    if (restart) await again();
+    const had = C.interrupt(id, T), more = C.interrupt(id, T);
+    ok(had === true && more === false && evs().filter((e) => e.method === "chat.stop" && e.params.turn_id === T).length === 1, `${agent}: Stop just after its program ended${restart ? " and the host restarted" : ""}: it counts, once`, [had, more]);
+    if (restart) await again();
+    t = await woken("it's five");
+    ok(HELD("your last turn")(t), `${agent}: …a wake after it says that the person stopped the turn`, t);
+    t = await next("what happened?");
+    ok(PERSON.test(t), `${agent}: …and so does the person's next message, never "go on"`, t);
+  }
+  { // (its program has ended, and the host still finds out why: nothing is written of its end yet. The turn is still the one
+    //  that runs, so the Stop is its own)
+    await again(); process.env.STUB_SLOW_END = "1";
+    const T = await running(), k = ends().length; C.send(id, { id: `m${++n}`, text: "a question", from: "helper" });
+    process.kill(pids.get(agent), "SIGTERM"); await until(() => !C[agent].running(id), 5000, 5);
+    const gap = C.isRunning(id) && ends().length === k, had = C.interrupt(id, T); await idle(); await sleep(700);
+    delete process.env.STUB_SLOW_END;
+    const now = ends().slice(k), quiet = !C.isRunning(id); await again();
+    t = await woken("it's five");
+    ok(gap && had === true && now.length === 1 && now[0].ended?.by === "person" && quiet && HELD("your last turn")(t), `${agent}: Stop after its program ended and before that's written: it counts, and what waited doesn't run`, [gap, had, now, quiet, t]);
+    await next("so"); }
+  { // (as an older page sends it, without the turn)
+    await running(); process.kill(pids.get(agent), "SIGTERM"); await idle();
+    const had = C.interrupt(id); t = await next("what happened?");
+    ok(had === true && PERSON.test(t), `${agent}: …also a Stop that doesn't name its turn`, [had, t]); }
+  { // (what waited behind the turn has begun by then: another agent's message, or the person's own from before the Stop)
+    for (const from of ["helper", undefined]) {
+      const T = await running(); C.send(id, { id: `m${++n}`, text: `${from ? "" : "slower "}a question`, ...(from ? { from } : {}) });
+      process.kill(pids.get(agent), "SIGTERM");
+      await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 5000, 2);
+      const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2;
+      await until(() => heardLate(agent), 8000); const late = heardLate(agent); await idle();
+      const end = ends().at(-1);
+      t = await next("another", { from: "helper" });
+      ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn cut off and ${from ? "another agent's" : "the person's queued"} message begun: that turn isn't ended, and the Stop stands`, [had, on, end, t]);
+      if (!from) ok(late, `${agent}: …and the turn that was told to go on hears of the Stop`);
+      await next("thanks");
+    }
+  }
+  { // (an old turn's id)
+    const T = await running(); process.kill(pids.get(agent), "SIGTERM"); await idle(); await next("go on");
+    const T2 = await running(), k = evs().length, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2;
+    process.kill(pids.get(agent), "SIGTERM"); await idle();
+    const had2 = C.interrupt(id, T); t = await next("and?");
+    ok(!had && on && !had2 && !evs().slice(k).some((e) => e.method === "chat.stop") && NOBODY("something on this computer ended your program")(t) || agent === "codex" && !had && on && !had2 && t.includes("received no Stop"), `${agent}: an old turn's Stop: a newer turn goes on, and what's kept of it stays`, [had, on, had2, t]); }
+
+  // ---- Stop, step by step: on disk before what waited is dropped, or the turn ended
+  { const T = await running(); C.send(id, { id: "behind", text: "a question", from: "helper" });
+    const at = `${name}-stop`; let first = null;
+    heard = (e) => { first ??= e; if (e.method === "chat.stop") cpSync(join(home, name), join(home, at), { recursive: true }); };
+    C.interrupt(id, T); heard = () => {}; await idle(); await next("so");
+    const was = name, C1 = C; name = at; C = open(name);
+    t = await woken("it's five");
+    ok(first?.method === "chat.stop" && HELD("your last turn")(t) && evs().some((e) => e.params.id === "behind" && e.params.state === "dropped"), `${agent}: the host killed just as a Stop is written: it stands, and what waited doesn't run`, [first, t]);
+    C.stopAll(); await idle(); name = was; C = C1; }
+  { // (a log that can't be written as the person presses it)
+    await running(); const l = C.get(id), append = l.append; l.append = () => { throw new Error("the disk is full"); };
+    C.interrupt(id); await idle(); l.append = append;
+    await again();
+    t = await woken("it's five");
+    ok(HELD("your last turn")(t), `${agent}: Stop while the log can't be written: kept once it can be`, t);
+    await next("so"); }
+  { // (nor as its program is ended, just before)
+    const T = await running(), l = C.get(id), append = l.append; l.append = () => { throw new Error("the disk is full"); };
+    process.kill(pids.get(agent), "SIGTERM"); await idle(); const had = C.interrupt(id, T); l.append = append;
+    await again();
+    t = await woken("it's five");
+    ok(had === true && HELD("your last turn")(t), `${agent}: …also one that comes after its program was ended`, [had, t]);
+    await next("so"); }
+  { // (and a message of the person's right behind it: they wrote)
+    await running(); C.interrupt(id); t = await next("do this instead");
+    const u = await next("a question", { from: "helper" });
+    ok(PERSON.test(t) && !u.includes(FROM), `${agent}: Stop and a message at once: heard with it, and not after`, [t, u]); }
+
+  // ---- its last event can't be written, though it completed
+  { const l = C.get(id), append = l.append; let no = 0; l.append = (m, p, ...r) => { if (p.event?.type === "turn_finished" && !no++) throw new Error("the disk is full"); return append.call(l, m, p, ...r); };
+    await next("hello"); l.append = append; const left = C.enders.size;
+    await again(); t = await next("again");
+    ok(no > 0 && left === 0 && t === "again", `${agent}: a completed turn whose end couldn't be written at once: written later, and nothing was cut off`, [no, left, t]); }
+
+  // ---- ended before it said anything
+  for (const sig of ["SIGTERM", "SIGINT"]) {
+    const k = given(agent).length; say("slower first"); await until(() => given(agent).length > k); await sleep(100);
+    process.kill(pids.get(agent), sig); await idle();
+    t = await next("next");
+    ok(t.includes("received no Stop from the person") && t.endsWith("]\n\nnext"), `${agent}: ended by ${sig} before it said anything: its agent hears of it`, t);
+  }
+  // ---- the host stops while its program, ended, was still starting
+  { await again(); process.env.STUB_INIT_DELAY_MS = "3000"; process.env.STUB_SLOW_END = "1"; pids.delete(agent);
+    const k = evs().length; say("hello"); await until(() => pids.has(agent)); await sleep(500);
+    process.kill(pids.get(agent), "SIGKILL"); await sleep(50); C.stopAll(); const said = evs().slice(k).map((e) => e.params.event).filter((e) => e?.type === "turn_finished");
+    delete process.env.STUB_INIT_DELAY_MS; delete process.env.STUB_SLOW_END; await idle(); C = open(name);
+    ok(said.length === 1 && (agent === "claude" || said[0].ended?.by === "host"), `${agent}: the host stops while its program was starting: the turn has an end`, said);
+    await next("so"); await next("well"); }
 
   // ---- its program ended by something else on this computer
   for (const sig of ["SIGTERM", "SIGKILL", "SIGINT"]) {
@@ -81,7 +188,7 @@ for (const agent of ["claude", "codex"]) {
     //  program has no memory group of its own)
     const why = ends().at(-1).ended?.why === "memory" ? "your program was ended, probably as memory ran out" : "something on this computer ended your program";
     t = await next("go on");
-    ok(NOBODY(why)(t) && t.endsWith("]\n\ngo on"), `${agent}: …and its agent hears that nobody stopped it`, t);
+    ok(NOBODY(why)(t) && t.endsWith("]\n\ngo on"), `${agent}: …and its agent hears that it wasn't the person`, t);
     await only("said");
   }
 
@@ -107,7 +214,7 @@ for (const agent of ["claude", "codex"]) {
   delete process.env.STUB_SLOW_END;
   C = open(name);
   t = await next("go on");
-  ok(NOBODY("this host stopped or restarted")(t), `${agent}: …and nobody stopped it`, t);
+  ok(NOBODY("this host stopped or restarted")(t), `${agent}: …and it wasn't the person`, t);
 
   // ---- the host killed (what's on disk at that moment is all there is)
   await running();
@@ -117,7 +224,7 @@ for (const agent of ["claude", "codex"]) {
   name = killed; C = open(name);
   C.stopAll(); C = open(name); // (and started twice)
   { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "the build is green" }); await until(() => given(agent).length > k); await idle(); t = given(agent).at(-1); }
-  ok(NOBODY("this host or this computer stopped without warning")(t) && t.endsWith("the build is green"), `${agent}: the host killed: nobody stopped it, said before a wake too`, t);
+  ok(NOBODY("this host or this computer stopped without warning")(t) && t.endsWith("the build is green"), `${agent}: the host killed: the line says so, before a wake too`, t);
   await only("said");
 
   // ---- an upgrade that can't wait
@@ -143,7 +250,7 @@ for (const agent of ["claude", "codex"]) {
   { const l = C.get(id), append = l.append; let full = true; l.append = (...a) => { if (full) throw new Error("the disk is full"); return append.call(l, ...a); };
     await idle(); await sleep(200); full = false; l.append = append; }
   t = await next("go on");
-  ok(NOBODY("this host couldn't write the conversation to its disk")(t), `${agent}: a turn the host ended as its log couldn't be written: nobody stopped it`, t);
+  ok(NOBODY("this host couldn't write the conversation to its disk")(t), `${agent}: a turn the host ended as its log couldn't be written: the line says so`, t);
   await running();
   { const l = C.get(id), append = l.append; l.append = () => { throw new Error("the disk is full"); };
     await idle(); await sleep(200); C.stopAll(); l.append = append; }
@@ -175,6 +282,22 @@ for (const agent of ["claude", "codex"]) {
   const f = await go("fail this"), g = await go("again");
   ok(f === "fail this" && g === "again", "a turn that failed with its program still there: nothing was cut off, and nothing is said", [f, g]);
   C.stopAll();
+}
+
+// ---- what a message is, by its last sending; and one that never ran, or was taken back, is no turn's
+{
+  const x = new Endings(), msg = (id, author, turn_id, command) => x.apply({ method: "chat.message", params: { id, author, text: "", ...(turn_id ? { turn_id } : {}), ...(command ? { command } : {}) } });
+  const rec = (id, state, turn_id) => x.apply({ method: "chat.receipt", params: { id, state, turn_id } }), ev = (turn_id, event) => x.apply({ method: "turn.event", params: { turn_id, agent: "codex", event } });
+  const run = (turn, ended) => { ev(turn, { type: "turn_started" }); ev(turn, { type: "tool_call_started" }); ev(turn, ended ? { type: "turn_finished", outcome: "error", ended } : { type: "turn_finished", outcome: "completed" }); };
+  msg("a", "person", undefined, true); rec("a", "dropped"); msg("b", "person", "t1"); run("t1", { by: "program", why: "exit" });
+  msg("a", "person", "t2"); run("t2");
+  ok(x.line("codex", true) === "", "a command that was dropped, its id sent again as words: those hear the line, once");
+  msg("c", "person", "t3"); run("t3", { by: "person" });
+  msg("d", "agent", "t4"); ev("t4", { type: "turn_started" }); ev("t4", { type: "model_prep", state: "failed" }); ev("t4", { type: "turn_finished", outcome: "error" });
+  msg("e", "person", "t5"); rec("d", "started", "t5"); ev("t5", { type: "turn_started" }); ev("t5", { type: "model_prep", state: "load" }); rec("e", "dropped"); ev("t5", { type: "model_prep", state: "ready" }); run("t5");
+  ok(x.line("codex", false).includes("hasn't written since"), "the person's message taken back while the turn waited: their Stop still stands", x.line("codex", false));
+  msg("f", "host", "t6"); msg("g", "person"); rec("g", "started", "t7"); run("t6"); run("t7");
+  ok(x.line("codex", false) === "", "a queued message of theirs whose turn began after its receipt: they wrote");
 }
 
 // ---- the log of a host from before this: a turn that says it was interrupted, not by whom

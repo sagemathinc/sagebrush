@@ -13,6 +13,8 @@ import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } fro
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { handoverOf } from "../src/agents/openmodel/driver.ts";
+import { cutLine } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -40,6 +42,12 @@ ok(JSON.stringify(trimSession(sess, 200)) === JSON.stringify(sess.slice(2)) && t
 ok(isSmall({ model: "qwen/qwen3.5-4b" }) && !isSmall({ model: "deepseek/deepseek-v4.1-flash" }) && isSmall({ model: "x" }, 8192), "a small model: a few billion parameters by its id, or a small context");
 const big = systemFor({ identity: "I", standing: "S", small: false, strict: false }), lean = systemFor({ identity: "I", standing: "S", small: true, strict: true });
 ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/.test(big) && /\\newcommand/.test(big) && lean.length < big.length * 0.75 && !/newcommand/.test(lean) && /strict mode/.test(lean), "the prompt: the rules learned in use; a lean one for small models; strict mode said", { big: big.length, lean: lean.length });
+
+{
+  // (the host's line on a turn that was cut off isn't part of what the person said, nor of its length)
+  const said = "notes ".repeat(650) + "Do not delete the original.", h = handoverOf([{ role: "user", content: cutLine({ by: "person" }, true) + said }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
+}
 
 // ================= the model store: keys stay here
 {

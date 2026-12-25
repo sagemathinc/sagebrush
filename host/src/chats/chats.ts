@@ -43,7 +43,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import type { Account, Emit, Ended, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
-import { Endings } from "./endings.ts";
+import { Endings, LATE_STOP } from "./endings.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate" | "withdrawn";
@@ -147,7 +147,7 @@ export class Chats {
   /** each conversation's last turn whose agent was given nothing, its program not installed: still waiting for it as the
    *  host stopped (resume), or failed (retry) */
   private ungiven = new Map<string, { turn: string; program: string; msgs: Msg[]; failed: boolean; opts?: { model?: string; effort?: string } }>();
-  /** receipts (and notices, {notice}, and a turn's events, {event}) that couldn't be written yet, written before the
+  /** receipts (and notices, {notice}, the person's Stop, {stop}, and a turn's events, {event}) that couldn't be written yet, written before the
    *  conversation's next event */
   private owed = new Map<string, Record<string, unknown>[]>();
   /** the event being written is a receipt whose questions were seen to when it was owed */
@@ -306,7 +306,7 @@ export class Chats {
     if (!o?.length) return null;
     while (o.length) {
       this.applied = !o[0].event;
-      try { if (o[0].event) l.append("turn.event", o[0].event as Record<string, unknown>, true); else if (o[0].notice) l.append("chat.notice", o[0].notice as Record<string, unknown>, true); else l.append("chat.receipt", o[0], true); o.shift(); } catch (e) { return e as Error; } finally { this.applied = false; }
+      try { if (o[0].event) l.append("turn.event", o[0].event as Record<string, unknown>, true); else if (o[0].stop) l.append("chat.stop", o[0].stop as Record<string, unknown>, true); else if (o[0].notice) l.append("chat.notice", o[0].notice as Record<string, unknown>, true); else l.append("chat.receipt", o[0], true); o.shift(); } catch (e) { return e as Error; } finally { this.applied = false; }
     }
     this.owed.delete(l.meta.id);
     return null;
@@ -773,8 +773,6 @@ export class Chats {
     // (worked: its agent did something, so it has what it was given, however the turn ends)
     // (given: its agent's own turn has begun; before that it waits for its program, and ungiven says that failed)
     let lost: string | null = null, t: Turn | null = null, worked = false, ungiven = false, given = false;
-    // (who ended it, if its last event couldn't be written)
-    let cutBy: unknown;
     // (a wake: what can't be written before its agent is given it means it isn't, and it goes again when it can be)
     const b = this.begun.get(chat), woke = b?.turn === turnId ? b : null;
     const notGiven = () => { if (woke && !woke.given && this.begun.get(chat) === woke) this.unhad([[chat, woke]]); };
@@ -791,15 +789,16 @@ export class Chats {
       if (!live()) return false;
       try { const owing = this.payOwed(l); if (owing) throw owing; l.append("turn.event", { turn_id: turnId, agent, event }, event.type === "model_prep" && event.state === "ready"); if (event.type === "turn_finished" || woke?.given && !BEGUN.has(String(event.type))) this.begun.delete(chat); return true; }
       catch (e) {
-        if (event.type === "turn_finished") { cutBy = event.ended; this.endings.get(chat)?.apply({ method: "turn.event", params: { turn_id: turnId, agent, event } }); }
-        // (how far an install is needn't be kept; that it failed, and how a turn whose agent was given nothing ended, is, once
+        // (how a turn ended is kept, once it can be: else a restart would say that the host was killed in it.
+        //  How far an install is needn't be; that it failed, and how a turn whose agent was given nothing ended, is, once
         //  it can be: a restart would take that turn up again)
         if (event.type === "model_prep" && event.state === "load") return false;
-        if (!given && event.state !== "ready") this.owed.set(chat, [...(this.owed.get(chat) ?? []), { event: { turn_id: turnId, agent, event } }]);
+        if (!given && event.state !== "ready" || event.type === "turn_finished") this.owed.set(chat, [...(this.owed.get(chat) ?? []), { event: { turn_id: turnId, agent, event } }]);
         if (lost || !given && !ungiven && event.type === "turn_finished") return false;
         lost = (e as Error).message;
         notGiven();
         this.o.log?.(`[chats] ${chat}: a turn's event couldn't be written (${lost}): the turn ends`);
+        if (event.type === "turn_finished") return false;
         this.enders.set(turnId, { by: "host", why: "disk" });
         queueMicrotask(() => t?.interrupt());
         return false;
@@ -844,6 +843,7 @@ export class Chats {
     this.running.set(chat, mine);
     this.o.onList?.();
     void mine.done.then((outcome) => {
+      this.enders.delete(turnId);
       // (what memory gave counts as shown only once the agent had it: the turn completed, or its agent did something. A
       //  turn whose start failed (the program missing, its process dying) gives it again next time)
       try { this.o.onStarted?.(l.meta, outcome === "completed" || worked); } catch {}
@@ -856,7 +856,7 @@ export class Chats {
       // (its last event says which messages its agent had; if that couldn't be written, their receipts do)
       for (const id of qs.waiting(turnId)) this.receipt(l, { id, state: outcome === "completed" ? "read" : "unread", turn_id: turnId });
       if (!given) this.payOwed(l);
-      else if (lost) { try { l.append("turn.event", { turn_id: turnId, agent, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000), ...(cutBy ? { ended: cutBy } : {}) } }); } catch {} }
+      else if (lost) { try { const owing = this.payOwed(l); if (owing) throw owing; l.append("turn.event", { turn_id: turnId, agent, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
       // (a chunk that can't close now stays in live.jsonl, whole, and closes at a later turn's end)
       try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
       // (its program couldn't be installed: what waited goes on waiting, with what it was for)
@@ -900,10 +900,34 @@ export class Chats {
     return true;
   }
 
+  /** The person's Stop: ends the running turn, and drops what was queued (endNow). `turn`: the one they saw running. It
+   *  never ends another; but if that one is just over, or was cut off (its program ended as they pressed), it counts for
+   *  it, so nobody goes on with it. It's on disk first, before anything is dropped or ended: a host killed at any point
+   *  after that knows of it. False: there was nothing to stop. */
+  interrupt(chat: string, turn?: string): boolean {
+    const l = this.logs.get(chat), r = this.running.get(chat), t = r?.ended ? undefined : r;
+    if (t && (turn === undefined || turn === t.id)) {
+      // (one whose agent has been given nothing has only its own end)
+      if (l && !this.waiting(chat)) this.owe(l, { stop: { turn_id: t.id, agent: l.meta.agent } });
+      return this.endNow(chat, { by: "person", why: "stopped" });
+    }
+    const late = l ? this.endings.get(chat)!.late(turn, !!t) : null;
+    if (late) this.owe(l!, { stop: { turn_id: late.turn, agent: late.agent } });
+    if (t) { if (late?.next && !this.waiting(chat)) this.tellStopped(chat, t); }
+    else if (turn === undefined || late) this.endNow(chat, { by: "person", why: "stopped" });
+    return !!late;
+  }
+  /** The running turn began by hearing that the one before was cut off, and to go on: it hears that the person stopped
+   *  that one after all, as soon as it takes words. */
+  private tellStopped(chat: string, t: Turn) {
+    if (t.ended || this.running.get(chat) !== t || t.canSteer() && t.steer(LATE_STOP)) return;
+    setTimeout(() => this.tellStopped(chat, t), 100);
+  }
+
   /** End the running turn, and drop what was queued: each dropped message gets a "dropped" receipt (a message queued
    *  after this, while the turn is still ending, isn't one of them: it runs next). Throws if a turn that waited is ended
    *  and that can't be written now: it's written when it can be, but a host that stops before then takes it up again. */
-  interrupt(chat: string, by: Ended = { by: "person", why: "stopped" }): boolean {
+  private endNow(chat: string, by: Ended): boolean {
     const dropped = this.queued.get(chat) ?? [];
     this.queued.delete(chat);
     const l = this.logs.get(chat);
@@ -954,7 +978,7 @@ export class Chats {
     const end = [...this.running.keys()].filter((chat) => !this.waiting(chat));
     this.hurried = !!this.paused;
     this.unhad([...this.begun].filter(([chat]) => end.includes(chat)));
-    for (const chat of end) this.interrupt(chat, { by: "host", why: "upgrade" });
+    for (const chat of end) this.endNow(chat, { by: "host", why: "upgrade" });
   }
   /** Wakes whose turn has only begun, and is about to be ended by the host (written first, so a kill meanwhile changes
    *  nothing): one its agent was never given is dropped, and given again (had);

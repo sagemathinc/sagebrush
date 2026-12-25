@@ -1,94 +1,108 @@
-// Who ended a conversation's last turn, for its agent to be told once. An agent's own record of a turn that was cut off
-// can say that the person stopped it when nobody did (Claude Code 2.1.358 writes that at a
-// SIGINT, Codex 0.180.0 at a SIGTERM and when the host interrupts it for an upgrade), and an agent that reads it stops
-// working and waits. So:
+// Who ended a conversation's last turn, for its agent to be told. An agent's own record of a turn that was cut off can
+// say that the person stopped it when they didn't (Claude Code 2.1.358 writes that at a SIGINT, Codex 0.180.0 at a
+// SIGTERM and when the host interrupts it for an upgrade), and an agent that reads it stops working and waits. So:
 //   - A turn that didn't complete has, in its "turn_finished" event, `ended`: {by, why}. `by`: "person" (Stop, or a
 //     message sent now), "host" (it stopped, or restarts for an upgrade, or can't write the conversation down) or
 //     "program" (the agent's own ended under the turn). A turn that failed with its program still there (a limit, an
 //     error of the service's) has none: nothing was cut off.
-//   - A turn with no end in the log is one the host was killed in: nobody stopped it.
-//   - The next turn that isn't a command begins with a line saying so (chats.ts start). The log keeps the message as it
-//     was sent. Once that turn's agent did anything, or completed, it isn't said again.
-//   - But the person's stop stands until they write again: it's said with each message from another agent, and each wake,
+//   - A turn with no end in the log is one the host was killed in.
+//   - The person's Stop is an event of its own ("chat.stop", with the turn it's for), on disk before anything is done
+//     about it. One that comes when its turn was cut off already, or is over, counts for that turn all the same, whatever
+//     was written of it before; never for a later turn.
+//   - The next turn that isn't a command begins with a line saying who it was (chats.ts start). The log keeps the message
+//     as it was sent. Once that turn's agent did anything, or completed, it isn't said again.
+//   - But the person's Stop stands until they write again: it's said with each message from another agent, and each wake,
 //     before that, and nothing that ends a turn meanwhile takes its place.
 // All of it is read from the log, event by event, the same as they're written and after a restart.
 import type { Ended } from "../agents/turn.ts";
 import { WORK } from "./questions.ts";
 
-type Cut = (Ended | { by: "nobody" }) & { /** the person's stop, which the agent has heard of */ told?: true };
+/** `turn`: the one that was cut off; `told`: the person's Stop, which the agent has heard of. */
+type Cut = { by: Ended["by"] | "nobody"; why?: Ended["why"]; turn: string; told?: true };
 
 const WHY: Record<NonNullable<Ended["why"]>, string> = {
   stopped: "this host stopped or restarted", upgrade: "this host restarted for an upgrade", disk: "this host couldn't write the conversation to its disk",
   memory: "your program was ended, probably as memory ran out", signal: "something on this computer ended your program", exit: "your program ended",
 };
+const HEAD = "[From this host, not the person's words: ";
 /** The line for `cut`; `person`: the message after it is the person's own. */
-export const cutLine = (cut: Cut, person: boolean) => `[From this host, not the person's words: ${cut.by === "person"
+export const cutLine = (cut: Omit<Cut, "turn">, person: boolean) => `${HEAD}${cut.by === "person"
   ? `the person stopped ${cut.told ? "an earlier turn of yours" : "your last turn"}${person ? "" : ", and hasn't written since"}. Don't take that work up again unless ${person ? "their message here asks for it or goes on from it" : "they ask"}.`
-  : `your last turn was cut off because ${"why" in cut && cut.why && Object.hasOwn(WHY, cut.why) ? WHY[cut.why] : cut.by === "nobody" ? "this host or this computer stopped without warning" : "it ended early"}. Nobody stopped you, whatever your session says. Check what the commands it cut off did, then go on.`}]\n\n`;
+  : `your last turn was cut off because ${cut.why && Object.hasOwn(WHY, cut.why) ? WHY[cut.why] : cut.by === "nobody" ? "this host or this computer stopped without warning" : "it ended early"}. This host had received no Stop from the person, whatever your session says. Check what the commands it cut off did, then go on.`}]\n\n`;
+/** What a turn is told that began with such a line, when the person's Stop for the turn before it came only then. */
+export const LATE_STOP = `${HEAD}the person has now pressed Stop for the turn before this one. Don't take that turn's work up again unless they ask.]`;
+/** A message's text without the line before it. */
+export const withoutCutLine = (text: string) => { const at = text.startsWith(HEAD) ? text.indexOf("]\n\n") : -1; return at < 0 ? text : text.slice(at + 3); };
 
 type Ev = { method: string; params: Record<string, unknown> };
 export class Endings {
   /** each agent's last turn, if it was cut off and the agent hasn't been told (a conversation can go from one to another) */
   private cuts = new Map<string, Cut>();
-  private now: { turn: string; agent: string; worked: boolean; /** waits for its agent's program to be installed: given nothing yet */ waits: boolean; command: boolean; host: boolean; /** it was given words of the person's */ person: boolean } | null = null;
-  private commands = new Set<string>();
-  private persons = new Set<string>();
-  /** what the turn to come is, by the message that names it */
-  private next: { turn: string; command: boolean; host: boolean; person: boolean } | null = null;
+  /** the turn that runs. waits: for its agent's program to be installed, given nothing yet; stopped: by the person */
+  private now: { turn: string; agent: string; worked: boolean; waits: boolean; stopped: boolean } | null = null;
+  /** the last one that ended; cut: cut off */
+  private last: { turn: string; agent: string; cut: boolean } | null = null;
+  /** what each message is: "command", or whose */
+  private kinds = new Map<string, string>();
+  /** the messages of each turn that hasn't ended */
+  private given = new Map<string, Set<string>>();
+  private has = (turn: string, is: (kind?: string) => boolean) => [...(this.given.get(turn) ?? [])].some((id) => is(this.kinds.get(id)));
 
   /** One event of the log, in its order. */
   apply(e: Ev) {
-    const p = e.params, turn = p.turn_id as string;
-    if (e.method === "chat.message") {
-      if (p.command === true) this.commands.add(String(p.id));
-      if (p.author === "person") this.persons.add(String(p.id));
-      if (turn) this.next = { turn, command: p.command === true, host: p.author === "host", person: p.author === "person" };
-    } else if (e.method === "chat.receipt" && this.now && this.now.turn === turn && (p.state === "started" || p.state === "delivered")) {
-      if (p.state === "started" && this.commands.has(String(p.id))) this.now.command = true;
-      if (this.persons.has(String(p.id))) this.now.person = true;
-    }
-    else if (e.method === "turn.event") {
+    const p = e.params, turn = p.turn_id as string, id = String(p.id);
+    const gets = () => { if (turn) this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id)); };
+    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : String(p.author)); gets(); }
+    else if (e.method === "chat.receipt") {
+      if (p.state === "started" || p.state === "delivered") gets();
+      // (it never ran, or was taken back: it's no turn's)
+      else if (p.state === "dropped") for (const m of this.given.values()) m.delete(id);
+    } else if (e.method === "chat.stop") {
+      if (this.now?.turn === turn) { this.now.stopped = true; return; }
+      this.cuts.set(String(p.agent), { by: "person", turn });
+      // (what the person wrote for the turn after it, they wrote before the Stop)
+      for (const m of this.given.values()) for (const x of [...m]) if (this.kinds.get(x) === "person") m.delete(x);
+    } else if (e.method === "turn.event") {
       const ev = p.event as { type?: string; state?: string; outcome?: string; ended?: Ended } | undefined, agent = String(p.agent);
       if (this.now?.turn !== turn) {
         this.over(); // (one with no end, before this: the host was killed in it)
         if (ev?.type === "turn_finished" || ev?.type === "turn_error") return;
-        const n = this.next?.turn === turn ? this.next : null;
-        this.now = { turn, agent, worked: false, waits: false, command: !!n?.command, host: !!n?.host, person: !!n?.person };
+        this.now = { turn, agent, worked: false, waits: false, stopped: false };
       }
       const t = this.now!;
       if (WORK.has(ev?.type ?? "")) t.worked = true;
       else if (ev?.type === "model_prep") t.waits = ev.state !== "ready";
-      // (or, its end not written on a disk that was full, what was written after it)
-      else if (ev?.type === "turn_finished" || ev?.type === "turn_error" && ev.ended) {
-        this.now = null;
-        if (t.waits) return;
-        // (its agent had what it was given, so it was told of the one before)
-        if (t.worked || ev.outcome === "completed") this.had(t);
-        if (ev.outcome !== "completed" && ev.ended) this.cut(t, ev.ended);
-      }
+      else if (ev?.type === "turn_finished") this.end(ev.outcome === "completed", (ev.outcome !== "completed" && ev.ended) || null);
     }
   }
-  /** A turn's agent had what it was given, so it knows of the one before. */
-  private had(t: { agent: string; command: boolean; person: boolean }) {
-    const c = this.cuts.get(t.agent);
-    if (!c || t.command) return;
-    if (c.by === "person" && !t.person) c.told = true; else this.cuts.delete(t.agent);
-  }
-  /** A turn cut off. Nothing but another takes the place of the person's stop, while that stands; and one whose program
-   *  ended before it did anything doesn't count. */
-  private cut(t: { agent: string; worked: boolean }, c: Cut) {
-    if (!t.worked && c.by === "program" || c.by !== "person" && this.cuts.get(t.agent)?.by === "person") return;
-    this.cuts.set(t.agent, { ...c });
+  private end(completed: boolean, by: Pick<Cut, "by" | "why"> | null) {
+    const t = this.now!, cut: typeof by = t.stopped ? { by: "person" } : by;
+    this.now = null;
+    if (!t.waits) {
+      // (its agent had what it was given, so it knows of the one before)
+      const c = this.cuts.get(t.agent);
+      if (c && (t.worked || completed) && !this.has(t.turn, (k) => k === "command")) { if (c.by === "person" && !this.has(t.turn, (k) => k === "person")) c.told = true; else this.cuts.delete(t.agent); }
+      // (nothing but another takes the place of the person's Stop, while that stands)
+      if (cut && (cut.by === "person" || this.cuts.get(t.agent)?.by !== "person")) this.cuts.set(t.agent, { ...cut, turn: t.turn });
+      this.last = { turn: t.turn, agent: t.agent, cut: !!cut };
+    }
+    this.given.delete(t.turn);
   }
   /** The log has been read and no turn runs: one with no end was cut off as the host was killed (but for one that waits
    *  for its program, which goes on, and a wake its agent did nothing for, which goes again). */
   over() {
     const t = this.now;
-    if (!t || t.waits) return;
-    this.now = null;
-    if (t.worked) this.had(t);
-    if (t.worked || !t.host) this.cut(t, { by: "nobody" });
+    if (t && !t.waits) this.end(false, t.worked || this.has(t.turn, (k) => k !== "host") ? { by: "nobody" } : null);
   }
   /** What `agent`'s next turn begins with ("" if its last wasn't cut off, or it knows). */
   line(agent: string, person: boolean) { const c = this.cuts.get(agent); return c ? cutLine(c, person) : ""; }
+  /** The person's Stop, for a turn that's over (none named: for the last, if it was cut off): the turn it counts for, or
+   *  null: it's an older one's, or that turn has it already. `running`: whether a turn runs. `next`: a turn that runs now began by hearing of another end. */
+  late(turn: string | undefined, running: boolean): { turn: string; agent: string; next: boolean } | null {
+    // (it's over, but its end couldn't be written yet: the Stop is, after it)
+    if (!running && this.now && (turn === undefined || turn === this.now.turn)) return { turn: this.now.turn, agent: this.now.agent, next: false };
+    const l = this.last, c = l && this.cuts.get(l.agent);
+    if (!l || (turn === undefined ? !l.cut || !!this.now : turn !== l.turn || !!this.now && !l.cut) || c?.by === "person" && c.turn === l.turn) return null;
+    return { turn: l.turn, agent: l.agent, next: !!c && c.by !== "person" && c.turn === l.turn };
+  }
 }
