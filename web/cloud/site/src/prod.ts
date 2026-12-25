@@ -30,7 +30,7 @@ export default {
     // (DEV's own sync routes, /api/sync/dev/ (the databaseSize probe's), don't exist here: a 404 before sync's gates,
     // whatever the request carries, so an unauthenticated check can see it)
     if (new URL(request.url).pathname.startsWith("/api/sync/dev/")) return Response.json({ error: "not found" }, { status: 404 });
-    // (the network relay for Linux in a tab: "no relay" until its settings are bound, then the accounts in RELAY_ACCOUNTS)
+    // (the network relay's tokens: "no relay" until its settings are bound, then the accounts in RELAY_ACCOUNTS)
     const relay = await handleRelayAccounts(request, env as unknown as RelayTokenEnv, ctx);
     if (relay) return relay;
     return (await handleSync(request, env as unknown as SyncSiteEnv)) ?? site.fetch!(request, e, ctx);
