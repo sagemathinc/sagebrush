@@ -5,7 +5,7 @@
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
 import { parseNotebook, putNumbers, unmark } from "../../src/exact-json.ts";
-import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, sourceOf, isObject, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -33,30 +33,32 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work.  A number JSON doesn't keep
  * (src/exact-json.ts) is a marked string in it, for unmark. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
-  const mdOf = (o) => putNumbers({ metadata: o.metadata ?? {} }).metadata, md = mdOf(doc);
+  const kept = (o) => putNumbers({ metadata: o.metadata ?? {}, attachments: o.attachments }), md = kept(doc).metadata;
   // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
   // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
   const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
   const spec = KERNELSPEC[doc.mode] ?? KERNELSPEC.python;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
-  const { mode: _was, ...sbRest } = md.sagebrush ?? {};
+  const { mode: _was, ...sbRest } = isObject(md.sagebrush) ? md.sagebrush : {};
   const sb = Object.hasOwn(FALLBACK_BASE, doc.mode) ? { ...sbRest, mode: doc.mode } : sbRest;
   const { sagebrush: _sb, ...rest } = md;
   const metadata = {
     ...rest,
-    // (nothing of Sagebrush's left: no note at all, never the old one)
-    ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
+    // (nothing of Sagebrush's left: no note at all, never the old one; a file's own that never held one, as it was)
+    ...(Object.keys(sb).length ? { sagebrush: sb } : Object.hasOwn(md, "sagebrush") && !_was ? { sagebrush: md.sagebrush } : {}),
     ...(same && !md.kernelspec ? {} : { kernelspec: same ? md.kernelspec : spec }),
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
-    if (c.type === "markdown" || c.type === "raw") {
-      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    }
+    // (its line ends as its file has them, if it wasn't changed)
+    const { source, metadata: own } = sourceOf(c), { metadata, attachments } = kept({ metadata: own, attachments: c.attachments });
+    const base = { id: c.id, metadata, source: toLines(source) };
+    if (c.type === "markdown" || c.type === "raw") return { cell_type: c.type, ...base, ...(attachments ? { attachments } : {}) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
-    if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
+    // (not in place of a file's own there that says nothing of Sagebrush's: null, {} or no object)
+    const { sagebrush: note } = base.metadata;
+    if (c.ms != null && (note === undefined || (isObject(note) && Object.keys(note).length))) base.metadata = { ...base.metadata, sagebrush: { ...note, ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
     return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };

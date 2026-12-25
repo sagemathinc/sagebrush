@@ -24,9 +24,13 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
+  others?: Partial<Record<ChatAgent, { model?: string; effort?: string }>>;
   /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
    *  the log instead): read, never written */
   asking?: string;
+  /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
+  key?: string;
 };
 
 export const LOG_FORMAT = 1;
@@ -46,6 +50,8 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
+    && [c.model, c.effort].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -174,6 +180,24 @@ export class ConversationLog {
     try { writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 }); } catch (e) { failed = e as Error; }
     try { this.saveMeta(); } catch (e) { failed ??= e as Error; }
     if (failed) throw failed;
+  }
+
+  /** The events of these numbers (each once, going up): only their lines are parsed. `lines`: the chunks' lines read
+   *  before, for a caller that asks again and again. Throws where one isn't there, or can't be read. */
+  pick(seqs: readonly number[], lines = new Map<string, string[]>()): LogEvent[] {
+    let k = 0;
+    return seqs.map((n) => {
+      while (k < this.chunks.length && this.chunks[k].b < n) k++;
+      const c = this.chunks[k];
+      let e: LogEvent | undefined;
+      if (c && c.a <= n) {
+        let ls = lines.get(c.file);
+        if (!ls) lines.set(c.file, (ls = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim())));
+        e = JSON.parse(ls[n - c.a] ?? "null");
+      } else e = this.live[n - (this.live[0]?.seq ?? 0)];
+      if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
+      return e;
+    });
   }
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest

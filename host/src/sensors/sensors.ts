@@ -29,12 +29,13 @@
 // Kept in <host>/sensors/sensors.json (a versioned state file, written before memory changes) and the approved copies
 // in <host>/sensors/approved/<id>.<sha>.json (0600; written before the state names them, so a crash between leaves
 // the approved one running).
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INVISIBLE, quote } from "../checks/checks.ts";
+import { isBusy, placeFor } from "../share.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
 import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun, type Schedule } from "./schedule.ts";
@@ -86,6 +87,8 @@ export type Sensor = {
   label?: { kind: Spec["kind"]; title: string };
   /** a run is owed (its time came; saved before it waits for a slot, so a restart still runs it, once) */
   due?: boolean;
+  /** the last time of its schedule that came (the kind's minimum holds after it, a pause between included) */
+  slot?: number;
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
 /** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
@@ -158,6 +161,8 @@ export type SensorsOptions = {
   now?: () => number;
   log?: (s: string) => void;
   changed?: () => void;
+  /** a script's process started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the scheduler's tick (tests); default 15 s */
   tickMs?: number;
 };
@@ -173,15 +178,18 @@ export function openSensors(o: SensorsOptions) {
   const log = o.log ?? (() => {});
   const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
   // (whether a node has module.registerHooks: asked once per interpreter, from a neutral folder)
+  // (null: it didn't say, on a machine too busy to run it: asked again the next time)
   const hooks = new Map<string, boolean>();
-  const nodeHooks = (interp: string) => {
-    let ok = hooks.get(interp);
-    if (ok === undefined) {
-      const r = spawnSync(interp, ["-e", "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 3)"], { cwd: tmpdir(), env: { PATH: SYSTEM_PATH, HOME: tmpdir() }, timeout: 15_000, stdio: "ignore" });
-      ok = r.status === 0;
-      hooks.set(interp, ok);
+  const nodeHooks = async (interp: string): Promise<boolean | null> => {
+    if (!hooks.has(interp)) {
+      const r = await new Promise<number | null>((done) => {
+        const p = spawn(interp, ["-e", "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 3)"], { cwd: tmpdir(), env: { PATH: SYSTEM_PATH, HOME: tmpdir() }, timeout: 120_000, killSignal: "SIGKILL", stdio: "ignore" });
+        p.on("error", (e) => done(isBusy(e) ? null : 1)); p.on("exit", (code) => done(code));
+      });
+      if (r === null) return null;
+      hooks.set(interp, r === 0);
     }
-    return ok;
+    return hooks.get(interp)!;
   };
   let st: State = readState(path, SENSORS_STATE);
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
@@ -206,8 +214,9 @@ export function openSensors(o: SensorsOptions) {
   const running = new Set<string>();
   /** the process groups of runs under way (killed at stop) */
   const groups = new Set<number>();
-  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped) */
-  const queue: { s: Sensor; by?: "person"; sha: string }[] = [];
+  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped; the
+   *  person's runs the version approved as it starts). asked: the schedule's, and the person asked for one too */
+  const queue: { s: Sensor; by?: "person"; asked?: true; sha: string }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
 
@@ -249,9 +258,13 @@ export function openSensors(o: SensorsOptions) {
     saveSoon(); changed();
   }
   /** title: the version's that ran (a run under way when a new version is approved says the old title) */
-  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "") {
+  //  (held on disk before the run is recorded, so a host killed right after still sends it. If it can't be saved, a
+  //   script's is held in memory all the same, its run being over; a scheduled prompt's (`key`) isn't, and stays owed)
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string): boolean {
+    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`;
+    if (!o.watches.wakeSaved(s.chat, text, key)) { if (key !== undefined) return false; o.watches.wake(s.chat, text); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
-    o.watches.wake(s.chat, `[sensor ${s.id} ${quote(title, 100)}] ${line}`);
+    return true;
   }
   // (why is the host's own text; what a script printed in it is quoted already)
   function failed(s: Sensor, why: string, title?: string) {
@@ -265,21 +278,28 @@ export function openSensors(o: SensorsOptions) {
     //  (a run owed under the new version is the new version's: left owed)
     if (s.approved?.sha !== sha) return;
     if (s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
+    const v = approvedSpec(s);
+    const t0 = now();
+    if (v.ok && v.spec.kind === "prompt") {
+      // (a prompt's run is its wake: held on disk first, and only then no longer owed, so a host killed at any point
+      //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
+      //  sent again. If it can't be saved, it stays owed and is tried again next tick)
+      const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
+      const held = wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
+      if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
+      if (!by) s.due = false;
+      s.fails = 0;
+      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
+      flush();
+      return;
+    }
     // (taken: no longer owed, on disk before it starts, so a host stopped mid-run doesn't run it again)
     // (if that can't be saved, it doesn't start: still owed, it's tried again next tick, never run twice)
     if (!by && s.due) { s.due = false; if (!flush()) { s.due = true; return; } }
-    const v = approvedSpec(s);
-    const t0 = now();
     if (!v.ok) {
       // (a copy that isn't what the person approved never runs: paused at once, said, approved again to run)
       record(s, { at: t0, ms: 0, exit: null, woke: false, error: v.why, ...(by ? { by } : {}) });
       if (s.state === "active") { s.state = "paused"; s.why = v.why; wakeOf(s, `didn't run: ${v.why}. It's paused; the person approves it again to run it.`); }
-      return;
-    }
-    if (v.spec.kind === "prompt") {
-      wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title);
-      s.fails = 0;
-      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
       return;
     }
     const spec = v.spec, title = spec.title;
@@ -287,7 +307,11 @@ export function openSensors(o: SensorsOptions) {
     const interp = which(lang.bin);
     // (node must be able to pin what a script loads, for import as for require: an older node is refused like a
     //  missing one)
-    const why0 = !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : lang.bin === "node" && !nodeHooks(interp) ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
+    const hooked = interp && lang.bin === "node" ? await nodeHooks(interp) : true;
+    // (that may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken off
+    //  what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
+    if (stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) return;
+    const why0 = hooked === null ? "this host was too busy to start node" : !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : !hooked ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
     if (why0) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: why0, ...(by ? { by } : {}) }); failed(s, why0, title); return; }
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
@@ -312,11 +336,13 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
+    const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env, home);
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
-      const p = spawn(interp, [...lang.args, ...(pre ? ["--require", pre] : []), file], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
+      o.onProcess?.(pid, true);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
       // (the run ends when its process exits (what it printed is read for a moment more), or at its timeout: never
       //  later, whatever else still holds its output open)
@@ -324,6 +350,7 @@ export function openSensors(o: SensorsOptions) {
         if (done) return;
         done = true; clearTimeout(timer); if (grace) clearTimeout(grace);
         kill(); if (pid) groups.delete(pid);
+        o.onProcess?.(pid, false);
         try { p.stdout?.destroy(); } catch {}
         try { p.stderr?.destroy(); } catch {}
         resolve({ code: timedOut ? null : code, out, err, timedOut });
@@ -338,13 +365,16 @@ export function openSensors(o: SensorsOptions) {
       p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
       p.on("close", (code) => finish(code));
     });
+    // (the whole machine's count says nothing of a script that ended by itself)
+    const full = !r.timedOut && r.code !== 0 && (place.own || r.code === null || r.code === 137) && place.outOfMemory();
+    place.over();
     try { rmSync(home, { recursive: true, force: true }); } catch {}
     const ms = now() - t0;
     // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
     if (s.state === "ended" || stopped) return;
     if (r.timedOut || r.code !== 0) {
       // (its stderr is the script's: quoted wherever it's shown)
-      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
+      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : full ? "stopped: this host ran out of memory" : r.code === null ? "stopped by something else on this host" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
       record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
       failed(s, why, title);
       return;
@@ -354,19 +384,33 @@ export function openSensors(o: SensorsOptions) {
     if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
   }
-  // (at most 4 at once; the rest wait their turn, none refused; a sensor already running isn't queued twice)
+  // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
+  //  run due meanwhile stays owed); the person's "run it now" waits for that run to end, then runs what's approved now)
   function enqueue(s: Sensor, by?: "person") {
-    if (!s.approved || running.has(s.id)) return;
+    if (!s.approved || (!by && running.has(s.id))) return;
     // (one waiting run per sensor; one waiting under an approval since replaced gives way to this one)
     const i = queue.findIndex((q) => q.s.id === s.id);
-    if (i >= 0) { if (queue[i].sha === s.approved.sha) return; queue.splice(i, 1); }
+    if (i >= 0) {
+      const q = queue[i];
+      if (q.by) return;
+      if (q.sha === s.approved.sha) { if (by) q.asked = true; return; }
+      if (q.asked) { q.by = "person"; return; }
+      queue.splice(i, 1);
+    }
     queue.push({ s, by, sha: s.approved.sha });
     pump();
   }
   // (nothing starts while the person pauses: queued runs wait for the resume)
   function pump() {
-    while (active < LIMITS.concurrent && queue.length && !stopped && !o.watches.isPaused()) {
-      const { s, by, sha } = queue.shift()!;
+    while (active < LIMITS.concurrent && !stopped && !o.watches.isPaused()) {
+      // (never two runs of one sensor at once: the next whose sensor isn't running)
+      const i = queue.findIndex((q) => !running.has(q.s.id));
+      if (i < 0) break;
+      const [q] = queue.splice(i, 1), s = q.s;
+      // (the schedule's own waiting run is dropped if the sensor is paused, or has a new version, by then: one the person
+      //  asked for isn't, and runs what's approved now)
+      const by = q.by ?? (q.asked && (s.state !== "active" || s.approved?.sha !== q.sha) ? "person" as const : undefined);
+      const sha = by ? s.approved?.sha ?? q.sha : q.sha;
       // (a run waiting under an approval since replaced is dropped here, before it takes a slot)
       if (s.approved?.sha !== sha) continue;
       active++; running.add(s.id);
@@ -376,6 +420,9 @@ export function openSensors(o: SensorsOptions) {
   /** The run after `slot` (the one just due), at least a kind's minimum after it (a schedule's slots on either side
    *  of a clock change or a day's end can fall closer than that). */
   const nextAfter = (s: Sensor, slot: number, t: number) => nextRun(s.approved!.schedule, Math.max(t, slot + (s.approved!.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1));
+  /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
+   *  as any other. */
+  const nextFrom = (s: Sensor) => (Number.isFinite(s.slot) ? nextAfter(s, s.slot!, now()) : nextRun(s.approved!.schedule, now()));
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
@@ -385,8 +432,8 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      const next = nextAfter(s, s.next, t);
-      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.due = true; }); }
+      const slot = s.next, next = nextAfter(s, slot, t);
+      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
     for (const s of st.sensors) if (s.due && s.state === "active") enqueue(s);
@@ -435,7 +482,8 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.${note}` };
     },
-    /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule. */
+    /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule (a
+     *  new version of one that is paused, by them or after failures, too: approving it starts it). */
     approve(id: string, sha: string): { ok: true } | { ok: false; why: string } {
       const s = st.sensors.find((x) => x.id === id && x.state !== "ended");
       if (!s?.proposal) return { ok: false, why: "no proposal waits for that sensor" };
@@ -448,7 +496,7 @@ export function openSensors(o: SensorsOptions) {
         x.approved = { sha, at: now(), title: spec.title, kind: spec.kind, schedule: spec.schedule };
         // (a new version runs on its own schedule: a run owed under the old one is dropped)
         x.label = { kind: spec.kind, title: spec.title }; x.due = false;
-        delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(spec.schedule, now());
+        delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x);
       });
       tidy();
       changed();
@@ -471,22 +519,44 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return true;
     },
+    /** The person pauses one that runs: its schedule stops until they resume it or approve a new version of it, and a run
+     *  owed is let go, one waiting for a slot too (one under way ends as it would; one they asked for themselves still
+     *  runs). They may still run it by hand. */
+    suspend(id: string): boolean {
+      if (!st.sensors.some((x) => x.id === id && x.state === "active")) return false;
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "paused"; x.why = "by the person"; x.next = null; x.due = false; });
+      const i = queue.findIndex((q) => q.s.id === id);
+      if (i >= 0 && !queue[i].by) { if (queue[i].asked) queue[i].by = "person"; else queue.splice(i, 1); }
+      changed();
+      return true;
+    },
+    /** Its runs kept, the last first; null: no such sensor. */
+    runs(id: string): Run[] | null { const s = st.sensors.find((x) => x.id === id); return s ? s.runs.toReversed() : null; },
+    /** What the person approved, read from the approved copy, checked as it is before each run: a copy that changed since
+     *  is never shown as theirs. */
+    approved(id: string): { ok: true; sha: string; at: number; spec: Spec } | { ok: false; why: string } {
+      const s = st.sensors.find((x) => x.id === id && x.state !== "ended");
+      if (!s?.approved) return { ok: false, why: "no approved sensor with that id" };
+      const v = approvedSpec(s);
+      return v.ok ? { ok: true, sha: s.approved.sha, at: s.approved.at, spec: v.spec } : v;
+    },
     /** The person resumes a paused one (its fails cleared). A copy that changed needs approving again, not resuming. */
     resume(id: string): { ok: true } | { ok: false; why: string } {
       const s = st.sensors.find((x) => x.id === id && x.state === "paused");
       if (!s) return { ok: false, why: "no paused sensor with that id" };
       const v = approvedSpec(s);
       if (!v.ok) return v;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(x.approved!.schedule, now()); });
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x); });
       changed();
       return { ok: true };
     },
-    /** The person runs an approved one now. */
-    runNow(id: string): boolean {
+    /** The person runs an approved one now: "started", or "queued" (it runs once this sensor's run under way ends, a
+     *  slot is free, or wake-ups are resumed); null: no such sensor. */
+    runNow(id: string): "started" | "queued" | null {
       const s = st.sensors.find((x) => x.id === id && x.approved && x.state !== "ended");
-      if (!s) return false;
+      if (!s || stopped) return null;
       enqueue(s, "person");
-      return true;
+      return queue.some((q) => q.s.id === id) ? "queued" : "started";
     },
     /** Proposals waiting for the person, with everything they approve: the whole spec and its sha. */
     pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },

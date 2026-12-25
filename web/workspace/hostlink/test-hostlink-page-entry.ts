@@ -10,7 +10,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
+import { askOwner, FORGET_MARK, forgetHosts, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -38,6 +38,8 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   records: () => hostRecords(),
   plant: (r: HostRecord) => keepHost(r),
   epoch: () => linkEpoch(),
+  /** who is signed in was asked, and the page hasn't read the answer yet */
+  asking: () => ownerAsked(),
   forget: () => forgetHosts(),
   /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
   async seen(id: string) {

@@ -8,7 +8,8 @@
 // The keys the host trusts (release/key.ts): without --keys, the production keys, and the build refuses while they're
 // unset, or if one is the prototype's key (a released host must never trust it). --keys (a test's or a developer's
 // own keys) is never used by the release workflow.
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CHANNELS, PRODUCTION, isKey, releaseKeysProblem } from "./src/release/key.ts";
 import { VERSION_RE } from "./src/release/upgrade.ts";
@@ -27,17 +28,30 @@ export function buildKeys(given?: { active: string; recovery: string }, producti
   return { active: production.active, recovery: production.recovery };
 }
 
+/** The core that saves a host's folder (src/drive/core-module.ts) goes into the executable: its bytes are the pinned ones,
+ *  fetched first where they aren't here yet. */
+export function checkCore(root = join(here, "..")): void {
+  const name = "sagebrush-cloud-core.wasm", file = join(root, "wasm", name);
+  const pin = (JSON.parse(readFileSync(join(root, "wasm", "pins.json"), "utf8")) as { modules: Record<string, { sha256: string }> }).modules[name].sha256;
+  const good = () => existsSync(file) && createHash("sha256").update(readFileSync(file)).digest("hex") === pin;
+  if (good()) return;
+  const r = Bun.spawnSync(["node", join(root, "scripts", "wasm-fetch.mjs")], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  if (!good()) throw new Error(`wasm/${name} isn't the one wasm/pins.json names, and it couldn't be fetched:\n${r.stdout}${r.stderr}`);
+}
+
 export function buildHost(o: { version?: string; channel?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
   if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
   const channel = o.channel ?? "dev";
   if (!(CHANNELS as readonly string[]).includes(channel)) throw new Error(`--channel: ${CHANNELS.join(" or ")}`);
   const keys = buildKeys(o.keys);
+  if (!o.entry) checkCore();
   mkdirSync(o.out, { recursive: true });
   const made: string[] = [];
   for (const t of o.targets) {
     if (!/^(linux|darwin|windows)-(x64|arm64)$/.test(t)) throw new Error(`not a target: ${t}`);
     const exe = join(o.out, `sagebrush-host-${t}${t.startsWith("windows") ? ".exe" : ""}`);
-    const args = ["build", "--compile", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
+    // (it reads no settings from the folder it starts in)
+    const args = ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
       ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
       "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
       "--define", `SB_CHANNEL=${JSON.stringify(channel)}`,

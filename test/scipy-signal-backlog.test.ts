@@ -95,14 +95,14 @@ test("each backlog fix has a row that fails without it", () => {
   const dir = mkdtempSync(join(tmpdir(), "signal-backlog-"));
   const mutants: [string, string, string, string][] = [
     ["20756 ", "numpy/__init__.py", "full_ = [(x - low) % span + low for x in full_]", "pass"],
-    ["20757 s.lfil", "scipy/signal/_filter.py", "raise np.exceptions.AxisError(axis, x.ndim)", "pass"],
+    ["20757 s.lfil", "scipy/signal/_filter.py", "axis = _numpy_axis(axis, x.ndim)", "axis %= x.ndim"],
     ["21051 ", "scipy/linalg.py", "B[::2, 1::2] = -A.imag", "B[::2, 1::2] = A.imag"],
     ["21052 s.conv", "scipy/signal/_filter.py", "fill = _discard_imag(fill)", "_refuse_fill(dtype)"],
     ["21052 s.conv", "scipy/signal/_filter.py", "not info.min <= int(fill) <= info.max", "False"],
     ["21052 s.conv", "scipy/signal/_filter.py", "info.min <= int(fill) <= info.max", "info.min <= fill <= info.max"],
     ["21052 s.conv", "scipy/signal/_filter.py", "if not np.can_cast(fill.dtype, dtype):", "if False:"],
     ["21052 s.conv", "scipy/signal/_filter.py", 'if dtype.kind != "c":\n        _discard_imag(np.complex128(0))', "if True:\n        _discard_imag(np.complex128(0))"],
-    ["21052 s.upf", "scipy/signal/_filter.py", "cval = _discard_imag(cval)", "raise TypeError"],
+    ["21052 s.upf", "scipy/signal/_filter.py", "return _real(cval)", "raise TypeError"],
     ["21053 ", "scipy/signal/_design.py", "np.argsort(-(1 / roots).imag)", "np.argsort(roots.imag)"],
     ["2 ", "scipy/signal/_filter.py", "return np.asarray(fill).astype(dtype)", "return _fill_item(fill.item(), dtype)"],
     ["2 ", "scipy/signal/_filter.py", 'if dtype.kind == "u" and isinstance(fill, np.generic)', "if False and isinstance(fill, np.generic)"],
@@ -111,8 +111,8 @@ test("each backlog fix has a row that fails without it", () => {
     ["4 s.symiirorder1", "scipy/signal/_splines.py", "abs(weight) ** 2 <= precision * precision", "abs(weight) <= precision"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if r <= -1:", "if False:"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if c0 else math.inf * cssq", "if c0 else 0.0"],
-    ["5 s.upf", "scipy/signal/_filter.py", "cval = float(cval.item())", "pass"],
-    ["5 s.lfi", "scipy/signal/_filter.py", "if len(a) > 1 and not -x.ndim <= axis < x.ndim:", "if len(a) > 1 and x.ndim == 0:"],
+    ["5 s.upf", "scipy/signal/_filter.py", "            return float(value)", "            raise TypeError"],
+    ["5 s.lfi", "scipy/signal/_filter.py", "        if not -x.ndim <= axis < x.ndim:", "        if x.ndim == 0:"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, b.dtype)", "np.roots(b)"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, a.dtype)", "np.roots(a)"],
   ];

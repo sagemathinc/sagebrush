@@ -21,3 +21,17 @@ test("Sage mode: GF and conway_polynomial under the shared Conway cap (LIMIT-PR4
   assert.deepEqual(diffs.slice(0, 20), [], `${diffs.length} lines differ`);
   assert.equal(g.length, w.length);
 });
+
+// With no work limit (the default) a cold Conway search still stops:
+// after _sage_ff.CONWAY_CAP of work, exactly at its charge, or at once when
+// plainly out of reach, in master's words asking for modulus=; the search
+// with the constant term fixed finds what the full search finds.
+// test/conway_cap_cases.py; its .out was checked against Sage 10.9.
+test("Sage mode: an unlimited cold Conway search stops at the cap or at once", () => {
+  const got = execFileSync(process.execPath, [CLI, TEST + "conway_cap_cases.py"], { encoding: "utf8", maxBuffer: 16 << 20 });
+  const want = readFileSync(TEST + "conway_cap_cases.out", "utf8");
+  const g = got.split("\n"), w = want.split("\n");
+  const diffs = w.map((line, i) => (line === g[i] ? null : `${i + 1}: want ${line}\n   got ${g[i]}`)).filter((x) => x !== null);
+  assert.deepEqual(diffs.slice(0, 20), [], `${diffs.length} lines differ`);
+  assert.equal(g.length, w.length);
+});

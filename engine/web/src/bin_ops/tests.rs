@@ -82,6 +82,34 @@ fn json(op: &str, p: u64, a: &[u64], b: &[u64]) -> Value {
 }
 
 #[test]
+fn xgcd_replies() {
+    use sagebrush_arith::nmod_poly;
+    let op = "nmod_poly_xgcd";
+    let call = |p, a: &[u64], b: &[u64]| results(&call_bin(&req(op, p, &[a, b])));
+    // by hand over GF(7): x^2 + 1 = (x + 4)(x + 3) + 3, inverse of 3 = 5
+    assert_eq!(call(7, &[1, 0, 1], &[3, 1]), Ok(vec![vec![1], vec![5], vec![1, 2]]));
+    // a zero cofactor has no words
+    assert_eq!(call(7, &[1, 2, 1], &[3, 3]), Ok(vec![vec![1, 1], vec![], vec![5]]));
+    assert_eq!(call(7, &[3, 3], &[1, 2, 1]), Ok(vec![vec![1, 1], vec![5], vec![]]));
+    assert_eq!(call(7, &[3], &[2]), Ok(vec![vec![1], vec![], vec![4]]));
+    let cut = nmod_poly::XGCD_CUTOFF;
+    for p in [2, 998244353, (1u64 << 61) - 1, 9223372036854775783] {
+        let m = Modulus::new(p);
+        for (la, lb) in [(300, 200), (cut, cut + 1), (cut + 1, cut + 1), (2 * cut + 3, 2 * cut)] {
+            let mut a: Vec<_> = (0..la as u64).map(|i| (31 * i * i + 5 * i + 23) % p).collect();
+            let mut b: Vec<_> = (0..lb as u64).map(|i| (i * i * i + 17) % p).collect();
+            a.push(1);
+            b.push(1);
+            let r = call(p, &a, &b).unwrap();
+            let [g, s, t] = &r[..] else { panic!("three results") };
+            assert_eq!(g, &nmod_poly::gcd(&a, &b, &m), "{p} {la} {lb}");
+            assert_eq!(&nmod_poly::add(&nmod_poly::mul(s, &a, &m), &nmod_poly::mul(t, &b, &m), &m), g);
+            assert!(g.len() + s.len() + t.len() <= a.len() + b.len());
+        }
+    }
+}
+
+#[test]
 fn resultant_beyond_the_json_envelope() {
     // Sage 10.10, including both sides of the old degree boundary.
     let op = "nmod_poly_resultant";
@@ -179,7 +207,7 @@ fn refusals_have_their_codes_and_offsets() {
     let r = call_bin(&frame("nmod_poly_divrem", &args));
     assert_eq!(results(&r), Err((Code::Domain as u16, at)));
     // an unknown op, a JSON request, a legacy mpoly frame
-    assert_eq!(results(&call_bin(&frame("nmod_poly_xgcd", &[]))).unwrap_err().0, Code::Op as u16);
+    assert_eq!(results(&call_bin(&frame("nmod_poly_none", &[]))).unwrap_err().0, Code::Op as u16);
     assert_eq!(results(&call_bin(b"{\"fn\":\"nmod_poly_mul\"}")).unwrap_err().0, Code::Header as u16);
     assert_eq!(results(&call_bin(&frame(op, &[])[4..])).unwrap_err().0, Code::Header as u16);
 }
