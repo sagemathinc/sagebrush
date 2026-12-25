@@ -1,7 +1,8 @@
 // Conversations made on disk, as a host's log has them (host/src/chats/log.ts), for the suites that need long ones: in
 // closed chunks of 500 events, with a meta.json, before the host that opens them starts.
 //   synthChat(chatsDir, {id, title, turns, at, say, events}) -> {id, events}
-//     say(i): turn i's words: {person?, agent?, tool?, output?, calls?}; what it leaves out is filler
+//     say(i): turn i's words: {person?, agent?, tool?, output?, calls?, steer?: [the person's, sent while the agent
+//     writes, and what the agent's message goes on with]}; what it leaves out is filler
 //     events(i): turn i's events as they are, instead: [[method, params], …]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ export function turnEvents(i, say = {}) {
     out.push(ev({ type: "tool_call_finished", call: `c${i}_${c}`, status: "ok", duration_ms: 12, body: say.output ?? filler(i * 7 + c, 120) }));
   }
   message(`m${i}`, say.agent ?? `Answer ${i}: ${filler(i + 3, 60)}`);
+  if (say.steer) out.push(["chat.message", { id: `s${i}`, author: "person", text: say.steer[0], steer: true }], ["chat.receipt", { id: `s${i}`, state: "delivered" }], ev({ type: "text_delta", message: `m${i}`, revision: 1, text: say.steer[1] }));
   out.push(ev({ type: "turn_finished", outcome: "completed" }));
   return out;
 }

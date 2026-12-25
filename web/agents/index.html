@@ -735,6 +735,9 @@
   body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
   body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
   body.ui-next nav.side #side-files .sec-b { contain: size; }
+  /* (Search chats open: the sidebar is its results', all but the account at the foot; closed, it's as it was) */
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) { flex: 1 1 0; max-height: none; }
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(button, .side-split, .side-sec) { display: none; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */

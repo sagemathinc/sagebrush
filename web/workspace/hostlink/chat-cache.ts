@@ -62,6 +62,8 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
       })());
     },
     drop(host: string, chat: string) { quiet(rows.del(host, chat)); },
+    /** The chats kept, and when each was last written (no chat is read for it). */
+    async list(): Promise<{ host: string; chat: string; at: number }[]> { try { return await rows.keys(); } catch { return []; } },
     async keepOnly(hosts: Set<string>) { try { for (const x of await rows.keys()) if (!hosts.has(x.host)) await rows.del(x.host, x.chat); } catch {} },
   };
 }

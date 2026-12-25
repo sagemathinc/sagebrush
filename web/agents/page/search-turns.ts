@@ -7,10 +7,11 @@ import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
 import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
+import { setStays } from "./host-past";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
-import { delegateUi, editor, setOpenArtifact } from "./state";
+import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
@@ -21,25 +22,42 @@ export const revealEntry = (entry: string): boolean => reader?.reveal(entry) ?? 
 
 // (a task's view over the chat (delegate-ui.ts): neither the find bar nor the Turns view is the chat's then)
 const taskShown = () => document.body.classList.contains("task-shown");
-const shown = () => (taskShown() ? null : current());
+const shown = () => (taskShown() ? null : hostAgents?.past.thread() ?? current());
+/** the same for the Turns view: never of a part of a chat, far back */
+const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current());
 
-/** A result of Search chats: its chat shown (as its row in the chat list shows it), then found in it at its place. */
+/** the results pressed: only the last one opens */
+let pressed = 0;
+/** A result of Search chats: its chat shown (as its row in the chat list shows it), then found in it at its place. One
+ *  far back in a chat on a host: with what's around it read first (host-past.ts). */
 async function openHit(h: OpenHit) {
-  const t = state.threads.find((x) => x.id === h.chat);
-  if (!t) { toast("That chat isn't in this browser any more.", 4000); return; }
+  // (a host's results are of its own chats only)
+  const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
+  const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
+  if (!(await there())) { lost(); return; }
+  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq) : null;
+  // (nor once the person has gone to another chat meanwhile)
+  if (mine !== pressed || state.current !== was) return;
+  if (!(await there())) { lost(); return; }
+  if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
   // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
-  if (t.id === state.current) {
-    if (fileMode) { if (!(await leaveFiles())) return; renderAll(); }
+  if (h.chat === state.current) {
+    if (fileMode && !(await leaveFiles())) return;
+    at?.show();
+    renderAll();
   } else {
     if (!(await mayLeaveThread())) return;
-    state.current = t.id;
-    setOpenArtifact(lastOpen(t));
+    // (gone meanwhile: its host forgotten, or removed there)
+    if (!(await there())) return;
+    at?.show();
+    state.current = h.chat;
+    setOpenArtifact(lastOpen(current()));
     save();
     renderAll();
   }
   document.body.classList.remove("nav-open");
-  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, field: h.field, key: h.key } });
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, exact: h.source !== "browser" && h.seq !== undefined } });
 }
 
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
@@ -56,6 +74,9 @@ function start({ headerTools }: PageSlots) {
   findBar = mountFindBar({
     header: $(".top"), actions: headerTools, log: $("#log"),
     thread: shown,
+    whole: () => (taskShown() ? null : hostAgents?.past.whole() ?? null),
+    reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
+    missing: () => toast("That match isn't shown in this chat.", 4000),
     node: renderedNode,
     reveal: (entry) => reader?.reveal(entry) ?? false,
     active(e) {
@@ -66,15 +87,19 @@ function start({ headerTools }: PageSlots) {
     },
     focusBack: () => editor.focus(),
   });
-  reader = mountReader({ slot: headerTools, thread: shown, save: () => save(), redraw: () => renderThread() });
+  reader = mountReader({ slot: headerTools, thread: inTurns, save: () => save(), redraw: () => renderThread() });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
+    places: () => hostAgents?.places() ?? [],
+    closed: () => hostAgents?.searched(),
     show: showChats,
-    open: (h) => void openHit(h),
+    open: openHit,
   });
+  setStays(() => reader!.turns(current()));
+  hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)
-  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId() };
+  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
 }
 
 if (uiNext()) {
