@@ -110,14 +110,15 @@ const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
 const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
 /** The file a host is of, as its chat has it now (a file renamed since has its new name). */
-function fileOf(k: string): string | null {
+export function fileOf(k: string): { place: string; path: string } | null {
   const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
-  return a?.path ? `${a.location ?? "browser"}\u0000${a.path}` : null;
+  return a?.path ? { place: a.location ?? "browser", path: a.path } : null;
 }
+const sameFile = (a: ReturnType<typeof fileOf>, b: ReturnType<typeof fileOf>) => !!a && !!b && a.place === b.place && a.path === b.path;
 /** The notebook of the file `key` is of, that goes on in another place. */
 function elsewhere(key: string): Host | undefined {
   const f = uiNext() && !hosts.has(key) ? fileOf(key) : null;
-  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && fileOf(k) === f) return h;
+  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && sameFile(fileOf(k), f)) return h;
 }
 /** …taken here: one notebook, whichever chat shows it. (Its tab a kept one: the next file clicked doesn't close it.) */
 export function takeOver(key: string): Host | undefined {

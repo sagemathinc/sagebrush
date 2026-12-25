@@ -8,7 +8,7 @@ import { linkOf } from "../../agents/page/host-live";
 import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
-import { chatCache } from "./chat-cache";
+import { chatCache, idbChatRows } from "./chat-cache";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
@@ -164,6 +164,16 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
       await pause(2200);
       return { heard: !!heard, looked, last: await last() };
     } finally { P.put = put; P.getAll = getAll; P.openCursor = openCursor; }
+  },
+  /** two chats kept, a file renamed in the one that has it open: their files after, and when each was last seen */
+  async renamedInChats() {
+    let t = 1000;
+    const cache = chatCache(undefined, () => t++), pause = () => new Promise((r) => setTimeout(r, 200));
+    const at = async () => (await idbChatRows().keys()).filter((x) => x.host === "host-1").map((x) => x.at);
+    for (const [id, path] of [["with", "/proj/a.txt"], ["without", "/proj/b.txt"]]) { cache.put("host-1", id, { thread: { id, entries: [], artifacts: [{ id: path, path }] } as any, last: 1, turnSeq: 0 }); await pause(); }
+    const before = await at();
+    await cache.change("/proj/a.txt", (x) => { for (const a of x.artifacts) if (a.path === "/proj/a.txt") { a.path = "/proj/new.txt"; return true; } return false; });
+    return { paths: await Promise.all(["with", "without"].map(async (id) => (await cache.get("host-1", id))?.thread.artifacts[0].path)), before, after: await at() };
   },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */

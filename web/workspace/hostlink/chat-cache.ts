@@ -87,6 +87,19 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
         if (all.length > COUNT_MAX) for (const x of all.sort((a, b) => a.at - b.at).slice(0, all.length - COUNT_MAX)) await rows.del(x.host, x.chat);
       })());
     },
+    /** The kept chats whose text has `words` in it, each changed by `f` (true: it was) and kept again, still as recent as
+     *  it was. */
+    async change(words: string, f: (t: Thread) => boolean) {
+      const epoch = linkEpoch(), has = JSON.stringify(words).slice(1, -1);
+      try {
+        for (const x of await rows.keys()) {
+          const r = await rows.get(x.host, x.chat);
+          if (!r || !r.json.includes(has)) continue;
+          const t = JSON.parse(r.json) as Thread;
+          if (Array.isArray(t?.artifacts) && f(t)) await rows.put({ ...r, json: JSON.stringify(t) }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
+        }
+      } catch {}
+    },
     drop(host: string, chat: string) { quiet(rows.del(host, chat)); },
     /** The chats kept, and when each was last written (no chat is read for it). */
     async list(): Promise<{ host: string; chat: string; at: number }[]> { try { return await rows.keys(); } catch { return []; } },

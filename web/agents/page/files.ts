@@ -5,13 +5,13 @@ import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
-import type { Artifact } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
-import { hosts, openArtifact, workspace } from "./state";
+import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
-import { hostKey, renderArtifacts, type Host } from "./pane";
+import { fileOf as fileOfHost, hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
@@ -497,8 +497,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
-      const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
-      const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
+      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); }).map(([, h]) => h);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
       const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
       for (const h of open) h.el.inert = true;
@@ -511,7 +510,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
       movedKept(from, to);
       for (const f of hooks.fileMoved) f(from, to);
-      for (const t of [FILES, ...state.threads]) {
+      const follow = (t: Thread, shut?: true) => {
         let changed = false;
         for (const art of t.artifacts) {
           if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
@@ -520,20 +519,23 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
           const next = placeArtifact(to.place, now);
           const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
           // (an agent's artifact renamed where it is stays that artifact: its id, by which its card finds it, and its text)
-          const its = from.place === to.place && !art.location && art.id !== art.path;
-          const id = there && !its ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
-          if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
-          const k = hostKey(t.id, was), h = hosts.get(k);
+          const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
+          const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
+          const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
+          if (t.artifacts.some((x) => x.id === id && x !== art)) { if (h) h.el.inert = false; continue; }
           if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
           if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
           else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;
           if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
-          if (openArtifact === was && paneOf() === t) setOpenArtifact(id);
+          if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
           changed = true;
         }
-        if (changed) (t === FILES ? saveHome() : save());
-      }
+        return changed;
+      };
+      if (follow(FILES)) saveHome();
+      if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+      hostAgents?.follow(from.path, follow);
       setHeadKey("");
       renderArtifacts();
     },

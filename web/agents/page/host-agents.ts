@@ -1045,6 +1045,14 @@ async function forget(l: Live, d: HTMLDialogElement) {
 }
 
 const hostAgents: import("./state").HostAgents = {
+  follow(path, f) {
+    const open = new Set<string>();
+    for (const l of live.values()) for (const id of l.chats.opened()) { open.add(id); const t = l.chats.thread(id); if (t && f(t)) keep(l, id); }
+    let begun = false;
+    for (const d of drafts.values()) if (f(d.thread)) begun = true;
+    if (begun) keepDrafts();
+    void cache.change(path, (t) => !open.has(t.id) && f(t, true));
+  },
   thread(id) {
     if (opening?.id === id) return opening;
     const d = drafts.get(id);

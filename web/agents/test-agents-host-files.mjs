@@ -887,6 +887,32 @@ try {
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
 
+  // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
+  //      opens again after a reload
+  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  await until(`!!${row("notes.txt")}`, 10000);
+  await ev(`(${row("notes.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await sleep(80);
+  await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+  await send("Input.insertText", { text: "plan.txt" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  const newFile = join(home, "proj", "plan.txt"), tabs = `[...document.querySelectorAll('#artifacts [role="tab"], #artifacts .art-tab, #artifacts .file-path')].map((t) => t.textContent).join(" | ")`;
+  ok("HF-rename-tab", await seen(`!!${row("plan.txt")} && /plan\\.txt/.test(${tabs}) && !/notes\\.txt/.test(${tabs})`, 10000), "renamed in the tree: the open file's tab has its new name", await ev(tabs));
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " fourth" });
+  const newHas = async (re, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (re.test(readFileSync(newFile, "utf8"))) return true; } catch {} await sleep(100); } return false; };
+  ok("HF-rename-saved", await newHas(/second third fourth$/) && !existsSync(file), "…typed on: saved to it, and nothing made under the old name", { there: existsSync(file), said: await ev(savedWord) });
+  await sleep(500);
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
+
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name
   const onHost = new Place({ home, dir: hostOpts.dir });
