@@ -201,6 +201,9 @@ export const TOOLING_PATHS = [
   "web/cloud/sync/dev-delete-probe.mjs",
   "web/cloud/sync/dev-volume-check.mjs",
   "web/cloud/sync/size-fixture.mts",
+  // (what smoke.mjs imports isn't listed, on purpose: the dev-probe job always checks out master, no deploy runs it)
+  "web/cloud/hostrelay/dev-session.mjs",
+  "web/cloud/hostrelay/smoke.mjs",
   "web/cloud/site/package.json",
   "web/cloud/site/package-lock.json",
 ];

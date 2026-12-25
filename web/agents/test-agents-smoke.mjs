@@ -665,14 +665,14 @@ try {
     ok("SM-key-headings", rings.every(Boolean), "the Agents and Files headings show the keyboard's focus", rings);
     ok("SM-key-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
-  // ---- N1: the agent chooser's Open model card (Claude/Codex in the tab, lp-proto=1): open models are reachable
+  // ---- N1: the agent chooser's Open model card (Claude and Codex in the tab offered): open models are reachable
   //  (they weren't: the header's status opened only Claude and Codex); and where the chooser can't load, the status
   //  opens its popover (it never opened in that mode)
   {
     // (the in-browser agents' chooser is the page's own (page/linux-frame.ts); this loopback page is given a loopback Linux
     //  origin (workspace/linux-origin.ts), never loaded here: no turn is sent)
     await fresh(1600, { query: "&ui=next&chat" });
-    await ev(`(localStorage.setItem('lp-proto', '1'), localStorage.setItem('lp-linux-origin', 'http://localhost:1'), true)`);
+    await ev(`(localStorage.setItem('lp-linux-origin', 'http://localhost:1'), true)`);
     await send("Page.reload");
     await sleep(500);
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -689,17 +689,13 @@ try {
     await ev(`(() => { const h = ${picker}; [...(h?.parentElement?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Cancel')?.click(); return true; })()`);
     await sleep(300);
     ok("N1-chooser-noframe", await ev(`!document.querySelector('.lp-panel') && !document.querySelector('iframe[src*="/linux/frame"]')`), "choosing never makes the Linux frame: it waits for a turn or >_");
-    // (no Linux origin for this page (a hosted origin without one, PROD): the status's popover instead)
+    // (they aren't offered (no Linux origin for this page; or, on the site, an account that may not): the status's popover)
     await fresh(1600, { query: "&ui=next&chat" });
-    await ev(`(localStorage.setItem('lp-proto', '1'), true)`);
-    await send("Page.reload");
-    await sleep(500);
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
     await sleep(500);
     await ev(`(document.getElementById('who').click(), true)`);
     await until(`!document.getElementById('who-info').hidden`, 10000).catch(() => {});
     const pop = await ev(`({ shown: !document.getElementById('who-info').hidden, om: !!document.querySelector('#who-info .om-who-use'), expanded: document.getElementById('who').getAttribute('aria-expanded') })`);
-    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "lp-proto with no Linux origin for this page: the status opens its popover, with the open models' entry", pop);
+    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "Claude and Codex not offered in this browser: the status opens its popover, with the open models' entry", pop);
   }
   // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
   {
