@@ -4,6 +4,7 @@
 // list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The
 // host's answers about sign-ins are given here (`acc`), as host/test/test-accounts.mjs tests what the host does.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-accounts.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
