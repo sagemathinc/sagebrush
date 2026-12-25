@@ -1840,7 +1840,7 @@ def _coerced_eq(x, y):
             tower = type(S).__name__ == "_TowerRing"
             if S is _sa().SR or tower and S.variable_name() == L.variable_name() or _without_common_vectors(L.base_ring(), S):
                 return False  # (no ring takes both)
-            if not tower:
+            if not tower and not (type(S).__name__ == "QuotientRing_" and type(L.base_ring()).__name__ in ("IntegerModRing_", "FiniteField_ext")):
                 return _entries_equal(rows, b[2])
         raise
     if P is None:

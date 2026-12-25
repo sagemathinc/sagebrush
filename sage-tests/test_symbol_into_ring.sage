@@ -199,3 +199,8 @@ for B in QQ, QuadraticField(2), AA, QQbar:
     L = LaurentSeriesRing(B, 't')
     for S in RIF, AA, QQbar, RR, QQ['t'], LaurentSeriesRing(QQ, 't'):
         show(f'vectors over {L} and {S}', lambda: (vector(L, [1, 2]) == vector(S, [1, 2]), vector(S, [1, 2]) == vector(L, [1, 2]), vector(L, [1, 2]) == vector(S, [1, 3])))
+for C in LaurentSeriesRing, PowerSeriesRing:
+    R = C(RIF, 't'); t = R.gen()
+    for i in RIF(1), RIF(1, 2), RIF(3):
+        show(f'intervals {C.__name__[:5]} {i}', lambda: [(f == i, i == f, f != i, i != f) for f in (R(1), R(RIF(1, 2)), 1 + t, 1 + R(RIF(-1, 1))*t)])
+show('an interval into real series', lambda: vector(RR[['t']], [RIF(1, 2), 2]) == vector(RIF, [1, 2]))

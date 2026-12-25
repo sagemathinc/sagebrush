@@ -5358,7 +5358,7 @@ def _series_entry(R, x, convert=False):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
     import _sage_series
-    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
+    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and (_sage_series._is_symbolic(x) or type(x).__name__ == "RealIntervalElement" and type(R._base).__name__ != "RealIntervalField_")) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return y
 

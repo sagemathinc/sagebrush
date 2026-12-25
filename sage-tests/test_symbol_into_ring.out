@@ -1656,3 +1656,10 @@ vectors over Laurent Series Ring in t over Algebraic Field and Algebraic Field -
 vectors over Laurent Series Ring in t over Algebraic Field and Real Field with 53 bits of precision -> (True, True, False)
 vectors over Laurent Series Ring in t over Algebraic Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
 vectors over Laurent Series Ring in t over Algebraic Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+intervals Laure 1 -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (True, True, False, False)]
+intervals Laure 2.? -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (True, True, False, False)]
+intervals Laure 3 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 3 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+an interval into real series -> False

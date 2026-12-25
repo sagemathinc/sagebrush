@@ -448,7 +448,7 @@ def equal(f, o):
 def equal_interval(f, i):
     """Whether the series f and the real interval i may be equal, as Sage's comparison over the common ring:
     f is a constant whose interval overlaps i (for a power series: is i, a single number), over an exact ring
-    that maps to the real numbers.
+    that maps to the real numbers or over intervals.
 
     EXAMPLES::
 
@@ -460,13 +460,14 @@ def equal_interval(f, i):
         (True, False)
     """
     B = f._R._base
-    if B.characteristic() or not B.is_exact():
+    interval = type(B).__name__ == "RealIntervalField_"
+    if not interval and (B.characteristic() or not B.is_exact()):
         return False
     if _s._number_field(B):
         from _sage_nf import _nf_embedded
         if not _nf_embedded(B):
             return False
-    if any(f._v + k and (f._prec is None or f._v + k < f._prec) and not _s._is_zero(c) for k, c in enumerate(f._c)):
+    if any(f._v + k and (f._prec is None or f._v + k < f._prec) and (c != 0 if interval and f._R._laurent else not _s._is_zero(c)) for k, c in enumerate(f._c)):
         return False
     if f._prec is not None and f._prec <= 0:
         return True
