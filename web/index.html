@@ -383,13 +383,13 @@
   /* (the files resized (workspace/resize.ts: --sbfw while body.sbfw): the panels follow their edge, as the editors do) */
   @media (min-width: 641px) { body.sbfw.wsfiles #sbpanels { left: var(--sbfw); } }
   @media (max-width: 640px) { body.wsfiles #sbpanels { left: 0; } }
-  #sbpanels > #console, #sbpanels > #rterm, #sbpanels > .sb-term { position: absolute !important; left: 0 !important; right: 0 !important; }
+  #sbpanels > #console, #sbpanels > .sb-term { position: absolute !important; left: 0 !important; right: 0 !important; }
   #sbpanels > #console, #sbpanels > .sb-term { bottom: 0; }
   /* (a narrow window: the terminal is a full-height sheet of the window, as before, web/shell/panel.css) */
   /* (a narrow window: each panel placed on the window as before, as its own rules have it (the terminal a full-height
-     sheet, web/shell/panel.css; the console and the remote terminal above the phone's toolbar): the files there cover
+     sheet, web/shell/panel.css; the console above the phone's toolbar): the files there cover
      the whole width, so there is nothing to sit beside) */
-  @media (max-width: 700px) { #sbpanels > .sb-term, #sbpanels > #console, #sbpanels > #rterm { position: fixed !important; } }
+  @media (max-width: 700px) { #sbpanels > .sb-term, #sbpanels > #console { position: fixed !important; } }
   body.wsfiles #wssidebar .sbfiles .fmeter { white-space: nowrap; }
   /* (above the early-alpha notice while it shows: it says its height, --sb-alpha-banner; the files' foot too) */
   #sbcorner { bottom: calc(6px + var(--sb-alpha-banner, 0px)); }
@@ -704,7 +704,6 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <button role="menuitem" id="ttbtn" aria-pressed="false" aria-controls="timetravel" title="Every past version of this notebook: look at one, or go back to it">TimeTravel</button>
   <button role="menuitem" id="termbtn" title="A bash shell on your workspace's files">Terminal</button>
   <button role="menuitem" id="termendbtn" hidden title="Stop the shell and clear its output and command history">End terminal session…</button>
-  <button role="menuitem" id="rtermbtn" hidden title="A shell on one of your own computers, set up with sagebrush remote login">Terminal on your computer…</button>
   <button role="menuitem" id="moreagent" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose">Connect an agent…</button>
   <hr>
   <button role="menuitem" id="keysbtn" title="Keyboard shortcuts (H in command mode)">Keyboard shortcuts<kbd>H</kbd></button>
@@ -732,19 +731,13 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <p><b>Auto</b> sets how long those automatic reruns may take: cells that would take longer wait, marked <i>stale</i>, and <b>Run stale</b> runs them when you're ready. <b>Always</b> reruns everything that depends on a change; <b>Never</b> reruns nothing by itself.</p>
   <p><a href="/articles/notebook/01-how-cells-run" target="_blank" rel="noopener">How cells run <span aria-hidden="true">↗</span></a></p>
 </dialog>
-<!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
+<!-- (the run target's About…: where a notebook's code can run) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
   <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
   <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
-  <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
-  <ul>
-    <li>They run in the folder <code>sagebrush remote</code> started in, with that computer's files. This browser's files aren't copied there.</li>
-    <li>A computer runs one notebook at a time. Choosing it in another notebook or tab takes it over.</li>
-    <li>If the connection drops, the notebook says so: choose Retry, or Switch to browser to run here. Refreshing or closing the page puts the notebook back in this browser.</li>
-  </ul>
-  <p><a href="/remote/connect" target="_blank" rel="noopener">Connect a computer <span aria-hidden="true">↗</span></a></p>
+  <p id="runsdlghosts"><b>Your own computers</b> are hosts now: add one, and open its notebooks, on the <a href="/agents/" target="_blank" rel="noopener">Agents page <span aria-hidden="true">↗</span></a>.</p>
 </dialog>
 <dialog id="sharedlg" class="pick" aria-labelledby="sharetitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="sharetitle">Share</b><button aria-label="Close">✕</button></form>
@@ -867,8 +860,6 @@ import { createdRunner, runInputs } from "./workspace/agent-made.ts";
 // (a bare pairing link the board page handed over within this tab (pair-handoff.ts): this page's link, taken once, before
 // anything reads it; only when the address has no query and no hash)
 if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(location.pathname); if (h) adoptLink(h); }
-import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
-import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
 import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
 import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/drafts.ts";
@@ -1713,8 +1704,6 @@ let hostName = "your machine";
 const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
-// (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
-let relayedSw = null, relayedStart = null;
 let hostSw = null, hostStart = null, hostLoad = null;
 // (a module import that failed (a 503, a dropped connection) is remembered as failed by the browser for its URL: the
 //  next try asks again under a fresh one, so Retry reaches the server instead of the same rejection (Codex #7872 r1, 1))
@@ -1734,7 +1723,7 @@ let hostFilesEl = null, hostBindBC = null;
 //  another's keeps what was typed in it until that machine is chosen again)
 const hostPanes = new Map();
 let hostPaneShown = null;
-const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
+const pickedKind = () => (kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
 function remoteActions(list) {
@@ -1765,7 +1754,6 @@ function leaveRemote() {
   remoteGen++;
   remoteSw?.leave();
   pairedSw?.leave();
-  relayedSw?.leave();
   hostSw?.leave();
   if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
@@ -1811,7 +1799,7 @@ async function useRemote() {
   const kind = pickedKind();
   // (another machine, or none: the files of the one left are shown no more)
   if (hostFilesEl && !(kind === "host" && hostPaneShown === kernelPick.value.slice(5))) hostFilesEl.hidden = true;
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") {
+  if (kind !== "gpu" && kind !== "paired" && kind !== "host") {
     // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
     hostBindBC?.close(); hostBindBC = null;
     remoteActions([]);
@@ -1821,8 +1809,8 @@ async function useRemote() {
   //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
   if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
-  nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
-  const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
+  nb.setKernel(pendingKernel(kind === "paired" ? "your computer" : "remote compute"));
+  const gen = ++remoteGen, id = current.id;
   // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
   //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
   if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
@@ -1842,7 +1830,6 @@ async function useRemote() {
   }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
-  relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
   hostSw?.leave();
   try {
     remoteLoad ??= loadModule("sagebrush-remote.js");
@@ -1923,27 +1910,6 @@ async function useRemote() {
       await hostSw.connect(id);
       return;
     }
-    if (kind === "relayed") {
-      // (on a branch preview, the "remote-kernel" mock: the same picker and words, its runs simulated in this browser)
-      relayedStart ??= RELAY_PREVIEW ? mod.previewRelayedStarter() : mod.relayedStarter({ legUrl: (rid) => pageLegUrl(rid, "kernel") });
-      relayedSw ??= mod.remoteSwitch({
-        currentId: () => current.id,
-        picked: pickedKind,
-        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
-        status: (t) => { statusEl.textContent = t; },
-        reactive: () => REACTIVE,
-        makeLocal: () => makeKernel(null).kernel,
-        setKernel: (k) => nb.setKernel(k), // (another interpreter: every output is stale)
-        actions: remoteActions,
-        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
-      }, {
-        kind: "relayed", label: { toString: () => `Remote: ${kernelPick.selectedOptions[0]?.dataset.name ?? "your computer"}` }, sep: " · ", noLocal: !RELAY_PREVIEW, start: relayedStart,
-        // (no sheet: the picker's choice is the computer; its id and name, as the peers answer gave them)
-        sheet: async () => { const o = kernelPick.selectedOptions[0]; return o?.value.startsWith("relay:") ? { remoteId: o.value.slice(6), name: o.dataset.name } : null; },
-      });
-      await relayedSw.connect(id);
-      return;
-    }
     remoteSw ??= mod.remoteSwitch({
       currentId: () => current.id,
       picked: () => kernelPick.value,
@@ -1972,10 +1938,7 @@ async function useRemote() {
     kernelPick.value = "local";
     syncRunsIn();
     restoreLocal();
-    // (the explicit fallback, said: the computer named, and where the notebook runs now)
-    statusEl.textContent = kind === "relayed"
-      ? `Remote: ${kernelPick.querySelector(`option[value="${CSS.escape(relayValue)}"]`)?.dataset.name ?? "your computer"} · couldn't connect (${e?.message ?? e}). Back to ${HERE}.`
-      : `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
+    statusEl.textContent = `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
@@ -1988,39 +1951,29 @@ if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
 }
-// "Runs in" (the main bar): where this notebook's code runs, shown as the current choice ("Runs in: this browser",
-// "Runs on: NAME"), and chosen in its menu.  Your enrolled computers ("On NAME" each; web/notebook/remote-ui.js
-// relayedStarter, over the relay's kernel page leg) come from the peers answer, asked when this menu first opens (or ⋯,
-// for its Terminal on your computer: one answer, shared), never at load; the menu says "Finding your computers…" until
-// it comes.  Only a literal available: true with computers lists them; anything else offers the way to connect one.
-// The hidden select #kernelpick stays the choice's one state (useRemote reads it; with ?remote=1 or a pairing link it is
-// also shown in More tools, with the paired and preview choices, as before).  Opening or listing connects nothing: only
-// a choice does, and a choice runs nothing.  Not on the CLI's page or in the app, which ask nothing.  On a branch preview
-// with the "remote-kernel" mock, one simulated computer is listed instead, and nothing is asked.
-const RELAY_PREVIEW = mockEnabled("remote-kernel");
+// "Runs in" (the main bar): where this notebook's code runs, shown as the current choice and chosen in its menu.  The
+// hidden select #kernelpick stays the choice's one state (useRemote reads it; with ?remote=1 or a pairing link it is
+// also shown, with the paired and preview choices).  Opening the menu connects nothing and asks nothing: only a choice
+// connects, and a choice runs nothing.
 const runsBtn = $("#runsinbtn"), runsMenu = $("#runsinmenu");
-let computersAsk = null; // (the page's one peers answer, a promise: asked once, by whichever menu opens first)
-const askComputers = () => (computersAsk ??= RELAY_PREVIEW
-  ? new Promise((r) => setTimeout(() => r({ available: true, runners: [{ remote_id: "preview", name: "your-laptop" }] }), 700)) // (as a network answer would come)
-  : listComputers());
-let relayWords = null; // (RELAYED, from the remote chunk: loaded with the list)
 // (the current choice on the button; called wherever the choice changes, with or without a change event)
 // (this page's own interpreter: "Native" in the app and on the CLI's page, whose Python is the computer's own;
 // "Browser" on the site)
 const HERE = LOCAL || TAURI ? "Native" : "Browser";
+if (LOCAL || TAURI) $("#runsdlghosts").remove(); // (the Agents page is the site's)
 if (LOCAL || TAURI) $("#runsdlghere").replaceChildren(Object.assign(document.createElement("b"), { textContent: "Native" }), TAURI
   ? ": this notebook's code runs in the Sagebrush app on this computer, with the files in the notebook's folder."
   : ": this notebook's code runs on this computer, in the sagebrush program that opened this page.");
 const caret = () => Object.assign(document.createElement("span"), { className: "sb-caret" });
 function syncRunsIn() {
   const v = kernelPick.value, o = kernelPick.selectedOptions[0];
-  // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
+  // (on a machine, just its name; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") || v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
-  runsBtn.title = v.startsWith("relay:") || v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
+  runsBtn.title = v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
   // (an aria-label replaces the visible text, so it names the target too, whole, for a screen reader)
   runsBtn.setAttribute("aria-label", `Where this notebook's code runs: ${text}`);
 }
@@ -2037,18 +1990,7 @@ const runsItem = (text, on, value) => {
   b.addEventListener("click", () => { toggleRunsMenu(false); chooseRun(value); });
   return b;
 };
-// (a computer's choice in the hidden select, made once: its value and its name, as text)
-function computerOption(r) {
-  const value = "relay:" + r.remote_id;
-  let o = [...kernelPick.options].find((x) => x.value === value);
-  if (!o) {
-    o = Object.assign(document.createElement("option"), { value, textContent: relayWords.option(r.name), title: relayWords.help });
-    o.dataset.name = r.name;
-    kernelPick.append(o);
-  }
-  return o;
-}
-async function drawRunsMenu() {
+function drawRunsMenu() {
   const v = kernelPick.value;
   const head = [runsItem(HERE, v === "local", "local")];
   // (the paired choice only where it is offered, ?remote=1 or a pairing link; the preview's only with ?remote=1)
@@ -2056,68 +1998,14 @@ async function drawRunsMenu() {
   const about = Object.assign(document.createElement("button"), { type: "button", textContent: "About…" });
   about.setAttribute("role", "menuitem");
   about.addEventListener("click", () => { toggleRunsMenu(false); $("#runsdlg").showModal(); });
-  if (LOCAL || TAURI) return runsMenu.replaceChildren(...head, document.createElement("hr"), about); // (the app asks nothing)
-  const finding = Object.assign(document.createElement("div"), { className: "note", textContent: "Finding your computers…" });
-  runsMenu.replaceChildren(...head, finding, document.createElement("hr"), about);
-  let list = null;
-  try {
-    list = await askComputers();
-    relayWords ??= (await import(new URL("sagebrush-remote.js", location.href).href)).RELAYED;
-  } catch {}
-  if (runsMenu.hidden || !finding.isConnected) return; // (closed, or drawn again, meanwhile)
-  const rows = [];
-  if (list?.available && list.runners.length && relayWords) {
-    for (const r of list.runners) {
-      const o = computerOption(r);
-      rows.push(runsItem(o.textContent, v === o.value, o.value));
-    }
-  } else {
-    const a = Object.assign(document.createElement("a"), { href: "/remote/connect", textContent: "Connect a computer…" });
-    a.setAttribute("role", "menuitem");
-    a.addEventListener("click", () => toggleRunsMenu(false));
-    rows.push(a);
-  }
-  finding.replaceWith(...rows);
-  toggleRunsMenu(true); // (placed again for its new height)
+  runsMenu.replaceChildren(...head, document.createElement("hr"), about);
 }
 const toggleRunsMenu = menuOf(runsBtn, runsMenu);
-runsBtn.addEventListener("click", () => { if (!runsMenu.hidden) void drawRunsMenu(); });
+runsBtn.addEventListener("click", () => { if (!runsMenu.hidden) drawRunsMenu(); });
 kernelPick.addEventListener("change", syncRunsIn);
 runsBtn.hidden = false;
 if (!PAIRED_OFFERED) kernelPick.addEventListener("change", useRemote);
 syncRunsIn();
-// A terminal on one of your computers (terminals T-3; web/notebook/remote-terminal-view.ts, its own bundle
-// sagebrush-remote-terminal.js, loaded on first use): offered on the site when the account can use it (the peers answer,
-// checked once, when ⋯ is first opened).  The check is started, not awaited: the menu opens as it is, and a true answer
-// that comes while ⋯ is still open adds the item to it then (otherwise it is there at the next open).  Not on the CLI's
-// page or in the app, which ask nothing.  One panel at a time; choosing it again while it is open goes back to it.
-let rterm = null, rtermAsked = false;
-{
-  const rtermBtn = $("#rtermbtn");
-  $("#morebtn").addEventListener("click", () => {
-    if (rtermAsked || LOCAL || TAURI) return;
-    rtermAsked = true;
-    // (the page's one peers answer, shared with the Runs in menu; only a literal available: true offers the item, and an
-    // error or another sign-in state offers nothing)
-    void askComputers().then((l) => {
-      if (!l.available) return;
-      rtermBtn.hidden = false;
-      syncTerminalMenu();
-    }, () => {});
-  });
-  rtermBtn.onclick = async () => {
-    if (rterm) return (panelToFront(rterm.el), rterm.focus());
-    let mod;
-    try { mod = await import(new URL("sagebrush-remote-terminal.js", location.href).href); } catch (e) { savedEl.textContent = "the terminal didn't load: " + (e?.message ?? e); return; }
-    if (!rterm) {
-      rterm = mod.openRemoteTerminal({ onEnd: () => { rterm = null; bottomRoom(); } });
-      $("#sbpanels").append(rterm.el);
-      rterm.el.addEventListener("pointerdown", () => panelToFront(rterm?.el));
-    }
-    panelToFront(rterm.el);
-    bottomRoom();
-  };
-}
 // (focus takeover, web/page/handover.ts: the tab in use writes; this one, used while another writes, takes over at
 // once, and one that writes hands over (its typing saved first) when another is used, then follows quietly)
 const handover = writerHandover({
@@ -2588,19 +2476,19 @@ const presence = (() => {
 let consoleUi = null, consoleKernel = null, consoleNb = null;
 const consoleEl = $("#console"), consoleBtn = $("#consolebtn");
 $("#sbpanels").append(consoleEl);
-// (the console, the terminal on your computer and the Terminal share the page's bottom: the one chosen or touched last
+// (the console and the Terminal share the page's bottom: the one chosen or touched last
 // is in front (z-index 40), above every other panel and below the menus (41); the rest keep their own order
-// (the Terminal 39, the remote terminal 6, the console 5))
+// (the Terminal 39, the console 5))
 let shellTerm = null;
 function panelToFront(el) {
-  for (const p of [consoleEl, rterm?.el, shellTerm?.root]) if (p) p.style.zIndex = p === el ? "40" : "";
+  for (const p of [consoleEl, shellTerm?.root]) if (p) p.style.zIndex = p === el ? "40" : "";
 }
 consoleEl.addEventListener("pointerdown", () => panelToFront(consoleEl));
 // (room below the notebook for whichever bottom panels are open, the tallest: its last cells stay reachable; the
 // Terminal's height includes its lift above the page's bottom notices, web/shell/panel.ts place())
 function bottomRoom() {
   const t = shellTerm?.shown ? parseFloat(getComputedStyle(document.body).getPropertyValue("--sb-term-h")) || shellTerm.root.offsetHeight : 0;
-  const h = Math.max(consoleEl.hidden ? 0 : consoleEl.offsetHeight, rterm?.el?.offsetHeight ?? 0, t);
+  const h = Math.max(consoleEl.hidden ? 0 : consoleEl.offsetHeight, t);
   const v = h ? h + "px" : "";
   // (only a change: the Terminal re-places itself on the body's style changes)
   if (document.body.style.paddingBottom !== v) document.body.style.paddingBottom = v;
@@ -2686,10 +2574,9 @@ function setTheme(t) {
   else document.documentElement.dataset.theme = t;
   try { localStorage.setItem("sagebrush-theme", t); } catch {}
   consoleUi?.setTheme();
-  rterm?.setTheme();
 }
 themeEl.onchange = () => setTheme(themeEl.value);
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); rterm?.setTheme(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); });
 themeEl.value = $("#sbcorner").dataset.theme = document.documentElement.dataset.theme || "system";
 // (full screen, beside it: where the browser has it (not an iPhone's); its button says which way it goes)
 {
@@ -4858,19 +4745,19 @@ const openHelp = async (on = helpGroup.box.hidden) => {
 };
 helpGroup.button.onclick = (ev) => { ev.stopPropagation(); void openHelp(); };
 void openHelp(false);
-// Terminal is plain while it has only one choice.  When End or the remote terminal is offered, its choices use the
+// Terminal is plain while it has only one choice.  When End is offered, the two use the
 // same in-place group.  Moving the existing buttons keeps their handlers, titles and confirmations unchanged.
-const termBtn = $("#termbtn"), termEndBtn = $("#termendbtn"), remoteTermBtn = $("#rtermbtn");
+const termBtn = $("#termbtn"), termEndBtn = $("#termendbtn");
 const terminalGroup = menuGroup(moreMenu, "Terminal", "terminal", () => {}, false, termBtn);
 let terminalGrouped = null;
 function syncTerminalMenu() {
-  const grouped = !termEndBtn.hidden || !remoteTermBtn.hidden;
+  const grouped = !termEndBtn.hidden;
   if (grouped === terminalGrouped) return;
   terminalGrouped = grouped;
   if (grouped) {
     terminalGroup.button.hidden = false;
     terminalGroup.box.prepend(termBtn);
-    terminalGroup.box.append(termEndBtn, remoteTermBtn);
+    terminalGroup.box.append(termEndBtn);
   } else {
     void terminalGroup.open(false);
     terminalGroup.button.hidden = true;
