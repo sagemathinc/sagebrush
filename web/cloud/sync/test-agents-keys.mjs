@@ -97,6 +97,8 @@ try {
   ok(code.replace(/[^A-Za-z0-9]/g, "").length >= 26 && /lose the code too, nobody can open them/.test(said), "a: its recovery code, and what losing it means", said);
   await a.ev(`(${DLG}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   await new Promise((r) => setTimeout(r, 7000)); // (as somebody who prints it: the page looks at its keys again meanwhile)
+  const beside = await a.ev(NOTE);
+  ok(!/haven't saved/.test(beside), "a: with the sheet up, Files doesn't say as well that no code was saved", beside);
   await press(a, "I saved it");
   await saved(a);
   await gone(a);
