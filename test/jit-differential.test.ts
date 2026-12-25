@@ -3251,6 +3251,11 @@ function edges(): Row[] {
     ["np.random.random()\nnp.random.seed(y)\nx += np.random.random()\nreturn x + a[9]", "np.ones(2), 0.5, 4", "undo"],
     ["np.random.seed(y)\nreturn np.random.random(3)", "None, 0.5, -4", "undo"],
     ["return np.random.normal(0, -1)", "None, 0.5, 4", "undo"],
+    // the spare Gaussian, put back with the generator: after an odd and an even number of draws, and after a seed
+    ["np.random.standard_normal()\nreturn x + a[9]", "np.ones(2), 0.5, 4", "undo"],
+    ["np.random.normal(size=y)\nreturn x + a[9]", "np.ones(2), 0.5, 4", "undo"],
+    ["np.random.seed(y)\nx += np.random.normal()\nreturn x + a[9]", "np.ones(2), 0.5, 4", "undo"],
+    ["np.random.seed(y)\nreturn np.random.normal(), np.random.uniform(), np.random.standard_normal()", "None, 0.5, 4"],
     ["return round(x), round(x / 2), round(x * 1e15)", "None, -9/2, 0"],
     ["return round(x), round(x / 2), round(x * 1e15)", "None, -8/2, 0"],
     ["return round(x), round(x / 2), round(x * 1e15)", "None, -7/2, 0"],
