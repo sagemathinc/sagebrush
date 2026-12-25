@@ -273,7 +273,7 @@ class Session {
           this.sent = this.at;
           this.say("The program isn't reading what you type.");
           this.hold ??= setTimeout(() => { this.hold = undefined; this.sent = this.at; this.pump(); }, 500);
-        } else if (r.error && !r.closed && reasonOf(r) !== "gone") this.lose(r.error.message);
+        } else if (r.error && !r.closed && reasonOf(r) !== "gone") this.lose(reasonOf(r) === "late" ? "the connection was held up for too long" : r.error.message);
         // (gone: its end is told by itself, after its last output)
       });
     }

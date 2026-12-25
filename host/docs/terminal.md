@@ -42,7 +42,7 @@ program is gone, so that none is completed afterwards.
   that it did, and has the last of it whole.
 - Calls on a connection are taken in the order they come, so a page may send the next keys before the last answer.
 - A page may say where in its own typing a call starts (`src`, `from`). One sent again after a lost answer is then typed once,
-  and nothing is typed ahead of a part that was refused.
+  and nothing is typed ahead of a part that was refused or never came: a page's typing is taken from its first byte on.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
 - Once a part of what was typed is refused, the page sends nothing typed after it until the person has seen that and goes on:
   the rest of a line without its beginning would be another command.

@@ -140,11 +140,13 @@ export class Terms {
   }
 
   /** Type `data`. `src` and `from`: a page's own name for its typing, and the place of this in it: what was taken already
-   *  isn't typed again, and nothing is typed ahead of a part that was refused. The answer: how much has been taken. */
+   *  isn't typed again, and nothing is typed ahead of a part that was refused, or that never came (the rest of a line
+   *  without its beginning is another command). The answer: how much has been taken. */
   input(v: Viewer, id: string, data: Uint8Array, src?: string, from = 0): { typed?: number } {
     const { t } = this.mine(v, id), key = src === undefined ? undefined : `${v.key}/${src}`;
     if (key !== undefined) {
-      const now = Date.now(), had = t.typed.get(key) ?? { n: from, at: now };
+      if (from > 0 && !t.typed.has(key)) throw new TermError("what was typed before this didn't arrive", "refused");
+      const now = Date.now(), had = t.typed.get(key) ?? { n: 0, at: now };
       if (!t.typed.has(key) && t.typed.size >= PAGES_KNOWN) {
         for (const [k, x] of t.typed) if (now - x.at > PAGE_SILENT_MS) t.typed.delete(k);
         if (t.typed.size >= PAGES_KNOWN) throw new TermError("too many pages have typed in this terminal: end it, and open a new one", "limit");

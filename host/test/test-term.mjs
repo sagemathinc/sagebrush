@@ -210,6 +210,9 @@ const B2 = await again(D2);
   const rs1 = [await at(A, "n1", 0, "abcd"), await at(A, "n1", 0, "abcd"), await at(A, "n1", 2, "cdef"), await at(A, "n1", 7, "h"), await at(A, "n1", 6, "gh"), await at(A, "n1", 0, "WXYZ", "p2")];
   ok(await until(() => s1.text().includes("all")) && readFileSync(join(home, "once.txt"), "utf8") === "abcdefghWXYZ" && rs1.map((r) => r.result?.typed ?? why(r)).join() === "4,4,6,busy,8,4", "typing sent again after a lost answer goes in once, in its place; another page's is its own", rs1);
   ok((await A.call("term.input", { id: "n1", data: "", src: "p1" })).error?.code === ERR.BAD_PARAMS, "a name for the typing without a place in it: refused");
+  // (the first piece of a page's typing refused before it got here, as one that comes too late is: the next isn't its beginning)
+  const rest = await at(A, "n2", 5, "echo re''st\n", "p9"), whole = await at(A, "n2", 0, "echo who''le\n", "p9"), sw = screen(A, "n2");
+  ok(rest.error?.data?.reason === "refused" && whole.result?.typed === 12 && await until(() => /whole/.test(sw.text())) && !/rest|re''st/.test(sw.text()), "the rest of a line whose beginning never came isn't typed; from its first byte on, it is", { rest, whole });
   // (a program that does read may be typed into without end: more than may wait, in pieces of the size Bun says nothing of)
   await type(A, "n2", "stty raw -echo; echo go''on; exec cat\n");
   const s2 = screen(A, "n2");

@@ -383,7 +383,27 @@ try {
     await press(btn("Type again", D));
     await line("echo free''d");
     ok("HT-limit-on", await has(/^freed$/m), "…until the person goes on", await ev(text));
+
+    // (the first piece of a page's typing comes too late, the next in time: as after a freeze of the connection)
+    no = true;
+    await type("z");
+    await until(`/^Not typed/.test(${said})`, 5000);
+    no = false;
+    await press(btn("Type again", D));
+    const calls = [];
+    H.terms.input = function (...a) { calls.push(a[4]); if (calls.length === 1) throw new TermError("it came too late, so it wasn't done", "late"); return input.apply(this, a); };
+    link.ms = 300;
+    await type("echo ");
+    await type("echo NE''XT");
+    await key("Enter", "Enter", 13);
+    ok("HT-late", await seen(`/^Not typed: the connection was held up/.test(${said})`, 5000), "the beginning of a line refused as too late: said", await ev(said));
+    await sleep(1000);
+    link.ms = 60;
+    ok("HT-late-rest", calls.length > 1 && calls[1] > 0 && !/NEXT|NE''XT/.test(await ev(text)), "…and the rest of it, on its way already, isn't run", { calls, text: await ev(text) });
     H.terms.input = input;
+    await press(btn("Type again", D));
+    await line("echo ne''xt");
+    ok("HT-late-on", await has(/^next$/m), "…and typing goes on after that", await ev(text));
   }
   // (one that ended while the page couldn't know: typing meant for it isn't given to another)
   cut();
