@@ -192,12 +192,20 @@ try {
   await sleep(300);
   await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`);
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
+  // (a link to a chat that isn't here is never let go of without a word)
+  const told = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-gone", await seen(`/isn't on any host this browser is paired with/.test(${told})`, 9000), "a link to the deleted chat: said that it isn't there", await ev(told));
+  await go(`${origin}/agents/?speed=20&ui=next&chat=nosuch99`);
+  ok("HC-link-none", await seen(`/isn't in this browser/.test(${told})`, 5000), "a link to a chat of another browser: said too", await ev(told));
   await click("#threads .thost .thost-name");
   await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);
   await ev(`([...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)).click(), true)`);
   await sleep(300);
   await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Forget/.test(b.textContent.trim()))?.click(), true)`);
   ok("HC-forgotten", await seen(`!document.querySelector("#threads .thost") && JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000), "forgotten: its section is gone", await ev(side));
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-unpaired", await seen(`/host this browser isn't paired with/.test(${told})`, 9000), "a link to a chat on a host that isn't paired: said, with what to do", await ev(told));
 
   // ---- reached by the site's own relay (a self-hosted site's): only once the site says it serves it
   const own = `${origin.replace("http:", "ws:")}/relay`, dials = [];
@@ -207,6 +215,8 @@ try {
   await go(`${origin}/agents/?speed=20&ui=next`);
   await sleep(1000);
   const before = dials.filter((u) => u.startsWith(own)).length;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-away", await seen(`/may be on a host that isn't connected now: by relay/.test(${told})`, 14000), "…and with its host not connected: which one that is", await ev(told));
   answerMe = { relay: "self" };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
   await go(`${origin}/agents/?speed=20&ui=next`);

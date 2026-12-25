@@ -240,7 +240,7 @@ function listed(l: Live) {
   for (const c of left) l.chats.close(c);
   if (ask.length) void letGo(l, ask);
   earlyDrafts(isHere);
-  if (first) goWanted();
+  if (first) { goWanted(); saySought(); }
   redraw();
 }
 /** Chats missing from a host's list: once it has said so again, what's kept of them here goes (their words, pins, copies). */
@@ -268,6 +268,19 @@ function goWanted() {
   wanted = null;
   if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
 }
+/** the same chat, until it's shown or the person is told why it isn't: a link to it is never let go of without a word */
+let sought = "";
+function saySought(late = false) {
+  if (!sought || !up) return;
+  if (session.chat(sought)) { sought = ""; return; }
+  const away = [...live.values()].filter((l) => !l.listed || !l.link.client).map((l) => l.record.name);
+  if (away.length && !late) return;
+  sought = "";
+  toast(!live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
+    : away.length ? `The chat this link names isn't here. It may be on a host that isn't connected now: ${away.join(", ")}.`
+    : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.", 10_000);
+}
+const seek = (id: string) => { sought = id; setTimeout(() => saySought(true), 10_000); };
 /** The page opened at a chat of a host, and it isn't known yet whose the hosts are: that chat, blank, stays the one shown
  *  (never another's place, for what's typed is its), nothing is sent from it, and the words wait in its box. */
 let opening: Thread | null = null;
@@ -286,7 +299,7 @@ function opened() {
   }
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
-  if (live.size && isHostChat(id) && !words.trim()) { leave(); want(id); } else settle();
+  if (live.size && isHostChat(id) && !words.trim()) { leave(); want(id); seek(id); saySought(); } else settle();
 }
 /** Shown once its host has listed it. */
 const want = (id: string) => { wanted = { id, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 }; };
@@ -933,7 +946,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
-  hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(goWanted); } asks(t); });
+  hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
   hooks.start.push(() => {
@@ -944,7 +957,7 @@ if (typeof window !== "undefined" && uiNext()) {
       if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
     }
     if (!session.chat(state.current)) leave();
-    if (asked && isHostChat(asked) && live.size && !session.chat(asked)) want(asked);
+    if (asked && isHostChat(asked) && begun && !session.chat(asked)) { if (live.size) want(asked); seek(asked); }
     // (whatever the person does in the page meanwhile is where they are)
     for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
   });
@@ -959,7 +972,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
-    wanted = null; setOpening(null);
+    wanted = null; sought = ""; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
     settle(false);
