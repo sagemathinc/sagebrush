@@ -20,6 +20,7 @@ import { relaySelf } from "../../hostrelay/tokens.ts";
 import { loadKeys } from "../../../../host/src/link/keys.ts";
 import { relayLink } from "../../../../host/src/link/relaylink.ts";
 import { acceptText, b64u, idOf, registerText, signer } from "../../../../host/src/relay/wire.ts";
+import { slowLine } from "../../../../host/test/slow-line.mjs";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: relay.ts <run dir>");
@@ -201,11 +202,11 @@ const byHand = (path: string, headers: Record<string, string>, first: string | n
     resolve(t);
   });
 });
-/** `from` sends until its pipe is closed, or 64 MiB went */
+/** `from` sends until its pipe is closed, or 128 MiB went */
 const flood = async (from: Sock) => {
   const m = new Uint8Array(65_000);
   let sent = 0;
-  for (; from.code === null && sent < 64 * 2 ** 20; sent += m.length) { from.ws.send(m); if (sent % (m.length * 8) === 0) await Bun.sleep(1); }
+  for (; from.code === null && sent < 128 * 2 ** 20; sent += m.length) { from.ws.send(m); if (sent % (m.length * 8) === 0) await Bun.sleep(1); }
   return { code: await from.closed(), sent };
 };
 // (the objects there are, each with its sockets: looked at, never asked for by name, which would make one)
@@ -216,7 +217,7 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   const t = await byHand(`/relay/v1/connect?host=${id}`, { origin, cookie: annC }, JSON.stringify({ t: "connect" }));
   const a = await accept(K, (await H.c.json()).pipe);
   const r = await flood(a);
-  ok(r.code === 4413 && r.sent < 32 * 2 ** 20, "a client that stops reading: the pipe ends with 4413, long before much is held for it", r);
+  ok(r.code === 4413 && r.sent < 64 * 2 ** 20, "a client that stops reading, its host sending on: the pipe ends with 4413 at the limit", r);
   ok(await until(async () => (await socketsOf()) === before), "…and the relay holds neither of its sockets after");
   t.destroy();
   const c = await client(id, { cookie: annC });
@@ -224,13 +225,38 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   const h = await byHand(`/relay/v1/accept?pipe=${o.pipe}&host=${id}`, {}, JSON.stringify({ t: "accept", id, sig: K.sign(acceptText(wsOrigin, o.pipe)) }));
   await Bun.sleep(100);
   const r2 = await flood(c);
-  ok(r2.code === 4413 && r2.sent < 32 * 2 ** 20, "a host that stops reading: the same", r2);
+  ok(r2.code === 4413 && r2.sent < 64 * 2 ** 20, "a host that stops reading: the same", r2);
   h.destroy();
   // (the transport dropping a message: 0 from Bun's send; what is sent waits on a commit first)
   const raw = { send: () => false as const, close() {} };
   const w = new PortableWebSocket({ generation: 0, output: (f: () => void) => f() } as unknown as PortableActor, raw);
   w.send("x");
   ok(w.bufferedAmount === Infinity, "a message the transport dropped counts as too much waiting");
+}
+{
+  // (the same limits as the self-hosted relay's: host/test/test-relay-readers.mjs. A shorter time to take nothing, here)
+  // (imported here: it needs the server's stand-in for cloudflare:workers)
+  const { HOST_RELAY_LIMITS } = await import("../../hostrelay/relay.ts");
+  const MiB = 2 ** 20, was = HOST_RELAY_LIMITS.stalledMs, K = newHost(), H = await register(K, annT.token), line = (rate: number) => slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect" }), { rate, host, headers: { origin, cookie: annC } });
+  const send = (a: Sock, bytes: number) => { let n = 0; for (; n < bytes; n += 60_000) a.ws.send(new Uint8Array(60_000)); return n; };
+  const open = async (rate: number) => { const c = await line(rate); return { c, a: await accept(K, (await H.c.json()).pipe) }; };
+  HOST_RELAY_LIMITS.stalledMs = 1500;
+  const slow = await open(4 * MiB), stopped = await open(0), t0 = Date.now(), n = send(slow.a, 16 * MiB);
+  send(stopped.a, 16 * MiB);
+  // (well before the 10 s after which another alarm would find it)
+  ok((await stopped.a.closed(15_000)) === 4413 && Date.now() - t0 >= 1400 && Date.now() - t0 < 6000, "a client that takes nothing: its pipe ends after stalledMs, 4413", [stopped.a.code, Date.now() - t0]);
+  stopped.c.rate = 64 * MiB;
+  ok(await until(() => stopped.c.gone, 5000) && stopped.c.bytes < n, "…and what waited for it is let go of", stopped.c.bytes);
+  ok(await until(() => slow.c.bytes >= n || slow.c.gone, 30_000) && slow.c.bytes === n && slow.a.code === null && Date.now() - t0 > 2500, "a message of 16 MiB to a slow client arrives whole, though it takes longer than that", [slow.c.bytes, n, slow.a.code, Date.now() - t0]);
+  slow.c.end();
+  // (five that read nothing, 18 MiB each: over the 64 MiB of one host)
+  HOST_RELAY_LIMITS.stalledMs = 60_000;
+  const five = []; for (let i = 0; i < 5; i++) five.push(await open(0));
+  for (const p of five) { send(p.a, 18 * MiB); await Bun.sleep(300); }
+  ok(await until(() => five.some((p) => p.a.code === 4413), 10_000) && five.some((p) => p.a.code === null), "over what may wait for one host: the pipe with the most waiting ends, others go on", five.map((p) => p.a.code));
+  for (const p of five) p.c.end();
+  H.c.ws.close();
+  HOST_RELAY_LIMITS.stalledMs = was;
 }
 
 // ---- a revoked token

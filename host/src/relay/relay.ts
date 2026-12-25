@@ -23,7 +23,8 @@
 // to its host's account (the `meter` hook).
 // Limits against denial of service (Limits below; defaults.ts): sockets at once per IP and in all; registrations per
 // IP per minute; pipes per host id, and pipe opens per host id per minute (a token bucket, as each one makes the host
-// do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe.
+// do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe,
+// and buffered per host id; a reader that takes nothing (readers.ts).
 // Close codes: 4400 a connect that isn't one, 4401 a bad signature, 4403 not admitted, 4404 the host isn't
 // connected, 4408 too slow or idle, 4409 replaced by a newer registration, 4413 too many bytes held or buffered,
 // 4429 too many pipes open, 4430 pipes opened too fast; 1009 (the WebSocket's own) a frame over maxFrame. An HTTP 429
@@ -32,6 +33,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
+import { Readers } from "./readers.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
 export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
@@ -102,24 +104,38 @@ export function startRelay(o: RelayOptions) {
     if (set && !set.size) pipesOf.delete(p.id);
     // (one side closing closes the other, with its code when it's one a client may see)
     const c = code >= 4000 && code < 5000 ? code : 1000;
-    close(p.client, c, reason); close(p.host, c, reason);
+    // (a side with much waiting is let go of at once, without the code: a close would first wait for it to read it all)
+    for (const s of [p.client, p.host]) if (s && waits(s) > L.stalledBytes) s.terminate(); else close(s, c, reason);
     try { o.meter?.({ account: p.account, id: p.id, up: p.up, down: p.down, openedAt: p.openedAt, closedAt: Date.now() }); } catch {}
   }
 
-  /** Forward one message; a reader that stopped reading closes the pipe once bufferedBytes wait for it. */
+  const waits = (s: Sock) => s.getBufferedAmount();
+  const readers = new Readers<Sock>(() => L, waits);
+  const waiting = (p: Pipe) => waits(p.client) + (p.host ? waits(p.host) : 0);
+  const SLOW = "too much waiting for a reader";
+
+  /** Forward one message, unless too much waits for its reader, or for this host's readers in all: the pipe with the most
+   *  waiting is closed then. */
   function forward(p: Pipe, to: Sock, m: string | Uint8Array, up: boolean) {
     p.last = Date.now();
     if (up) p.up += size(m); else p.down += size(m);
-    const r = to.send(m);
-    if (r === 0 || to.getBufferedAmount() > L.bufferedBytes) endPipe(p, 4413, "too much waiting for a reader");
+    const n = size(m), r = to.send(m);
+    // (0: Bun dropped it; an empty message is 0 bytes too)
+    if (readers.sent(to, n) || (r === 0 && n > 0)) { endPipe(p, 4413, SLOW); return; }
+    if (!waits(to)) return;
+    const all = [...(pipesOf.get(p.id) ?? [])].map((k) => pipes.get(k)!).map((q) => ({ q, w: waiting(q) }));
+    if (all.reduce((t, x) => t + x.w, 0) > L.bufferedBytesPerId) endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).q, 4413, SLOW);
   }
 
   const sweep = setInterval(() => {
     const now = Date.now();
-    for (const p of [...pipes.values()]) if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
+    for (const p of [...pipes.values()]) {
+      if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
+      else if ([p.client, p.host].some((s) => s && (readers.due(s, now) ?? Infinity) <= now)) endPipe(p, 4413, SLOW);
+    }
     for (const [id, b] of buckets) if (b.n + ((now - b.at) * L.pipeOpensPerMinute) / 60_000 >= L.pipeOpenBurst) buckets.delete(id);
     for (const [ip, ts] of regsOf) { const keep = ts.filter((t) => now - t < 60_000); if (keep.length) regsOf.set(ip, keep); else regsOf.delete(ip); }
-  }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4)));
+  }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4, L.stalledMs / 4)));
 
   async function register(ws: Sock, d: Extract<Data, { kind: "host" }>, m: string | Uint8Array) {
     const r = json(m);
@@ -210,7 +226,7 @@ export function startRelay(o: RelayOptions) {
       idleTimeout: L.socketIdleS,
       sendPings: true,
       // (Bun's own limit stays above ours, so ours (forward) acts first and closes the pipe whole)
-      backpressureLimit: L.bufferedBytes * 4 + L.maxFrame,
+      backpressureLimit: L.bufferedBytes + 4 * L.maxFrame,
       open(ws) {
         const d = ws.data;
         if (d.kind === "host") {

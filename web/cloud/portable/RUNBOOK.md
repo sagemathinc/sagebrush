@@ -557,7 +557,7 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 - **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
 - **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
 - **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
-- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **A connection whose reader stops reading** is ended after 30 seconds, when more than 1 MiB waits for it. A slow reader isn't cut off, unless more than 20 MiB waits for it. All connections to one host together may have 64 MiB waiting; past that, the one with the most waiting is ended.
 - **Restarting the server** ends all of them. Hosts register again by themselves.
 
 ### Plain HTTP

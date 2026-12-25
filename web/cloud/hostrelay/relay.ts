@@ -26,12 +26,13 @@
 // connecting client's socket, before it's admitted, has a small cap of its own (connectsPending, refused past it); a
 // host's control socket is never refused (past hostsPending the oldest unregistered one is closed instead); and an
 // accept socket only opens for a pipe this object is waiting on.
-// Not on Cloudflare, and why: a sender to a reader that stopped reading (the self-hosted relay's bufferedBytes) can't be
+// Not on Cloudflare, and why: a sender to a reader that stopped reading (host/src/relay/readers.ts) can't be
 // measured, as a Worker's WebSocket has no bufferedAmount (the portable server's has one: forward() uses it). Such a client (admitted: the host's own account) can make this object
 // buffer without limit, and objects may share an isolate's memory, so it isn't only this host's problem: README.md.
 // It never logs a payload, a token or an address.
 import { DurableObject } from "cloudflare:workers";
 import { DEFAULTS } from "../../../host/src/defaults.ts";
+import { Readers } from "../../../host/src/relay/readers.ts";
 import { acceptText, b64u, ID_RE, idOf, PIPE_RE, registerText, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
 import { accountAllowed, MAX_TOKEN_HOSTS, tokenAccount, tokenById, type Ending, type HostRelayEnv } from "./tokens.ts";
 export type { HostRelayEnv };
@@ -62,11 +63,15 @@ const size = (m: string | ArrayBuffer) => (typeof m === "string" ? enc.encode(m)
 const UNSURE = "couldn't be checked: try again";
 const jsonOf = (m: string | ArrayBuffer) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
 const close = (ws: WebSocket | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
+/** the bytes that wait for a socket's peer to read: only the portable server's sockets say (0 on Cloudflare) */
+const waits = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmount ?? 0;
+const SLOW = "too much waiting for a reader";
 
 export class HostRelay extends DurableObject<HostRelayEnv> {
   L: Limits = HOST_RELAY_LIMITS;
   /** a connecting client's messages while its admission is asked (one event in progress: memory is enough) */
   pre = new Map<WebSocket, { msgs: (string | ArrayBuffer)[]; bytes: number }>();
+  readers = new Readers<WebSocket>(() => this.L, waits);
 
   att(ws: WebSocket): Att { return ws.deserializeAttachment() as Att; }
   set(ws: WebSocket, a: Att) { ws.serializeAttachment(a); }
@@ -382,9 +387,22 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     try { to.send(m); } catch { void this.endPipe(ca.pipe!, 1011, "send failed"); return; }
     const n = size(m);
     this.set(client, { ...ca, last: Date.now(), up: (ca.up ?? 0) + (up ? n : 0), down: (ca.down ?? 0) + (up ? 0 : n) });
-    // (a reader that stopped reading, where the socket says how much waits for it: the portable server's. As
-    // host/src/relay/relay.ts does)
-    if (((to as { bufferedAmount?: number }).bufferedAmount ?? 0) > this.L.bufferedBytes) void this.endPipe(ca.pipe!, 4413, "too much waiting for a reader");
+    // (too much waiting for a reader, or for this host's readers in all, where the socket says how much waits: the
+    // portable server's. As host/src/relay/relay.ts does; one that takes nothing is given up by the alarm)
+    if (this.readers.sent(to, n)) { void this.endPipe(ca.pipe!, 4413, SLOW); return; }
+    if (!waits(to)) return;
+    const all = this.pipesWaiting();
+    if (all.reduce((t, x) => t + x.w, 0) > this.L.bufferedBytesPerId) void this.endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).pipe, 4413, SLOW);
+    const due = this.readers.due(to);
+    if (due !== null && !this.watched) { this.watched = true; void this.arm(due); }
+  }
+  /** an alarm is set for a reader that may have stopped */
+  watched = false;
+  /** the pipes with something waiting for either side */
+  pipesWaiting(): { pipe: string; w: number }[] {
+    const by = new Map<string, number>();
+    for (const s of [...this.live("connect"), ...this.live("accept")]) { const p = (this.att(s) as ConnAtt | AcceptAtt).pipe, w = p ? waits(s) : 0; if (p && w) by.set(p, (by.get(p) ?? 0) + w); }
+    return [...by].map(([pipe, w]) => ({ pipe, w }));
   }
 
   /** End a pipe: both its sides (every accept socket for it, taken or pending) closed with `code` when it's one a peer
@@ -394,8 +412,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const hs = this.live("accept").filter((w) => (this.att(w) as AcceptAtt).pipe === pipe);
     const ca = c ? (this.att(c) as ConnAtt) : null;
     const cc = code >= 4000 && code < 5000 ? code : 1000;
-    if (c && ca) { this.set(c, { ...ca, state: "closed" }); close(c, c === from ? code : cc, reason); }
-    for (const h of hs) { const ha = this.att(h) as AcceptAtt; this.set(h, { ...ha, state: "closed" }); close(h, h === from ? code : ha.state === "taken" ? cc : 4408, reason); }
+    // (a side with much waiting is let go of at once, without the code: a close would first wait for it to read it all)
+    const end = (w: WebSocket, k: number) => { if (waits(w) > this.L.stalledBytes) (w as unknown as { dropNow(): void }).dropNow(); else close(w, k, reason); };
+    if (c && ca) { this.set(c, { ...ca, state: "closed" }); end(c, c === from ? code : cc); }
+    for (const h of hs) { const ha = this.att(h) as AcceptAtt; this.set(h, { ...ha, state: "closed" }); end(h, h === from ? code : ha.state === "taken" ? cc : 4408); }
     if (ca?.account && ca.openedAt) this.meter(ca.account, ca.up ?? 0, ca.down ?? 0);
     // (always by prefix: a pipe's held messages go with it, whatever its counts say)
     const held = await this.ctx.storage.list({ prefix: `h:${pipe}:` });
@@ -434,6 +454,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async alarm() {
     const now = Date.now();
     let next = Infinity;
+    this.watched = false;
     for (const w of this.ctx.getWebSockets()) {
       const a = this.att(w);
       if (a.state === "closed") continue;
@@ -443,7 +464,12 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       if (end !== undefined) next = Math.min(next, end);
       if (a.k === "connect" && a.state === "open" && a.taken) {
         const due = (a.last ?? now) + this.L.pipeIdleMs;
-        if (due <= now) await this.endPipe(a.pipe!, 4408, "idle"); else next = Math.min(next, due);
+        if (due <= now) { await this.endPipe(a.pipe!, 4408, "idle"); continue; }
+        next = Math.min(next, due);
+        // (a side that stopped reading: none is known on Cloudflare)
+        const h = this.hostSideOf(a.pipe!), stop = Math.min(...[w, h].map((s) => (s && this.readers.due(s, now)) ?? Infinity));
+        if (stop <= now) await this.endPipe(a.pipe!, 4413, SLOW);
+        else if (stop !== Infinity) { this.watched = true; next = Math.min(next, stop); }
         continue;
       }
       if (a.by === undefined) continue;
