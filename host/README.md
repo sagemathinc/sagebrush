@@ -162,7 +162,8 @@ The token list (`--tokens FILE`) is a versioned state file. It holds each token'
 - `account`: 1 to 200 characters, any name you choose. A client reaches only hosts registered under its own token's
   account, so give a person's host and their clients the same one.
 - The file is read again when it changes, so adding or removing a line needs no restart. A removed token opens nothing
-  new; what it has open stays open. A bad file stops the relay at start; a bad edit later leaves the last good list.
+  new; what it has open stays open. A bad file stops the relay at start. After a bad edit later nobody new is let in until it's
+  right again: they're told to come again (4408), not that they aren't allowed.
 
 A self-hosted Sagebrush site can be the relay itself, with no token file
 (`web/cloud/portable/RUNBOOK.md`, section 14).
