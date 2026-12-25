@@ -985,10 +985,43 @@ def _coefficient(B, c):
 
 def _series_list(x, R):
     """The coefficients of the power series x, for the polynomial ring R; a
-    Laurent series converts into none, not even a constant one, as in Sage."""
-    if x.parent()._laurent:
+    Laurent series converts into none, not even a constant one, as in Sage.
+
+    A coefficient ring with no way into R's is refused, as Sage refuses it::
+
+        sage: t = PowerSeriesRing(GF(5), 't').gen(); u = PowerSeriesRing(SR, 't').gen()
+        sage: for R, f in ((AA['x'], t), (QQbar['x'], t), (GF(25, 'a')['x'], u), (AA['x'], 0*t)):
+        ....:     try: print(R(f))
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+        0
+    """
+    S, K = x.parent(), R.base_ring()
+    B, name = S._base, type(S._base).__name__
+    ext, padic = type(K).__name__ == "FiniteField_ext", name.startswith("pAdic")
+    algebraic = K is _sa().AA or K is _sa().QQbar
+    if (S._laurent or padic and (algebraic or ext) or any(x._c) and (
+            algebraic and (padic or B.characteristic()) or ext and (B is _sa().SR or name == "_FractionField")
+            or name == "_FractionField" and B.characteristic() and not K.characteristic())):
         raise TypeError("unable to convert %r to an element of %r" % (x, R))
+    if name in ("_FractionField", "_TowerRing") and K is not B:
+        return [_constant_value(c) for c in x.list()]
     return x.list()
+
+
+def _constant_value(c):
+    """The number a constant polynomial in several levels, or fraction, is; c itself if it isn't constant."""
+    f = c
+    while True:
+        name = type(f).__name__
+        if name == "FractionFieldElement" and f._den.degree() == 0 and f._num.degree() <= 0:
+            n, d = f._num[0], f._den[0]
+            return n if d == 1 else QQ(n) / d if isinstance(n, int) else n / d
+        if name not in ("_TowerPolynomial", "Polynomial", "Polynomial_ff", "Polynomial_nf") or f.degree() > 0:
+            return c if name in ("_TowerPolynomial", "Polynomial", "Polynomial_ff", "Polynomial_nf", "FractionFieldElement") else f
+        f = f[0]
 
 
 def _symbolic_poly(x, ring):

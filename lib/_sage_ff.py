@@ -2289,6 +2289,7 @@ class _ModnTerm:
     """
 
     __slots__ = ("_R", "_v")
+    _exact = False  # (_ModnExact: numbers are not taken modulo n)
 
     def __init__(self, R, v):
         self._R, self._v = R, v
@@ -2305,23 +2306,23 @@ class _ModnTerm:
 
     def __add__(self, o):
         a, b = self._pair(o)
-        return _ModnTerm(self._R, a + b)
+        return type(self)(self._R, a + b)
 
     def __sub__(self, o):
         a, b = self._pair(o)
-        return _ModnTerm(self._R, a - b)
+        return type(self)(self._R, a - b)
 
     def __mul__(self, o):
         a, b = self._pair(o)
-        return _ModnTerm(self._R, a * b)
+        return type(self)(self._R, a * b)
 
     def __truediv__(self, o):
         a, b = self._pair(o)
         if isinstance(a, (int, _F)):
-            return _ModnTerm(self._R, _F(a) / b)
+            return type(self)(self._R, _F(a) / b)
         if not isinstance(o._v, int):
             raise TypeError("%r has no fraction field" % (self._R,))
-        return _ModnTerm(self._R, a * self._R._base(_F(1, o._v)))
+        return type(self)(self._R, a * self._R._base(_F(1, o._v)))
 
     def __floordiv__(self, o):
         raise SyntaxError("unable to read // or % in a polynomial")
@@ -2329,7 +2330,7 @@ class _ModnTerm:
     __mod__ = __floordiv__
 
     def __neg__(self):
-        return _ModnTerm(self._R, -self._v)
+        return type(self)(self._R, -self._v)
 
     def __pos__(self):
         return self
@@ -2366,11 +2367,15 @@ class _ModnTerm:
             raise TypeError("the exponent of a power must be a number")
         k = int(n) if n == int(n) else None
         if not isinstance(a, (int, _F)):
-            if k is not None and k < 0 and not a and R._base._n.bit_length() <= 64:
+            small = R._base._n.bit_length() <= 64
+            if k is not None and -1 << 63 <= k < 0 and not a and small:
                 return self  # (as Sage: 0^-1 is 0 there)
+            if k is not None and k < -1 << 63 and a.degree() <= 0 and small:
+                # (past a machine integer Sage inverts a constant, and finds no inverse of 0)
+                return type(self)(R, R(R._base(_F(1, int(a[0].lift()) if a else 0)) ** -k))
             if k is None or k < 0:
                 raise TypeError("no power %s of a polynomial over %r" % (n, R._base))
-            return _ModnTerm(R, a ** k)
+            return type(self)(R, a ** k)
         if k is None:
             # (an exact root, or none: 4^(1/2) is 2)
             q = _sa().QQ(a)
@@ -2383,20 +2388,71 @@ class _ModnTerm:
         if a == 0 and k < 0:
             raise ZeroDivisionError("rational division by zero")
         a = _F(a) if k < 0 or isinstance(n, _F) else a
-        if abs(k) * max(int(a.numerator).bit_length(), int(a.denominator).bit_length()) > 1 << 22 and abs(a) != 1:
+        bits = abs(k) * max(int(a.numerator).bit_length(), int(a.denominator).bit_length())
+        if self._exact and bits > 1 << 28 and abs(a) != 1:
+            import _memguard
+            raise _memguard.memory_guard("Comparing the power %s^%s exactly" % (str(a)[:20], str(k)[:20]), bits // 8, 1 << 25,
+                                         "a number in a comparison", fixed=True)
+        if not self._exact and bits > 1 << 22 and abs(a) != 1:
             # (too large to write out: its residue, which divides nothing)
-            return _ModnTerm(R, R(R._base(_F(1) / a if k < 0 else a) ** abs(k)))
-        return _ModnTerm(R, a ** k)
+            return type(self)(R, R(R._base(_F(1) / a if k < 0 else a) ** abs(k)))
+        return type(self)(R, a ** k)
+
+
+class _ModnExact(_ModnTerm):
+    """A value on one side of a comparison: its numbers stay exact (examples: _comparison_modn)."""
+
+    __slots__ = ()
+    _exact = True
 
 
 def _eval_str_modn(x, R):
     """The string x in the polynomial ring R over Zmod(n), n composite (examples: _ModnTerm)."""
-    r = _eval_str(x, R._name, _ModnTerm(R, R.gen()), lambda n: _ModnTerm(R, int(n)), modn=True)
-    if isinstance(r, _ModnTerm):
-        r = r._v
-    elif not isinstance(r, bool):
-        raise (TypeError if r is None else SyntaxError)("unable to convert %r to an element of %r" % (x, R))
+    import re
+    if re.search(r"(?<![\w.])(and|or|not|True|False|None|if|else|in|is|lambda|for)(?!\w)", x):
+        raise TypeError("unable to convert %r to an element of %r" % (x, R))
+    r = _comparison_modn(x, R)
+    if r is None:
+        r = _side_modn(x, R, _ModnTerm)._v
     return R(R._base(r)) if isinstance(r, (int, _F)) else r
+
+
+def _side_modn(x, R, kind):
+    r = _eval_str(x.strip(), R._name, kind(R, R.gen()), lambda n: kind(R, int(n)), modn=True)
+    if not isinstance(r, _ModnTerm):
+        raise (TypeError if r is None else SyntaxError)("unable to convert %r to an element of %r" % (x, R))
+    return r
+
+
+def _comparison_modn(x, R):
+    """1 or 0 for a string x with a comparison, None for one without. As in
+    Sage, there may be one, of two whole expressions (= is ==), and it
+    compares integers and quotients of integers as such, not modulo n::
+
+        sage: R = Zmod(8)['s']; R('8 < 7'), R('-1 == 7'), R('2^2200000 < 1'), R('s = s'), R('8*s == 0')
+        (0, 0, 0, 1, 1)
+        sage: for t in ('0 < s < 2*s', '(1 < 2)', 's*(1 < 2)', '1 <> 2'):
+        ....:     try: R(t)
+        ....:     except SyntaxError: print("SyntaxError")
+        SyntaxError
+        SyntaxError
+        SyntaxError
+        SyntaxError
+        sage: try: R('2^(10^12) < 1')  # sagebrush only
+        ....: except MemoryError: print("MemoryError")
+        MemoryError
+    """
+    import operator
+    import re
+    found = list(re.finditer(r"[<>=!]+", x))
+    if not found:
+        return None
+    ops = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "==": operator.eq, "=": operator.eq, "!=": operator.ne}
+    i, j = found[0].span()
+    if len(found) > 1 or found[0].group() not in ops or x[:i].count("(") != x[:i].count(")"):
+        raise SyntaxError("unable to convert %r to an element of %r" % (x, R))
+    a, b = (_side_modn(t, R, _ModnExact) for t in (x[:i], x[j:]))
+    return int(ops[found[0].group()](a, b))
 
 
 def _derivative_count(args, gen, name):

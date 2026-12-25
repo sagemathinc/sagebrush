@@ -717,6 +717,8 @@ def series_member(R, x):
     if type(x).__name__ == "QuotientRingElement":
         return False
     if _is_a(x, _SERIES):
+        if x._R._name == name and type(x._R._base).__name__ == "SeriesRing_" and type(B).__name__.startswith("PolynomialRing_"):
+            return False  # (a conversion takes them, no coercion does)
         if x._R is R or x._R._name == name:
             return member(R, x)
         kind, c = _layer(x)

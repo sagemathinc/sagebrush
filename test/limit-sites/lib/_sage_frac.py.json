@@ -32,10 +32,6 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
- "lib/_sage_frac.py :: _FractionField._series :: raise NotImplementedError(\"converting a series with an error term to a rational function is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
- },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",
   "disposition": {

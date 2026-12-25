@@ -471,8 +471,8 @@ class SeriesRing_(_ParentMethods):
             else:
                 if not self._laurent and x._v < 0:
                     raise TypeError("self is not a power series")
-                if x._R._base is not self._base and type(x._R._base).__name__ == "SeriesRing_" and type(self._base).__name__ == "PolynomialRing_":
-                    # (series over QQ[[x]] give none over QQ['x'], though QQ['x'](QQ[[x]].gen()) is x)
+                if x._R._laurent and any(x._c) and type(x._R._base).__name__ == "SeriesRing_" and type(self._base).__name__.startswith("PolynomialRing_"):
+                    # (Laurent series over QQ[[x]] give none over QQ['x'], though QQ['x'](QQ[[x]].gen()) is x)
                     raise TypeError("unable to convert %r to an element of %r" % (x, self))
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
@@ -1971,6 +1971,9 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __radd__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__radd__(f._R([o]))
         self._residue_target(o, "r+")  # (refuses in the operands' order)
         return self.__add__(o)
 
@@ -1988,6 +1991,9 @@ class Series:
         return self + (-o)
 
     def __rsub__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__rsub__(f._R([o]))
         self._residue_target(o, "r-")
         lifted = self._lift_base(o, "-")
         if lifted is not self:
@@ -2034,6 +2040,9 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __rmul__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__rmul__(f._R([o]))
         self._residue_target(o, "r*")
         return self.__mul__(o)
 
@@ -2053,7 +2062,27 @@ class Series:
             if _inner_variable(o._R, self._R):
                 return _constant_in(o._R, self), o
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
-        return self, o
+        f = self._over_quotient(o)
+        return (self, o) if f is None else (f, f._R([o]))
+
+    def _over_quotient(self, o):
+        """self over the quotient ring of o, where that is a quotient of a
+        ring the coefficients map into (as ZZ['x'] and GF(7)['x'] do, for
+        one of GF(7)['x']); else None.
+
+        EXAMPLES::
+
+            sage: S = GF(7)['x']; w = S.quotient(S.gen()^2 + 1, 'w').gen(); z = S[['z']].gen()
+            sage: w + z, z*w, z - w, w == z.parent()(S.gen()), (w + z).parent()
+            (w + z, w*z, 6*w + z, True, Power Series Ring in z over Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1)
+        """
+        if type(o).__name__ != "QuotientElement":
+            return None
+        Q, B = o.parent(), self._R._base
+        if type(Q).__name__ != "QuotientRing_" or not type(B).__name__.startswith("PolynomialRing_") or str(B.variable_name()) != str(Q._R.variable_name()):
+            return None
+        from _sage_mpoly import _coerces_into as into
+        return self._over(Q) if into(B, Q._R) else None
 
     def __truediv__(self, o):
         o = _symbolic_factor(self._R, o)
@@ -2561,6 +2590,11 @@ class Series:
             except TypeError:
                 return False
             return f == o
+        f = self._over_quotient(o)
+        if f is not None:
+            return f == f._R([o])
+        if type(o).__name__ == "_TowerPolynomial":
+            return o.__eq__(self)
         try:
             T = self._residue_target(o)
         except TypeError:
