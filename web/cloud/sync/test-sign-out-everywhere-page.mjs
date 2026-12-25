@@ -74,7 +74,8 @@ const server = createServer(async (req, res) => {
   const r = await send();
   let body = await r.text();
   if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
-  if (u.pathname === "/api/sync/v1/status" && lie.status) return res.writeHead(lie.status.code ?? 200, { "content-type": "application/json" }).end(J({ ...JSON.parse(body), ...lie.status.says }));
+  if (u.pathname === "/api/sync/v1/status" && lie.status?.cut) return res.destroy();
+  if (u.pathname === "/api/sync/v1/status" && lie.status) return res.writeHead(lie.status.code ?? 200, { "content-type": "application/json" }).end(lie.status.text ?? J({ ...JSON.parse(body), ...lie.status.says }));
   res.writeHead(r.status, { "content-type": "application/json" }).end(body);
 });
 await new Promise((r) => server.listen(0, r));
@@ -145,12 +146,17 @@ try {
     }
     // (only on the site's plain word about this very account: anything else, and the dialog says that it doesn't know)
     site = h;
-    for (const [what, status] of [["the status can't be read", { code: 503, says: {} }], ["it is another account's", { says: { account: hashOf(OTHER) } }], ["it gives another reason", { says: { reason: "no_plan" } }]]) {
+    for (const [what, status] of [["the status can't be read", { code: 503, says: {} }], ["it is another account's", { says: { account: hashOf(OTHER) } }], ["it names no account", { says: { account: undefined } }], ["it gives another reason", { says: { reason: "no_plan" } }], ["it says that sync is available", { says: { available: true } }], ["it isn't JSON", { says: {}, text: "<p>sign in</p>" }], ["it never comes", { says: {}, cut: true }]]) {
       await open(UNLISTED);
       lie.status = status;
       const v = await dialog();
       ok(v.text.includes(W.UNREAD), "refused, and " + what + ": it says that the devices couldn't be checked", v);
     }
+    // (this browser's own keys can't be looked at: it may have some, so the site's word isn't enough)
+    await open(UNLISTED);
+    await P.ev(`(indexedDB.open = () => { throw new Error("no storage"); }, true)`);
+    const v = await dialog();
+    ok(v.text.includes(W.UNREAD), "this browser's keys can't be looked at: it says that the devices couldn't be checked", v);
   }
 
   // ---- what stops it: the page's edits, and a server that can't
@@ -358,13 +364,14 @@ try {
     await keysFor(A3);
     let s = await open(A3);
     build1 = await device(BUILD);
-    for (const [what, answer] of [["the chain can't be read", 500], ["the server says there is no chain, and this browser has keys for one", 200]]) {
+    for (const [what, answer] of [["the chain can't be read", 500], ["the server says there is no chain, and this browser has keys for one", 200], ["the site says this account has no sync, and this browser has keys for it", 403]]) {
       lie.chainGet = () => answer;
+      lie.status = answer === 403 ? { says: { available: false, reason: "not_allowlisted", account: hashOf(A3) } } : null;
       const v = await dialog().then(look);
       ok(v.text.includes(W.UNREAD) && v.box === null && !v.names.length && J(v.buttons) === J(["Check again", "Cancel", EVERY]), `${what}: it says that they stay signed in, and can check again`, v);
-      if (answer === 500) await P.ev(`click("Cancel")`);
+      if (answer !== 403) await P.ev(`click("Cancel")`);
     }
-    lie.chainGet = null;
+    lie.chainGet = lie.status = null;
     await P.ev(`click("Check again")`);
     await P.until(`idle()`, 15000);
     ok(J((await look()).names) === J([BUILD]), "checked again: listed", await look());

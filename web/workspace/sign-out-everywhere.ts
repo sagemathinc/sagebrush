@@ -75,7 +75,9 @@ type Devices =
 
 const clis = async (keys: Keys, asLoaded = false): Promise<Cli[]> => (await keys.devices({ asLoaded })).filter((d) => d.device.kind === "cli").map((d) => ({ id: d.device.id, name: d.device.name }));
 
-/** Whether the site says that this very account (`hash`) can't have sync at all. */
+/** Whether the site says that this very account (`hash`) can't have sync at all. Command-line devices it had while it was
+ *  on the site's list get nothing now, but they'd work again if it were put back: whoever puts an account back looks at
+ *  its key chain first (web/cloud/design/sync-server.md §11). */
 async function noSync(hash: string): Promise<boolean> {
   const r = await fetch("/api/sync/v1/status", { credentials: "same-origin" });
   const s = r.status === 200 ? ((await r.json().catch(() => null)) as { available?: unknown; reason?: unknown; account?: unknown } | null) : null;
