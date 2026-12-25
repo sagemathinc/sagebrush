@@ -455,6 +455,83 @@ def _meet_quotient(a, b):
     return a, Q(_over(b, Q._R) if S is not None else Q._R(C(b)))
 
 
+def _fraction_polynomial(R, x):
+    """The polynomial of R, over a finite field, Zmod(n), ZZ, QQ or a number
+    field, a fraction x converts to, as Sage: the ring x comes from decides.
+
+    A fraction over GF(p), 2 < p < 2^15.5, converts to its own polynomial
+    ring; to another only when constant, by its lift. Over the other fields
+    each coefficient converts, whatever the variable, never between fields
+    with nothing in common::
+
+        sage: f = GF(5)['s'].fraction_field()(GF(5)['s'].gen()); GF(5)['s'](f), Zmod(8)['s'](3*f/f)
+        (s, 3)
+        sage: for R in (GF(7)['s'], Zmod(8)['s'], GF(5)['t'], GF(25, 'b')['s'], QQ['s']):
+        ....:     try: R(f)
+        ....:     except (TypeError, ValueError) as e: print(type(e).__name__)
+        TypeError
+        TypeError
+        ValueError
+        TypeError
+        TypeError
+        sage: g = GF(65537)['t'].fraction_field().gen(); GF(7)['s'](g), QQ['s'](g), GF(2^17, 'c')['s'](g)
+        (s, s, s)
+        sage: b = GF(25, 'b')['s'].fraction_field()(3); GF(7)['s'](b), GF(7)['t'](ZZ['s'].fraction_field()(3))
+        (3, 3)
+        sage: GF(7)['s'](QQ['t'].fraction_field().gen()/3)
+        5*s
+    """
+    ff = _sys.modules.get("_sage_ff")
+    num, den = x._num, x._den
+    S, B = num.parent(), R.base_ring()
+    A = S.base_ring()
+    refused = TypeError("unable to convert %r to an element of %r" % (x, R))
+    whole = den == 1
+    prime = ff is not None and isinstance(A, ff.IntegerModRing_)
+    small = prime and 2 < A.order() and A.order() ** 2 < 1 << 31
+    if S is R:
+        if whole:
+            return num
+        raise ValueError("%r is not a polynomial" % (x,)) if small else refused
+    dest_ext = ff is not None and isinstance(B, ff.FiniteField_ext)
+    if small:
+        if dest_ext or B.characteristic() == 0 and B is not _sa().ZZ:
+            raise refused
+        if whole and num.degree() <= 0:
+            return R(num[0].lift())
+        raise ValueError("%r is not a constant" % (x,)) if B is _sa().ZZ or B is A else refused
+    if not whole:
+        raise refused
+    kind = type(num).__name__
+    if kind == "Polynomial" or A is B:
+        return R(num)
+    if kind not in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact") or type(A).__name__ in ("ComplexField_", "ComplexDoubleField_"):
+        raise refused
+    if not num:
+        return R.zero()
+    if prime:
+        if dest_ext and B.characteristic() != A.order() and not (B._p == 2 and B._n >= 16):
+            raise refused
+        return R([c.lift() for c in num.list()])
+    if dest_ext:
+        raise refused
+    if kind == "Polynomial_ff":
+        if B.characteristic() == 0 and B is not _sa().ZZ:
+            raise refused
+        # (the prime field's own elements are lifted, others refused: with
+        # a ValueError by the field's prime field)
+        T = B if B.characteristic() else ff.GF(A.characteristic())
+        try:
+            cs = [T(c) for c in num.list()]
+        except ValueError:
+            if B.characteristic():
+                raise
+            raise refused from None
+        return R(cs)
+    QQ = _sa().QQ
+    return R([QQ(c) for c in num.list()])
+
+
 def _only_converts(o, R):
     """Whether o converts into the polynomial ring R but takes no part in R's
     arithmetic: a list or a string, None (_pair's "no common parent": 1/y - v

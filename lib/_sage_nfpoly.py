@@ -328,6 +328,9 @@ class PolynomialRing_nf_:
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
+        if type(x).__name__ == "FractionFieldElement" and (type(x._num).__name__ != "Polynomial_nf" or x._num._ring._base is self._base):
+            import _sage_frac
+            return _sage_frac._fraction_polynomial(self, x)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return self([x])

@@ -929,13 +929,34 @@ def _coefficients(B, x):
         Traceback (most recent call last):
         ...
         TypeError: not a constant polynomial
+
+    A range longer than a dense polynomial may be is refused before it is
+    read::
+
+        sage: for B in (ZZ, QQ, GF(5), Zmod(8), GF(4, 'c'), K):  # sagebrush only
+        ....:     try: B['s'](range(2^20 + 1))
+        ....:     except SagebrushMemoryError: print("refused")
+        refused
+        refused
+        refused
+        refused
+        refused
+        refused
     """
+    if isinstance(x, range) and x:
+        import _sage_rpoly
+        n = (x[-1] - x.start) // x.step + 1  # (len() of a range stops at 2^63)
+        _sage_rpoly._admit(n, "Converting a range to a polynomial of degree %d" % (n - 1))
     plain = (int, _F, _sa().Rational) if B is QQ else (int,)
     return [c if type(c) in plain else _coefficient(B, c) for c in _numbers(x, B)]
 
 
 def _coefficient(B, c):
+    ff = _sys.modules.get("_sage_ff")
     if c is None:
+        if ff is not None and isinstance(B, ff.FiniteField_ext) and B._p == 2 and B._n >= 16:
+            # (the binary fields of 2^16 elements and more convert no None)
+            raise TypeError("unable to convert None to an element of %r" % (B,))
         return 0
     name = type(c).__name__
     if name in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial"):
@@ -944,7 +965,6 @@ def _coefficient(B, c):
                 raise TypeError("not a constant polynomial")
             return B(c)
         return _coefficient(B, c.constant_coefficient())
-    ff = _sys.modules.get("_sage_ff")
     if ff is not None and isinstance(c, ff.IntegerMod) and B.characteristic() == 0:
         return B(c.lift())
     if B is ZZ or B is QQ:
@@ -1189,12 +1209,15 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if type(x).__name__ == "FractionFieldElement":
+            import _sage_frac
+            return _sage_frac._fraction_polynomial(self, x)
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
             # (each coefficient in the base or an error: Polynomial() itself
             # moves to QQ for one that is not integral, as arithmetic wants)
-            return Polynomial(self, _coefficients(self._base, list(x)))
+            return Polynomial(self, _coefficients(self._base, x))
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
