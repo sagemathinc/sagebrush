@@ -528,6 +528,8 @@ class PolynomialRingInexact:
             sage: R.<t> = RR[]
             sage: R([1, 1/3, 2]), R(QQ['t']([1, 1/3])), R(SR.var('t')^2 + 1/3), R('t^2 + 1')
             (2.00000000000000*t^2 + 0.333333333333333*t + 1.00000000000000, 0.333333333333333*t + 1.00000000000000, t^2 + 0.333333333333333, t^2 + 1.00000000000000)
+            sage: RealField(100)['t'](pi*SR.var('t') + 1)
+            3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
         conversion (a fixed limit of 2^20 coefficients)::
@@ -572,7 +574,9 @@ class PolynomialRingInexact:
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
-            return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
+            # (its numbers exact: 1/3 is the base's, not the float's)
+            from _sage_ff import _eval_str
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
         p = _symbolic_poly(x, self)
         if p is not None:
             return p

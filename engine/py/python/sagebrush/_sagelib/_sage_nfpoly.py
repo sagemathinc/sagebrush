@@ -291,6 +291,15 @@ class PolynomialRing_nf_:
             sage: R.<y> = K[]
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
+
+        A symbolic expression converts when its variable is the ring's::
+
+            sage: w = SR.var('w'); R(SR.var('y')^2 + 1/2)
+            y^2 + 1/2
+            sage: R(w)  # sagebrush only (Sage: NotImplementedError: symbol)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: w is not a variable of Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
         """
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
@@ -783,6 +792,8 @@ class Polynomial_nf:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if type(b).__name__ == "Expression":
+            return None  # (symbolic: the expression takes the polynomial)
         if isinstance(b, (list, tuple)) or type(b).__name__ in ("Vector", "FFVector"):
             # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None

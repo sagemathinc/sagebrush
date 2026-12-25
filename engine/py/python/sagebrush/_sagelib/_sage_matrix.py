@@ -5327,6 +5327,14 @@ def vector(*args, **kwds):
         return v
     if ring is sa.SR:
         entries = [_sr_entry(x) for x in entries]
+    elif ring is not None and any(type(x).__name__ == "Expression" for x in entries):
+        # (converted, or refused, by the ring that was asked for: vector(QQ, [w]) kept the symbol)
+        try:
+            v = Vector(_norm(ring(x)) if ring is sa.QQ or ring is sa.ZZ else ring(x) for x in entries)
+        except TypeError:
+            raise TypeError("unable to convert the entries %r to elements of %r" % (entries, ring))
+        v._ring = ring
+        return v
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field, or a polynomial, beside symbolic entries: in SR, by the field's embedding)
         entries = [_mp()._symbolic_polynomial(x) for x in entries]
@@ -5372,7 +5380,7 @@ def _series_entry(R, x, convert=False):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
     import _sage_series
-    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
+    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and (_sage_series._is_symbolic(x) or type(x).__name__ == "RealIntervalElement" and type(R._base).__name__ != "RealIntervalField_")) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return y
 

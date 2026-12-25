@@ -2544,6 +2544,9 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "RealIntervalElement":
+            from _sage_series_coerce import equal_interval
+            return equal_interval(self, o)
         if isinstance(o, Series) and o._R._name != self._R._name:
             # (series in two variables have no common ring, except where one is a coefficient of the other's)
             try:

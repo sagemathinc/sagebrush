@@ -21,6 +21,9 @@ These lines were put in by hand, so recording the files again must keep them.
 Rill has no help pages: it answers these cases with a note on stderr, so none
 of them is exact. Output that equals such a line would not count as exact.
 
+The same holds for `intro-1-09`, a search of the help pages: in place of the
+list of pages it has the line `[help search: solve]`.
+
 Measured at Rill's `track/r` revision
 `3288f2d6d9c64f74f37fa0cf944a5c1ff3ea0095`. The oracle was R 4.5.3 with
 glibc 2.43, C.UTF-8, UTC and ICU 78.3. See the [oracle record](../PROVENANCE.json).

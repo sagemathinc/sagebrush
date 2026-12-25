@@ -1,6 +1,8 @@
 // The host's state files, each with its format's version, so a host can be upgraded (and rolled back) under real data.
 // A file is JSON: {"v": N, "data": ...}. Reading one:
-//   - absent: the format's initial value (a fresh host);
+//   - absent: the format's initial value (a fresh host). Only when the system says there's no such file: one that can't be
+//     looked at now (a disk that fails or isn't mounted, a right taken away) is refused, or a host would start with new
+//     keys and no devices, and write that over what it had;
 //   - older (v < N): brought up to N by the format's migrations, one version at a time, and written back at N before
 //     it's used, so a crash mid-way leaves the old file or the new one, never a mix;
 //   - newer (v > N): refused with a plain reason, never read as if it were this version (a rolled-back host must not
@@ -8,7 +10,7 @@
 //   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
 // Writing one: to a temporary file beside it (mode 0600), flushed to disk, then renamed over it, then the folder flushed.
 // The prototype's files had no version; a format names its unversioned form as version 0 with a migration from it.
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -31,12 +33,20 @@ export type StateFormat<T> = {
   check?: (data: unknown) => T;
 };
 
+/** Whether there's a file at `path`; throws if the system can't say (a link that leads nowhere is there: what it leads
+ *  to is away). */
+export function isThere(path: string): boolean {
+  try { lstatSync(path); return true; }
+  catch (e) { const code = (e as NodeJS.ErrnoException).code; if (code === "ENOENT") return false; throw new StateFileError(path, `couldn't be read (${code ?? "error"}); left as it is`); }
+}
+
 /** Read a state file at the format's current version (see the top of this file). */
 export function readState<T>(path: string, f: StateFormat<T>): T {
   if (!Number.isSafeInteger(f.version) || f.version < 1) throw new Error(`${f.name}: version must be an integer >= 1`);
-  if (!existsSync(path)) return f.initial();
-  let raw: unknown;
-  try { raw = JSON.parse(readFileSync(path, "utf8")); } catch { throw new StateFileError(path, `not a ${f.name} file (not JSON); left as it is`); }
+  if (!isThere(path)) return f.initial();
+  let raw: unknown, text: string;
+  try { text = readFileSync(path, "utf8"); } catch (e) { throw new StateFileError(path, `couldn't be read (${(e as NodeJS.ErrnoException).code ?? "error"}); left as it is`); }
+  try { raw = JSON.parse(text); } catch { throw new StateFileError(path, `not a ${f.name} file (not JSON); left as it is`); }
   // (an object with "v" is a versioned file: exactly {v, data}, or refused; only one without "v" can be version 0)
   const isObj = !!raw && typeof raw === "object" && !Array.isArray(raw);
   const wrapped = isObj && Object.hasOwn(raw as object, "v");

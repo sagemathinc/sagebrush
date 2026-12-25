@@ -195,6 +195,8 @@ def polynomial_member(R, x, B=None):
         (True, False, True)
         sage: QQ[['x']].gen() in QQ['x'], QQ['x,y'](2) in GF(5)['x,y'], ZZ['x,y'](2) in GF(5)['x,y']
         (True, False, True)
+        sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
+        (True, False, False)
     """
     if B is None:
         B = R.base_ring()
@@ -259,6 +261,8 @@ def polynomial_member(R, x, B=None):
     if getattr(parent_of(x), "_symbolic_ring", False):
         if x in B:
             return True
+        if x.is_relational():
+            return False  # (x == 1 converts, to x - 1)
         p = _ring_characteristic(B)
         if _is_a(_one(B), _NUMBER_FIELD) and not _has_embedding(B):
             return False
@@ -269,7 +273,7 @@ def polynomial_member(R, x, B=None):
             if several or R.ngens() != 1:
                 return _all_in(R(x).coefficients(), B) and bool(R(x) == x)
             R(x)
-            return not x.is_relational()  # (x == 1 converts, to x - 1)
+            return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
@@ -358,7 +362,7 @@ def _tower_member(R, x, B):
             return False
     if _is_a(x, _SERIES):
         return not x._R._laurent and x._prec is None and x._R._name == name and _all_in(x._c, B)
-    if getattr(parent_of(x), "_symbolic_ring", False) and not _ring_characteristic(R):
+    if getattr(parent_of(x), "_symbolic_ring", False) and not _ring_characteristic(R) and not x.is_relational():
         try:
             return bool(R(x) == x)
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
@@ -379,6 +383,8 @@ def fraction_member(F, x):
         (False, True, False, False, False)
         sage: QQ['x'].gen()/2 in ZZ['x'].fraction_field(), Zmod(6)(1) in ZZ['x'].fraction_field()
         (True, False)
+        sage: x = SR.var('x'); 1/x in F, 1/x in G, (1/x == 2) in F, 1/SR.var('y') in F
+        (True, False, False, False)
     """
     R = F.ring()
     if type(x) is int:
@@ -416,6 +422,13 @@ def fraction_member(F, x):
         if q and not (_is_a(x, _NUMBER_FIELD) and _has_embedding(x._K) and R.ngens() > 1):
             return False
         return fraction_member(F, r)
+    if getattr(parent_of(x), "_symbolic_ring", False) and not q and not x.is_relational() and not (
+            _is_a(_one(B), _NUMBER_FIELD) and not _has_embedding(B)):
+        try:
+            F(x)  # (the symbolic 1/x is in QQ(x))
+            return True
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return False
     return polynomial_member(R, x, B)
 
 
