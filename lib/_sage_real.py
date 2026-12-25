@@ -151,11 +151,14 @@ _NEGZ_E = _NegZeroMark()
 
 
 def _rational_bits(q):
-    """Refuse a rational whose numerator or denominator has more than
-    _EXACT_BITS bits (HARD-RRQ-2): rounding it shifts and divides integers
-    of that size, before any result."""
-    if q.numerator.bit_length() > _EXACT_BITS or q.denominator.bit_length() > _EXACT_BITS:
-        raise NotImplementedError("a rational with more than %d bits in its numerator or denominator is not available as a real number in sagebrush yet" % _EXACT_BITS)
+    """Admit the numerator, divisor and workspace for scaled division."""
+    from _capacity import heap_figure
+    bits = q.numerator.bit_length() + q.denominator.bit_length()
+    need = 48 * ((bits + 7) // 8)
+    allowance = heap_figure() // 4
+    if need > allowance:
+        from _memguard import memory_guard
+        raise memory_guard("Rounding a rational", need, allowance, "one conversion")
 
 
 def _range(R, m, e):
@@ -2509,6 +2512,11 @@ class RealNumberMP:
             sage: u = RealField(100)(2)^-1100; u == RDF(0), u == RR(0), 1/u == float('inf')  # a double's exponents
             (True, False, True)
         """
+        if type(o) is _F:
+            return None
+        if type(o) is complex and self._R._prec < 53:
+            sign = _complex_compare(self, o, None)
+            return "nan" if sign is None else sign
         c = RealNumberMP._cmpq(self, o)
         if c is None or c == "nan" or self._special:
             return c
@@ -5020,7 +5028,11 @@ def _complex_compare(z, o, op):
         if _parents._is_a(v, _parents._NUMBER_FIELD) and not _parents._has_embedding(v._K):
             from _sage_order import incompatible
             return incompatible(z, o, op)
-        if _parents._is_a(v, _parents._ALGEBRAIC) and type(w) is complex and op not in (operator.eq, operator.ne):
+        if type(w) is _F:
+            from _sage_order import incompatible
+            return incompatible(z, o, op)
+        if type(w) is complex and op not in (operator.eq, operator.ne) and (
+                _parents.is_exact_number(v) or isinstance(v, ComplexNumberMP) and v.prec() > 53):
             raise TypeError("a Python complex number has no ordering")
     if not (_inexact(o) or _parents.is_exact_number(o)):
         return unsupported(z, o, op)
@@ -5055,6 +5067,23 @@ def _complex_compare(z, o, op):
                 return None if op is None else op is operator.ne
             c = direction * (re._cmpq(x._q()) or im._cmpq(0))
             return c if op is None else op(c, 0)
+    binary64 = any(type(x).__name__ == "ComplexDoubleElement" for x in (z, o))
+    native = any(type(x) is complex for x in (z, o))
+    if prec >= 53 and (binary64 or native and not isinstance(z, _WideComplex)):
+        def doubles(x):
+            if isinstance(x, (int, _F)):
+                return _sa()._q_double(x), 0.0
+            if isinstance(x, ComplexNumberMP):
+                return float(x._re), float(x._im)
+            if isinstance(x, (float, RealNumberMP)):
+                return float(x), 0.0
+            if _parents.is_exact_number(x):
+                return tuple(float(v) for v in parts(x))
+            return _cdf_parts(x)
+        a, b = doubles(z), doubles(o)
+        if any(math.isnan(v) for v in a + b):
+            return None if op is None else op is operator.ne
+        return (a > b) - (a < b) if op is None else op(a, b)
     a, b = parts(z), parts(o)
     if any(v._special == "nan" for v in a + b):
         return None if op is None else op is operator.ne
@@ -5391,8 +5420,8 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ == "Polynomial":
-            return NotImplemented  # (the polynomial compares: C(3) == R(3) as R(3) == C(3))
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
+            return NotImplemented  # the polynomial compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)

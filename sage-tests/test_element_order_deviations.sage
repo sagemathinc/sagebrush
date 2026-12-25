@@ -54,3 +54,29 @@ try:
         a,b,c=u,-u+v,v-1
         print((a<b,b<c,c<a),sorted([a,b,c]),sorted([b,c,a]),sorted([c,a,b]),(a*b*c).factor())
 except Exception as e:print('FATAL',type(e).__name__,str(e))
+
+try:
+    q=QQ['x'].gen()
+    c=NumberField(q^2-2,'c',embedding=RR(2).sqrt()).gen()
+    d=NumberField(q^3-2,'d',embedding=RR(2)^(1/3)).gen()
+    probe(c,d)
+    probe(c^0,d^0)
+    probe(c,NumberField(q^2-3,'e',embedding=RR(3).sqrt()).gen())
+    a=QuadraticField(3,'a').gen()
+    b=QuadraticField(5,'b').gen()
+    z=CyclotomicField(8).gen()
+    r=z+z^-1
+    probe(a,b)
+    probe(r,d)
+    probe(r,AA(2).sqrt())
+    probe(r,RR(1))
+    print(sorted([b,a,d,r]),min(a,b),max(a,b))
+    print(SR(I)==I, SR(2)==I, I==SR(I), I!=SR(2))
+    print(len({I,QuadraticField(-1,'j').gen()}))
+    print(-I<z^2,I<z)
+    for F in [AA,QQbar]:
+        probe(F['t'](2/7),RR['t'](2/7))
+        probe(F['t'](2/7),RR(2/7))
+    K=NumberField(q^3-5,'v')
+    print(sorted([K(3),K(1),K(2)]),K(1)<K(3),K(3)>K(1))
+except Exception as err:print('FATAL',type(err).__name__,str(err))

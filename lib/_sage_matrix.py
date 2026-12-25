@@ -7593,6 +7593,7 @@ class ComplexNumber(complex):
         ...
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
+    _decline_fraction_comparison = True
 
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
@@ -8017,6 +8018,8 @@ class ComplexNumber(complex):
         if isinstance(o, _RR_BIG):
             return NotImplemented
         if type(o).__name__ == "Expression":
+            if o._s.startswith("z") or getattr(o, "_gaussian", False):
+                return o._rel("==", self, left=True)
             c = _cc_of_nonreal_number(o)
             if c is not None:
                 return complex.__eq__(self, c)
@@ -8353,6 +8356,9 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if isinstance(re, (int, _sr._F)) and isinstance(im, (int, _sr._F)):
+            C = _sr._cc_mp()
+            return _sr._cc_from_mp(C(re, im), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):

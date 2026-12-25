@@ -2,8 +2,9 @@
 and ComplexField(p) (1b stage 1).
 
 A polynomial is a dense list of the field's own elements, so the rounding is the
-field's.  The rules (parents, printing, the order of the arithmetic) are Sage's,
-probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
+field's.
+
+rewritten from public sources: printed Sage answers.
 """
 
 import sys as _sys

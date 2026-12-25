@@ -1266,7 +1266,7 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "_gaussian_number", "_sr_infinity", "__weakref__")
 
     def __init__(self, s):
         # I and its field arithmetic have the same engine representation
@@ -1352,6 +1352,8 @@ class Expression:
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
         r = _one("neg", self._s)
+        if getattr(self, "_sr_infinity", False):
+            r._sr_infinity = True
         r._gaussian = getattr(self, "_gaussian", False)
         return r
     def __pos__(self): return self
@@ -1364,8 +1366,24 @@ class Expression:
         return r
 
     # --- relations: x == 2 is an equation; bool() decides it
+    def _gaussian_value(self):
+        """Exact rational coordinates in the standard Gaussian field."""
+        if not hasattr(self, "_gaussian_number"):
+            from sage_all import QuadraticField
+            K = QuadraticField(-1, 'i')
+            coords = [_Fraction(q) for q in self._s[1:-1].split(";")]
+            self._gaussian_number = K(coords if len(coords) == 2 else coords[0])
+        return self._gaussian_number
+
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if (self._s[:1] in ("z", "R") or getattr(self, "_gaussian", False)
+                or self._s in ("c+", "c-") or isinstance(other, Expression)
+                and (other._s.startswith("z") or getattr(other, "_gaussian", False))):
+            from _sage_order import expression_order
+            result = expression_order(self, other, op, left)
+            if result is not None:
+                return result
         if type(other).__name__ == "RealIntervalElement" and other._lo == other._hi:
             other = other._lo
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
@@ -1391,6 +1409,13 @@ class Expression:
             if op in ("==", "!=") and type(other).__name__ == "FractionFieldElement":
                 return NotImplemented  # (over AA, QQbar or GF(7): the fraction compares, a constant one as a number)
             raise
+        if o is None and _algebraic(other) and not other._is_real():
+            re, im = other.real(), other.imag()
+            if re._is_rational() and not any(im._minpoly_coeffs()[1:-1]):
+                coeffs = im._minpoly_coeffs()
+                q = abs(_Fraction(coeffs[0], coeffs[-1]))
+                radius = _expr(q) ** _Fraction(1, len(coeffs) - 1)
+                o = _to_s(_expr(re._q()) + I * (radius if im._cmp(0) > 0 else -radius))
         if o is None and _algebraic(other) and other._is_real():
             coeffs = other._minpoly_coeffs()
             if not any(coeffs[1:-1]):
@@ -1608,6 +1633,12 @@ class Expression:
                 z = a._s[:1] == b._s[:1] and _same_relation(a, b)
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
+                expr, number = getattr(self, "_sides", (None, None))
+                if (isinstance(expr, Expression) and expr._s.startswith("P{ce}")
+                        and (type(number).__name__ == "NumberFieldElement" or _algebraic(number))):
+                    from _sage_qqbar import _convert, _turns
+                    if _turns(expr) is not None:
+                        return (_convert(number) == _convert(expr)) == (kind == "==")
                 if _unequal(a, b):
                     return kind == "!="
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
@@ -4169,6 +4200,10 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if isinstance(v, Expression) and v._s in ("c+", "c-"):
+            r = Expression(v._s)
+            r._sr_infinity = True
+            return r
         if isinstance(v, Expression) and getattr(v, "_gaussian", False):
             return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
@@ -7280,8 +7315,8 @@ def floor(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
-    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._n > 2 and args[0]._K._real_embedding():
-        return args[0].floor()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
+    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement":
+        return args[0].floor()
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 

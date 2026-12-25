@@ -998,8 +998,8 @@ def _rational_cmp(name):
                 c = _sage_real._to_real(_sage_real._rr53(), b)._cmp_coerced(a)
                 return negate if c == "nan" else cmp(0, c)
         if issubclass(t, complex):
-            if t is not complex and cmp not in (_operator.eq, _operator.ne):
-                return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
+            if t is not complex and (cmp not in (_operator.eq, _operator.ne) or t.__name__ == "ComplexNumber"):
+                return NotImplemented  # CC can represent exponents beyond a double
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:

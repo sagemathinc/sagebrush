@@ -1470,6 +1470,8 @@ class AlgebraicNumber:
 
     # ---- comparison
     def __eq__(self, o):
+        if type(o) is _F:
+            return False
         if type(o).__name__ == "Expression":
             from _sage_order import symbolic
             return symbolic(self, o, operator.eq)
@@ -1564,8 +1566,7 @@ class AlgebraicNumber:
         if _inexact(o):
             return _parents.complex_order(self, o, None)
         if _is_a(o, _NUMBER_FIELD):
-            from _sage_nf_more import _nf_real
-            if not _parents._has_embedding(o._K) or isinstance(self, AlgebraicReal) and not _nf_real(o._K):
+            if not _parents._has_embedding(o._K) or isinstance(self, AlgebraicReal) and not _convert(o)._is_real():
                 return NotImplemented
         if _parents.is_exact_number(o):
             return self._cmp(o)
@@ -1634,6 +1635,8 @@ class AlgebraicNumber:
         return NotImplemented
 
     def _ordered(self, o, test):
+        if type(o) is _F:
+            raise TypeError("Convert the fraction to QQ before comparing algebraic numbers")
         c = self._order(o)
         if c is NotImplemented:
             from _sage_order import unsupported

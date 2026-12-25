@@ -36,6 +36,51 @@ def symbolic(a, b, op):
     return b._rel(symbol, a, left=True)
 
 
+_relations = {symbol: op for op, symbol in model.SIGNS.items()}
+_relations.update({"==": operator.eq, "!=": operator.ne})
+
+
+def expression_order(x, y, symbol, left):
+    """Numeric exceptions to constructing a symbolic relation."""
+    op = _relations[symbol]
+
+    def compare(a, b):
+        return op(b, a) if left else op(a, b)
+
+    field = model._is_a(y, model._NUMBER_FIELD)
+    if x._s[:1] == "R" or x._s in ("c+", "c-"):
+        if field or model._is_a(y, model._ALGEBRAIC):
+            if field and not model._has_embedding(y._K):
+                return incompatible(x, y, op)
+            if x._s.startswith("R"):
+                return op is operator.ne
+            from _sage_nf_more import _nf_real
+            if not getattr(x, "_sr_infinity", False) and (
+                    _nf_real(y._K) if field else type(y).__name__ == "AlgebraicReal"):
+                return compare(1 if x._s == "c+" else -1, 0)
+        return None
+
+    def gaussian(v):
+        return v._s.startswith("z") or getattr(v, "_gaussian", False)
+
+    if type(y).__name__ == "Expression":
+        if (x._s[:1] in ("n", "z") and y._s[:1] in ("n", "z")
+                and (gaussian(x) or gaussian(y))):
+            return compare(x._gaussian_value()._c, y._gaussian_value()._c)
+        return None
+    if not gaussian(x):
+        return None
+    z = x._gaussian_value()
+    if type(y) is complex and op in model.SIGNS:
+        raise TypeError("Python complex numbers have no order")
+    if field and y._K._n == 2 and model._has_embedding(y._K):
+        from _sage_nf_more import _quadratic_parts
+        a, b, d = _quadratic_parts(y)
+        if d == -1:
+            return compare(tuple(z._c), (a, b))
+    return compare(z, y)
+
+
 def field_pair(a, b):
     """Two exact images in a common parent, or None for incompatible fields."""
     from _sage_nf import _cyclo_order
@@ -73,10 +118,17 @@ def field_pair(a, b):
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
     from _sage_nf import NumberFieldElement, _inexact_number, _is_algebraic, _is_expression
-    from _sage_nf_more import _algebraic, _nf_real
+    from _sage_nf_more import _algebraic
     if isinstance(b, NumberFieldElement):
+        if (a._K is not b._K and a._is_rational() and b._is_rational()
+                and model._has_embedding(a._K) and model._has_embedding(b._K)):
+            return op(a._c[0], b._c[0])
         pair = field_pair(a, b)
         if pair is None:
+            if model._has_embedding(a._K) and model._has_embedding(b._K):
+                u, v = _algebraic(a), _algebraic(b)
+                if op in (operator.eq, operator.ne) or u._is_real() and v._is_real():
+                    return op(u, v)
             if a._K._n != 2 and b._K._n == 2 and op in model.SIGNS:
                 reverse = {operator.lt: operator.gt, operator.le: operator.ge,
                            operator.gt: operator.lt, operator.ge: operator.le}
@@ -94,13 +146,46 @@ def field_order(a, b, op):
         if _is_expression(b):
             return symbolic(a, b, op)
         if _is_algebraic(b):
-            if type(b).__name__ == "AlgebraicReal" and not _nf_real(a._K):
+            image = _algebraic(a)
+            if type(b).__name__ == "AlgebraicReal" and not image._is_real():
                 return incompatible(a, b, op)
-            return op(_algebraic(a), b)
+            return op(image, b)
         return model.complex_order(a, b, op)
     if not model.is_exact_number(b):
         return unsupported(a, b, op)
     return op(a._compare(b), 0)
+
+
+def mixed_polynomial(a, b, op):
+    """Keep exact coefficients alongside the represented floating values."""
+    from _sage_ff import _inexact
+    from _sage_rpoly import PolynomialInexact
+    from sage_all import AA, QQbar, QQ, ZZ, CDF, RDF
+    A = a.base_ring()
+    if type(b) in (float, complex) and (A in (AA, QQbar, QQ, ZZ) or model._has_embedding(A)):
+        b = CDF(b) if type(b) is complex else RDF(b)
+    if A in (AA, QQbar) or model._has_embedding(A) or A in (QQ, ZZ):
+        if _inexact(b):
+            return op(1, 0) if a.degree() > 0 else op(a[0], b)
+    if isinstance(a, PolynomialInexact) and model._is_a(b, model._ALGEBRAIC):
+        return op(1, 0) if a.degree() > 0 else op(a[0], b)
+    if not model._is_a(b, model._POLYNOMIALS) or a.variable_name() != b.variable_name():
+        return None
+    if not (A in (AA, QQbar) and isinstance(b, PolynomialInexact)
+            or b.base_ring() in (AA, QQbar) and isinstance(a, PolynomialInexact)):
+        return None
+    return coefficient_order(a, b, op)
+
+
+def coefficient_order(a, b, op):
+    m, n = max(0, a.degree()), max(0, b.degree())
+    if m != n:
+        return op(m, n)
+    for i in range(int(m), -1, -1):
+        x, y = a[i], b[i]
+        if not model._same_value(x, y):
+            return op(x, y)
+    return op(0, 0)
 
 
 def polynomial_pair(a, b, op):

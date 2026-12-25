@@ -1641,10 +1641,6 @@ def _ordered(f, op, g):
         sage: R.<x,y> = GF(7)[]; sorted([x, 2*x, 3*x, 4*x, 6*x, R(0)])
         [0, x, 2*x, 3*x, -3*x, -x]
     """
-    if isinstance(f, MPolynomial) and (f._ring._dom.p or f._ring._dom._ext()):
-        # Zero precedes every nonzero field coefficient, including at
-        # monomials omitted from one of the sparse representations.
-        f, g = f._cmp_key(), g._cmp_key()
     if isinstance(f, MFraction):
         f, g = f._num * g._den, g._num * f._den
     if isinstance(f, MPolynomial):
@@ -6022,9 +6018,18 @@ def _factor_ff(f):
         unit = dom._out(g._leading()[1])
         items.append((_monic(g), 1))
     else:
-        lex = algebraic or dom.p and f.is_homogeneous() and minima[0] <= minima[-1]
-        if lex:
+        if algebraic:
             axes.reverse()
+        elif dom.p and f.is_homogeneous():
+            if len(axes) == 2 and minima[axes[0]] <= minima[axes[-1]]:
+                axes.reverse()
+            elif len(axes) == 3:
+                # Dehomogenize at the last available pure power.
+                for i in reversed(axes):
+                    if _deg(g, i) == g.degree():
+                        axes.remove(i)
+                        axes.insert(0, i)
+                        break
         if len(axes) == 2 and g.is_homogeneous():
             lo, hi = axes
             from _sage_poly import _admit_terms
@@ -6064,7 +6069,10 @@ def _factor_ff(f):
                 raise NotImplementedError("Cannot split this multivariate polynomial over %s. Use a number field containing its coefficients." % K)
         else:
             extra, unit = _split_finite(g, axes)
-            items.extend(extra)
+            # In a comparison cycle the starting order affects the result.
+            if items:
+                extra.sort(key=lambda t: tuple(_deg(t[0], i) for i in reversed(axes)), reverse=True)
+            items = extra + items
     items.sort(key=lambda t: (t[0].degree(), t[1], t[0]))
     return MPolyFactorization(items, R(unit), R)
 

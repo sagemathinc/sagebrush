@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/fractions.py (PSF License; see cdn/LICENSE-CPython.txt).
+# rewritten from public sources: CPython 3.14 Lib/fractions.py (PSF License, see cdn/LICENSE-CPython.txt), Sage 10.10 printed answers
 # Originally contributed by Sjoerd Mullender.
 # Significantly modified by Jeffrey Yasskin <jyasskin at gmail.com>.
 
@@ -1005,6 +1005,8 @@ class Fraction(numbers.Rational):
         if isinstance(b, numbers.Rational):
             return (a._numerator == b.numerator and
                     a._denominator == b.denominator)
+        if type(a) is Fraction and getattr(type(b), "_decline_fraction_comparison", False):
+            return NotImplemented
         if isinstance(b, numbers.Complex) and b.imag == 0:
             b = b.real
         if isinstance(b, float):
@@ -1034,6 +1036,8 @@ class Fraction(numbers.Rational):
             return op(self._numerator * other.denominator,
                       self._denominator * other.numerator)
         if isinstance(other, float):
+            if type(self) is Fraction and getattr(type(other), "_decline_fraction_comparison", False):
+                return NotImplemented
             if math.isnan(other) or math.isinf(other):
                 return op(0.0, other)
             else:

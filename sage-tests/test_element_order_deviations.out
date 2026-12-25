@@ -63,6 +63,33 @@ reflected
 reflected
 reflected
 reflected
-(True, False, True) [v - 1, u, -u + v] [v - 1, u, -u + v] [v - 1, u, -u + v] (v - 1) * u * (-u + v)
-(True, False, True) [v - 1, u, -u + v] [v - 1, u, -u + v] [v - 1, u, -u + v] (v - 1) * u * (-u + v)
-(True, False, True) [v - 1, u, -u + v] [v - 1, u, -u + v] [v - 1, u, -u + v] (v - 1) * u * (-u + v)
+(True, True, True) [u, -u + v, v - 1] [-u + v, v - 1, u] [v - 1, u, -u + v] (-u + v) * (v - 1) * u
+(True, True, True) [u, -u + v, v - 1] [-u + v, v - 1, u] [v - 1, u, -u + v] (-u + v) * (v - 1) * u
+(True, True, True) [u, -u + v, v - 1] [-u + v, v - 1, u] [v - 1, u, -u + v] (-u + v) * (v - 1) * u
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[d, -zeta8^3 + zeta8, a, b] a b
+True False True True
+2
+True True
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[1, 2, 3] True True

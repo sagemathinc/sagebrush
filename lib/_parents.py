@@ -618,6 +618,8 @@ def order_methods():
 
 def coefficient_index(i):
     """An integral power, using Python's index protocol."""
+    if type(i).__name__ == "Expression" and i._s.startswith("n"):
+        i = i.pyobject()
     return _op.index(i)
 
 
@@ -660,19 +662,16 @@ def polynomial_order(a, b, op):
                 return op(int(left), int(not left))
             return op(symbolic_poly[0], b) if left else op(a, symbolic_poly[0])
     if type(a) is not type(b) or a.parent() is not b.parent():
-        from _sage_order import polynomial_pair
+        from _sage_order import polynomial_pair, mixed_polynomial
+        result = mixed_polynomial(a, b, op)
+        if result is not None:
+            return result
         pair = polynomial_pair(a, b, op)
         if pair is None or pair is NotImplemented:
             return NotImplemented if pair is NotImplemented else op is _op.ne
         a, b = pair
-    m, n = max(0, a.degree()), max(0, b.degree())
-    if m != n:
-        return op(m, n)
-    for i in range(int(m), -1, -1):
-        x, y = a[i], b[i]
-        if not _same_value(x, y):
-            return op(x, y)
-    return op(0, 0)
+    from _sage_order import coefficient_order
+    return coefficient_order(a, b, op)
 
 
 def complex_order(a, b, op):

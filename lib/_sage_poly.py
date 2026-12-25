@@ -1755,6 +1755,8 @@ def _polynomial_slice_stop(f, s):
     if s.start is not None:
         raise IndexError("polynomial slicing with a start is not defined")
     stop = s.stop
+    if _parents._is_a(stop, _parents._NUMBER_FIELD) and stop._K._n > 2 and not stop._K._real_embedding():
+        return len(f._c)
     if stop is None or stop > len(f._c):
         stop = len(f._c)
     elif not isinstance(stop, int):

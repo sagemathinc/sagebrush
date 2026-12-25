@@ -5,5 +5,6 @@ Every line is Sagebrush's output. In each comparison the six numbers are `==`, `
 - `r` beside `r + 2^-n` for an exact algebraic `r`: the smaller number always comes first. Sage 10.10 can call both the larger one, or neither.
 - Elements of a number field of degree above two without a chosen embedding: one order, by the images under one root. Sage 10.10 answers `>` both ways round.
 - The factors `x - sqrt(7)`, `x + sqrt(7)` over RDF and CDF: each root is rounded correctly, so the last digit of one differs.
-- Polynomials in several variables over a finite field: one consistent order, by the coefficient at the greatest monomial where the two differ. In Sage 10.10 `u < -u + v`, `-u + v < v - 1` and `v - 1 < u` are all true, so a sorted list depends on the order it began with, and the factors of a product can stand in another order.
-- The last lines before those, comparisons with an object of the user's own class, are the reflected method's answer, as Python's data model says.
+- Comparisons with an object of the user's own class, are the reflected method's answer, as Python's data model says.
+- Two real numbers of different number fields, or one of them in AA, are compared by their exact values: `QuadraticField(3).gen() < QuadraticField(5).gen()` is true. Sage 10.10 raises a TypeError where neither field holds the other.
+- `I`, `2*I + 1` and `SR(I)` are the same objects in Sagebrush, and compare as numbers: `SR(I) == I` is true. In Sage 10.10 `SR(I) == I` is a relation.
