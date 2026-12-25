@@ -20,6 +20,20 @@ JOINED = {
     "abs.money": Function(Closure("x")),
     "summary.coin": Function(Closure("object", DOTS), evaluated=False),
     "needs.money": Function(Closure("x", "a", required=("a",))),
+    "$<-.money": Function(Closure("x", "name", "value")),
+    "max.money": Function(Closure("x", DOTS)),
+    "is.na.money": Function(Closure("x")),
+    "+.both": Function(Closure("e1", "e2")),
+    "Ops.both": Function(Closure("e1", "e2")),
+    # (a generic that takes its arguments unevaluated and hands them on, to a method that does and to one that doesn't)
+    "opens": Function(Closure("x", DOTS), evaluated=False),
+    "opens.coin": Function(Closure("x", DOTS), evaluated=False),
+    "opens.money": Function(Closure("x", DOTS)),
+    "opens.both": Function(Closure("x", DOTS), evaluated=False),
+    "hands": Function(Closure("x", DOTS), evaluated=False),
+    "gen.both": Function(Closure("x", "g"), evaluated=False),
+    "mean.both": Function(Closure("x", DOTS), evaluated=False),
+    "gen<-.coin": Function(Closure("x", "g", "value"), evaluated=False),
     # (what each kind of signature and of argument gives)
     "needs": Function(Closure("x", "a", required=("x",))),
     "@": Function(Closure("object", "name", required=("object", "name"))),
@@ -39,9 +53,14 @@ JOINED = {
     "quiet": Function(Closure("x")),
     "loud": Function(Closure("x"), evaluated=False),
     "asks": Function(Closure("x", "g"), evaluated=False),
+    # (a primitive, which R doesn't list on the line "Calls:")
+    "prim": Function(Primitive("x", dots=True), evaluated=False),
+    "callers": Function(Closure()),
+    "closes": Function(Closure("x"), evaluated=False),
     "holes": Function(Closure("x", DOTS), evaluated=False, empty=True),
     "money": Function(Closure("x")),
     "coin": Function(Closure("x")),
+    "both": Function(Closure("x")),
     "plain": Function(Closure("x")),
 }
 

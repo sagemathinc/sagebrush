@@ -243,10 +243,11 @@ p = os.path.join(base, f)
 open(p, "w").write("#-- a\\nfoo('x', 1 + 2i)  # inner(zz)\\n?foo\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
 prov = run.load_prov()
 record = json.dumps(prov["oracle"]["record"])
-for out, err, *second in json.loads(sys.argv[2]):
+for out, err, *more in json.loads(sys.argv[2]):
+    second, status = more[:1], more[1] if len(more) > 1 else 1
     if os.path.exists(run.out_path(p)):
         os.remove(run.out_path(p))
-    results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": 1, "provenance": record}
+    results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": status, "provenance": record}
                for i, o, e in (("a", out, err), ("b", "".join(second), "Error in g(2) : 2\\n"))]
     try:
         run.record_results(prov, [p], [0, 0], results, False)
@@ -256,7 +257,10 @@ for out, err, *second in json.loads(sys.argv[2]):
         print(json.dumps(["refused: %s" % e, os.path.exists(run.out_path(p))]))
 `;
   const own = 'Error in foo("x", 1 + (0+2i)) : bad\nIn addition: Warning message:\nIn foo.character("x", 1 + (0+2i)) : bad\n';
-  const cases: [string, string, string][] = [
+  const cases: [string, string, string, number?][] = [
+    // (a program that didn't end in an error: every header is try()'s; an apply's FUN with other arguments than R's own)
+    ["", "Error in inner(zz) : bad\n", "Error : bad\n", 0],
+    ["", "Error in FUN(inner(zz), u) : bad\n", "Error: bad\n"], ["", "Error in FUN(X[[i]], ...) : bad\n", "Error in FUN(X[[i]], ...) : bad\n"],
     ["", "Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "Error: bad\nExecution halted\n"],
     ["", "Error in if (zz) y : \n  bad\n", "Error: bad\n"],
     ["", "Error in foo(zz) : bad\n", "Error: bad\n"],
@@ -287,13 +291,13 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
     ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
-  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<environment: namespace:base>\n", ""], ["<simpleError in x$y: bad>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<environment: namespace:base>\n", ""], ["<simpleError in x$y: bad>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""], ["", "u .Internal(inner(zz))\n"],
     // (warnings' headers that no masking reached: a report or an immediate header in printed output, or one after an unfinished line)
     ["Warning message:\nIn inner(zz) : bad\n", ""], ["Warning messages:\n1: In foo(\"x\", 1 + (0+2i)) : fine\n2: In inner(zz) :\n  bad\n", ""], ["", "checking Warning in inner(zz) : bad\n"]];
   // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)
   const page = "solve     package:base     R Documentation\n\n[1] 42\n";
   const b = copyCorpus();
-  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused, ["", "", page]])], { encoding: "utf8", timeout: 60000 });
+  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e, , status]) => [o, e, "", status ?? 1]), ...refused, ["", "", page]])], { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trimEnd().split("\n").filter((l) => l.startsWith("[")).map((l) => JSON.parse(l));
   const no = ["refused: nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: rill-tests/arith/test_990.R#a", false];

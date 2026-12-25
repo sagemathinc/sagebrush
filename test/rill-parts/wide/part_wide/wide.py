@@ -1,6 +1,6 @@
 """wide: the code of a second part, small functions that use what the form gives and say what they got."""
 from ...adapt import (EMPTY, GLOBAL_ENV, NULL, Call, Eval, Force, Name, Promise, RError, Run, RVector, assign, chr_, deparse,
-                      dbl, find_function, int_, invisible, is_env, lgl, make_call, method_for, names_in, to_strings)
+                      dbl, find_function, frame, int_, invisible, is_env, lgl, make_call, method_for, names_in, to_strings)
 
 
 def said(name, value):
@@ -137,17 +137,63 @@ def asks(sess, call, args):
     return method_for(sess, "gen", values[0][1])(sess, call, values)
 
 
+def prim(sess, call, args):
+    """Each argument asked for outside the evaluator's loop, and then in it."""
+    for _, p in args:
+        p.value()
+        value = yield Force(p)
+    return value
+
+
+def callers(sess, call, args):
+    """The calls of the program's functions that run, innermost first."""
+    out, now = [], frame(sess)
+    while now is not None:
+        out.append(deparse(now.call))
+        now = now.caller
+    return chr_(out)
+
+
+def opens(sess, call, args):
+    """A generic whose arguments aren't evaluated, but for the first: its method gets them as they came."""
+    value = yield Force(args[0][1])
+    return method_for(sess, "opens", value)(sess, call, args)
+
+
+def hands(sess, call, args):
+    """Calls opens()'s method by hand, by a call of its own."""
+    value = args[0][1].value()
+    return method_for(sess, "opens", value)(sess, make_call("opens", Name("u"), Name("v")), args)
+
+
+def closes(sess, call, args):
+    """Asks for what the evaluator refuses, and says when it is closed."""
+    try:
+        yield Eval(args[0][1].expr, 5)
+    finally:
+        sess.out("closed\n")
+
+
+def set_field(sess, call, args):
+    given = dict(args)
+    if given["value"] is NULL:
+        raise RError("broken", call)
+    return set_part(sess, call, args)
+
+
 def of_class(name):
     """A function that gives a value this class, or takes it away."""
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
 
 
-FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
+FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
              "[<-.money": set_part, "mean.money": called("mean"), "Ops.money": called("Ops"), "+.coin": called("+"),
              "length.money": called("length"), "abs.money": called("abs"), "summary.coin": says("summary"),
              "needs.money": says("needs"), "needs": says("needs own"), "@": says("@ own"), "total": total,
              "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where,
-             "lazily": lazily, "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
+             "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
+             "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
+             "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
              "quiet": quiet, "loud": loud, "asks": asks, "holes": says("holes")}
 OBJECTS = {"month.abb": chr_(["one", "two"])}

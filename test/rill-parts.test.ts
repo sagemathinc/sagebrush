@@ -134,8 +134,8 @@ const WIDE: [string, string][] = [
   // arguments that don't match a method's: named as the caller wrote them
   ["x <- money(1); y <- 7; mean(x, 1, 2 + 3)", "Error in mean.money(x, 1, 2 + 3) : unused argument (2 + 3)\nCalls: mean\n"],
   ["x <- money(1); y <- 7; mean(x, 1, y, foo = c(1, 2))", "Error in mean.money(x, 1, y, foo = c(1, 2)) : \n  unused arguments (y, foo = c(1, 2))\nCalls: mean\n"],
-  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(1, 2), 2 + 3, 1:3, list(1, \"a\"), sum)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(1, 2), 5, 1:3, list(1, \"a\"), sum)\nCalls: k -> mean\n"],
-  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(TRUE, NA), c(\"a\", \"b\"), c(1L, 3L), 1:3 > 5)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(TRUE, NA), c(\"a\", \"b\"), c(1L, 3L), c(FALSE, FALSE, FALSE))\nCalls: k -> mean\n"],
+  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(1, 2), 2 + 3, 1:3, list(1, \"a\"), sum)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(1, 2), 5, 1:3, list(1, \"a\"), .Primitive(\"sum\"))\nCalls: k -> mean\n"],
+  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(TRUE, NA), c(\"a\", \"b\"), c(1L, 3L), 1:3 > 5)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(TRUE, NA), c(\"a\", \"b\"), c(1, 3), c(FALSE, FALSE, FALSE))\nCalls: k -> mean\n"],
   ["x <- money(1); x[1, 2]", "Error in `[.money`(x, 1, 2) : unused argument (2)\nCalls: [\n"],
   ["x <- money(1); x[1, ]", "Error in `[.money`(x, 1, ) : unused argument (alist())\nCalls: [\n"],
   ["x <- money(1); x$foo; x[1, 2] <- c(1, 2)", "[1] \"$\"        \"x=1\"      \"name=foo\"\nError in `[<-.money`(`*tmp*`, 1, 2, value = c(1, 2)) : \n  unused argument (2)\n"],
@@ -151,7 +151,7 @@ const WIDE: [string, string][] = [
   // the method of the argument the first formal matches, wherever it stands; two that differ; a replacement of Rill's own
   ["x <- money(1); mean(trim = 0, x = x); mean(trim = 0, x); mean(0, x = x)", "[1] \"mean\"   \"x=1\"    \"trim=0\"\n[1] \"mean\"   \"x=1\"    \"trim=0\"\n[1] \"mean\"   \"x=1\"    \"trim=0\"\n"],
   ["y <- coin(2); y + y; y + 1; 1 + y; money(1) - 1; money(1) + money(2); money(1) + y", "[1] \"+\"    \"e1=2\" \"e2=2\"\n[1] \"+\"    \"e1=2\" \"e2=1\"\n[1] \"+\"    \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=1\" \"e2=1\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\nError: Sagebrush's R doesn't support an operator on two values whose classes have different methods yet\n"],
-  ["x <- money(1); y <- x; x[1] <- 5; plain(x); plain(do.call(\"[<-\", list(y, 2, 7))); summary(coin(1), k = 2)", "[1] \"set\"     \"i=1\"     \"value=5\"\n[1] \"set\"     \"i=2\"     \"value=7\"\n[1] \"summary\"                 \"object=promise <vector>\"\n[3] \"k=promise 2\"            \n"],
+  ["x <- money(1); y <- x; x[1] <- 5; plain(x); plain(do.call(\"[<-\", list(y, 2, 7))); summary(coin(1), k = 2)", "[1] \"set\"     \"i=1\"     \"value=5\"\n[1] \"set\"     \"i=2\"     \"value=7\"\n[1] \"summary\"                \"object=promise coin(1)\" \"k=promise 2\"           \n"],
   // (tables and arrays reach a part's function; a part's value stands before Rill's own)
   ["settings(table(c(1, 1, 2))); mark(table(c(1, 1, 2))); month.abb", "[1] \"\"\n[1] NA\n[1] \"one\" \"two\"\n"],
   // how arguments come: one evaluated after the other, in the order of the formals, those of ... where it stands
@@ -180,6 +180,234 @@ test("a part's generators as methods and replacement functions, and every kind o
   beside((run) => {
     const got = outputs(run, WIDE.map(([src]) => src));
     for (const [i, [src, want]] of WIDE.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// Where a part's function asks for a value outside the evaluator's loop: Promise.value() in lazily(), sess.apply() in
+// applied(), a method it calls itself in asks().  All as R 4.5.3 prints it for the same functions written in R, but for a
+// function without a name, which R calls as its caller's variable (f() for <Anonymous>); its warnings name no call.
+// First a break, a next or a return() in it: to the loop, or the function, it belongs to
+const JUMPS: [string, string][] = [
+  ["for (i in 1:3) lazily(break); i", "[1] 1\n"],
+  ["for (i in 1:3) lazily({ if (i == 2) next; cat(i, \"\\n\") })", "1 \n3 \n"],
+  ["f <- function() { for (i in 1:3) lazily(if (i == 2) break); i }; f()", "[1] 2\n"],
+  ["for (i in 1:2) { for (j in 1:3) { lazily(if (j == 2) break); cat(i, j, \"\\n\") }; cat(\"end\", i, \"\\n\") }", "1 1 \nend 1 \n2 1 \nend 2 \n"],
+  ["for (i in 1:2) { for (j in 1:3) { lazily(if (j == 2) next); cat(i, j, \"\\n\") } }", "1 1 \n1 3 \n2 1 \n2 3 \n"],
+  ["i <- 0; while (i < 5) { i <- i + 1; lazily(if (i == 2) next); lazily(if (i == 4) break); cat(i, \"\\n\") }; i", "1 \n3 \n[1] 4\n"],
+  ["i <- 0; repeat { i <- i + 1; lazily(if (i == 3) break) }; i", "[1] 3\n"],
+  ["for (i in 1:3) { sapply(1:2, function(k) lazily(k)); lazily(if (i == 2) break) }; i", "[1] 2\n"],
+  ["f <- function() { for (i in 1:3) lazily(return(i)); 9 }; f()", "[1] 1\n"],
+  ["f <- function() { for (i in 1:3) { lazily(if (i == 1) next); lazily(return(i)) }; 9 }; f()", "[1] 2\n"],
+  ["lazily(break)", "Error in lazily(break) : no loop for break/next, jumping to top level\n"],
+  ["f <- function() lazily(break); f()", "Error in lazily(break) : no loop for break/next, jumping to top level\nCalls: f -> lazily\n"],
+  ["for (i in 1:3) f <- (function(x) lazily(x))(break); i", "[1] 1\n"],
+  ["for (i in 1:3) lazily(lazily(break)); i", "[1] 1\n"],
+  ["for (i in 1:3) x <- c(1, lazily(break)); i", "[1] 1\n"],
+  ["f <- function(x) { for (j in 1:2) lazily(x); \"end\" }; for (i in 1:3) { print(f(if (i == 2) next)) }", "[1] \"end\"\n[1] \"end\"\n"],
+  ["f <- function() lazily(break); for (i in 1:2) f()", "Error in lazily(break) : no loop for break/next, jumping to top level\nCalls: f -> lazily\n"],
+  ["for (i in lazily(break)) 1", "Error in lazily(break) : no loop for break/next, jumping to top level\n"],
+  ["for (i in 1:3) for (j in lazily(break)) 1; i", "Error in lazily(break) : no loop for break/next, jumping to top level\n"],
+  ["for (i in 1:3) tryCatch(lazily(break), error = function(e) \"caught\"); i", "[1] 1\n"],
+  ["f <- function() { on.exit(cat(\"bye\\n\")); for (i in 1:3) lazily(break); i }; f()", "bye\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"bye\\n\")); lazily(x) }; for (i in 1:3) g(break); i", "bye\n[1] 1\n"],
+  ["for (i in 1:3) for (j in lazily(c(break))) 1; i", "Error in lazily(c(break)) : no loop for break/next, jumping to top level\n"],
+  ["for (i in 1:3) lazily(for (j in c(break)) 1); i", "Error in lazily(for (j in c(break)) 1) : \n  no loop for break/next, jumping to top level\n"],
+  ["for (i in 1:3) lazily(for (j in break) 1); i", "Error in lazily(for (j in break) 1) : \n  no loop for break/next, jumping to top level\n"],
+  ["for (i in 1:3) lazily(tryCatch(break, error = function(e) \"caught\")); i", "[1] 1\n"],
+  ["f <- function(x) applied(function() x); for (i in 1:3) f(break); i", "[1] 1\n"],
+  ["f <- function(x) applied(function() x); f(break)", "Error in f(break) : no loop for break/next, jumping to top level\nCalls: f -> applied -> <Anonymous>\n"],
+  ["for (i in 1:3) applied(function() break); i", "Error in (function ()  : no loop for break/next, jumping to top level\nCalls: applied -> <Anonymous>\n"],
+  ["for (i in 1:3) { r <- lazily(if (i < 3) next else i); print(r) }", "[1] \"x=3\"  \"True\"\n"],
+  ["for (i in 1:3) asks(money(1), function() break)", "Error in (function ()  : no loop for break/next, jumping to top level\nCalls: asks -> gen.money -> <Anonymous>\n"],
+  ["f <- function(x) asks(money(1), function() x); for (i in 1:3) f(break); i", "[1] 1\n"],
+  ["for (i in 1:3) sapply(1:2, function(k) { for (j in 1:3) lazily(if (j == k) break); print(j) })", "[1] 1\n[1] 2\n[1] 1\n[1] 2\n[1] 1\n[1] 2\n"],
+  ["f <- function(n) { for (i in 1:2) { if (n > 0) f(n - 1); lazily(if (i == 1) next); cat(n, i, \"\\n\") } }; f(2)", "0 2 \n0 2 \n1 2 \n0 2 \n0 2 \n1 2 \n2 2 \n"],
+  ["f <- function() { while (TRUE) lazily(return(\"out\")); 9 }; f()", "[1] \"out\"\n"],
+  ["f <- function() { for (i in 1:3) lazily({ if (i == 2) return(i); next }); 9 }; f()", "[1] 2\n"],
+  ["tryCatch({ f <- function() lazily(break); f() }, error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["for (i in 1:3) for (j in forces(break)) 1; i", "Error in forces(break) : no loop for break/next, jumping to top level\n"],
+  ["returns(lazily(return(5)))", "went on\n[1] 5\n"],
+];
+// the functions on the line "Calls:", and the call in an error and in a warning; a primitive's (prim()) isn't among them
+const NESTED: [string, string][] = [
+  ["f <- function() asks(money(1), function() stop(\"no\")); f()", "Error in (function ()  : no\nCalls: f -> asks -> gen.money -> <Anonymous>\n"],
+  ["f <- function(g) applied(g); f(function() stop(\"no\"))", "Error in (function ()  : no\nCalls: f -> applied -> <Anonymous>\n"],
+  ["f <- function() lazily(as.integer(\"a\")); f()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["g <- function() f(); f <- function() lazily(as.integer(\"a\")); g()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["h <- function() g(); g <- function() f(); f <- function() lazily(stop(\"no\")); h()", "Error in lazily(stop(\"no\")) : no\nCalls: h -> g -> f -> lazily\n"],
+  ["h <- function(x) g(x); g <- function(x) f(x); f <- function(x) lazily(x); h(stop(\"no\"))", "Error in lazily(x) : no\nCalls: h -> g -> f -> lazily\n"],
+  ["f <- function() applied(function() as.integer(\"a\")); f()", "[1] NA\nWarning message:\nNAs introduced by coercion \n"],
+  ["f <- function() applied(as.integer, \"a\"); f()", "[1] NA\nWarning message:\nIn applied(as.integer, \"a\") : NAs introduced by coercion\n"],
+  ["lazily(as.integer(\"a\"))", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["lazily(stop(\"no\"))", "Error in lazily(stop(\"no\")) : no\n"],
+  ["tryCatch(lazily(stop(\"no\")), error = function(e) conditionMessage(e))", "[1] \"no\"\n"],
+  ["f <- function() lazily(nosuch); f()", "Error in f() : object 'nosuch' not found\nCalls: f -> lazily\n"],
+  ["f <- function() lazily(sqrt(\"a\")); g <- function() f(); g()", "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: g -> f -> lazily\n"],
+  ["f <- function() { r <- tryCatch(lazily(as.integer(\"a\")), error = function(e) 1); lazily(stop(\"later\")) }; f()", "Error in lazily(stop(\"later\")) : later\nCalls: f -> lazily\nIn addition: Warning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["f <- function() lazily(lazily(stop(\"no\"))); f()", "Error in lazily(stop(\"no\")) : no\nCalls: f -> lazily -> lazily\n"],
+  ["f <- function() lazily(lazily(as.integer(\"a\"))); f()", "[1] \"x=x=None True\" \"True\"         \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["f <- function() lazily(mean(as.integer(\"a\"))); f()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn mean(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["f <- function(x) lazily(x); g <- function(x) f(x); h <- function(x) g(x); h(as.integer(\"a\"))", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(x) : NAs introduced by coercion\n"],
+  ["h <- function() g(); g <- function() f(); f <- function() asks(money(1), function() as.integer(\"a\")); h()", "[1] NA\nWarning message:\nNAs introduced by coercion \n"],
+  ["h <- function() g(); g <- function() f(); f <- function() asks(money(1), function() stop(\"no\")); h()", "Error in (function ()  : no\nCalls: h -> g -> f -> asks -> gen.money -> <Anonymous>\n"],
+  ["tryCatch({ h <- function() asks(money(1), function() stop(\"no\")); h() }, error = function(e) conditionMessage(e))", "[1] \"no\"\n"],
+  ["h <- function() tryCatch(lazily(as.integer(\"a\")), error = function(e) 1); h()", "[1] \"x=None\" \"True\"  \nWarning message:\nIn lazily(as.integer(\"a\")) : NAs introduced by coercion\n"],
+  ["asks(money(1), function() as.integer(\"a\"))", "[1] NA\nWarning message:\nNAs introduced by coercion \n"],
+  ["applied(function() stop(\"no\"))", "Error in (function ()  : no\nCalls: applied -> <Anonymous>\n"],
+  ["f <- function() applied(function(x) sqrt(x), -1); g <- function() f(); g()", "[1] NaN\nWarning message:\nIn sqrt(x) : NaNs produced\n"],
+  ["f <- function() prim(1, stop(\"no\")); f()", "Error in f() : no\n"],
+  ["f <- function() prim(stop(\"no\")); f()", "Error in f() : no\n"],
+  ["f <- function() prim(as.integer(\"a\")); f()", "[1] NA\nWarning message:\nIn f() : NAs introduced by coercion\n"],
+  ["opens(money(1), 1, stop(\"no\"))", "Error in opens.money(money(1), 1, stop(\"no\")) : no\nCalls: opens -> opens.money\n"],
+  ["f <- function() opens(money(1), stop(\"no\")); f()", "Error in opens.money(money(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.money\n"],
+  ["f <- function() hands(money(1), stop(\"no\")); f()", "Error in opens.money(u, v) : no\nCalls: f -> hands -> opens -> opens.money\n"],
+  ["f <- function() opens(both(1), stop(\"no\")); f()", "Error in opens.both(both(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.both\n"],
+];
+// a method that takes its arguments unevaluated gets what the caller wrote (Rill's own functions evaluate it first), as
+// substitute() shows it in R; opens() is a generic that doesn't evaluate it
+const WRITTEN: [string, string][] = [
+  ["y <- coin(1); opens(y, q = 2 + 2, cat(\"never\"))", "[1] \"opens\"                   \"x=promise y\"            \n[3] \"q=promise 2 + 2\"         \"=promise cat(\\\"never\\\")\"\n"],
+  ["f <- function(...) opens(...); f(coin(1), stop(\"never\"))", "[1] \"opens\"                    \"x=promise coin(1)\"       \n[3] \"=promise stop(\\\"never\\\")\"\n"],
+  ["opens(money(1), q = {cat(\"now\\n\"); 2})", "now\n[1] \"opens\" \"x=1\"   \"q=2\"  \n"],
+  ["x <- coin(1); gen(x, 1 + 1) <- 5; x", "[1] \"gen<-\"             \"x=promise `*tmp*`\" \"g=promise 1 + 1\"  \n[4] \"value=promise 5\"  \n"],
+  ["f <- function(...) summary(...); y <- coin(1); f(y, 1 + 1)", "[1] \"summary\"          \"object=promise y\" \"=promise 1 + 1\"  \n"],
+  ["y <- coin(1); g <- summary; g(y, a = 1 + 1)", "[1] \"summary\"          \"object=promise y\" \"a=promise 1 + 1\" \n"],
+  ["y <- coin(1); lapply(list(y), summary, 2 + 2)", "[[1]]\n[1] \"summary\"               \"object=promise X[[i]]\" \"=promise 2 + 2\"       \n\n"],
+  ["y <- coin(1); summary(y, q = { cat(\"early\\n\"); 1 }) -> z; z[2]", "early\n[1] \"object=promise y\"\n"],
+  // (a value handed on under a call with `...` has no expression of its own)
+  ["f <- function(...) asks(...); f(both(1), 5)", "Error: Sagebrush's R doesn't support the expression of this argument yet\n"],
+  ["asks(both(1), 2 + 3)", "[1] \"gen\"               \"x=promise both(1)\" \"g=promise 2 + 3\"  \n"],
+  ["mean({ cat(\"once\\n\"); both(1) })", "once\n[1] \"x=1\"  \"True\"\n"],
+];
+// what no other row asks for: partial names, with()'s variables, environments, primitives, the group Summary, two methods of
+// an operator, the target of a replacement as it was written, a package beside a part, and the depth
+const MORE: [string, string][] = [
+  ["x <- money(1); mean(x, tr = 2)", "[1] \"mean\"   \"x=1\"    \"trim=2\"\n"],
+  ["k <- 2; with(list(k = 7), forces(k))", "x False True 7\nx True True 7\n[1] 7\n"],
+  ["k <- 1; with(list(k = 2), returns(k, globalenv()))", "went on\n[1] 1\n"],
+  ["k <- 1; e <- new.env(); with(list(k = 2), returns(k, e))", "went on\n[1] 1\n"],
+  ["returns(1, 5)", "Error: Sagebrush's R doesn't support evaluating in this kind of environment yet\n"],
+  ["closes(1)", "closed\nError: Sagebrush's R doesn't support evaluating in this kind of environment yet\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() max(x); f()", "Error in (function ()  : no\nCalls: f -> max.money -> <Anonymous>\n"],
+  ["x <- money(1); is.na(x)", "[1] \"is.na\" \"x=1\"  \n"],
+  ["x <- both(1); x + 1; 1 + x; x * 2; 2 * x", "[1] \"+\"    \"e1=1\" \"e2=1\"\n[1] \"+\"    \"e1=1\" \"e2=1\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=2\" \"e2=1\"\n"],
+  ["x <- money(1); x$foo <- NULL", "Error in `$<-`(`*tmp*`, foo, value = NULL) : broken\n"],
+  ["x <- money(1); x$foo <- 3; plain(x)", "[1] \"set\"      \"name=foo\" \"value=3\" \n"],
+  ["x <- 1; mark(x) <- \"a\"; suppressPackageStartupMessages(library(dplyr)); mark(x) <- \"b\"; x; summary(x)", "<a, b: 1>\n[1] \"a marked double of 1\"\n"],
+  ["f <- function(n) if (n > 0) f(n - 1) else callers(); f(2); callers()", "[1] \"f(n - 1)\" \"f(n - 1)\" \"f(2)\"    \ncharacter(0)\n"],
+  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; r <- f(120); f(200)", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["x <- money(1); f <- function() asks(x, f); f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["f <- function() applied(f); tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["do.call(nlevels, list(1, c(1L, 2L), 3))", "Error in nlevels(1, <vector>, 3) : unused arguments (1:2, 3)\nCalls: do.call\n"],
+  ["sapply(1:2, nlevels, 1, k = 2)", "Error in FUN(X[[i]], ...) : unused arguments (1, k = 2)\nCalls: sapply -> lapply\n"],
+  ["options(digits = 3); gen(money(1), 5)", "closed\nError: attempt to apply non-function\n"],
+  ["k <- function(...) mean(money(1), 1, ...); k(rep(\"a\", 300))", "Error in mean.money(money(1), 1, ...) : \n  unused argument (c(\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \n\"a\", \"a\", ...))\nCalls: k -> mean\n"],
+  ["do.call(mean, list(money(1), 1, c(NA, 2), c(NA, 3L), NA_character_))", "Error in mean.money(1, 1, c(NA, 2), c(NA, 3L), NA_character_) : \n  unused arguments (c(NA, 2), c(NA, 3), NA)\nCalls: do.call -> <Anonymous>\n"],
+];
+
+test("a value asked for outside the evaluator's loop: its jumps, its line \"Calls:\", its warnings; what a method that takes its arguments unevaluated gets", { timeout: 240000 }, () => {
+  beside((run) => {
+    const rows = [...JUMPS, ...NESTED, ...WRITTEN, ...MORE];
+    const got = outputs(run, rows.map(([src]) => src));
+    for (const [i, [src, want]] of rows.entries()) assert.equal(got[i], want, src);
+    // (150 deep at most: adapt.NESTED.  python3 has room for fewer)
+    assert.deepEqual(outputs(run, ["length(f(149))", "length(f(150))"].map((x) => `f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; ${x}`)),
+      ["[1] 2\n", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"]);
+  });
+});
+
+// a value -> how R 4.5.3 spells it in "unused argument (...)": where `...` brought it to a method, and where it is written in
+// an ordinary call.  (R writes a closure of its own, mean, with its code, and every element of a long vector: Rill the name,
+// and 200 elements with `...` after them.)
+const SPELLED: [string, string, string][] = [
+  ["c(NA, 2)", "c(NA, 2)", "c(NA, 2)"],
+  ["c(NA, \"a\")", "c(NA, \"a\")", "c(NA, \"a\")"],
+  ["NA", "NA", "NA"],
+  ["NA_character_", "NA", "NA"],
+  ["NA_integer_", "NA", "NA"],
+  ["NA_real_", "NA", "NA"],
+  ["5L", "5", "5"],
+  ["5", "5", "5"],
+  ["3:2", "3:2", "3:2"],
+  ["c(3L, 2L)", "3:2", "c(3, 2)"],
+  ["c(1L, 3L)", "c(1, 3)", "c(1, 3)"],
+  ["c(1L, NA)", "c(1, NA)", "c(1, NA)"],
+  ["c(NA, 2L)", "c(NA, 2)", "c(NA, 2)"],
+  ["c(NA, NA)", "c(NA, NA)", "c(NA, NA)"],
+  ["c(NA_character_, NA)", "c(NA, NA)", "c(NA, NA)"],
+  ["c(NA_real_, NA)", "c(NA, NA)", "c(NA, NA)"],
+  ["1:3", "1:3", "1:3"],
+  ["10:1", "10:1", "10:1"],
+  ["integer(0)", "integer(0)", "integer(0)"],
+  ["numeric(0)", "numeric(0)", "numeric(0)"],
+  ["character(0)", "character(0)", "character(0)"],
+  ["logical(0)", "logical(0)", "logical(0)"],
+  ["list()", "list()", "list()"],
+  ["NULL", "NULL", "NULL"],
+  ["list(1L, NA, \"a\")", "list(1, NA, \"a\")", "list(1, NA, \"a\")"],
+  ["list(a = 1, b = 2L)", "list(1, 2)", "list(a = 1, b = 2)"],
+  ["c(a = 1, b = 2)", "c(1, 2)", "c(a = 1, b = 2)"],
+  ["c(a = 1L)", "1", "c(a = 1)"],
+  ["c(a = NA)", "NA", "c(a = NA)"],
+  ["TRUE", "TRUE", "TRUE"],
+  ["c(TRUE, NA)", "c(TRUE, NA)", "c(TRUE, NA)"],
+  ["\"a\\\"b\"", "\"a\\\"b\"", "\"a\\\"b\""],
+  ["1e10", "1e+10", "1e+10"],
+  ["100000", "1e+05", "1e+05"],
+  ["123456", "123456", "123456"],
+  ["0.1", "0.1", "0.1"],
+  ["1/3", "0.333333333333333", "1/3"],
+  ["c(0.1, 1/3)", "c(0.1, 0.333333333333333)", "c(0.1, 1/3)"],
+  ["1e-20", "1e-20", "1e-20"],
+  ["pi", "3.14159265358979", "pi"],
+  ["1i", "0+1i", "0+1i"],
+  ["c(1i, NA)", "c(0+1i, complex(real=NA, imaginary=0))", "c(0+1i, NA)"],
+  ["NaN", "NaN", "NaN"],
+  ["Inf", "Inf", "Inf"],
+  ["c(NaN, NA, -Inf)", "c(NaN, NA, -Inf)", "c(NaN, NA, -Inf)"],
+  ["-1L", "-1", "-1"],
+  ["-2:2", "-2:2", "-2:2"],
+  ["c(-1, -2)", "c(-1, -2)", "c(-1, -2)"],
+  ["factor(\"a\")", "1", "factor(\"a\")"],
+  ["factor(c(\"a\", \"b\"))", "1:2", "factor(c(\"a\", \"b\"))"],
+  ["as.Date(\"2024-01-01\")", "19723", "as.Date(\"2024-01-01\")"],
+  ["matrix(1:4, 2)", "1:4", "matrix(1:4, 2)"],
+  ["matrix(c(1, 2.5), 1)", "c(1, 2.5)", "matrix(c(1, 2.5), 1)"],
+  ["sum", ".Primitive(\"sum\")", "sum"],
+  ["function(x) x + 1", "function (x) \nx + 1", "function(x) x + 1"],
+  ["function(x, y = 2) { x }", "function (x, y = 2) \n{\n    x\n}", "function(x, y = 2) {\n    x\n}"],
+  ["`+`", ".Primitive(\"+\")", "`+`"],
+  ["`[`", ".Primitive(\"[\")", "`[`"],
+  ["globalenv()", "<environment>", "globalenv()"],
+  ["new.env()", "<environment>", "new.env()"],
+  ["baseenv()", "<environment>", "baseenv()"],
+  ["emptyenv()", "<environment>", "emptyenv()"],
+  ["quote(a + b)", "a + b", "quote(a + b)"],
+  ["quote(a)", "a", "quote(a)"],
+  ["y ~ x", "y ~ x", "y ~ x"],
+  ["1:101 + 0.5", "c(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5, 18.5, 19.5, 20.5, 21.5, 22.5, 23.5, 24.5, 25.5, 26.5, 27.5, 28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 34.5, 35.5, 36.5, 37.5, 38.5, 39.5, 40.5, 41.5, 42.5, 43.5, 44.5, 45.5, 46.5, 47.5, 48.5, 49.5, 50.5, 51.5, 52.5, 53.5, 54.5, 55.5, 56.5, 57.5, 58.5, 59.5, 60.5, 61.5, 62.5, 63.5, 64.5, 65.5, 66.5, 67.5, 68.5, 69.5, 70.5, 71.5, 72.5, 73.5, 74.5, 75.5, 76.5, 77.5, 78.5, 79.5, 80.5, 81.5, 82.5, 83.5, 84.5, \n85.5, 86.5, 87.5, 88.5, 89.5, 90.5, 91.5, 92.5, 93.5, 94.5, 95.5, 96.5, 97.5, 98.5, 99.5, 100.5, 101.5)", "1:101 + 0.5"],
+  ["1:101", "1:101", "1:101"],
+  ["as.numeric(1:101)", "c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101)", "as.numeric(1:101)"],
+  ["rep(\"abcdefgh\", 20)", "c(\"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\", \"abcdefgh\")", "rep(\"abcdefgh\", 20)"],
+  ["rep(1L, 60)", "c(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)", "rep(1, 60)"],
+  ["list(list(1L, 2:4), c(1.5, NA))", "list(list(1, 2:4), c(1.5, NA))", "list(list(1, 2:4), c(1.5, NA))"],
+  ["data.frame(a = 1:2, b = c(\"x\", \"y\"))", "list(1:2, c(\"x\", \"y\"))", "data.frame(a = 1:2, b = c(\"x\", \"y\"))"],
+  ["list(NULL)", "list(NULL)", "list(NULL)"],
+  ["money(2)", "2", "money(2)"],
+  ["c(1L, 2L, 4L)", "c(1, 2, 4)", "c(1, 2, 4)"],
+  ["-0.0", "0", "-0"],
+  ["2147483648", "2147483648", "2147483648"],
+  ["1:3 > 5", "c(FALSE, FALSE, FALSE)", "1:3 > 5"],
+  ["c(100000, 2.5)", "c(1e+05, 2.5)", "c(1e+05, 2.5)"],
+  ["c(1e-300, 1)", "c(1e-300, 1)", "c(1e-300, 1)"],
+  ["table(c(1, 1, 2))", "2:1", "table(c(1, 1, 2))"],
+];
+
+test("an argument nothing takes is spelled as R spells it, for a method and for an ordinary call", { timeout: 240000 }, () => {
+  beside((run) => {
+    const spelled = (text: string) => /unused argument \(([^]*)\)\n(?:Calls: .*\n)?$/.exec(text)?.[1] ?? text;
+    const got = outputs(run, SPELLED.flatMap(([v]) => [`k <- function(...) mean(money(1), 1, ...); k(${v})`, `f <- function(x) x; f(1, ${v})`]));
+    for (const [i, [v, method, call]] of SPELLED.entries()) assert.deepEqual([spelled(got[2 * i]), spelled(got[2 * i + 1])], [method, call], v);
   });
 });
 
@@ -354,10 +582,10 @@ print([m for m in sys.modules if m.startswith("_rill.parts.") and not m.startswi
 test("a part whose files can't be had says so in an R error, by the function's name", { timeout: 240000 }, () => {
   const refusal = "This function needs a connection: this part of R isn't kept for offline use.";
   beside((run) => {
-    assert.deepEqual(outputs(run, ["clamp(1)", "x <- 1; mark(x) <- 2", "tryCatch(clamp(1), error = function(e) 'caught')", "f <- function() clamp(1); f()"]),
+    assert.deepEqual(outputs(run, ["clamp(1)", "x <- 1; mark(x) <- 2", "tryCatch(clamp(1), error = function(e) 'caught')", "f <- function() clamp(1); f()", "f <- function() lazily(clamp(1)); f()"]),
       ["Error: clamp() needs a connection: this part of R isn't kept for offline use.\n",
         "Error: mark<-() needs a connection: this part of R isn't kept for offline use.\n", "[1] \"caught\"\n",
-        "Error: clamp() needs a connection: this part of R isn't kept for offline use.\n"]);
+        ...Array(2).fill("Error: clamp() needs a connection: this part of R isn't kept for offline use.\n")]);
   }, (dir) => writeFileSync(join(dir, "_rill", "parts", "form", "joined.py"), `raise ImportError(${JSON.stringify(refusal)})\n`));
   // (the sentence is web/lib-lazy.ts's)
   assert.ok(readFileSync(join(ROOT, "web", "lib-lazy.ts"), "utf8").includes(refusal));
