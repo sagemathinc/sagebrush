@@ -118,6 +118,12 @@ for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY", "SIGN_OUT_
   const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
 }
+// (and web/site/cloudflare.config.ts, the older copy of the site, names the same DEV Worker: its sync server hasn't the
+// refusal for accounts without keys, so encrypted sync is never switched on from there)
+{
+  const older = readFileSync(join(root, "web/site/cloudflare.config.ts"), "utf8");
+  ok(older.includes('"sagebrush-site-dev"') && !/\b(SYNC_E2E|CLOUD_CLI\w*)\b/.test(older), "the older site config never names encrypted sync's switch or the command-line devices'");
+}
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);
 ok(keyAt.length === 1 && keyAt[0] > envEnd && keyAt[0] < cfg.indexOf("\n            }),", envEnd) && /REMOTE_CHAL_KEY: bindings\.secret\(\)/.test(cfg), "the config binds REMOTE_CHAL_KEY once, as a secret, in production's branch only");
