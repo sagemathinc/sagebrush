@@ -4033,7 +4033,7 @@ export function createNotebook(root, opts = {}) {
     Promise.resolve().then(() => {
       if (shown !== me || store !== s || s.readOnly || me.inflight || [...outstanding].some((m) => m.followers?.has(me) && m.inflight && failed.get(m)?.seq !== m.saveSeq)) return;
       lastJson = null;
-      if (!timer) schedule();
+      if (!(timer > 0)) schedule(); // (AFTER_RUN, a cell under way, is no timer: it may wait for its input for long)
     });
   }
   // (whether a save of `mine` has nothing but what its notebook had stored when it was last read or saved)
