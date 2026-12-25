@@ -938,13 +938,13 @@ await section("an end-to-end account's notebooks take sealed patches only, and i
 await section("sync is encrypted here: an account with no key chain yet has nothing in the clear taken, and what it had stays", async () => {
   const pid = (t, c) => t.toString(36).padStart(11, "0") + "_" + c, body = Buffer.from('{"patch":"plain"}');
   const batch = (doc, client, t) => ({ t: "batch", doc, epoch: 1, patches: [{ cseq: t, id: pid(t, client), parents: [], size: body.length }], body: body.toString("base64"), fgen: { [client]: 0 }, kind: "board" });
-  const mkdir = (n, path, fid) => ({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "mkdir", path, kind: "folder", fid }] });
+  const folder = (n, path, fid) => ({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "mkdir", path, kind: "folder", fid }] });
   const sealed = (r) => r?.t === "error" && r.code === "conflict" && r.detail?.reason === "sealed_account";
   // (from before: a folder and a board)
   const s = await enabled(NC), acct = await objectOf(NC);
   let ws = await socket(s);
   const n = (await hello(ws, "sealed-dev-nc01")).next_dseq, doc = "d0c0d0c0d0c7", client = "clientNC01";
-  ok(Number.isInteger((await ws.ask(mkdir(n, "/before", "0000000000000e01")))?.ops?.[0]?.seq), "(a folder in the clear, from before)");
+  ok(Number.isInteger((await ws.ask(folder(n, "/before", "0000000000000e01")))?.ops?.[0]?.seq), "(a folder in the clear, from before)");
   await ws.ask({ t: "doc_claim", doc, epoch: 1, client });
   ok((await ws.ask(batch(doc, client, 1)))?.t === "ack", "(and a board's first change)");
   // (and an upload and a chunked file under way)
@@ -952,7 +952,7 @@ await section("sync is encrypted here: an account with no key chain yet has noth
   ok(typeof up.ok?.id === "string" && (await seamAll(NC, { plant: "manifest" })).plain_files === 1, "(and an upload and a chunked file under way)");
   const had = J(await acct.testOps());
   await seamAll(NC, { plain: false });
-  const op = await ws.ask(mkdir(n + 1, "/after", "0000000000000e02"));
+  const op = await ws.ask(folder(n + 1, "/after", "0000000000000e02"));
   ok(sealed(op) && J(await acct.testOps()) === had, "a change to the index: refused (conflict, sealed_account), nothing added or removed", op);
   const more = await ws.ask({ ...batch(doc, client, 2), patches: [{ cseq: 2, id: pid(2, client), parents: [pid(1, client)], size: body.length }] });
   ok(sealed(more), "a board's next change: refused", more);
