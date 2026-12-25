@@ -2,7 +2,7 @@
 // chat shown again is where it was left. At its end when left, or never left: its end.
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat, READ_PLACES } from "../../workspace/hostlink/sign-out";
 import { $ } from "./dom";
-import { drawnThread, renderedEntries, renderedNode, scrollToEnd } from "./render";
+import { drawnChat, drawnPart, renderedEntries, renderedNode, scrollToEnd } from "./render";
 import { session } from "./session";
 import { uiNext } from "./ui-flag";
 
@@ -17,19 +17,24 @@ let awaited = "";
  *  pictures, code set a moment later), till the person moves; and where that put the log. */
 let held: { id: string; at?: Place; top: number; high: number } | null = null;
 
+/** The same for the part far back in a chat (page/host-past.ts) shown last, on this page alone: that chat's own place
+ *  stays what it was, as the part's messages may not be in what's loaded of the chat. */
+let part: { id: string; at: Place } | null = null;
+
 /** The chat drawn is read here: kept, as it's about to go, or a moment after it was moved. */
 export function keepPlace() {
-  const log = $("#log"), id = drawnThread();
-  // (not shown now, its messages not here yet, or still held at its place: what's known of it stays; nor one that's gone)
-  if (!id || !uiNext() || !log.clientHeight || id === awaited || held?.id === id || !session.chat(id)) return;
+  const log = $("#log"), id = drawnChat();
+  // (not shown now, its messages not here yet, or still held at its place: what's known of it stays; nor one that's gone:
+  //  not asked of a part, as asking for a chat only looked at far back would load the whole of it)
+  if (!id || !uiNext() || !log.clientHeight || id === awaited || held?.id === id || (!drawnPart() && !session.chat(id))) return;
   const all = renderedEntries();
   if (!all.size) return;
-  places.delete(id);
+  if (drawnPart()) part = null; else places.delete(id);
   if (log.scrollHeight - log.scrollTop - log.clientHeight < 80) return;
   const top = log.getBoundingClientRect().top;
   for (const [entry, node] of all) {
     const r = node.getBoundingClientRect();
-    if (r.height && r.bottom > top) { places.set(id, { entry, off: r.top - top }); break; }
+    if (r.height && r.bottom > top) { const at = { entry, off: r.top - top }; if (drawnPart()) part = { id, at }; else places.set(id, at); break; }
   }
   if (places.size > MOST) places.delete(places.keys().next().value!);
 }
@@ -54,7 +59,7 @@ function put() {
 export function letGo() { held = null; awaited = ""; }
 /** The chat drawn goes to its end, as with a message sent: from now on that's its place. */
 export function atEnd() {
-  const id = drawnThread(), log = $("#log");
+  const id = drawnChat(), log = $("#log");
   awaited = "";
   places.delete(id);
   held = uiNext() ? { id, top: log.scrollTop, high: log.scrollHeight } : null;
@@ -63,8 +68,8 @@ export function atEnd() {
 /** Chat `id`, just drawn, is shown where it was left; else at its end. */
 export function toPlace(id: string) {
   if (!uiNext()) { scrollToEnd(true); return; }
-  const at = places.get(id), log = $("#log");
-  const here = drawnThread() === id && (at ? !!renderedNode(at.entry) : renderedEntries().size > 0);
+  const at = drawnPart() && drawnChat() === id ? (part?.id === id ? part.at : undefined) : places.get(id), log = $("#log");
+  const here = drawnChat() === id && (at ? !!renderedNode(at.entry) : renderedEntries().size > 0);
   awaited = here && log.clientHeight ? "" : id;
   held = { id, ...(at && here ? { at } : {}), top: 0, high: 0 };
   put();
@@ -72,7 +77,7 @@ export function toPlace(id: string) {
 
 /** The chat drawn is shown where the first paint had it (first-paint.ts): that's its place. */
 export function placeAt(entry: string, off: number) {
-  const id = drawnThread(), at = { entry, off };
+  const id = drawnChat(), at = { entry, off };
   awaited = "";
   places.delete(id); places.set(id, at);
   held = { id, at, top: 0, high: 0 };
@@ -86,11 +91,11 @@ export function placeCame(id: string) {
 }
 
 /** A chat is gone from this browser: its place too. */
-export function forgetPlace(id: string) { places.delete(id); }
+export function forgetPlace(id: string) { places.delete(id); if (part?.id === id) part = null; }
 
 /** (the heights of the log and of what's drawn in it: a chat held stays at its place, one drawn while hidden goes there) */
 const sizes = typeof ResizeObserver === "undefined" || !uiNext() ? null : new ResizeObserver(() => {
-  const id = drawnThread();
+  const id = drawnChat();
   if (awaited && awaited === id && $("#log").clientHeight && renderedEntries().size) toPlace(id);
   else if (held && held.id !== id) held = null;
   else put();
@@ -112,14 +117,14 @@ export function mountReadPlaces() {
   let timer = 0;
   log.addEventListener("scroll", () => {
     // (moved by something else than the hold, nothing in it having changed its height: a message found, a question gone to)
-    if (held && log.clientHeight && held.id === drawnThread()) {
+    if (held && log.clientHeight && held.id === drawnChat()) {
       if (log.scrollHeight !== held.high) put(); else if (Math.abs(log.scrollTop - held.top) > 2) held = null;
     }
     clearTimeout(timer);
     timer = window.setTimeout(keepPlace, 150);
   }, { passive: true });
   // (a sign-out, here or in another tab: nothing of the hosts' chats stays)
-  addEventListener(HOSTS_FORGOTTEN, () => { for (const id of [...places.keys()]) if (isHostChat(id) || isNewHostChat(id)) places.delete(id); });
+  addEventListener(HOSTS_FORGOTTEN, () => { for (const id of [...places.keys()]) if (isHostChat(id) || isNewHostChat(id)) places.delete(id); part = null; });
   addEventListener("pagehide", () => {
     keepPlace();
     try { sessionStorage.setItem(READ_PLACES, JSON.stringify([...places])); } catch { /* (as above) */ }

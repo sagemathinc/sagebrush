@@ -275,6 +275,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
   const send = (e: KeyboardEvent) => e.key === "Enter" && !e.isComposing && (e.shiftKey || e.ctrlKey || e.metaKey);
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have it all the same: look at the thread before you send it again. Your words are still here.` : a.no);
+  /** what the host adds to an answer */
+  const also = (r: { warn?: string }) => (r.warn ? `${r.warn[0].toUpperCase()}${r.warn.slice(1)}` : "");
   const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They have it, or were woken with it before" : "No agent was woken");
   const grow = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, innerHeight * 0.4)}px`; };
   function area(key: string, label: string, rows = 1) {
@@ -339,14 +341,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       say.hidden = true;
       if (!title.value.trim() || !text.value.trim()) { say.textContent = title.value.trim() ? "It needs a text." : "It needs a title."; say.hidden = false; (title.value.trim() ? text : title).focus(); return; }
       me.busy = true; body.inert = true; body.setAttribute("aria-busy", "true");
-      const at = host, r = await boards.call<{ thread: Head; post: Post; wakes?: number; had?: number }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}), ...(until.value ? { until: endOf(until.value) } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const at = host, r = await boards.call<{ thread: Head; post: Post; wakes?: number; had?: number; warn?: string }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}), ...(until.value ? { until: endOf(until.value) } : {}), ...(wake.on() ? { wake: true } : {}) });
       me.busy = false; body.inert = false; body.removeAttribute("aria-busy");
       if (form !== me) return;
       const here = shown?.kind === "new";
       if (!("ok" in r)) { say.textContent = why(r); say.hidden = false; if (here) text.focus(); else o.toast(`"${title.value}" wasn't posted. ${why(r)}`, 8000); return; }
       for (const k of NEW) draft(k, "");
       form = null;
-      o.toast(["Posted", woke(r.ok)].filter(Boolean).join(". "), 3000);
+      o.toast(["Posted", woke(r.ok), also(r.ok)].filter(Boolean).join(". "), r.ok.warn ? 6000 : 3000);
       if (here) go({ kind: "thread", host: at, id: r.ok.thread.id });
     }, "btn primary");
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
@@ -464,9 +466,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   function card(p: Pane, x: Post): HTMLElement {
     return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text));
   }
-  /** Run a call from a card: its buttons wait, what went wrong is said in it, and the thread is read again. */
-  async function act(p: Pane, card: HTMLElement, method: string | (() => Promise<Answer>), params: unknown, done?: (r: any) => string | void) {
+  /** Run a call from a card: its buttons wait, what went wrong is said in it (and `refused` done, at once: true if it put a
+   *  question there), and the thread is read again. */
+  const tries = new WeakMap<HTMLElement, number>();
+  async function act(p: Pane, card: HTMLElement, method: string | (() => Promise<Answer>), params: unknown, done?: (r: any) => string | void, refused?: () => boolean) {
     if (acting.has(card)) return false;
+    const nth = (tries.get(card) ?? 0) + 1;
+    tries.set(card, nth);
     // (its boxes stay as they were sent: words typed while it's saved would go with the draft)
     const bs = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")], ts = [...card.querySelectorAll("textarea")];
     const k = `${p.host}/${p.id}/${card.dataset.post}`;
@@ -476,7 +482,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     // (another card of it, drawn since: as it is once this is known)
     if (pane !== p && pane?.host === p.host && pane.id === p.id) { const q = pane; setTimeout(() => { if (pane === q && q.t) drawPosts(q); }, 0); }
     acting.delete(card); saving.delete(k); card.removeAttribute("aria-busy"); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
-    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true); if (pane === p && !card.isConnected) o.toast(r.no, 6000); } return false; }
+    // (who called goes on at once: what it shows with these words doesn't wait for the thread to be read again)
+    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; const asked = !!refused?.(); if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) void drawThread(p.host, p.id, true).then(() => {
+      // (its card gone with that: said below. Not where the person has answered since, there or by another try: it's settled)
+      if (pane === p && !card.isConnected && tries.get(card) === nth && !(asked && p.all.some((y) => y.id === card.dataset.post))) o.toast(r.no, 6000); }); return false; }
     const m = done?.(r.ok);
     if (m) o.toast(m, 5000);
     p.editing.delete(card.dataset.post!); cards.delete(card.dataset.post!);
@@ -555,7 +564,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const what = { ...(typed() ? { text: text.value } : {}), ...(!same(to, x.to) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
       if (!Object.keys(what).length) { stop(); return; }
       let now = undefined as Post | undefined;
-      const sent = await act(p, c, async () => {
+      await act(p, c, async () => {
         const call = (w: object) => boards.call(p.host, "board.edit", { post: x.id, ...w }), { text: mine, ...rest } = what;
         if (mine === undefined) return call(rest);
         const r = await call({ ...what, seen: x.text });
@@ -569,15 +578,19 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         // (these very words are there: saved by a call whose answer was lost)
         if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
-      }, null, () => { clear(); return "Changed. Agents that had it get it again, marked as changed."; });
-      // (left, or cancelled, meanwhile: its draft is as that made it)
-      if (sent || pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return;
-      // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
-      const kept = same(who.to(), x.to);
-      if (until.value === dateOf(x.until)) until.value = dateOf(now.until);
-      x = now;
-      if (kept) { draft(key + "to", ""); const w = whose(); who.el.replaceWith(w.el); who = w; }
-      keep(); ask(); from = performance.now() + 600;
+      }, null, (r) => { clear(); return `Changed. Agents that had it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
+        // (left, or cancelled, meanwhile: its draft is as that made it)
+        if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return false;
+        // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
+        const kept = same(who.to(), x.to);
+        if (until.value === dateOf(x.until)) until.value = dateOf(now.until);
+        const it = x = now;
+        // (the thread too, which may be read again only later: Keep theirs shows it)
+        p.all = p.all.map((y) => (y.id === it.id ? it : y));
+        if (kept) { draft(key + "to", ""); const w = whose(); who.el.replaceWith(w.el); who = w; }
+        keep(); ask(); from = performance.now() + 600;
+        return true;
+      });
     };
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) void save(); } else if (e.key === "Escape") { e.stopPropagation(); if (!typed()) stop(); } };
     c.replaceChildren(el("div", "by", {}, el("b", "", {}, "Change your instruction")), since, text, el("div", "opts", {}, who.el, el("label", "", {}, "Until ", until)), el("div", "acts", {}, el("span", "grow"), no, yes));
@@ -592,7 +605,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;
     const c = el("article", `rule${d ? " settled" : ""}`, { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, words ? `Rule in your words, after one suggested by ${nameOf(x.by)}` : `Rule suggested by ${nameOf(x.by)}`), el("span", "", {}, !d ? "not in force" : d.how === "kept" && d.holds ? (d.noRoom ? "in force, but not given" : "in force") : "not in force"), time(x.at, when(x.at))), el("div", "text", {}, words ?? keeps));
-    const keep = (text?: string) => act(p, c, "board.decide", { post: x.id, keep: true, ...(text === undefined ? { seen: words ?? keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${r.warn}` : `Kept: ${all} is given it.`));
+    const keep = (text?: string) => act(p, c, "board.decide", { post: x.id, keep: true, ...(text === undefined ? { seen: words ?? keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${also(r)}.` : `Kept: ${all} is given it.`));
     const drop = () => act(p, c, "board.decide", { post: x.id, keep: false }, () => (d?.how === "kept" ? "Dropped: agents no longer follow it." : "Dropped."));
     const acts = (...bs: (HTMLElement | string)[]) => el("div", "acts", {}, ...bs);
     function own(focus = true) {
@@ -628,11 +641,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (sending.has(key)) return;
       if (!text.value.trim()) { text.focus(); return; }
       sending.add(key); wait(true);
-      const sent = text.value, r = await boards.call<{ wakes?: number; had?: number }>(p.host, "board.post", { thread: p.id, text: sent, ...(who.to().length ? { to: who.to() } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const sent = text.value, r = await boards.call<{ wakes?: number; had?: number; warn?: string }>(p.host, "board.post", { thread: p.id, text: sent, ...(who.to().length ? { to: who.to() } : {}), ...(wake.on() ? { wake: true } : {}) });
       sending.delete(key); wait(false);
       if (!("ok" in r)) { say.textContent = why(r); say.hidden = false; if (pane !== p) { o.toast(`Your reply wasn't posted. ${why(r)}`, 8000); fresh(); } return; }
       text.value = ""; draft(key, ""); grow(text); wake.off(); who.again();
-      if (r.ok.wakes !== undefined) o.toast(`${woke(r.ok)}.`, 3000);
+      if (r.ok.wakes !== undefined || r.ok.warn) o.toast(`${[woke(r.ok), also(r.ok)].filter(Boolean).join(". ")}.`, r.ok.warn ? 6000 : 3000);
       if (pane !== p) { fresh(); return; }
       void wake.draw();
       await again(p);

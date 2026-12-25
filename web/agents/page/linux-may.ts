@@ -18,7 +18,7 @@ import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspa
 import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { goneHere, ranHere } from "./connection";
 import { newChatWords } from "./host-agents";
-import { over } from "./left";
+import { over, ran } from "./left";
 import { offerLinuxClaude } from "./linux";
 import { renderHeader } from "./header";
 import { renderAll, renderComposer } from "./render";
@@ -119,19 +119,39 @@ export function followLinuxMay(anew = false, again = false): Promise<void> {
 /** A sign-out under way whose tab doesn't say how it ended: asked once it counts for none any more. */
 let timer: ReturnType<typeof setTimeout> | undefined;
 function later() { clearTimeout(timer); timer = setTimeout(() => void followLinuxMay(true), LEAVING_MS + 1000); }
+/** What came while the page's modules still loaded, when there was no chat to look at yet: for startLinuxMay. A sign-out
+ *  counts for more than the rest, and one with nobody signed in since for most. */
+let missed: "" | "ask" | "other" | "out" = "";
+function early(what: "ask" | "other" | "out") {
+  if (ran) return false;
+  const all = ["", "ask", "other", "out"];
+  if (all.indexOf(what) > all.indexOf(missed)) missed = what;
+  return true;
+}
+/** Somebody signed out, or in, in this browser: a Linux that runs is the last one's, and ends at once. Who it is now, the
+ *  site says, once a sign-out is over; "other" says only that it is somebody, maybe the same. */
+function signedOut(why: "other" | "out") {
+  if (why === "out") linuxOff("out", "Somebody signed out or in here, so Linux in this tab was closed.");
+  if (signingOut()) later(); else void followLinuxMay(true);
+}
+/** The page is there: asked, anew if something came before that was to be asked for. */
+export function startLinuxMay() {
+  const m = missed;
+  missed = "";
+  if ((m === "out" || m === "other") && LINUX_PROTO) signedOut(m); else void followLinuxMay(!!m);
+}
 /** …asked again by itself, twice a minute at most. */
-function again() { if (!document.hidden && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
+function again() { if (!document.hidden && !early("ask") && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
 if (typeof window !== "undefined" && uiNext()) {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
-  // (somebody signed out, or in, in this browser: a Linux that runs is the last one's, and ends at once. Who it is now, the
-  //  site says, once a sign-out is over; "other" says only that it is somebody, maybe the same)
+  // (nothing goes there from now on, also while the page still loads)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     if (linuxGiven() || !LINUX_PROTO) return;
+    const why = (e as CustomEvent).detail === "other" ? "other" : "out";
     hold(true);
-    if ((e as CustomEvent).detail !== "other") linuxOff("out", "Somebody signed out or in here, so Linux in this tab was closed.");
-    if (signingOut()) later(); else void followLinuxMay(true);
+    if (early(why)) { if (why === "out") linuxNoMore(); } else signedOut(why);
   });
   // (another tab's sign-out is over: it failed, or that tab has forgotten everything)
-  window.addEventListener("storage", (e) => { if (e.key === LEAVING_KEY && e.newValue === null && !linuxGiven() && (linuxHeld || goneHere(current()))) void followLinuxMay(true); });
+  window.addEventListener("storage", (e) => { if (e.key === LEAVING_KEY && e.newValue === null && !linuxGiven() && !early("ask") && (linuxHeld || goneHere(current()))) void followLinuxMay(true); });
 }

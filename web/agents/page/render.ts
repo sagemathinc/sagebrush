@@ -15,7 +15,7 @@ import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
-import { atEnd, keepPlace, watchSize } from "./read-place";
+import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -106,30 +106,43 @@ export function renderAll() {
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
-let renderedThread = "";
+let renderedThread = "", renderedPart = false;
 /** The nodes of the chat drawn, by entry (its order is the chat's only by their place in the page), and which chat that is. */
 export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
-export const drawnThread = () => renderedThread;
+export const drawnChat = () => renderedThread;
+/** Whether what's drawn of it is a part of the chat, far back (page/host-past.ts), in place of its live end. */
+export const drawnPart = () => renderedPart;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
+
+/** The thread the log shows: the chat's, or what an addition draws in its place. */
+export function drawnThread(): Thread {
+  const t = current();
+  for (const f of hooks.threadInstead) { const x = f(t); if (x) return x; }
+  return t;
+}
 
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;
-  const thread = current();
+  const thread = drawnThread(), instead = thread !== current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
+  // (another chat, or a part of this one in place of its live end, or that end again: each has its own place)
+  if (renderedThread !== thread.id || renderedPart !== instead) keepPlace();
+  if (renderedPart !== instead) letGo();
+  renderedPart = instead;
   if (renderedThread !== thread.id) {
-    keepPlace();
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
-  $("#log-tools").hidden = thread.entries.length === 0;
+  // (an addition's: a part of the chat, so nothing over it speaks of the whole)
+  $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
   $("#all-arts-chat").hidden = !thread.artifacts.length;
-  const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const nearEnd = !instead && log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
   // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
@@ -260,7 +273,11 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     inOtherTab: (t) => session.inOtherTab(thread, t),
-    openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
+    openArtifact: (id) => {
+      // (one of a part of the chat far back: a file the person opened beside the chat, till the chat has it itself)
+      const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
+      if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
+      setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
     md: (s: string) => md(s), said,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),

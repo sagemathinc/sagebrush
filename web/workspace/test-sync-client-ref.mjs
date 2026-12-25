@@ -164,6 +164,9 @@ const ctl = {
   dropIndex: 0,
   // (e2e PR 5c: the next ack naming an envelope hash, or the next index serving a sealed op, altered on its way to the
   // page, as a server holding other bytes would answer)
+  /** the log served from the entry after this one on, as the server does for an account that synced unencrypted before its
+   * key chain: `index_head` still counts all of them */
+  plainSeq: 0,
   tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null,
   /** the next n pulled index pages (answers to pull_index) dropped */
   dropPulled: 0,
@@ -451,7 +454,6 @@ async function control(body) {
       return { ok: true };
     }
     case "sealedCap": ref.controls.setSealedCap(body.n); return { ok: true };
-    case "sealedFirst": ref.controls.sealedFirst(body.on); return { ok: true };
     case "refuseSealed": ref.controls.refuseSealed(body.dseq, body.code); return { ok: true };
     case "sealedRefs": return { refs: ref.controls.refs(body.account, body.address) };
     // (e2e PR 5d: the index's references, each add `address:add_seq` with the seq that released it or null)
@@ -462,7 +464,7 @@ async function control(body) {
     // (a frame of the server's own, pushed to every page socket as the server would push it (no req): 2c-3's docWire)
     case "frame": { let sent = 0; for (const f of toPage) { f(JSON.stringify(body.frame)); sent++; } return { sent }; }
     case "notice": { let sent = 0; for (let i = 0; i < (body.times ?? 1); i++) for (const f of toPage) { f(JSON.stringify({ t: "index_changed", head: body.head })); sent++; } return { sent }; }
-    case "reset": Object.assign(ctl, { tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
+    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
     // (3b's control-only commands: a held wait released only by release/reset or the barrier (K-B, K-R1); a timer
     // (K-I, K-J); K-L2's armed late op; K-R2's reset of exactly its one untracked read)
     case "hang": await new Promise((ok) => held.push(ok)); return { ok: true };
@@ -675,7 +677,7 @@ async function serveOp(req, server, u, p) {
     const isPut = req.method === "PUT";
     const entry = { method: req.method, path: p, bytes: body?.length ?? 0, ...(p.endsWith("/blobs/check") ? { check: JSON.parse(body.toString()).blobs.length } : {}) };
     log.http.push(entry);
-    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && f.times > 0);
+    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && (body?.length ?? 0) >= (f.over ?? 0) && f.times > 0);
     if (fake) {
       fake.times--;
       entry.status = fake.status;
@@ -787,6 +789,10 @@ const websocket = {
         ctl.rewriteWelcome = null;
         d.send(JSON.stringify(m));
         return;
+      }
+      if (m.t === "index" && Array.isArray(m.ops) && ctl.plainSeq && m.ops.some((o) => o.seq <= ctl.plainSeq)) {
+        m.ops = m.ops.filter((o) => o.seq > ctl.plainSeq);
+        text = JSON.stringify(m);
       }
       if (m.t === "index" && m.req !== undefined && ctl.emptyMore > 0) {
         ctl.emptyMore--;

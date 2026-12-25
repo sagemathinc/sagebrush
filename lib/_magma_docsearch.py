@@ -23,7 +23,7 @@ TABLE = {
     "VectorSpace": (["matrices"], "The full vector space of degree n over the rationals; V.i is its i-th unit vector, V![...] a vector."),
     "KSpace": (["matrices"], "The full vector space of degree n over the rationals (the same as VectorSpace)."),
     "RSpace": (["matrices"], "The full space of row vectors of degree n over the integers (or over the rationals)."),
-    "Generators": (["matrices"], "The set of the unit vectors of a full vector space."),
+    "Generators": (["matrices", "number fields"], "The unit vectors of a full vector space or the generators of a prime ideal in its order."),
     "Zero": (["structures"], "The zero of the integers, the rationals or a full vector space."),
     "IdentityMatrix": (["matrices"], "The identity matrix of degree n over R. Without R the entries are integers."),
     "ZeroMatrix": (["matrices"], "The m by n zero matrix over R. Without R the entries are integers."),
@@ -252,6 +252,7 @@ TABLE = {
     "Regulator": (["number fields"], "The regulator of a number field."),
     "UnitRank": (["number fields"], "The rank of the unit group of a number field."),
     "Decomposition": (["number fields"], "How a prime splits in a ring of integers: the primes above it."),
+    "RamificationIndex": (["number fields"], "How many times a prime ideal divides the rational prime below it."),
     "Norm": (["number fields", "finite fields"], "The norm of an element of a number field, or of a finite field (optionally over a subfield)."),
     "Trace": (["number fields", "matrices"], "The trace of an element or of a square matrix, by the type of its argument."),
     "MinimalPolynomial": (["number fields", "finite fields"], "The minimal polynomial of an algebraic number, or of a finite field element (optionally over a subfield)."),
@@ -1215,6 +1216,10 @@ Rational Field""",
 > O := MaximalOrder(QuadraticField(-1));
 > #Decomposition(O, 5);
 2""",
+    "RamificationIndex": """\
+> O := MaximalOrder(QuadraticField(-5));
+> RamificationIndex(Decomposition(O, 2)[1][1]);
+2""",
     "Norm": """\
 > K<w> := QuadraticField(7);
 > Norm(3 + w);
@@ -1421,6 +1426,8 @@ SIGNATURES = {
                               "> K<b> := GF(16); F<a> := GF(4);\n> Trace(b, F);\n1"),
         "FldAlgElt": ("The trace of a number field element: the sum of its conjugates.",
                       "> K<w> := QuadraticField(7);\n> Trace(3 + w);\n6"),
+        "RngOrdElt": ("The integer trace of an element of a number field order.",
+                      "> P<x> := PolynomialRing(Rationals()); K<a> := NumberField(x^2-5); O := MaximalOrder(K);\n> I := Decomposition(O,11)[1][1]; g := Generators(I)[2];\n> Trace(g);\n8"),
         "MtrxS": ("The trace of a square matrix: the sum of its diagonal entries.",
                   "> Trace(Matrix(Integers(), 2, 2, [1, 2, 3, 4]));\n5"),
     },

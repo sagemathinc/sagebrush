@@ -76,20 +76,23 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
-import { followLinuxMay, leaveLinux, onlyAsk, stayedLinux } from "./page/linux-may";
+import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw, unsentShown } from "./page/first-paint";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
 import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
+import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
+import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/memory";
@@ -133,7 +136,7 @@ addEventListener("pagehide", (e) => {
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-      refused = false;
+      refused = keepsNothing();
     } catch { refused = true; }
   }
   // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
@@ -483,10 +486,13 @@ installAgentHistory({
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
-  let why = "";
+  let why = "", locked = false;
   try {
+    followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
     setWorkspace(await Workspace.open());
     mountSideFiles();
+    // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
+    workspaceOpened();
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
@@ -495,6 +501,8 @@ async function openWorkspace(again = false): Promise<boolean> {
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
+    // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
+    locked = (e as { code?: string })?.code === "locked";
   }
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
@@ -502,14 +510,14 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#ws-error").hidden = !!workspace;
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
     await new Promise((r) => setTimeout(r, 100));
   }
   setText(t, msg);
-  setText($("#ws-error-why"), workspace ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
+  setText($("#ws-error-why"), workspace || locked ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
   return !!workspace;
 }
 await openWorkspace();
@@ -620,4 +628,4 @@ if (!document.activeElement || document.activeElement === document.body) editor.
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
-if (uiNext()) void followLinuxMay();
+if (uiNext()) startLinuxMay();

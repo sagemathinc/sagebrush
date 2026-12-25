@@ -19,6 +19,7 @@ import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
 import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
 import { sourceOf } from "../share/source.ts";
+import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
 import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
@@ -42,7 +43,7 @@ export interface SyncServerOptions {
   /** the address the client-IP header may be trusted from (a reverse proxy); otherwise the socket's peer */
   trustedProxy?: string;
   /** rate-limit bindings: [limit, period seconds] each, over the single-node defaults */
-  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
+  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT", [number, number]>>;
   /**
    * The site's own relay for its people's hosts (web/cloud/hostrelay), at /relay/v1/* and /api/relay/v1/*: who may use
    * it, every account ("*") or those with these emails.  Only with `site`.  Unset: no relay, those paths answer 404.
@@ -182,7 +183,6 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_PREAUTH: lim("SYNC_PREAUTH", [600, 60]),
     SYNC_ACCOUNT_INGRESS: lim("SYNC_ACCOUNT_INGRESS", [3000, 60]),
     SYNC_FILES_LIMIT: lim("SYNC_FILES_LIMIT", [6000, 60]),
-    SYNC_AGENT_FAIL: lim("SYNC_AGENT_FAIL", [20, 60]),
   };
   // ---- the relay: off unless asked for, and never without the site's own origin (hosts sign for it, and a browser's
   // session counts only from it) and both limits (server.ts would go on without them)
@@ -399,8 +399,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
     // (one setting for every socket here.  With the relay on, a message just over sync's own limit at most, not Bun's 16 MiB:
     // sync's limit and the relay's 65,535 bytes are checked by their objects, which answer 1009; anything longer than this
     // is cut off at its first bytes.  Bun's own backpressure limit, where it drops a message, stays above the relay's
-    // bufferedBytes (1 MiB), so the relay acts first and ends the pipe)
-    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: 16 << 20 } : {}) },
+    // bufferedBytes, so the relay acts first and ends the pipe)
+    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: DEFAULTS.relay.bufferedBytes + (1 << 20) } : {}) },
   });
   // (the files origin: user content, on a hostname of its own; the files Worker needs no credential, so the site's cookies
   // and any Authorization never reach it, whatever a proxy or a browser sends)
