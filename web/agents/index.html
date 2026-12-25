@@ -657,6 +657,11 @@
   .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
   .sb-hosts-plus:hover { border-color: currentColor; }
   .sb-hosts-cmd { display: flex; align-items: center; gap: 8px; } .sb-hosts-cmd code { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
+  /* (a relay token for a host (page/relay-tokens.ts): made in the row that asks for it, in the same room, on one line) */
+  .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
+  .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
+  .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
+  .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
      heading's height, the two headings drawn into each other (William, Dec 20)) */
   /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets

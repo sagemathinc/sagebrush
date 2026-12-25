@@ -119,16 +119,26 @@ async function relayHere(): Promise<string | undefined> {
 async function howToAdd(box: HTMLElement, none: boolean) {
   const p = (cls: string, ...kids: (Node | string)[]) => { const e = document.createElement("p"); e.className = cls; e.append(...kids); return e; };
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
+  const relay = await relayHere();
+  // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
+  const got = relay && relay === ownRelay(location) ? await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null) : null;
+  const t = typeof got === "string" ? null : got;
   if (!RELEASE) {
     box.replaceChildren(p("", "Hosts can't be added from this site yet: it doesn't offer their installer."),
-      p("muted small", "A computer that has one already can be paired: ", tag("code", "~/.sagebrush-host/bin/current pair"), " there shows a pairing link to open in this browser."));
+      p("muted small", "A computer that has one already can be paired: ", tag("code", "~/.sagebrush-host/bin/current pair"), " there shows a pairing link to open in this browser."), ...(t ? [t.make, t.list] : []));
     return;
   }
-  const relay = await relayHere();
-  box.replaceChildren(p("", tag("b", none ? "On that computer" : "To add another, on that computer"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay })),
+  // (a host over this site's relay would be refused at the end of its installation: said before, with no line to run)
+  if (got === "closed") { box.replaceChildren(p("", "Hosts over this site are not open to your account yet.")); return; }
+  if (got === "out") {
+    const b = Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) });
+    box.replaceChildren(p("sb-hosts-signin", "Sign in to add a host. ", b));
+    return;
+  }
+  box.replaceChildren(p("", tag("b", none ? "On that computer" : "To add another, on that computer"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
     p("muted small", relay
-      ? "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser. The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."
-      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same computer."));
+      ? `It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser.${relay === ownRelay(location) ? "" : " The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."}`
+      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same computer."), ...(t ? [t.list] : []));
 }
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */

@@ -6,7 +6,7 @@
 // forgetHosts closing every open connection (and a pairing under way keeping nothing).
 //   bun web/workspace/hostlink/test-hostlink.mjs
 import { x25519 } from "@noble/curves/ed25519.js";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tokenHash, TOKENS } from "../../../host/src/relay/admission.ts";
 import { pairingQuery, pairingUrl } from "../../../host/src/link/pair-link.ts";
@@ -62,6 +62,25 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   { const own = sh(installLine("https://get.example/host/dev", { dir: "/srv/a b/it's $(x)" })).args; ok(own.length === 3 && own[1] === "--dir" && own[2] === "/srv/a b/it's $(x)", "…or, on a computer that may have several, the one in this folder", own); }
   const evil = "wss://x/'; touch pwned; '$(touch pwned)`touch pwned`&& [a]*\nz", e = sh(installLine("https://get.example/a", { site: "http://[::1]:80", relay: evil }));
   ok(e.args.join("\n") === ["https://get.example/a", "--relay", evil, "--site", "http://[::1]:80", "--origin", "http://[::1]:80"].join("\n") && !existsSync(join(bin, "pwned")), "…every word quoted: a shell runs nothing of it", e);
+  {
+    // (the line that asks for the relay token, in the shells a person may paste it into, each on a terminal of its own as
+    //  `script` makes one, the token typed at its question: the install gets it, and nothing of it is on the screen, in the
+    //  line, or left in the shell)
+    const asks = installLine("https://get.example/host/dev", { site: "https://sage.example", relay: "wss://sage.example/relay", askToken: true });
+    writeFileSync(join(bin, "curl"), `#!/bin/sh\necho 'echo "token=$SB_RELAY_TOKEN" > "${bin}/tok"; echo installed'\n`, { mode: 0o755 });
+    writeFileSync(join(bin, "line"), `${asks}\necho "after=[$SB_RELAY_TOKEN]"\n`);
+    ok(!/sbr_/.test(asks) && asks.includes("--relay wss://sage.example/relay"), "the line that asks for a relay token: the same options, and no token in it", asks);
+    for (const shell of ["bash", "zsh", "dash"].filter((s) => Bun.which(s))) {
+      rmSync(join(bin, "tok"), { force: true });
+      const t = Bun.spawn(["script", "-qec", `${shell} ${join(bin, "line")}`, "/dev/null"], { env: { PATH: `${bin}:/usr/bin:/bin`, TERM: "dumb" }, cwd: bin, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+      let seen = "", typed = false; const text = new TextDecoder(), limit = setTimeout(() => t.kill(), 15_000);
+      for await (const b of t.stdout) { seen += text.decode(b); if (!typed && /Relay token: /.test(seen)) { typed = true; await new Promise((r) => setTimeout(r, 300)); t.stdin.write("sbr_typed-here\n"); t.stdin.flush(); } }
+      clearTimeout(limit);
+      const got = existsSync(join(bin, "tok")) ? readFileSync(join(bin, "tok"), "utf8").trim() : null;
+      if (shell === "dash") ok(got === null && /[Ii]llegal option -s/.test(seen) && !/installed/.test(seen), "…in dash, which can't hide what's typed: it says so, and nothing is installed", { got, seen });
+      else ok(got === "token=sbr_typed-here" && /installed/.test(seen) && !/sbr_typed/.test(seen) && /after=\[\]/.test(seen), `…in ${shell}: asked for, never shown, given to the install alone`, { got, seen });
+    }
+  }
   const list = hostReleasesFrom("dev.example=https://get.example/host/dev/, https://get.example/host/stable");
   const on = (l, origin) => releaseFolder(l, new URL(origin));
   ok(on(list, "https://dev.example") === "https://get.example/host/dev" && on(list, "https://example.org") === "https://get.example/host/stable" && on(hostReleasesFrom("dev.example=https://get.example/x"), "https://example.org") === null && on([], "https://dev.example") === null, "the build's setting: a site's own folder first, then every site's; else none", list);

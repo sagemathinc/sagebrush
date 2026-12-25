@@ -242,7 +242,7 @@ try {
     await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd")`, 5000);
     const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
     meAnswer = null;
-    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /relay token/.test(own), "W-8: a site with its own relay: the line names it, and that it asks for a token", own);
+    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && !/relay token/i.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: nothing about tokens, ../../agents/test-agents-relay-tokens.mjs)", own);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
   // ---- signing out forgets this browser's hosts, in every tab

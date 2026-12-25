@@ -1,0 +1,175 @@
+// ci: web-hosts.1 order=60 runner=bun chrome
+// "Add a host" and the person's relay tokens (page/relay-tokens.ts), in headless Chrome with the page's own styles, over
+// the token routes as web/cloud/hostrelay/server.ts answers them: only an account the relay admits is offered one, and
+// one it doesn't admit, or nobody signed in, is told so in place of a line that would end in a refusal; the
+// line to copy asks for the token and never has it; Make a token shows it once, in the same room, and keeps it nowhere;
+// the tokens are listed folded, by their host's name once one uses it, and Revoke says what it does before it's done;
+// a refusal is said; and a sign-out, or somebody else signing in, leaves nothing of the last person's.
+//   CHROME=google-chrome bun web/agents/test-agents-relay-tokens.mjs
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { check } from "../../host/test/kit.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const { ok, done } = check("agents-relay-tokens");
+const here = import.meta.dirname, HOSTID = "abcdefghijklmnopqrstuvwxyz";
+const build = async (release) => {
+  const b = await Bun.build({ entrypoints: [join(here, "../workspace/hostlink/test-hostlink-page-entry.ts")], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]", __SB_HOST_RELEASE__: JSON.stringify(release) } });
+  if (!b.success) throw new Error("the test entry didn't build: " + b.logs.join("\n"));
+  return b.outputs[0].text();
+};
+const js = { "/entry.js": await build(["/agent-host"]), "/no-installer.js": await build([]) };
+const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
+const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
+
+// (the site: who is signed in, whom its relay admits, and each account's tokens)
+let who = "acct-1", admits = true, silent = false, refuse = 0, held = null, n = 0;
+const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
+  const u = new URL(r.url), nostore = { headers: { "cache-control": "no-store" } }, me = who;
+  if (js[u.pathname]) return new Response(js[u.pathname], { headers: { "content-type": "text/javascript" } });
+  if (u.pathname === "/api/share/me") return Response.json({ account_id: me, name: "Ada", email: "ada@example.com", usage: 0, limits: null, relay: "self" }, nostore);
+  if (u.pathname === "/auth/logout") { who = null; return Response.json({ ok: true }); }
+  if (u.pathname.startsWith("/api/relay/v1/tokens")) {
+    if (silent) return new Response("<h1>busy</h1>", { status: 403, headers: { "content-type": "text/html" } });
+    const body = r.method === "POST" ? await r.json() : null;
+    if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
+    if (!me) return Response.json({ error: "not signed in" }, { status: 401 });
+    if (!admits) return Response.json({ error: "the relay isn't enabled for this account" }, { status: 403 });
+    if (!body) return Response.json({ tokens: [...kept[me]].reverse() }, nostore);
+    await held;
+    if (refuse) return Response.json({ error: "no" }, { status: refuse });
+    if (u.pathname.endsWith("/revoke")) { const t = kept[me].find((x) => x.id === body.id); if (t) t.revoked = 5; return Response.json({ ok: true }); }
+    const token = "sbr_" + `made${++n}`.padEnd(43, "x"); made.push(token);
+    kept[me].push({ id: `rt${n}`.padEnd(18, "a"), label: body.label, created: 1, last_used: null, last_host: null, revoked: null });
+    return Response.json({ id: kept[me].at(-1).id, token }, nostore);
+  }
+  return new Response(page(u.searchParams.has("bare") ? "/no-installer.js" : "/entry.js"), { headers: { "content-type": "text/html" } });
+} });
+const site = `http://127.0.0.1:${server.port}`, D = `document.querySelector("dialog.sb-hosts-dlg[open]")`;
+
+const B = await browser();
+try {
+  const P = await B.tab();
+  const seen = async (expr, ms = 8000, T = P) => { try { await T.until(expr, ms); return true; } catch { return false; } };
+  const open = async (T = P, q = "") => {
+    const l = T.loads;
+    await T.send("Page.navigate", { url: `${site}/agents/?ui=classic&n=${Math.random()}${q}` });
+    for (const t = Date.now(); T.loads === l && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 30));
+    await T.until(`window.ready === true`, 10_000);
+    await T.ev(`(localStorage.setItem("sb-hosts-preview", "1"), window.hooksRun(), document.getElementById("sb-hosts-btn").click(), true)`);
+    await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent`, 8000, T);
+  };
+  const text = (sel, T = P) => T.ev(`${D}?.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
+  const press = (label, T = P) => T.ev(`(() => { const b = [...${D}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);
+  // (SHOTS=FOLDER: pictures of it, to look at)
+  const shot = async (name) => { if (process.env.SHOTS) await Bun.write(join(process.env.SHOTS, `relay-tokens-${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", {})).data, "base64")); };
+  const height = () => P.ev(`${D}.getBoundingClientRect().height`);
+
+  admits = false;
+  await open();
+  const no = await text(".sb-hosts-add");
+  ok(no === "Hosts over this site are not open to your account yet." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
+  await shot("closed");
+  admits = true;
+  who = null;
+  await open();
+  const out = await text(".sb-hosts-add");
+  ok(out === "Sign in to add a host. Sign in" && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make")`)), "nobody signed in: asked to sign in, and no line", out);
+  await shot("signed-out");
+  await press("Sign in");
+  ok(await seen(`location.pathname.startsWith("/auth/")`), "…Sign in goes to the site's sign-in", await P.ev(`location.href`));
+  who = "acct-1";
+  silent = true;
+  await open();
+  const quiet = await text(".sb-hosts-add");
+  ok(/install\.sh/.test(quiet) && !/Relay token|not open|Sign in/.test(quiet), "a site that can't say (an error page): the line as it is", quiet);
+  silent = false;
+  await open();
+  const line = await text(".sb-hosts-cmd code");
+  ok(line.startsWith("(printf 'Relay token: '; read -rs SB_RELAY_TOKEN && ") && line.includes(`--relay ${site.replace("http", "ws")}/relay `), "one it admits: the line asks for the token", line);
+  ok((await text(".sb-relay-row span")) === "It asks for a relay token:" && (await P.ev(`getComputedStyle(${D}.querySelector(".sb-relay-tokens")).visibility`)) === "hidden", "…with a button to make one, and no list while there is none");
+  await shot("asks");
+  const h0 = await height();
+  await press("Make a token");
+  ok(await seen(`!!${D}.querySelector(".sb-relay-row code")`), "Make a token: it's shown");
+  await seen(`/\\(1\\)/.test(${D}.querySelector(".sb-relay-tokens summary").textContent)`);
+  const h1 = await height();
+  ok((await text(".sb-relay-row code")) === made[0] && h1 === h0, "…in the same room: the dialog keeps its height", { h0, h1 });
+  ok(posts.length === 1 && posts[0].origin === site && /^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d [AP]M$/.test(posts[0].body.label), "…named for the person by its time", posts);
+  ok((await text(".sb-hosts-cmd code")) === line, "…the line still doesn't have it");
+  const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = ${D}.querySelector(".sb-relay-row .sb-copy"); await b.onclick(); await new Promise((r) => setTimeout(r)); return { got, says: b.textContent }; })()`);
+  ok(copied.got === made[0] && copied.says === "Copied", "…and Copy copies it");
+  ok(!(await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href])`)).includes("sbr_"), "…it's nowhere in the browser's storage or the address");
+  ok((await text(".sb-relay-tokens summary")) === "Relay tokens (1)" && !(await P.ev(`${D}.querySelector(".sb-relay-tokens").open`)), "the list says how many, folded");
+  await P.ev(`(${D}.querySelector(".sb-close").click(), true)`);
+  ok(await seen(`!document.documentElement.outerHTML.includes("sbr_")`, 3000), "closed: the token is gone from the page");
+
+  // (one that a host of this browser's uses, one unused, one revoked)
+  kept["acct-1"][0].last_used = 1766600000; kept["acct-1"][0].last_host = HOSTID;
+  kept["acct-1"].push({ id: "rt" + "b".repeat(16), label: "<b>Dec 1</b>", created: 2, last_used: null, last_host: null, revoked: null }, { id: "rt" + "c".repeat(16), label: "old", created: 2, last_used: null, last_host: null, revoked: 9 });
+  await P.ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([{ id: HOSTID, name: "lab box", key: "CQ" + "A".repeat(41), port: 9, paired: 1 }]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
+  await open();
+  await P.ev(`(${D}.querySelector(".sb-relay-tokens").open = true)`);
+  const listed = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one > span:first-child")].map((x) => x.textContent)`);
+  ok(JSON.stringify(listed) === JSON.stringify(["<b>Dec 1</b> not used yet", "lab box last used Dec 24"]), "the list: live tokens only, by their host's name or their own, and when each was last used", listed);
+  await shot("list");
+  const h2 = await height(), before = posts.length;
+  await press("Revoke");
+  ok(/Its connections end now\./.test(await text(".sb-relay-one")) && posts.length === before && (await height()) === h2, "Revoke: says that its connections end, and does nothing yet");
+  await shot("revoke");
+  await press("Keep");
+  ok(/not used yet/.test(await text(".sb-relay-one")) && posts.length === before, "Keep: as it was");
+  refuse = 503;
+  await press("Revoke"); await press("Revoke it");
+  ok(await seen(`/That didn't work/.test(${D}.querySelector(".sb-relay-one").textContent)`) && (await text(".sb-relay-tokens summary")) === "Relay tokens (2)", "a revoke the site refused: said, and the token stays listed");
+  refuse = 0;
+  await press("Revoke"); await press("Revoke it");
+  ok(await seen(`${D}.querySelector(".sb-relay-tokens summary").textContent === "Relay tokens (1)"`) && posts.at(-1).body.id === "rt" + "b".repeat(16), "Revoke it: that token is revoked, and leaves the list", posts.at(-1));
+  for (const [status, what] of [[409, /as many tokens/], [401, /signed out/], [503, /didn't work/]]) {
+    refuse = status;
+    await press("Make a token");
+    ok(await seen(`${what}.test(${D}.querySelector(".sb-relay-msg").textContent) && !${D}.querySelector(".sb-relay-row button").disabled`), `a token refused (${status}): said, and the button is there again`, await text(".sb-relay-msg"));
+  }
+  refuse = 0;
+
+  // (a site that offers no installer: a host that's there already needs a token as well)
+  const N = await B.tab();
+  await open(N, "&bare");
+  ok(/Hosts can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
+  await N.ev(`(${D}.querySelector(".sb-close").click(), true)`);
+
+  // (a sign-out while a token is on its way: it isn't shown; and one that is shown goes)
+  let go; held = new Promise((r) => { go = r; });
+  const count = made.length;
+  await press("Make a token");
+  await P.ev(`h.forget()`);
+  go(); held = null;
+  for (const t = Date.now(); made.length === count && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 300));
+  ok(made.length === count + 1 && !(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)) && !(await P.ev(`!!${D}?.querySelector(".sb-relay-one, .sb-relay-row button")`)), "signed out while one was made: it isn't shown, and nothing of theirs is left");
+  who = "acct-1";
+  await open();
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  await P.ev(`h.forget()`);
+  ok(!(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)), "signed out with one on the screen: it goes");
+  // (somebody else signed in, which the page learns as the dialog is open: their tokens, not the last person's)
+  await open();
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  who = "acct-2"; kept["acct-2"].push({ id: "rt" + "d".repeat(16), label: "theirs", created: 1, last_used: null, last_host: null, revoked: null });
+  // (as another tab says it, sign-out.ts)
+  await P.ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 1 "), true)`);
+  ok(await seen(`[...${D}.querySelectorAll(".sb-relay-one b")].map((x) => x.textContent).join() === "theirs"`) && !(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)) && (await P.ev(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in: their tokens, and no token of the last person's", await text(".sb-hosts-add"));
+
+  // (a phone: one row, no wider than the dialog)
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  const phone = await P.ev(`(() => { const d = ${D}, r = d.querySelector(".sb-relay-row").getBoundingClientRect(), b = d.querySelector(".sb-relay-row .sb-copy").getBoundingClientRect(); return { fits: d.scrollWidth <= d.clientWidth && b.right <= d.getBoundingClientRect().right, h: r.height }; })()`);
+  ok(phone.fits && phone.h === 36, "on a phone: the token and Copy fit the row", phone);
+  await shot("phone");
+  ok(P.errors.length === 0 && N.errors.length === 0, "no exceptions on the page", [P.errors, N.errors]);
+} finally { await B.close(); server.stop(true); }
+done();
