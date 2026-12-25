@@ -27,9 +27,9 @@ UNMEASURED_OPERATION_BYTES = 1 << 28
 ELEMENT_BYTES = {"logical": 8, "integer": 32, "double": 64, "complex": 128, "character": 136,
                  # a list's slot: one reference to a value the list shares, never copies (a 64-bit pointer)
                  "list": 8}
-# the parser's tokens and tree per character of source, held while a program runs (an upper bound: at most one
-# token per character, each with its tree node)
-PARSE_BYTES_PER_CHAR = 256
+# the parser's tokens and tree per character of source, held while a program runs: measured, 315 to 670 bytes a
+# character; too small a figure lets a long source pass the check and then end the whole process
+PARSE_BYTES_PER_CHAR = 700
 # R's bytes per element, for R's message
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 

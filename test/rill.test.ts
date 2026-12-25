@@ -2579,20 +2579,30 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
 // still running at the signal; the process ends by SIGINT; the work after the signal is bounded, since the program's
 // last step (a marker printed at its end, or the error its parse would lead to) never happens; nothing is printed
 // and there is no host traceback.  The kill after 120 s only keeps a hang from stalling the suite; a hang fails it.
-function interrupted(args: string[], cwd: string): Promise<{ alive: boolean; code: number | null; signal: string | null; stdout: string; stderr: string }> {
+// The signal is sent after 2 s, or half a second after the process has written `mark` to stderr.  Its end is listened for
+// from the start: one that ends before the signal gives alive: false, not a hang.
+function interrupted(args: string[], cwd: string, mark?: string): Promise<{ alive: boolean; code: number | null; signal: string | null; stdout: string; stderr: string }> {
   const { spawn } = require("node:child_process");
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [CLI, ...args], { cwd });
-    let stdout = "", stderr = "", exited = false;
-    p.stdout.on("data", (d: Buffer) => (stdout += d));
-    p.stderr.on("data", (d: Buffer) => (stderr += d));
-    p.on("exit", () => (exited = true));
-    setTimeout(() => {
-      const alive = !exited;
+    let stdout = "", stderr = "", exited = false, alive = false;
+    let timer: NodeJS.Timeout | undefined, guard: NodeJS.Timeout | undefined;
+    const stop = () => {
+      alive = !exited;
       p.kill("SIGINT");
-      const guard = setTimeout(() => p.kill("SIGKILL"), 120000);
-      p.on("close", (code: number | null, signal: string | null) => (clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
-    }, 2000);
+      guard = setTimeout(() => p.kill("SIGKILL"), 120000);
+    };
+    if (mark === undefined) timer = setTimeout(stop, 2000);
+    p.stdout.on("data", (d: Buffer) => (stdout += d));
+    p.stderr.on("data", (d: Buffer) => {
+      stderr += d;
+      if (mark !== undefined && timer === undefined && stderr.includes(mark)) timer = setTimeout(stop, 500);
+    });
+    p.on("exit", () => {
+      exited = true;
+      clearTimeout(timer);
+    });
+    p.on("close", (code: number | null, signal: string | null) => (clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
   });
 }
 
@@ -2604,11 +2614,22 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
     assert.equal(ev.signal, "SIGINT", `ended by the interrupt (${ev.signal ?? ev.code})`);
     assert.equal(ev.stdout, "", "its last step never ran, and nothing was printed");
     assert.doesNotMatch(ev.stderr, /Traceback|File "/);
-    writeFileSync(join(dir, "big.R"), new Array(2000000).fill("1").join(" + "));
-    const pa = await interrupted(["-c", "import _rill\n_rill.run(open('big.R').read())\n"], dir);
-    assert.ok(pa.alive, "the parse was still running at the signal");
+    // (2 MB of source; it tells when its parse begins and when it is over, so the signal is known to have come between)
+    writeFileSync(join(dir, "big.R"), new Array(500000).fill("1").join(" + "));
+    const pa = await interrupted(["-c", `import sys
+import _rill
+class Told(_rill.Parser):
+    def statement(self):
+        sys.stderr.write("parsing\\n")
+        expr = _rill.parse.Parser.statement(self)
+        sys.stderr.write("parsed\\n")
+        return expr
+_rill.Parser = Told
+_rill.run(open('big.R').read())
+`], dir, "parsing\n");
+    assert.ok(pa.alive, `the parse was still running at the signal: ${pa.stdout + pa.stderr}`);
     assert.equal(pa.signal, "SIGINT", `ended by the interrupt (${pa.signal ?? pa.code})`);
-    assert.equal(pa.stdout + pa.stderr, "", "the parse never finished: no evaluation, no error, nothing printed");
+    assert.equal(pa.stdout + pa.stderr, "parsing\n", "the parse never finished: no evaluation, no error, nothing printed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
