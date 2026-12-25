@@ -3,6 +3,7 @@
 // Read and write (page/may-use.ts, which the agents' tools ask); for a chat on a host, what its agent there may do
 // (`hostUse`, host-agents.ts). Every choice applies as it's made. Nothing here stands under the message box, and the
 // words an agent writes never reach this module.
+import { focusBack } from "../../workspace/focus-back";
 import { locations, onLocations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { canChange, chosen, isForNew, least, LEVELS, MINE, onMayUse, placesOf, setPlace, useForNew, type Level } from "./may-use";
@@ -220,8 +221,7 @@ export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
       menu!.append(b);
     };
     item("Attach files…", "", d.attach);
-    // (the sheet says that it closed a moment after it did: whoever is in the message box by then stays there)
-    const back = () => { const at = document.activeElement; if (!at || at === document.body) button.focus(); };
+    const back = () => focusBack(() => button);
     if (host) item("What it may do…", host.words, () => hostSheet(chat, host, back));
     else item("What it may use…", placesWords(chat), () => placesSheet(chat, back));
     button.after(menu);
