@@ -26,11 +26,12 @@ import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
+import { INVISIBLE_SRC } from "../checks/checks.ts";
 import { addText, noTexts, shownOf, takenBack, type Text } from "../xchat/texts.ts";
 import type { LogEvent } from "./log.ts";
 
-/** the version of its file: another one's is made again (so is one made when other things looked like a credential) */
-export const INDEX_VERSION = 1 + (Number(hash(`3\n${CREDENTIAL.source}`)) % 0x7ffffffe);
+/** the version of its file: another one's is made again (so is one made when other things looked like a credential, or other characters were invisible) */
+export const INDEX_VERSION = 1 + (Number(hash(`4\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
 export const QUERY_MAX = 500;
 /** a doc is this much of a text, at most, and begins again so far before the last one's end that a match is whole in one */
 export const DOC = 32_000, OVER = 2 * QUERY_MAX + 2;
@@ -454,7 +455,11 @@ export class ChatIndex {
     if (u.kind === USER) {
       for (const e of evs) addText(theirs, e);
       const mine = u.e ? evs.findLast((e) => e.params.author === "person")?.seq : undefined;
-      return theirs.texts.map((x) => ({ kind: WORDS, by: x.seq === mine ? PAGE | AGENTS : AGENTS, seq: x.seq, t: x.t, piece: 0, p: u.p, who: x.who, text: shownOf(x), raw: x.text }));
+      return theirs.texts.flatMap((x) => {
+        const said = (by: number, text: string): Said => ({ kind: WORDS, by, seq: x.seq, t: x.t, piece: 0, p: u.p, who: x.who, text, raw: x.text }), page = x.seq === mine ? scrubCredentials(x.text) : null, told = shownOf(x);
+        // (the page's reading has what can't be seen, the agents' has it left out)
+        return page === null ? [said(AGENTS, told)] : page === told ? [said(PAGE | AGENTS, told)] : [said(PAGE, page), said(AGENTS, told)];
+      });
     }
     const at = this.turn(u.c, u.entry)!, from = u.spans[0], to = u.spans.at(-1)!, thread: Thread = newThread("", ""), began = new Map<unknown, number>();
     let n = 0;

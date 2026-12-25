@@ -320,6 +320,20 @@ await w.start();
     const got = await x.agents("lychee", A, by), none = [await x.agents(KEY.slice(0, 10), A, by), await x.agents("plum", A, by)], astro = await x.agents("\u{1f469}\u200d\u{1f680} lychee", A, by);
     ok(got.split("the lychee [key]\n").length + (got.endsWith("the lychee [key]") ? 1 : 0) === 3 && none.every((r) => r.includes("(nothing found)")) && astro.includes("\u{1f469}\u{1f680} lychee"), `an agent finds a text by what it would read of it, ${by ? "through the index" : "or by reading every chat"}`, { got, none, astro });
   }
+  // (hidden characters in a word: it's found by the word that is read; and in the query too)
+  tell("i4", "the blue\u200bberry\r\npie"); x.turn(A, "t9", { type: "turn_started" });
+  x.turn(A, "t9", { type: "message_revised", message: "m1", revision: 1 }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "a goose\u00ad" }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "\u2060berry too" });
+  x.turn(A, "t9", { type: "tool_call_started", call: "k1", tool: "terminal", name: "Bash", summary: "pick rasp\ufeffberry" });
+  for (const state of ["as it's written", "done"]) {
+    if (state === "done") x.turn(A, "t9", { type: "turn_finished", outcome: "completed" });
+    await x.quiet();
+    for (const by of [() => x.I, null]) {
+      const got = []; for (const q of ["blueberry", "BLUE\u200bberry", "blueberry\npie", "gooseberry too", "raspberry"]) got.push(await x.agents(q, A, by));
+      const none = await x.agents("\u200b\u200b\u200b", A, by);
+      ok(got.slice(0, 3).every((r) => r.includes("> the blueberry\n> pie") && r.split("UTC:").length === 2) && got[3].includes("> a gooseberry too") && got[4].includes("pick raspberry") && none.includes("(nothing found)"), `a word with hidden characters in it, ${state}: found as it's read, once, ${by ? "through the index" : "or by reading every chat"}`, { got, none });
+    }
+  }
+  ok((await x.find("blue\u200bberry")).hits.length === 1 && (await x.find("berry")).hits.length === 3, "…the person's own search has each text once, as the page has it", (await x.find("berry")).hits);
   x.I.stop();
 }
 
