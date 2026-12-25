@@ -821,10 +821,6 @@ class Vector(_FixedLength):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
-        if type(other).__name__ == "Series":
-            w = other._times_vector(self)
-            if w is not None:
-                return w
         if type(other).__name__ == "ndarray":
             return NotImplemented
         # (over SR, as a vector of polynomials is: entry by entry)
@@ -5559,6 +5555,8 @@ class SeriesModule:
         self._R, self._n = R, n
 
     def __repr__(self):
+        if self._R._laurent and self._R._base.is_field():
+            return "Vector space of dimension %d over %r" % (self._n, self._R)
         kind = "principal ideal domain" if self._R._base.is_field() else "integral domain"
         return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
 

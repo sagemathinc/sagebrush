@@ -255,10 +255,10 @@ class IntegerModRing_(_ParentMethods):
         # (Zmod(-3) == Zmod(3); a subclass, as the residue field of a prime ideal, equals only itself)
         if type(self) is not IntegerModRing_ or type(other) is not IntegerModRing_:
             return self is other
-        return (self._n, self._is_gf) == (other._n, other._is_gf)
+        return (self._n, self._is_gf, self._root) == (other._n, other._is_gf, other._root)
 
     def __hash__(self):
-        return hash((self._n, self._is_gf))
+        return hash((self._n, self._is_gf) if self._root == 1 else (self._n, self._is_gf, self._root))
 
     def _latex_(self):
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
@@ -3716,7 +3716,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         prefix = None if given is not None else "z"
     else:
         prefix = str(prefix)
-    if modulus is not None and given is None:
+    if modulus is not None and given is None and kwds.get("prefix") is None:
         raise ValueError("no modulus may be specified if variable name not given")
     name = _ff_var_name(given if given is not None else "%s%d" % (prefix, n))
     if modulus is not None:

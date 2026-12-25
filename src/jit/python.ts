@@ -312,6 +312,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     const xs = method ? [f.value, ...(ofInt ? e.args : [])].map(expr) : e.args.map(expr);
     if (sage) {
       if (kw) refuse(`a keyword argument of ${sage} is not supported`);
+      if (sage === "pow" && xs.length === 2) return bin("sage**", xs[0], xs[1]);
       if (["ZZ", "Integer", "QQ", "floor", "ceil"].includes(sage)) return deferQ(xs, ts => convert(sage, ts));
       return deferQ(xs, ts => sageCall(sage, value, ts));
     }

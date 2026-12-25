@@ -781,6 +781,8 @@ def _series_multiple(v, s, left):
     elif _finite(V):
         if B is sa.ZZ:
             T = V
+        elif _poly_base(B) and B.base_ring().is_field() and B.base_ring().characteristic() == 0:
+            T = False  # (QQ['y'] and GF(5) have no common ring; ZZ['y'] and GF(5) do)
         elif not _poly_base(B) and getattr(B, "characteristic", lambda: 1)() == 0:
             T = False
     elif B is sa.QQ and V is sa.QQ or B is sa.ZZ and V is sa.QQ:
@@ -804,7 +806,19 @@ def _series_multiple(v, s, left):
     t = r[0]
     for a in r[1:]:
         t = t + a
-    return SeriesVector(t.parent(), r)
+    P = t.parent()
+    try:
+        # (every entry goes into the ring first, so that a 0 stays exactly 0)
+        c = P(s)
+        r = [c * P(a) if left else P(a) * c for a in v]
+    except (TypeError, ValueError, NotImplementedError):
+        pass
+    return SeriesVector(P, r)
+
+
+def _ffmat():
+    import _sage_ffmat
+    return _sage_ffmat
 
 
 def _vector_ring(R, S):
@@ -845,6 +859,8 @@ def _vector_series_op(u, v, op):
             if any(isinstance(x, Series) for x in w):
                 # (vector([t, 1]) of a series t is over SR here: it lies over the ring of its entries' sum)
                 P = _vector_ring(R, _sa().parent(sum(w[1:], w[0])))
+            elif _ffmat()._beside_polynomials(R, F) is None:
+                raise TypeError  # (a ring of residues of polynomials)
             elif _finite(R._base) and _sa().QQ in (F, getattr(F, "base_ring", lambda: None)()):
                 raise TypeError  # (QQ acts on GF(p)'s vectors, but does not coerce into GF(p))
             else:
@@ -3939,28 +3955,6 @@ def _constant(c, R):
     return Series(R, 0, [c], None) if isinstance(c, Series) else c
 
 
-def _times_vector(a, v):
-    """a*v for a series a and a vector v, over the ring where the two meet:
-    every entry goes into it first, so that a 0 stays exactly 0; None for a
-    vector whose own arithmetic decides (empty, symbolic or of polynomials).
-
-    EXAMPLES::
-
-        sage: t = PowerSeriesRing(QQ, 't').gen(); v = (t + O(t^3))*vector([1, 0]); v, v[1] + t^4
-        ((t + O(t^3), 0), t^4)
-        sage: v = PowerSeriesRing(GF(5), 't').gen()*vector([1, 2]); v[1] = 5; v
-        (t, 0)
-    """
-    if not len(v):
-        return None
-    if type(v).__name__ != "FFVector" and (v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v)):
-        return None
-    return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
-
-
-Series._times_vector = _times_vector
-
-
 def _beside_vector(name, f):
     """The method f of a series beside a vector, whose entries are no
     coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
@@ -3975,8 +3969,7 @@ def _beside_vector(name, f):
     def g(self, o):
         kind = type(o).__name__
         if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
-            w = _times_vector(self, o)
-            return NotImplemented if w is None else w
+            return _series_multiple(o, self, name == "__mul__")
         return NotImplemented if kind in ("Vector", "SeriesVector", "FFVector") else f(self, o)
     g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
     return g
