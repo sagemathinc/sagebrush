@@ -73,6 +73,9 @@ export interface FileLocation {
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
   status(): LocationStatus;
+  /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
+   *  longer tries by itself. Whether it is. */
+  reach?(): Promise<boolean>;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;

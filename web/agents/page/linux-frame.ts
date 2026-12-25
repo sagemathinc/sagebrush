@@ -13,6 +13,9 @@ import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
+import { pinPlaces, readsOthers, setOthers } from "./may-use";
+import { locations } from "../../workspace/locations";
+import { uiNext } from "./ui-flag";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -56,9 +59,7 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
-type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean; forget?: number };
-/** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
-export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
 function chatOf(id: string): Chat {
   let c: Chat = {};
@@ -240,12 +241,14 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
-    // (what it may read: this browser's files; the person's computers and Cloud only if turned on for this chat)
-    const wide = el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." }) as HTMLLabelElement;
-    const cb = el("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = c.wide === true;
-    cb.onchange = () => { const k = chatOf(id); if (cb.checked) k.wide = true; else delete k.wide; putChat(id, k); };
-    wide.append(cb, " Also read my computers and Cloud");
-    box.replaceChildren(ver, m, e, wide);
+    // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
+    const wide = uiNext() ? [] : [el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." })];
+    if (wide.length) {
+      const cb = el("input", { type: "checkbox", checked: readsOthers(id, locations().map((l) => l.id)) });
+      cb.onchange = () => { setOthers(id, cb.checked); };
+      wide[0].append(cb, " Also read my computers and Cloud");
+    }
+    box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;
   }
 
@@ -261,6 +264,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the chat's agent its own from its first turn: one inherited from the agent last chosen is saved with the chat, so
       //  another chat's later choice never changes it)
       putChat(id, c);
+      pinPlaces(id);
       const h = ensure();
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
       const pictures = d.pictures?.(prompt) ?? null;
