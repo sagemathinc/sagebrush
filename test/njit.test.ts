@@ -11,8 +11,7 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 const py = (code: string, env: NodeJS.ProcessEnv = {}) => execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
 
 const BOOT = `
-import numpy as np, _njit
-_njit.always(True)
+import numpy as np, _njit; _njit.always(True)
 def njit(*args, **kwargs):
     # (numba's njit as the numba package makes it: the CLI here runs without a package set)
     return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
@@ -102,8 +101,7 @@ test("SAGEBRUSH_NJIT=0 runs every call as plain Python, with the same values", (
 });
 
 const DEOPT = `
-import numpy as np, _njit
-_njit.always(True)
+import numpy as np, _njit; _njit.always(True)
 def njit(*args, **kwargs):
     # (numba's njit as the numba package makes it: the CLI here runs without a package set)
     return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
@@ -246,14 +244,14 @@ test("deopts: an int past 2**53, exceptions, stores and draws undone, other type
     "noraise -1 (1, 1, 1)",
     "list 1.5 (0, 1, 0)",
     "array np.float64(1.5) (1, 1, 0)",
-    "f32 np.float32(1.5) (1, 2, 0)",
-    "oob IndexError: index 0 is out of bounds for axis 0 with size 0 (1, 3, 1)",
-    "kw np.float64(1.5) (1, 4, 1)",
+    "f32 np.float32(1.5) (2, 1, 0)",
+    "oob IndexError: index 0 is out of bounds for axis 0 with size 0 (2, 2, 1)",
+    "kw np.float64(1.5) (3, 2, 1)",
     "dict 4 (0, 1, 0)",
-    "[('int', False, 'the expression Dict')]",
+    "[('int', False, 'Line 94: dictionaries are not supported\\n    d = {}')]",
     "scale2 6.0 (1, 0, 0)",
     "scale10 30.0 (2, 0, 0)",
-    "scale-int 21.0 (2, 1, 1)",
+    "scale-int 21.0 (3, 0, 0)",
     "median np.float64(2.0) (1, 0, 0)",
     "median-nan np.float64(nan) (1, 1, 1)",
     "patched 'patched' (1, 2, 1)",
@@ -303,8 +301,7 @@ test("Stop: a compiled loop polls the interrupt flag, and the KeyboardInterrupt 
 
 test("array iteration, nested control flow, negative strides and tuple inputs compile", () => {
   assert.equal(py(`
-import _njit, numpy as np
-_njit.always(True)
+import _njit, numpy as np; _njit.always(True)
 @_njit.dispatcher
 def scan(a, bounds, missing):
     lo, hi = bounds
@@ -325,8 +322,7 @@ print(a.tolist(), x, _njit.stats(scan))
 
 test("overflow resumes at the original operands, preserves stores and reboxes small results", () => {
   assert.deepEqual(py(`
-import numpy as np, _njit
-_njit.always(True)
+import numpy as np, _njit; _njit.always(True)
 @_njit.dispatcher
 def f(a, x, n):
     for i in range(n):
@@ -351,8 +347,7 @@ print(power(2, -1), power(3, 40), _njit.stats(power))
 
 test("draw fusion preserves the stream, repeated values, retained results and negative indices", () => {
   assert.equal(py(`
-import _njit, numpy as np
-_njit.always(True)
+import _njit, numpy as np; _njit.always(True)
 @_njit.dispatcher
 def draw(a, lo, hi, n):
     p = a[np.random.randint(lo, hi, n)]
@@ -372,8 +367,7 @@ print(_njit.stats(draw))
 
 test("array expressions, negative shape indices, bool stores and None tests", () => {
   assert.equal(py(`
-import numpy as np, _njit
-_njit.always(True)
+import numpy as np, _njit; _njit.always(True)
 @_njit.dispatcher
 def f(a, b, mask, extra):
     x = np.sqrt(a + b * b)
@@ -395,8 +389,7 @@ print(mask.tolist(), _njit.stats(f))
 
 test("a module patched before compilation and a rebound callee both use Python", () => {
   assert.equal(py(`
-import _njit, numpy as np
-_njit.always(True)
+import _njit, numpy as np; _njit.always(True)
 @_njit.dispatcher
 def inner(x):
     return x + 2
@@ -415,8 +408,7 @@ print(outer(1), _njit.stats(outer))
 
 test("unreachable bindings and yield still affect the whole function", () => {
   assert.equal(py(`
-import _njit
-_njit.always(True)
+import _njit; _njit.always(True)
 x = 9
 @_njit.dispatcher
 def bad():
@@ -436,8 +428,7 @@ print(type(gen()).__name__)
 
 test("an observable copy survives direct and nested calls on fresh or retained gathers", () => {
   assert.equal(py(`
-import numpy as np, _njit
-_njit.always(True)
+import numpy as np, _njit; _njit.always(True)
 @_njit.dispatcher
 def head(x):
     y = x.copy()
@@ -461,8 +452,7 @@ print(head(a), repr(caller(a)), a.tolist(), _njit.stats(caller))
 
 const regression = (src: string) => py(`
 import math, numpy as np, _njit
-from _njit import dispatcher as njit
-_njit.always(True)
+from _njit import dispatcher as njit; _njit.always(True)
 def show(f, *args):
     try:
         print(repr(f(*args)))
@@ -639,10 +629,42 @@ for f in (made, twin, kept, glob, inner, python):
     "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
 });
 
+test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
+  assert.deepEqual(regression(`
+@njit
+def bounds(a):
+    lo = hi = a[0]
+    for v in a:
+        if v < lo: lo = v
+        if v > hi: hi = v
+    return lo, hi
+@njit
+def center(a):
+    lo, hi = bounds(a)
+    return a - (lo + hi) / 2
+@njit
+def last_diag(a):
+    pos = (np.int64(-1), np.int64(-1))
+    for i in range(len(a)):
+        if a[i,i] > 0:
+            j = np.int64(i)
+            pos = (j, j)
+    return pos
+@njit
+def track(start, n):
+    first = np.float64(start if start > 0 else 0)
+    last = first
+    for i in range(n): last = last + 1.
+    return first, last
+for k in range(2):
+    a = center(np.array([3., 1., 6.]))
+    print(a.tolist(), last_diag(np.eye(3)), type(track(2.675, 3)[0]).__name__, round(track(2.675, 3)[0], 2))
+`), Array(2).fill("[-0.5, -2.5, 2.5] (np.int64(2), np.int64(2)) float64 2.68"));
+});
+
 test("discarded decorated closures release their captured lists", () => {
   const src = `
-import _njit
-_njit.always(True)
+import _njit; _njit.always(True)
 def make(x):
     @_njit.dispatcher
     def f():
@@ -726,6 +748,168 @@ print([_njit.stats(f) for f in (shift, mask, invert)])
 `), ["64", "3", "-1180591620717411303428", "[(1, 0, 0), (1, 0, 0), (1, 0, 0)]"]);
 });
 
+test("default and keyword arguments, global arrays, and calls of marked functions with either", () => {
+  assert.deepEqual(regression(`
+table = np.array([1.0, 2.0, 4.0])
+@njit
+def f(x, k=2, scale=1.5):
+    return x * scale + table[k]
+print(f(1.0), f(1.0, 0), f(1.0, scale=2.0), f(scale=1, x=3), f(x=1, k=1), _njit.stats(f))
+for call in (lambda: f(), lambda: f(1, 2, 3, 4), lambda: f(1, x=2), lambda: f(1, y=2)):
+    try: call()
+    except TypeError as e: print(e)
+@njit
+def g(n):
+    s = table.sum()
+    for i in range(n):
+        s += f(float(i)) + f(1.0, scale=0.5, k=i % 3)
+    return s
+print(g(4) == g.py_func(4), _njit.stats(g))
+table[2] = 40.0
+print(g(4) == g.py_func(4), _njit.stats(g))
+table = np.array([1, 2, 3])
+print(g(4) == g.py_func(4), _njit.stats(g))
+print(g(4) == g.py_func(4), _njit.stats(g))
+@njit
+def f(x, k=2, scale=1.5):
+    return x * scale
+print(g(4) == g.py_func(4), _njit.stats(g))
+@njit
+def h(x, more=None, tag="a"):
+    return x if more is None else x + more
+print(h(2), h(2, 3), _njit.stats(h))
+def later(x, k=3): return x + k
+m = njit(later)
+@njit
+def through(x): return m(x)
+print(through(1), m(1), _njit.stats(through))
+later.__defaults__ = (10,)
+print(through(1), m(1))
+`), [
+    "5.5 2.5 6.0 7.0 3.5 (5, 0, 0)",
+    "f() missing 1 required positional argument: 'x'",
+    "f() takes from 1 to 3 positional arguments but 4 were given",
+    "f() got multiple values for argument 'x'",
+    "f() got an unexpected keyword argument 'y'",
+    "True (1, 0, 0)", "True (2, 0, 0)", "True (3, 0, 0)", "True (4, 0, 0)", "True (5, 0, 0)",
+    "2 5 (0, 2, 0)", "4 4 (1, 0, 0)", "11 11",
+  ]);
+});
+
+test("the report says in plain words which line was refused and why", () => {
+  assert.deepEqual(regression(`
+def helper(x): return x + 1
+@njit
+def one(x):
+    y = x + 1
+    return helper(y)
+@njit
+def two(a):
+    a[1:] = 0.0
+@njit
+def three(x):
+    r = 1
+    if x > 2:
+        r = (1, 2)
+    return r
+@njit
+def four(a):
+    return a[0]
+@njit
+def five(n):
+    with open("x") as f: pass
+@njit
+def six(x):
+    return x.real + 1
+@njit
+def seven(x):
+    if x > 0: z = 1
+    return z
+@njit
+def eight(a, x):
+    return a @ x
+one(1); three(1); four(np.zeros(2, np.uint8)); four([1]); four(np.zeros((1, 1, 1)))
+try: five(1)
+except OSError: pass
+six(1); seven(1)
+_njit.always(False)
+two(np.zeros(3)); seven(1); eight(np.eye(2), np.ones(2))
+print(_njit.report())
+`).join("\n"), `one: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 14: it calls helper, which is not marked with @njit
+    return helper(y)
+two: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (array(float64, 1d)) -> None, only with more than 1000 elements in a row, as it would not be faster with fewer: compiled
+three: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 22: the variable r is an int in one place and a tuple in another
+    r = (1, 2)
+four: 0 compiled calls, 3 calls as ordinary Python, 0 undone
+  runs as ordinary Python where a is a 1-D array of uint8, which is not supported
+  runs as ordinary Python where a is of type list, which is not supported
+  runs as ordinary Python where a is a 3-D array of float64, which is not supported
+five: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 29: with is not supported
+    with open("x") as f: pass
+six: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 32: x.real is not supported
+    return x.real + 1
+seven: 1 compiled call, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. It has no loop, so it would not be faster compiled
+eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. It would not be faster compiled: it only does array operations, one at a time`);
+});
+
+test("stores into columns, steps and whole 2-D arrays: undone in a rollback, and left to the interpreter where compiling them gains nothing", () => {
+  assert.deepEqual(py(`
+import numpy as np, _njit
+STORES = ["A[:, j] = 0.5", "A[:, j] = b", "A[:, -1 - j] = A[:, j]", "A[j::3, ::2] = 1.5", "A[::-2, j] = 2.5", "A[:, j:j + 2] = 3.5", "A[::-1, :3] = A[:, :3]", "A[:] = B", "A[:] = j", "A[1:3] = B[2:4]", "A[j] = B[j]",
+    # (these give something else when a store that was not undone is repeated)
+    "A[1:, j] = A[:-1, j]", "A[:, j] = A[:, j + 1] + A[:, j]", "A[1:] = A[:-1]", "A[1:, 0:3] = A[:-1, 0:3]", "A[2::2, j] = A[:-2:2, j]"]
+def values(n, m, order):
+    A = np.array(np.arange(float(n * m)).reshape(n, m), order=order)
+    return A, np.array(A[::-1] + 0.25, order=order), np.arange(float(n)) + 0.125
+bad = []
+for k, store in enumerate(STORES):
+    # (the loop over elements makes it worth compiling; the last line may fail, and undoes all)
+    space = {"np": np}
+    exec(f"""def f(A, B, b, at):
+    t = 0.0
+    for j in range(4):
+        {store}
+        for i in range(A.shape[0]): t += A[i, 1] * b[i]
+    A[at, 0] = 9.0
+    return t""", space)
+    f = space["f"]
+    g = _njit.dispatcher(f)
+    for n, m, order in (2000, 6, "C"), (2000, 6, "F"), (6, 2000, "C"), (7, 5, "C"):
+        for at in 0, n:
+            out = []
+            for h in f, g:
+                args = values(n, m, order)
+                try: r = h(*args, at)
+                except IndexError as e: r = str(e)
+                out.append((r, [x.tobytes() for x in args]))
+            if out[0] != out[1]: bad.append((store, n, m, order, at))
+    compiled, _, undone = _njit.stats(g)
+    if compiled < 4 or undone < 4: bad.append((store, _njit.stats(g), _njit.signatures(g)))
+print(bad)
+def alone(A, b):
+    for j in range(A.shape[1]): A[:, j] = b
+def number(A, b):
+    for j in range(A.shape[1]):
+        t = 0.0
+        for k in range(50): t = t * 0.5 + k
+        A[:, j] = t
+for f in alone, number:
+    g = _njit.dispatcher(f)
+    for n in 20, 5000: g(np.zeros((n, 4)), np.ones(n))
+    print(_njit.stats(g)[0], _njit.signatures(g)[0][1:])
+`), `[]
+0 (False, 'It would not be faster compiled: it only does array operations, one at a time')
+1 (True, 'None, except with arrays of more than 500 rows or 1000 columns, where it would not be faster')
+`);
+});
+
 test("a function that always rolls back stops being tried, and is tried again now and then", () => {
   assert.deepEqual(regression(`
 @njit
@@ -806,18 +990,18 @@ print(widen(8), _njit.signatures(widen))
     "8.0 int (2, 0, 0) float | int",
     "None [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] (1, 0, 0)",
     "index 7 is out of bounds for axis 0 with size 4 [1.0, 1.0, 1.0, 1.0] (0, 4, 1)",
-    "maximum recursion depth exceeded", "(False, '%3 (call) has no type') False",
+    "maximum recursion depth exceeded", `(False, "Line 44: the type of a value can't be worked out\\n    return forever(n + 1)") False`,
     "maximum recursion depth exceeded", "(True, 'int') True",
-     "True 0 [('int', False, 'callee: callee: recursion through another function')]",
-    "0 [('int', False, 'a recursive call with arguments of other types'), ('float', False, 'a recursive call with arguments of other types')]"]);
+     "True 0 [('int', False, 'Line 56: it calls odd, which is not compiled itself\\n    return odd(n - 1)')]",
+    "0 [('int', False, 'Line 65: it calls itself with a float or an int for n, which was an int\\n    return widen(n / 2 if n > 1 else 0)'), " +
+    "('float', False, 'Line 65: it calls itself with a float or an int for n, which was a float\\n    return widen(n / 2 if n > 1 else 0)')]"]);
 });
 
 test("recursive specialization at a global read falls back only for the inner call", async () => {
   const C = await import("../src/compile");
   await C.initParser();
   const m = C.execModule(`
-import _njit
-_njit.always(True)
+import _njit; _njit.always(True)
 scale = 3
 @_njit.dispatcher
 def product(x):
@@ -859,8 +1043,7 @@ print(itself(v))
 
 test("what Codex's review of a marked function found: the interpreter's answer in every case", () => {
   assert.deepEqual(regression(`
-import math
-_njit.always(True)
+import math; _njit.always(True)
 def both(f, *args):
     out = []
     for g in (f, njit(f)):
@@ -911,6 +1094,54 @@ for x in (1.0, 1.5):
     "(2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); (2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); 1.5 1.5"]);
 });
 
+test("a global array that became read-only, or of another shape, is not used as it was", () => {
+  assert.deepEqual(regression(`
+a = np.arange(4)
+@njit
+def put(x): a[0] = x
+@njit
+def first(): return a[0]
+put(5); first()
+a.flags.writeable = False
+try: put(7)
+except ValueError as e: print(e)
+print(a[0], first())
+a.flags.writeable = True
+put(8); print(first())
+a.shape = (2, 2)
+print(first())
+`), ["assignment destination is read-only", "5 5", "8", "[8 1]"]);
+});
+
+test("a call of another marked function uses the defaults it has now", () => {
+  assert.deepEqual(regression(`
+@njit
+def inner(x=3): return x * 2.0
+@njit
+def outer(n):
+    s = 0.0
+    for i in range(n): s += inner()
+    return s
+print(outer(1))
+inner.__defaults__ = (5,)
+print(outer(1), _njit.stats(outer))
+`), ["6.0", "10.0 (2, 0, 0)"]);
+});
+
+test("random generators replaced in one call are not kept", () => {
+  // (each is 5 kB with its snapshot: 200,000 of them would be 1 GB)
+  assert.deepEqual(regression(`
+@njit
+def reseed(n):
+    s = 0.0
+    for i in range(n):
+        np.random.seed(i)
+        s += np.random.rand()
+    return s
+print(round(reseed(200000) / 200000, 1), _njit.stats(reseed))
+`), ["0.5 (1, 0, 0)"]);
+});
+
 test("a marked function keeps its attributes, and its defaults are the function's", () => {
   assert.deepEqual(regression(`
 def scale(x): return x * scale.factor
@@ -938,7 +1169,7 @@ def total(n):
     return s
 print(square(3), square(1.5), square(np.float64(2.0)), _njit.stats(square), total(10), _njit.stats(total))
 print(_njit.signatures(square))
-`), ["9 2.25 4.0 (0, 3, 0) 285 (1, 0, 0)", "[('np.float64', False, 'it has no loop, so it would not be faster compiled'), ('int', False, 'it has no loop, so it would not be faster compiled')]"]);
+`), ["9 2.25 4.0 (0, 3, 0) 285 (1, 0, 0)", "[('np.float64', False, 'It has no loop, so it would not be faster compiled'), ('int', False, 'It has no loop, so it would not be faster compiled')]"]);
 });
 
 test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
@@ -955,6 +1186,57 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test("whole arrays: a long chain on an empty array ends at once; an array that warns on write is known also after an ordinary one", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, warnings, _njit
+ns = {}
+exec("def chain(a):\\n" + "    a = a * a\\n" * 40 + "    return a\\n", ns)
+d = _njit.dispatcher(ns["chain"])
+print(d(np.empty(0)).shape, d(np.ones(3)).tolist(), d(np.empty((3, 0))).shape)
+def f(a):
+    a[:] = 7.
+    return a[0] + 1.
+g = _njit.dispatcher(f)
+print(g(np.ones(3)), g(np.ones(3)))
+b = np.broadcast_arrays(np.array([1.]), np.arange(3.))[0]
+with warnings.catch_warnings():
+    warnings.simplefilter("error", DeprecationWarning)
+    try: print(g(b))
+    except DeprecationWarning: print("warned", b.tolist())
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "(0,) [1.0, 1.0, 1.0] (3, 0)\n8.0 8.0\nwarned [1.0, 1.0, 1.0]\n");
+});
+
+test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, _njit
+def inplace(a, o, n):
+    s = 0
+    for i in range(n): s += int(a[i])**3
+    o += 1
+    return s
+def filled(a, o, n):
+    s = 0
+    for i in range(n): s = (s * 31 + int(a[i])) % 2**61
+    o[:] = o + 1
+def element(a, o, n):
+    s = 0
+    for i in range(n): s += int(a[i])**3
+    o[0] += 1
+a = np.arange(900000, 903000)
+for f in (inplace, filled, element):
+    d, bad = _njit.dispatcher(f), 0
+    for size in (1, 4):
+        for n, calls in ((20, 1500), (300, 300), (3000, 100)):
+            o = np.zeros(size)
+            for k in range(calls):
+                d(a, o, n)
+                bad += o[0] != k + 1
+    print(bad, _njit.stats(d)[0] > 1900)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "0 True\n".repeat(3));
 });
 
 test("a loop on integers past 2**53 goes back to the interpreter, and one that meets few of them stays compiled", () => {
@@ -1006,4 +1288,55 @@ print(often(scaled, [(short, 2**40 + 1) if k % 50 == 0 else (long, 3) for k in r
 print(all(right))
 `).trim().split("\n");
   assert.deepEqual(out, ["True", "True", "True", "True", "True"]);
+});
+
+test("whole arrays: no elements, means of integers, arrays that warn when written, arrays as slice bounds: NumPy's results", () => {
+  const got = execFileSync(process.execPath, [CLI, "test/njit_array_edges.py"], { encoding: "utf8", timeout: 60000 });
+  assert.equal(got, readFileSync("test/njit_array_edges.out", "utf8"));
+});
+
+test("a NaN keeps its sign through tuples and arguments, however often the function has run", () => {
+  assert.equal(regression(`
+def swap(a, x):
+    for i in range(1, 2): a[i], a[i + 1] = a[i + 1], a[i]
+    return a
+def pair(a, x):
+    for i in range(1, 2): r = (a[i], x)
+    return r
+def deep(a, x):
+    for i in range(1, 2): r = ((x, a[i]), a[2])
+    return r
+def given(a, x):
+    for i in range(1): a[i] = x
+    return a
+def packed(a, x):
+    p, q = x
+    for i in range(1): a[i] = q
+    return a
+flat = lambda r: [y for x in r for y in flat(x)] if isinstance(r, tuple) else [r]
+inf = np.float64(np.inf)
+nan = inf - inf
+bad = []
+for f in (swap, pair, deep, given, packed):
+    g, seen = _njit.dispatcher(f), []
+    for h in (f, g):
+        for k in range(60):
+            a = np.array([0., 1., 5.]); a[1] = nan
+            seen.append([np.signbit(v).tolist() for v in flat(h(a, (1.0, nan) if f is packed else nan))])
+    if any(s != seen[0] for s in seen): bad.append((f.__name__, [k for k, s in enumerate(seen) if s != seen[0]][:3]))
+    if _njit.stats(g)[0] != 60: bad.append((f.__name__, _njit.stats(g), _njit.signatures(g)))
+print(np.signbit(nan), bad)
+`).join("\n"), "True []");
+});
+
+test("a function whose globals have builtins of their own stays Python", () => {
+  assert.deepEqual(regression(`
+import builtins
+for given in ({**vars(builtins), "len": lambda x: 2}, {"range": range}):
+    ns = {"__builtins__": given}
+    exec("def f(a):\\n    s = a[0]\\n    for i in range(len(a)): s += a[i]\\n    return s", ns)
+    for f in (ns["f"], _njit.dispatcher(ns["f"])):
+        try: print(f(np.ones(5)))
+        except NameError as e: print(e)
+`), ["3.0", "3.0", "name 'len' is not defined", "name 'len' is not defined"]);
 });

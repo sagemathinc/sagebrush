@@ -1407,6 +1407,25 @@ def _qq_operand(o):
     return isinstance(o, _F) or type(o).__name__ == "Rational"
 
 
+def _entry_product(a, b):
+    """The product of two entries: a matrix with series among its entries has their ring's exact 0 for the
+    number 0, so that 0 times O(t) is 0, as in Sage, where the number 0 times O(t) is O(t).
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[[]]; M = matrix(2, [1 + O(t), 0, 0, t + O(t^5)]); M^2, M*M == M^2
+        (
+        [   1 + O(t)           0]
+        [          0 t^2 + O(t^6)], True
+        )
+    """
+    if type(b).__name__ == "Series" and isinstance(a, (int, _F)) and not a:
+        return b.parent()(0)
+    if type(a).__name__ == "Series" and isinstance(b, (int, _F)) and not b:
+        return a.parent()(0)
+    return a * b
+
+
 def _sr_operand(o):
     # (a vector or matrix over SR; not a matrix of polynomials, whose SR
     # stands for a ring that isn't recorded)
@@ -2898,7 +2917,7 @@ class Matrix:
             if c is not None:
                 return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
-            return _over_both(self, other, [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
+            return _over_both(self, other, [[sum((_entry_product(a, b) for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
             return other._matvec(self)
         import _sage_ffmat
@@ -2915,7 +2934,7 @@ class Matrix:
             if c is not None:
                 v = Vector(_norm(r[0]) for r in c)
             else:
-                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+                v = Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
@@ -7468,6 +7487,9 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
+import _parents
+
+
 class ComplexNumber(complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
@@ -7987,6 +8009,21 @@ class ComplexNumber(complex):
     def __rpow__(self, b):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
+            (True, True, True, True)
+            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
+            3.00000000000000*I
+        """
+        import _sage_real
+        return _sage_real._complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its

@@ -15,6 +15,7 @@
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
 import type { Reply } from "./host-client";
+import { readInParts, unlessStopped, walk } from "./host-download";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
 export type HostConn = {
@@ -51,6 +52,7 @@ function failure(r: Reply): HostFileError {
   return new HostFileError("no answer from the host", "offline");
 }
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const sizeText = (n: number) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** A location path as given ("/a/b", a trailing "/" taken off), or null if it isn't one ("..", ".", empty segments). */
 const pathOf = (p: string): string | null => {
@@ -88,10 +90,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     }, backoff);
   };
 
-  async function call<T>(method: string, params: unknown): Promise<T> {
+  async function call<T>(method: string, params: unknown, ms?: number, signal?: AbortSignal): Promise<T> {
     if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
     if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
-    const r = await conn.call(method, params);
+    // (stopped while it waited to be connected: not asked at all)
+    if (signal?.aborted) throw new HostFileError("stopped", "stopped");
+    const r = await conn.call(method, params, ms);
     if (r.result === undefined) throw failure(r);
     return r.result as T;
   }
@@ -166,6 +170,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return id && !id.startsWith(".") ? id : null;
   };
 
+  /** the files found too large to open, with the version that was */
+  const large = new Map<string, string>();
+  const tooLarge = (size: number) => new HostFileError(`too large to open here (${sizeText(size)})`, "too_large");
+
   return {
     id: `machine:${o.id}`,
     label: o.label,
@@ -205,6 +213,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     //  host compares; the file's bytes are never hashed in the page)
     async read(p) {
       const path = await abs(p);
+      // (one that was too large, and still is: the host isn't asked for its bytes again)
+      if (large.has(path)) { const s = await stat(p); if (s.etag === large.get(path)) throw tooLarge(s.size); large.delete(path); }
       // (in slices of the host's own size; the same version from first to last, or read again once)
       for (let attempt = 0; attempt < 2; attempt++) {
         const parts: Uint8Array[] = [];
@@ -213,7 +223,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
           const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset });
           if (etag === null) etag = r.etag;
           else if (r.etag !== etag) { same = false; break; }
-          if (r.size > READ_MAX) throw new HostFileError(`${p} is too big to open here (${r.size} bytes)`, "too_large");
+          if (r.size > READ_MAX) { large.set(path, r.etag); throw tooLarge(r.size); }
           const b = unb64(r.data);
           parts.push(b); total += b.length; offset += b.length;
           if (!r.more || b.length === 0) break;
@@ -225,6 +235,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       }
       throw new HostFileError(`${p} kept changing while it was read`, "conflict");
     },
+
+    // (where it is on the host asked for with each part: the host may be away before the first one, too)
+    async readInParts(p, part, x) { await readInParts(async (m, q, ms) => call(m, { ...(q as object), path: await unlessStopped(abs(p), x?.signal) }, ms, x?.signal), p, part, x); },
+    async walk(dir, max, x) { return walk((m, q, ms) => call(m, q, ms, x?.signal), abs, pathOf(dir) ?? dir, max, x); },
 
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
