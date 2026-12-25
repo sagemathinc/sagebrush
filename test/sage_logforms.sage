@@ -192,6 +192,8 @@ for field in [complex, CC, CDF]:
     assert a == b and b == a and not (a != b or b != a) and hash(a) == hash(b)
     a, b = QQbar(1/3), field(float(1/3))
     assert not (a == b or b == a) and a != b and b != a
+a, b = QQbar(1/4), CDF(0.25)
+assert a == b and b == a and not (a != b or b != a)
 for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
     triple(u, v, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:

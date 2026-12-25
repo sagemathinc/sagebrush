@@ -13,6 +13,7 @@ import re as _re
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
+from _parents import value_member as _member
 import _display_budget
 from _display_budget import _charge
 
@@ -311,6 +312,34 @@ def _to_s(v):
     return None
 
 
+# Sage's named constants that the engine has no symbol for: its string parser reads them as constants
+_NAMED_CONSTANTS = frozenset(("golden_ratio", "catalan", "khinchin", "glaisher", "twinprime", "mertens"))
+
+
+def _named_constants(e):
+    """A parsed e with Sage's named constants as their exact values, or
+    refused by name where there is no closed form here; never as free
+    variables.  A name the user declared, var('catalan'), is their variable.
+
+    EXAMPLES::
+
+        sage: SR('golden_ratio')  # sagebrush only
+        1/2*sqrt(5) + 1/2
+        sage: SR('khinchin')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the constant khinchin is not available in sagebrush yet (var('khinchin') makes a variable of that name)
+    """
+    found = _NAMED_CONSTANTS.intersection(e._names()).difference(_DECLARED_SYMBOLS)
+    for n in sorted(found):
+        if n == "golden_ratio":
+            value = (1 + Expression(_call("parse", "sqrt(5)")[0])) / 2
+        else:
+            raise NotImplementedError("the constant %s is not available in sagebrush yet (var('%s') makes a variable of that name)" % (n, n))
+        e = e.subs({Expression(_sym_s(n)): value})
+    return e
+
+
 def _expr(v):
     """v as an Expression (SR(v)); TypeError if it has no symbolic form."""
     if isinstance(v, Expression):
@@ -323,6 +352,7 @@ def _expr(v):
             main = _sys.modules.get("__main__")
             if getattr(main, "bessel_I", bessel_I) is bessel_I:
                 e = _reduce_calls(e, "@bessel_I", {"fun:bessel_I": _rebuild_bessel})
+        e = _named_constants(e)
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1607,14 +1637,24 @@ class Expression:
 
     def _latex_(self):
         t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
+        if not _LATEX_NAMES:
+            return t
+        new = {}
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
                 _LATEX_SYM[n] = _call("latex", _sym_s(n))[0]
             if t == n or t == _LATEX_SYM[n]:
                 return l
-            t = t.replace("\\mathit{%s}" % n, l)
-        return t
+            new["\\mathit{%s}" % n] = l
+            if "_{" in _LATEX_SYM[n]:
+                # (an indexed symbol is written so inside an expression too: a_{0}, \\mathit{al}_{0})
+                new[_LATEX_SYM[n]] = l
+        # (every name in one pass, the longest first: a latex_name is never read again, though it may look like
+        # another variable: var('u', latex_name='m_{0}') beside var('m_0', latex_name='M'))
+        return _re.sub(r"(?<![A-Za-z\\])(?:%s)|%s" % (
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True)),
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True) if k.startswith("\\"))), lambda m: new[m.group()], t)
 
     def __format__(self, spec):
         if spec:
@@ -2242,7 +2282,8 @@ class Expression:
         if v is None:
             v = _exact_integer(self)
         if isinstance(v, int):
-            return v
+            from sage_all import Integer
+            return Integer(v)  # (ZZ(x) is this: under CPython an int has no parent())
         # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
@@ -3887,8 +3928,24 @@ class _SymbolicRing:
         (t + 1)*(t - 1)
     """
 
+    _symbolic_ring = True
+
     def __repr__(self):
         return "Symbolic Ring"
+
+    def __contains__(self, x):
+        return _member(self, x)
+
+    def characteristic(self):
+        """The characteristic, 0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic(), SR['t,u'].characteristic()
+            (0, 0)
+        """
+        import sage_all
+        return sage_all.Integer(0)
 
     def is_integral_domain(self, proof=True):
         """Whether SR is a domain.
@@ -3995,8 +4052,7 @@ class _SymbolicRing:
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
-            for n in names:
-                _LATEX_NAMES[n] = str(kw["latex_name"])
+            _set_latex_names(names, kw)
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
@@ -4839,6 +4895,16 @@ _FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefin
 # ------------------------------------------------------------------ constructors
 
 _LATEX_NAMES = {}   # symbol name -> LaTeX (var('th', latex_name=r'\theta'))
+
+
+def _set_latex_names(names, kw):
+    """Record var's latex_name; with n=, each variable's has its own index, as Sage's."""
+    l = str(kw["latex_name"])
+    for k, n in enumerate(names):
+        # (in braces, as Sage writes it: one group for an exponent after it)
+        _LATEX_NAMES[n] = "{%s}" % l if kw.get("n") is None else "{%s}_{%d}" % (l, k)
+
+
 _LATEX_SYM = {}     # symbol name -> its LaTeX without a latex_name
 
 
@@ -5983,8 +6049,7 @@ def var(*names, **kw):
     # name: var('z1') after a solve that used z1)
     _FAMILY_INTEGERS.difference_update(names)
     if kw.get("latex_name") is not None:
-        for n in names:
-            _LATEX_NAMES[n] = str(kw["latex_name"])
+        _set_latex_names(names, kw)
     if kw.get("domain") in ("positive", "integer", "real", "complex"):
         for v in vs:
             assume(v, kw["domain"])
@@ -11979,8 +12044,18 @@ class _Latex:
         self._macros = macros
 
     def add_to_preamble(self, s):
-        """Add s to the extra LaTeX preamble."""
-        self._preamble += s
+        """Add s to the extra LaTeX preamble, unless it is there already (a
+        notebook cell run again adds nothing).
+
+        EXAMPLES::
+
+            sage: latex.extra_preamble('')
+            sage: latex.add_to_preamble('P'); latex.add_to_preamble('P'); latex.extra_preamble()
+            'P'
+            sage: latex.extra_preamble('')
+        """
+        if s not in self._preamble:
+            self._preamble += s
 
     def extra_preamble(self, s=None):
         """The extra preamble (a string): set it, or (no argument) get it."""
