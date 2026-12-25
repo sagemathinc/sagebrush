@@ -103,6 +103,8 @@ def define(meta, methods, defaults):
     for s in meta["sigs"]:
         if _true(s["attrs"], "Abstract"):
             _refuse(name, "Abstract methods")
+        if s["name"] in _INDEXING:
+            _refuse(name, "overloaded indexing (the method %s)" % s["name"])
     _PENDING.append((cd, sig_attrs))
     return cd
 
@@ -112,12 +114,16 @@ _PENDING = []
 _INDEXING = ("subsref", "subsasgn", "subsindex")
 
 
-def overload(name, vals):
-    """the method name (horzcat, ctranspose, disp, ...) of the class of the first object among vals, or None"""
+def overload(name, vals, ctx):
+    """the method name (horzcat, ctranspose, disp, ...) of the class of the first object among vals, or None; a private
+    one only in the class's own methods (ctx), as when it is called by name"""
     for v in vals:
         if type(v) is Obj or type(v) is ObjArr:
             m = v.cls.methods.get(name)
-            return m[0] if m is not None and not m[2] else None
+            if m is None or m[2]:
+                return None
+            _check_method(v.cls, name, m[1], ctx)
+            return m[0]
     return None
 
 
@@ -292,8 +298,9 @@ def static(cd, name, call, ctx=None):
                "MATLAB:subscripting:classHasNoPropertyOrMethod")
 
 
-def set_member(obj, name, path, i, v, ctx):
-    """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx"""
+def set_member(obj, name, path, i, v, ctx, making=False):
+    """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx (making: written in its
+    constructor)"""
     cd = obj.cls
     if name not in obj.props:
         if name in cd.consts:
@@ -301,8 +308,8 @@ def set_member(obj, name, path, i, v, ctx):
                        "MATLAB:class:SetProhibited")
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
     acc = _set_access(cd, name)
-    # (SetAccess = immutable: set by the constructor alone)
-    if acc != "public" and ctx != cd.name or acc == "immutable" and not (_STACK and _STACK[-1].cls is cd):
+    # (SetAccess = immutable: set by the constructor's own statements alone, not by a method it calls)
+    if acc != "public" and ctx != cd.name or acc == "immutable" and not making:
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
     if i == len(path) - 1:
@@ -337,6 +344,14 @@ def dispatcher(name, top, imports, cls=None):
             return _m._fn_tail(name, top, imports).call(nargout, list(args))
         d = _DISPATCH[key] = Builtin(call, name, (0, None))
     return d
+
+
+def builtin_after(f, name):
+    """what the dispatcher f calls for arguments that are no object with a method called name (None: f is none)"""
+    for key, d in _DISPATCH.items():
+        if d is f and key[0] == name:
+            return _m._fn_tail(name, key[1], list(key[2]) if key[2] else None)
+    return None
 
 
 # ------------------------------------------------------------------ display and the built-ins on objects
