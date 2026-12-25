@@ -1,9 +1,9 @@
 // The Worker that web/cloud/hostrelay/test-hostrelay.mjs runs in Miniflare: the share API (for /auth/dev's sessions),
-// and the hosted relay's routes, plus test-only hooks: x-test-preauth / x-test-reg "deny" (the per-IP limiters refuse),
+// and the hosted relay's routes, plus test-only hooks: x-test-preauth / x-test-reg "deny" or a key (the per-IP limiters refuse everyone, or that key),
 // x-test-limits (JSON: the object's limits for this test, merged in), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
 // the Worker and the object), x-test-unbound (the relay inert), x-test-purge-before-host-insert ("admin|self ACCOUNT
 // RID": the account's deletion, run to its end just before the object's next relay_token_hosts write), /__held?host=
-// (the held messages an object keeps), /__sids?host= (its sockets whose attachment names a session), x-test-revoke-client
+// (the held messages an object keeps), /__stored?host= (the names of all it keeps), /__sids?host= (its sockets whose attachment names a session), x-test-revoke-client
 // ("first|second TOKENID": that token revoked, to its end at this object, while the object's first or second look at a
 // connecting client's token is on its way) and /__purge?account= (the account's purge).
 import { handleShare, bindPurge, scheduled, type D1, type ShareEnv } from "../share/server.ts";
@@ -14,6 +14,8 @@ export class TestHostRelay extends HostRelay {
   async fetch(req: Request): Promise<Response> {
     // (/__held: how many held messages the object keeps in its storage)
     if (new URL(req.url).pathname === "/__held") return new Response(String((await this.ctx.storage.list({ prefix: "h:" })).size));
+    // (/__stored: the names of all it keeps in its storage)
+    if (new URL(req.url).pathname === "/__stored") return new Response([...(await this.ctx.storage.list()).keys()].join());
     if (new URL(req.url).pathname === "/__sids") return new Response(String(this.ctx.getWebSockets().filter((w) => (this.att(w) as { sid?: string }).sid !== undefined).length));
     const rc = req.headers.get("x-test-revoke-client");
     if (rc) {
@@ -69,12 +71,12 @@ const waiting: (() => void)[] = [];
 export default {
   async fetch(req: Request, env: HostRelayServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(req.url);
-    if (url.pathname === "/__held" || url.pathname === "/__sids") { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id } }); }
+    if (["/__held", "/__sids", "/__stored"].includes(url.pathname)) { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id } }); }
     if (url.pathname === "/__purge") { await purgeHostRelay(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }
     let e: HostRelayServerEnv = {
       ...env,
-      HOST_RELAY_PREAUTH: { limit: async () => ({ success: req.headers.get("x-test-preauth") !== "deny" }) },
-      HOST_RELAY_REG: { limit: async () => ({ success: req.headers.get("x-test-reg") !== "deny" }) },
+      HOST_RELAY_PREAUTH: { limit: async ({ key }) => ({ success: !["deny", key].includes(req.headers.get("x-test-preauth") ?? "") }) },
+      HOST_RELAY_REG: { limit: async ({ key }) => ({ success: !["deny", key].includes(req.headers.get("x-test-reg") ?? "") }) },
     };
     if (req.headers.get("x-test-unbound")) e = { ...e, HOST_RELAY: undefined };
     // (x-test-purge-before-insert: ACCOUNT: the account's deletion completes (its sessions gone, its relay rows purged)
