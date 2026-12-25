@@ -54,6 +54,8 @@ function ok(cond, what, detail) {
   else console.log("ok  ", what);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** whether `n` messages are held for a host, or are within 2 s */
+const heldIs = async (id, n) => { for (let i = 0; ; i++) { if ((await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text()) === n) return true; if (i === 40) return false; await sleep(50); } };
 const watchdog = setTimeout(() => { console.log("FAIL the suite finished within 150 s"); process.exit(1); }, 150_000);
 
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -236,11 +238,10 @@ const tokB = (await newToken(cb, "host B")).body;
   const open = await h.L.json();
   ok(open?.t === "open" && /^[A-Za-z0-9_-]{22}$/.test(open.pipe), "a browser signed in on this site: the host is told of a pipe", open);
   c.leg.send("held before the accept");
-  await sleep(50);
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "1", "a message before the accept is held in the object's storage (an eviction keeps it)");
+  ok(await heldIs(id, "1"), "a message before the accept is held in the object's storage (an eviction keeps it)");
   const a = await accept(s, id, open.pipe);
   ok(await a.leg.next() === "held before the accept", "what the client sent before the host accepted reaches it then");
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", "…and is gone from storage once delivered");
+  ok(await heldIs(id, "0"), "…and is gone from storage once delivered");
   a.leg.send(new Uint8Array([1, 2, 3]));
   const got = await c.leg.next();
   ok(got instanceof Uint8Array && got.join() === "1,2,3", "binary host to client, as it is", got);
@@ -326,7 +327,7 @@ const tokB = (await newToken(cb, "host B")).body;
 // ---- limits on pipes
 {
   const s = newSigner();
-  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 300, heldBytes: 100, pipeIdleMs: 400 }) };
+  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 800, heldBytes: 100, pipeIdleMs: 400 }) };
   const h = await register(s, tokA.token, { headers: lim });
   const id = h.id;
   const p1 = await connect(id, { cookie: ca, headers: lim }); const o1 = await h.L.json();
@@ -419,18 +420,16 @@ const tokB = (await newToken(cb, "host B")).body;
   // (time for its messages to be seen held; the ones after it have acceptMs 300)
   const c = await connect(id, { cookie: ca, headers: { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 5000 }) } }); await h.L.json();
   for (let i = 0; i < 20; i++) c.leg.send("");
-  const heldNow = async () => (await dispatch(mf, `${SITE}/__held?host=${id}`)).text();
-  for (let i = 0; i < 40 && (await heldNow()) !== "20"; i++) await sleep(50);
-  ok((await heldNow()) === "20", "(20 empty messages held)");
+  ok(await heldIs(id, "20"), "(20 empty messages held)");
   c.leg.close();
   await c.leg.closedWith();
   await new Promise((r) => setTimeout(r, 200));
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", "a pipe closed by its client: no held message is left, empty ones included");
+  ok(await heldIs(id, "0"), "a pipe closed by its client: no held message is left, empty ones included");
   const c2 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
   for (let i = 0; i < 20; i++) c2.leg.send("");
   ok((await c2.leg.closedWith(3000)) === 4408, "(a pipe the host doesn't take in time: 4408, by the alarm)");
   await new Promise((r) => setTimeout(r, 200));
-  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", "…and by that path too, no held message is left");
+  ok(await heldIs(id, "0"), "…and by that path too, no held message is left");
   const c3 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
   for (let i = 0; i < 31; i++) c3.leg.send("");
   ok((await c3.leg.closedWith()) === 4413, "past heldFrames (empty messages count): 4413");
@@ -443,18 +442,18 @@ const tokB = (await newToken(cb, "host B")).body;
   const lim = { "x-test-limits": JSON.stringify({ acceptMs: 300 }) };
   const h = await register(s, tokA.token, { headers: lim });
   for (const [empty, how] of [["", "text"], [new Uint8Array(0), "binary"]]) {
-    const c = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+    // (time for its message to be seen held, as above)
+    const c = await connect(id, { cookie: ca, headers: { "x-test-limits": JSON.stringify({ acceptMs: 5000 }) } }); await h.L.json();
     c.leg.send(empty);
-    await sleep(80);
-    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "1", `(one empty ${how} message held)`);
+    ok(await heldIs(id, "1"), `(one empty ${how} message held)`);
     c.leg.close();
     await sleep(200);
-    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", `one empty ${how} message, then the client's close: none left`);
+    ok(await heldIs(id, "0"), `one empty ${how} message, then the client's close: none left`);
     const c2 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
     c2.leg.send(empty);
     await c2.leg.closedWith(3000);
     await sleep(200);
-    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", `one empty ${how} message, then the accept deadline: none left`);
+    ok(await heldIs(id, "0"), `one empty ${how} message, then the accept deadline: none left`);
   }
   h.L.close();
 }
