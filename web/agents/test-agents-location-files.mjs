@@ -504,6 +504,18 @@ try {
   const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
   ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
   await shut("/z.py");
+  // (blocks right under each other, one of them only pressed and left: the file stays as it is, and is not written)
+  {
+    const text = "> q\na\n\nend\n";
+    await writeIn("/z.md", text, "a");
+    await press(`[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes("end"))`);
+    await settle(`${FIELD}?.value.startsWith("end")`);
+    await send("Input.insertText", { text: "X" });
+    await settle(`/X/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+    const now = await fileText("/z.md");
+    ok("LF-only-pressed", now.replace("X", "") === text && now.includes("X"), "a block only pressed and left, another written in: nothing but what's typed is changed in the file", now);
+    await shut("/z.md");
+  }
   // (words put in at the edge of what's selected aren't selected; a place beside a name, and one at a line's start, though
   //  the line changed too)
   for (const [id, text, sel, theirs, key, want] of [
