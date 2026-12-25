@@ -1932,15 +1932,12 @@ def _is_number_beside(x):
 
 
 def _is_polynomial(x):
-    """Whether x is a polynomial in one variable over the rationals or a number field."""
-    m = _sys.modules.get("_sage_poly")
-    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+    return _is_a(x, _POLYNOMIALS)
 
 
 def _real_order(K):
-    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
-    one with a real embedding chosen."""
-    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
+    """Whether the chosen root certifies a real embedding."""
+    return getattr(K, "_embedding_key", None) is not None and K._real_embedding()
 
 
 def _nf_embedded(K):
@@ -2203,8 +2200,11 @@ class NumberFieldElement(_RationalValue):
             # Cyclotomic generators have compatible standard embeddings.
             if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
                 return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
-            # Otherwise only rationals compare across different fields.
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
+                if _real_order(self._K) and _real_order(other._K):
+                    from _sage_order import field_pair
+                    if field_pair(self, other) is None:
+                        return False
                 return self._c[0] == other._c[0]
             return _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
         from _sage_poly import Polynomial
@@ -2225,7 +2225,8 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def _cmp_scalar_left(self, scalar):
-        # With no real place selected, ordering need not be antisymmetric.
+        if not _real_order(self._K):
+            return None
         return self._K(scalar)._compare(self)
 
     def _compare(self, other):
@@ -2265,32 +2266,24 @@ class NumberFieldElement(_RationalValue):
         return 1
 
     def __lt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) < 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.lt)
 
     def __le__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) <= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.le)
 
     def __gt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) > 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.gt)
 
     def __ge__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) >= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.ge)
 
     def __ne__(self, other):
         if _nf_embedded(self._K) and _symbolic_side(other, self._K):
@@ -2319,7 +2312,7 @@ class NumberFieldElement(_RationalValue):
             return other
         if _is_tower_element(other):
             raise TypeError("arithmetic belongs to the extension")
-        if _is_a(other, _POLYNOMIALS) or _is_a(other, _FRACTIONS):
+        if _is_polynomial(other) or _is_a(other, _FRACTIONS):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _is_algebraic(other):
@@ -2877,6 +2870,9 @@ def _named_field(K, latex_name, embedding):
     if embedding is not None:
         from _sage_nf_embed import _set_embedding
         _set_embedding(K, embedding)
+        # Keep the declared exact target alongside the certified root index.
+        if _is_algebraic(embedding) and embedding.parent() is _sa().AA:
+            K._embedding_key = ("AlgebraicReal", K._embedding_key[1])
     return _unique(K)
 
 

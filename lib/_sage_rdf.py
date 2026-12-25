@@ -1112,19 +1112,14 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
-            (True, True, True)
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):

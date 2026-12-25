@@ -1105,13 +1105,15 @@ class ElementMethods:
         return self * self.denominator()
 
     def _sign(self):
-        """-1, 0 or 1, of a rational element, one of a real quadratic field (at +sqrt(D) without an
-        embedding, as Sage orders it) or of a field with a real embedding; TypeError otherwise."""
-        if self._is_rational():
-            return _RationalValue._sign(self)
-        K = self._K
-        if type(K) is not NumberField_absolute or not _real_order(K):
-            raise TypeError("sign not well defined for %r" % (self,))
+        """The sign at the selected real root.
+
+        EXAMPLES::
+
+            sage: a = QuadraticField(2, 'a').gen(); (1 - a).sign()
+            -1
+        """
+        if not _real_order(self._K):
+            raise NotImplementedError("No certified rule for sign on %s" % self._K)
         return self._compare(0)
 
     def _order(self, other, op):

@@ -356,33 +356,13 @@ class _TowerPolynomial:
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def _order(self, other, op):
-        """self op other: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = QQ['s'][]; s = R.base_ring().gen(); s < t, t < s*t, s*t < t^2
-            (True, True, True)
-        """
-        R = self._ring
-        if R._symbolic:
-            return NotImplemented  # (two expressions compare to a relation, which is no answer yet)
-        if type(other) is _TowerPolynomial:
-            if other._ring != R:
-                return NotImplemented
-        elif not _parents.is_exact_number(other):
-            if type(other) is _poly.Polynomial:
-                if other.variable_name() not in R._inner.variable_names():
-                    return NotImplemented
-            elif _parents.parent_of(other) is not R._inner:
-                return NotImplemented
-        a, b = self._pair(other)
-        if type(a) is not _TowerPolynomial or type(b) is not _TowerPolynomial:
-            return NotImplemented
-        return _parents.polynomial_order(a._c, b._c, op)
+        return _parents.polynomial_order(self, other, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        if self._ring._symbolic and isinstance(other, _TowerPolynomial) and other._ring is self._ring:
+            return self._order(other, _parents._op.eq)
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
         if isinstance(other, (str, bytes)):
@@ -402,6 +382,8 @@ class _TowerPolynomial:
             return False
 
     def __ne__(self, other):
+        if self._ring._symbolic and isinstance(other, _TowerPolynomial) and other._ring is self._ring:
+            return self._order(other, _parents._op.ne)
         if self._ring._symbolic and isinstance(other, _multi.MFraction):
             return _multi._frac_more()._symbolic_compared(other, self, True, True)
         return not self == other

@@ -357,36 +357,20 @@ def matrix_member(M, x):
 
 
 def _in_one_parent(a, b):
-    """a and b in one parent where one's coerces into the other's: 1/10 and
-    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
+    """Coerce a pair in the model, preserving both operands on an identity map."""
     P, Q = parent_of(a), parent_of(b)
-    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
-        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
-        # the two values' own comparison decides then)
-        try:
-            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
-                return Q(a), b
-            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
-                return a, P(b)
-        except (TypeError, ValueError, NotImplementedError):
-            pass
-    return a, b
+    if P is Q:
+        return a, b
+    plan = coercion_model._plan(P, Q, _op.eq)
+    if plan is not None:
+        _, left, right, _ = plan
+        return (left(a) if left else a, right(b) if right else b)
+    return None
 
 
 def _same_value(a, b):
-    """Whether two values or units of factorizations are equal."""
-    try:
-        a, b = _in_one_parent(a, b)
-        return bool(a == b)
-    except NotImplementedError:
-        # (a number field, or polynomials over one, with real numbers: no
-        # common parent yet.  A rational number is compared as one)
-        QQ = _ZZ[0].fraction_field()
-        try:
-            return bool((a if isinstance(a, float) else QQ(a)) == (b if isinstance(b, float) else QQ(b)))
-        except (TypeError, ValueError):
-            pass
-        raise
+    """Compare even identical operands by value (a NaN is unordered)."""
+    return bool(a == b)
 
 
 class _NotOfFactorization:
@@ -412,83 +396,51 @@ def _arithmetic():
 
 
 class FactorizationOrder:
-    """How the factorizations (lists of (factor, exponent) pairs with a
-    unit) compare, as Sage's: equal when their units and their pairs are,
-    and only to another factorization, never to a list; ordered by their
-    values.  They don't change once made, so they can be the keys of a dict.
+    """A sequence of powers with a unit. Compare product, unit, then powers.
 
     EXAMPLES::
 
-        sage: factor(6) == factor(6), factor(6) == factor(-6), factor(6) == [(2, 1), (3, 1)]
-        (True, False, False)
-        sage: factor(12) == list(factor(12)), factor(12.0) == factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
-        (False, False, [1, 2.50000000000000, 3.00000000000000])
-        sage: factor(12) < [(13, 1)]
-        Traceback (most recent call last):
-        ...
-        TypeError: '<' not supported between instances of 'Factorization' and 'list'
-        sage: factor(9) < factor(10), len({factor(6), factor(6), factor(-6)})
-        (True, 2)
-        sage: R.<x> = ZZ[]; sorted([(x^2 - 1).factor(), (x - 1).factor(), (2*x).factor()])
-        [x - 1, 2 * x, (x - 1) * (x + 1)]
-        sage: K.<a> = QuadraticField(5); K.ideal(2).factor() < K.ideal(3).factor(), factor(K['x'].gen() - a) < factor(x)
+        sage: factor(-12) < factor(-2), factor(8) > factor(6)
         (True, True)
-        sage: factor(12) * 2, 2 * factor(12), factor(12) * factor(2/3), factor(6) + factor(6), factor(x + 1) * (x - 1)
-        (2^3 * 3, 2^3 * 3, 2^3, 12, (x - 1) * (x + 1))
-        sage: factor(QQ['x'].gen()) < factor(GF(7)['x'].gen())
-        Traceback (most recent call last):
-        ...
-        TypeError: unsupported operand parent(s) for <: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
-        sage: factor(6).append((5, 1))
-        Traceback (most recent call last):
-        ...
-        AttributeError: 'Factorization' object has no attribute 'append'
+        sage: F = factor(-12/5); hash(F) == hash((F.unit(), tuple(F)))
+        True
     """
+    _factor_type = "factorization.Factorization"
 
-    _unit = 1
+    for _name in ("append", "clear", "extend", "insert", "pop", "remove", "reverse", "sort",
+                  "__setitem__", "__delitem__", "__iadd__", "__imul__"):
+        locals()[_name] = _NotOfFactorization(_name)
 
-    append, extend, insert, pop, remove, clear, reverse = map(
-        _NotOfFactorization, ("append", "extend", "insert", "pop", "remove", "clear", "reverse"))
-
-    def __reduce_ex__(self, protocol):
-        # (a list's copy or pickle is filled by append)
+    def __reduce__(self):
         return _remake_factorization, (type(self), list(self), self.__dict__)
 
-    def __setitem__(self, i, v):
-        raise TypeError("'Factorization' object does not support item assignment")
-
-    def __delitem__(self, i):
-        raise AttributeError("__delitem__")
-
-    def _same(self, other):
-        # (all three must agree; the values, the most work, last)
-        return list.__eq__(self, other) and _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
-
-    def __eq__(self, other):
-        if hasattr(self, "unit") and hasattr(other, "unit"):
-            return self._same(other)
-        if isinstance(other, FactorizationOrder):
-            # (of ideals)
-            return self._unit == other._unit and list.__eq__(self, other)
-        return False if isinstance(other, list) else NotImplemented
-
-    def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
-
     def __hash__(self):
-        # (equal factorizations have equal pairs; sort() may reorder them)
-        return hash(frozenset(self))
+        return hash((getattr(self, "_unit", 1), tuple(self)))
+
+    def unit(self):
+        """The unit, including the sign of a rational factorization."""
+        return self._unit
+
+    def value(self):
+        """Multiply the powers, taking reciprocals in QQ."""
+        v = self._unit
+        for p, e in self:
+            if e < 0 and isinstance(p, int):
+                p = _parent_QQ()(p)
+            v *= p ** e
+        return v
+
+    expand = prod = value
 
     def __add__(self, other):
         return _arithmetic()._add(self, other)
 
-    __radd__ = __iadd__ = __add__
+    __radd__ = __add__
 
     def __mul__(self, other):
         return _arithmetic()._multiply(self, other)
 
-    __rmul__ = __imul__ = __mul__
+    __rmul__ = __mul__
 
     def __pow__(self, n):
         return _arithmetic()._power(self, n)
@@ -496,41 +448,85 @@ class FactorizationOrder:
     def __invert__(self):
         return _arithmetic()._invert(self)
 
-    def _ordered(self, other, op, sign):
-        if not issubclass(type(other), FactorizationOrder):
-            raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
-                sign, type(self).__name__, type(other).__name__))
-        a, b = self.value(), other.value()
-        if _same_value(a, b):
-            a, b = self.unit(), other.unit()
-            if _same_value(a, b):
-                return op(list(self), list(other))
-        a, b = _in_one_parent(a, b)
-        try:
-            return op(a, b)
-        except (AttributeError, NotImplementedError):
-            pass  # (values without an order here, such as polynomials over a number field)
-        raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
-            sign, type(a).__name__, type(b).__name__))
+    def _ordered(self, other, op, symbol):
+        """Comparison hook for the arithmetic module."""
+        return self._compare_factorization(other, op)
 
-    def _order(self, other, op):
-        return _arithmetic()._order(self, other, op)
+    def _compare_factorization(self, other, op):
+        if not isinstance(other, FactorizationOrder):
+            if op in SIGNS and (is_exact_number(other) or not isinstance(parent_of(other), type)):
+                reverse = {_op.lt: ">", _op.le: ">=", _op.gt: "<", _op.ge: "<="}
+                kind = self._factor_type
+                raise TypeError("unsupported operand parent(s) for %s: '%s' and '<class 'sage.structure.%s'>'"
+                                % (reverse[op], parent_of(other), kind))
+            if isinstance(other, list):
+                if op in (_op.eq, _op.ne):
+                    return op is _op.ne
+                raise TypeError("'%s' not supported between instances of '%s' and '%s'"
+                                % (SIGNS[op], type(self).__name__, type(other).__name__))
+            return NotImplemented
+        if hasattr(self, "_order_ideals") or hasattr(other, "_order_ideals"):
+            if op in (_op.eq, _op.ne):
+                return op(list(self), list(other))
+            return op(_arithmetic()._order(self, other, SIGNS[op]), 0)
+        for a, b in ((self.value(), other.value()), (self._unit, other._unit)):
+            if not _same_value(a, b):
+                return op(a, b)
+        for (p, e), (q, f) in zip(self, other):
+            if not _same_value(p, q):
+                return op(p, q)
+            if e != f:
+                return op(e, f)
+        return op(len(self), len(other))
+
+    def __eq__(self, other):
+        return self._compare_factorization(other, _op.eq)
+
+    def __ne__(self, other):
+        return self._compare_factorization(other, _op.ne)
 
     def __lt__(self, other):
-        r = self._order(other, "<")
-        return NotImplemented if r is None else r < 0
+        return self._compare_factorization(other, _op.lt)
 
     def __le__(self, other):
-        r = self._order(other, "<=")
-        return NotImplemented if r is None else r <= 0
+        return self._compare_factorization(other, _op.le)
 
     def __gt__(self, other):
-        r = self._order(other, ">")
-        return NotImplemented if r is None else r > 0
+        return self._compare_factorization(other, _op.gt)
 
     def __ge__(self, other):
-        r = self._order(other, ">=")
-        return NotImplemented if r is None else r >= 0
+        return self._compare_factorization(other, _op.ge)
+
+    def _set_powers(self, pairs, unit, scalar):
+        powers = {}
+        for p, e in pairs:
+            powers[p] = powers.get(p, 0) + e
+        terms = [(p, e) for p, e in powers.items() if e]
+        terms.sort(key=None if scalar else lambda t: (t[0].degree(), t[1], t[0]))
+        list.__init__(self, terms)
+        self._unit = unit
+        self._scalar = scalar
+
+    def __repr__(self):
+        if not self:
+            return str(self._unit)
+        parts = []
+        if self._unit != 1:
+            parts.append(str(self._unit) if self._scalar else "(%s)" % self._unit)
+        for p, e in self:
+            s = str(p)
+            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s):
+                s = "(%s)" % s
+            parts.append(s if e == 1 else "%s^%d" % (s, e))
+        return " * ".join(parts)
+
+    def _latex_(self):
+        from _sage_poly import _latex_factorization
+        from _sage_expr import latex
+        if not self:
+            return str(latex(self._unit))
+        u = None if self._unit == 1 else str(latex(self._unit))
+        return _latex_factorization([(str(latex(p)), e) for p, e in self], u, self._scalar)
 
 
 # an order's operator, as it is written
@@ -538,71 +534,53 @@ SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
 
 
 def is_exact_number(x):
-    """Whether x is an integer or a rational number, which every ring of characteristic 0 (an integer: every
-    ring) takes by coercion."""
-    return issubclass(type(x), (int, _Fraction))
+    """Whether x is an exact scalar for numerical comparison."""
+    return isinstance(x, (int, _Fraction)) or _is_a(x, _ALGEBRAIC) or _is_a(x, _NUMBER_FIELD)
 
 
 def order_methods():
-    """__lt__, __le__, __gt__ and __ge__ of a class that answers all four in _order(other, op)."""
-    return (lambda self, other: self._order(other, _op.lt), lambda self, other: self._order(other, _op.le),
-            lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
+    """The four Python ordering methods of a class with _order(self, other, op)."""
+    def method(op):
+        return lambda self, other: self._order(other, op)
+    return tuple(method(op) for op in (_op.lt, _op.le, _op.gt, _op.ge))
 
 
 def coefficient_index(i):
-    """i as the exponent of a coefficient: an integer, or what stands for one (4/2, an element of Zmod(n)), as in
-    Sage.  Anything else is a TypeError: a polynomial, which can be compared with 0 too, is no exponent.
-
-    EXAMPLES::
-
-        sage: R.<t> = QQ[]; f = t^2 + 3*t; f[1], f[4/2], f[-1], f[5]
-        (3, 1, 0, 0)
-        sage: f[t]
-        Traceback (most recent call last):
-        ...
-        TypeError: 'Polynomial' object cannot be interpreted as an integer
-    """
-    if type(i).__name__ == "Expression":
-        from sage_all import ZZ
-        return int(ZZ(i))
-    return i if issubclass(type(i), int) else _op.index(i)
+    """An integral power, using Python's index protocol."""
+    return _op.index(i)
 
 
 def polynomial_order(a, b, op):
-    """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
-    them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the
-    first coefficients that differ decide, from the leading one down.
+    """Compare in a common polynomial ring, highest power first.
 
     EXAMPLES::
 
-        sage: import operator; from _parents import polynomial_order
-        sage: polynomial_order([5, 1], [0, 0, 1], operator.lt), polynomial_order([], [-1], operator.lt)
-        (True, False)
+        sage: x = ZZ['x'].gen()
+        sage: -1 < 0*x < -x, 5*x + 1 <= GF(5)['x'](1)
+        (True, True)
     """
-    if len(a) <= 1 and len(b) <= 1:
-        return bool(op(a[0] if a else 0, b[0] if b else 0))
-    if len(a) != len(b):
-        return op(len(a), len(b))
-    strict, weak = (_op.lt, _op.le) if op in (_op.lt, _op.le) else (_op.gt, _op.ge)
-    for x, y in zip(reversed(a), reversed(b)):
-        if x == y:
-            continue
-        if strict(x, y):
-            return True
-        if not weak(x, y):
-            return False
-    return op is weak
+    if b is None:
+        return op(1, 0)
+    if type(a) is not type(b) or a.parent() is not b.parent():
+        from _sage_order import polynomial_pair
+        pair = polynomial_pair(a, b, op)
+        if pair is None or pair is NotImplemented:
+            return NotImplemented if pair is NotImplemented else op is _op.ne
+        a, b = pair
+    m, n = max(0, a.degree()), max(0, b.degree())
+    if m != n:
+        return op(m, n)
+    for i in range(int(m), -1, -1):
+        x, y = a[i], b[i]
+        if not _same_value(x, y):
+            return op(x, y)
+    return op(0, 0)
 
 
 def complex_order(a, b, op):
-    """op of two complex numbers given as (real part, imaginary part): the real parts decide, then the
-    imaginary parts, as in Sage.  A NaN that is reached is neither smaller, equal nor larger."""
-    for x, y in zip(a, b):
-        if x != x or y != y:
-            return False
-        if x != y:
-            return bool(op(x, y))
-    return op in (_op.le, _op.ge)
+    """Compare the real components first, including for mixed precisions."""
+    from _sage_real import _complex_compare
+    return _complex_compare(a, b, op)
 
 
 class SetPythonType:

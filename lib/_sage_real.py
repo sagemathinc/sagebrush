@@ -5003,61 +5003,69 @@ def _complex_hash(re, im):
 
 
 def _complex_compare(z, o, op):
-    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
-    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+    """Compare represented components, rounding once to the lower precision.
 
     EXAMPLES::
 
-        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
-        (True, True, True, True)
+        sage: H = ComplexField(100); h = H(1 + 2^-60)
+        sage: h > 1, h == CC(1), CC(1,-2) < CDF(1,0)
+        (True, True, True)
     """
-    kind, name = type(z).__name__, type(o).__name__
-    if name == "Expression" or not (
-            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
-            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
-        return NotImplemented
-    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
-        return NotImplemented  # (Sage has no common parent for these two)
-    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
-    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
-        # (in CDF: a number past the doubles is an infinity or 0 there)
+    from _sage_ff import _inexact
+    from _sage_order import unsupported
+    import operator
+    if o is None:
+        return op(1, 0)
+    if not (_inexact(o) or _parents.is_exact_number(o)):
+        return unsupported(z, o, op)
+    if all(isinstance(v, complex) or type(v).__name__ == "ComplexDoubleElement" for v in (z, o)):
         a, b = _cdf_parts(z), _cdf_parts(o)
-    else:
-        C = _cc_mp()
-        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
-            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
-            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
-            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
-        if t is None:
-            return NotImplemented
-        a, b = ((x._re, x._im) for x in t)
-    return _parents.complex_order(a, b, op)
+        if any(math.isnan(v) for v in a + b):
+            return op is operator.ne
+        return op(a, b)
+    prec = min(int(v.prec()) if hasattr(v, "prec") else 53 for v in (z, o) if _inexact(v))
+    R = _rr53() if prec == 53 else RealField_(prec, "RNDN")
+
+    def parts(x):
+        if _parents._is_a(x, _parents._NUMBER_FIELD):
+            from _sage_nf import _real_order
+            if not _real_order(x._K):
+                raise NotImplementedError("No certified rule for floating comparison on %s" % x._K)
+            from _sage_nf_more import _algebraic
+            x = _algebraic(x)
+        if _parents._is_a(x, _parents._ALGEBRAIC):
+            return tuple(_to_real(R, v) for v in x._rounded(lambda q: _to_real(R, q), prec))
+        if isinstance(x, ComplexNumberMP):
+            coords = x._re, x._im
+        elif isinstance(x, complex) or type(x).__name__ == "ComplexDoubleElement":
+            coords = _cdf_parts(x)
+        else:
+            coords = x, 0
+        return tuple(_to_real(R, v) for v in coords)
+
+    a, b = parts(z), parts(o)
+    if any(v._special == "nan" for v in a + b):
+        return None if op is None else op is operator.ne
+    if any(type(v).__name__ in ("RealDoubleElement", "ComplexDoubleElement") for v in (z, o)):
+        try:
+            for v in a + b:
+                _to_double(v)
+        except NotImplementedError:
+            from _sage_order import refuse
+            refuse("mixed exponent range", z, o)
+    c = a[0]._cmpq(b[0]) or a[1]._cmpq(b[1])
+    return c if op is None else op(c, 0)
 
 
 def _cdf_parts(z):
-    """The real and the imaginary part of a number as doubles."""
-    if issubclass(type(z), complex):
-        z = complex(z)
-        return z.real, z.imag
-    if type(z).__name__ == "ComplexDoubleElement":
-        return z._z.real, z._z.imag
-    if isinstance(z, ComplexNumberMP):
-        return _to_double(z._re), _to_double(z._im)
-    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
-        try:
-            z = complex(z)
-            return z.real, z.imag
-        except OverflowError:
-            return _to_double(z.real()), _to_double(z.imag())
-    return _to_double(z), 0.0
+    """Binary64 components of CC, CDF or a Python complex."""
+    w = complex(z)
+    return _to_double(w.real), _to_double(w.imag)
 
 
 def _to_double(x):
-    """x rounded to a double, an infinity or a zero past them."""
-    try:
-        return float(x)
-    except OverflowError:
-        return math.inf if x > 0 else -math.inf
+    """A real component as a nearest double, refusing loss of exponent range."""
+    return _nearest_double(x) if isinstance(x, RealNumberMP) else float(x)
 
 
 def _complex_order(z):
@@ -5362,18 +5370,14 @@ class ComplexNumberMP:
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
-            (True, True, True)
-        """
-        return _complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):

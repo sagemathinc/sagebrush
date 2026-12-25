@@ -1475,20 +1475,10 @@ class AlgebraicNumber:
         rp = _sys.modules.get("_sage_rpoly")
         if rp is not None and rp.is_inexact_polynomial(o):
             return NotImplemented  # (the polynomial over RR, CC, ... compares its constant)
-        x = _exact_of_inexact(o)
-        if x is not None:
-            # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
-            # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
-            if x is False:
-                return False
-            # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
-            # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
-            try:
-                same_hash = hash(o) == hash(x)
-            except TypeError:
-                same_hash = False
-            if same_hash:
-                o = x
+        from _sage_ff import _inexact
+        if _inexact(o):
+            import _parents
+            return _parents.complex_order(self, o, operator.eq)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1549,61 +1539,28 @@ class AlgebraicNumber:
         raise ArithmeticError("comparison did not converge")
 
     def _order(self, o):
-        """-1, 0 or 1 as self is less than, equal to or greater than o; None where the two have no order, so
-        every comparison is False; NotImplemented for a symbolic expression with variables and what is no number
-        (it has its say, an array one answer for each value).
-
-        As Sage: elements of QQbar are ordered by real part, then imaginary part; a constant of SR other than
-        a + b*I has an order only with a real number, and only when it is real itself.  Unlike Sage, a real number
-        of a fixed precision is compared by its exact value, as == does, not after rounding.
+        """Return the certified sign, or None for an unordered floating pair.
 
         EXAMPLES::
 
-            sage: bool(sqrt(-2) > QQbar(0)), bool(sqrt(-2) < QQbar(0)), AA(2).sqrt() < pi, bool(e < AA(2).sqrt())
-            (False, False, True, False)
-            sage: AA(2).sqrt() < 1.5, AA(2).sqrt() > 1.5, AA(2).sqrt() < oo, AA(2) < RR('NaN')
-            (True, False, True, False)
-            sage: SR(1 + I) < AA(2)
-            Traceback (most recent call last):
-            ...
-            TypeError: no order between a real algebraic number and I + 1
+            sage: r = AA(2).sqrt(); r < r + 2^-1000
+            True
+            sage: QQbar(-1).sqrt() < QQbar(1)
+            True
         """
-        if isinstance(o, AlgebraicNumber):
-            return self._cmp(o)
-        if isinstance(o, complex) and type(o).__name__ not in _INEXACT_COMPLEX:
-            return NotImplemented  # (Python's complex numbers have no order)
-        if type(o).__name__ == "Expression":
-            from _sage_expr import _sum_with_i
-            if o.variables():
+        import _parents
+        from _sage_ff import _inexact
+        if o is None:
+            return 1
+        if _inexact(o):
+            return _parents.complex_order(self, o, None)
+        if _is_a(o, _NUMBER_FIELD):
+            from _sage_nf import _real_order
+            if not _real_order(o._K):
                 return NotImplemented
-            k = o._s[:1]
-            if k == "z":
-                if type(self) is AlgebraicReal:
-                    raise TypeError("no order between a real algebraic number and %s" % (o,))
-            elif k != "n":
-                # (a rational number beside pi or pi + I: the relation 2 < pi of SR, typed from either side)
-                relation = self._is_rational() and not (type(self) is AlgebraicReal and o._s in ("c+", "c-")) and (
-                    o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
-                return NotImplemented if relation else self._order_constant(o)
-        if _complex_like(o):
-            if type(o).__name__ in ("ComplexDoubleElement",) + _INEXACT_COMPLEX and o == o:
-                # in the field of o, as when o is on the left: both sides rounded
-                from _sage_real import _complex_compare
-                r = _complex_compare(o, self, operator.gt)
-                if r is not NotImplemented:
-                    return -1 if r else 0 if _complex_compare(o, self, operator.ge) else 1
-            # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)
-            for a, p in ((self.real, o.real), (self.imag, o.imag)):
-                c = a()._order(p() if callable(p) else p)
-                if c != 0:
-                    return c
-            return 0
-        x = _exact_of_inexact(o)
-        if x is False:
-            f = float(o)
-            return None if f != f else -1 if f > 0 else 1
-        o = self._coerce(o if x is None else x)
-        return NotImplemented if o is None else self._cmp(o)
+        if _parents.is_exact_number(o):
+            return self._cmp(o)
+        return NotImplemented
 
     def _order_constant(self, o):
         """_order for a constant o of SR that is not a + b*I: pi, sqrt(2), oo, SR(1.5)."""
@@ -1625,7 +1582,7 @@ class AlgebraicNumber:
             if c is not None:
                 return self._cmp(c)
             for a, p in ((self.real(), o.real()), (self.imag(), o.imag())):
-                r = a._order_constant(p)  # (_order leaves a rational part to SR's relations)
+                r = a._order_constant(p)
                 if r != 0:
                     return r  # (None and NotImplemented too)
             return 0
@@ -1669,12 +1626,15 @@ class AlgebraicNumber:
 
     def _ordered(self, o, test):
         c = self._order(o)
-        return c if c is NotImplemented else c is not None and test(c)
+        if c is NotImplemented:
+            from _sage_order import unsupported
+            return unsupported(self, o, test)
+        return c is not None and test(c, 0)
 
-    def __lt__(self, o): return self._ordered(o, lambda c: c < 0)
-    def __le__(self, o): return self._ordered(o, lambda c: c <= 0)
-    def __gt__(self, o): return self._ordered(o, lambda c: c > 0)
-    def __ge__(self, o): return self._ordered(o, lambda c: c >= 0)
+    def __lt__(self, o): return self._ordered(o, operator.lt)
+    def __le__(self, o): return self._ordered(o, operator.le)
+    def __gt__(self, o): return self._ordered(o, operator.gt)
+    def __ge__(self, o): return self._ordered(o, operator.ge)
 
     # ---- conversions
     def __float__(self):

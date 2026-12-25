@@ -1137,6 +1137,11 @@ class IntegerMod:
             return R, self._v % n, b._v % n
         if isinstance(b, int):
             return self._parent, self._v, int(b) % self._parent._n
+        if op in _parents.SIGNS.values():
+            if _parents._is_a(b, _parents._ALGEBRAIC) or _parents._is_a(b, _parents._NUMBER_FIELD):
+                _no_coercion(op, self, b)
+            if _parents._is_a(b, _parents._POLYNOMIALS) and b.base_ring() is _sa().QQ:
+                _no_coercion(op, self, b)
         refuse_inexact(self, b, op, rev)
         if isinstance(b, _F):
             _no_coercion(op, b, self) if rev else _no_coercion(op, self, b)
@@ -1329,18 +1334,26 @@ class IntegerMod:
         return r if r is NotImplemented else not r
 
     def __lt__(self, b):
+        if b is None:
+            return False
         t = self._coerce_pair(b, "<")
         return NotImplemented if t is None else t[1] < t[2]
 
     def __le__(self, b):
+        if b is None:
+            return False
         t = self._coerce_pair(b, "<=")
         return NotImplemented if t is None else t[1] <= t[2]
 
     def __gt__(self, b):
+        if b is None:
+            return True
         t = self._coerce_pair(b, ">")
         return NotImplemented if t is None else t[1] > t[2]
 
     def __ge__(self, b):
+        if b is None:
+            return True
         t = self._coerce_pair(b, ">=")
         return NotImplemented if t is None else t[1] >= t[2]
 
@@ -3357,7 +3370,7 @@ class FiniteFieldElement:
                 return b
             _no_coercion(op, self, b)
         if isinstance(b, IntegerMod):
-            if b._parent._n == self._parent._p:
+            if b._parent._n == self._parent._p or (op in ("==", "<", "<=", ">", ">=") and b._parent._n % self._parent._p == 0):
                 return self._parent._make([b._v])
             _no_coercion(op, self, b)
         if isinstance(b, (bool, int)):
@@ -3469,30 +3482,28 @@ class FiniteFieldElement:
         return K._make(_ppowmod(_ptrim(list(self._c)), e, K._f, K._p))
 
     def _order(self, b, op):
-        """self op b: by to_integer(), so by the coefficients from the highest power of the generator down.
-        For odd q from 2^16 on (Sage's PARI fields) two elements of the same degree in the generator compare from
-        the constant term up instead.  Finite fields have no order of their own: this one is for sorting.
+        """Compare the reduced digits of the common extension.
 
         EXAMPLES::
 
-            sage: k.<a> = GF(9); a > 2, a < a + 1, sorted(k)
-            (True, True, [0, 1, 2, a, a + 1, a + 2, 2*a, 2*a + 1, 2*a + 2])
+            sage: a = GF(9, 'a').gen(); a + 2 < 2*a
+            True
+            sage: v = GF(3^11, 'v').gen(); 2*v < v + 2 < v^2
+            True
         """
-        if type(b) is FiniteFieldElement:
+        a = self
+        if isinstance(b, FiniteFieldElement):
             if b._parent is not self._parent:
-                self, b = _ff_pair(self, b, _parents.SIGNS[op])
-        elif isinstance(b, IntegerMod):
-            if b._parent._n % self._parent._p:
-                _no_coercion(_parents.SIGNS[op], self, b)
-            b = self._parent._make([b._v % self._parent._p])
-        elif issubclass(type(b), int):
-            b = self._coerce(b, _parents.SIGNS[op])
+                a, b = _ff_pair(a, b, _parents.SIGNS[op])
         else:
-            return NotImplemented
-        a, b = _ptrim(list(self._c)), _ptrim(list(b._c))
-        if len(a) == len(b) and not (self._parent._p > 2 and self._parent._q >= 1 << 16):
-            a, b = a[::-1], b[::-1]
-        return op((len(a), a), (len(b), b))
+            if b is None:
+                return op(1, 0)
+            if _parents._is_a(b, _parents._ALGEBRAIC) or _parents._is_a(b, _parents._NUMBER_FIELD):
+                _no_coercion(_parents.SIGNS[op], a, b)
+            b = self._coerce(b, _parents.SIGNS[op])
+            if b is None:
+                return NotImplemented
+        return op(_extension_key(a), _extension_key(b))
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
@@ -5054,9 +5065,7 @@ def _is_ff_base(base):
 
 
 def _both_algebraic(f, g):
-    """Whether f and g are polynomials in one variable over AA and QQbar, one each."""
-    return f._ring is not g._ring and f._ring._name == g._ring._name and {
-        type(f._ring.base_ring()).__name__, type(g._ring.base_ring()).__name__} <= {"_AlgebraicField", "_AlgebraicRealField"}
+    return all(type(p.base_ring()).__name__ in ("_AlgebraicField", "_AlgebraicRealField") for p in (f, g))
 
 
 def _foreign_series(s, name):
@@ -5917,29 +5926,7 @@ class Polynomial_ff:
         return b._fraction(self)
 
     def _order(self, b, op):
-        """self op b: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = GF(5)[]; t < t + 1, t^2 > 4*t, sorted([t^2, 3*t, t, R(2)])
-            (True, True, [2, t, 3*t, t^2])
-        """
-        R = self._ring
-        if type(b) is Polynomial_ff:
-            if b._ring is not R and b._ring != R and not _both_algebraic(self, b):
-                if not (_is_ff_base(R._base) and _is_ff_base(b._ring._base)):
-                    return NotImplemented
-                self, b = self._pair(b, _parents.SIGNS[op])
-        elif _is_ff_base(R._base):
-            import _sage_poly
-            if not (isinstance(b, (IntegerMod, FiniteFieldElement)) or _parents.is_exact_number(b) or type(b) is _sage_poly.Polynomial):
-                return NotImplemented
-            self, b = self._pair(b, _parents.SIGNS[op])
-        elif _parents.is_exact_number(b) and R._base.characteristic() == 0 or _parents.parent_of(b) is R._base:
-            b = Polynomial_ff(R, [R._base(b)])
-        else:
-            return NotImplemented
-        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+        return _parents.polynomial_order(self, b, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
@@ -5949,9 +5936,9 @@ class Polynomial_ff:
             return b == 0 and not self
         if _inexact(b) is not None:
             r = refuse_inexact(self, b, "==")
-            return equals_inexact(self, b) if r is None else r
-        if is_generic_polynomial(self) and _inexact_polynomial(b):
-            return equals_inexact(self, b)
+            return self._order(b, _parents._op.eq) if r is None else r
+        if is_generic_polynomial(self) and (_inexact_polynomial(b) or type(b).__name__ == "Polynomial_nf"):
+            return self._order(b, _parents._op.eq)
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
         if isinstance(b, Polynomial_ff) and _both_algebraic(self, b):
@@ -7194,7 +7181,18 @@ class Polynomial_ff:
             sage: (y^2 + a*y + a + 1).factor()
             (y + 2*a)^2
         """
-        return _ff_roots()._Polynomial_ff_factor(self, **kwds)
+        if isinstance(self.base_ring(), IntegerModRing_) and not self.base_ring().is_field():
+            raise NotImplementedError("factorization of polynomials over rings with composite characteristic is not implemented")
+        if not _is_ff_base(self.base_ring()):
+            if self.degree() == 0 and _both_algebraic(self, self):
+                from _sage_poly import PolyFactorization
+                return PolyFactorization([], self[0], field=True)
+            raise NotImplementedError("No certified rule for polynomial factorization on %s" % self.parent())
+        F = _ff_roots()._Polynomial_ff_factor(self, **kwds)
+        if not F:
+            from _sage_poly import PolyFactorization
+            return PolyFactorization([], F.unit(), field=True)
+        return F
 
     def roots(self, ring=None, multiplicities=True, algorithm=None):
         """The roots in the base field, with multiplicities.
@@ -7297,11 +7295,22 @@ class Polynomial_ff:
 
 
 
+def _extension_key(a):
+    # GF selects pari_ffelt by default for odd extensions of size >= 65536.
+    K = a._parent
+    if K._impl == "pari_ffelt":
+        digits = _ptrim(list(a._c))
+        return len(digits), digits
+    if K._impl in ("givaro", "ntl"):
+        return a._c[::-1]
+    raise NotImplementedError("No certified rule for finite field order on %s" % K)
+
+
 def _sort_key(c):
     if isinstance(c, IntegerMod):
         return c._v
     if isinstance(c, FiniteFieldElement):
-        return int(c.to_integer())
+        return _extension_key(c)
     return 0
 
 

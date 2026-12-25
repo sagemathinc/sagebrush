@@ -1,0 +1,57 @@
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[0, 1, 0, 0, 0, 0] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[1, 0, 0, 1, 0, 1] True True True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+[0, 1, 1, 1, 0, 0] True True False
+[0, 1, 0, 0, 1, 1] False False True
+NotImplementedError No certified rule for p-adic polynomial order on Univariate Polynomial Ring in t over 3-adic Field with capped relative precision 20 and Univariate Polynomial Ring in t over 3-adic Field with capped relative precision 20
+NotImplementedError No certified rule for p-adic polynomial order on Univariate Polynomial Ring in t over 3-adic Field with capped relative precision 20 and Univariate Polynomial Ring in t over 3-adic Field with capped relative precision 20
+NotImplementedError No certified rule for real order on Number Field in u with defining polynomial x^2 - 2 and Number Field in u with defining polynomial x^2 - 2
+NotImplementedError No certified rule for real order on Number Field in u with defining polynomial x^2 - 2 and Number Field in u with defining polynomial x^2 - 2
+NotImplementedError No certified rule for multivariate factor order on Multivariate Polynomial Ring in a, b over Finite Field of size 7
+NotImplementedError No certified rule for mixed symbolic comparison on Univariate Polynomial Ring in t over Symbolic Ring and Univariate Polynomial Ring in t over Integer Ring
+NotImplementedError No certified rule for mixed symbolic comparison on Univariate Polynomial Ring in t over Integer Ring and Univariate Polynomial Ring in t over Symbolic Ring
+NotImplementedError No certified rule for mixed exponent range on Complex Field with 100 bits of precision and Complex Double Field
+NotImplementedError No certified rule for mixed exponent range on Complex Double Field and Complex Field with 100 bits of precision
+NotImplementedError No certified rule for numerical factorization on Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+NotImplementedError No certified rule for numerical factorization on Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+NotImplementedError No certified rule for polynomial factorization on Univariate Polynomial Ring in x over Algebraic Real Field
+reflected
+reflected
+reflected
+reflected
+reflected
+reflected
+reflected

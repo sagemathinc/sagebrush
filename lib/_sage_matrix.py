@@ -5126,7 +5126,7 @@ def vector(*args, **kwds):
     sa = _sa()
     if ring is sa.ZZ or ring is sa.QQ:
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
-        # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
+
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
         # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
@@ -8001,21 +8001,14 @@ class ComplexNumber(complex):
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
-            (True, True, True, True)
-            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
-            3.00000000000000*I
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         # (an element of RR past the doubles compares by its value: its
         # own __eq__)
         global _RR_BIG

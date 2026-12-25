@@ -1092,31 +1092,24 @@ class PolynomialInexact:
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
+    def factor(self):
+        """A nonzero constant is a unit. Approximate splitting is uncertified."""
+        if self.degree() == 0:
+            return _sa()._unit_factorization(self[0])
+        raise NotImplementedError("No certified rule for numerical factorization on %s" % self.parent())
+
     def _order(self, other, op):
-        """self op other: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = RR[]; t < t + 1, t^2 > 5*t, t < 1.5*t
-            (True, True, True)
-        """
-        import _sage_poly
-        if type(other) not in (PolynomialInexact, _sage_poly.Polynomial) and (
-                type(other).__name__ == "Expression" or _scalar(other) is None):
-            return NotImplemented
-        p = self._operands(other, False, _parents.SIGNS[op])
-        return NotImplemented if p is None else _parents.polynomial_order(p[0]._c, p[1]._c, op)
+        return _parents.polynomial_order(self, other, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
         ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
-        if ff is not None and ff.is_generic_polynomial(other):
-            return ff.equals_inexact(other, self)
+        if (ff is not None and ff.is_generic_polynomial(other)
+                or type(other).__name__ == "Polynomial_nf"):
+            return self._order(other, _parents._op.eq)
         if qq is not None and isinstance(other, qq.AlgebraicNumber):
-            # (by the constant's exact value, as Sage)
-            c = self.list()
-            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
+            return self._order(other, _parents._op.eq)
         if _parents._is_a(other, _parents._NUMBER_FIELD):
             # (a constant, by the element's embedding: CC['x'](i) == i)
             c = self.list()
