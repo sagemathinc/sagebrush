@@ -455,6 +455,33 @@ def _meet_quotient(a, b):
     return a, Q(_over(b, Q._R) if S is not None else Q._R(C(b)))
 
 
+def _only_converts(o, R):
+    """Whether o converts into the polynomial ring R but takes no part in R's
+    arithmetic: a list or a string, None (_pair's "no common parent": 1/y - v
+    was -1/y with None read as 0), and over ZZ, QQ or a number field a residue,
+    a p-adic number or a polynomial over a larger ring.
+
+    TESTS::
+
+        sage: K.<a> = NumberField(polygen(QQ)^2 + 5); s = K['s'].gen(); K['s'](GF(5)(3))
+        3
+        sage: for o in (GF(5)(3), Qp(5)(2), "3"):
+        ....:     try: o/s
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+    """
+    if o is None or isinstance(o, (list, tuple, dict, str, range)):
+        return True
+    ring, name = type(R).__name__, type(o).__name__
+    if ring not in ("PolynomialRing_", "PolynomialRing_nf_"):
+        return False
+    ff = _sys.modules.get("_sage_ff")
+    return (name == "pAdicCappedRelativeElement" or ff is not None and isinstance(o, ff.IntegerMod)
+            or ring == "PolynomialRing_" and name in ("Polynomial_nf", "PolynomialInexact", "AlgebraicNumber", "AlgebraicReal"))
+
+
 def _foreign_nf_operand(o, R):
     """Whether o is another number field's element, or something nonzero over
     one (a zero series or polynomial converts, as on master), while R is over
@@ -722,7 +749,7 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr) and R.base_ring() is not _sa().SR:
+        if _only_converts(o, R) or _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr) and R.base_ring() is not _sa().SR:
             # (a symbolic o is no element of R, whose conversion would read any one symbol as the variable: the
             # two meet in SR, or nowhere; over SR it is a constant)
             return None
@@ -1935,6 +1962,8 @@ class QuotientElement:
     def _coerce(self, o):
         if isinstance(o, QuotientElement):
             return o if o._S == self._S else None
+        if _only_converts(o, self._S._R):
+            return None
         if isinstance(o, (list, tuple)):
             return None  # (S([0, 1]) converts, but a list is no element: w == [0, 1] is False)
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
