@@ -30,7 +30,7 @@ const SHORT = 0.02, TIMES = 8, MOST = 4096;
 /** They take at least so many steps of the clock. */
 const STEPS = 4;
 /** A call of less than this part of the average compiled call does not say whether the function gains. */
-const TYPICAL = 0.25;
+const TYPICAL = 0.5;
 
 /** The step of the clock in ms: far below a microsecond in Node, 5 to 100 microseconds in a browser. */
 let step = 0;
@@ -72,7 +72,7 @@ export class Hot {
   private start = 0;
   private misses = 0;
   private saved = 0;
-  /** The compiled calls and their time, halved at each check. */
+  /** The compiled calls after the first check and their time, halved at each later one. */
   private calls = 0;
   private spent = 0;
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
@@ -109,8 +109,11 @@ export class Hot {
     const r = jit.tryCall(d, args, make => {
       const t = performance.now() - t0;
       // (a check costs the interpreter's time and the compiled call's)
-      this.calls++;
-      this.spent += t;
+      // (not the first: it compiled, and may have loaded the compiler)
+      if (this.checks > 0) {
+        this.calls++;
+        this.spent += t;
+      }
       // (no time at all: the clock has not moved. Over many calls the times still add up)
       if (check === Infinity || t > 0 && check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
       else this.saved += t * Math.max(this.ratio - 1, LEAST);
@@ -159,7 +162,7 @@ export class Hot {
     const t = performance.now() - t0, why = held.differs(value);
     if (why !== null) this.wrong(why, args);
     else {
-      const average = this.spent / this.calls;
+      const average = this.spent / (this.calls || 1);
       this.saved = 0;
       // (the last checks' calls count half as much each time: two checks can come between two large calls)
       this.spent /= 2;
