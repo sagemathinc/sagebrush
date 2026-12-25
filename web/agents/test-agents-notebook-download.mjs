@@ -65,7 +65,8 @@ async function page(blocked = "") {
     await P.until(`!!${row}`);
     await P.ev(`(${row}.click(), true)`);
   };
-  P.shown = (word = "look:") => P.until(`${CELL}?.querySelector(".mdout")?.textContent.includes(${JS(word)})`);
+  // (…and loaded: its cells are drawn a moment before the pane has it, and until then File > Download says it isn't loaded)
+  P.shown = (word = "look:") => P.until(`!!${CELL}?.querySelector(".mdout")?.textContent.includes(${JS(word)}) && /^Saved/.test(document.querySelector("${SHOWN} .hnb-saved")?.textContent ?? "")`);
   P.file = async (item) => {
     const btn = `document.querySelector('${SHOWN} [data-nb="filebtn"]')`;
     await P.ev(`(${btn}.click(), true)`);

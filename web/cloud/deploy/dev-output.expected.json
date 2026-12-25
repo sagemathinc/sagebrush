@@ -208,6 +208,31 @@
     "type": "text",
     "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"
    },
+   "HOST_RELAY": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "HostRelay"
+   },
+   "HOST_RELAY_PREAUTH": {
+    "type": "rate-limit",
+    "namespace": "4110",
+    "simple": {
+     "limit": 120,
+     "period": 60
+    }
+   },
+   "HOST_RELAY_REG": {
+    "type": "rate-limit",
+    "namespace": "4111",
+    "simple": {
+     "limit": 30,
+     "period": 60
+    }
+   },
+   "HOST_RELAY_ACCOUNTS": {
+    "type": "text",
+    "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"
+   },
    "ADMIN_ACCOUNTS": {
     "type": "text",
     "value": "789c0bf5-f63c-4b9f-981b-5965921775ad"
@@ -272,6 +297,10 @@
     "storage": "sqlite"
    },
    "RemoteAccount": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "HostRelay": {
     "type": "durable-object",
     "storage": "sqlite"
    }

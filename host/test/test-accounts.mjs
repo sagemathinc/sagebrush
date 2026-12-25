@@ -3,7 +3,7 @@
 // log line has a credential, a folder or a program's output.
 //   bun host/test/test-accounts.mjs
 // ci: checks.1 order=76 runner=bun
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
@@ -329,6 +329,31 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(stays === "rel" && K.accounts.account(y).id === "default", "a conversation removed: nothing of which sign-in it was on is kept", stays);
   await K.accounts.signOut("claude", "rel");
   ok(!existsSync(join(rel, "secret")), "…and signing out reaches the same folder");
+  K.stop();
+}
+
+// ---- a conversation held to a mode: another sign-in, the same folder of its own; never a sign-in's
+{
+  const d = join(home, "held"), h = join(home, "held-home"), work = join(h, "work"), rel = join(work, "rel"); mkdirSync(d); mkdirSync(rel, { recursive: true }); mkdirSync(join(h, "proj")); signInAt(rel);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "rel", agent: "claude", configDir: "rel" }] });
+  const K = start({ dir: d, home: h, work }), c = K.chats.create("claude", "held").id, own = join(realpathSync(h), "sagebrush-agents"), proj = join(realpathSync(h), "proj");
+  let n = 0;
+  const said = () => K.chats.get(c).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("\n");
+  const turn = async (text) => { K.chats.send(c, { id: `h${++n}`, text }); await until(() => finished(K.chats.get(c)) === n); const l = readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x.argv?.includes("-p")).at(-1); return [l.cwd, l.env.CLAUDE_CONFIG_DIR]; };
+  K.chats.set(c, { mode: "acceptEdits" });
+  const a = await turn("remember pear");
+  ok(JSON.stringify(a) === JSON.stringify([own, OWN]), "a sign-in's folder in the host's working folder: a conversation held to a mode works in one of its own", a);
+  K.accounts.limited(K.chats.get(c).meta);
+  const b = await turn("what fruit");
+  ok(JSON.stringify(b) === JSON.stringify([own, rel]) && /what fruit: pear/.test(said()), "its sign-in limited: it goes on with the other, in the same folder, with all that was said", [b, said()]);
+  K.chats.set(c, { folder: "~/proj" });
+  const e = await turn("what fruit");
+  ok(JSON.stringify(e) === JSON.stringify([proj, rel]), "a folder chosen since: there, on the same sign-in", e);
+  const no = [work, rel].map((f) => { try { return K.chats.set(c, { folder: f }).folder; } catch (x) { return x.message; } });
+  ok(no.every((x) => /keeps its own files there/.test(x)) && K.chats.get(c).meta.folder === proj, "a sign-in's folder, or one that holds it, can't be chosen", no);
+  await K.accounts.signOut("claude", "rel"); K.accounts.report("claude", "default", { status: "allowed", rateLimitType: "five_hour", resetsAt: Math.floor(Date.now() / 1000) + 3600, utilization: 0 });
+  const f = await turn("what fruit");
+  ok(JSON.stringify(f) === JSON.stringify([proj, OWN]) && K.chats.get(c).meta.mode === "acceptEdits" && completed(K.chats.get(c)), "that sign-in signed out: back on the first, its folder and mode as they were", f);
   K.stop();
 }
 

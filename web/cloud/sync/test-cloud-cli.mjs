@@ -230,7 +230,7 @@ try {
   for (const [m, path, status, json] of open) { const r = await cloud(p1.token, m, path, json ? { json } : {}); ok(r.status === status, `open: ${m} ${path.replace(vid, "<vid>").replace(foreign, "<push>")}: ${status} (${r.status} ${r.code})`); }
   const shut = [
     ["POST", "volumes", { sealed_meta: "s", config: b64("c"), key_commitment: "kc" }], ["POST", "own", { vid }], ["DELETE", `volumes/${vid}`], ["POST", `volumes/${vid}/delete`, {}], ["POST", `volumes/${vid}/purge`, {}],
-    ["GET", "token"], ["POST", "token", {}], ["GET", `volumes/${vid}/feed`], ["GET", `volumes/${vid}/anything-new`], ["GET", ""], ["GET", "device"], ["GET", "device/"],
+    ["GET", "token"], ["POST", "token", {}], ["GET", `volumes/${vid}/feed`], ["GET", "feed"], ["GET", `volumes/${vid}/anything-new`], ["GET", ""], ["GET", "device"], ["GET", "device/"],
     ["POST", "device/chain", { entry: "x" }], ["PUT", `device/volume-key/${vid}`, {}], ["GET", `device/enroll/${newId()}/1`], ["GET", "device/keyring/0"], ["GET", `volumes/${vid}/head/`], ["GET", `volumes/${vid}/head/x`],
   ];
   for (const [m, path, json] of shut) { const r = await cloud(p1.token, m, path, json ? { json } : {}); ok(r.status === 403 && r.code === "forbidden", `not open: ${m} ${path.replace(vid, "<vid>")}: 403 (${r.status} ${r.code})`); }

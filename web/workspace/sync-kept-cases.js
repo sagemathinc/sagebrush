@@ -382,12 +382,12 @@ export async function run() {
         if (typeof p !== "object") throw new Error("stage: " + p);
         await S.applyOps(v.w, ns, log, { prefix: S.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
         await S.logDone(v.w, ns, (await S.passOf(v.w, ns)).gen);
-        while (!(await S.captureStep(v.w, ns)));
-        const d = await S.rebuildDone(v.w, ns);
+        while (!(await S.captureStep(v.w, ns, p.gen)));
+        const d = await S.rebuildDone(v.w, ns, p.gen);
         if (d !== "committed") throw new Error("rebuild: " + d);
-        while (!(await S.viewStep(v.w, ns)).done);
-        while (!(await S.retireStep(v.w, ns)));
-        await S.rebuiltAcked(v.w, ns, next - 1);
+        while (!(await S.viewStep(v.w, ns, p.gen)).done);
+        while (!(await S.retireStep(v.w, ns, p.gen)));
+        await S.rebuiltAcked(v.w, ns, p.gen, next - 1);
       };
       return { ns, ob, ix, over, up, rebuild };
     };

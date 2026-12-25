@@ -42,7 +42,7 @@
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
 import { MAX_MARKS } from "../../sync-protocol/marks.ts";
-import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { onAccountPurge, onAccountPurgeWaits, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
@@ -51,7 +51,7 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { e2eFor, e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { e2eFor, e2eOn, agentOn, allowed, driveFor, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
@@ -200,6 +200,18 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged'").bind(hash).first());
 }
 
+/** Sessions signed out: their feeds of the cloud drive end too (feed.ts), whether or not sync is on.  Never a reason to
+ * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
+async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
+  const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !driveFor(env, account)) return;
+  try {
+    await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
+  } catch {
+    console.log(JSON.stringify({ code: "drive_feed_end_failed" }));
+  }
+}
+
 /**
  * Every session of an account revoked at sync, before sharing deletes them all (a sign-out everywhere, a disable): each
  * revocation lasts as long as its session could, its later end.  A session made while the revocations are awaited would
@@ -252,6 +264,7 @@ onSessionsEnded({
   },
   ended: async (shareEnv, account, sessions, before) => {
     const env = shareEnv as unknown as Env;
+    await endFeeds(env, account, await accountHash(account), sessions.map((s) => ({ session: s.session, expires: s.ends * 1000 })));
     const done = before instanceof Set ? (before as Set<string>) : new Set<string>();
     const left = sessions.filter((s) => !done.has(s.session));
     if (left.length === 0 || !env.SYNC_ACCOUNT || !env.SHARE_DB) return;
@@ -274,8 +287,20 @@ export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid:
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
+  // (its cloud volumes: their deletion begins now, and nothing here waits for it or fails with it, so the account's
+  // remotes and shares go in this same run.  The purge isn't done before they are: volumesLeft, below)
+  await volumesLeft(shareEnv, account).catch(() => true);
 };
 onAccountPurge(syncAccountPurge);
+/** Whether a deleted account still has cloud volumes (web/cloud/sync/volume.ts), each of which waits for the last upload
+ *  that could still land.  It has them deleted, so it is for an account's deletion only. */
+export const volumesLeft = async (shareEnv: ShareEnv, account: string): Promise<boolean> => {
+  const { SYNC_VOLUME } = shareEnv as unknown as VolumeEnv;
+  if (!SYNC_VOLUME) return false;
+  const owner = await accountHash(account);
+  return (await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
+};
+onAccountPurgeWaits(volumesLeft);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
@@ -295,6 +320,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
           return err(503, "busy", { message: "signing out didn't finish; try again" });
         }
       }
+      if (who) await endFeeds(env, who.id, await accountHash(who.id), [{ session: who.session, expires: who.expires * 1000 }]);
     }
     return null;
   }
