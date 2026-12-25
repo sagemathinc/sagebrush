@@ -5,7 +5,7 @@
 // ci: checks.1 order=57 runner=bun
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
@@ -203,6 +203,14 @@ const B = relay({ origin: "ws://relay-b.example" });
     ok(held.ok?.t === "ok" && codes.every((c) => c === 4408), "a token list that can't be read now: hosts and clients, known before or not, are told to come again (4408)", codes);
     writeState(bad, TOKENS, { tokens: [{ sha256: tokenHash(gone), account: "acct-1" }] });
     ok((await registerRaw(at(B), newSigner(), { token: gone })).ok?.t === "ok", "…and once it's right, by what it says then");
+    // (its permission withdrawn: neither its text nor when that was written is another; root reads any)
+    if (process.getuid?.()) {
+      chmodSync(bad, 0);
+      const now = await Promise.all([registerRaw(at(B), newSigner(), { token: gone }).then((r) => r.c.closed), connectRaw(at(B), idOf(sb.pub), gone).closed]);
+      ok(now.every((c) => c.code === 4408), "a token list this may no longer read: come again (4408), not what it said before", now.map((c) => c.code));
+      chmodSync(bad, 0o600);
+      ok((await registerRaw(at(B), newSigner(), { token: gone })).ok?.t === "ok", "…and once it may again, by the list");
+    }
     held.c.close();
   }
   // (a check that fails says nothing about who asked: come again, never "not admitted", and what's there stays)

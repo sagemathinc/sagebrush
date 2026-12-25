@@ -19,13 +19,13 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
-import { agentEnv } from "./agents/turn.ts";
+import { agentEnv, copyRecord } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -178,11 +178,8 @@ export function startHost(o: HostOptions) {
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
-    const to = join(d, name), tmp = `${to}.${process.pid}.part`;
-    copyFileSync(from, tmp);
     // (a copy keeps the program's own mode: the host's copy is the host's alone)
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, to);
+    copyRecord(from, join(d, name), 0o600);
   };
 
   const tools = new ToolTable(log);

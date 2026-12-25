@@ -8,10 +8,10 @@
 // interrupt); a thread Codex can't resume for any other reason (a busy database, a provider or folder not found) stays
 // the conversation's, and the turn says why; only a thread Codex says it no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
-import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { toolOutcome, toolWords } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -145,7 +145,7 @@ export class CodexDriver {
     const k = this.o.kept?.(chat);
     if (k && existsSync(k.file) && !k.rel.split(/[\\/]/).includes("..")) {
       const to = join(home, k.rel);
-      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyFileSync(k.file, to); }
+      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyRecord(k.file, to); }
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {

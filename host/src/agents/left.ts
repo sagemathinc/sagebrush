@@ -15,6 +15,16 @@ type Run = { pid: number; started: string };
 type Kept = { by: Run; runs: Run[] };
 const isRun = (x: any): x is Run => Number.isSafeInteger(x?.pid) && x.pid > 1 && typeof x.started === "string" && !!x.started;
 
+/** Whether the host that wrote a list still runs; while a process has its number, a host whose start isn't known, in the
+ *  list or now, counts as running. */
+function runsStill(by: any): boolean {
+  if (!Number.isSafeInteger(by?.pid) || by.pid <= 1) return false;
+  const at = startedAt(by.pid);
+  if (at !== null) return !by.started || at === by.started;
+  if (process.platform === "linux") return false; // (it has ended: one that only waits to be collected too)
+  try { process.kill(by.pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+}
+
 /** Every process now (none that has ended and only waits to be collected), with what's right under each. */
 type Table = { started: Map<number, string>; under: Map<number, number[]> };
 function table(): Table {
@@ -46,12 +56,16 @@ const LIST = /^(\d{1,10})-[0-9a-f]{8}\.json(\.part)?$/;
 export function runningPrograms(dir: string, log: (s: string) => void = () => {}) {
   const me: Run = { pid: process.pid, started: startedAt(process.pid) ?? "" }, file = join(dir, `${me.pid}-${randomBytes(4).toString("hex")}.json`);
   const runs = new Map<number, string>();
+  // (what the last look found under each: written again with whatever starts or ends before the next one)
+  let found = new Map<number, Map<number, string>>();
   let written = "", said = "", timer: ReturnType<typeof setTimeout> | undefined;
   /** The list as it is now, written if it's another than the last one that was (one that couldn't be is tried again at
    *  the next look; not flushed to the disk: what a power cut loses, it ended too). */
   const save = (t?: Table) => {
-    const all = new Map(runs);
-    if (t) for (const [pid, at] of runs) if (t.started.get(pid) === at) for (const p of family(t, pid)) all.set(p, t.started.get(p)!);
+    if (t) { found = new Map(); for (const [pid, at] of runs) if (t.started.get(pid) === at) found.set(pid, new Map([...family(t, pid)].map((p) => [p, t.started.get(p)!]))); }
+    const all = new Map<number, string>();
+    for (const [pid, at] of runs) { for (const [p, s] of found.get(pid) ?? []) all.set(p, s); all.set(pid, at); }
+    me.started ||= startedAt(me.pid) ?? "";
     const text = JSON.stringify({ by: me, runs: [...all].map(([pid, started]) => ({ pid, started })) } satisfies Kept);
     if (text === written) return;
     try {
@@ -88,7 +102,7 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
         try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what a host left running couldn't be read; it's kept: ${(e as Error).message}`); continue; }
         try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what a host left running wasn't one; it's removed"); try { rmSync(f, { force: true }); } catch {} continue; }
         // (another host running on this folder: they're its own)
-        if (isRun(k.by) && startedAt(k.by.pid) === k.by.started) continue;
+        if (runsStill(k.by)) continue;
         try {
           // (held first, till nothing new is found under them: one that's starting another can't slip through)
           const all = new Set<number>(), sig = (p: number, s: NodeJS.Signals) => { try { process.kill(p, s); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; } };
@@ -101,6 +115,7 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
     },
     onProcess(pid: number | undefined, on: boolean) {
       if (!pid) return;
+      found.delete(pid);
       if (on) { const at = startedAt(pid); if (!at) return; runs.set(pid, at); } else if (!runs.delete(pid)) return;
       save(); again(on ? LOOK_MS / 4 : LOOK_MS);
     },

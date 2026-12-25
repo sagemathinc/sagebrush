@@ -10,11 +10,11 @@
 // instructions) goes to Claude Code in files only this user can read (0600 in a 0700 folder), never in argv, which any
 // local user can see with ps.
 import { spawn, type Subprocess } from "bun";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
-import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -76,7 +76,7 @@ export function placeTranscript(from: string, cwd: string, session: string, conf
     }
     if (!to || !existsSync(from)) return false;
     mkdirSync(join(to, ".."), { recursive: true });
-    if (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs) copyFileSync(from, to);
+    if (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs) copyRecord(from, to);
     return true;
   } catch { return false; }
 }
@@ -203,11 +203,15 @@ export class ClaudeDriver {
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
-    if (s.started && this.o.kept) placeTranscript(this.o.kept(chat), cwd, s.id, account.configDir);
+    // (the newest there is: the host's copy lacks what was said in a turn that was interrupted, or that a host was killed
+    //  in; the account that ran it has it)
+    const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
+    if (s.started && this.o.kept) may(this.o.kept(chat));
     for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
       const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
-      if (f && (s.started || hasBegun(f))) placeTranscript(f, cwd, s.id, account.configDir);
+      if (f && (s.started || hasBegun(f))) may(f);
     }
+    from.sort((a, b) => b.at - a.at).some((x) => placeTranscript(x.f, cwd, s.id, account.configDir));
     // (the host may have been killed before it could note that Claude Code began the session: it goes on, for the same id
     //  can't begin another; or before Claude Code wrote anything of it: there's nothing to go on with, and it begins again)
     const file = findTranscript(s.id, account.configDir, cwd), began = s.started ? !!file || !canList(account.configDir) : hasBegun(file);

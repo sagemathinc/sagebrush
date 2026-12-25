@@ -4,10 +4,11 @@
 //   bun host/test/test-left.mjs
 // ci: checks.1 order=91 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { runningPrograms } from "../src/agents/left.ts";
+import { copyRecord } from "../src/agents/turn.ts";
 import { startedAt } from "../src/kernels/started.ts";
 import { openTools } from "../src/agents/openmodel/tools.ts";
 import { Checker } from "../src/checks/checks.ts";
@@ -48,9 +49,23 @@ const alive = (p) => startedAt(p) !== null;
   const z = linux ? start("sleep 0.1 & exec sleep 60") : null; await sleep(300);
   const by = z ? { pid: under(z.pid)[0], started: "" } : gone;
   if (z) { const s = readFileSync(`/proc/${by.pid}/stat`, "utf8"); by.started = `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${s.slice(s.lastIndexOf(")") + 2).split(" ")[19]}`; ok(/\) Z /.test(s), "(it's still listed by the system)"); }
+  // (a host whose start isn't known, one that runs: they're its own)
+  writeFileSync(name, JSON.stringify({ by: { pid: process.pid, started: "" }, runs: [first] })); fresh();
+  ok(alive(a.pid) && existsSync(name), "a list that doesn't say when its host started, while that host runs: kept, and nothing is ended");
+  const were = kids.every(alive);
   writeFileSync(name, JSON.stringify({ by, runs: [first] })); fresh();
-  ok(kids.every(alive) && await until(() => !alive(a.pid) && !kids.some(alive), 3000) && (!linux || kids.length > 0) && !existsSync(name), "what a host that's gone left running is ended, with what it had started", kids);
+  ok(were && await until(() => !alive(a.pid) && !kids.some(alive), 3000) && (!linux || kids.length > 0) && !existsSync(name), "what a host that's gone left running is ended, with what it had started", kids);
   ok(alive(b.pid), "…and one that was over for the host isn't");
+  // (what's under an agent is still in the list when another program starts or ends before the next look)
+  if (linux) {
+    const at = join(home, "programs-both"), two = runningPrograms(at), c = start("sleep 60 & sleep 60"); await sleep(200);
+    const list = () => { try { return JSON.parse(readFileSync(join(at, readdirSync(at).find((n) => n.endsWith(".json"))), "utf8")).runs.map((r) => r.pid); } catch { return []; } }, kids = under(c.pid);
+    two.onProcess(c.pid, true);
+    const seen = kids.length === 2 && await until(() => kids.every((k) => list().includes(k)), 5000);
+    two.onProcess(b.pid, true); const on = list(); two.onProcess(b.pid, false); const off = list();
+    ok(seen && on.includes(b.pid) && !off.includes(b.pid) && [on, off].every((l) => kids.every((k) => l.includes(k))), "another program started, or ended: what the first one runs stays in the list", { kids, on, off });
+    two.onProcess(c.pid, false); try { process.kill(-c.pid, "SIGKILL"); } catch {}
+  }
   for (const p of [b, z]) try { process.kill(-p.pid, "SIGKILL"); } catch {}
 }
 {
@@ -110,6 +125,22 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
     writeFileSync(join(folder(was), `${ids[i]}.jsonl`), JSON.stringify(mine) + "\n");
     const got = await how(ids[i], undefined, { ...started(ids[i]), kept: () => join(home, "no-copy"), configDirs: () => [undefined, was, now] }, { id: "now", configDir: now });
     ok(got === "completed,goes on", `the host killed at a conversation's first message, then another account (its folder of conversations: ${there}): it goes on there`, got);
+  }
+  // (a turn interrupted after Claude Code had written the message, which the host's own copy lacks; the other account is
+  //  then used, and the first one again: neither of them loses it, whatever was copied when)
+  {
+    const id = "00000000-0000-4000-8000-000000000106", [one, two] = ["one", "two"].map((n) => ({ id: n, configDir: join(home, `claude-${n}`) })), copy = join(home, "copy.jsonl");
+    const at = (a) => join(folder(a.configDir), `${id}.jsonl`), has = (f, w) => readFileSync(f, "utf8").includes(w), line = (w) => JSON.stringify({ type: "user", message: { content: w } }) + "\n", old = (f, s) => utimesSync(f, Date.now() / 1000 - s, Date.now() / 1000 - s);
+    const o = { ...started(id), kept: () => copy, onTranscript: (_, f) => copyRecord(f, copy, 0o600), configDirs: () => [undefined, one.configDir, two.configDir] };
+    writeFileSync(at(one), line("apple")); old(at(one), 60); copyRecord(at(one), copy, 0o600); const same = statSync(copy).mtimeMs - statSync(at(one)).mtimeMs;
+    writeFileSync(at(one), line("apple") + line("pear")); old(at(one), 30);
+    const D = make(id, join(STUBS, "claude"), o), turn = (a) => D.turn("s", "t", "hello", () => {}, a).done;
+    ok(Math.abs(same) < 1 && await turn(two) === "completed" && has(at(two), "pear"), "a message whose turn was interrupted, then another account: it's there", readFileSync(at(two), "utf8"));
+    writeFileSync(at(two), readFileSync(at(two), "utf8") + line("plum"));
+    ok(await turn(one) === "completed" && ["apple", "pear", "plum"].every((w) => has(at(one), w)), "…and back in the first one, with what the other added", readFileSync(at(one), "utf8"));
+    // (only the host's copy is newer in name: put there by an older host, or a clock)
+    writeFileSync(copy, line("apple")); old(copy, 90); D.stopAll();
+    ok(await make(id, join(STUBS, "claude"), o).turn("s", "t", "hello", () => {}, two).done === "completed" && has(at(two), "pear") && has(at(two), "plum"), "an older copy never replaces a newer transcript");
   }
   if (was === undefined) delete process.env.STUB_LOG; else process.env.STUB_LOG = was;
 }
