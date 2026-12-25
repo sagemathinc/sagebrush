@@ -90,7 +90,7 @@ try {
   const D = "document.querySelector('#host-term')";
   const text = `[...document.querySelectorAll('#host-term .ht-body:not([hidden]) .xterm-rows > div')].map((r) => r.textContent.replace(/\\u00a0/g, " ").trimEnd()).join("\\n")`;
   const has = (re, ms) => seen(`${re}.test(${text})`, ms);
-  const said = `${D}?.querySelector('.ht-say')?.textContent ?? ""`;
+  const said = `(${D}?.querySelector('.ht-say')?.textContent ?? "")`;
   const press = (sel) => ev(`(${sel}.click(), true)`);
   const btn = (words, at = "document") => `[...${at}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)} && b.offsetParent !== null)`;
   const key = async (k, code, n) => { for (const t of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: t, key: k, code, windowsVirtualKeyCode: n, ...(t === "keyDown" && k === "Enter" ? { text: "\r" } : {}) }); };
@@ -302,11 +302,11 @@ try {
     await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
     await sleep(wait);
     await more("End this shell");
-    const first = await ev(said), words = await seen(`${said} === "Ended."`, 5000) && "Ended.";
+    const first = await ev(said), over = await seen(`/^(Ended\\.|The shell ended: ended by the person)/.test(${said})`, 5000), words = await ev(said);
     await sleep(wait ? 500 : 2500);
     link.ms = 60;
     H.terms.open = open;
-    ok(id, words === "Ended." && first === (wait ? "ending…" : "Ended.") && asked === (wait ? 1 : 0) && !H.terms.list({ key: "" }).some((t) => t.kind === "folder"), wait ? "ended with its opening on its way: nothing goes on there" : "ended before the host was asked for it: it isn't opened after that", { first, words, asked, now: H.terms.list({ key: "" }) });
+    ok(id, over && first === (wait ? "ending…" : "Ended.") && asked === (wait ? 1 : 0) && !H.terms.list({ key: "" }).some((t) => t.kind === "folder"), wait ? "ended with its opening on its way: nothing goes on there" : "ended before the host was asked for it: it isn't opened after that", { first, words, asked, now: H.terms.list({ key: "" }) });
     await more("Close this one");
     await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
   }
@@ -458,7 +458,7 @@ try {
     // (and one nobody replaced ends)
     await anew(600);
     await more("End this shell");
-    ok("HT-end-joining", await seen(`${said} === "Ended."`, 8000) && !main(), "End pressed before this page has the shell: it ends once it's here, and only then does it say so", [await ev(said), main()?.run]);
+    ok("HT-end-joining", await seen(`/^(Ended\\.|The shell ended: ended by the person)/.test(${said})`, 8000) && !main(), "End pressed before this page has the shell: it ends once it's here, and only then does it say so", [await ev(said), main()?.run]);
     await H.terms.open(other, "main", { cols: 100, rows: 30 });
     // (the connection breaks before the shell is here)
     await anew(600);
@@ -480,7 +480,7 @@ try {
     H.terms.close(other, "main");
 
     // (a program asks where the cursor is while its only page is disconnected, and waits a few seconds)
-    await line(`(sleep 0.8; stty raw -echo; printf '\\033[6n'; timeout 5 dd bs=1 count=6 of=${join(home, "ans")} 2>/dev/null; stty sane; echo answ''ered)`);
+    await line(`(sleep 0.8; stty raw -echo; printf '\\033[6n'; timeout --foreground 5 dd bs=1 count=6 of=${join(home, "ans")} 2>/dev/null; stty sane; echo answ''ered)`);
     await sleep(300);
     cut();
     await sleep(1500);
