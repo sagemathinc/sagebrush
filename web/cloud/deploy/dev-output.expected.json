@@ -106,6 +106,13 @@
     "type": "text",
     "value": "1"
    },
+   "SYNC_E2E": {
+    "type": "text",
+    "value": "1"
+   },
+   "CLOUD_ACCOUNTS": {
+    "type": "secret"
+   },
    "R2_ACCOUNT_ID": {
     "type": "secret"
    },

@@ -44,9 +44,12 @@ export interface SyncEnv {
   /** design/agent-endpoint.md (fs-sync step 1a): "1" turns on agents' grants and /api/agent/v1/, and only where
    * SHARE_DEV is "1" (DEV) and GRANT_TAG_KEY is bound; unset, off */
   SYNC_AGENT?: string;
-  /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, and only where
-   * SHARE_DEV is "1" (DEV); unset, off */
+  /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, only where SHARE_DEV is
+   * "1" (DEV), begun only by the accounts in CLOUD_ACCOUNTS; unset, off */
   SYNC_E2E?: string;
+  /** comma-separated account ids that may begin a key chain and have cloud volumes, whether they may sync or not; unset,
+   * empty, or with an entry that is no account id, nobody */
+  CLOUD_ACCOUNTS?: string;
   /** the key of a grant token's tag (design/agent-endpoint.md §2): a secret, the owner's; without it agents are off */
   GRANT_TAG_KEY?: string;
   COCALC_ORIGIN?: string;
@@ -96,10 +99,25 @@ export function agentOn(env: SyncEnv): boolean {
   return env.SYNC_AGENT === "1" && env.SHARE_DEV === "1" && !!env.GRANT_TAG_KEY;
 }
 
-/** Whether the E2E key chain and the enrollment mailbox are on (design/e2e-encryption.md, PR 2c): SYNC_E2E "1" on DEV
- * only (SHARE_DEV "1"), so a stray binding in production turns nothing on. */
+/** Whether the E2E key chain and the enrollment mailbox are on here (design/e2e-encryption.md, PR 2c): SYNC_E2E "1" on DEV
+ * only (SHARE_DEV "1"), so a stray binding in production turns nothing on.  Who may begin one: e2eFor. */
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
+}
+
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Whether `account` may begin a key chain here: where it is on, the accounts in CLOUD_ACCOUNTS and no others.  One entry
+ * that is no account id ("*", say), and the whole list is nobody: a list is right or it is off.  A chain once begun is the
+ * account's whatever the list says later (SyncAccount.e2eMay): its devices read it, change it and sync as before. */
+export function e2eFor(env: SyncEnv, account: string): boolean {
+  const list = (env.CLOUD_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return e2eOn(env) && list.every((s) => ACCOUNT_ID.test(s)) && list.includes(account);
+}
+
+/** Whether `account` may have cloud volumes (My files) here: who may sync, and who may begin a key chain, which their keys
+ * are kept in.  One list is enough: My files needs no sync of notebooks, and nothing of sync comes with it. */
+export function driveFor(env: SyncEnv, account: string): boolean {
+  return allowed(env, account) || e2eFor(env, account);
 }
 
 /** Whether `account` may sync here (§11): every signed-in account when SYNC_ADMIT is exactly "all" (its plan governs

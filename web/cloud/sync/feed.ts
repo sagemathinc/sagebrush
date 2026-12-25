@@ -14,7 +14,7 @@
 // than an account may have (the oldest goes); 4411 connect again, to be checked again (the session's known end has come,
 // or what the session or device is couldn't be read, or the account's key chain has begun).
 import { Bucket, RECHECK_MS } from "../../sync-protocol/protocol.ts";
-import { allowed, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { driveFor, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { SESSION_CHECK_DUE, pastEnd, recheckMs, sessionEnd } from "./session-end.ts";
 import { wire, wireText } from "./wire.ts";
 
@@ -136,7 +136,7 @@ export class VolumeFeed {
   private async still(ws: WebSocket, devices: Map<string | null, Promise<DeviceIs | null>>): Promise<boolean> {
     const att = ws.deserializeAttachment() as Attachment | null;
     const out = (code: number, why: string) => (this.close(ws, code, why), false);
-    if (!att || !allowed(this.env, att.account)) return out(4401, "the drive isn't open to this account");
+    if (!att || !driveFor(this.env, att.account)) return out(4401, "the drive isn't open to this account");
     if (pastEnd(att.expires)) return out(SESSION_CHECK_DUE, "connect again");
     const now = Date.now();
     if (now - att.checked >= recheckMs(this.env, RECHECK_MS)) {

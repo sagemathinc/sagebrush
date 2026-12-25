@@ -64,19 +64,25 @@ const Q = "e2e2e2e2-0010-4e2e-8e2e-e2e2e2e2e210"; // invalid resets, then a vali
 const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (the restricted tier)
 const W1 = "e2e2e2e2-0013-4e2e-8e2e-e2e2e2e2e213"; // adding a device needs a recent sign-in
 const W2 = "e2e2e2e2-0014-4e2e-8e2e-e2e2e2e2e214"; // so do the other changes of who opens the account's files
+const N1 = "e2e2e2e2-0015-4e2e-8e2e-e2e2e2e2e215"; // on the list of the accounts that may have a key chain, where there is one
+const N2 = "e2e2e2e2-0016-4e2e-8e2e-e2e2e2e2e216"; // not on it
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
+const { e2eFor } = await import("data:text/javascript;base64," + execFileSync("bun", ["build", join(here, "../../sync/env.ts"), "--format", "esm"]).toString("base64"));
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 // (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, N1, N2].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", CLOUD_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
+    // (who may have a key chain: one account of two; and a list that is nobody)
+    ...[["few", { CLOUD_ACCOUNTS: `, ${N1} ,` }], ["unset", {}], ["star", { CLOUD_ACCOUNTS: "*" }]].map(([name, list], i) =>
+      ({ ...base, name, bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", ...list, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: [name + ".test/*"], ratelimits: ratelimits("410" + (3 + i)) })),
   ],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -210,6 +216,46 @@ await section("the switch", async () => {
   const s = await enabled(A, "https://off.test");
   for (const [m, path] of [["GET", "/api/sync/v1/e2e/chain"], ["POST", "/api/sync/v1/e2e/chain"], ["GET", "/api/sync/v1/e2e/wrapper?kind=recovery"], ["GET", "/api/sync/v1/e2e/keyring/1"], ["POST", `/api/sync/v1/e2e/enroll/${newId()}/1`]])
     ok((await (m === "GET" ? get(s, A, path, "https://off.test") : post(s, A, path, {}, "https://off.test"))).status === 404, `off: ${m} ${path.split("?")[0]} is a 404`);
+});
+
+await section("the accounts that may have a chain", async () => {
+  const j = newId(), vol = "a".repeat(26), W = account(N2), g = await W.genesis();
+  const calls = [["GET", "chain?from=0"], ["POST", "chain", g.body], ["GET", "wrapper?kind=recovery"], ["GET", "keyring/1"], ["GET", "volume-key"], ["GET", "volume-key/" + vol], ["PUT", "volume-key/" + vol, {}],
+    ["GET", "enroll-cli"], ["POST", "enroll-cli", { session: j, access_hash: "0".repeat(64) }], ["POST", `enroll-cli/${j}/cancel`, {}], ["GET", "enroll"], ["GET", `enroll/${j}/1`], ["POST", `enroll/${j}/1`, { msg: "AAAA" }]];
+  const said = async (s, origin) => {
+    const out = [];
+    for (const [m, p, b] of calls) {
+      const r = await at(origin, "/api/sync/v1/e2e/" + p, { method: m, headers: { ...hdr(s, N2, origin), ...(b ? { "content-type": "application/json" } : {}) }, ...(b ? { body: JSON.stringify(b) } : {}) });
+      out.push([m + " " + p.replace(j, "<id>"), r.status, await r.text()]);
+    }
+    return out;
+  };
+  const off = await said(await enabled(N2, "https://off.test"), "https://off.test");
+  ok(off.every(([, status]) => status === 404), "(where the chain is off every route is a 404) " + JSON.stringify(off.filter(([, status]) => status !== 404)));
+  for (const name of ["few", "unset", "star"]) {
+    const origin = `https://${name}.test`, s = await enabled(N2, origin), got = await said(s, origin);
+    ok(JSON.stringify(got) === JSON.stringify(off), `${name}: an account that isn't listed gets what it gets where the chain is off, on every route ${JSON.stringify(got.filter((x, i) => JSON.stringify(x) !== JSON.stringify(off[i])))}`);
+    // (and the account's object itself, whatever calls it: a browser's routes, a command-line device's, a drive's token)
+    const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", name), o = ns.get(ns.idFromName("acct:" + hashOf(N2))), who = { account: N2 };
+    const refused = {
+      append: await o.e2eAppend({ ...who, ...g.body, fresh: true }), chain: await o.e2eChain({ ...who, from: 0 }), post: await o.e2eMailPost({ ...who, session: j, phase: 1, msg: "AAAA" }), waiting: await o.e2eWaiting(who),
+      code: await o.cliOpen({ ...who, session: j, access: "0".repeat(64) }), join: await o.cliJoin({ ...who, session: j, access: "A", msg: "AAAA" }), device: await o.cliDevice({ ...who, device: j }), token: await o.cloudProof({ ...who, device: j, challenge: "A", sig: "A" }),
+    };
+    ok(Object.values(refused).every((r) => r.error?.code === "forbidden" && /isn't enabled here/.test(r.error.detail?.message ?? r.error.message ?? JSON.stringify(r.error))), `${name}: its object refuses each of them too ${JSON.stringify(refused)}`);
+    const rows = await (await at(origin, "/__test/e2e?account=" + N2, { method: "POST", body: "{}" })).json();
+    ok(rows && Object.entries(rows).filter(([k]) => k.startsWith("e2e_")).every(([, n]) => n <= 0), `${name}: nothing was stored, not even a table ${JSON.stringify(rows)}`);
+    const st = await (await at(origin, "/api/sync/v1/status", { headers: { cookie: s, origin } })).json();
+    ok(st.available === true && st.state === "active", `${name}: and it syncs as before ${JSON.stringify(st).slice(0, 200)}`);
+  }
+  for (const [name, status] of [["few", 201], ["unset", 404], ["star", 404]]) {
+    const origin = `https://${name}.test`, s = await enabled(N1, origin), r = await post(s, N1, "/api/sync/v1/e2e/chain", (await account(N1).genesis()).body, origin);
+    ok(r.status === status, `${name}: ${status === 201 ? "the listed account begins its chain" : "nobody is listed: not this account either"} (${r.status})`);
+  }
+  const env = (CLOUD_ACCOUNTS, more = {}) => ({ SYNC_E2E: "1", SHARE_DEV: "1", CLOUD_ACCOUNTS, ...more });
+  for (const [list, may] of [[N1, true], [`${N2},${N1}`, true], [` ${N2} ,, ${N1}\n`, true], [N2, false], [undefined, false], ["", false], [",", false], ["*", false], [`${N1},*`, false], [`${N1} ${N2}`, false], [`${N1};${N2}`, false], [JSON.stringify([N1]), false], [N1.toUpperCase(), false], [N1.slice(0, -1), false], [`${N1},all`, false]])
+    ok(e2eFor(env(list), N1) === may, `the list ${JSON.stringify(list)}: ${may ? "it may" : "it may not"}`);
+  ok(!e2eFor(env("*"), "*") && !e2eFor(env(""), "") && !e2eFor(env(undefined), undefined), "no account at all is never listed");
+  ok(!e2eFor(env(N1, { SYNC_E2E: undefined }), N1) && !e2eFor(env(N1, { SHARE_DEV: undefined }), N1), "a list alone turns nothing on: not without the switch, and not off DEV");
 });
 
 let sA, WA, stA;

@@ -69,6 +69,8 @@ const MR = "5ea1ed00-0013-4e2e-8e2e-e2e2e2e2e213"; // a manifest held past its f
 const ND = "5ea1ed00-0016-4e2e-8e2e-e2e2e2e2e216"; // notebooks in the clear, some deleted, then genesis
 const BV = "5ea1ed00-0017-4e2e-8e2e-e2e2e2e2e217"; // a chunked file being checked as genesis lands
 const BF = "5ea1ed00-0015-4e2e-8e2e-e2e2e2e2e215"; // an upload that ends after genesis
+const OL = "5ea1ed00-0018-4e2e-8e2e-e2e2e2e2e218"; // a key chain begun while on the list, which then changes
+const OP = "5ea1ed00-0019-4e2e-8e2e-e2e2e2e2e219"; // none, and not on the list any more
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -77,13 +79,15 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV].join(",");
-const mf = new Miniflare(convertV4MiniflareOptions({
+const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV, OL, OP].join(",");
+/** The workers, with these accounts on the list of who may begin a key chain; its switch; and who may sync. */
+const options = (list, e2e = "1", sync = listed) => convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: sync, SYNC_E2E: e2e, ...(list === undefined ? {} : { CLOUD_ACCOUNTS: list }), SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
-}));
+});
+const mf = new Miniflare(options(listed));
 const db = await mf.getD1Database("SHARE_DB", "on");
 // (this repository's copy: sharing's migrations as every suite here applies them, both directories, test-harness.mjs)
 await migrate(db);
@@ -1169,6 +1173,86 @@ await section("a sealed op held across a release floor's rise: refused stale_bui
   await db.prepare("UPDATE client_floor SET c = 0 WHERE kind = 'compat'").run();
   await at(SITE, "/__test/floors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ advance_ms: 30_000 }) });
   try { ws.ws.close(); } catch {}
+});
+
+// (the list says who may begin a key chain: changed after one began, to another account, to "*" and to nothing)
+await section("a key chain begun by an account on the list goes on when the list no longer has it", async () => {
+  const { e2eStart, NO_DEVICE } = await import("data:text/javascript;base64," + execFileSync("bun", ["build", join(here, "../../workspace/sync-e2e.ts"), "--format", "esm", "--target", "browser"]).toString("base64"));
+  /** How a browser that never synced this account starts, asking this server; and what it asked. */
+  const fresh = async (s, id) => {
+    const asked = [];
+    const r = await e2eStart({ hash: hashOf(id), get: (p) => (asked.push(p), get(s, id, p)), chunk: async () => ({ DeviceKeys: { load: async () => null } }), here: { sealed: async () => false } });
+    return { ...r, asked };
+  };
+  const W = account(OL), g = await W.genesis(), plain = await account(OP).genesis(), id = newId();
+  ok((await post(await enabled(OL), OL, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(on the list: it begins its chain)");
+  let st = g.next, by = g.d, round = 0;
+  const grow = async (s, what, p) => {
+    const r = await answer(await post(s, OL, "/api/sync/v1/e2e/chain", p.body));
+    ok(r.status === 201 && r.head === p.next.head, `${what}: ${r.status} ${r.reason ?? r.error ?? ""}`);
+    st = p.next;
+  };
+  for (const [list, now] of [["another account", A], ["*", "*"], ["nothing", undefined]]) {
+    await mf.setOptions(options(now));
+    const s = await enabled(OL), at0 = `the list is ${list}`;
+    const ch = await answer(await get(s, OL, "/api/sync/v1/e2e/chain"));
+    ok(ch.status === 200 && ch.head?.hash === st.head && ch.entries.length === st.seq + 1, `${at0}: the account reads its chain (${ch.status})`);
+    ok((await get(s, OL, `/api/sync/v1/e2e/wrapper?kind=device&id=${by.id}`)).status === 200 && (await get(s, OL, "/api/sync/v1/e2e/wrapper?kind=recovery")).status === 200, `${at0}: its device's key and the recovery code's are given`);
+    const f = await fresh(s, OL);
+    ok(f.kind === "blocked" && f.reason === NO_DEVICE && f.asked.join() === "/api/sync/v1/e2e/chain?from=0", `${at0}: a browser new to it doesn't sync till it is set up, and only asked for the chain ${J(f)}`);
+    const add = await W.add(st, by);
+    await grow(s, `${at0}: another device is added`, add);
+    W.devices.push(add.nd);
+    const rm = await W.remove(st, by, add.nd);
+    await grow(s, `${at0}: a device is removed`, rm);
+    W.secrets.set(rm.ep.n, rm.ep.S);
+    W.devices = rm.left;
+    const rec = await W.recover(st);
+    await grow(s, `${at0}: the recovery code sets up a new device`, rec);
+    W.secrets.set(rec.ep.n, rec.ep.S);
+    W.rk = rec.rk2;
+    W.devices.push(rec.nd);
+    by = rec.nd;
+    const ws = await socket(s), dev = "sealed-dev-ol0" + ++round, w = await hello(ws, dev);
+    const op = await signed(W, by, st, dev, w.next_dseq), a = await ws.ask({ t: "sops", ops: [op] });
+    ok(a?.t === "ack" && Number.isInteger(a.ops?.[0]?.seq), `${at0}: it syncs sealed ${J(a)}`);
+    const log = await ws.ask({ t: "pull_index", after: 0 });
+    ok(log?.ops?.length === round && log.ops.at(-1).env === op.env, `${at0}: and reads its whole sealed log (${log?.ops?.length})`);
+    ws.ws.close();
+
+    // (an account with none can't begin one, whatever it asks)
+    const o = await enabled(OP), got = [];
+    for (const [m, p, b] of [["GET", "chain"], ["GET", "chain?from=x"], ["POST", "chain", plain.body], ["POST", "chain", {}], ["GET", "wrapper?kind=recovery"], ["GET", "keyring/1"], ["GET", "enroll"], ["GET", `enroll/${id}/1`], ["POST", `enroll/${id}/1`, { msg: "AAAA" }], ["GET", "no-such-route"]]) {
+      const r = await (m === "GET" ? get(o, OP, "/api/sync/v1/e2e/" + p) : post(o, OP, "/api/sync/v1/e2e/" + p, b));
+      got.push([p, r.status, await r.text()]);
+    }
+    ok(got.every(([, status, said]) => status === 404 && said === got[0][2]), `${at0}: an account without a chain gets the same 404 on every route ${J(got)}`);
+    const own = await (await objectOf(OP)).e2eAppend({ account: OP, ...plain.body, fresh: true });
+    ok(own.error?.code === "forbidden" && J(own).includes("isn't enabled here"), `${at0}: and its object lets it begin none ${J(own)}`);
+    ok(Object.values(await seam(OP, {})).every((n) => n === -1), `${at0}: nothing was stored for it`);
+    const p = await fresh(o, OP);
+    ok(p.kind === "plain", `${at0}: it syncs as before ${J(p)}`);
+  }
+  // (who may sync is apart: off that list too, the chain is read and changed as before, and what is synced isn't)
+  {
+    await mf.setOptions(options(A, "1", A));
+    const me = await signIn(OL), at0 = "on neither list";
+    const ch = await answer(await get(me, OL, "/api/sync/v1/e2e/chain"));
+    ok(ch.status === 200 && ch.head?.hash === st.head && ch.entries.length === st.seq + 1, `${at0}: the account reads its chain (${ch.status})`);
+    const add = await W.add(st, by);
+    await grow(me, `${at0}: another device is added`, add);
+    W.devices.push(add.nd);
+    await grow(me, `${at0}: and removed`, await W.remove(st, by, add.nd));
+    const no = await objectOf(OL), socketed = await at(SITE, "/api/sync/v1/account", { headers: { cookie: me, origin: SITE, upgrade: "websocket" } }), turned = await at(SITE, "/api/sync/v1/enable", { method: "POST", headers: { cookie: me, origin: SITE, "content-type": "application/json" }, body: "{}" });
+    const checks = await no.missing({ account: OL, blobs: [], bind: {} }), status = await (await get(me, OL, "/api/sync/v1/status")).json();
+    ok(socketed.status === 403 && turned.status === 403 && checks.error?.code === "forbidden" && status.available === false, `${at0}: no socket, no blobs, and sync can't be turned on ${J([socketed.status, turned.status, checks, status.available])}`);
+    await mf.setOptions(options(undefined));
+    await enabled(OL);
+  }
+  // (the switch is over all of it: a chain begun, and an account on the list)
+  await mf.setOptions(options(listed, "0"));
+  const s = await enabled(OL), own = await (await objectOf(OL)).e2eChain({ account: OL, from: 0 });
+  ok((await get(s, OL, "/api/sync/v1/e2e/chain")).status === 404 && own.error?.code === "forbidden" && J(own).includes("isn't enabled here"), `the switch off: no chain is read, not a begun one either ${J(own)}`);
 });
 
 await mf.dispose();

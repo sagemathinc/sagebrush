@@ -30,7 +30,8 @@ const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + 
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
 const ACCOUNTS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(acct);
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
-const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
+// (none of them may sync: My files' keys need no more than the list of who may have a key chain)
+const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_ACCOUNTS: "", SYNC_E2E: "1", ...R2 } });
 
 const dir = mkdtempSync(join(tmpdir(), "sb-recovery-")), entry = join(dir, "entry.ts"), ws = join(here, "../../workspace");
 writeFileSync(entry, [

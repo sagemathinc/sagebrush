@@ -78,7 +78,7 @@ const r2 = async (req) => {
   return new Response("<DeleteResult></DeleteResult>");
 };
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [["on", { CLOUD_VOLUMES: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
+  workers: [["on", { CLOUD_VOLUMES: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", CLOUD_ACCOUNTS: [A, N].join(","), SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");

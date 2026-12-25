@@ -22,7 +22,7 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { agentOn, allowed, e2eFor, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
@@ -499,10 +499,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  /** The checks every request makes first: this account, sync on, allowed (§2, §11). */
-  private admit(account: string, write: boolean) {
+  /** The checks every request makes first: this account, sync on, allowed (§2, §11); `sync` false: not whether it may
+   *  sync (the key chain's calls: e2eAdmit). */
+  private admit(account: string, write: boolean, sync = true) {
     if (!this.exists() || this.get("account_id") !== account) throw new SyncError("forbidden", "turn on sync first");
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (sync && !allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
     const st = this.state();
     // (not yet in D1: nothing is taken until the Worker confirms the registration, CORR-00F-1)
     if (st === "registering") throw new SyncError("forbidden", "turn on sync first");
@@ -4234,10 +4235,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * E2E_KEEP), and its devices still use it: its cloud volumes open only by it, and a lost device must still be removable.
    * So such an account's calls go through too. One with no chain may begin one where there are cloud volumes, whose keys
    * are kept under it: its files need no workspace sync. Elsewhere it turns sync on first; a deleted account has nothing.
+   * Who may sync (allowed) isn't asked for the same reason: who may begin a chain, or has one, is (e2eMay). What is synced
+   * asks it as ever.
    */
   private e2eAdmit(account: string) {
-    if (this.exists() && this.state() !== "registering") return this.admit(account, false);
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (this.exists() && this.state() !== "registering") return this.admit(account, false, false);
     const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
     const { CLOUD_VOLUMES, SYNC_VOLUME } = this.env as { CLOUD_VOLUMES?: string; SYNC_VOLUME?: unknown };
     if (!mine || this.deleted() || !(this.encrypted() || (CLOUD_VOLUMES === "1" && SYNC_VOLUME))) throw new SyncError("forbidden", "turn on sync first");
@@ -4252,9 +4254,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return this.e2e(account, bind);
   }
 
+  /** Whether this account has a key chain here or may begin one: the list (e2eFor) decides only who begins. One begun stays
+   * the account's, whatever the list says later: a new browser finds it, and the person can always remove a device or
+   * recover. Asked by the Worker for an account that isn't on the list. */
+  e2eMay(a: { account: string }): boolean {
+    return e2eFor(this.env, a.account) || (e2eOn(this.env) && this.encrypted());
+  }
+
   /** The checks every E2E call makes: the switch, admission, and the client's binding. Then the account's store, made once. */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
-    if (!e2eOn(this.env)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    if (!this.e2eMay({ account })) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
     this.e2eAdmit(account);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)

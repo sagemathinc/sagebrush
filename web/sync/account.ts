@@ -16,7 +16,7 @@ import {
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, enc, isKeyedAddress, isSealedSlice, type Batch, type DocKind, type Head, type Result,
 } from "../sync-protocol/protocol.ts";
 import { patchRef, unwrap, type BatchOut, type SessionIn } from "./doc.ts";
-import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { agentOn, allowed, e2eFor, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "./e2e-chain.ts";
 import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
@@ -2645,13 +2645,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
   // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
 
+  /** Whether this account has a key chain here or may begin one: the list (e2eFor) decides only who begins. One begun stays
+   * the account's, whatever the list says later: a new browser finds it, and the person can always remove a device or
+   * recover. Asked by the Worker for an account that isn't on the list. */
+  e2eMay(a: { account: string }): boolean {
+    return e2eFor(this.env, a.account) || (e2eOn(this.env) && this.encrypted());
+  }
+
   /**
    * The checks every E2E call makes: the switch, this account (read admission: E2E writes still go through while the
    * account is read-only or full, since removing a device or recovering is a safety action, but never while it is
    * being deleted), and the client's binding. Then the account's store, made once.
    */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
-    if (!e2eOn(this.env)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    if (!this.e2eMay({ account })) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
     this.admit(account, false);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)

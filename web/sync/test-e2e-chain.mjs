@@ -73,8 +73,10 @@ const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit:
 const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", CLOUD_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("4102") },
+    // (only B may have a key chain)
+    { ...base, name: "few", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", CLOUD_ACCOUNTS: B, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["few.test/*"], outboundService: cocalc, ratelimits: ratelimits("4103") },
   ],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -214,6 +216,12 @@ await section("the switch", async () => {
   const s = await enabled(A, "https://off.test");
   for (const [m, path] of [["GET", "/api/sync/v1/e2e/chain"], ["POST", "/api/sync/v1/e2e/chain"], ["GET", "/api/sync/v1/e2e/wrapper?kind=recovery"], ["GET", "/api/sync/v1/e2e/keyring/1"], ["POST", `/api/sync/v1/e2e/enroll/${newId()}/1`]])
     ok((await (m === "GET" ? get(s, A, path, "https://off.test") : post(s, A, path, {}, "https://off.test"))).status === 404, `off: ${m} ${path.split("?")[0]} is a 404`);
+  const few = "https://few.test", a = await enabled(A, few), b = await enabled(B, few), body = (await account(A).genesis()).body;
+  ok((await get(a, A, "/api/sync/v1/e2e/chain", few)).status === 404 && (await post(a, A, "/api/sync/v1/e2e/chain", body, few)).status === 404, "an account that isn't listed: a 404 too");
+  const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "few");
+  const own = await ns.get(ns.idFromName("acct:" + hashOf(A))).e2eAppend({ account: A, ...body, fresh: true });
+  ok(own.error?.code === "forbidden" && JSON.stringify(own).includes("isn't enabled here"), "and its object refuses it: " + JSON.stringify(own));
+  ok((await get(b, B, "/api/sync/v1/e2e/chain", few)).status === 200, "the listed one: its chain is read");
 });
 
 let sA, WA, stA;

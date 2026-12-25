@@ -44,7 +44,7 @@
 import { adminLength, bindPurge, sessionOf, signedWith, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../share/files.ts";
 import { accountHash, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, URL_MS, SyncError, type Result } from "../sync-protocol/protocol.ts";
-import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { e2eFor, e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { AGENT, tokenOf } from "./agent-token.ts";
 import { TIERED } from "./manifest.ts";
 import { Sha256 } from "./sha256.ts";
@@ -321,9 +321,10 @@ export async function handleSync(req: Request, env: Env): Promise<Response | nul
     return answer(await stub.indexRebuild({ account: who.id }), json);
   }
   // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices: a
-  // 404 while the switch is off. Every route carries the client's binding (x-sync-account, x-sync-generation).
+  // 404 while the switch is off, and for an account that has none and may not begin one (e2eMay). Every route carries the
+  // client's binding (x-sync-account, x-sync-generation).
   if (p.startsWith("/api/sync/v1/e2e/")) {
-    if (!e2eOn(env)) return err(404, "not found");
+    if (!e2eOn(env) || !(e2eFor(env, who.id) || (await stub.e2eMay({ account: who.id })))) return err(404, "not found");
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });

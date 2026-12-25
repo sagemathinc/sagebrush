@@ -50,7 +50,8 @@ await Promise.all([
   } finally { await h.stop(); }
 }));
 
-const h = await startCloud({ accounts: [A, B, NEVER], cloud: true, bindings: on, limits });
+// (A had sync on once and may not sync any more: its drive and its key chain, and with them its devices, need no more)
+const h = await startCloud({ accounts: [A, B, NEVER], cloud: true, bindings: { ...on, SYNC_ACCOUNTS: `${B},${NEVER}` }, limits });
 try {
   let addr = 0;
   // (each request from an address of its own, unless it names one: the limits are per address)
@@ -64,7 +65,8 @@ try {
   };
   const cloud = (token, method, path, o = {}) => req(method, "/api/cloud/v1/" + path, { ...o, token });
   const cA1 = await h.signIn(A), cB = await h.signIn(B);
-  for (const c of [cA1, cB]) ok((await h.enable(c)).status === 200, "sync on");
+  await (await h.mf.getD1Database("SHARE_DB", "sync")).prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, 1)").bind(hashOf(A)).run();
+  ok((await h.enable(cA1)).status === 403 && (await h.enable(cB)).status === 200, "sync on for B, and not to be had for A");
   await h.signIn(NEVER);
 
   // ---- the key chain's side, with the E2E core

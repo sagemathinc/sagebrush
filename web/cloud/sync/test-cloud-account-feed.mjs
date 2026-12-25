@@ -71,7 +71,8 @@ async function drive(h) {
   return { own, browser };
 }
 
-const h = await startCloud({ accounts: [A, B, C, D, E], cloud: true });
+// (A may begin a key chain and may not sync, the others the other way round: the drive is there for either)
+const h = await startCloud({ accounts: [A, B, C, D, E], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_ACCOUNTS: A, SYNC_ACCOUNTS: [B, C, D, E].join(",") } });
 try {
   const { own, browser } = await drive(h);
   const a1 = await browser(A), a2 = await browser(A), b = await browser(B);
