@@ -366,7 +366,15 @@ async function captureId(tx: IDBTransaction, ns: string, old: string | undefined
     return;
   }
   n.requests++;
-  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n, { sha256: e.sha256, jp }) : undefined;
+  const rec = await stateRecord(ev, jp, e, n);
+  // (its folder deleted by another device since, while it was left here for a change of its own: the folder that change
+  // names, if it is still in Trash, for the change brings it back)
+  if (e.kind === "file" && !rec.parent && !e.trashed && parentOf(e.path) !== "/") {
+    n.requests += 2;
+    const last = ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]).sort((a, b) => b.dseq - a.dseq)[0]?.op.parent;
+    if (last && (await ev.byIdent(last))?.kind === "folder") rec.parent = last;
+  }
+  const bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n, { sha256: e.sha256, jp }) : undefined;
   j.put({ ...rec, ...(bases ? { bases } : {}) } satisfies JournalRecord);
   // (its folders, to the root: a folder made or moved here and not yet confirmed is where its entries go)
   if (e.trashed) return;
@@ -677,6 +685,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
  * - old: the earlier journals' undrained records removed the same way (their prefix then to the cleanup list).
  * Returns whether retire is done (the phase then `announce`, with through = server_next - 1).
  */
+const TEXTS = new Set(["create", "write", "adopt"]);
 export async function retireStep(w: Workspace, ns: string, gen: number): Promise<boolean> {
   const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), out = tx.objectStore("outbox"), j = tx.objectStore("adoptJournal"), pins = tx.objectStore("pins");
@@ -766,6 +775,19 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
           // (its journal record read only when it has bytes to hand over)
           const jr = rec.pin !== undefined ? ((await req(j.get([jp, rec.id]))) as JournalRecord | undefined) : undefined;
           await remove(rec, jr);
+          // (a later write of its file, in the queue already, was made from this one, which the server never had: from what
+          // this one was made from, then, or it would be taken for another device's, and kept beside the file)
+          if (rec.op.sha256 && TEXTS.has(rec.op.op)) {
+            const next = ((await req(out.index("byIdent").getAll([ns, rec.id]))) as OutboxRecord[]).filter((r) => r.dseq > rec.dseq && r.op.sha256 && TEXTS.has(r.op.op)).sort((a, b) => a.dseq - b.dseq)[0];
+            if (next?.op.op === "write" && next.op.base === rec.op.sha256) {
+              // (the page's own object of it, if it goes too)
+              const r = recs.find((x) => x.dseq === next.dseq) ?? next, was = [recordBytes(r), chargeOf(r)], { base: _b, ...op } = r.op;
+              r.op = rec.op.base === undefined ? op : { ...op, base: rec.op.base };
+              out.put(r);
+              t.bytes += recordBytes(r) - was[0];
+              t.charged += chargeOf(r) - was[1];
+            }
+          }
           at.dseq = rec.dseq;
         }
         const took = Math.min(room, recs.length);

@@ -11369,7 +11369,7 @@ async function editInReusedFolder() {
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
-  const again = async (w) => {
+  const again = async (w, held = false) => {
     const nm = names(), had = await W.Workspace.open(nm);
     had.close();
     await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
@@ -11380,7 +11380,14 @@ async function editInReusedFolder() {
       for (const d of ["/z1", "/z2"]) await w2.mkdir(d);
       check(await until(() => settled(w2, c), 20_000), `${t0}: (its two changes up)`);
     } finally { await stop(c); w2.close(); }
-    return viewClient(w);
+    if (!held) return viewClient(w);
+    const max = W.OUTBOX.maxRecords;
+    W.OUTBOX.maxRecords = 0;
+    try {
+      const b = viewClient(w);
+      check(await until(() => b.stats.rebuildPasses > 0 && b.stats.rebuildDoneAt > 0, 20_000), `${t0}: (rebuilt, nothing looked at before) ` + J(b.status));
+      return b;
+    } finally { W.OUTBOX.maxRecords = max; }
   };
 
   for (const rebuild of [false, true]) {
@@ -11455,8 +11462,8 @@ async function editInReusedFolder() {
     ["then renamed here", { own: true }, "d"],
     ["that one deleted for good here after the save", { drop: true }, null],
     ["that one deleted for good on both before the save", { gone: true }, null],
-  ]) for (const rebuild of act.drop ? [true] : [true, false]) {
-    const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" : ""}`, x = await setUp(t);
+  ]) for (const rebuild of act.own ? ["queued before it", "queued after it", false] : act.drop ? [true] : [true, false]) {
+    const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" + (act.own ? ", the save " + rebuild : "") : ""}`, x = await setUp(t);
     let b2 = x.b, at = "/d/e.txt", dir = "/d";
     try {
       await x.wa.mkdir("/d");
@@ -11480,14 +11487,19 @@ async function editInReusedFolder() {
       if (act.empty) { await x.wb.remove("/b/c"); await x.wb.emptyTrash([(await inTrash(x.wb, x.own.c)).path]); }
       if (act.drop) await x.wb.emptyTrash([(await inTrash(x.wb, to)).path]);
       await ctl("set", { set: { fakeHttp: [] } });
-      b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+      // (in the queue as the rebuild begins, after two whose numbers are taken by then; or not looked at until it is done)
+      if (rebuild === "queued before it") {
+        await new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b))).scan();
+        check(J((await all(x.wb.ws, "outbox")).map((r) => r.op.op)) === J(["write", "rename", "write"]), `${t}: (queued)`);
+      }
+      b2 = rebuild ? await again(x.wb, rebuild === "queued after it") : viewClient(x.wb);
       await end(x, b2, t);
       if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
       for (const w of [x.wa, x.wb]) {
         const es = (await w.list("/", { recursive: true })).filter((e) => !e.path.startsWith("/Trash")), with4 = [];
         for (const e of es) if (e.kind === "file" && (await contentOf(w, e.path)) === "four") with4.push(e);
         const e = with4[0], c = e && es.find((q) => q.path === e.path.slice(0, e.path.lastIndexOf("/")));
-        check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to)), `${t}: the last text there once${want ? ", in the folder it was moved to" : ""}: ` + (await tree(w)));
+        check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to && e.path.split("/").at(-1) === at.split("/").at(-1))), `${t}: the last text there once${want ? ", in the folder it was moved to, by its name here" : ""}: ` + (await tree(w)));
       }
     } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
   }

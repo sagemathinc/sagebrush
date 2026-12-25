@@ -941,7 +941,11 @@ export class Outbox {
               if (!within(live.path!, TRASH) && (f === undefined || live.path!.normalize("NFC") !== `${f}/${jr.name}`.normalize("NFC"))) ops.push(mk("rename", live.path!, { to: await outOfTrash(placed), ...parent }));
             } else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             // (one that left a folder of the queue is at a name of its own, whatever the index has yet)
-            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: placed, ...parent }));
+            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) {
+              // (in a folder that went to Trash: that one comes back for an edit, and the file has its name there, not in Trash)
+              const edited = jr.kind === "file" && (!!before || (!!jr.sha256 && jr.sha256 !== live.sha256 && jr.bases?.length !== 0 && !!jr.bases));
+              ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: edited ? await outOfTrash(placed) : placed, ...parent }));
+            }
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
