@@ -245,6 +245,10 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
+
+
 def _tower(x):
     """Whether x is made of polynomials over a polynomial ring (_sage_tower),
     which have their own coercion."""
@@ -809,6 +813,10 @@ class FractionFieldElement:
             return r
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
+        # (a constant of QQ(i), such as I, gives True or False below, no equation)
+        if type(o).__name__ == "Expression" and not o._s.startswith("z") and type(self._num).__name__ in _UNIVARIATE + ("PolynomialInexact",):
+            f = self._symbolic(o)
+            return False if f is None else f == o
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
             if type(o).__name__ == "MFraction":
                 return self._flat_fraction() == o
@@ -817,10 +825,8 @@ class FractionFieldElement:
                     return False
                 return self._flat_fraction() == o._flat_value()
         if isinstance(o, _sa()._Expr) and self._num.base_ring() is not _sa().SR:
-            try:
-                return bool(_sa().SR(self) == o)
-            except TypeError:
-                return False  # (they meet nowhere)
+            f = self._symbolic(o)
+            return f is not None and bool(f == o)  # (None: they meet nowhere)
         self, o = _pair(self, o, "==")
         if o is None:
             return NotImplemented
@@ -828,6 +834,15 @@ class FractionFieldElement:
             return self._num * o._den == o._num * self._den
         except TypeError:
             return False
+
+    def _symbolic(self, o):
+        """self in SR, to compare with the expression o; None where it isn't
+        there (over GF(7))."""
+        SR = _sa().SR
+        try:
+            return SR(self._num) / SR(self._den)
+        except TypeError:
+            return None
 
     def __ne__(self, o):
         if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
@@ -837,6 +852,8 @@ class FractionFieldElement:
         if r is not None:
             return r
         r = self.__eq__(o)
+        if type(r).__name__ == "Expression":
+            return self._symbolic(o) != o
         return r if r is NotImplemented else not r
 
     def _relation(self, o, op):
@@ -844,6 +861,8 @@ class FractionFieldElement:
         positive characteristic, or over a number field without an embedding, equals an expression."""
         if type(o).__name__ != "Expression" or self._num.parent().base_ring() is _sa().SR:
             return None
+        if op in ("==", "!=") and o._s.startswith("z"):
+            return None  # (a constant of QQ(i), such as I, gives True or False, no equation)
         if self._num.parent().characteristic():
             return op == "!=" if op in ("==", "!=") else None
         from _sage_expr import _expr
