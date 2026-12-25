@@ -124,11 +124,12 @@ try {
   const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
   const P = "#board-page ", LIST = P + ".threads", MAIN = P + ".b-main";
   const click = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e?.click(); return !!e; })()`);
-  /** press the button that says this (within `q`) */
-  const press = (label, q = MAIN) => ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(q + " button")})].find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(label)})); b?.click(); return !!b; })()`);
+  /** press the button that says this (within `q`), once it's there: a thread's heading is drawn before its posts come */
+  const pressNow = (label, q = MAIN) => ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(q + " button")})].find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(label)})); b?.click(); return !!b; })()`);
+  const press = async (label, q = MAIN) => { for (const t = Date.now(); !(await pressNow(label, q)); await sleep(50)) if (Date.now() - t > 5000) return false; return true; };
   const row = (id, h = ID) => `${LIST} [data-key="${h}/${id}"]`;
   const has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
-  const type = async (q, t) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.focus(); e.select?.(); return true; })()`); await send("Input.insertText", { text: t }); };
+  const type = async (q, t) => { await until(`!!document.querySelector(${JSON.stringify(q)})`, 5000); await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.focus(); e.select?.(); return true; })()`); await send("Input.insertText", { text: t }); };
   const read = async (id, c = c1) => (await verb(c, "board.thread", { thread: id })).posts;
 
   await go(`${origin}/agents/?speed=20&setup=1`);
