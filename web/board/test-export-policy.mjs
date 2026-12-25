@@ -335,7 +335,8 @@ try {
     if (k === "group") {
       await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
       await until(`!!${card(id)}?.querySelector("button.remote-picture")`, 5000);
-      check(await ev(`(() => { const b = ${card(id)}.querySelector("button.remote-picture"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`), `${id}: the button for a picture can be pressed`);
+      // (once the board has come to rest there: until then the button is on its way to where it's looked for)
+      check(await until(`(() => { const b = ${card(id)}.querySelector("button.remote-picture"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, 5000), `${id}: the button for a picture can be pressed`);
     }
     await press(id);
     check(await until(fits(id), 5000), `${id}: as tall as its lines need: ${await size(id)}`);

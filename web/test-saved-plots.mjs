@@ -127,13 +127,14 @@ FuncAnimation(fig, step, frames=5, interval=200).save("animation.html")
     const at = await b.eval(`(() => { const r = ${canvas}.getBoundingClientRect(), f = ${W}.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 }; return [f.left + r.left, f.top + r.top, r.width, r.height]; })()`);
     const x = at[0] + at[2] / 2, y = at[1] + Math.min(at[3], 500) / 2;
     const view = () => b.eval(`${canvas}.sagebrush.view`), drawn = () => b.eval(`${canvas}.toDataURL()`);
+    // (what a press does is there with the next frames, late on a busy machine: looked at till it is, at most 10 s)
+    const till = async (look, ok) => { for (const t = Date.now(); ; await sleep(50)) { const x = await look(); if (ok(x) || Date.now() - t > 10000) return x; } };
     const v0 = await view(), p0 = await drawn();
     await mouse("mousePressed", x, y); await mouse("mouseMoved", x + 60, y + 20); await sleep(100); await mouse("mouseMoved", x + 70, y + 20); await sleep(100); await mouse("mouseReleased", x + 70, y + 20);
     await sleep(200);
-    const v1 = await view(), p1 = await drawn();
+    const v1 = await till(view, (v) => v.az !== v0.az && v.el !== v0.el), p1 = await till(drawn, (p) => p !== p0);
     await b.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: -200 });
-    await sleep(300);
-    const v2 = await view(), p2 = await drawn();
+    const v2 = await till(view, (v) => v.zoom > v1.zoom), p2 = await till(drawn, (p) => p !== p1);
     check(v1.az !== v0.az && v1.el !== v0.el && p1 !== p0 && v2.zoom > v1.zoom && p2 !== p1, `${what}: a drag turns it, the wheel zooms`, [v0, v1, v2]);
     const button = async (text) => {
       const p = await b.eval(`(() => { const e = [...${W}.document.querySelectorAll(".sb3d-buttons button")].find((e) => e.textContent === ${JSON.stringify(text)}); if (!e) return null; const r = e.getBoundingClientRect(), f = ${W}.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 }; return [f.left + r.left + r.width / 2, f.top + r.top + r.height / 2]; })()`);
@@ -141,10 +142,10 @@ FuncAnimation(fig, step, frames=5, interval=200).save("animation.html")
       await click(...p); await sleep(150);
       return true;
     };
-    await button("Spin"); const s0 = await view(); await sleep(300); const s1 = await view(); await button("Spin");
+    await button("Spin"); const s0 = await view(); const s1 = await till(view, (v) => v.az !== s0.az); await button("Spin");
     await button("Fly"); const fly = await b.eval(`${canvas}.sagebrush.fly`); await button("Fly");
     await button("?"); const help = await b.eval(`[...${W}.document.querySelectorAll("b")].some((e) => e.textContent === "Orbit" && e.offsetParent !== null)`); await button("?");
-    await button("Home"); await sleep(900); const h = await view();
+    await button("Home"); const h = await till(view, (v) => Math.abs(v.zoom - v0.zoom) < 1e-6);
     check(s1.az !== s0.az && fly === true && help && Math.abs(h.zoom - v0.zoom) < 1e-6, `${what}: Spin, Fly, ? and Home`, [s0.az, s1.az, fly, help, v0, h]);
     const said = await b.eval(`[${W}.refused, ${W}.errors]`);
     check(!said[0].length && !said[1].length, `${what}: nothing refused, no errors`, said);

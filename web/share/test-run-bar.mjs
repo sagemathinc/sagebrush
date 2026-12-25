@@ -146,7 +146,15 @@ const WRITE = "try:\n    open('/sub/out.txt', 'w').write('hi')\n    print('wrote
 // interpreter, may write `A`. `kept`: where a narrowing keeps the interpreter (the runner's, with its shared epoch), the
 // same one throughout (its generation, and a value it kept from before the narrowing); the page's own worker is
 // restarted by it instead)
-const grantsEdit = (P, fn) => P.ev(`(() => { const f = document.createElement('iframe'); document.body.append(f); const ls = f.contentWindow.localStorage; const r = JSON.parse(ls.getItem('sagebrush-grants')); const d = r.docs[window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current')]; d.write = (${fn})(d.write); ls.setItem('sagebrush-grants', JSON.stringify(r)); f.remove(); return JSON.stringify(d.write); })()`);
+// (as another tab's: it returns once this page was told, its "storage" event delivered, however late the browser is with
+// it. Before that the page can't know, and rightly opens a prompt it then takes back (7c, job 160083888663))
+const grantsEdit = (P, fn) => P.ev(`(async () => { const f = document.createElement('iframe'); document.body.append(f); const ls = f.contentWindow.localStorage; const r = JSON.parse(ls.getItem('sagebrush-grants')); const d = r.docs[window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current')]; d.write = (${fn})(d.write); const now = JSON.stringify(r); if (now !== ls.getItem('sagebrush-grants')) await new Promise((told, no) => { const t = setTimeout(() => no(new Error('the page was not told of the changed permissions in 30 s')), 30000); window.addEventListener('storage', (e) => { if (e.key === 'sagebrush-grants') { clearTimeout(t); told(); } }); ls.setItem('sagebrush-grants', now); }); f.remove(); return JSON.stringify(d.write); })()`);
+// (the interpreter's messages held in delivery until __release(), Run all pressed, and its ask then come and waiting there)
+async function runHeld(P) {
+  await P.ev("(() => { const k = window.sagebrush.kernel, w = k.worker, on = w.onmessage; window.__asked = 0; if (!w.__counted) w.onmessage = (e) => { if (e.data?.fsAsk !== undefined) window.__asked++; return on.call(w, e); }; w.__counted = true; k.holdMessages(new Promise((r) => (window.__release = r))); return 1; })()");
+  await P.press("#runall");
+  await P.until("window.__asked === 1", 30000);
+}
 const countPrompts = (P) => P.ev("(() => { window.__opened = 0; const d = document.querySelector('#filesbar'); if (!d.__counted) { const o = d.showModal.bind(d); d.showModal = () => { window.__opened++; o(); }; d.__counted = true; } return 1; })()");
 const genOf = (P) => P.ev("window.sagebrush.kernels.get(window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current'))?.generation?.() ?? null");
 // (SEC H2: a change asked about, the ask held in delivery, while a permission that doesn't touch this interpreter's
@@ -158,9 +166,7 @@ async function heldAcrossUndo(P, path, label, atEnd = false) {
   if (atEnd) await P.ev("(() => { const epoch = 2 ** 31 - 2; window.sagebrush.files.raiseEpoch(epoch); window.sagebrush.kernel.setPolicy({ epoch, state: 'scoped', trees: window.sagebrush.permissions().grants.write.stored }); return 1; })()");
   await setCode(P, `try:\n    open('${path}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
   await countPrompts(P);
-  await P.ev("(window.sagebrush.kernel.holdMessages(new Promise((r) => (window.__release = r))), 1)");
-  await P.press("#runall");
-  await sleep(2500);
+  await runHeld(P);
   const granted = await grantsEdit(P, "(w) => [...w, '/unrelated']");
   const undone = await grantsEdit(P, "(w) => w.filter((t) => t !== '/unrelated')");
   await sleep(300);
@@ -351,9 +357,7 @@ try {
   // ---- 4h. held in delivery, and a Stop before it arrives: answered no, no prompt, nothing written (SEC H2)
   await setCode(S, "try:\n    open('/rv/b.txt', 'w').write('hi')\n    print('wrote')\nexcept BaseException as e:\n    print('refused', type(e).__name__)");
   await countPrompts(S);
-  await S.ev("(window.sagebrush.kernel.holdMessages(new Promise((r) => (window.__release = r))), 1)");
-  await S.press("#runall");
-  await sleep(2500);
+  await runHeld(S);
   await S.ev("(window.sagebrush.kernel.interrupt(), 1)");
   await S.ev("(window.__release(), 1)");
   await S.until("/refused|wrote|Stopped|Interrupt/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
@@ -430,9 +434,7 @@ try {
   // permissions narrow arrives asked under an epoch that's over: answered no, no prompt, nothing written)
   await setCode(R, "try:\n    open('/rv2/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)");
   await countPrompts(R);
-  await R.ev("(window.sagebrush.kernel.holdMessages(new Promise((r) => (window.__release = r))), 1)");
-  await R.press("#runall");
-  await sleep(2500);
+  await runHeld(R);
   const narrowed7c = await grantsEdit(R, "(w) => w.filter((t) => t !== '/rr2')");
   await sleep(300);
   await R.ev("(window.__release(), 1)");

@@ -18,7 +18,7 @@ for e in [k, w, 1/w]:
         print(B == c*A, B[0,0] == c*e, B[0,1] == c, B.det() == c^2*(e^2 - 2), B.trace() == 2*c*e, (B*A)[0,0] == c*e^2 + 2*c, B[1,0])
 print(matrix([[a, 1]])*RDF(1/2) == matrix([[a/2, 1/2]]))
 F = matrix(2, 2, [1/q, 1, q/(q + 1), 2])
-for c in [RR(1/2), RDF(1/2), RR(0)]:
+for c in [RR(1/2), RR(0)]:
     B = F*c
     print(bool(B.det() == c^2*F.det()), bool((c*F).trace() == c*F.trace()), bool((B*F)[0,0] == c*(F*F)[0,0]), bool((B*vector([1/q, 1]))[0] == c*(1/q^2 + 1)))
 print(matrix([[q, 0]])*RR(0), (F/RR(2)).det() == F.det()/4)

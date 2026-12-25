@@ -212,8 +212,12 @@ class API:
 
 def _compile_either(code, name):
     """(code object, whether it is an expression)"""
+    # (a last line of only spaces, an unexpected indent in eval mode, is dropped; no newline is added, which would end a
+    # line continued by the last backslash)
+    head, sep, last = code.rpartition("\n")
+    expr = head + sep if sep and not last.strip(" \t\f") and head[-1:] != "\\" else code
     try:
-        return compile(code, name, "eval"), True
+        return compile(expr, name, "eval"), True
     except SyntaxError:
         return compile(code, name, "exec"), False
 
@@ -344,10 +348,11 @@ def _reload(mod, path):
     bindings if execution fails, then keep its classes (updated) and rebind
     names bound to its old functions.  Returns notes on what could not be
     updated."""
-    # (read as an import reads it, in the codec its coding declaration names)
+    # (read as an import reads it, in the codec its coding declaration names; a byte order mark, which a str source may
+    # not have, taken off)
     from _pyjs_ast import source
     with open(path, "rb") as fh:
-        src = source(fh.read(), path)
+        src = source(fh.read(), path).removeprefix("\ufeff")
     code = compile(src, path, "exec")
     ns = mod.__dict__
     old = dict(ns)

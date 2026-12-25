@@ -186,7 +186,8 @@ function previewCounts(html) {
     //  \paragraph are run in)
     headings: OLD_HEADINGS ? count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g) : count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-6]\b(?![^>]*class="(bibhead|titleblock)")/g) + count(html, /<span class="runin" id="sec-\d+"/g),
     displays: count(html, /class="dmath\b/g),
-    captions: count(html, /class="caption\b/g),
+    // (an algorithm float's is its rule's block, engine/algorithms.mjs)
+    captions: count(html, /class="caption\b|<div id="algorithm-\d+"/g),
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
     frames: count(html, /<section [^>]*data-frame="/g),
     // (a picture is the tikz element itself; its nodes are tikz-n, not pictures)

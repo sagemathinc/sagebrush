@@ -133,14 +133,22 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(defaultDir(join(d, "bin", "current")) === real && defaultDir(exe) === real && !defaultDir("/tmp/x/sagebrush-host").startsWith("/tmp"), "without --dir, an executable in a host's folder means that folder (through bin/current too); another, the usual one", defaultDir(exe));
   if (SB !== undefined) process.env.SB_HOST_DIR = SB;
   for (const f of ["config.json", "host-keys.json", "sessions.json", "pool-claude.json"]) writeFileSync(join(d, f), "{}");
-  for (const f of ["state", "chats", "memory/notes", "messages", "xchat", "watches", "sensors/approved", "sensors/state", "agents/claude-2.1.0", "logs"]) mkdirSync(join(d, f), { recursive: true });
-  for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json", "watches/watches.json", "watches/budget.json", "sensors/sensors.json", `sensors/approved/s0123abcd.${"a".repeat(64)}.json`, "sensors/state/s0123abcd.json"]) writeFileSync(join(d, f), "");
+  for (const f of ["state", "chats", "memory/notes", "messages", "xchat", "watches", "sensors/approved", "sensors/state", "agents/claude-2.1.0", "logs", "clones"]) mkdirSync(join(d, f), { recursive: true });
+  for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json", "watches/watches.json", "watches/budget.json", "sensors/sensors.json", `sensors/approved/s0123abcd.${"a".repeat(64)}.json`, "sensors/state/s0123abcd.json", "clones/clones.json", `clones/brief-${"a2".repeat(8)}.txt`]) writeFileSync(join(d, f), "");
   let o = ownEntries(d);
-  ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "xchat", "watches", "sensors", "agents", "logs", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
+  ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "xchat", "watches", "sensors", "agents", "logs", "clones", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
   writeFileSync(join(d, "sensors/state/notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "sensors/state/notes.txt"));
   ok(o.other.join() === join(d, "sensors/state") && !o.own.includes(join(d, "sensors")), "…a file of the person's among its sensors': not its own", o);
   const home = join(t, "home"), priv = join(home, ".sagebrush-host-private");
   mkdirSync(priv, { recursive: true }); mkdirSync(join(home, "sagebrush-open-models"));
+  // (its folder saved in the person's cloud: src/drive)
+  const without = svc.leftText(d, home), sealed = "b".repeat(64);
+  mkdirSync(join(d, "drive", "cache"), { recursive: true });
+  for (const f of ["drive.json", "saved.sqlite", "saved.sqlite-wal", "saved.sqlite-shm", "start.json", `cache/${sealed}`, `cache/${sealed}.part`]) writeFileSync(join(d, "drive", f), "");
+  o = ownEntries(d);
+  ok(o.other.length === 0 && o.own.includes(join(d, "drive")) && /drive\/drive\.json/.test(svc.leftText(d, home)) && !/saved in Cloud/.test(without), "a folder saved in the cloud: what the host keeps for it is its own, and uninstall says the copy's key is there", o);
+  writeFileSync(join(d, "drive", "cache", "notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "drive", "cache", "notes.txt"));
+  ok(o.other.join() === join(d, "drive", "cache") && !o.own.includes(join(d, "drive")), "…a file of the person's among it: not its own", o);
   const all = svc.leftText(d, home);
   ok(all.includes(`\n  rm -rf ${d} ${priv}`) && !/rm -rf.*open-models/.test(all) && all.includes("open-models: files open models worked on") && !badCommands(all).length, "uninstall: the host's folder and the private one, in one command; the open models' folder only named", all);
   writeFileSync(join(d, "thesis.tex"), "mine"); writeFileSync(join(d, "bin", "myscript"), ""); mkdirSync(join(d, "chats", "holiday"));
@@ -248,5 +256,23 @@ for (let i = 0; i < 12; i++) await locked(${J(join(d, "host"))}, async () => {
   const empty = Number(await new Response(look.stdout).text());
   ok(all.every((x) => x.code === 0) && fs.readdirSync(state).join() === "install.lock", "8 processes at once, 96 times over a lock left behind (its number, or empty): one at a time, and the one held stays in its place", all.map((x) => x.err.slice(-300)));
   ok(empty === 0, "…and a new lock is never seen empty", empty);
+}
+// ---- a host that's slow to start, on a busy machine, is waited for; one that keeps ending isn't
+if (process.platform === "linux") {
+  const fs = await import("node:fs"), d = tempHome(), path = process.env.PATH, pid = join(d, "pid");
+  fs.writeFileSync(join(d, "systemctl"), `#!/bin/sh\ncat ${JSON.stringify(pid)}\n`, { mode: 0o755 });
+  process.env.PATH = `${d}:${path}`;
+  const s = { name: "sb-slow", file: "", log: "", dir: d };
+  fs.writeFileSync(pid, "4242");
+  let over = false;
+  const slow = svc.waitUp(d, undefined, 900, s).then((r) => { over = true; return r; });
+  await new Promise((r) => setTimeout(r, 4000));
+  ok(!over, "its one process still starting after its time: waited for");
+  fs.writeFileSync(pid, "0");
+  ok((await slow) === null, "…till it ends");
+  let n = 0; const t0 = Date.now(), crash = setInterval(() => fs.writeFileSync(pid, String(++n)), 200);
+  ok((await svc.waitUp(d, undefined, 900, s)) === null && Date.now() - t0 < 3500, "a host that keeps ending and being started again: its time, and no more", Date.now() - t0);
+  clearInterval(crash);
+  process.env.PATH = path;
 }
 done();

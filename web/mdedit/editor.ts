@@ -41,7 +41,12 @@ export interface Options {
   /** keeps a picture, a file or a long paste, and says what to write in the text for it, which goes where it was put
    *  though one types on meanwhile; null, or an error: nothing (the page says why). `width`: how wide a copied piece of
    *  the screen was there, if not as many pixels as it has. While it takes its time: `editor.adding` */
-  addFile?(blob: Blob, about: { language?: string; width?: number }): string | null | Promise<string | null>;
+  addFile?(blob: Blob, about: { language?: string; width?: number; batch?: Batch }): string | null | Promise<string | null>;
+  /** files pasted or dropped, `n` at once, before anything of them is read: what `addFile` is given with each; null: not
+   *  taken (the page says why) */
+  batch?(n: number): Batch | null;
+  /** whether a text may be put in a file now; without it, wherever there is `addFile` */
+  asFile?(): boolean;
   file?(name: string): { url?: string | null; info?: string } | undefined;
   /** Pictures from other sites: true shows them at once; else each has a button that does, so its server doesn't learn that
    *  the text was opened. */
@@ -60,6 +65,12 @@ export interface Options {
   names?: Iterable<string>;
   /** what scrolls around the editor, so the caret stays in view there too */
   scroller?: Element;
+}
+export interface Batch {
+  /** what to write for a file whose place is gone (another text is here by now) */
+  stray(md: string): void;
+  /** all of them are done */
+  end(): void;
 }
 export interface State { v: number; text: string; a: number; f: number; raw?: boolean; undo?: Change[] }
 interface Change { s: number; del: string; ins: string; a: number; f: number; a1: number; f1: number; kind: string; t: number; was?: any }
@@ -216,6 +227,16 @@ export class Editor {
     this.pasteBar(null);
     this.draw(); this.show();
     this.o.onChange?.(this.value); this.o.onSelect?.(this); this.menu();
+  }
+  /** Does what the menu's item or the key `k` says (Model.act), as one step; in the source too. */
+  act(k: string, c: string | null = null) {
+    if (this.comp) return;
+    if (k === "link" && c === null) return this.askLink();
+    const kind = /^(strong|em|u|del|code)$/.test(k) ? "mark" : /^(color|space|math|link)$/.test(k) ? k : "block";
+    if (!this.ta) return this.edit(kind, (m) => (k === "link" ? m.link(c) : m.act(k, c)));
+    this.readRaw();
+    this.edit(kind, (m) => m.actRaw(k, c));
+    this.focus();
   }
   undo() { this.back(this.undos, this.redos, true); }
   redo() { this.back(this.redos, this.undos, false); }
@@ -382,13 +403,13 @@ export class Editor {
     fold.className = "me-foldb";
     const text = () => { const n = view().n; return n.segs.map(([s, e]) => this.m.T.slice(s, e)).join("\n") + "\n"; };
     const head = ui(h("div", "me-ch", lang, h("span", "me-info"), h("span", "me-sp")));
-    if (this.o.addFile) head.append(btn("Make it a file", "Put this text in a file, and a link to it here", () => this.toFile(view().n, text())));
+    if (this.o.addFile && this.o.asFile?.() !== false) head.append(btn("Make it a file", "Put this text in a file, and a link to it here", () => this.toFile(view().n, text())));
     head.append(btn("Copy", "Copy this code", () => navigator.clipboard?.writeText(text())), fold);
     return head;
   }
   async toFile(n, text) {
-    const s = n.s, was = this.m.T, md = await this.stored(new Blob([text], { type: "text/plain" }), { language: n.lang });
-    if (md === null || this.m.T !== was) return; // (typed on meanwhile: left as it is)
+    const s = n.s, was = this.m.T, spot = this.spot(), md = await this.stored(new Blob([text], { type: "text/plain" }), { language: n.lang });
+    if (!this.spots.delete(spot) || md === null || this.m.T !== was) return; // (typed on meanwhile, or another text here that reads the same: left as it is)
     this.edit("file", (m) => { m.replaceBlock(m.leafAt(s), md); });
     this.focus();
   }
@@ -478,7 +499,7 @@ export class Editor {
       el.onmousedown = (e) => { if (e.button || e.target === grip || e.target.closest("button")) return; e.preventDefault(); const n = now(); this.go(n.s, n.e); };
       grip.onpointerdown = (e) => {
         e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
-        const z = this.zoom(), x0 = e.clientX, w0 = img.offsetWidth, max = this.c.clientWidth - 8;
+        const z = this.zoom(), x0 = e.clientX, w0 = img.offsetWidth, max = this.c.clientWidth - 28;
         let w = w0;
         el.classList.add("me-drag");
         grip.onpointermove = (e) => { w = Math.round(Math.max(24, Math.min(max, w0 + (e.clientX - x0) / z))); img.style.width = w + "px"; size.textContent = `${w} × ${img.offsetHeight}`; };
@@ -663,7 +684,7 @@ export class Editor {
     const on = (n, f) => c.addEventListener(n, (e) => { if (!own(e)) f(e); });
     this.el.addEventListener("scroll", () => this.preview(), { passive: true });
     c.addEventListener("focus", () => { this.focused = true; this.el.classList.add("me-on"); if (!this.down) { this.opens(); this.select(); } this.o.onFocus?.(this); });
-    c.addEventListener("blur", () => { this.focused = false; this.el.classList.remove("me-on"); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
+    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
     const signal = (this.gone = new AbortController()).signal;
     document.addEventListener("selectionchange", () => this.read(), { signal });
     c.addEventListener("mousedown", (e) => { if ((e.target as Element).closest?.(".me-pv")) e.preventDefault(); });
@@ -771,19 +792,15 @@ export class Editor {
     this.read();
     const m = this.m, mod = MAC ? e.metaKey : e.ctrlKey, k = e.key, lk = k.toLowerCase(), L = m.leafAt(m.f);
     this.note("key", (e.ctrlKey ? "C-" : "") + (e.metaKey ? "M-" : "") + (e.altKey ? "A-" : "") + (e.shiftKey ? "S-" : "") + k, m.a, m.f);
-    const done = () => e.preventDefault(), run = (kind, f) => { done(); this.edit(kind, f); };
+    const done = () => e.preventDefault(), run = (kind, f) => { done(); this.edit(kind, f); }, to = command(e);
     if (k !== "ArrowUp" && k !== "ArrowDown") this.goal = null;
     if (this.pop && this.menuKey(e)) return done();
     if (this.o.onKey?.(e, this)) return done();
     if (mod && !e.altKey) {
       if (lk === "z") { done(); return e.shiftKey ? this.redo() : this.undo(); }
       if (lk === "y" && !MAC) { done(); return this.redo(); }
-      const mk = !e.shiftKey && { b: "strong", i: "em", e: "code", u: "u" }[lk] || (e.shiftKey && lk === "x" && "del");
-      if (mk) return run("mark", (m) => m.toggle(mk));
-      if (lk === "l" && e.shiftKey) return run("space", (m) => m.space());
-      if (lk === "k" && !e.shiftKey) { done(); return this.askLink(); }
+      if (to) { done(); return this.act(to); }
       if (lk === "v" && e.shiftKey) this.plainPaste = true;
-      if (e.shiftKey) { const b = { Digit7: "number", Digit8: "bullet", Digit9: "task", Period: "quote" }[e.code]; if (b) return run("block", (m) => m.block(b)); }
       if (lk === "a" && !e.shiftKey) { // (in code: the code first, then everything)
         done();
         const one = ["code", "math", "cell"].includes(L.type) && !(m.lo === m.cs(L) && m.hi === m.ce(L)) && m.leafAt(m.a) === L;
@@ -793,7 +810,7 @@ export class Editor {
       if (L.type === "code" && (k === "]" || k === "[")) return run("code", (m) => this.lines(m, L, k === "]" ? right : left));
       if (lk === "m" && e.shiftKey) { done(); return this.setRaw(!this.ta); }
     }
-    if (e.ctrlKey && e.altKey && /^[0-6]$/.test(k)) return run("block", (m) => m.block(k === "0" ? "p" : "h" + k));
+    if (to) { done(); return this.act(to); }
     // CoCalc's keys for moving a list item (and Alt, as in code editors)
     if ((k === "ArrowUp" || k === "ArrowDown") && (MAC ? e.ctrlKey && e.metaKey : e.ctrlKey && e.shiftKey && !e.altKey) || ((k === "ArrowUp" || k === "ArrowDown") && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey)) return run("move", (m) => m.move(k === "ArrowUp" ? -1 : 1));
     if (k === "Enter" && !mod) return run("enter", (m) => (e.altKey ? m.lineBreak() : m.enter()));
@@ -802,11 +819,13 @@ export class Editor {
     if (k === "Tab" && !mod && !e.altKey && !e.ctrlKey) {
       if (this.leave) return; // (Escape, then Tab: out of the editor)
       if (L.type === "code") return run("code", (m) => (e.shiftKey ? this.lines(m, L, left) : m.a !== m.f && m.T.slice(m.lo, m.hi).includes("\n") ? this.lines(m, L, right) : m.insertCode((m.a !== m.f && m.erase(), m.leafAt(m.a)), " ".repeat(4 - ((m.a - m.segOf(m.leafAt(m.a), m.a)?.[0] || 0) % 4)))));
+      if (L.type !== "cell" && !m.items().length) return; // (nothing to indent: out of the editor, as from any field)
       if (L.type === "cell") { done(); const row = L.parent, n = m.leaves[L.leaf + (e.shiftKey ? -1 : 1)]; if (n?.type === "cell") return this.go(m.cs(n), m.ce(n)); if (!e.shiftKey) return this.edit("row", (m) => { const p = row.e; m.cut([[p, p, "\n" + m.prefix(row.parent) + "|" + "  |".repeat(row.kids.length)]]); m.a = m.f = m.cs(m.leaves[L.leaf + 1]); }); return; }
       return run("indent", (m) => (e.shiftKey ? m.outdent() : m.indent()));
     }
     this.leave = false;
     if (k === "Escape") {
+      if (this.bar) { done(); return this.pasteBar(null); }
       this.leave = true;
       const r = m.runs(L).find((r) => r.k === "math" && m.f > r.s && m.f < r.e);
       if (r) { done(); return this.go(r.e); }
@@ -876,12 +895,19 @@ export class Editor {
   async pasted(d, plain?: boolean) {
     const files = [...d.files];
     if (files.length && this.o.addFile && !d.getData("text/plain")) {
-      const spot = this.spot();
-      for (const f of files) {
-        const width = (/^image\//.test(f.type) && (await shotWidth(f, d))) || undefined, md = await this.stored(f, { width });
-        if (md !== null) this.putAt(spot, md);
-      }
-      this.spots.delete(spot);
+      const batch = this.o.batch?.(files.length);
+      if (batch === null) return;
+      const spot = this.spot(), shot = d.getData("text/html");
+      this.adding += files.length; // (all of them from now on; each is handed to stored(), which counts its own)
+      try {
+        for (const f of files) {
+          const width = (/^image\//.test(f.type) && !shot && (await shotWidth(f))) || undefined;
+          this.adding--;
+          const md = await this.stored(f, { width, batch });
+          if (md === null) continue;
+          if (this.spots.has(spot)) this.putAt(spot, md); else batch?.stray(md);
+        }
+      } finally { this.spots.delete(spot); batch?.end(); }
       return;
     }
     const own = d.getData("text/x-sagebrush-markdown"), text = (own || d.getData("text/plain")).replace(/\r\n?/g, "\n"), html = d.getData("text/html");
@@ -926,7 +952,7 @@ export class Editor {
     const kb = p.text.length < 1000 ? `${p.text.length} characters` : `${(p.text.length / 1000).toFixed(p.text.length < 1e4 ? 1 : 0)} kB`;
     const b = (this.bar = h("div", "me-bar", h("span", "", `Pasted ${p.n > 1 ? p.n.toLocaleString("en") + " lines, " : ""}${kb}, as`)));
     for (const [k, t] of [["rich", "Formatted"], ["text", "Text"], ["code", "Code block"], ["file", "File"]]) {
-      if ((k === "rich" && !p.md) || (k === "file" && !this.o.addFile)) continue;
+      if ((k === "rich" && !p.md) || (k === "file" && (!this.o.addFile || this.o.asFile?.() === false))) continue;
       const x = btn(t, "", () => k !== as && this.pasteAs(k, p, true));
       x.classList.toggle("me-on", k === as);
       b.append(x);
@@ -964,7 +990,7 @@ export class Editor {
   askLink() {
     const a = this.m.marksAt(this.m.f).find((x) => x.tag === "a");
     const { a: x, f: y, T } = this.m, u = (this.o.ask ?? ((t, v) => Promise.resolve(prompt(t, v))))("Link address", a?.href ?? "https://");
-    Promise.resolve(u).then((v) => { if (this.gone.signal.aborted) return; if (v !== null && v !== undefined && this.m.T === T) { this.m.a = x; this.m.f = y; this.edit("link", (m) => m.link(v.trim() === "https://" ? "" : v.trim())); } this.focus(); });
+    Promise.resolve(u).then((v) => { if (this.gone.signal.aborted) return; if (v !== null && v !== undefined && this.m.T === T) { this.m.a = x; this.m.f = y; if (this.ta) this.ta.setSelectionRange(Math.min(x, y), Math.max(x, y), y < x ? "backward" : "forward"); this.act("link", v.trim() === "https://" ? "" : v.trim()); } this.focus(); });
   }
 
   /* ---- the source itself ---- */
@@ -976,7 +1002,7 @@ export class Editor {
     if (on) {
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
-      const keep = () => { if (document.activeElement === ta && !this.comp) { const b = ta.selectionDirection === "backward"; m.a = b ? ta.selectionEnd : ta.selectionStart; m.f = b ? ta.selectionStart : ta.selectionEnd; } };
+      const keep = () => this.readRaw();
       ta.onselect = ta.onkeyup = ta.onmouseup = keep;
       ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => this.el.classList.remove("me-on");
       let a = m.a, f = m.f;
@@ -1007,6 +1033,8 @@ export class Editor {
         else if (mod && k === "y" && !MAC) { e.preventDefault(); this.redo(); }
         else if (mod && e.shiftKey && k === "m") { e.preventDefault(); this.setRaw(false); }
         else if (this.o.onKey?.(e, this)) e.preventDefault();
+        else if (e.key === "Escape" && this.bar) { e.preventDefault(); this.pasteBar(null); }
+        else { const to = command(e); if (to) { e.preventDefault(); this.act(to); } }
       };
       const files = (e, d) => { if (d?.files.length && !d.getData("text/plain")) { e.preventDefault(); keep(); this.pasted(d); } };
       ta.onpaste = (e) => files(e, e.clipboardData);
@@ -1026,6 +1054,12 @@ export class Editor {
     }
     this.o.onMode?.(on);
   }
+  readRaw() {
+    const { ta, m } = this;
+    if (document.activeElement !== ta || this.comp) return;
+    const b = ta.selectionDirection === "backward";
+    m.a = b ? ta.selectionEnd : ta.selectionStart; m.f = b ? ta.selectionStart : ta.selectionEnd;
+  }
   fillRaw() {
     const { ta, m } = this;
     if (ta.value !== m.T) { ta.value = m.T; if (document.activeElement === ta) ta.setSelectionRange(m.lo, m.hi); }
@@ -1039,6 +1073,14 @@ export class Editor {
   }
 }
 
+// What a key does to the text, by the names Model.act knows (and "link"); null: nothing here.
+function command(e): string | null {
+  const mod = MAC ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase();
+  if (e.ctrlKey && e.altKey && /^[0-6]$/.test(k)) return k === "0" ? "p" : "h" + k;
+  if (!mod || e.altKey) return null;
+  return (e.shiftKey ? { x: "del", l: "space" }[k] ?? { Digit7: "number", Digit8: "bullet", Digit9: "task", Period: "quote" }[e.code] : { b: "strong", i: "em", e: "code", u: "u", k: "link" }[k]) ?? null;
+}
+
 // Where two texts differ: from s, up to x in the first and y in the second.
 function span(a: string, b: string) {
   let s = 0, x = a.length, y = b.length;
@@ -1049,9 +1091,9 @@ function span(a: string, b: string) {
 
 // A copied piece of a screen with small pixels has two of them (or so) for each of the page's: its width here is what it
 // was on the screen. (0: as it is. A tall one is shown small anyway; see .im img in editor.css)
-async function shotWidth(f, d) {
+async function shotWidth(f) {
   const k = window.devicePixelRatio || 1;
-  if (k <= 1 || f.name !== "image.png" || d.getData("text/html")) return 0;
+  if (k <= 1 || f.name !== "image.png") return 0;
   try { const b = await createImageBitmap(f), w = b.width / k, tall = b.height / k > 225; b.close(); return tall ? 0 : Math.max(1, Math.round(w)); } catch { return 0; }
 }
 const right = (ls) => ls.map((l) => (l.trim() ? "    " + l : l)), left = (ls) => ls.map((l) => l.replace(/^( {1,4}|\t)/, ""));
