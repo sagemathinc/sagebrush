@@ -768,7 +768,8 @@ Proofs:
   commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
 - **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
   `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
-- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
+  p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
