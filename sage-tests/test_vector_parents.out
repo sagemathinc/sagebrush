@@ -1064,3 +1064,131 @@ ValueError Generator 1 not defined.
 TypeError element [1, 2, 4] is not in free module
 TypeError entries must be a list of length 3
 True True
+nilpotent right 0 2 (1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[1 0]
+nilpotent left 0 2 (0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[0 1]
+scalar right 2 2 (1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 2 and dimension 2 over Rational Field
+User basis matrix:
+[1 0]
+[0 1]
+scalar right 2 2 (0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 2 and dimension 2 over Rational Field
+User basis matrix:
+[1 0]
+[0 1]
+scalar left 2 2 (1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 2 and dimension 2 over Rational Field
+User basis matrix:
+[1 0]
+[0 1]
+scalar left 2 2 (0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 2 and dimension 2 over Rational Field
+User basis matrix:
+[1 0]
+[0 1]
+plane right 3 1 (1, 3, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[1 3 1]
+plane right 2 2 (1, 0, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[1 0 0]
+[0 1 0]
+plane right 2 2 (0, 1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[1 0 0]
+[0 1 0]
+plane left 3 1 (0, 0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[0 0 1]
+plane left 2 2 (1, 0, -1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[ 1  0 -1]
+[ 0  1 -3]
+plane left 2 2 (0, 1, -3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[ 1  0 -1]
+[ 0  1 -3]
+repeated right 1 3 (0, 0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[0 0 1]
+repeated left 1 3 (0, 1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[0 1 0]
+singular right 14 1 (1, 2, 3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[1 2 3]
+singular right 0 2 (1, 0, -1/3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[   1    0 -1/3]
+[   0    1 -2/3]
+singular right 0 2 (0, 1, -2/3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[   1    0 -1/3]
+[   0    1 -2/3]
+singular left 14 1 (1, 2, 3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 3 and dimension 1 over Rational Field
+User basis matrix:
+[1 2 3]
+singular left 0 2 (1, 0, -1/3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1, 0) (-3, 0) (1, 0) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[   1    0 -1/3]
+[   0    1 -2/3]
+singular left 0 2 (0, 1, -2/3) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (0, 1) (0, -3) (0, 1) Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[   1    0 -1/3]
+[   0    1 -2/3]
+fractions right 1/2 1 (1, 0) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[1 0]
+fractions right 1/3 1 (1, -1/2) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[   1 -1/2]
+fractions left 1/2 1 (1, 2) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[1 2]
+fractions left 1/3 1 (0, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[0 1]
+integers right 3 1 (1, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[1 1]
+integers right 1 1 (1, -1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[ 1 -1]
+integers left 3 1 (1, 1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[1 1]
+integers left 1 1 (1, -1) [True, True, False, False, True, True, True, True, True]
+[True, True, True, True, True] (1) (-3) (1) Vector space of degree 2 and dimension 1 over Rational Field
+User basis matrix:
+[ 1 -1]
+False False True 2
+2 [
+(1, 1, 0)
+] True 0

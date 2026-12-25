@@ -161,3 +161,20 @@ for f in (lambda: W.gen(2), lambda: W.gen(-1), lambda: E.gen(1), lambda: W([1, 2
     try: print(f())
     except Exception as ex: print(type(ex).__name__, ex)
 print(hash(vector([1, 2]).parent()) == hash(vector([3, 4]).parent()), hash(W) == hash(matrix(QQ, [[2, 4, 6]]).right_kernel()))
+# an eigenvector's parent is the kernel, in the basis of the eigenvectors
+def eigen(name, A):
+    for side in ('right', 'left'):
+        vectors, spaces = getattr(A, 'eigenvectors_' + side)(), getattr(A, 'eigenspaces_' + side)()
+        for (c, basis, m), (d, E) in zip(vectors, spaces):
+            K = getattr((A - c).change_ring(QQ), side + '_kernel')()
+            for v in basis:
+                P = v.parent()
+                print(name, side, c, m, v, [P == K, K == P, P != K, K != P, hash(P) == hash(K), P == E, E == K, K == E, hash(E) == hash(K)])
+                print([copy(v).parent() == K, (2*v).parent() == K, (v + v).parent() == K, v in K, v in E], P.coordinate_vector(v), P.coordinate_vector(-3*v), E.coordinate_vector(v), P)
+for name, A in [('nilpotent', matrix(QQ, [[0, 1], [0, 0]])), ('scalar', matrix(QQ, [[2, 0], [0, 2]])), ('plane', matrix(QQ, [[2, 0, 1], [0, 2, 3], [0, 0, 3]])),
+                ('repeated', matrix(QQ, [[1, 1, 0], [0, 1, 0], [1, 2, 1]])), ('singular', matrix(QQ, [[1, 2, 3], [2, 4, 6], [3, 6, 9]])), ('fractions', matrix(QQ, [[1/2, 1/3], [0, 1/3]])), ('integers', matrix(ZZ, [[2, 1], [1, 2]]))]:
+    eigen(name, A)
+P, Q = [e[1][0].parent() for e in matrix(QQ, [[2, 1], [1, 2]]).eigenvectors_right()]
+print(P == Q, P == QQ^2, matrix(QQ, 2, 2, 1).eigenvectors_right()[0][1][0].parent() == QQ^2, len({P, Q, P}))
+P = matrix(QQ, [[2, 0, 1], [0, 2, 3], [0, 0, 3]]).eigenvectors_right()[1][1][0].parent()
+print(P.dimension(), P.span([[1, 1, 0]]).basis(), P.subspace([[1, 1, 0], [0, 2, 0]]) == P, P.span([]).dimension())

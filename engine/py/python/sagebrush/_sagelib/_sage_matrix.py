@@ -4774,6 +4774,8 @@ class FreeModule_:
     span = subspace
 
     def __eq__(self, other):
+        if isinstance(other, _EigenSpace):
+            return other == self
         return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
 
     def __hash__(self):
@@ -4924,14 +4926,51 @@ class _EigenSpace:
         return v
 
     def __eq__(self, other):
-        if isinstance(other, VectorSpace_QQ):
-            return self._over_qq() and len(self._basis) == self._degree == other._degree
-        return self is other or isinstance(other, _EigenSpace) and self._over_qq() and other._over_qq() and \
-            self._degree == other._degree and [list(v) for v in self._basis] == [list(v) for v in other._basis]
+        """Whether the two spaces have the same vectors, whatever their bases.
+
+        EXAMPLES::
+
+            sage: A = matrix(QQ, [[1, 2], [2, 4]]); E = A.eigenspaces_right()[0][1]; K = A.right_kernel()
+            sage: E == K, K == E, hash(E) == hash(K), E == A.eigenspaces_right()[1][1]
+            (True, True, True, False)
+        """
+        if self is other:
+            return True
+        if isinstance(other, _EigenSpace):
+            return self._over_qq() and other._over_qq() and self._span() == other._span()
+        return self._over_qq() and isinstance(other, FreeModule_) and self._span() == other
+
+    def _span(self):
+        # (the same space with its echelon basis, as a kernel has it)
+        return self._module().span([list(v) for v in self._basis])
+
+    def coordinate_vector(self, v):
+        """The coordinates of v in the basis.
+
+        EXAMPLES::
+
+            sage: A = matrix(QQ, [[1, 2], [2, 4]]); v = A.eigenvectors_right()[0][1][0]
+            sage: v.parent().coordinate_vector(-3*v)
+            (-3)
+        """
+        return self._module().coordinate_vector(v)
+
+    def subspace(self, gens):
+        """The subspace spanned by gens (over QQ).
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 0], [0, 2]]).eigenspaces_right()[0][1]
+            sage: E.subspace([[2, 4]]) == E.span([[1, 2]]), E.span([[1, 2]]).dimension()
+            (True, 1)
+        """
+        return self._module().subspace(gens)
+
+    span = subspace
 
     def __hash__(self):
-        if self._over_qq() and len(self._basis) == self._degree:
-            return hash(("QQ^n", self._degree))  # (equal to the ambient space)
+        if self._over_qq():
+            return hash(self._span())  # (equal to a kernel, or to the whole space)
         return hash((str(self._base_name), self._degree, len(self._basis)))
 
     def dimension(self):
