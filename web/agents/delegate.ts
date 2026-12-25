@@ -411,6 +411,8 @@ export class DelegateTasks {
   }
 
   task(id: string) { return this.tasks.find((t) => t.entry.task === id); }
+  /** Whether the list shown is the agent's (tasks.list answered since the switch was on, or the agent was back). */
+  listed = false;
 
   // (the pairing moved: a switch turned on reads the list; without the switch, no tasks are shown)
   private moved() {
@@ -426,6 +428,7 @@ export class DelegateTasks {
       this.loading.clear();
     }
     const on = this.state() === "on";
+    if (!on) this.listed = false;
     if (on && !this.wasOn) void this.refresh().catch(() => {});
     if (!on && this.state() !== "turning-off" && this.tasks.length) this.tasks = [];
     this.wasOn = on;
@@ -470,6 +473,7 @@ export class DelegateTasks {
       next.push(current);
     }
     this.tasks = next.sort((a, b) => b.entry.updated - a.entry.updated);
+    this.listed = true;
     this.changed();
   }
 
@@ -607,8 +611,9 @@ export class DelegateTasks {
   /** The draft for this chat stopped (chat.brief_cancel): its request then ends, refused as stopped. */
   cancelBrief(conversation: string) { this.p?.notify("chat.brief_cancel", { conversation }); }
 
-  /** Start a task (tasks.start): only with the switch on, never while it turns off. */
-  async start(o: { title: string; prompt: string; docs: DelegateDoc[]; run: boolean }): Promise<string> {
+  /** Start a task (tasks.start): only with the switch on, never while it turns off. `cancel`: once it aborts, the task's
+   * id is given back as soon as the agent has answered, the list not waited for, so that cancel() can close it at once. */
+  async start(o: { title: string; prompt: string; docs: DelegateDoc[]; run: boolean; cancel?: AbortSignal }): Promise<string> {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const news = this.news();
@@ -617,8 +622,25 @@ export class DelegateTasks {
     if (news !== this.news()) return r.task;
     // The first listing can already be terminal. Start is our baseline even then.
     news?.seen.set(r.task, "working:0");
-    await this.refresh().catch(() => {});
+    // (cancelled already: closing it comes first, nothing is asked before it)
+    const c = o.cancel;
+    if (c?.aborted) return r.task;
+    const listed = this.refresh().catch(() => {});
+    await (c ? Promise.race([listed, new Promise((f) => c.addEventListener("abort", f, { once: true }))]) : listed);
     return r.task;
+  }
+
+  /** A task cancelled while it was starting, closed for good (tasks.revoke: its turn stops, queued work is dropped), as
+   * soon as there is room for a request, however many are unanswered. One that is over already (`final`), or that the switch's off has stopped, needs nothing more; any other failure is the
+   * caller's to say. */
+  async cancel(id: string): Promise<void> {
+    if (this.state() === "off") return;
+    try {
+      TASK_RESULTS["tasks.revoke"](await this.client().request("tasks.revoke", { task: id }, { wait: true }));
+    } catch (e) {
+      // (turned off while it waited: stopped by that)
+      if ((e as AgentError)?.code !== "final" && (this.state() as DelegateState) !== "off") throw e;
+    } finally { void this.refresh().catch(() => {}); }
   }
 
   /** Ask for changes (tasks.ask): the person's note, with their current versions of the task's own files (`current`),

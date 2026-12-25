@@ -49,6 +49,11 @@ export const DELEGATE_UI_TEXT = {
   noTask: "Type the task in the message box first.",
   missingDoc: (path: string) => `${path} isn't in this workspace yet: create it first (Files…), or choose a file that's there.`,
   starting: "Starting…",
+  startUnsure: "The agent didn't answer, so the task may have started all the same. Look for it under the chats before you run it again.",
+  cancelling: (title: string) => `Cancelling “${title}”…`,
+  cancelled: (title: string) => `Cancelled. “${title}” had already reached the agent: it's stopped there.`,
+  cancelFailed: (title: string, m: string) => `“${title}” had already reached the agent, and couldn't be stopped: ${m}. Turning Tasks off stops it.`,
+  cancelUnsure: (title: string) => `The agent didn't answer, so “${title}” may have started before you cancelled. If it's listed under the chats, turning Tasks off stops it.`,
   tasks: "Tasks",
   steer: "Stop and tell Claude…",
   steerSend: "Stop and send",
@@ -340,7 +345,11 @@ export function mountDelegate(h: DelegateHost) {
       el("menu", {}, el("button", { type: "button", value: "cancel", textContent: "Cancel", onclick: () => dlg.close() }), " ", start));
     dlg.append(form);
     document.body.append(dlg);
-    dlg.addEventListener("close", () => dlg.remove(), { once: true });
+    // (Cancel, or Escape: nothing is sent any more; what the agent has already is closed once its answer says which
+    //  task it is. `sent`: asked of the agent, and not answered yet)
+    const cancel = new AbortController();
+    let sent = false;
+    dlg.addEventListener("close", () => { cancel.abort(); dlg.remove(); if (sent) h.toast(T.cancelling(first), 4000); }, { once: true });
     dlg.showModal();
     start.focus();
     form.onsubmit = async (e) => {
@@ -355,14 +364,24 @@ export function mountDelegate(h: DelegateHost) {
       start.setAttribute("aria-disabled", "true");
       try {
         const read = await Promise.all(paths.map((p) => h.readDoc(p).catch((err) => { throw (err as { code?: string })?.code === "missing" ? new MissingDoc(T.missingDoc(p)) : err; })));
-        const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked });
-        // Cancel releases the composer for another draft while the start may still be in flight.
-        if (dlg.open && h.draft() === task) h.clearDraft();
+        if (!dlg.open) return;
+        sent = true;
+        const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked, cancel: cancel.signal });
+        // (cancelled meanwhile: the person may be anywhere by now, so the place shown and the draft stay as they are)
+        if (!dlg.open) {
+          await D.cancel(id).then(() => h.toast(T.cancelled(first), 6000), (err) => h.toast(T.cancelFailed(first, (err as Error)?.message ?? String(err)), 8000));
+          return;
+        }
+        if (h.draft() === task) h.clearDraft();
         dlg.close();
         show(id);
       } catch (err) {
-        msg.textContent = err instanceof MissingDoc ? err.message : err instanceof AgentError || err instanceof Error ? `Couldn't start the task: ${err.message}` : "Couldn't start the task.";
+        // (no answer, in time or before the connection ended: whether it started isn't known, so neither is said)
+        const unsure = sent && err instanceof AgentError && (err.code === "timeout" || err.code === "closed");
+        if (!dlg.open) { if (unsure) h.toast(T.cancelUnsure(first), 8000); return; }
+        msg.textContent = unsure ? T.startUnsure : err instanceof MissingDoc ? err.message : err instanceof AgentError || err instanceof Error ? `Couldn't start the task: ${err.message}` : "Couldn't start the task.";
       } finally {
+        sent = false;
         start.textContent = T.runBg;
         start.removeAttribute("aria-disabled");
       }
@@ -723,5 +742,5 @@ export function mountDelegate(h: DelegateHost) {
     view.replaceChildren(...parts);
   }
 
-  return { render, close, showing: () => open };
+  return { render, show, close, showing: () => open };
 }

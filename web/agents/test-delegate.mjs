@@ -217,6 +217,70 @@ ok(f0.length === 0 && H.grant.delegate === undefined && working.includes(busy.ta
 P.revoke();
 H.stop();
 
+// ---- a start cancelled: its id comes with the agent's answer, a list still unanswered not waited for, and it is
+//      closed there; one over already is no failure, any other refusal is said
+{
+  const H = delegateHost(), D = new DelegateTasks({ changed: () => {} }), P = pairWith(H);
+  D.attach(P);
+  await P.paired();
+  await P.allow({ folders: ["/"], write: true, expires: null }, false);
+  D.turnOn();
+  await until(() => H.grant?.delegate === true);
+  await D.refresh();
+  const c = new AbortController(), revokes = () => sentTasks(H).filter((m) => m.method === "tasks.revoke");
+  H.hold.add("tasks.list");
+  const starting = D.start({ title: "Cancelled", prompt: "p", docs: [], run: false, cancel: c.signal });
+  await until(() => H.held.some((m) => m.method === "tasks.list"));
+  c.abort();
+  const cid = await Promise.race([starting, sleep(1500).then(() => null)]);
+  ok(cid !== null && H.tasks.get(cid)?.title === "Cancelled", "a start cancelled while the list is read: its id at once", cid);
+  H.hold.clear();
+  H.release();
+  if (cid) {
+    await D.cancel(cid);
+    ok(revokes().at(-1)?.params.task === cid && H.tasks.get(cid).status === "closed", "cancel: tasks.revoke for that task, closed at the agent");
+    H.fail.set("tasks.revoke", "final");
+    const over = await why(D.cancel(cid));
+    H.fail.set("tasks.revoke", "busy");
+    const busy = await why(D.cancel(cid));
+    H.fail.clear();
+    ok(over === "resolved" && busy === "busy", "cancel: a task over already is no failure; a refusal is given to the caller", { over, busy });
+    // (seven of the eight requests that may be unanswered are: the cancelled start's answer gives back the eighth, which
+    //  its revoke takes, before a list; with all eight taken, it goes as soon as one is answered)
+    await D.refresh(); await sleep(100);
+    for (const full of [false, true]) {
+      const c2 = new AbortController(), n = revokes().length, out = () => H.held.filter((m) => m.method === "tasks.get").length;
+      H.hold.add("tasks.start");
+      const one = D.start({ title: "Cancelled under load", prompt: "p", docs: [], run: false, cancel: c2.signal });
+      H.hold.add("tasks.get");
+      const others = Array.from({ length: 7 }, () => TaskClient.of(P).request("tasks.get", { task: cid, after: 0 }).catch(() => {}));
+      const taken = await until(() => out() === 7 && H.held.some((m) => m.method === "tasks.start"));
+      c2.abort();
+      H.hold.delete("tasks.start");
+      if (full) H.hold.add("tasks.list");
+      H.answer("tasks.start");
+      const id2 = await one;
+      // (the eighth: the list, read for a task the page hears of first now)
+      if (full) await until(() => H.held.length === 8);
+      const closing = why(D.cancel(id2));
+      if (full) await sleep(50);
+      const before = revokes().length - n;
+      if (full) H.answer("tasks.get", 1);
+      ok((await Promise.race([closing, sleep(1500).then(() => "never")])) === "resolved" && taken && revokes().length === n + 1 && before === (full ? 0 : before) && H.tasks.get(id2).status === "closed", full ? "cancel with every request taken: closed there as soon as one is answered" : "a start cancelled with seven requests unanswered: closed there at once", { taken, before, sent: revokes().length - n, status: H.tasks.get(id2).status });
+      H.hold.clear();
+      H.release();
+      await Promise.all(others);
+      // (what the page reads of its own by now is read)
+      await D.refresh(); await sleep(100);
+    }
+    const sent = revokes().length;
+    D.turnOff([]);
+    await until(() => D.state() === "off");
+    ok((await why(D.cancel(cid))) === "resolved" && revokes().length === sent, "cancel with the switch off since: the off has stopped it, nothing sent");
+  }
+  H.stop();
+}
+
 // ---- a disconnect during the off: the off ends, the revokes reported; a new pairing starts with the switch off
 {
   const H2 = delegateHost();
