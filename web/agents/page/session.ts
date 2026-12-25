@@ -6,6 +6,7 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
+import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, STORE, agentCellsByPath, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
@@ -131,6 +132,8 @@ export const session = new ChatSession({
       }
     }
     if (thread.id === state.current) schedule();
+    // (another chat's agent asks, or was answered: its row in the list says so)
+    else if (d.type === "attention") renderSidebar();
   },
   changed: (all) => (all ? renderAll() : renderComposer()),
   notSent(why) {

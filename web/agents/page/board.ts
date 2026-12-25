@@ -11,6 +11,7 @@ import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
 import { md, typeset } from "./render";
 import { state } from "./session";
+import { sayTitle } from "./sidebar";
 import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -25,6 +26,7 @@ function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
   b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
   b.classList.toggle("on", boardPlace.on);
+  sayTitle();
   if (boardPlace.on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
   if (c.textContent !== text) c.textContent = text;
