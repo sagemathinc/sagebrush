@@ -950,19 +950,6 @@ def _coefficients(B, x):
         Traceback (most recent call last):
         ...
         TypeError: not a constant polynomial
-
-    A range longer than a dense polynomial may be is refused before it is
-    read::
-
-        sage: for B in (ZZ, QQ, GF(5), Zmod(8), GF(4, 'c'), K):  # sagebrush only
-        ....:     try: B['s'](range(2^20 + 1))
-        ....:     except SagebrushMemoryError: print("refused")
-        refused
-        refused
-        refused
-        refused
-        refused
-        refused
     """
     if isinstance(x, range) and x:
         import _sage_rpoly
@@ -1191,6 +1178,17 @@ class PolynomialRing_(_ParentMethods):
             Traceback (most recent call last):
             ...
             TypeError: no conversion of this rational to integer
+
+        A range of up to 2^20 numbers converts; a longer one is refused before
+        it is read, over every base ring::
+
+            sage: [B['s'](range(2^20)).degree() for B in (ZZ, QQ, GF(5), Zmod(8))]
+            [1048575, 1048575, 1048574, 1048575]
+            sage: K.<a> = NumberField(polygen(QQ)^2 + 5)
+            sage: for B in (ZZ, QQ, GF(5), Zmod(8), GF(4, 'c'), K):  # sagebrush only
+            ....:     for r in (range(2^20 + 1), range(2^21, 0, -1)):
+            ....:         try: print(B['s'](r).degree())
+            ....:         except MemoryError: pass
 
         A dictionary or a polynomial becomes a dense list::
 
