@@ -229,6 +229,8 @@ try {
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
     await seen(P, `!!document.querySelector("dialog[open] .sb-copy")`, 5000);
+    const reach = await P.ev(`(() => { const a = document.querySelector("dialog[open] .sb-hosts-reach"), b = document.querySelector("dialog[open] .sb-hosts-cmd"); return { t: a.innerText, before: a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top, lines: a.innerText.split("\\n").length }; })()`);
+    ok(/^Agents run as you there: they can read and change your files\.\s+They don't ask first, unless you choose another mode in a chat\.$/.test(reach.t) && reach.before && reach.lines === 2, "W-9: before the line to copy: what the agents of a host it installs can reach", reach);
     const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { got, says: b.textContent }; })()`);
     ok(copied.got === LINE && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
     const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
