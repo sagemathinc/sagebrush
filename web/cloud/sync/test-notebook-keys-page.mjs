@@ -79,8 +79,8 @@ async function open() {
   /** sync turned on here, once this browser has keys */
   P.on = async () => { await P.press("#wssidebar .fh button", "⋯"); await P.press(".sbfmenu button", "Storage…"); return (await P.press("button", "Turn on sync…")) && P.ready(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn off sync here")`); };
   P.nb = async (name, text) => (await P.press("#wssidebar .frow .n", name)) && P.ready(has(text), 30_000);
-  /** the open notebook's cell changed, and saved */
-  P.type = async (name, text) => (await P.ev(`(() => { const t = document.querySelector("#cells .cell:not(.markdown) textarea"); if (t.readOnly || t.disabled) return false; t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`))
+  /** the open notebook's cell changed, once it takes input (read-only for a moment after a load), and saved */
+  P.type = async (name, text) => (await P.ready(`(() => { const t = document.querySelector("#cells .cell:not(.markdown) textarea"); if (!t || t.readOnly || t.disabled) return false; t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`))
     && P.ready(`(await sagebrush.workspace.read("/${name}")).content.cells[0].code === ${J(text)}`);
   return P;
 }
@@ -97,7 +97,9 @@ try {
   // ---- 1. the page from before
   ok(await A.load(), "A: the page loaded again");
   for (const n of ["m", "n"]) ok((await A.nb(`${n}.ipynb`, `${n} = 1`)) && (await A.type(`${n}.ipynb`, `${n} = 2`)), `A: notebook ${n} opened and changed`, await A.seen());
-  ok((await A.ready(`/2 notebooks can't sync/.test(document.querySelector("#wssidebar .fsync")?.textContent)`, 30_000)) && (await A.ev(`sent.size`)) === 0, "1. the page as it was: both notebooks stop, and nothing of them is sent", await A.seen());
+  // (it counts both, or only the second if the first was left before it tried to send: waited for, not asked)
+  await A.ready(`/2 notebooks can't sync/.test(document.querySelector("#wssidebar .fsync")?.textContent)`, 5_000);
+  ok((await A.ready(`/notebooks? can't sync/.test(document.querySelector("#wssidebar .fsync")?.textContent)`, 30_000)) && (await A.ev(`sent.size`)) === 0, "1. the page as it was: notebooks stop, and nothing of either is sent", await A.seen());
   // ---- 2. this build's, over what that one left
   old = false;
   ok(await A.load(), "A: the page loaded again, this build's", await A.seen());
