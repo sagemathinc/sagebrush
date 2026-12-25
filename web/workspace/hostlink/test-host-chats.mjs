@@ -5,7 +5,7 @@
 // and thinking level, ask_person and its answer, catching up after missed notifications (nothing twice, nothing out of
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
-import "../../test-own-home.mjs";
+import "../../own-home.mjs";
 import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";

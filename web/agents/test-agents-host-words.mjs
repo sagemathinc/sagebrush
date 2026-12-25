@@ -3,7 +3,7 @@
 // agents: one name for them, the way from the scripted demo to one, a host's pairing link pasted where an agent's goes, how
 // a second browser gets a link, and why a host isn't connected in words.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-words.mjs
-import "../test-own-home.mjs";
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

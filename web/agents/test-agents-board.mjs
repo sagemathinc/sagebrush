@@ -7,7 +7,7 @@
 // words typed stay over a redraw, another thread and a reload; an agent's markup makes no element of its own; Back, a file
 // or a chat leaves the board; a phone's list and thread; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-board.mjs
-import "../test-own-home.mjs";
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
