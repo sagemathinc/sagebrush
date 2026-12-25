@@ -204,8 +204,9 @@ def axes_tight_bbox(ax, dpi):
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
-            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top",
-                         bold=ax.get("xlabel_bold", False))
+            at, ha, va, turn, mode = ax.get("xlabel_at") or (0.5, "center", "top", 0.0, None)
+            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, x0 + at * (x1 - x0), below - ax["xlabelpad"] * pt, ha, va, turn,
+                         mode or "default", ax.get("xlabel_bold", False))
             if _sized(b):
                 cx = (b[0] + b[2]) / 2 - 0.5
                 boxes.append((cx, b[1], cx + 1.0, b[3]))
@@ -224,26 +225,29 @@ def axes_tight_bbox(ax, dpi):
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "top", 90.0, "anchor",
-                         ax.get("ylabel_bold", False))
+            at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "top", 90.0, None)
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, y0 + at * (y1 - y0), ha, va, turn,
+                         mode or "anchor", ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         elif ax["ylabel"]:
             left = _union(yl + [sp["left"]])[0]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor",
-                         ax.get("ylabel_bold", False))
+            at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "bottom", 90.0, None)
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, y0 + at * (y1 - y0), ha, va, turn,
+                         mode or "anchor", ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         out.extend(b for b in (_union(boxes), _union(ybox)) if b is not None)
-    for text, loc, size in ax["titles"]:
-        x = {"left": x0, "right": x1}.get(loc, (x0 + x1) / 2)
-        b = text_box(text, size, dpi, x, y1 + ax["titlepad"] * pt, {"left": "left", "right": "right"}.get(loc, "center"), "baseline",
-                     bold=ax.get("title_bold", False))
+    for text, size, bold, (tx, ty, ha, va, turn, mode) in ax["titles"]:
+        # (ty None: over the axes, never into it, as matplotlib's _update_title_position)
+        b = text_box(text, size, dpi, x0 + tx * (x1 - x0), (y1 if ty is None else y0 + ty * (y1 - y0)) + ax["titlepad"] * pt, ha, va,
+                     turn, mode or "default", bold)
         if b is not None and b[2] - b[0] > 0:
+            up = max(0.0, y1 - b[1]) if ty is None else 0.0
             cx = (b[0] + b[2]) / 2 - 0.5
-            out.append((cx, b[1], cx + 1.0, b[3]))
+            out.append((cx, b[1] + up, cx + 1.0, b[3] + up))
     return _union(b for b in out if b[2] - b[0] != 0 or b[3] - b[1] != 0)
 
 
@@ -350,9 +354,28 @@ def _layout_input(ax, dpi):
     box = (p.x0 * W * dpi, p.y0 * H * dpi, p.x1 * W * dpi, p.y1 * H * dpi)
     o, sizes = ax._opts, ax._style["_sizes"]
     # (each axis's own sizes, as set_xlabel, set_ylabel and tick_params(axis=) give them; else the defaults)
-    xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
-    xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
+    xtick, ytick = (_pt(o.get(a + "tick_size", sizes.get(a + "tick_size", sizes["tick_size"]))) for a in ("x", "y"))
+    xlabel, ylabel = (_pt(o.get(a + "label_size", sizes["label_size"])) for a in ("x", "y"))
     title = o.get("title")
+    # (the titles and labels as their Texts place them; one not visible takes no room)
+    texts, strings = o.get("_title_texts") or {}, o.get("_titles") or {}
+    if texts:
+        titles = [(strings[k], t._size, t._bold(), (t._x, None if o.get("_title_auto", True) else t._y, t._ha, t._va, t._rotation, t._mode))
+                  for k, t in texts.items() if strings.get(k) and t._visible]
+    else:
+        titles = [(title, _pt(o.get("title_size", sizes["title_size"])), ax._title_bold(), (0.5, None, "center", "baseline", 0.0, None))] \
+            if title else []
+    labels = ax.__dict__.get("_texts") or {}
+    # (a label's own size, as its Text has it now)
+    xlabel, ylabel = (labels[a]._size if a in labels else size for a, size in (("x", xlabel), ("y", ylabel)))
+
+    def label(a):
+        t = labels.get(a)
+        return "" if t is not None and not t._visible else o.get(a + "label") or ""
+
+    def label_at(a):
+        t = labels.get(a)
+        return None if t is None else (t._x if a == "x" else t._y, t._ha, t._va if t._va_given else ax._label_va(a), t._rotation, t._mode)
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
@@ -380,21 +403,20 @@ def _layout_input(ax, dpi):
         xtick_size=xtick, ytick_size=ytick,
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
         xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
-        xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"), title_bold=ax._title_bold(),
+        xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"),
         xrot=xrot, yrot=yrot,
-        xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
-        ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
-        xlabelpad=float(rcParams["axes.labelpad"]),
-        ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
-        titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
+        xlabel="" if twin or lost("x", xrot, xticks) else label("x"), ylabel="" if lost("y", yrot, yticks) else label("y"),
+        xlabel_size=xlabel, ylabel_size=ylabel, xlabel_at=label_at("x"), ylabel_at=label_at("y"),
+        xlabelpad=float(o.get("_xlabelpad", rcParams["axes.labelpad"])),
+        ylabelpad=float(o.get("_ylabelpad", rcParams["axes.labelpad"])),
+        titles=titles,
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 
 def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     """matplotlib's Figure.tight_layout (get_tight_layout_figure, then subplots_adjust): for the Axes on the
     figure's grid of subplots. Axes added at a position of their own (add_axes) aren't laid out, with matplotlib's
-    warning. A figure whose Axes come from a GridSpec, or with colorbars, keeps its subplot parameters (tight_layout
-    isn't computed for those here)."""
+    warning. A figure with colorbars keeps its subplot parameters (tight_layout isn't computed for those here)."""
     import warnings
     from matplotlib import rcParams
     from matplotlib._axes_geometry import _uses_grid, _cell
@@ -405,9 +427,11 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     # measured, as matplotlib's, and then it is put back in the cell)
     grid = [ax for ax in axes if _uses_grid(ax, bounds=False)]
     others = [ax for ax in axes if not _uses_grid(ax, bounds=False)]
-    if any(getattr(ax, "_bounds", None) is None for ax in others):
-        return  # (a GridSpec's Axes)
-    if others:
+    # (a grid with subplot parameters of its own isn't moved by the figure's, as matplotlib's)
+    own = [ax for ax in grid if getattr(ax, "_spec", None) is not None
+           and ax._spec.get_topmost_subplotspec().get_gridspec().locally_modified_subplot_params()]
+    grid = [ax for ax in grid if ax not in own]
+    if others or own:
         warnings.warn("This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.",
                       UserWarning, stacklevel=3)
     if not grid:
@@ -415,23 +439,28 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     for ax in fig.axes:
         ax._apply_aspect()
     dpi = fig.dpi
-    shapes = {ax._grid for ax in grid}
+    specs = {ax: ax._spec.get_topmost_subplotspec() for ax in grid if getattr(ax, "_spec", None) is not None}
+    shapes = {specs[ax].get_gridspec().get_geometry() if ax in specs else ax._grid for ax in grid}
     rows = max(r for r, _ in shapes)
     cols = max(c for _, c in shapes)
     cells = {}
     for ax in grid:
-        nr, nc = ax._grid
+        spec = specs.get(ax)
+        nr, nc = ax._grid if spec is None else spec.get_gridspec().get_geometry()
         if rows % nr or cols % nc:
             warnings.warn("tight_layout not applied: number of %s in subplot specifications must be multiples of one "
                           "another." % ("rows" if rows % nr else "columns"), UserWarning, stacklevel=3)
             return
-        x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
-        r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
-        key = (nr, nc, r0, c0)
+        if spec is None:
+            x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
+            r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
+            r1, c1, key = r0 + 1, c0 + 1, (nr, nc, r0, c0)
+        else:
+            r0, r1, c0, c1, key = spec.rowspan[0], spec.rowspan[-1] + 1, spec.colspan[0], spec.colspan[-1] + 1, spec
         dr, dc = rows // nr, cols // nc
         if key not in cells:
-            cb = _cell(ax, bounds=False)
-            cells[key] = [(r0 * dr, (r0 + 1) * dr), (c0 * dc, (c0 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
+            cb = _cell(ax, bounds=False) if spec is None else spec.get_position(fig)
+            cells[key] = [(r0 * dr, r1 * dr), (c0 * dc, c1 * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
         if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
             cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
     cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values() if tbs]

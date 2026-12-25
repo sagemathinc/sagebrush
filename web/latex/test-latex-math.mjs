@@ -32,6 +32,12 @@ const CASES = {
   // (A091: \mbox{$\mathbb R$} as a set's name)
   "\\mbox{$\\mathbb R$}": "Words. $x \\in \\mbox{$\\mathbb{R}$}^2$ and more words.",
   // (*{n}{cols}, its count braced or not, and a spacing insert)
+  // (A062, A072, A075, A048: the physics package; A031, A062: \\textsc; A087, A090: \\nicefrac; A020: \\uppercase; A098:
+  //  \\mathcal\\mathbb)
+  "physics: \\dv \\pdv \\dd \\comm \\abs \\expval \\qty \\order \\vb": "Words. \\[ \\dv[2]{f}{x} + \\pdv{f}{x}{y} + \\int g \\dd x + \\comm{A}{B} + \\abs{\\dv{f}{t}} + \\expval{A}{\\Psi} + \\qty(\\frac{a}{b}) + \\order{x^2} + \\vb{v} \\]",
+  "\\textsc, \\nicefrac, \\uppercase, \\mathcal\\mathbb": "Words. $\\textsc{Abc} + \\nicefrac{1}{2} + \\operatorname{\\uppercase{ii\\relax}} + \\mathcal \\mathbb N_+$ more.",
+  // (A017, A050: a tabular inside a formula)
+  "a tabular in a formula": "Words. \\[ \\begin{array}{c} \\text{Table} \\\\ \\begin{tabular}{|c|c|} \\hline name & $x^2$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\hline \\end{tabular} \\end{array} \\]",
   "*{n}{c} and *n{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|*2{c@{\\,}}} 1 & 2 & 3 & x & y \\end{array} \\]",
 };
 // commands KaTeX doesn't know (the mathcommand clusters: mbox 7 docs, ensuremath 6, mathds 5, Tilde 4, ...)
@@ -52,10 +58,21 @@ for (const [name, body] of Object.entries(CASES)) {
   check(plain.needMath === false && !plain.problems.length, "a document whose formulas KaTeX draws as written never asks for the fix-ups", kinds(plain));
 }
 
+// (a document's own math symbol from a symbol font: number theory's Tate-Shafarevich group, the wncy Cyrillic font's
+//  "58, inline, with subscripts and in a display; TeX Live draws the Cyrillic Sha there, Dec 19 2026)
+const SHA_PRE = "\\DeclareFontFamily{U}{wncy}{}\n\\DeclareFontShape{U}{wncy}{m}{n}{<->wncyr10}{}\n\\DeclareSymbolFont{cyrillic}{U}{wncy}{m}{n}\n\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}\n";
+const SHA_BODY = "The group $\\Sha$ and $\\Sha_E(\\mathbb{Q})[p]$ are finite, and $$\\dim\\Sha_E(K)[p]\\le r.$$";
+{
+  const r = doc(SHA_BODY, SHA_PRE), names = r.problems.map((p) => p.kind + ":" + p.name);
+  const g = doc("$\\Gamma$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{33}\n");
+  check(g.needMath === true, "before the chunk, a built-in's name declared as a symbol (\\Gamma) asks for the fix-ups, so it isn't drawn as the built-in in silence", kinds(g));
+  check(r.needMath === true && names.filter((n) => n === "mathcommand:Sha").length === 3 && !names.some((n) => /^precommand:Declare/.test(n)), "before the chunk, a \\DeclareMathSymbol's \\Sha: its declarations read, the symbol unknown, and the render asks for the fix-ups", names);
+}
+
 // ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
 {
-  const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
-  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
+  const yes = ["\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}", "$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
+  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{center}"];
   check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
 }
 
@@ -105,6 +122,86 @@ const TIKZ_LABEL = "\\begin{tikzpicture}\\node at (0,0) {$\\mathds{1}$};\\end{ti
   check(mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}") === "\\mathrm{\u{1d7d9}}+\\mathrm{\u{1d7da}}+\\mathds{R}", "fix(): a double-struck digit as Unicode's (KaTeX's \\mathbb has none), a letter left to the macro", mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}"));
 }
 
+// ---- the physics package and the others of PR 2: TeX Live 2023's output of each (physics, nicefrac: output only)
+{
+  const F = (x) => mathfix.fix(x);
+  const rows = [
+    ["\\dv[2]{f}{x}", "\\frac{\\mathrm{d}^{2} f}{\\mathrm{d} {x}^{2}}"],
+    ["\\dv{x}", "\\frac{\\mathrm{d}}{\\mathrm{d} {x}}"],
+    ["\\dv*{f}{x}", "\\mathrm{d} f/\\mathrm{d} {x}"],
+    ["\\pdv{f}{x}{y}", "\\frac{\\partial^{2} f}{\\partial x \\partial y}"],
+    ["\\pdv[2]{f}{x}", "\\frac{\\partial^{2} f}{\\partial {x}^{2}}"],
+    ["\\dd x", "\\mathop{}\\!\\mathrm{d}x"],
+    ["\\dd[3]{x}", "\\mathop{}\\!\\mathrm{d}^{3}{x}"],
+    ["\\comm{A}{B}", "\\left[A,B\\right]"],
+    ["\\abs*{x}", "\\lvert x\\rvert "],
+    ["\\abs{\\dv{f}{x}}", "\\left\\lvert \\frac{\\mathrm{d} f}{\\mathrm{d} {x}}\\right\\rvert "],
+    ["\\expval{A}{\\Psi}", "\\left\\langle \\Psi\\middle|A\\middle|\\Psi\\right\\rangle "],
+    ["\\mel{a}{O}{b}", "\\left\\langle a\\middle|O\\middle|b\\right\\rangle "],
+    ["\\qty(\\frac{a}{b})", "\\left(\\frac{a}{b}\\right)"],
+    ["\\qty[x]", "\\left[x\\right]"],
+    ["\\order{x^2}", "\\mathcal{O}\\left(x^2\\right)"],
+    ["\\vb{v} \\vb*{\\alpha}", "\\mathbf{v} \\boldsymbol{\\alpha}"],
+    ["\\operatorname{\\uppercase{ii\\relax}}", "\\operatorname{II}"],
+    ["\\mathcal \\mathbb N_+", "N_+"],
+    ["\\pdv*{f}{x}{y}", "\\partial^{2} f/\\partial x \\partial y"],
+    ["\\comm*{A}{B}+\\acomm*{A}{B}+\\order*{x}", "[A,B]+\\{A,B\\}+\\mathcal{O}(x)"],
+    ["\\expval*{a}", "\\langle a\\rangle "],
+    ["\\mel*{u}{O}{v}", "\\langle u|O|v\\rangle "],
+    ["\\va{v}+\\va*{v}", "\\vec{\\mathbf{v}}+\\vec{\\boldsymbol{v}}"],
+    ["\\dv[\\abs{n}]{f}{x}", "\\frac{\\mathrm{d}^{\\left\\lvert n\\right\\rvert } f}{\\mathrm{d} {x}^{\\left\\lvert n\\right\\rvert }}"],
+    ["\\dv{f}{x}(a+b)", "\\frac{\\mathrm{d} f}{\\mathrm{d} {x}}"],
+    ["\\nicefrac[]{1}{2}_i", "{{}^{1}\\!/{}_{2}}_i"],
+  ];
+  const bad = rows.filter(([a, b]) => F(a) !== b).map(([a, b]) => [a, F(a), b]);
+  check(!bad.length, "fix(): the physics package's commands, \\uppercase of letters and an alphabet inside another, as TeX Live draws them", bad);
+  // (not a command, or the document's own: left as written)
+  check(F("a\\\\dv{x}") === "a\\\\dv{x}" && mathfix.fix("\\abs{x}", { "\\abs": "|#1|" }) === "\\abs{x}" && F("\\uppercase{\\foo}") === "\\uppercase{\\foo}", "fix(): the letters after a \\\\, a document's own \\abs, \\uppercase of a command: as written", [F("a\\\\dv{x}"), mathfix.fix("\\abs{x}", { "\\abs": "|#1|" })]);
+  // (Codex on #18132, round 1: bounded nesting; a document's own alphabet command; siunitx's braced \qty)
+  let thrown = null, deep;
+  try { deep = mathfix.fix("\\dyad{".repeat(25) + "x" + "}".repeat(25)); mathfix.fix("\\qty(".repeat(3000) + "x" + ")".repeat(3000)); } catch (e) { thrown = String(e); }
+  check(thrown === null && deep.length < 1 << 17, "fix(): nested \\dyad and \\qty( bounded (depth and length), never a RangeError", thrown ?? deep.length);
+  check(mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "\\operatorname{avg}" }) === "\\mathscr \\mathbb N", "fix(): an alphabet the document defines (\\DeclareMathOperator{\\mathscr}) is its own", mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "x" }));
+  check(F("\\qty{5}{m}") === "\\qty{5}{m}" && F("\\qty(x)") === "\\left(x\\right)", "fix(): a braced \\qty (siunitx's quantity) left as written; physics' \\qty(..) rewritten", F("\\qty{5}{m}"));
+  // (Codex on #18132, round 2: siunitx's \qty[options]{..}{..}; \nicefrac's font argument)
+  check(F("\\qty[round-mode=places,round-precision=2]{1.234}{m}") === "\\qty[round-mode=places,round-precision=2]{1.234}{m}" && F("\\qty[x]+y") === "\\left[x\\right]+y", "fix(): \\qty[options]{..} (siunitx) left as written; physics' \\qty[..] without a brace after it rewritten", F("\\qty[round-mode=places,round-precision=2]{1.234}{m}"));
+  check(F("\\nicefrac[\\mathbb]{R}{Z}") === "{{}^{\\mathbb{R}}\\!/{}_{\\mathbb{Z}}}", "fix(): \\nicefrac[\\mathbb]{R}{Z}: the font on both", F("\\nicefrac[\\mathbb]{R}{Z}"));
+  // (PR 3: a tabular in a formula as an array of text cells)
+  const T = (x) => mathfix.fix(x);
+  const tab = [
+    ["\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}", "\\begin{array}{|c|c|}\\hline \\text{a} & \\text{$x$} \\\\ \\hline \\text{both} & \\end{array}"],
+    ["\\begin{tabular}{lp{2cm}} \\toprule A & {a \\& b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}", "\\begin{array}{ll}\\hline \\text{A} & \\text{{a \\& b}} \\\\ \\hline \\text{m} & \\text{y} \\\\ \\hline \\end{array}"],
+    ["\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}", "\\begin{array}{ll}\\text{a} & \\text{b}\\end{array}"],
+    // (Codex on #18181, round 1)
+    ["\\begin{tabular}{ccc}Q1&Q2&Total\\\\\\multicolumn{2}{c}{Pending}&42\\end{tabular}", "\\begin{array}{ccc}\\text{Q1} & \\text{Q2} & \\text{Total} \\\\ \\text{Pending} &  & \\text{42}\\end{array}"],
+    ["\\begin{tabular}{c}$\\begin{matrix}1&2\\\\3&4\\end{matrix}$\\end{tabular}", "\\begin{array}{c}\\text{$\\begin{matrix}1&2\\\\3&4\\end{matrix}$}\\end{array}"],
+    ["\\begin{tabular}{c}see $x$ \\begin{tabular}{c}A\\\\B\\end{tabular}\\end{tabular}", "\\begin{array}{c}\\text{see $x$ $\\begin{array}{c}\\text{A} \\\\ \\text{B}\\end{array}$}\\end{array}"],
+    ["\\text{\\begin{tabular}{c}one\\\\two\\end{tabular}}", "\\text{$\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}$}"],
+    ["\\begin{tabular}{c}one\\\\*[2pt]two\\end{tabular}", "\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}"],
+    ["\\begin{tabular}{cc}A&B\\\\ \\cline{1-2}C&D\\end{tabular}", "\\begin{array}{cc}\\text{A} & \\text{B} \\\\ \\text{C} & \\text{D}\\end{array}"],
+    ["\\begin{tabular}{c} \\toprule[1pt]Hello\\\\\\bottomrule\\end{tabular}", "\\begin{array}{c}\\hline \\text{Hello} \\\\ \\hline \\end{array}"],
+    ["\\begin{tabular}{cc}a&b\\\\\\cmidrule(l{2pt}r{2pt}){1-2}c&d\\end{tabular}", "\\begin{array}{cc}\\text{a} & \\text{b} \\\\ \\text{c} & \\text{d}\\end{array}"],
+    ["\\begin{tabular}{c}A\\\\\\addlinespace[4pt]\\midrule B\\end{tabular}", "\\begin{array}{c}\\text{A} \\\\ \\hline \\text{B}\\end{array}"],
+    ["\\begin{tabular}{c}\\hline [two words] last\\end{tabular}", "\\begin{array}{c}\\hline \\text{[two words] last}\\end{array}"],
+    ["\\begin{tabular}{cc}\\multicolumn{2}{p{2cm}}{Total}\\end{tabular}", "\\begin{array}{cc}\\text{Total} & \\end{array}"],
+    ["\\begin{tabular}{cc}\\multirow{2}{*}{\\textbf{\\textit{Total}}}&A\\\\&B\\end{tabular}", "\\begin{array}{cc}\\text{\\textbf{\\textit{Total}}} & \\text{A} \\\\  & \\text{B}\\end{array}"],
+    ["\\begin{tabular}c one\\\\two\\end{tabular}", "\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}"],
+    // (round 1's backlog: \tabularnewline, \extracolsep, \multirow[pos])
+    ["\\begin{tabular}{c}first\\tabularnewline second\\end{tabular}", "\\begin{array}{c}\\text{first} \\\\ \\text{second}\\end{array}"],
+    ["\\begin{tabular*}{5cm}{@{\\extracolsep{\\fill}}ll}X&Y\\end{tabular*}", "\\begin{array}{ll}\\text{X} & \\text{Y}\\end{array}"],
+    ["\\begin{tabular}{cc}\\multirow[t]{2}{*}{Foo}&A\\\\&B\\end{tabular}", "\\begin{array}{cc}\\text{Foo} & \\text{A} \\\\  & \\text{B}\\end{array}"],
+  ];
+  const tbad = tab.filter(([a, b]) => T(a) !== b).map(([a, b]) => [a, T(a), b]);
+  check(!tbad.length, "fix(): a tabular in a formula as an array of text cells: spans keep their columns, nested matrices and tabulars, text arguments, row-break options, rules with their arguments, unbraced specifications", tbad);
+  const drawn = tab.filter(([a]) => { try { katex.renderToString(T(a), { throwOnError: true, displayMode: true, macros: { ...mathfix.MACROS } }); return false; } catch { return true; } }).map(([a]) => a);
+  check(!drawn.length, "each of those KaTeX draws", drawn);
+  // (a & inside braces is invalid TeX (Missing } inserted): left to KaTeX's error, not drawn as if valid)
+  check(T("\\begin{tabular}{c}{a & b}\\end{tabular}") === "\\begin{array}{c}\\text{{a & b}}\\end{array}", "fix(): an & inside braces in a cell is not escaped (TeX Live stops on it too)", T("\\begin{tabular}{c}{a & b}\\end{tabular}"));
+  check(declaresMath("\\begin{tabular}{cc}"), "declaresMath: a tabular fetches the chunk early (it may be in a formula)", 0);
+  check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
+  check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
+}
+
 // ---- the chunk installed: the same formulas drawn (the cache marked, so the earlier failure isn't reused)
 installMathfix(mathfix);
 for (const [name, body] of Object.entries(CASES)) {
@@ -135,6 +232,58 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!it.problems.length && /\[x\]/.test(vis(html(it))), "\\intertext then [x]: the next row's, not a row spacing", { p: kinds(it), h: vis(html(it)).slice(0, 200) });
   const ens = doc("$\\mbox{for \\ensuremath{x^2}}$");
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
+  // (a \DeclareMathSymbol from a symbol font: the slot's character, as an ordinary symbol, sub- and superscripts kept)
+  const sha = doc(SHA_BODY, SHA_PRE), shaH = html(sha);
+  check(!sha.needMath && !sha.problems.length && (shaH.match(/<span class="katex-html"[^>]*>(?:(?!<span class="katex">)[\s\S])*?\u0428/g) || []).length === 3 && !/color:#cc0000/.test(shaH), "with the fix-ups, \\Sha from the wncy font: the Cyrillic Sha in each of the three formulas, nothing said", { p: kinds(sha), n: (shaH.match(/\u0428/g) || []).length });
+  // (its slot written each way LaTeX takes: hexadecimal, octal, decimal, a character; the lower case "78)
+  const ways = ["\"58", "'130", "88", "`X"].map((w) => doc("$\\Sha_1$", SHA_PRE.replace('{"58}', "{" + w + "}")));
+  const low = doc("$\\sha$", SHA_PRE + "\\DeclareMathSymbol{\\sha}{\\mathord}{cyrillic}{\"78}\n");
+  check(ways.every((w) => !w.problems.length && html(w).includes("\u0428")) && !low.problems.length && html(low).includes("\u0448"), "a symbol's slot in hexadecimal, octal, decimal or as a character, and the lower case", ways.map((w) => kinds(w)).concat([kinds(low)]));
+  // (a symbol font in a text encoding (OT1, T1) or the math italic one (OML): letters and digits at their ASCII slots,
+  //  upright and italic as pdflatex draws them (cmr's "41 an upright A, cmm's "78 an italic x); another encoding's: unknown)
+  const enc = doc("$\\rA + \\rseven + \\ix + \\iB + \\sy$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareSymbolFont{myit}{OML}{cmm}{m}{it}\n\\DeclareSymbolFont{mysy}{OMS}{cmsy}{m}{n}\n\\DeclareMathSymbol{\\rA}{\\mathalpha}{myrm}{\"41}\n\\DeclareMathSymbol{\\rseven}{\\mathord}{myrm}{\"37}\n\\DeclareMathSymbol{\\ix}{\\mathord}{myit}{\"78}\n\\DeclareMathSymbol{\\iB}{\\mathord}{myit}{`B}\n\\DeclareMathSymbol{\\sy}{\\mathord}{mysy}{\"41}\n");
+  const encTex = (html(enc).match(/<annotation encoding="application\/x-tex">([^<]*)</) || [])[1] ?? "";
+  check([...new Set(enc.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].join() === "sy" && /mathrm\{A\}/.test(html(enc)) === false && /class="mord mathrm">A</.test(html(enc)) && /class="mord mathrm">7</.test(html(enc)) && /class="mord mathnormal">x</.test(html(enc)) && /class="mord mathnormal"[^>]*>B</.test(html(enc)), "OT1 and OML symbol fonts: their letters and digits upright and italic; an OMS slot still unknown", { p: kinds(enc), tex: encTex });
+  // (Codex on #19682, round 1. R and I: an OT1 cmr and an OML cmm symbol font; pdflatex's output for each, Dec 19 2026)
+  const R_ = "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n", I_ = "\\DeclareSymbolFont{myit}{OML}{cmm}{m}{it}\n";
+  const drawn = (r) => (html(r).match(/<span class="katex-html"[^>]*>(?:(?!<span class="katex">)[\s\S])*?\u0428/g) || []).length;
+  const said = (r) => [...new Set(r.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].sort().join();
+  // 1: a symbol as an unbraced script or argument
+  const unb = doc("$1+x_\\Sha+2$ $1+x^\\Sha+2$ $\\sqrt\\Sha$", SHA_PRE);
+  check(!unb.problems.length && drawn(unb) === 3 && !/katex-error|color:#cc0000/.test(html(unb)), "\\Sha as an unbraced subscript, superscript and \\sqrt argument: drawn, the formulas around it too", kinds(unb));
+  // 2 and 9: a name declared again at a slot not drawn, or a built-in's name at one: said, no earlier macro kept
+  const re1 = doc("$1+\\Gamma$", R_ + "\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{65}\n\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{0}\n");
+  const re2 = doc("$\\Sha$", SHA_PRE + "\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"42}\n");
+  const re3 = doc("$\\Gamma$", R_ + "\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{33}\n");
+  check(said(re1) === "Gamma" && !/>A</.test(html(re1)) && said(re2) === "Sha" && !html(re2).includes("\u0428") && said(re3) === "Gamma", "a symbol declared again at a slot the fix-ups don't draw, or a built-in's name at one: said, not an earlier glyph", [kinds(re1), kinds(re2), kinds(re3)]);
+  // 3: a symbol font declared again: its symbols follow it, as LaTeX's
+  const refont = doc("$\\Foo+\\Bar$", R_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myrm}{65}\n\\DeclareSymbolFont{myrm}{OML}{cmm}{m}{it}\n\\DeclareMathSymbol{\\Bar}{\\mathord}{myrm}{65}\n");
+  check(!refont.problems.length && (html(refont).match(/class="mord mathnormal">A</g) || []).length === 2 && !/mathrm">A</.test(html(refont)), "a symbol font declared again: the symbols already declared in it follow it (two italic A's)", kinds(refont));
+  // 4: a \mathop's limits above and below in a display, beside it in text
+  const op = doc("$$\\Foo_1^2$$ and $\\Foo_1^2$", R_ + "\\DeclareMathSymbol{\\Foo}{\\mathop}{myrm}{65}\n");
+  const opParts = html(op).split('<span class="katex">').slice(1);
+  check(!op.problems.length && opParts.length === 2 && opParts[0].includes("op-limits") && !opParts[1].includes("op-limits"), "a \\mathop symbol: limits above and below in a display, beside it in text", kinds(op));
+  // 5: \mathord keeps its own font under \mathbf, \mathalpha takes the alphabet's
+  const alpha = doc("$\\mathbf{\\Foo}+\\mathbf{\\Bar}$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{65}\n\\DeclareMathSymbol{\\Bar}{\\mathalpha}{myit}{65}\n");
+  check(!alpha.problems.length && /class="mord mathnormal">A</.test(html(alpha)) && /class="mord mathbf">A</.test(html(alpha)), "under \\mathbf, a \\mathord symbol keeps its italic A and a \\mathalpha one is bold", kinds(alpha));
+  // (round 2: an OT1 \mathalpha letter under a math alphabet; pdflatex: \mathbf{\Qa} and \mathbf\Qa bold (cmbx10),
+  //  \Qa, \mathbf of a \mathord one and \boldsymbol{\Qa} regular (cmr10))
+  const up = doc("$\\mathbf{\\Qa}$ $\\Qa$ $\\mathbf{\\Qb}$ $\\boldsymbol{\\Qa}$ $\\mathbf\\Qa$", R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n\\DeclareMathSymbol{\\Qb}{\\mathord}{myrm}{65}\n");
+  const upParts = html(up).split('<span class="katex">').slice(1).map((p) => (/class="mord (math[a-z]+)">A</.exec(p) || [])[1]);
+  check(!up.problems.length && upParts.join() === "mathbf,mathrm,mathrm,mathrm,mathbf", "an OT1 \\mathalpha letter: bold in \\mathbf, braced or not; upright regular alone, as a \\mathord under \\mathbf and under \\boldsymbol", upParts);
+  // 6: OML's digits are old-style figures KaTeX doesn't draw: said
+  const oml7 = doc("$\\Foo+7$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{\"37}\n");
+  check(said(oml7) === "Foo", "an OML digit (an old-style figure): said, not drawn as an ordinary 7", kinds(oml7));
+  // 7: the symbol font's series and shape
+  const ser = doc("$\\Foo+\\Bar$", "\\DeclareSymbolFont{myit}{OT1}{cmr}{m}{it}\n\\DeclareSymbolFont{mybf}{OT1}{cmr}{bx}{n}\n\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{65}\n\\DeclareMathSymbol{\\Bar}{\\mathord}{mybf}{65}\n");
+  check(!ser.problems.length && /class="mord mathit">A</.test(html(ser)) && /class="mord mathbf">A</.test(html(ser)), "an OT1 font's italic shape and bold series: an italic A and a bold A", kinds(ser));
+  // 8: symbol font names and slots as LaTeX takes them; a one-character command name
+  const names = ["cyr2", "wncy-letters"].map((n) => doc("$\\Sha$", SHA_PRE.replaceAll("cyrillic", n))).concat([doc("$\\Sha$", SHA_PRE.replace('{"58}', '{"0058}'))]);
+  const qm = doc("$\\?$", R_ + "\\DeclareMathSymbol{\\?}{\\mathord}{myrm}{65}\n");
+  check(names.every((r) => !r.problems.length && drawn(r) === 1) && !qm.problems.length && /mathrm">A</.test(html(qm)), "symbol font names with digits or a hyphen, a slot \"0058, and \\? as the command: drawn", names.map(kinds).concat([kinds(qm)]));
+  // (a slot the fix-ups don't know, or a font never declared: the command stays unknown, red and said, as before)
+  const other = doc("$\\Be$ and $\\Zz$", SHA_PRE + "\\DeclareMathSymbol{\\Be}{\\mathord}{cyrillic}{\"42}\n\\DeclareMathSymbol{\\Zz}{\\mathord}{nosuchfont}{\"58}\n");
+  check([...new Set(other.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].sort().join() === "Be,Zz", "a slot not in the fix-ups' table, or an undeclared symbol font: the command still unknown", kinds(other));
   const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
   check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   const tl = doc(TIKZ_LABEL);
@@ -148,6 +297,24 @@ for (const [name, body] of Object.entries(CASES)) {
   check(mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}") === "\\text{\\textbf{if $x$ is}}", "fix(): an \\ensuremath in nested text commands made $...$ once", mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}"));
   const br = vis(html(doc("$\\begin{array}{cc}a&b\\\\\\cmidrule[1pt](lr){1-2}[2pt]c&d\\end{array}$ and $\\begin{array}{cc}a&b\\\\\\cmidrule(lr){1-2}[x]c&d\\end{array}$")));
   check(/\[2pt\]c/.test(br) && /\[x\]c/.test(br), "a [ after a \\cmidrule: the row's text, not a row spacing", br.slice(0, 300));
+  // (Codex on #18181, round 2: through the renderer, which writes a space after a command word: "\toprule [1pt]")
+  const bt = doc("\\[\\begin{tabular}{cc}\\toprule[1pt]Item&Price\\\\\\midrule[0.5pt]Pen&3\\\\\\bottomrule[1pt]\\end{tabular}\\]", "\\usepackage{booktabs}\n");
+  const btv = html(bt).replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "");
+  check(!bt.problems.length && !/pt\]/.test(btv) && /Item/.test(btv) && /Pen/.test(btv), "a booktabs rule's [width] in a formula's tabular, through the renderer: read, not shown", { p: kinds(bt), v: btv.slice(0, 200) });
+  // (a footnote's mark where the cell or the \text is text: KaTeX has no ^ there)
+  for (const [n, body, marks] of [
+    ["a cell of a formula's tabular", "\\[\\begin{tabular}{cc}a\\footnotemark & b\\\\ c & d\\footnotemark[7]\\end{tabular}\\]", ["1", "7"]],
+    ["a \\text in a formula", "\\[x\\text{ a\\footnotemark}\\]", ["1"]],
+    ["the formula itself", "\\[x\\footnotemark+y\\footnotemark[7]\\]", ["1", "7"]],
+  ]) {
+    const fm = doc(body, "\\usepackage{amsmath}\n");
+    const got = [...html(fm).matchAll(/mtight">(\d+)</g)].map((m) => m[1]);
+    check(!fm.problems.length && got.join() === marks.join(), "\\footnotemark in " + n + ": its number raised, nothing said", { p: kinds(fm), got });
+  }
+  // (the physics fix-ups and a document's own symbols together: a \mathalpha letter takes \vb's bold and \nicefrac's
+  //  alphabet, a \mathord one keeps its font, and a \dd the document declares is its own, not physics')
+  const both = doc("$\\vb{\\E}$ $\\vb{\\F}$ $\\nicefrac[\\mathbb]{\\E}{Z}$ $\\dd x$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\E}{\\mathalpha}{myrm}{\"45}\n\\DeclareMathSymbol{\\F}{\\mathord}{myrm}{\"46}\n\\DeclareMathSymbol{\\dd}{\\mathord}{myrm}{\"41}\n");
+  check(!both.problems.length && /mathbf">E</.test(html(both)) && /mathrm">F</.test(html(both)) && !/mathbf">F</.test(html(both)) && /mathbb mtight">E</.test(html(both)) && /mathrm">A</.test(html(both)), "physics' commands around a document's own symbols", { p: kinds(both), h: html(both).slice(0, 400) });
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));

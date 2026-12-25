@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=28 runner=bun chrome
+// ci: web-runner-sync.1 order=22 runner=bun chrome
 // The Agents page (the next UI) open in two tabs of one browser, and one file opened two ways, in headless Chromium,
 // with a stand-in for an open model's provider on this computer:
 // - a chat answered in both tabs: each answer's model is given what the other tab's turn said;

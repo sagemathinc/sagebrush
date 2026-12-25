@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=32 runner=bun chrome
+// ci: web-runner-sync.1 order=31 runner=bun chrome
 // Merge on the Agents page (Pair and Delegate plan, UI r3.2 §2; S3 item 1), end to end in headless Chromium: the built
 // page (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired with the stand-in Delegate host (test-delegate-host.mjs),
 // over this browser's real workspace. What it shows: a proposal merged into the person's notebook and text file as they
@@ -35,7 +35,7 @@ try {
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
     await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Delegate tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
     await P.until(`!!document.querySelector('#delegate-switch')?.offsetParent`);
     await P.ev(`document.querySelector('#delegate-switch').click()`);

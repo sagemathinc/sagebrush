@@ -1,0 +1,20 @@
+{
+  "//": "The Agents page's own windows (Memory, Activity), checked strictly, as the bundler takes them. What they import has a page's worth of errors under these options still, so test/tsc-web.test.ts, which runs this, fails for one in the windows' own folders only.",
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "types": ["node"]
+  },
+  "files": [
+    "web/board/text-imports.d.ts",
+    "web/agents/memory/view.ts",
+    "web/agents/activity/view.ts"
+  ]
+}

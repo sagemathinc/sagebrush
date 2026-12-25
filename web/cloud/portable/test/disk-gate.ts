@@ -13,7 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
-import { compareSince, compareWithDisk, filesToCompare, tryRoots, type CompareSeams } from "../disk-compare";
+import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
 import { databasesUnder, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
@@ -484,6 +484,11 @@ async function killWhileArmed(root: string) {
   }
 }
 
+/** The comparison on an ext4 taken to have its journal, for the rows that need one done: a disk made without a journal
+ * (as our own CI runners' work disk is) is refused, rightly, and would decide them all.  The first case below asks the
+ * machine itself */
+const compareWithDisk = (what: ToCompare, say?: (line: string) => void, seams: CompareSeams = {}): Compared => compareAsHere(what, say, { journal: () => true, ...seams });
+
 async function killedThenCompared(root: string) {
   // (a real kill while armed, on this directory's file system, then the start in the same boot.  The disk's side of each
   // failure is the comparison's test seam; with a disk that really fails: vm/disk-kill-e2e.sh)
@@ -494,9 +499,16 @@ async function killedThenCompared(root: string) {
     const k = await runChild("sigkill-armed", dir);
     if (k.signal !== "SIGKILL" || readRecord(state)?.state !== "armed") throw new Error("the case's own kill: " + JSON.stringify(k));
     let compared = 0, checked = 0;
-    const start = (seams: CompareSeams = {}) => recovery(state, dirs, [], () => (checked++, integrityCheck(dirs, [])), (armed) => (compared++, compareWithDisk(filesToCompare(dirs, [], compareSince(armed)), () => {}, seams)));
+    const start = (seams: CompareSeams = {}, compare = compareWithDisk) => recovery(state, dirs, [], () => (checked++, integrityCheck(dirs, [])), (armed) => (compared++, compare(filesToCompare(dirs, [], compareSince(armed)), () => {}, seams)));
     return { dir, state, start, db: join(dir, "data", "c.sqlite"), ran: () => [compared, checked].join() };
   };
+  {
+    // (nothing replaced: what this machine's own disk gets.  Either answer is right somewhere; on GitHub's machines, an
+    // ext4 with its journal, it must be compared, so that finding the journal is checked for real)
+    const s = await site("as here"), here = tryRoots([root]), r = s.start({}, compareAsHere), why = here && "cannot" in here ? here.cannot.replace(root, "") : null;
+    ok(here === null ? r.ok && s.ran() === "1,1" : why !== null && !r.ok && r.message.includes("couldn't be compared without a reboot") && r.message.includes(why) && s.ran() === "1,0" && readRecord(s.state)?.state === "armed", `this machine's own disk, nothing replaced: ${here === null ? "can be compared, and the site starts" : "can't be compared, and the site is refused"}: ${JSON.stringify(here ?? r)}`);
+    if (process.env.RUNNER_ENVIRONMENT === "github-hosted") ok(here === null, "…on a GitHub machine it can be compared, its journal found");
+  }
   {
     const s = await site("fine"), r = s.start();
     ok(r.ok && /files \(\d+ MB\) are on the disk as written/.test(r.note) && s.ran() === "1,1" && readRecord(s.state)?.state === "clean", "killed while armed, the same boot: compared with the disk, checked, clean: " + JSON.stringify(r));
@@ -641,6 +653,9 @@ async function killedThenCompared(root: string) {
     clock -= 3_600_000;
     g1.enter("bucket", "put");
     ok((seen as { state: string; up?: number }).state === "armed" && !("up" in (seen as object)), "…the clock back again: the record on the disk says so before the write begins");
+    // (closed, as every gate here before the next one: its timer would find the errors made up below, and write its own
+    // "poisoned" over the record that a later gate keeps in this folder)
+    g1.closeAll();
     const g3 = new DiskGate(state, { now: () => clock, kill: () => {}, fault: (where) => {
       if (where === "record" && refuse) throw Object.assign(new Error("i/o error (test)"), { code: "EIO" });
       if (where === "bucket") seen = "written";

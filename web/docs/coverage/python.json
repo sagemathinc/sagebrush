@@ -271,6 +271,19 @@
       "search": "scipy.linalg"
     },
     {
+      "id": "sparse",
+      "title": "Sparse matrices and sparse linear algebra (scipy.sparse)",
+      "catalog": {
+        "files": [
+          "scipy-sparse.json",
+          "scipy-sparse-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.sparse"
+    },
+    {
       "id": "scipy-image-processing",
       "title": "Image processing (scipy.ndimage)",
       "catalog": {
@@ -309,7 +322,8 @@
       },
       "suites": [
         "scipy-tests/test_special.py",
-        "scipy-tests/test_special_more.py"
+        "scipy-tests/test_special_more.py",
+        "test/scipy_hyp2f1.py"
       ],
       "search": "scipy.special"
     },

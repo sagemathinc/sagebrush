@@ -31,7 +31,7 @@ const O = "https://legacy.test";
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const j = (x) => JSON.stringify(x).slice(0, 300);
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const WORKOS = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: O, WORKOS_CLIENT_ID: "client_01TEST", WORKOS_ISSUER: "https://auth.example.test", WORKOS_API_KEY: "sk_test_x", REFRESH_KEYS: "v1:" + Buffer.alloc(32, 7).toString("base64") };
 const base = { ...WORKOS, SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key" };
 const worker = (name, bindings) => new Miniflare(convertV4MiniflareOptions({ workers: [{

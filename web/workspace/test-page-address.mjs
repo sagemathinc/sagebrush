@@ -51,7 +51,7 @@ ok(JSON.stringify(placeNames(all)) === JSON.stringify(["browser", CLOUD, "lite"]
 ok(addressOf(C1, "/x.tex") === `${CLOUD}:/My files/x.tex` && addressOf(B, "/") === "browser:/" && addressOf(C2, "/") === `${CLOUD}:/My files/Shared`, "addressOf is resolve's reverse", [addressOf(C1, "/x.tex"), addressOf(C2, "/")]);
 for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/hosts"]) { const x = resolve(a, all); ok(addressOf(x.loc, x.path) === a, `round trip: ${a}`); }
 
-// ---- what no address reaches: an invalid dir, a shared place (gpu4's probes); every location still registered
+// ---- what no address reaches: an invalid dir, a shared place; every location still registered
 {
   const BAD = loc("cloud:bad", { name: CLOUD, dir: "../x" });
   throws(() => resolve(`${CLOUD}:/Elsewhere/secret.txt`, [B, C1, BAD]), /isn't in any of/, "a volume with an invalid folder (\"../x\") never covers the whole Cloud place");

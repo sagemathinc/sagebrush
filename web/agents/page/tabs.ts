@@ -6,8 +6,8 @@ import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
 import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
-import { hostKey, renderArtifacts } from "./pane";
-import { save, state } from "./session";
+import { goesOn, hostKey, renderArtifacts } from "./pane";
+import { save, session } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -20,7 +20,7 @@ const taskShown = () => uiNext() && !fileMode && delegateUi.showing() !== null;
 /** The chat (or Home) shown now, for an open that answers later; Home while a task is shown (it has no pane of its own). */
 export const openInto = (): OpenInto => (taskShown() ? FILES : paneOf());
 /** Whether that chat is still there (not deleted meanwhile). */
-export const stillThere = (t: OpenInto) => t === FILES || state.threads.includes(t);
+export const stillThere = (t: OpenInto) => t === FILES || session.chat(t.id) === t;
 /** Where a file the person opened goes now: `into`, else the place shown; a task shown is left for Home first. Null if
  *  it couldn't be left. */
 export async function placeFor(into?: OpenInto): Promise<Thread | null> {
@@ -86,6 +86,8 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
  *  closed tab). False if it couldn't be saved: then it's kept, a normal tab. */
 async function dropPreview(thread: Thread, old: TabArt): Promise<boolean> {
   const k = hostKey(thread.id, old.id), h = hosts.get(k);
+  // (a notebook with an interpreter started isn't ended by a click on another file)
+  if (h && goesOn(h)) { delete old.preview; return false; }
   if (h) {
     const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
     if (!r.ok) { delete old.preview; return false; }
@@ -110,7 +112,7 @@ export function pinTab(thread: Thread, id: string) {
   if (paneOf() === thread) renderArtifacts();
 }
 /** The thread a host's key names (Home's, or a chat's). */
-export const threadOfKey = (key: string): Thread | undefined => { const id = key.split("\u0000")[0]; return id === FILES.id ? FILES : state.threads.find((t) => t.id === id); };
+export const threadOfKey = (key: string): Thread | undefined => { const id = key.split("\u0000")[0]; return id === FILES.id ? FILES : session.chat(id) ?? undefined; };
 
 /** A preview's host kept once the person works in it: an edit (typing anywhere in it), a Run, a cell added. */
 export function pinOnUse(key: string, id: string, el: HTMLElement) {

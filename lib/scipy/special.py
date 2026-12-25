@@ -47,7 +47,7 @@ except ImportError:  # standalone numerical probes under CPython
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
-    "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+    "zeta", "zetac", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
@@ -61,7 +61,7 @@ __all__ = [
     "roots_jacobi", "roots_sh_jacobi", "roots_gegenbauer",
     "roots_legendre", "roots_sh_legendre", "roots_chebyt", "roots_chebyu",
     "roots_chebyc", "roots_chebys", "roots_sh_chebyt", "roots_sh_chebyu",
-    "binom", "comb", "perm", "factorial", "poch",
+    "binom", "comb", "perm", "factorial", "poch", "hyp2f1",
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
@@ -176,11 +176,11 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
-        if (shown in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
-                and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
+        if (c in "fd" and any(type(x) is int for x in args)
+                and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _weak(x))):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
-        if integer and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
+        if (integer or name == "eval_legendre") and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
             c = "d"
         try:
             b = np.broadcast_arrays(*arrs)
@@ -435,6 +435,13 @@ def _zeta_real(*args):
     return float(_zeta_vector(cols, "d")[0])
 
 
+def _zeta1_c(z):
+    # (left of 0 on the real axis the real function: 0 at the trivial zeros -2, -4, ..., and no imaginary part)
+    if z.imag == 0 and z.real < 0:
+        return complex(_zeta_real(z.real), 0.0)
+    return complex(_S.zeta(z))
+
+
 def _hurwitz_work(x, q):
     # Match count() in the kernel. Nonfinite inputs never enter the head.
     if not (_math.isfinite(x) and _math.isfinite(q)):
@@ -445,7 +452,7 @@ def _hurwitz_work(x, q):
 
 
 _zeta_1 = _ufunc("_riemann_zeta", 1, _zeta_real,
-                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)), label="zeta")
+                 _guard("zeta", _zeta1_c, pole=lambda z: complex(_INF, 0)), label="zeta")
 _zeta_2 = _ufunc("_zeta", 2, _zeta_real, work=_hurwitz_work, label="zeta")
 
 
@@ -455,6 +462,12 @@ def zeta(x, q=None, out=None):
     if out is not None:
         raise NotImplementedError("scipy.special.zeta: out= is not supported in Sagebrush")
     return _zeta_1(x) if q is None else _zeta_2(x, q)
+
+
+# (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
+# (below 1/2 zeta itself, whose native kernel is closer than _special's)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
+                                  pole=lambda x: _INF))
 
 
 def _gamma_sign(x):
@@ -774,24 +787,39 @@ def lambertw(z, k=0, tol=1e-8):
     """lambertw(z, k=0, tol=1e-8): the branch k of the Lambert W function,
     always complex, as SciPy's (tol is accepted; the result is accurate to
     double precision)."""
-    zs, ks = np.broadcast_arrays(np.asarray(z), np.asarray(k))
+    z, tol = np.asarray(z), np.asarray(tol)
+    if z.dtype.kind not in "biufc" or tol.dtype.kind not in "biuf":
+        raise TypeError("ufunc '_lambertw' not supported for the input types, and the inputs could not be safely "
+                        "coerced to any supported types according to the casting rule ''safe''")
+    # (SciPy's: the branch truncated to a C long; single precision only where both z and tol are)
+    ks = np.asarray(k)
+    ks = np.asarray([int(v) for v in ks.ravel().tolist()], dtype="l").reshape(ks.shape)
+    dt = "F" if z.dtype.char == "F" and np.can_cast(tol.dtype, "f") else "D"
+    zs, ks, _ = np.broadcast_arrays(z, ks, tol)
     out = []
     for zv, kv in zip(zs.astype("D").ravel().tolist(), ks.ravel().tolist()):
         zv = complex(zv)
-        if zv != zv:
-            out.append(complex(_NAN, _NAN))
+        if zv != zv or zv == 0 and kv == 0:
+            out.append(zv)
             continue
-        if zv.real == _INF and zv.imag == 0:
-            # (SciPy: inf + 2 pi k i)
-            out.append(complex(_INF, 2 * _math.pi * int(kv)))
+        if _math.isinf(zv.real):
+            # (log z + 2 pi k i, as SciPy: arg z is taken from the finite imaginary part)
+            out.append(complex(_INF, zv.imag + 2 * _math.pi * kv if zv.real > 0 else
+                               -zv.imag + (2 * _math.pi * kv + _math.pi)))
             continue
+        if zv == 0:
+            out.append(complex(-_INF, 0.0))
+            continue
+        if kv == -1 and zv.imag == 0 and -1 / _math.e < zv.real < 0:
+            # (SciPy's: W_-1's real value on (-1/e, 0) for a zero imaginary part of either sign)
+            zv = zv.real
         try:
             out.append(complex(_S.lambert_w(zv, int(kv))))
         except _S.NotCovered as e:
             raise NotImplementedError("scipy.special.lambertw(%r, %r): %s" % (zv, kv, e)) from None
         except (ValueError, OverflowError, ZeroDivisionError):
             out.append(complex(_NAN, _NAN))
-    res = np.array(out, dtype="D").reshape(zs.shape)
+    res = np.array(out, dtype=dt).reshape(zs.shape)
     return res[()] if zs.shape == () else res
 
 
@@ -993,6 +1021,22 @@ def _amos_jv_half(v, x):
 
 def _complex_bessel(name):
     def g(v, z):
+        if name == "jv" and v == 0:
+            if z.imag == 0:
+                return complex(_jv(0, z.real))
+            # J0's entire series (DLMF 10.2.2). Refuse cancellation outside
+            # the region where the sum of absolute terms is well conditioned.
+            if abs(z) - abs(z.imag) <= 4 and _math.isfinite(abs(z)):
+                term = total = 1 + 0j
+                k = 1
+                while True:
+                    term *= -(z / (2 * k)) ** 2
+                    prev, total = total, total + term
+                    if total == prev:
+                        return total
+                    if not _math.isfinite(abs(total)):
+                        break
+                    k += 1
         raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
     return g
 
@@ -1361,6 +1405,8 @@ def _legendre(n, x):
         return 1.0
     if n == 1:
         return x
+    if _math.isinf(x):
+        return _INF if x > 0 or n % 2 == 0 else -_INF
     if abs(x) < 1e-5:
         a = n // 2
         d = 1.0 if a % 2 == 0 else -1.0
@@ -1386,12 +1432,19 @@ def _legendre(n, x):
 
 
 def _lpmv(m, v, x):
-    if abs(x) > 1:
+    if _math.isinf(v):
+        # (SciPy's: inf at x = -1 for an integer or infinite order, and past 1 for order 0)
+        return _INF if x == -1 and (_math.isinf(m) or m == _math.floor(m)) or m == 0 and x > 1 else _NAN
+    if abs(x) > 1 and (m != 0 or x < 0 and v != _math.floor(v)):
         return _NAN
     if v != _math.floor(v) or m != _math.floor(m):
         raise _S.NotCovered("a non-integer degree or order")
     if v < 0:
         v = -v - 1
+    if m == 0 and abs(x) > 1:
+        # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
+        r = _legendre(v, abs(x))
+        return -r if x < 0 and v % 2 == 1 else r
     return float(_S.assoc_legendre_p(int(v), int(m), x))
 
 
@@ -1407,8 +1460,11 @@ def _legendre_work(n, x):
     return (n if n >= 2 else 0), "a degree above %d (its recurrence's work)" % _WORK_MAX
 
 
-eval_legendre = _ufunc("eval_legendre", 2, _guard("eval_legendre", _legendre), work=_legendre_work)
-lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
+_legendre_real = _guard("eval_legendre", _legendre)
+# (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
+eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
+lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv),
+              work=lambda m, v, x: _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, ""))
 
 
 # Integer loops of scipy.special.orthogonal_eval. The order of the
@@ -1962,9 +2018,13 @@ def roots_sh_chebyu(n, mu=False):
 
 def _binom(n, k):
     # (xsf's binom: the product for small integer k, the beta function otherwise)
-    if n < 0 and n == _math.floor(n):
+    if n < 0 and (n == -_INF or n == _math.floor(n)):
         return _NAN
+    if _math.isinf(k):
+        return 0.0 if k < 0 else _NAN
     kx = _math.floor(k)
+    if n == _INF and k == kx:
+        return 0.0 if k < 0 else 1.0 if k == 0 else _INF
     if k == kx and (abs(n) > 1e-8 or n == 0):
         nx = _math.floor(n)
         if nx == n and kx > nx / 2 and nx > 0:
@@ -1982,8 +2042,13 @@ def _binom(n, k):
     if n >= 1e10 * k and k > 0:
         return _math.exp(-float(_S.betaln(1 + n - k, 1 + k)) - _math.log(n + 1))
     if k > 1e8 * abs(n):
-        num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
-        num /= _math.pi * abs(k) ** n
+        try:
+            num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
+            num /= _math.pi * abs(k) ** n
+        except OverflowError:
+            if n > 0:
+                return 0.0  # (|binom(n, k)| < (n / |k|)^n, and |k|^n is past every double)
+            raise
         if k > 0:
             kx = _math.floor(k)
             if kx == k:
@@ -1998,6 +2063,8 @@ def _binom(n, k):
             return 0.0
         return num * _math.sin(k * _math.pi)
     b = _beta(1 + n - k, 1 + k)
+    if b == 0:  # (below the doubles, so the value is past them)
+        return _math.copysign(_INF, _math.copysign(n + 1, n + 1) * _math.copysign(1.0, b))
     return 1 / (n + 1) / b
 
 
@@ -2040,27 +2107,34 @@ def _poch_exact(a, m):
 def _poch(a, m):
     # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
     # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
-    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
-    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
+    # SciPy's. Any other order: _special's poch_frac)
     if m == 0:
         return 1.0
+    if m == -_INF:
+        # (1/((a - 1) (a - 2) ...) from a zero of 1/Gamma; SciPy's nan elsewhere)
+        return 0.0 if _math.isfinite(a) and _is_nonpos_int(a) else _NAN
+    if a == -_INF and m == _INF:
+        return _NAN
+    if a == _INF and m < 0:
+        return 0.0  # (the limit, 1 / ((a - 1) ... (a + m)))
     if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
         if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
             v = _poch_exact(a, m)
             if v is not None:
                 return v
+        if _math.isfinite(a) and _math.isfinite(m) and _is_nonpos_int(a) and a + m > 0:
+            return 0.0  # (0 is among the factors a, a + 1, ..., a + m - 1)
+        if m < 0 < a and a == _math.floor(a) and _math.isfinite(m) and a + m <= 0:
+            return _INF  # (0 is among the divisors a - 1, ..., a + m, as SciPy's)
+        if m == -_INF and _is_nonpos_int(a):
+            return 0.0  # (1 / ((a - 1) (a - 2) ...), as SciPy's)
         return _poch_cephes(a, m)
-    if a > 1e4:
-        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
-        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
-        return _poch_cephes(a, m)
-    if _is_nonpos_int(a + m):
-        return _INF if not _is_nonpos_int(a) else _NAN
     if _is_nonpos_int(a):
-        return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+        return 0.0  # (1/Gamma(a) is 0, and a + m is no pole, m being no integer)
+    s, e = _S._two_sum(a, m)
+    if e == 0 and _is_nonpos_int(s):
+        return _INF
+    return _S.poch_frac(a, m)  # (finite where a + m only rounds to a pole)
 
 
 def _poch_cephes(a, m):
@@ -2172,7 +2246,8 @@ def _scaled(r, e, d, plain=None):
         return _math.copysign(_INF, v)
 
 
-poch = _ufunc("poch", 2, _guard("poch", _poch))
+_poch_real = _guard("poch", _poch)
+poch = _ufunc("poch", 2, lambda a, m: 1.0 if m == 0 else _poch_real(a, m))  # (1 at m = 0 for a NaN a too)
 
 
 def _comb_int(n, k):
@@ -2315,7 +2390,7 @@ def _cmul_plain(x, w):
 
 
 xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(1 + y)))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _clog1p(y)))
 
 
 def _expit(x):
@@ -2556,13 +2631,15 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
     the largest term is taken out and the rest summed through log1p (real
     arguments; a complex one is not supported in Sagebrush)."""
     a = np.asarray(a)
+    dt = a.dtype
     if b is not None:
+        # (a Python number leaves a's type alone, as NumPy's promotion)
+        dt = np.result_type(a, b if isinstance(b, (int, float, complex)) and not isinstance(b, np.generic) else np.asarray(b))
         b = np.asarray(b)
     if a.dtype.kind == "c" or (b is not None and b.dtype.kind == "c"):
         raise NotImplementedError("scipy.special.logsumexp: complex arguments are not supported in Sagebrush")
     # (SciPy's xp_promote(a, b, force_floating=True): their common type, a
     # floating one kept as it is, an integer or bool one as float64)
-    dt = np.result_type(a, b) if b is not None else a.dtype
     if dt.kind not in "fc":
         dt = np.dtype(np.float64)
     a = a.astype(dt)
@@ -2598,7 +2675,7 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
         shape = list(a.shape)
         for ax in (axis if isinstance(axis, tuple) else (axis,)):
             shape[ax] = 1
-        out = np.full(tuple(shape), -np.inf)
+        out = np.full(tuple(shape), -np.inf, dtype=dt)
         sgn = np.zeros_like(out) if return_sign else None
     if not keepdims:
         out = np.squeeze(out, axis=axis)
@@ -2845,6 +2922,58 @@ def log_softmax(x, axis=None):
 # Both scalar and array calls take the native real loop.
 hyp1f1 = _ufunc("hyp1f1", 3, None)
 hyperu = _ufunc("hyperu", 3, None)
+
+
+# ------------------------------------------------------------------ Gauss's hypergeometric function
+
+try:
+    from _numpy import _hyp2f1_array
+except ImportError:  # standalone numerical probes under CPython
+    _hyp2f1_array = None
+
+
+def _hyp2f1_values(cols):
+    if _hyp2f1_array is None:
+        raise NotImplementedError("scipy.special.hyp2f1 needs Sagebrush's numpy")
+    y = _hyp2f1_array(*cols)
+    if isinstance(y, int):
+        raise NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more work or precision than "
+                                  "the kernel allows is not in Sagebrush yet" % ", ".join(repr(float(a[y])) for a in cols))
+    return y
+
+
+def hyp2f1(*args, **kw):
+    """hyp2f1(a, b, c, x): Gauss's hypergeometric function 2F1(a, b; c; x)
+    for real arguments, with SciPy's values at the special points.  (Sagebrush
+    evaluates it by its own kernel, src/runtime/hyp2f1.ts: where SciPy loses
+    digits the two differ, and a value it can't certify is refused.)"""
+    if kw:
+        raise NotImplementedError("scipy.special.hyp2f1: keyword arguments (%s) are not supported in Sagebrush" % ", ".join(sorted(kw)))
+    if len(args) == 5:
+        raise NotImplementedError("scipy.special.hyp2f1: positional out is not supported in Sagebrush")
+    if len(args) != 4:
+        raise TypeError("hyp2f1() takes from 4 to 5 positional arguments but %d were given" % len(args))
+    if all(type(x) is float or type(x) is int and -2**53 <= x <= 2**53 for x in args):
+        # (weak Python numbers: the d loop on one row)
+        return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
+    dtype, arrs = _loop("hyp2f1", args, True)
+    if dtype == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a, x in zip(arrs, args) if not _weak(x)):
+        dtype = "d"  # (a weak integer makes booleans alone int64)
+    if dtype in "FD":
+        if any(a.dtype.kind == "c" for a in arrs[:3]):
+            raise _unsupported("hyp2f1")
+        raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
+    try:
+        cols = np.broadcast_arrays(*arrs)
+    except ValueError:
+        shapes = " ".join(str(a.shape) for a in arrs)
+        raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
+    shape = cols[0].shape
+    # (the broadcast columns, their casts and the result)
+    _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    cols = [a.astype(dtype).ravel() for a in cols]
+    y = _hyp2f1_values(cols).reshape(shape)
+    return np._ufunc_result(hyp2f1, args, y, True, index=0)
 
 
 try:

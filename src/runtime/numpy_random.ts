@@ -9,7 +9,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, pyScalarOf, shapeFor, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, pyScalarOf, rawWords, shapeFor, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -1315,17 +1315,26 @@ newBuiltinModule("_nprandom", (m) => {
     else if (fl && raw instanceof Float64Array) {
       d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
       w *= 2;
+    } else if (x instanceof NDArray && raw.raw) {
+      const [words, each] = rawWords(x.dt, raw);
+      d = words;
+      w *= each;
     }
-    for (let i = n - 1; i >= 1; i--) {
-      const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
-      const p = w * (o + i * st), q = w * (o + j * st);
-      for (let c = 0; c < w; c++) {
-        const t = d[p + c];
-        d[p + c] = d[q + c];
-        d[q + c] = t;
+    const swaps = () => {
+      for (let i = n - 1; i >= 1; i--) {
+        const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
+        const p = w * (o + i * st), q = w * (o + j * st);
+        for (let c = 0; c < w; c++) {
+          const t = d[p + c];
+          d[p + c] = d[q + c];
+          d[q + c] = t;
+        }
+        if ((i & 1023) === 0) O.pollInterrupt();
       }
-      if ((i & 1023) === 0) O.pollInterrupt();
-    }
+    };
+    // (64-bit integers in a buffer's bytes: exactly, whatever they are)
+    if (x instanceof NDArray && raw.raw) moved(swaps);
+    else swaps();
     return true;
   });
   fn("shuffle_index", (g: Gen, i: number) => randomInterval(g, i));

@@ -4,7 +4,7 @@
 //   bun host/test/test-watches.mjs
 // ci: checks.1 order=73 runner=bun
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
@@ -39,6 +39,7 @@ function harness(name, extra = {}) {
   const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const settle = () => new Promise((r) => setTimeout(r, 80));
 // (a watch's first reads, started as it's armed, finished: what's asserted after them never races them)
 const firstReads = (ws) => until(() => ws.overview().every((x) => x.state !== "armed" || x.checked), 5_000);
@@ -460,6 +461,26 @@ try {
     ws.stop();
   }
   {
+    // (wakes a minute apart are one count, for a day after the last of them: never more than the budget in any 24 hours)
+    let at = 0;
+    const file = join(home, "budget-minute.json"), open = () => new WakeBudget({ file, active: () => ["c1"], now: () => at });
+    let b = open();
+    b.set({ daily: 2 });
+    const went = [];
+    const tryAt = (s) => { at = s * 1000; if (b.room("c1")) { b.record("c1"); went.push(s); } };
+    for (const s of [0, 30, 86_401, 86_411]) tryAt(s);
+    b = open(); // (as it's kept on disk, too)
+    for (const s of [86_429, 86_430, 86_431, 86_440, 172_829, 172_831]) tryAt(s);
+    const most = Math.max(...went.map((s) => went.filter((x) => x >= s && x < s + 86_400).length));
+    ok(most === 2 && went[0] === 0 && went[1] === 30, "a budget of two: never a third wake within 24 hours of the first of three, however close together they were", went);
+    ok(went.join() === "0,30,86430,86431,172831", "…and there's room again a day after them", went);
+    // (a wake every 50 s for ten minutes: one count a minute at most, so none waits much longer than its own day)
+    at = 1e9; b.set({ daily: 1000 });
+    for (let i = 0; i < 12; i++) { at = 1e9 + i * 50_000; b.record("c1"); }
+    at = 1e9 + 86_400_000 + 55_000;
+    ok(b.used() === 10, "…and a steady run of wakes is counted a minute at a time: each stops counting within a minute of its own day", b.used());
+  }
+  {
     // (the wake budget counts past 20,000 wakes a day)
     const f = join(home, "budget-big.json");
     writeFileSync(f, JSON.stringify({ v: BUDGET_STATE.version, data: { daily: 20_001, raises: [], wakes: Array.from({ length: 20_001 }, (_, i) => ({ at: t - 1000 - i, chat: `c${i % 10}` })) } }));
@@ -854,7 +875,7 @@ try {
   ok(C.wake(id, { id: "wake-1", text: "the build is green" }) === true && await idle() && of("turn.event").some((e) => e.params.event.type === "turn_finished"), "a wake runs a turn of its own to its end");
   const woke = of("chat.message")[0].params, ran = of("turn.event")[0].params.turn_id;
   C.stopAll(); C = open();
-  ok(of("chat.receipt").length === 0 && woke.turn_id === ran, "the host restarted: a wake that ran isn't marked dropped (it names its turn)", of("chat.receipt").map((e) => e.params));
+  ok(of("chat.receipt").every((e) => e.params.state === "dispatching") && of("chat.notice").length === 0 && woke.turn_id === ran, "the host restarted: a wake that ran isn't marked dropped (it names its turn)", of("chat.receipt").map((e) => e.params));
   ok(C.wake(id, { id: "wake-1", text: "the build is green" }) === true && !C.isRunning(id) && of("chat.message").length === 1, "…and given again (its delivery wasn't recorded before the restart), it doesn't run twice");
   // (a receipt the log couldn't take is owed: the wake waits for it, or it would stand before what came first)
   C.send(id, { id: "p1", text: "slow work" }); C.send(id, { id: "p2", text: "waits" });
@@ -865,8 +886,225 @@ try {
   let why = null; try { C.wake(id, { id: "wake-2", text: "a comment" }); } catch (e) { why = e.message; }
   l.append = append;
   ok(why && !C.isRunning(id) && !of("chat.message").some((e) => e.params.id === "wake-2"), "a log that can't take the receipt: the wake isn't taken, and nothing of it is in the conversation (its watch keeps it)", why);
-  const order = () => evs().filter((e) => e.params.id === "p2" && e.params.state === "dropped" || e.params.id === "wake-2").map((e) => e.params.id);
+  const order = () => evs().filter((e) => e.params.id === "p2" && e.params.state === "dropped" || e.method === "chat.message" && e.params.id === "wake-2").map((e) => e.params.id);
   ok(C.wake(id, { id: "wake-2", text: "a comment" }) === true && await idle() && order().join() === "p2,wake-2", "…tried again once it can be: taken, after the receipt that was owed", order());
   C.stopAll();
+}
+// ---- the host killed at any point around a wake's delivery: it reaches its agent, once, and counts once
+{
+  const { Chats } = await import("../src/chats/chats.ts");
+  mkdirSync(join(home, "kills", "work"), { recursive: true });
+  let at = Date.parse("2026-12-22T00:00:00Z");
+  const open = (name, hooks = {}) => {
+    const root = join(home, "kills", name), work = join(home, "kills", "work");
+    mkdirSync(join(root, "watches"), { recursive: true });
+    const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [] }, onEvent: (e) => hooks.event?.(root, e) });
+    const B = new WakeBudget({ file: join(root, "watches", "budget.json"), active: () => ["c"], now: () => at });
+    if (hooks.daily) B.set({ daily: hooks.daily });
+    const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 }), hostPath, now: () => at, budget: B, had: (c, id) => C.had(c, id), gaveUp: (c, id, n) => { hooks.gaveUp?.(n); return C.sayGaveUp(c, id, n) && C.sayGaveUp(c, id, n); }, changed: () => hooks.changed?.(root),
+      deliver: (c, id, text) => { const r = C.wake(c, { id, text }); if (r === true) hooks.accepted?.(root); return r; }, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 } });
+    return { root, C, B, W, stop: () => { W.stop(); C.stopAll(); } };
+  };
+  const copy = (from, to, what = ".") => cpSync(join(from, what), join(home, "kills", to, what), { recursive: true });
+  // (what its agent was given, of A and B: each host message whose turn ran to its end)
+  const ran = (C, id) => { const e = C.get(id).after(0, 1e9), ended = new Set(e.filter((x) => x.params.event?.type === "turn_finished").map((x) => x.params.turn_id)); return e.filter((x) => x.method === "chat.message" && x.params.author === "host" && ended.has(x.params.turn_id)).map((x) => [...x.params.text.matchAll(/wake ([AB])/g)].map((m) => m[1]).join("+")); };
+  const free = async (h, id, n) => { await until(() => { h.W.tick(); return ran(h.C, id).length >= n && !h.C.isRunning(id); }, 15_000); await settle(); h.W.tick(); await until(() => !h.C.isRunning(id), 15_000); };
+  // (what the workers received: each request a stand-in handled, by the wakes named in it)
+  const REQ = join(home, "kill-requests.log"), LOG = join(home, "kill-stub.log");
+  Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG });
+  const jsonl = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const got = () => [...jsonl(REQ).map((r) => r.text), ...jsonl(LOG).filter((l) => l.turnStart).map((l) => l.turnStart.text)].map((x) => [...x.matchAll(/wake ([ABC])/g)].map((m) => m[1]).join("+")).filter(Boolean).join();
+  const fresh = () => { rmSync(REQ, { force: true }); rmSync(LOG, { force: true }); };
+  const evs = (C, id) => C.get(id).after(0, 1e9), told = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length;
+  const saved = (root) => { try { const d = JSON.parse(readFileSync(join(root, "watches", "watches.json"), "utf8")); return (d.data ?? d).sent ?? {}; } catch { return {}; } };
+  const onWay = (e) => e.method === "chat.receipt" && e.params.state === "dispatching";
+  // (each point: where the host is killed, and whether the worker may have the message by then)
+  const points = [
+    ["claude", "as a wake's turn began", { event: (_, e) => e.params.event?.type === "turn_started" }, false],
+    ["claude", "as its worker is given it", { event: (_, e) => onWay(e) }, true],
+    ["codex", "as a wake's turn began", { event: (_, e) => e.params.event?.type === "turn_started" }, false],
+    ["codex", "once its delivery was saved, its worker still starting", { changed: (root) => Object.keys(saved(root)).length > 0 }, false],
+    ["codex", "as its worker is given it", { event: (_, e) => onWay(e) }, true],
+  ];
+  process.env.STUB_INIT_DELAY_MS = "150";
+  for (const [k, [agent, when, on, may]] of points.entries()) {
+    let cut = false;
+    const name = `kill${k}`, hook = (f) => f && ((root, x) => { if (!cut && f(root, x)) { cut = true; copy(root, `${name}-after`); } });
+    fresh();
+    const a = open(name, { daily: 2, event: hook(on.event), changed: hook(on.changed) }), id = a.C.create(agent, "k").id;
+    a.W.wake(id, "wake A"); await free(a, id, 1); a.stop();
+    const first = got();
+    fresh();
+    if (!cut) { ok(false, `${agent}: the host killed ${when}`, "never got there"); continue; }
+    const b = open(`${name}-after`), warned = told(b.C, id);
+    if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
+    const again = got();
+    b.W.wake(id, "wake B"); await until(() => { b.W.tick(); return got().endsWith("B") && !b.C.isRunning(id); }, 15_000);
+    ok(cut && first === "A" && again === (may ? "" : "A") && warned === (may ? 1 : 0) && got() === (may ? "B" : "A,B") && b.B.used() === 2, `${agent}: the host killed ${when}: ${may ? "it isn't given again, and the person is told; the next wake goes" : "it's given at the next start, once, then the next wake"}`, { cut, first, again, warned, got: got(), used: b.B.used() });
+    b.stop(); fresh();
+    const c = open(`${name}-after`); await settle(); c.W.tick(); await settle();
+    ok(got() === "" && told(c.C, id) === warned && !c.C.isRunning(id), "…and the start after that gives nothing, and says nothing more", got());
+    c.stop();
+  }
+  {
+    // (an ordinary stop, its worker still starting, and once it was given the wake)
+    for (const may of [false, true]) {
+      let a, n = 0;
+      const name = `stopped-${may}`, stop = (root, e) => { if ((may ? onWay(e) : e.params.event?.type === "turn_started") && !n++) setTimeout(() => a.stop(), 20); };
+      fresh();
+      a = open(name, { event: stop }); const id = a.C.create("codex", "k").id;
+      a.W.wake(id, "wake A");
+      await until(() => n > 0); await sleepMs(200);
+      const first = got(); fresh();
+      const b = open(name);
+      if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
+      if (may && evs(b.C, id).some((e) => e.params.event?.type === "text_delta")) ok(first === "A" && got() === "", "…stopped in the ordinary way after its worker answered: not given again", { first, again: got() });
+      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 1 : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and the person is told" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
+      b.stop();
+    }
+  }
+  {
+    // (another wake waits while the first is on its way: the first keeps its own count and its tries, and goes first)
+    process.env.STUB_INIT_DELAY_MS = "1000";
+    fresh();
+    const a = open("two", { daily: 2 }), id = a.C.create("codex", "k").id;
+    a.W.wake(id, "wake A"); await until(() => Object.keys(saved(a.root)).length > 0);
+    a.W.wake(id, "wake B"); await settle(); a.W.tick(); await settle();
+    const waits = a.W.held()[0]?.n, tries = (() => { const d = JSON.parse(readFileSync(join(a.root, "watches", "watches.json"), "utf8")); return (d.data ?? d).goes?.[id]?.n; })();
+    copy(a.root, "two-after"); a.stop(); fresh();
+    process.env.STUB_INIT_DELAY_MS = "50";
+    const b = open("two-after");
+    b.W.wake(id, "wake C"); await until(() => { b.W.tick(); return got() === "A,B" || got() === "A,B+C"; }, 15_000); await until(() => !b.C.isRunning(id), 15_000); await settle(); b.W.tick(); await settle();
+    // (B and C wait together, so they go as one message)
+    ok(waits === 1 && tries === 1 && got() === "A,B+C" && b.B.used() === 2, "a wake that comes while the first is on its way waits for it: after a kill the first goes again, then the rest, each counted once", { waits, tries, got: got(), used: b.B.used() });
+    b.W.wake(id, "wake A"); await settle(); b.W.tick(); await settle();
+    ok(got() === "A,B+C" && b.W.held().length === 1, "…and with a budget of two the one after is held", { got: got(), held: b.W.held() });
+    b.stop();
+    // (and one that ends the host each time, with another waiting: given up after four goes, then the other goes)
+    process.env.STUB_INIT_DELAY_MS = "1000"; fresh();
+    let from = "tries-0", id2, began = 0, gave = 0, i = 1;
+    for (; i <= 7; i++) {
+      const h = open(from, { gaveUp: () => gave++ });
+      if (i === 1) { id2 = h.C.create("codex", "k").id; h.W.wake(id2, "wake A"); }
+      await until(() => { h.W.tick(); return h.C.isRunning(id2); }, 5_000);
+      if (i === 1) { h.W.wake(id2, "wake B"); await settle(); h.W.tick(); }
+      await settle();
+      const last = evs(h.C, id2).filter((e) => e.method === "chat.message").at(-1).params.text;
+      if (/wake A/.test(last)) began++;
+      const to = `tries-${i}`; copy(h.root, to); h.stop(); from = to;
+      if (/wake B/.test(last)) break;
+    }
+    ok(began === 4 && gave === 1 && i === 5, "a wake that ends the host each time its turn begins, another waiting: four goes, given up, then the other", { began, gave, i });
+    const c = open(from); ok(evs(c.C, id2).filter((e) => e.method === "chat.notice" && /isn't tried again/.test(e.params.text)).length === 1, "…said once in its conversation"); c.stop();
+  }
+  {
+    // (its line "on its way" can't be written: its worker isn't given it, and it goes once it can be)
+    process.env.STUB_INIT_DELAY_MS = "50";
+    for (const agent of ["claude", "codex"]) {
+      fresh();
+      const a = open(`full-${agent}`), id = a.C.create(agent, "k").id, l = a.C.get(id), append = l.append;
+      let full = false, tried = 0;
+      l.append = (m, p, ...rest) => { if (m === "chat.receipt" && p.state === "dispatching" && tried++ < 5) full = true; if (full) throw new Error("the disk is full"); return append.call(l, m, p, ...rest); };
+      a.W.wake(id, "wake A"); await until(() => tried > 0 && !a.C.isRunning(id)); await settle(); a.W.tick(); await settle();
+      // (five times over, more than a wake's goes: a failed write isn't one)
+      const none = got();
+      await until(() => { full = false; at += 60_000; a.W.tick(); return got() !== "" && !a.C.isRunning(id); }, 15_000); await settle(); a.W.tick(); await settle();
+      ok(tried === 6 && none === "" && got() === "A", `${agent}: a wake whose log can't say it's on its way: its worker isn't given it, and it goes once, when the log can be written`, { tried, none, got: got() });
+      a.stop();
+    }
+  }
+  {
+    // (the host ends its turns: what becomes of a wake is written before its turn's end is, so a kill between loses nothing)
+    for (const how of ["stopAll", "interruptAll"]) for (const may of [false, true]) {
+      process.env.STUB_INIT_DELAY_MS = "300"; fresh();
+      const name = `ends-${how}-${may}`; let n = 0;
+      // (at once, before the worker can answer; a worker still starting may have no end written for its turn)
+      const a = open(name, { event: (root, e) => {
+        if (!n && (may ? onWay(e) : e.params.event?.type === "turn_started")) { n = 1; queueMicrotask(() => { a.C[how](); if (n === 1) { n = 2; copy(root, `${name}-after`); } }); }
+        else if (n === 1 && e.params.event?.type === "turn_finished") { n = 2; copy(root, `${name}-after`); }
+      } }), id = a.C.create("codex", "k").id;
+      a.W.wake(id, "wake A"); await until(() => n === 2); await settle(); const asked = got(); a.stop(); fresh();
+      process.env.STUB_INIT_DELAY_MS = "50";
+      const b = open(`${name}-after`), warned = told(b.C, id);
+      if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
+      ok(n === 2 && got() === (may ? "" : "A") && warned === (may ? 1 : 0), `${how}, and a kill as the turn's end is written, ${may ? "its worker given it: not again, and said once" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned });
+      b.stop();
+    }
+  }
+  {
+    // (a wake that waits behind the person's own turn hasn't gone: that isn't one of its goes)
+    process.env.STUB_INIT_DELAY_MS = "300"; fresh();
+    const a = open("behind"), id = a.C.create("codex", "k").id;
+    a.W.wake(id, "wake A"); await until(() => Object.keys(saved(a.root)).length > 0); copy(a.root, "behind-1"); a.stop();
+    const goes = (root) => { const d = JSON.parse(readFileSync(join(root, "watches", "watches.json"), "utf8")); return (d.data ?? d).goes?.[id]?.n; };
+    const b = open("behind-1"); b.C.send(id, { id: "p1", text: "slow work" }); b.W.tick(); await settle(); b.W.tick(); await settle();
+    const n = goes(b.root); b.stop();
+    ok(n === 1 && b.W.held()[0]?.n === 1, "a wake going again that waits behind the person's turn: still the one go it had", { n, held: b.W.held() });
+  }
+  {
+    // (one wake's count, said again: it's where it last went, and never twice)
+    const t0 = at, f = join(home, "kills", "again-budget.json"), B = new WakeBudget({ file: f, active: () => ["c1"], now: () => at });
+    B.set({ daily: 1 }); B.record("c1", "a", t0); B.record("c1", "a", t0);
+    const one = B.used();
+    at = t0 + 25 * 3_600_000; B.record("c1", "a", at - 60_000); B.record("c1", "a", at - 60_000);
+    const again = B.used(), room = B.room("c1");
+    at = t0 + 49 * 3_600_000; B.record("c1", "a", t0 + 25 * 3_600_000 - 60_000); const late = B.used();
+    ok(one === 1 && again === 1 && !room && late === 0, "a wake counted again, after a kill or as it went again: one count, at the time it last went; found later than a day after, none", { one, again, room, late });
+  }
+  delete process.env.STUB_INIT_DELAY_MS;
+  {
+    // (it goes again 23 hours later: counted then, so with a budget of one the next waits a day from that; and one whose
+    //  turn ends the host each time isn't tried for ever)
+    const t0 = at; let from = "loop-0", id, given = 0, gave = 0;
+    for (let i = 1; i <= 7; i++) {
+      let cut = false; const to = `loop-${i}`;
+      const h = open(from, { daily: 1, gaveUp: () => gave++, event: (root, e) => { if (e.params.event?.type === "turn_started") { given++; if (!cut) { cut = true; copy(root, to); } } } });
+      if (i === 1) { id = h.C.create("claude", "k").id; h.W.wake(id, "wake A"); }
+      await settle(); h.W.tick(); await settle(); h.stop();
+      if (i === 1) at = t0 + 23 * 3_600_000;
+      if (!cut) { from = null; break; }
+      from = to;
+    }
+    ok(given === 4 && gave === 1 && from === null, "a wake whose turn ends the host each time it begins: given 4 times, then given up, said", { given, gave });
+    const b = open("loop-2"); // (killed as it went the second time, at 23 h)
+    await free(b, id, 1);
+    at = t0 + 24 * 3_600_000 + 1; b.W.wake(id, "wake B"); await settle(); b.W.tick(); await settle(); const early = ran(b.C, id).join();
+    at = t0 + 47 * 3_600_000 + 1; await free(b, id, 2);
+    ok(early === "A" && ran(b.C, id).join() === "A,B", "…one that went again 23 hours later is counted then: with a budget of one, the next goes a day after that", { early, ran: ran(b.C, id) });
+    b.stop();
+  }
+  {
+    // (it ran; the host was killed before its watches noted it, and starts again with the conversation busy)
+    const a = open("ran", { accepted: (root) => copy(root, "ran-after", "watches") }), id = a.C.create("claude", "k").id;
+    a.W.wake(id, "wake A"); await free(a, id, 1);
+    copy(a.root, "ran-after", "chats"); a.stop();
+    const b = open("ran-after");
+    b.C.send(id, { id: "p1", text: "slow work" });
+    b.W.wake(id, "wake B"); await settle(); b.W.tick();
+    await free(b, id, 2);
+    ok(ran(b.C, id).join() === "A,B" && b.B.used() === 2, "…killed after the turn ran, before that was noted, and busy at the next start: a wake that comes then goes alone, not with the first again", { ran: ran(b.C, id), used: b.B.used() });
+    b.stop();
+  }
+  {
+    // (counted, and the host killed before the wake was out of the held ones)
+    const a = open("paid", { daily: 1, accepted: (root) => copy(root, "paid-after", "watches") }), id = a.C.create("claude", "k").id;
+    a.W.wake(id, "wake A"); await free(a, id, 1);
+    copy(a.root, "paid-after", "chats"); copy(a.root, "paid-after", join("watches", "budget.json")); a.stop();
+    const b = open("paid-after");
+    await settle(); b.W.tick();
+    const used = b.B.used(), held = b.W.held().length;
+    at += 86_400_000 + 1; b.W.wake(id, "wake B"); await settle(); await free(b, id, 2);
+    ok(used === 1 && held === 0 && ran(b.C, id).join() === "A,B", "…killed after it was counted, before it was noted: counted once, and with a budget of one the next wake goes a day later", { used, held, ran: ran(b.C, id) });
+    b.stop();
+  }
+  {
+    // (an older host's count: only when its first wake was)
+    const f = join(home, "kills", "old-budget.json"), t0 = at, open1 = () => new WakeBudget({ file: f, active: () => ["c1"], now: () => at });
+    const w = open1(); w.set({ daily: 2 });
+    const d = JSON.parse(readFileSync(f, "utf8")), in_ = d.data ?? d; in_.wakes = [{ at: t0, chat: "c1", n: 2 }]; writeFileSync(f, JSON.stringify(d));
+    at = t0 + 86_400_000 + 30_000; const early = open1().room("c1");
+    at = t0 + 86_400_000 + 60_000; const late = open1().room("c1");
+    ok(!early && late, "a count saved by an older host, which says only when its first wake was: kept until a day after its last could have been", { early, late });
+  }
 }
 done();

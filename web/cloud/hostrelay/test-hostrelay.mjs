@@ -56,7 +56,7 @@ function ok(cond, what, detail) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const watchdog = setTimeout(() => { console.log("FAIL the suite finished within 150 s"); process.exit(1); }, 150_000);
 
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const bindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", HOST_RELAY_ACCOUNTS: `${A}, ${B}` };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{ name: "hostrelay", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings,
@@ -556,6 +556,30 @@ const tokB = (await newToken(cb, "host B")).body;
   await sleep(100);
   ok(h2.L.closed === null, "…and the registration under the new token stays");
   h2.L.close();
+}
+
+// ---- the database can't be asked: nobody is told they aren't allowed, and nothing they have is taken away
+{
+  const t = (await newToken(ca, "through a bad minute")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, t.token);
+  const c = await connect(id, { cookie: ca }); const o = await h.L.json();
+  const a = await accept(s, id, o.pipe);
+  c.leg.send("x"); await a.leg.next();
+  await sleep(100);
+  await db.prepare("ALTER TABLE relay_tokens RENAME TO relay_tokens_away").run();
+  let r, c1, c2;
+  try {
+    r = await register(newSigner(), t.token);
+    c1 = await connect(id, { cookie: ca }); c2 = await connect(id, { token: t.token });
+    ok(r.okMsg === null && (await r.L.closedWith()) === 4408, "a host whose token can't be checked: try again (4408), not \"not admitted\"", r.L.closed);
+    ok((await c1.leg.closedWith()) === 4408 && (await c2.leg.closedWith()) === 4408, "a client, by its session or a token: the same", [c1.leg.closed, c2.leg.closed]);
+    c.leg.send("still"); a.leg.send("back");
+    ok(await a.leg.next() === "still" && await c.leg.next() === "back" && h.L.closed === null, "…the host's registration and its open pipe stay", [h.L.closed, c.leg.closed]);
+  } finally { await db.prepare("ALTER TABLE relay_tokens_away RENAME TO relay_tokens").run(); }
+  const c3 = await connect(id, { cookie: ca });
+  ok((await h.L.json())?.t === "open", "…and once it can be asked again, the host is reached as before");
+  c3.leg.close(); c.leg.close(); h.L.close();
 }
 
 // ---- a client's own token revoked: the pipe it opened ends, though it isn't the host's token

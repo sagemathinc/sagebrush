@@ -55,10 +55,31 @@ try {
   const pg = await client.call("memory.list", { max: 1 });
   const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
   ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
+  const newest = Math.max(...list.result.notes.map((n) => n.updated)), from = async (since) => (await client.call("memory.list", { since })).result?.notes.map((n) => n.updated);
+  const late = await from(newest);
+  ok((await from(1)).length === 2 && late.length > 0 && late.every((u) => u === newest) && !(await from(newest + 1)).length && (await client.call("memory.list", { since: 0 })).error?.code === -32602, "memory.list since a time: those made or changed from it on");
+  {
+    // (a clock at its start: such a note is listed as any other)
+    const n = H.memory.get(id), was = n.updated; n.updated = 0;
+    const [plain, all] = [await client.call("memory.list", {}), await client.call("memory.list", { archived: true })];
+    ok([plain, all].every((r) => r.result.notes.some((x) => x.id === id && x.updated === 0)), "memory.list without a time: every note, one of time 0 too", [plain, all].map((r) => r.result?.notes?.length));
+    n.updated = was;
+    const some = (await client.call("memory.list", { since: newest })).result, every = all.result.notes;
+    ok(every.length > some.notes.length && [some, plain.result].every((r) => r.count === every.length && r.versions === every.reduce((x, y) => x + y.version, 0)), "memory.list says how many notes there are in all, and their versions' sum", [some.count, some.versions, every.length]);
+  }
   ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");
   ok((await client.call("memory.undo", { entry: ed.result.entry.id })).result?.entry && H.memory.get(id).body === "run warm.sh first", "memory.undo: exactly as it was");
+  // (what the person read is what they change)
+  {
+    const v = (x) => client.call("memory.change", { id, ...x }), at = H.memory.get(id).version;
+    const old = await v({ version: at - 1, pinned: true }), oldEdit = await client.call("memory.edit", { id, version: at - 1, description: "from an old copy" }), n = H.memory.get(id);
+    ok(old.error?.code === -32602 && /changed since it was shown/.test(old.error.message) && /changed since it was shown/.test(oldEdit.error?.message ?? "") && !n.pinned && n.version === at && n.description !== "from an old copy", "a version that isn't the note's any more: neither changed nor edited", [old, oldEdit]);
+    const now = await v({ version: at, pinned: true });
+    ok(now.result?.note.pinned === true && (await client.call("memory.edit", { id, version: at + 1, body: "run warm.sh, then wait two minutes" })).result?.note.version === at + 2 && (await v({ version: at + 2, pinned: false })).result?.note.pinned === undefined, "its own version: done", now);
+    ok((await Promise.all([0, 1.5, "2", null].map((version) => v({ version, pinned: true })))).every((r) => r.error?.code === -32602) && !H.memory.get(id).pinned, "a version that isn't a number of one: refused");
+  }
   ok((await client.call("memory.change", { id: "x", pinned: true })).error?.code === -32602 && (await client.call("memory.change", { id, pinned: "yes" })).error?.code === -32602, "memory.change: a note's id, and true or false only");
 
   // ---- what a turn is given
