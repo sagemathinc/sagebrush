@@ -132,7 +132,7 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
    *  for lack of room, before the sign-out is heard ("fails"); "closed": not waited for, as the tab is closed */
   async lateChat(how: "same" | "between" | "fails" | "closed") {
     const P = IDBObjectStore.prototype, put = P.put, getAll = P.getAll, openCursor = P.openCursor, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const cache = chatCache(undefined, how === "between" ? Date.now : () => 1000);
+    const cache = chatCache(undefined, how === "same" ? () => 1000 : Date.now);
     const keep = (last: number) => cache.put("host-1", "late", { thread: { id: "late", entries: [], artifacts: [] } as any, last, turnSeq: 0 });
     const last = async () => (await cache.get("host-1", "late"))?.last ?? null;
     let heard = 0, looked = false;

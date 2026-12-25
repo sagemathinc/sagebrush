@@ -754,13 +754,13 @@ try {
     ok(key.heard === 1 && key.before === true && key.after.join() === "false", "O-3: a device key whose write is under way as another tab's sign-out is heard: gone a second later", key);
     await P.ev(`h.forget()`);
     const chat = await P.ev(`o.lateWrite("chat", "write")`);
-    ok(chat.heard === 1 && chat.before === true && chat.after.join() === "false", "O-3: …and so is the copy of a host's chat", chat);
+    ok(chat.heard === 1 && chat.before === false && chat.after.join() === "false", "O-3: …and the copy of a host's chat: gone at once", chat);
     await P.ev(`h.forget()`);
     const early = await P.ev(`o.lateWrite("chat", "open")`);
     ok(early.heard === 1 && early.before === false && early.after.join() === "false", "O-3: …heard while the copies' database is being opened: no copy written", early);
     await P.ev(`h.forget()`); await P.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
     const anew = await P.ev(`o.lateWrite("chat", "write", ["since"])`);
-    ok(anew.before === true && anew.after.join() === "false,true", "O-3: …a host remembered by then: only what was written before the sign-out was heard goes", anew);
+    ok(anew.before === false && anew.after.join() === "false,true", "O-3: …a host remembered by then: only what was written before the sign-out was heard goes", anew);
     // (a host remembered by then, in each of these, so the copies go one by one)
     const again = async (X) => { await X.ev(`h.forget()`); await X.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`); };
     await again(P); const same = await P.ev(`o.lateChat("same")`);

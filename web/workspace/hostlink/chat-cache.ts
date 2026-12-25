@@ -27,7 +27,7 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
   }).catch((e) => { db = null; throw e; }));
   const run = async <T>(mode: IDBTransactionMode, f: (chats: IDBObjectStore, seen: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const t = (await open()).transaction(["chats", "seen"], mode), q = f(t.objectStore("chats"), t.objectStore("seen"));
-    return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error ?? q.error); });
+    return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
   };
   return {
     get: (h, c) => run("readonly", (s) => s.get([h, c]) as IDBRequest<Row | undefined>),
