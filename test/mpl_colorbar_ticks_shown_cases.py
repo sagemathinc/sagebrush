@@ -3,7 +3,7 @@ import io, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt, numpy as np
 def show(name, change=None, before=None, own=False, **kw):
-    f, a = plt.subplots(); im = a.imshow(np.arange(12.).reshape(3, 4), cmap="gray")
+    f = plt.figure(); a = f.add_axes([.1, .3, .5, .4]) if own else f.add_subplot(); im = a.imshow(np.arange(12.).reshape(3, 4), cmap="gray")
     if own:
         kw["cax"] = c = f.add_axes([.92, .2, .03, .6])
         if before: before(c)
