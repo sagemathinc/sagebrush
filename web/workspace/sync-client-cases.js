@@ -7095,7 +7095,7 @@ async function sealedEchoFirst() {
 
 async function sealedEchoOther() {
   // (this device's own sealed op, confirmed, but its page never applied: read again, it is taken only if it is the envelope
-  // confirmed here, the chain's last link; any other, though it opens, is not this device's: halted, diverged)
+  // confirmed here, the chain's last link; any other, though it opens, is not this device's: halted, and the log with it in never put in place)
   for (const other of [false, true]) {
     const tag = other ? "another envelope" : "the same envelope";
     const f = await sealedFixture(await account()), w = await fresh(), e2e = { keys: f.provider, kit: f.kit }, base = W.confirmedIndex(w);
@@ -7116,10 +7116,13 @@ async function sealedEchoOther() {
     if (other) await metaPutRaw(w.ws, k, { ...last, hash: (last.hash[0] === "A" ? "B" : "A") + last.hash.slice(1) });
     const c2 = viewClient(w, { e2e });
     if (other) {
-      // (halted as diverged, then rebuilt from the log: the server's envelope is the chain's last link again)
-      check(await until(async () => c2.stats.rebuildPasses === 1 && (await settled(w, c2)), 15_000), `sealed echo again (${tag}): diverged, rebuilt, synced: ` + J([c2.debug().halted, c2.stats.rebuildPasses, c2.status]));
-      const now = await metaGet(w.ws, k);
-      check(J(now) === J(last) && (await entry())?.path === "/again", `sealed echo again (${tag}): the folder read from the log, and the chain's last link the server's own: ` + J([now, last]));
+      check(await until(() => c2.debug().halted === "sealed-halt", 15_000) && /another change of this device's than the one it accepted/.test(c2.stats.sealedHalt), `sealed echo again (${tag}): halted, saying so: ` + J([c2.debug().halted, c2.stats.sealedHalt, c2.status]));
+      check((await entry()) === undefined && (await metaGet(w.ws, `sync:${ns}:cursor`)) === cursor0 && !!(await w.stat("/again")), `sealed echo again (${tag}): nothing of that log in place, the folder still here`);
+      await stop(c2);
+      await metaPutRaw(w.ws, k, last);
+      const c3 = viewClient(w, { e2e });
+      check(await until(async () => (await settled(w, c3)) && (await entry())?.path === "/again", 15_000) && J([(await metaGet(w.ws, k)).dseq, (await metaGet(w.ws, k)).hash]) === J([last.dseq, last.hash]), `sealed echo again (${tag}): the one it accepted there again, rebuilt, synced: ` + J([c3.debug().halted, c3.status, await metaGet(w.ws, k)]));
+      await stop(c3);
     } else {
       check(await until(async () => (await settled(w, c2)) && (await metaGet(w.ws, `sync:${ns}:cursor`)) > (cursor0 ?? 0), 15_000), `sealed echo again (${tag}): read: ` + J([c2.debug().halted, c2.status]));
       const e = await entry(), op = (await serverOps(w)).mine.find((o) => o.dseq === last.dseq);
@@ -7788,9 +7791,8 @@ async function releaseSweep() {
       await until(() => settled(wa, a), 15_000);
     }
     const rows = await refRows(id);
-    // (its three writes' adds, and the remove's: every op on a data file names its bytes, so adds one; that one held by no
-    // file, an orphan)
-    check(rows.length === 4 && rows.every(([, , rel]) => rel !== null) && a.debug().halted === undefined, "release sweep: every add the forgotten file held released, and the remove's orphan, by A's sweeps: " + J(rows));
+    // (its three writes' adds, and no other: a removal names no bytes)
+    check(rows.length === 3 && rows.every(([, , rel]) => rel !== null) && a.debug().halted === undefined, "release sweep: every add the forgotten file held released, and none made by its removal, by A's sweeps: " + J(rows));
     // (B told of each new op, so it reads the log to its end)
     await ctl("set", { set: { serverNotices: true } });
     const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
@@ -8151,7 +8153,7 @@ async function releasePlaintext() {
   await stop(b);
 }
 
-/** A forgotten file of `w`'s with three adds, read by both devices: its three adds (the remove's orphan aside). */
+/** A forgotten file of `w`'s with three adds, read by both devices: its three adds. */
 async function forgottenThree(id, wa, a, wb, b, path) {
   const adds = await threeAdds(id, wa, a, path);
   await wa.remove(path);
