@@ -4297,7 +4297,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           const ix = new SyncIndex();
           for (const o of this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent FROM ops ORDER BY seq')) reduce(ix, SyncAccount.opOf(o as Row));
           this.sql.exec("CREATE TABLE IF NOT EXISTS plain_docs (doc TEXT PRIMARY KEY, gone INTEGER NOT NULL)");
-          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || (ix.gone.has(String(d.doc)) && !ix.byId.has(String(d.doc))) ? 1 : 0);
+          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || ix.gone.has(String(d.doc)) ? 1 : 0);
         },
         work: () => {
           const wait = this.e2eResetWork.take(1, this.e2eNow());
