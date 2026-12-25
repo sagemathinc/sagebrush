@@ -933,6 +933,25 @@ const clock = () => {
     s.endLive(false);
     check(sentOk.join() === "false" && pending.length === 1, "the connection of an agent without a log lost before the turn begins: the note waits for the next", sentOk);
   }
+  // (…and with a log: a steer the agent said it has, the connection lost and back, nothing new in the log since)
+  for (const [state, said, want] of [["delivered", true, "true"], ["rejected", true, "false"], ["delivered", false, "false"]]) {
+    const { h, s, pending, sentOk } = mk("ok"), run = "aaaaaaaaaaaaaaaa", conversation = s.current().id;
+    pending.length = 0;
+    const live = () => { h.pairing = { ...resumable(run, []), hello: { ...resumable(run, []).hello, features: ["chat.resume", "chat.steer"] } }; };
+    live();
+    s.submit("go", "sent");
+    s.onAgent("turn.event", { conversation, turn_id: "t1", seq: 2, event: { type: "turn_started" } }, h.pairing);
+    pending.push(NOTE); sentOk.length = 0;
+    s.submit("check", "steer");
+    const e = s.current().entries.findLast((x) => x.kind === "user");
+    if (said) s.onAgent("chat.receipt", { conversation, id: e.id, state: "steering", seq: 4 }, h.pairing);
+    const last = said ? 4 : 2;
+    s.endLive(true); h.pairing = null; live(); s.resume();
+    s.onAgent("chat.replay", { conversation, instance: run, last, done: true, running: ["t1"], events: [] }, h.pairing);
+    const between = sentOk.join();
+    if (said) s.onAgent("chat.receipt", { conversation, id: e.id, state, seq: 5 }, h.pairing);
+    check(e.mode === "steer" && between === (said ? "" : "false") && sentOk.join() === want, said ? `a steer the agent had, reconnected, then ${state}: its note is settled by that, once` : "…one the agent never said it has, and that isn't in the log: its note waits for the next", { mode: e.mode, between, sentOk });
+  }
   {
     // (…and with a log: what a page after it hears, by the message's own key)
     for (const [what, last, want] of [["delivered", { method: "chat.receipt", params: { state: "delivered" } }, true], ["rejected", { method: "chat.rejected", params: { reason: { code: "ended" } } }, false]]) {

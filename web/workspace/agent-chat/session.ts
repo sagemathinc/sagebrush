@@ -975,6 +975,8 @@ export class ChatSession {
   // message's note independently, against the queue it came from: a steer's on its final
   // receipt, any other's as its turn begins or it's refused.
   private pending = new WeakMap<UserEntry, (ok: boolean) => void>();
+  /** Those the agent said it has, by the run that said so: a log asked for from after that has them no more. */
+  private arrived = new WeakMap<UserEntry, string>();
   private noted(entry: UserEntry, ok: boolean) {
     const done = this.pending.get(entry);
     this.pending.delete(entry);
@@ -1277,6 +1279,8 @@ export class ChatSession {
       if (p.seq <= (c.agent_seq ?? 0)) return;
       c.agent_seq = p.seq;
     }
+    const run = this.resumable(), its = p.state === "rejected" ? undefined : thread.entries.find((e): e is UserEntry => e.kind === "user" && e.id === p.id);
+    if (run && its) this.arrived.set(its, run);
     const entry = thread.entries.find((e): e is UserEntry => e.kind === "user" && e.id === p.id && e.mode === "steer");
     // ("delivered" and "rejected" are final: no late or repeated receipt brings a steer back)
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
@@ -1512,8 +1516,8 @@ export class ChatSession {
       // (what waits for this run and isn't in its log hasn't gone, unless the log no longer reaches back)
       if (!h.reset) for (const e of this.waiting(thread)) if (this.run && e.to?.agent === this.run.name && e.to.run === p.instance && this.sure.get(e.id) !== CHOSEN) this.sure.set(e.id, this.run);
       this.logged.add(thread.id);
-      // (a message this page sent that isn't in it never got there: the note it went with waits for the next)
-      for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e) && !h.has?.has(e) && !this.blind.has(thread.id)) this.noted(e, false);
+      // (a message this page sent that isn't in it, and that the agent hadn't said it has, never got there: the note it went with waits for the next)
+      for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e) && !h.has?.has(e) && this.arrived.get(e) !== p.instance && !this.blind.has(thread.id)) this.noted(e, false);
       // (the log has nothing more. An away turn the agent says it is still running goes back to running here (only
       //  that exact turn, already in this thread: `running` never makes or binds another, D8); any other away turn,
       //  and any with a later one after it, can't go on, and ends interrupted, the safety net for an agent that ended it
