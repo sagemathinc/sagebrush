@@ -15218,16 +15218,15 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
-           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
-           "trimdata", "resize", "allfinite"):
-    _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+_lazy_family("_matlab_numeric_more", (
+    "rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart", "vecnorm", "dec2base", "residue",
+    "validatestring", "isoutlier", "rmoutliers", "paddata", "trimdata", "resize", "allfinite"))
 
 # (lib/_matlab_everyday.py: lazy too)
-for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
-           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
-           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
-    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+_lazy_family("_matlab_everyday", (
+    "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
+    "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
+    "swapbytes", "rgb2hsv", "hsv2rgb"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
