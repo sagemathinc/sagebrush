@@ -261,3 +261,21 @@ t("string of 4096", lambda: len(mpl.rcParams.__setitem__("axes.prop_cycle", "cyc
     "string of 4096 4096",
   ]);
 });
+
+test("a theme's first figure with a title and labels loads neither the shapes nor the annotations, which it doesn't draw", () => {
+  const out = run(`
+import sys
+import seaborn as sns
+import matplotlib.pyplot as plt
+sns.set_theme(style="whitegrid")
+fig, ax = plt.subplots()
+ax.plot([1, 3, 2])
+ax.set(title="Accuracy", xlabel="n", ylabel="p")
+svg = fig._repr_svg_()
+print("title", 'fill="#262626">Accuracy</text>' in svg)
+print([m for m in ("patches", "_annotations", "_text_metrics") if "matplotlib." + m in sys.modules])
+ax.set_title("Accuracy", color="red")
+print("own color", 'fill="red">Accuracy</text>' in fig._repr_svg_(), "matplotlib._annotations" in sys.modules)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["title True", "[]", "own color True True"]);
+});

@@ -88,7 +88,7 @@ def changes(kw):
         elif n == "linewidth":
             out["width"] = float(v)
         elif n in ("linestyle", "dashes"):
-            from matplotlib.patches import _dash_pattern, _LS_NAMES
+            from matplotlib._dashes import _dash_pattern, _LS_NAMES
             if n == "dashes":
                 v = "-" if len(v) == 0 or tuple(v) == (None, None) else (0, tuple(v))
             if isinstance(v, str) and v not in _LS_NAMES:
@@ -123,7 +123,7 @@ _STYLE = ("grid_color", "grid_width", "grid_alpha", "_grid_dash", "_grid_scale")
 def rc_style():
     """the grid line's style rcParams give, where they aren't the defaults: an Axes keeps it from when it is made"""
     from matplotlib.colors import to_rgba
-    from matplotlib.patches import _dash_pattern
+    from matplotlib._dashes import _dash_pattern
     from matplotlib.pyplot import PT, to_color
     g, st = rcParams._given, {}
     if g("grid.linewidth") is not None:
@@ -262,7 +262,7 @@ def drawn(ax):
     clipping and, for a log axis's ticks not set, their places ("at", _major and _minor); what isn't there is the panel's own. None: the plain grid"""
     from matplotlib.colors import to_rgba
     from matplotlib.pyplot import PT, to_color
-    from matplotlib.patches import _dash_px
+    from matplotlib._dashes import _dash_px
     on, lines = state(ax)
     if all(_shown(on, lines, (a, "major")) and not _shown(on, lines, (a, "minor")) and not lines[a, "major"]
            for a in "xy") and "_grid_dash" not in ax._style:

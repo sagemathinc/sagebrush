@@ -13,6 +13,13 @@ def _own(t):
     return not t._page_color or t._alpha is not None or t._bbox is not None or t._slant != "normal"
 
 
+def _usual(ax, t, string):
+    """whether a title in a theme's text color is as the panel draws it, that color its own: a line no larger than the
+    default (the panel puts a larger one farther off, and lines on one)"""
+    return t._alpha is None and t._bbox is None and t._slant == "normal" and t._size <= 12 and "\n" not in string \
+        and t._drawn_color() == ax._style.get("title_color")
+
+
 def titles(ax, o):
     """the Axes' titles drawn here, None when its one title is as the panel draws it; o["title"] '' for none visible"""
     opts = ax._opts
@@ -28,8 +35,8 @@ def titles(ax, o):
     pad = opts.get("_title_pad")
     y = {k: None if opts.get("_title_auto", True) else t._y for k, t in shown}
     loc, t = shown[0]
-    if len(shown) == 1 and loc == "center" and not _own(t) and pad is None and y[loc] is None and t._x == 0.5 \
-            and (t._ha, t._va) == ("center", "baseline") and not t._rotation and t._size * _PT == o.get("title_size"):
+    if len(shown) == 1 and loc == "center" and (not _own(t) or _usual(ax, t, strings[loc])) and pad is None \
+            and y[loc] is None and t._x == 0.5 and (t._ha, t._va) == ("center", "baseline") and not t._rotation and t._size * _PT == o.get("title_size"):
         o["title"] = strings[loc]
         return None
     # (the panel's room and description by the title set last, or one that shows)
