@@ -6,7 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
-import { needsSaying } from "./packages.mjs";
+import { boxPackage, needsSaying } from "./packages.mjs";
 import { JOURNAL_NAMES } from "./symbols.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning };
@@ -30,9 +30,7 @@ const TIME_LIMIT_MS = 2500;
 const MAX_EVENTS = 3000000;
 const PMARK = 16;
 // (natbib loaded: whether by number, and its settings defined; and its \natexlab, a macro that drops its argument by number:
-//  Machine's sb@setcitestyle. Only where the renderer's citations are by number too, sb:natref, the options' mode: it doesn't
-//  follow \setcitestyle and its like, and prints achemso's labels as they are, and "[Doe, 2001]" for
-//  both of an author's papers of a year would tell them apart no more)
+//  Machine's sb@setcitestyle. achemso's labels are printed as they are, letters too)
 // (how REVTeX's class options cite, as pdflatex does for some 640 lists of them: soc, AIP's, AAPM's or SOR's raised numbers, and
 //  auth, their style with authors' names; j, the journal that counts, the first the class knows (revtex4: the last in its own order,
 //  rmp always); ay, by author and year)
@@ -43,8 +41,8 @@ export const revMode = (cls, opt) => {
   const j = soc ? "" : old ? (o.includes("rmp") ? "rmp" : o.includes("prb") && !o.some((x) => /^pr([cdel]|stab)$/.test(x)) ? "prb" : "") : o.find((x) => (v === "4-1" ? /^(pr[a-el]|prst(ab|per)|rmp)$/ : /^(pr[a-elx]|prab|prper|prapplied|prfluids|prmaterials|physrev|rmp)$/).test(x)) ?? "";
   return { soc, auth, j, ay: j === "rmp" || (auth && !m.includes("author-numerical")) };
 };
-const natLoad = (m, num, els) => { for (const k of ["sb:natnum", "sb:natref"]) m.setS(k, num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
-const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") && m.getS("sb:natref") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
+const natLoad = (m, num, els) => { m.setS("sb:natnum", num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+const natLab = (m, g) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }), g);
 const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
 // source positions, for keeping the source and the preview in sync: each line of the main file that yields a token
 // marks its start offset ({k: "pos", at, ep}). ep is the pipeline's run (setPosEpoch): the incremental layer reuses
@@ -90,7 +88,7 @@ function guardRunaway(name, fn) {
   return function (t) {
     (this.argFrames ??= []).push({ modes, i: 0, long: false });
     try { return fn.call(this, t); }
-    catch (e) { if (!(e instanceof RunawayArg)) throw e; this.mark({ k: "err", code: "runaway", name, text: e.text }); }
+    catch (e) { if (!(e instanceof RunawayArg)) throw e; this.mark({ k: "err", code: "runaway", name: name.replace(/^sb@/, ""), text: e.text }); }
     finally { this.argFrames.pop(); }
   };
 }
@@ -553,6 +551,7 @@ export class Machine extends CoreMachine {
   }
   lentName(nm) { return this.getS("lent:" + nm) ?? (this.lent.has(nm) ? nm : undefined); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
+  exprBad(text) { this.mark({ k: "err", code: "expr", text }); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
@@ -1036,7 +1035,7 @@ export class Machine extends CoreMachine {
         for (const e of MAGMA_ENVS) if (this.getS("m:" + e) !== undefined) this.mark({ k: "own", name: e });
       }
       if (NOT_IN_MATH.test(env)) this.endMath();
-      if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
+      if (env !== "document") { const ns = env === "thebibliography" && natNow(this); this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined, ...(ns ? { ns } : {}) }); }
       this.pushArg(env);
       coreBegin.call(this, t);
       // (TikZ's own \path in its pictures, not url's)
@@ -1254,23 +1253,41 @@ export class Machine extends CoreMachine {
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
     const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
+    const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
     const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (\natexlab{a}, the letter BibTeX gives a year: natbib defines it at \begin{document}, over the document's own, and
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
-    //  doesn't. The settings then go to the renderer as they were)
-    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
-    for (const [nm, args] of [["setcitestyle", 1], ["citestyle", 1], ["bibpunct", 6], ["biboptions", 1]]) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: args }, () => this.readArgRaw()), g = nm !== "setcitestyle", x = this.toks2str(this.expanded(a[nm === "bibpunct" ? 3 : 0]));
+    //  doesn't)
+    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|egs|anngeo|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
+    // (natbib's \setcitestyle, \bibpunct and \citestyle, each [its number, its group's depth, itself: name, 1 in the document,
+    //  arguments], all in order (sb:nst), and the numbers of those whose group is still open (sb:nsl): part of what they set
+    //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
+    //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
+    for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.readArgShortRaw()), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      if (bp) s[3] = x;
       let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
       else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
-      else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (!g && /^(numbers|super)$/.test(o)) v = true;
-      // (elsarticle's \biboptions: natbib's options, before the document and any of the others)
-      if (nm === "biboptions") { if (v === false && !this.getS("sb:indoc") && !this.getS("sb:natset")) this.setS("sb:natnum", "", true); }
-      else if (v !== null) { this.setS("sb:natset", "1", true); if (v !== undefined) this.setS("sb:natnum", v ? "1" : "", g); if (this.getS("sb:indoc")) natLab(this); }
-      this.emit(this.csTok(nm));
-      this.pushList([...(o ? [mkChar(CAT.OTHER, 91), ...o, mkChar(CAT.OTHER, 93)] : []), ...a.flatMap((x) => [mkChar(CAT.BGROUP, 123), ...x, mkChar(CAT.EGROUP, 125)])]);
+      else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (/^(numbers|super)$/.test(o)) v = true;
+      if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
+      const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
+      const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
+      const open = all.findLastIndex(([i]) => here.includes(i)), kept = all.filter(([i, d, x], k) => x !== op || (here.includes(i) ? d !== depth : k < open)).slice(-63);
+      this.setS("sb:nst", JSON.stringify([...kept, [id, depth, op]]), true);
+      this.setS("sb:nsl", JSON.stringify([...here.filter((i) => kept.some((k) => k[0] === i)), id]));
+    });
+    // (\bibpunct's arguments but its letter, their macros as they are at the citation, as LaTeX prints them there)
+    const punctNow = (m, x) => (/^\["bibpunct".*\\/.test(x) ? JSON.stringify(JSON.parse(x).map((s, i) => (i < 2 || i === 6 || !s?.includes("\\") ? s : m.toks2str(m.expanded(m.tokenizeString(s))).slice(0, 1000)))) : x);
+    // (those settings at a citation or a list, for its mark: [1 if its group is open, itself])
+    const natNow = (m) => { const all = m.getS("sb:nst"), here = all && JSON.parse(m.getS("sb:nsl") || "[]"); return all && JSON.stringify(JSON.parse(all).map(([i, , x]) => [here.includes(i) ? 1 : 0, punctNow(m, x)])); };
+    // (elsarticle's \biboptions: more of natbib's own options, before any of the others; in the document too the whole
+    //  document's, LaTeX's next run reading them at its start: the citations and the list's letters, not those before it)
+    P.prim("sb@biboptions", function () {
+      const x = this.toks2str(this.expanded(this.readArgShortRaw())).slice(0, 1000);
+      if (x.split(",").includes("authoryear") && !this.getS("sb:natset")) { this.setS("sb:natnum", "", true); if (this.getS("sb:indoc")) natLab(this, true); }
+      this.mark({ k: "natbib", opt: x, more: true });
     });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(this.expanded(opt)) : "");
@@ -1304,6 +1321,8 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
+      // The boxes chunk supplies package meanings only after local package resolution.
+      for (const n of list) if (boxPackage(n, where)) this.boxPackage?.(n, opt);
       this.mark({ k: "pkg", names: said, where, opt: opt ? this.toks2str(opt) : "" });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
@@ -1443,13 +1462,13 @@ export class Machine extends CoreMachine {
       // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
-      const key = this.readArgString();
+      const key = this.readArgString(), ns = CITES.has(nm) && natNow(this);
       // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
       //  what the machine leaves, a command the renderer draws, stays as written for it)
       const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
       pre = noteOf(pre); opt = noteOf(opt);
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
@@ -1526,7 +1545,7 @@ export class Machine extends CoreMachine {
       //  the notes' own; [{3}] is 3)
       const s = m.toks2str(o), t0 = s.replace(/\\the((?:mp)?footnote)(?![A-Za-z@]) */g, "\\value{$1}").replace(/\\(?:value|arabic) *\{([^{}]*)\}/g, (x, c) => { c = c.trim(); const r = m.counterReg(c); return r < 0 || (m.rendererCounts(c) && !/^(mp)?footnote$/.test(c)) ? x : String(m.regGet(r)); }).replace(/^\{(.*)\}$/, "$1");
       if (INT.test(t0) || !o.some(isCs)) return t0;
-      const end = m.csTok("relax"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));
+      const end = m.csTok("sb:end"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));   // (not \relax: \numexpr takes it)
       const v = m.scanInt(); let t = m.nextRaw(); if (t === end) return String(v);
       while (t !== null && t !== end) t = m.nextRaw();
       return s;

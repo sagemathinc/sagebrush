@@ -121,6 +121,8 @@ export interface ShareEnv {
   /** the exact issuer this environment's WorkOS tokens carry, established independently */
   WORKOS_ISSUER?: string;
   WORKOS_API_KEY?: string;
+  /** "1", in DEV only: the account menu offers "Sign out everywhere…" (the route itself is WorkOS mode's, whatever this is) */
+  SIGN_OUT_EVERYWHERE?: string;
   /** tests only: WorkOS's API origin */
   WORKOS_API?: string;
   /** tests only (with DEV's gates): a smaller AUTH_STATES_MAX */
@@ -1767,6 +1769,21 @@ let accountPurgeHook: AccountPurgeHook | null = null;
 export function onAccountPurge(hook: AccountPurgeHook | null): void {
   accountPurgeHook = hook;
 }
+/** Whether an account deletion's purge still waits for something of the account's elsewhere: its cloud volumes
+ * (sync/server.ts).  Asked by drain before such a purge is done, and only then: it may delete.  Everything of the
+ * account's here is gone by then, so what it waits for keeps no share readable and no remote connected. */
+type AccountPurgeWaits = (env: ShareEnv, account: string) => Promise<boolean>;
+let accountPurgeWaits: AccountPurgeWaits | null = null;
+export function onAccountPurgeWaits(waits: AccountPurgeWaits | null): void {
+  accountPurgeWaits = waits;
+}
+/** Whether this account's deletion may be done, asked where one has got to its files.  Fails closed: no answer, or none
+ * registered where cloud volumes are bound, and it waits. */
+async function volumesGone(env: ShareEnv, account: string, h: string): Promise<boolean> {
+  if (!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM purges WHERE account_hash = ?1 AND kind = 'admin' AND status = 'files' LIMIT 1").bind(h).first())) return false;
+  if (!accountPurgeWaits) return !(env as { SYNC_VOLUME?: unknown }).SYNC_VOLUME;
+  return !(await accountPurgeWaits(env, account).catch(() => true));
+}
 
 async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
   const db = env.SHARE_DB!;
@@ -1837,7 +1854,7 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
  * Empty the outbox: delete each R2 object (or everything under a prefix,
  * a page at a time), and only then its row.  A prefix is done when it is
  * empty and its account has no upload still running; then its purge is
- * (an account deletion's, once its synced data is deleted too).
+ * (an account deletion's, once its synced data and its cloud volumes are deleted too).
  */
 export async function drain(env: ShareEnv, budget = 50): Promise<void> {
   const db = env.SHARE_DB!;
@@ -1861,12 +1878,15 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
-      // again until it is).  Decided in the batch itself, as below.  An account deleted
+      // again until it is), or whose cloud volumes are (volumesGone, asked first: an account whose volumes are gone can make no
+      // more; a purge that got to its files since then isn't done here, and scheduled runs it again).  The rest is
+      // decided in the batch itself, as below.  An account deleted
       // by the admin purge (it has a tombstone, whichever purge got here first) is gone;
       // one that only deleted its shared data can share again.  (Which one is
       // decided in the batch itself: a tombstone written meanwhile counts,
       // PRIV-SHARE-2.)
       const h = await accountHash(r.account_id!);
+      const gone = await volumesGone(env, r.account_id!, h);
       const synced = env.SYNC_ACCOUNT ? " AND NOT EXISTS (SELECT 1 FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged')" : "";
       await db.batch([
         // (the account's remotes once more, in the completion's own transaction: none outlives it (B106-PURGE-4))
@@ -1878,7 +1898,7 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
         ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
-        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (status = 'files'${synced}))`).bind(h, now()),
+        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (?3 = 1 AND status = 'files'${synced}))`).bind(h, now(), gone ? 1 : 0),
       ]);
     } catch {
       // (R2 or D1 failed: the row stays, and the next drain tries again)
@@ -2155,6 +2175,9 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // asking WorkOS, so it works past the hour, past the grace and while WorkOS is down; same-origin was checked above)
     const s = await sessionForSignOut(req, env);
     if (!s) return err(401, "sign in first");
+    // (the account the page asked about: another one signed in meanwhile, in another tab, is never signed out for it)
+    const asked = (await req.json().catch(() => null)) as { account?: unknown } | null;
+    if (asked?.account !== undefined && asked.account !== s.id) return err(409, "another account is signed in now");
     // (the registered hooks: `ending` first, which can refuse the sign-out with nothing changed (then sign out again);
     // `ended` after, with the sessions this deleted, so one made in between is handed on too)
     let before: unknown;
@@ -2177,10 +2200,11 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
     //  anything a page sent; none, and the menu says only "Your account")
     const a = await env.SHARE_DB.prepare("SELECT name, COALESCE(email, (SELECT i.email FROM identities i WHERE i.account_id = accounts.account_id AND i.email IS NOT NULL ORDER BY i.email_at DESC LIMIT 1)) AS email FROM accounts WHERE account_id = ?1").bind(id).first();
+    const everywhere = workosMode(env) && env.SHARE_DEV === "1" && env.SIGN_OUT_EVERYWHERE === "1";
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay });
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");

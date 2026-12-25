@@ -510,6 +510,17 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   await migrate(udb);
   ok((await mine(ungated, await seed(udb, "dev"))).status === 401, "K-M3 DEV's gates off: a stale /auth/dev session no longer counts (no sign-in provider)");
   await ungated.dispose();
+  // ("Sign out everywhere…" is offered only with its own switch, in DEV, where sign-in is WorkOS's: else /api/share/me says
+  //  nothing of it)
+  const offers = {};
+  await Promise.all(Object.entries({ all: {}, "no switch": { SIGN_OUT_EVERYWHERE: "" }, "another value": { SIGN_OUT_EVERYWHERE: "true" }, "not DEV": { SHARE_DEV: "0" }, "no provider": { AUTH_PROVIDER: "" } }).map(async ([name, b]) => {
+    const w = worker({ ...bindings, SIGN_OUT_EVERYWHERE: "1", ...b }), d = await w.getD1Database("SHARE_DB");
+    await migrate(d);
+    const r = await fetchSite(w, "/api/share/me", { headers: { cookie: await seed(d, name === "no provider" ? "dev" : "workos", { abs: nowS() + 86400 }) } }), body = await r.json();
+    offers[name] = r.status === 200 && "sign_out_everywhere" in body ? body.sign_out_everywhere : r.status;
+    await w.dispose();
+  }));
+  ok(JSON.stringify(Object.entries(offers).sort()) === JSON.stringify(Object.entries({ all: true, "no switch": 200, "another value": 200, "not DEV": 200, "no provider": 200 }).sort()), `K-M5 sign out everywhere is offered only with its switch, in DEV, with WorkOS's sign-in (${JSON.stringify(offers)})`);
   const wUngated = worker(without("DEV_AUTH_TOKEN"));
   const wdb = await wUngated.getD1Database("SHARE_DB");
   await migrate(wdb);
@@ -1515,6 +1526,17 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const got = calls.find((c) => c.hook === "ended");
   const gotEnds = Object.fromEntries((got?.sessions ?? []).map((s) => [s.session, s.ends]));
   ok(r.status === 200 && calls.length === 2 && calls[0].hook === "ending" && calls[0].live === 3 && got.before === calls[0].mark && got.account === acct && Object.keys(before).length === 3 && JSON.stringify(Object.keys(gotEnds).sort()) === JSON.stringify(Object.keys(before).sort()) && Object.keys(before).every((h) => gotEnds[h] === before[h]) && "late-session-hash" in gotEnds && hashOf(a.session) in gotEnds, `H1 sign-out everywhere runs the ending hook first (all three sessions there), then hands exactly the sessions it deleted to ended, each with its latest end, the one made just before included, and with ending's own value (${r.status}, ${JSON.stringify(calls.map((c) => [c.hook, c.sessions?.length]))})`);
+
+  // (naming its account: another's is refused with nothing ended and no hook run; its own goes through)
+  {
+    const n1 = await signIn("user_01HOOKN", "session_01HN1"), nAcct = await acctOf("session_01HN1");
+    const ask = (account) => fetchSite(mf, "/auth/logout-everywhere", { method: "POST", headers: { cookie: n1.session, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ account }) });
+    const left = async () => (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(nAcct).first()).n;
+    await hooks({ on: true });
+    const other = [(await ask(acct)).status, (await ask(null)).status], kept = await left(), ran = (await hooks({})).calls.length;
+    const own = (await ask(nAcct)).status;
+    ok(JSON.stringify(other) === "[409,409]" && kept === 1 && ran === 0 && own === 200 && (await left()) === 0, `H7 a sign-out everywhere that names another account: refused, nothing ended; its own goes through (${other}, ${kept}, ${ran}, ${own})`);
+  }
 
   // a failing ended hook: the sign-out still answers 200 and every session is gone
   const f = await signIn("user_01HOOKF", "session_01HF1");

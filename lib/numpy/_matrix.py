@@ -390,6 +390,11 @@ def call(f, name, wrap, first, nested, args, kw):
         # (an operand given back, or an out= given by position)
         if isinstance(x, (matrix, ndarray)) and r is _unmatrix(x):
             return x
+    if nested == "rows":
+        # (an operand that is a list of matrices is data, an array of three dimensions)
+        given = args[0] if args else kw.get(name)
+        if not isinstance(given, matrix) and not _builtins.any([isinstance(x, matrix) for x in given]):
+            return r
     if kw.get("subok", True) is False or first and not isinstance(args[0] if args else kw.get(name), matrix):
         return r
     return wrap(r, args, kw)
