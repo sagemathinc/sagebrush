@@ -10667,6 +10667,12 @@ def _held_sample(f, names, fast, notes):
     def known(c, r):
         return c == c and (r < -1100 or c != 0 and r < _m.log2(abs(c)) - 40)
 
+    def doubtful(c, r, w):
+        """Whether the bound doesn't confirm the value w."""
+        if c != c or not _m.isfinite(w):
+            return c != c and not w
+        return r > (_m.log2(abs(w)) if w else -1000) - 20 or abs(c - w) > 2.0 ** r + 1e-9 * abs(w)
+
     def skipped(t, c, r, v):
         """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
         if r > (_m.log2(abs(c)) if c else -_INF) - 30:
@@ -10697,7 +10703,7 @@ def _held_sample(f, names, fast, notes):
         if w != w and c == c and r < -20:
             rough[t] = 2.0 ** r, abs(c) <= 2.0 ** r
             return c
-        return w
+        return _m.nan if w == w and doubtful(c, r, w) else w
 
     def absorbed(t, v):
         nonlocal wide
@@ -10711,7 +10717,7 @@ def _held_sample(f, names, fast, notes):
         if wide is None:
             wide = _wide_callable(f, names)
         w, rough = wide(t)
-        if w != w or rough:
+        if w != w or rough or doubtful(c, r, w):
             w = exactly(t, w)
         elif not w:
             notes.setdefault("rough", {})[t] = 0.0, True
@@ -10747,12 +10753,13 @@ def _held_sample(f, names, fast, notes):
         if wide is None:
             wide = _wide_callable(f, names)
         w, rough = wide(t)
-        if past:
+        if past or _m.isfinite(w):
             c, r = bounded(t)
             if c and known(c, r):
                 w = c
-            elif w != w or rough:
+            elif w != w or rough or doubtful(c, r, w):
                 w = exactly(t, w)
+        if past:
             # (the tail of x^4/gamma(x) is no sign of a peak that no sample met)
             notes["hidden" if special else "overflow"] = t
         return w if past or _m.isfinite(w) else v
@@ -10766,8 +10773,10 @@ _GROWING = {"exp", "sinh", "cosh", "gamma", "factorial", "erfc", "Ei", "beta", "
 def _watch(f, names):
     """A function of t: whether a part of f is infinite at t or below the normal doubles, or one is tiny and another
     huge, so that doubles can give a wrong finite value: gamma(x)*exp(x)*x^(-x) is 0 at x = 150, where x^(-x) is, and
-    so is exp(-x)^(1/x) at x = 750. None for an f whose parts stay among the doubles."""
-    parts, seen, todo, grows = [], set(), [f], False
+    so is exp(-x)^(1/x) at x = 750. Or whether the rounding of a sum matters more than its size: the sum cancels,
+    (1 + s) - 1, or a function or a large power of it does, log(1 + s) or (1 + s)^(1/s). None for an f whose parts
+    stay among the doubles."""
+    parts, sums, near, powers, seen, todo, grows = [], [], [], [], set(), [f], False
     while todo:
         t = todo.pop()
         if t._s in seen or not t._names():
@@ -10778,6 +10787,12 @@ def _watch(f, names):
             continue
         args = [Expression(s) for s in op[1:]]
         todo.extend(args)
+        if op[0] == "add":
+            sums.append("(%s,)" % ", ".join(_call("pysrc", a._s)[0] for a in args))
+        elif op[0] == "pow" and args[1]._names() and _has_sum(args[0]):
+            powers.append("(%s, %s)" % tuple(_call("pysrc", a._s)[0] for a in args))
+        elif op[0].startswith("fun:") and len(args) == 1 and _has_sum(args[0]):
+            near.append("(%s, %s)" % (_call("pysrc", t._s)[0], _call("pysrc", args[0]._s)[0]))
         if op[0].startswith("fun:"):
             grows = grows or op[0][4:] in _GROWING
         elif op[0] == "pow":
@@ -10788,7 +10803,13 @@ def _watch(f, names):
     # (or a constant past the doubles: gamma(200))
     if not grows and not _re.search(r"\binf\b", _call("pysrc", f._s)[0]):
         return None
-    values = eval("lambda _v_%s: (%s,)" % (names[0], ", ".join(parts)), dict(_FAST_GLOBALS, inf=_INF))
+    values, *others = (eval("lambda _v_%s: (%s)" % (names[0], "".join(p + ", " for p in ps)), dict(_FAST_GLOBALS, inf=_INF))
+                       for ps in (parts, sums, near, powers))
+
+    def loses(t):
+        sums, near, powers = (g(t) for g in others)
+        return (any(abs(sum(s)) < 1e-9 * max(map(abs, s)) for s in sums) or any(abs(v) < 1e-9 * min(abs(a), 1.0) for v, a in near)
+                or any(abs(n) > 1e6 for a, n in powers))
 
     def watch(t):
         try:
@@ -10798,8 +10819,19 @@ def _watch(f, names):
         except (ArithmeticError, ValueError, TypeError, NotImplementedError):
             return False
         low, high = min(sizes), max(sizes)
-        return high == _INF or low < 2.0 ** -1022 or low < 1e-100 and high > 1e100
+        if high == _INF or low < 2.0 ** -1022 or low < 1e-100 and high > 1e100:
+            return True
+        try:
+            return loses(t)
+        except (ArithmeticError, ValueError, TypeError, NotImplementedError):
+            return False
     return watch
+
+
+def _has_sum(f):
+    """Whether a sum with a variable is part of f."""
+    op = f._op()
+    return bool(f._names()) and op[0] != "symbol" and (op[0] == "add" or any(_has_sum(Expression(s)) for s in op[1:]))
 
 
 def _exact_callable(f, names):
@@ -10876,25 +10908,19 @@ def _wide_callable(f, names):
 
 def _ball_callable(f, names):
     """f as a function of a double: its value and log2 of a bound of that value's error, NaN when none is found."""
-    from _sage_quadrature import _Ball, _BallMath, _Literal, _ball
+    from _sage_quadrature import _Ball, _BallMath, _ball, _ball_value
     m = _BallMath(_M)
 
     def number(re, im=0.0):
         raise TypeError("must be real number, not complex")
 
-    env = dict(_FAST_GLOBALS, _literal=_Literal, inf=_Ball(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
+    env = dict(_FAST_GLOBALS, _literal=_ball, inf=_Ball(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
                _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc", "Ei") and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": number})
+    # (2.0 ** 0.8 would be a rounded double)
     source = _re.sub(r"(?<![\w\]])\((-?[\d.]+(?:e[-+]?\d+)?)\)", r"_literal(\1)", _call("pysrc", f._s)[0])
     fast = eval("lambda _v_%s: %s" % (names[0], source), env)
-
-    def at(t):
-        try:
-            v = _ball(fast(_Ball(t)))._point()
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            return _m.nan, 0.0
-        return (v.c, v.r) if _m.isfinite(v.c) else (_m.nan, 0.0)
-    return at
+    return lambda t: _ball_value(fast, t)
 
 
 def _ieee(f, names, principal):
