@@ -3174,12 +3174,16 @@ class Panel:
         # margins around the plot area, for tick labels, axis labels and title
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
-        top = 10 + (tts + 8 if title else 0) + sub_h
+        top = 10 + (tts + 8 + self._label_far("title") if title else 0) + sub_h
         if o.get("frame_hidden"):
             # (frameless, its ticks drawn (a pie's): room only for an axis with a tick in view, _axes_room)
             show_axes = self._axes_room("x", self.ranges(max(w - 70, 50), max(h - top - 8, 50)))
         bottom = (ts * 1.75 + (ls * 1.3 + 4 + self._label_far("x") if xlabel else 6)) if show_axes else 8
         right = 14
+        # (in a panel too short for all of a title's or x label's lines, the plot keeps its 20 units first)
+        for far, title_ in ((self._label_far("title") if title else 0, True), (self._label_far("x") if xlabel and show_axes else 0, False)):
+            cut = min(far, max(0, 21 - (h - top - bottom)))
+            top, bottom = (top - cut, bottom) if title_ else (top, bottom - cut)
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
             # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
@@ -3229,7 +3233,7 @@ class Panel:
         return left, max(top, room), right, self._turned_bottom(w, h, max(top, room), bottom, guess, yt)
 
     def _label_far(self, a):
-        # (the room an axis label placed farther than usual (labelpad=, points) takes beyond the usual one's)
+        # (the room a title or axis label of several lines or placed farther than usual (labelpad=) takes beyond the usual one's)
         return max(0.0, (self.options.get("label_far") or {}).get(a, 0.0))
 
     def _axes_room(self, a, guess):

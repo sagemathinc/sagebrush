@@ -7675,6 +7675,7 @@ class Axes:
             own["title"] = _titles.titles(self, o)
             if any(own.values()):
                 o["own_texts"] = own
+                _titles.add_room(own, o)
         if self._title_bold():
             o["title_weight"] = "bold"
         o.setdefault("title_weight", "normal")

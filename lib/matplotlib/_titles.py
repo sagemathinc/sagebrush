@@ -13,10 +13,10 @@ def _own(t):
     return not t._page_color or t._alpha is not None or t._bbox is not None or t._slant != "normal"
 
 
-def _usual(ax, t, string):
-    """whether a title in a theme's text color is as the panel draws it, that color its own: a line no larger than the
-    default (the panel puts a larger one farther off, and lines on one)"""
-    return t._alpha is None and t._bbox is None and t._slant == "normal" and t._size <= 12 and "\n" not in string \
+def _usual(ax, t):
+    """whether a title in a theme's text color is as the panel draws it, that color its own: one no larger than the
+    default (the panel puts a larger one farther off)"""
+    return t._alpha is None and t._bbox is None and t._slant == "normal" and t._size <= 12 \
         and t._drawn_color() == ax._style.get("title_color")
 
 
@@ -35,8 +35,9 @@ def titles(ax, o):
     pad = opts.get("_title_pad")
     y = {k: None if opts.get("_title_auto", True) else t._y for k, t in shown}
     loc, t = shown[0]
-    if len(shown) == 1 and loc == "center" and (not _own(t) or _usual(ax, t, strings[loc])) and pad is None \
-            and y[loc] is None and t._x == 0.5 and (t._ha, t._va) == ("center", "baseline") and not t._rotation and t._size * _PT == o.get("title_size"):
+    if len(shown) == 1 and loc == "center" and "\n" not in strings[loc] and (not _own(t) or _usual(ax, t)) \
+            and pad is None and y[loc] is None and t._x == 0.5 and (t._ha, t._va) == ("center", "baseline") \
+            and not t._rotation and t._size * _PT == o.get("title_size"):
         o["title"] = strings[loc]
         return None
     # (the panel's room and description by the title set last, or one that shows)
@@ -58,10 +59,24 @@ def label(ax, a, o):
         return None
     # (a horizontal label's own x and va, a vertical one's y and va: what sets it off from the panel's)
     at, turn = (t._x, 0) if a == "x" else (t._y, 90)
-    if not _own(t) and not t._va_given and at == 0.5 and t._ha == "center" and t._rotation == turn \
-            and t._size * _PT == o.get(a + "label_size", o.get("label_size")):
+    if "\n" not in o[a + "label"] and not _own(t) and not t._va_given and at == 0.5 and t._ha == "center" \
+            and t._rotation == turn and t._size * _PT == o.get(a + "label_size", o.get("label_size")):
         return None
     return _Drawn(a, t, o[a + "label"])
+
+
+def add_room(own, o):
+    """the room their lines after the first take in the panel's margins, added to o["label_far"]"""
+    far = dict(o.get("label_far") or {})
+    for a, turn in (("x", 0), ("y", 90), ("title", 0)):
+        # (one turned otherwise, or a title at a y of its own, has the usual room)
+        texts = (own[a] or []) if a == "title" else [own[a]] if own.get(a) else []
+        more = max([d.string.count("\n") * d.text._size * _PT * 1.2 for d in texts
+                    if d.text._rotation % 360 == turn and d.y is None], default=0)
+        if more:
+            far[a] = far.get(a, 0) + more
+    if far:
+        o["label_far"] = far
 
 
 class _Drawn:
@@ -81,7 +96,9 @@ class _Drawn:
                 # (above what the panel's title clears, the tick labels over the plot, and never into it)
                 above = y + max(8, size * 0.6 + 4)
                 # (a title larger than usual no farther off than the usual one)
-                py = max(y, above - 14) if self.pad is None else above - self.pad * _PT
+                # (one of several lines at matplotlib's own distance, so that its first is in the figure where it is there)
+                pad = 6 if self.pad is None and "\n" in self.string else self.pad
+                py = max(y, above - 14) if pad is None else above - pad * _PT
             usual = o.get("title_color")
         else:
             size, usual = float(o.get(kind + "label_size", o.get("label_size", 12))), o.get("label_color")
