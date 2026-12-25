@@ -332,7 +332,7 @@ export function mountActivity(o: ViewOptions): View {
   const draw = win.draw;
   function open(w?: Where, sensor?: string) {
     where = w ?? null; filter = opened = sure = said = menu = ""; typing = null;
-    const p = sensor && activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor);
+    const p = sensor ? activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor) : undefined;
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null; read = was = null;
     if (p?.replaces) void look(w!.host, p.id, "was", activity.get(w!.host)!.items);
     clearInterval(timer); clearInterval(clock);
