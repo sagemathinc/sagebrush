@@ -7775,6 +7775,12 @@ class MPolynomialIdeal:
             return False
         R = self._ring
         if _is_poly_ring(R._base):
+            if not R._order.is_global():
+                # (0 is in every ideal and alone in (0); all is in one with a unit)
+                if not f or self.is_zero():
+                    return not f
+                if self._has_unit() or f in self._gens:
+                    return True
             I = self._flat()
             return _flat_element(f, I._ring) in I
         if R._base is not _sa().ZZ and not R._order.is_global():
@@ -7836,7 +7842,11 @@ class MPolynomialIdeal:
                 return False  # (an ideal of the polynomials and one of their localization, from either side)
             o = o.change_ring(self._ring)  # (another term order)
         if _is_poly_ring(self._ring._base):
-            return self._gens == o._gens or self._flat() == o._flat()
+            if self._gens == o._gens:
+                return True
+            if not self._ring._order.is_global() and (self.is_zero() or o.is_zero()):
+                return self.is_zero() and o.is_zero()
+            return self._flat() == o._flat()
         if self._ring._base is _sa().ZZ:
             if self._gens == o._gens:
                 return True
@@ -8045,8 +8055,19 @@ class MPolynomialIdeal:
         if not self._ring._order.is_global():
             if self._ring._base.is_field():
                 return any(not any(e) for e in self._local_exponents())
+            if _is_poly_ring(self._ring._base):
+                return 1 in self
             return list(self._groebner()) == [self._ring.one()]
         return 1 in self
+
+    def _has_unit(self):
+        """Whether a generator is a unit of the ring of polynomials that has the coefficients."""
+        for g in self._gens:
+            if g._d and g.is_constant():
+                c = g.constant_coefficient()
+                if c.degree() == 0 and (self._ring._base.base_ring().is_field() or c in (1, -1)):
+                    return True
+        return False
 
     def dimension(self, singular=None):
         """The Krull dimension of R/I: the largest set of variables with no
@@ -8123,6 +8144,8 @@ class MPolynomialIdeal:
             _limit = _parents.coefficient_index(_limit)
         self._over_field("normal_basis")
         R = self._ring
+        if R._base is not _sa().ZZ and not R._base.is_field():
+            raise ValueError("Coefficient ring must be a field for function 'normal_basis'.")
         lms = self._leading_exponents()
         if degree is not None:
             degree = int(_sa().ZZ(degree))

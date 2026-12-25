@@ -141,3 +141,11 @@ X, Y = RR['x,y'].gens()
 for f in ((x + 1)*(y + 3), s*x*y + x + 1, s*x^2):
     for g in (X, X*Y):
         divided(f'{f} by {g} over RR', lambda: (f // g, f % g, f.divides(g)))
+# the zero ideal, units and generators in a local term order over a ring of polynomials; normal_basis needs a field
+for B in (QQ['s'], ZZ['t'], GF(7)['r'], QQ['a,b']):
+    for o in ('negdegrevlex', 'neglex'):
+        Rl = PolynomialRing(B, 'x,y', order=o); xl, yl = Rl.gens(); Z = Rl.ideal(0); X = Rl.ideal(xl)
+        T('local 0', lambda: (xl in Z, 1 in Z, xl + 1 in Z, Z <= Z, Z == Z, Z == Rl.ideal(0, 0), Z.is_zero()))
+        T('local 1', lambda: (Rl.ideal(1).is_one(), Rl.ideal(1) <= Rl.ideal(1), X <= X, X == X))
+R6 = PolynomialRing(Zmod(6), 'x,y'); x6, y6 = R6.gens()
+for g in ([x6, y6], [x6^2, y6^2], [2*x6, 3*y6], [R6(1)]): T('Z6 nb', lambda: [err(lambda: R6.ideal(g).normal_basis(d)) for d in (0, 1, 2)])
