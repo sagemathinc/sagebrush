@@ -2335,10 +2335,29 @@ class _ModnTerm:
         return self
 
     def __eq__(self, o):
+        if isinstance(o, _ModnTerm) and isinstance(self._v, (int, _F)) != isinstance(o._v, (int, _F)) and (
+                isinstance(self._v, _F) or isinstance(o._v, _F)):
+            return False  # (a quotient of integers is no polynomial)
         a, b = self._pair(o)
         return a == b
 
     __hash__ = None
+
+    def __lt__(self, o):
+        a, b = self._pair(o)
+        return a < b
+
+    def __le__(self, o):
+        a, b = self._pair(o)
+        return a <= b
+
+    def __gt__(self, o):
+        a, b = self._pair(o)
+        return a > b
+
+    def __ge__(self, o):
+        a, b = self._pair(o)
+        return a >= b
 
     def __pow__(self, e):
         a, R = self._v, self._R
@@ -2347,6 +2366,8 @@ class _ModnTerm:
             raise TypeError("the exponent of a power must be a number")
         k = int(n) if n == int(n) else None
         if not isinstance(a, (int, _F)):
+            if k is not None and k < 0 and not a and R._base._n.bit_length() <= 64:
+                return self  # (as Sage: 0^-1 is 0 there)
             if k is None or k < 0:
                 raise TypeError("no power %s of a polynomial over %r" % (n, R._base))
             return _ModnTerm(R, a ** k)
