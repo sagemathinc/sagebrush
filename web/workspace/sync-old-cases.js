@@ -963,6 +963,9 @@ async function unsealed5() {
     "the lease neither on nor off": async (w) => putMeta(w, "sync:current", { ...(await meta(w, "sync:current")), off: "no" }),
     "the lifecycle's number damaged": (w) => putMeta(w, "sync:epoch", null),
     "a change's answer damaged": async (w) => { await putMeta(w, `sync:${NS(w)}:cursor`, 0); await putStore(w, "outbox", { ns: NS(w), dseq: 4, id: "f", op: { op: "mkdir" }, accepted: "yes" }); },
+    "a change's answer damaged, the log read before": async (w) => { await putMeta(w, `sync:${NS(w)}:cursor`, 7); await putStore(w, "outbox", { ns: NS(w), dseq: 4, id: "f", op: { op: "mkdir" }, accepted: "yes" }); },
+    "a waiting change that says nothing, the log read before": async (w) => { await putMeta(w, `sync:${NS(w)}:cursor`, 7); await putStore(w, "outbox", { ns: NS(w), dseq: 4, id: "f" }); },
+    "a first sync's step that no build knows": (w) => putMeta(w, `sync:${NS(w)}:adopt`, { step: "unknown" }),
     "the account's keys unreadable": (w) => putMeta(w, `sync:${NS(w)}:cursor`, 0),
   };
   for (const [what, make] of Object.entries(damage)) {
