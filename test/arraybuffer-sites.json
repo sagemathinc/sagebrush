@@ -371,7 +371,10 @@
   "lib:lib.es5.d.ts :: ReadonlyArray.every": {"class":"no-new-store","reason":"its callbacks receive the existing elements or values; it makes no ArrayBuffer (a callback's own body is part of the calling declaration, or a referenced one)","returns":"no-store"},
   "lib:lib.es5.d.ts :: ReadonlyArray.slice": {"class":"no-new-store","reason":"a plain Array, collection or Object operation: it may make a new Array, Map, Set or object, never an ArrayBuffer; any store it holds or returns is an existing one","returns":"existing-store-possible"},
   "lib:lib.es2015.collection.d.ts :: WeakMap.has": {"class":"no-new-store","reason":"a scalar operation returning a number or boolean","returns":"no-store"},
-  "lib:lib.es5.d.ts :: Math.exp": {"class":"no-new-store","reason":"a scalar operation returning a number or boolean","returns":"no-store"}
+  "lib:lib.es5.d.ts :: Math.exp": {"class":"no-new-store","reason":"a scalar operation returning a number or boolean","returns":"no-store"},
+  "lib:lib.es2015.core.d.ts :: Math.hypot": {"class":"no-new-store","reason":"every call's result type is store-free and opaque-free, and it takes no function: it makes no new JS store this realm can see (reviewed member by member)","returns":"no-store"},
+  "lib:lib.es5.d.ts :: Float32Array.set": {"class":"no-new-store","reason":"copies into the destination's existing backing store","returns":"no-store"},
+  "lib:lib.es5.d.ts :: Float32Array.subarray": {"class":"view","reason":"a view of the same backing store","returns":"existing-store-possible"}
  },
 "sites": {
   "pyparse/src/helpers.ts :: UnicodeNameTable.lookup :: require ( \"./unames.gen\" ) #0": {"producer":"2f23ec86bd2bed55","class":"no-new-store","text_reviewed":true,"reason":"loads pyparse/src/unames.gen.ts, a generated table of strings that the census scans (a constant relative require joins its roots); it makes no store"},

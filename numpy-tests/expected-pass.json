@@ -89,6 +89,8 @@
   "test_matmul_audit_b2084.py",
   "test_matmul_axes_intersect1d.py",
   "test_matmul_int32_wrap.py",
+  "test_matrix.py",
+  "test_matrix_walk.py",
   "test_max_dims.py",
   "test_mean_where.py",
   "test_median_out.py",

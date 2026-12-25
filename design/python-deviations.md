@@ -340,6 +340,37 @@ Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
 
+## The LU factors of an integer matrix in Fortran order multiply back to it
+
+SciPy 1.18.1's `scipy.linalg.lu` gives factors of an integer matrix in Fortran order whose product P L U is not the
+matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordered copy.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `p, l, u = lu(np.asfortranarray([[20, 3], [7, 25]])); p @ l @ u` | `[[20, 3], [63, 32.95]]` | `[[20, 3], [7, 25]]`, to rounding |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy functions that give a wrong value for a numpy.matrix
+
+Some NumPy 2.5.1 functions flatten a matrix with `ravel`, which leaves a matrix of one row, and then compute with it as
+if it had one dimension.  Sagebrush gives the value the function has for the same ndarray.  `m = np.matrix([[1, 2], [3, 4]])`:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.median(m)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.linalg.vector_norm(m)` | `array([1., 2., 3., 4.])` | `5.477225575051661` |
+| `np.vdot(m, m)` | `matrix([[1]])` | `30` |
+| `np.roll(m, 1)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 1], [2, 3]])` |
+| `np.ediff1d(m)` | an empty matrix | `matrix([[1, 1, 1]])` |
+| `np.apply_along_axis(sum, 0, m)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 6]])` |
+| `np.append(m, m)`, `np.concatenate([m, m], axis=None)` | `ValueError` | `matrix([[1, 2, 3, 4, 1, 2, 3, 4]])` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
+
 ## scipy.spatial.distance: integer vectors do not wrap around
 
 SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
