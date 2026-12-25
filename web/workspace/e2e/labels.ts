@@ -42,8 +42,7 @@ export const LABELS = Object.freeze({
   keySalt: "sagebrush.e2e.v1",
   // ---- a sealed index op's signed bytes (§4.1; e2e PR 5b): spelled in sealed-op.mjs (the server's and the client's),
   // registered here so that the one collision check covers it
-  sealedOp: "sagebrush.e2e.sealed-op.v1",
-  sealedOp2: "sagebrush.e2e.sealed-op.v2",
+  sealedOp: "sagebrush.e2e.sealed-op.v2",
   // ---- what a device signs to get its cloud token: spelled in cloud-token.mjs (the server's and the client's)
   cloudToken: "sagebrush.e2e.cloud-token.v1",
   // ---- a command-line device's sign-in: what it signs for its token (cli-token.mjs), and the hash its token carries of

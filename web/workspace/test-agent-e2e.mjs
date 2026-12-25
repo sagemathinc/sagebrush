@@ -54,6 +54,9 @@ const ui = mountAgentPairing(ws as any, { branches: gitBranches, runVerbs: runVe
 //  ?closed=read: once they're read, before anything is done with them)
 const closed = new URLSearchParams(location.search).get("closed");
 if (closed === "1") ws.close();
+// (?dbclosed=1: the workspace's database closed just as the page starts, as a newer version of the page in another tab does)
+window.addEventListener("unhandledrejection", (e) => { ((window as any).__lost ??= []).push(String(e.reason)); });
+if (new URLSearchParams(location.search).has("dbclosed")) (ws as any).ws.close();
 // (a second page's attempt, made the same way the dialog makes one)
 const tryPair = async (code: string, port: number) => {
   const p = new AgentPairing(port, { code }, { verbsFor: (a) => ws.forAgent(a) as any, store: ws as any, trashEntry: async () => null, page: { origin: location.origin, path: "/" } });
@@ -828,6 +831,15 @@ try {
     ok(await open("") && await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer(), "…opened again: it's remembered still, and back");
     await click(".sbag-bar button");
     ok(await until(`!document.querySelector(".sbag-bar")`), "closed once read: revoked");
+  }
+
+  // ---- the workspace closed as the page starts: nothing remembered to connect with, no error, and Connect still there
+  {
+    ok(await open("?dbclosed=1"), "closed workspace: a page whose workspace closes as it starts");
+    await sleep(500);
+    const r = await ev(`(async () => ({ read: await T.ws.agentGrants().then(() => "read", (e) => String(e)), again: await T.ui.useRemembered().then((g) => g, (e) => String(e)), lost: window.__lost ?? [] }))()`);
+    ok(/closing/.test(r.read) && r.again === null && r.lost.length === 0, `closed workspace: nothing is connected, and no error is left over (${JSON.stringify(r)})`);
+    ok(await openConnect(CODE, PORT) && await ev(`!!document.querySelector(".sbag-box input")`), "closed workspace: Connect still opens");
   }
 
   // ---- a spent code (A5): the agent refuses it, and the dialog says so, with no local-network advice; Connect shows
