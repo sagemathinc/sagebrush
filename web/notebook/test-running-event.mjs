@@ -101,8 +101,14 @@ try {
   const told = (v) => /SyntaxError/.test(v?.said[0]) && /in a cycle/.test(v?.said[1]) && /in a cycle/.test(v?.said[2]) && /SyntaxError/.test(v?.said[3]) && v.said[4] === null && J(v.error) === J([true, true, true, true, false]);
   check(J(oe?.opened.cells) === J([...keptBad, ["ok", "5", "OK\n"]]) && told(oe?.opened), "cells with a syntax error or in a cycle, opened: their saved outputs kept, the error said over them (#2891)", oe?.opened);
   check(J(oe?.exported) === J([[1, "saved\n"], [2, "P\n"], [3, "Q\n"], [4, ""], [5, "OK\n"]]), "...and in the download", oe?.exported);
-  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.otherRun) && J(oe?.record.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page and in the saved notebook", { run: oe?.otherRun, record: oe?.record });
-  check(J(oe?.back.cells) === J(oe?.otherRun.cells) && J(oe?.backRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.backRun) && J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and after another notebook is shown and this one again, a cell run and saved", { back: oe?.back, run: oe?.backRun });
+  // (the page and the saved notebook each on their own, the cells first: a failure says which it was)
+  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page", oe?.otherRun.cells);
+  check(told(oe?.otherRun), "...and the errors still said over them", { error: oe?.otherRun.error, said: oe?.otherRun.said });
+  check(J(oe?.record.slice(0, 4)) === J(keptBad), "...and kept in the saved notebook", oe?.record);
+  check(J(oe?.back.cells) === J(oe?.otherRun.cells), "...and after another notebook is shown and this one again", oe?.back.cells);
+  check(J(oe?.backRun.cells.slice(0, 4)) === J(keptBad), "...a cell run there: kept on the page", oe?.backRun.cells);
+  check(told(oe?.backRun), "...the errors still said", { error: oe?.backRun.error, said: oe?.backRun.said });
+  check(J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and kept in the saved notebook", oe?.backRun.record);
   check(oe?.itselfRun.cells[0][2] === "its own SyntaxError\n" && oe?.itselfRun.said[0] === null && J(oe?.itselfRun.cells.slice(1, 4)) === J(keptBad.slice(1)), "the cell itself run: its saved output replaced, the others' kept", oe?.itselfRun);
   check(J(oe?.saidOnce.cells[0]) === J(["bad", "1", "its own SyntaxError\n"]) && oe.saidOnce.said[0] === null, "...said once: its own output, no line over it, when another cell is run", oe?.saidOnce);
   check(oe?.mended.said[0] === null && oe.mended.error[0] === false && /in a cycle/.test(oe.mended.said[1]), "the cell mended and run: its error gone", oe?.mended);
