@@ -58,6 +58,7 @@ import { awayFrom, command, linkText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
+import { relayOrigin } from "./relay/wire.ts";
 import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
 import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, readNote, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
@@ -120,7 +121,7 @@ export type HostOptions = {
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL (a function: asked at each
    *  check, so a new address is used without a restart) */
-  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number; /** a new version's trial ends now */ trialOver?: () => void };
+  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number; /** a new version's trial ends now */ trialOver?: () => void };
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
@@ -274,6 +275,11 @@ export function startHost(o: HostOptions) {
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
+  const pairAnswer = (t: ReturnType<typeof startTransport>) => {
+    const { link, expires } = pairingLink(t), off = t.link?.off;
+    return { link, expires, relay: !!o.relay, port: t.loopbackPort, ...(off ? { off: { at: relayOrigin(o.relay!.url), why: off.why, token: !!off.token, down: !!off.down } } : {}) };
+  };
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, drive: Drive | null = null;
@@ -415,7 +421,7 @@ export function startHost(o: HostOptions) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
-        pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
+        pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
         browsers: () => transport?.sessions.list().devices ?? null,
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
@@ -439,7 +445,9 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: (key) => terms?.deviceRemoved(key) });
+    // (each on its own: one that fails doesn't keep the other running)
+    const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: removed });
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { drive?.close(); } catch {}
@@ -465,12 +473,15 @@ export function startHost(o: HostOptions) {
     transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
+    pairAnswer: () => pairAnswer(t),
     stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
   };
 }
 
 /** How often a host that waits for its port tries again, and says again that it waits. */
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
+/** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
+const RELAY_SAYS_MS = 5000;
 
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
@@ -514,7 +525,7 @@ export async function runHost(argv: string[]) {
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
-    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service, exit: (code) => { asked(); process.exit(code); }, trialOver: () => { if (onTrial(dir, VERSION)) endTrial(dir); } },
+    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service, exit: (code) => { asked(); process.exit(code); }, trialOver: () => { if (onTrial(dir, VERSION)) endTrial(dir); } },
   };
   const other = siteNotAllowed(v);
   if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
@@ -569,7 +580,8 @@ export async function runHost(argv: string[]) {
   console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${port ? ` (loopback port ${port})` : ""}.`);
   if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
   else {
-    console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
+    await host.transport.link?.known(RELAY_SAYS_MS);
+    console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
   if (service) try { if (useStarter(dir)) console.log("[upgrade] the service now runs bin/start, which goes back from a new version that doesn't start"); } catch (e: any) { console.error(`[upgrade] the service still runs bin/current itself: ${e?.message ?? e}`); }

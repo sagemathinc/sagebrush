@@ -55,7 +55,7 @@ export type AdminOptions = {
   terminals?: () => number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
-  pair?: () => PairAnswer | null;
+  pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
   browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number }[] | null;
   remove?: (code: string) => { ok: true } | { ok: false; error: string };
@@ -224,7 +224,7 @@ export function startAdmin(o: AdminOptions) {
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
-        const p = o.pair?.();
+        const p = await o.pair?.();
         if (!p) return new Response("not up yet", { status: 503 });
         log("[pair] a new pairing link was made on this computer (the one before it no longer works)");
         return Response.json(p);

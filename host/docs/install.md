@@ -153,6 +153,8 @@ browser on that same computer. For a server, or any computer you use over ssh, e
   must be the same on both sides, since the page looks for the host at that port of its own computer. The page reaches
   the host while that ssh is open; or
 - **use a relay** both computers can reach: `install --relay wss://RELAY`, with `SB_RELAY_TOKEN` set.
+  If the relay refuses the host (no token, or one it doesn't take) or can't be reached, `install` and `pair` say so with
+  the link.
 
 ## Installing again, over a host already there
 

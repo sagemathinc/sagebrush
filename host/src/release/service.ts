@@ -37,7 +37,7 @@ import { OWN_FOLDER } from "../agents/folder.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { DELEGATED_ENV } from "../share.ts";
 import { SERVICE_ENV } from "./admin.ts";
-import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, userName } from "./advice.ts";
+import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, relayOffText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
 import { DEFAULT_CHANNEL, isChannel, type Channel } from "./key.ts";
@@ -489,6 +489,9 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     accessSync(opts.work, constants.R_OK | constants.X_OK);
   } catch (e: any) { throw new Error(`the agents can't work in ${opts.work} (--work): ${e?.message ?? e}. Nothing was changed`); }
 
+  // (whether this relay asks for one is known once the host is up: pairCli says)
+  if (opts.relay && !process.env.SB_RELAY_TOKEN?.trim() && !existsSync(relayTokenFile(dir))) say("No relay token (SB_RELAY_TOKEN isn't set in this terminal): a relay that asks for one will refuse this host.");
+
   // ---- the files, with what was there kept, to be put back if the host doesn't come up
   const tokenFile = relayTokenFile(dir), token = process.env.SB_RELAY_TOKEN?.trim() ? process.env.SB_RELAY_TOKEN.trim() + "\n" : null;
   const prev = { unit: textOf(f), config: textOf(configFile(dir)), token: textOf(tokenFile), port: textOf(portFile(dir)), current: linkVersion(L.current), previous: linkVersion(L.previous) };
@@ -790,6 +793,8 @@ export async function pairCli(argv: string[]) {
     if (!told) console.error("Waiting for the host to start.");
     told = true;
   }
+  // (refused by its relay, and with no port of its own: there's no way in, so no link that couldn't work)
+  if (p.off && !p.off.down && !p.port) throw new Error(`no pairing link: nobody could reach this host with it. ${relayOffText(p, dir)}`);
   say(linkText(p, { dir, away: awayFrom(), user: userName() }));
   say(`For another link (each new one ends the one before):${lines(command(dir, "pair"))}`);
 }
