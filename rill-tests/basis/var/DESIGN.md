@@ -111,3 +111,54 @@ What it means: the term in p q grows with the square of the columns. 20,000 colu
 
 ## The warning and the diagonal, after the answers
 The statement "whatever stands in them" holds again for columns with infinite values (answer 2). It stays open only for a column without any value. Pairs that call for the warning are no longer just counted: the columns that are constant in all of them are kept. If one is left, answer 1 applies: one warning.
+
+# Round 11: after asking R
+Written 2026-12-24, with the rules of BASIS.md, rows 93 to 119.
+- **Unchanged:** the arithmetic (integers, one rounding, ranks, pairs). Nothing in it was changed to come nearer to R's digits.
+- **Reading.** A frame is taken apart into Parts (name, kind, data), with the columns of matrices and inner frames one by one. A caller hands `as_table` a `convert` that makes numbers of the Parts: cov and cor accept numbers only, var converts through `Losses`, which collects what is lost and warns once for each argument.
+- **Constants and warnings.** `Correlating` gives one warning for the call.
+- **Memory.** The bound above still holds; measured: a frame by way of text at most 0.46 of it, unequal lengths and time series 0.12, all shapes of the table above as before (at most 0.61).
+
+# Round 14
+Written 2026-12-25 with rows 139 to 142.
+- `frame_rows` first reads the type of the row names, then their number. Only two numbers with a missing first one are the short form; everything else is counted.
+- `is_frame` is the one place that decides what a data frame is. An object that has the class but is no list is refused there, so var, cov, cor and columns inside a frame all refuse it.
+- Memory: nothing new is kept. All shapes were measured again; the highest is as before 0.77.
+
+# Round 15
+Written 2026-12-25 with rows 143 to 155.
+- `kind_of` is the one place that says what a time is: the class and data that are integers or doubles. Everything after it (alone, in a frame, in a list) then follows the type of the data.
+- `parts_of` keeps the columns that come from one column of the frame together as a group until `fit_together` has seen them.
+- Refusals for classes with ways of their own stand apart: `refuse_odd_times` (columns), `refuse_own_elements` (ranks), OWN_FORM (text).
+- `affordable` works out the terms C (1350) and 80 p q of the bound before anything is built, and refuses above MOST_BYTES = 10^10. That number is our own choice and may be changed.
+- Memory: nothing new is kept for a column but its class. All shapes were measured again; the highest is as before 0.77.
+
+# Round 16
+Written 2026-12-25 with rows 156 to 165.
+- **Order of our own.** Both arguments are read into Tables; then their numbers of rows are compared (`refuse_unequal`); then the warnings about lost values are given; then come the choice of method and `use`, the refusals for classes and times, and the arithmetic. So nothing comes before "incompatible dimensions" but a fault of x or y itself.
+- **Times.** A Table keeps the three numbers of `tsp`, () if they can't be used, None if the value is no series. Only ranks of complete rows look at them, and only if both arguments are series.
+- **Numbers beside text** go into the arithmetic unchanged, so the result is the double nearest to the exact one there too.
+- **Memory.** The bound is the one derived above (with the correction): M = N (36 + s) + 2 n (t + s) + C (1350 + 4 s) + 80 p q + 20,000 bytes, and 45 N_x + 430 p more for converted input. The code refuses when 1350 C + 80 p q alone pass 10^10. Nothing new is kept but the three numbers of `tsp`. Measured once more, all shapes, CPython 3.14.10, tracemalloc:
+
+| Shape | Highest share of the bound |
+|---|---|
+| normal, x 10000 x 2, y left out | 0.28 |
+| normal, x 5 x 300, y left out | 0.43 |
+| widest, x 200 x 30, y left out | 0.45 |
+| normal, x 1 x 20000, y 1 x 1 | 0.30 |
+| normal, x 1 x 1, y 1 x 20000 | 0.35 |
+| normal, x 100 x 2000, y 100 x 1 | 0.61 |
+| missing and constant, x 3 x 2000, y 3 x 1 | 0.15 |
+| var of strings, 2 x 2000 | 0.45 |
+| normal, x 500 x 40, y left out | 0.53 |
+| widest, x 3000 x 2, y left out | 0.28 |
+| missing and constant, x 3 x 200, y left out | 0.31 |
+| normal, x 2 x 2000, y 2 x 1 | 0.34 |
+| normal, x 2 x 1, y 2 x 2000 | 0.39 |
+| widest, x 2 x 2000, y 2 x 1 | 0.34 |
+| var of strings, 1000 x 2 | 0.28 |
+| var of numbers beside strings, 500 x 20 | 0.38 |
+| two series, complete rows, 5000 | 0.23 |
+| sd, 10000 | 0.21 |
+
+The highest is 0.61. Rounds 14 and 15 speak of 0.77; none of the shapes of the test program gives that now, and which one gave it isn't written down.

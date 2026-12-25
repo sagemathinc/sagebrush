@@ -32,3 +32,24 @@ Two or three passes over the list plus sorting a few percent of it, against n lo
 - Point 5 no longer applies to doubles: 0 and -0 are equal, and a zero in the middle is always given without a minus sign.
 - A missing result for an x with names or extents is Rill's own x[NA].
 - The check of names and extents therefore comes after it is known whether the result is missing.
+
+## Round 11 (2026-12-24, added after the change)
+
+- Point 1: the table now says what a class keeps, once for an odd count or a missing result and once for a mean of two. A class outside it is still refused.
+- Point 5 holds for strings only. Complex values are ordered by both parts; equal ones then differ at most in the sign of a zero, which is never shown.
+- A missing result is built here; element() isn't needed.
+
+## Round 12 (2026-12-24, added after the change)
+
+- Two lists have an order of their own now: broken-down times and versions. Each turns its elements into keys (seconds by Rill's as.POSIXct(), tuples of numbers) and uses the same selection by rank; what is given back is the element itself. Arranged our own way.
+- Point 5 holds there too: one instant written in two ways in the middle is refused.
+
+## Round 13 (2026-12-24, added after the change)
+
+- Point 5 for broken-down times and versions: R settles the order of equals there, it is the order in x. So each key goes with its place in x, and the place says which element is given back. The selection by rank is unchanged, as pairs have an order like any key. Arranged our own way.
+- Point 5 holds for strings: equal keys, different strings, refused.
+
+## Round 14 (2026-12-25, added after the change)
+
+- A POSIXlt is settled first, in one place (settled_parts): its parts get equal lengths and usual types, or it is refused. What follows works on settled parts only, so the choice of the element knows nothing of types or lengths. Arranged our own way.
+- Where R gives different answers for identical x, no rule on x can be right, so that x is refused.

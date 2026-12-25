@@ -8,7 +8,7 @@
 | 3 | 18:28 | `use`: any non-empty beginning of one of the five strings (their first letters differ); otherwise "invalid 'use' argument" | page cor, argument use; cases 42 ("complete"), 32 ("foo") |
 | 4 | 18:28 | `method`: any non-empty beginning of one of the three; left out: pearson; otherwise an error in our own words | page cor, argument method; case 47 ("k"); task, Not known 2 |
 | 5 | 18:28 | var: `use` if given; else na.or.complete for na.rm TRUE, everything for FALSE; na.rm other than TRUE or FALSE is an error of our own | page cor, Details (var is just another interface); cases 14, 42; task, Not known 2 |
-| 6 | 18:28 | var of a factor x: error, before y is looked at | cases 1, 2, 16, 25 |
+| 6 | 18:28 | var of a factor x: error, whatever y is | cases 1, 2, 16, 25 |
 | 7 | 18:28 | var(NULL): "'x' is NULL" | case 18 |
 | 8 | 18:28 | var of a string vector x: turned into numbers, with a warning if some fail | cases 15, 23; against cov/cor: case 49 |
 | 9 | 18:28 | cov, cor: x and y must be numeric or logical; factor, string, list, complex: "'x' must be numeric", "'y' must be numeric" | page cor, Details; cases 38, 40, 49, 50 (logical) |
@@ -125,6 +125,127 @@ Written 2026-12-24, 20:23 UTC, before the change of the code.
 | No. | Written | Step | Basis, a case on each side |
 |---|---|---|---|
 | 89 | 2026-12-24, 20:23 UTC | cor, x alone, everything, pearson and spearman: a constant between two columns with missing values, with a complete column that varies beside it, no other constant: one warning. Limits the refusal in row 78 to calls without such a complete column | That there is a warning: the constant and the complete column call for it, in case 57 also beside a constant pair that calls for none (58). That there is only one: all pairs that may call for it share one constant, answer 1. Whether the pairs with missing values call for it or not no longer matters |
-| 90 | 2026-12-24, 20:23 UTC | `method` that is no string (a function, a list, a number): the error of row 4, found by looking at the type first | page cor, argument method ("a character string"); task, Not known 2 (a method that isn't one of the three is an error) |
-| 91 | 2026-12-24, 20:23 UTC | Addition to row 82: strings are turned into numbers first, missing values removed after, so the warning comes with na.rm = TRUE as well | case 23 shows this order for var; page sd, See Also: var is the square of sd |
+| 90 | 2026-12-24, 20:23 UTC | `method` that is no string (a function, a list, a number): the error of row 4 | page cor, argument method ("a character string"); task, Not known 2 (a method that isn't one of the three is an error) |
+| 91 | 2026-12-24, 20:23 UTC (reworded in round 16) | Addition to row 82: the warning about lost text comes with na.rm = TRUE as well | our own arrangement, row 165: the warning says that a text could not be read, and dropping the missing value afterwards doesn't undo that |
 | 92 | 2026-12-24, 20:23 UTC | Replaces row 84: the words "imaginary parts discarded in coercion" | the recorded warning itself, as the coordinator's message of this round gives it: "imaginary parts discarded in coercion" |
+
+## Round 11: R asked
+Written 2026-12-24, 22:40 UTC, before the change of the code. Rows 118 (new wording) and 119: 2026-12-25, about 00:20 UTC, after the last bulk runs; the code of row 119 was changed just before this row was written. "R's order" is no basis (ANSWERS.md, after round 15). Basis of each row: observed with rcheck, R 4.5.3; the programs are named in ASKED.md under the same row number and kept in out/asked/. "By pairs" means pairwise.complete.obs, "ranks" kendall and spearman.
+
+| No. | Step | Replaces |
+|---|---|---|
+| 93 | One warning about the zero deviation for the call | 64, 79, 89 |
+| 94 | OUT (now row 156), see ANSWERS.md, after round 15, point 1 | |
+| 95 | Which pairs call for the warning beside missing values: x with y none; y left out: the later column is constant, or the earlier one is and the later one has no missing value | 47, 62, 65, 78 |
+| 96 | Diagonal, y left out: 1 from two rows on, all methods, also without any value; by pairs like any other cell | 57, 58, 59 |
+| 97 | Constant before infinite: NA with the warning | 48 |
+| 98 | Class and shape: without exactly two dims a plain vector; a class other than those of row 99 doesn't matter | 49 |
+| 99 | cov, cor: factor, Date, POSIXct, difftime are errors, as vectors and as columns of a frame with rows. The class POSIXct without POSIXt is an error too (R gives a value for such an object; real date-times are an error in both) | 49 |
+| 100 | var, x and y; sd: text into numbers; a value is lost if it is there, isn't blank and doesn't read as a number, "NA" included; one warning for each argument | 8, 45, 68, 82 |
+| 101 | var, x and y; sd: complex numbers, vector, matrix or frame of numbers with complex ones: real parts, one warning if an imaginary part isn't 0 | 44, 83, 85 |
+| 102 | var of a frame in which a column is neither number nor logical nor complex: all columns by way of text. Numbers: OUT (now row 162), see ANSWERS.md, after round 15, point 7 | 68, 69, 77 |
+| 103 | No columns: everything and na.or.complete give an empty matrix of the shape p by q; no rows: NA | 22, 67 |
+| 104 | "'x' is empty" (all.obs, pairs) and "no complete element pairs" (complete.obs) if x has no row or no column; y without columns alone is no error. Ranks by pairs with y: an error if either is empty; y left out: NA if there are columns | 20, 21, 67 |
+| 105 | Matrix or frame as a column of a frame: its columns one by one, named outer.inner or outer.number, a single one by the outer name; a missing name becomes "NA" in outer.inner; in a frame without rows it stays one column. An inner frame of numbers and logical values counts as numbers, also where the outer one goes by way of text (list n) | 70 |
+| 106 | Names of dimnames are dropped | 49 |
+| 107 | na.rm read as one truth value; without effect if use is given (page cor, Details: na.rm determines the default for use when that is unspecified) | 5, 86 |
+| 108 | method NULL or the three in order: pearson; other sets: error. use as a factor or in a list | 4, 72, 87 |
+| 109 | OUT (now row 158), see ANSWERS.md, after round 15, point 3 | |
+| 110 | OUT (now row 157), see ANSWERS.md, after round 15, point 2 | |
+| 111 | OUT (now row 159), see ANSWERS.md, after round 15, point 4 | |
+| 112 | OUT (now row 164), see ANSWERS.md, after round 15, point 9 | |
+| 113 | OUT (now row 161), see ANSWERS.md, after round 15, point 6 | |
+| 114 | var: a list, function or other thing as x or y is an error | 45 |
+| 115 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 116 | OUT (now row 158), see ANSWERS.md, after round 15, point 3 | |
+| 117 | OUT (now row 159), see ANSWERS.md, after round 15, point 4 | |
+| 118 | OUT (now row 156), see ANSWERS.md, after round 15, point 1 | |
+| 119 | OUT (now row 161), see ANSWERS.md, after round 15, point 6 | |
+
+## Round 12: after the second reader's report 11
+Rows 120 to 126 written 2026-12-25, 01:38 UTC, before the change of the code. Basis "observed": R 4.5.3 through rcheck, programs in out/asked/. "R's limit" for a tolerance was found by halving an interval 40 times; both sides are named.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 120 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 121 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 122 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 123 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 124 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 125 | var of a frame with a POSIXlt column: a column of text that is no number: all NA, with the warning of row 102 if a time in it isn't missing. A time is missing if its year and its seconds are. Refused: a time that is infinite, components of unequal length (no source), and a list as another column (row 161) | observed, c-E3, ra-A1, A3, A4; against: ra-A2 (all missing, no warning). Components year and sec: page DateTimeClasses, Details | the refusal |
+| 126 | A data frame without names with a matrix or frame as a column: error | observed, ra-B1, B2; against: ra-B3 (no matrix) gives a value | addition to 105 |
+| 127 | An argument is a factor only if it is an integer vector with that class; functions and other things without attributes are errors of our own | page factor isn't needed: TASK.md gives RVector its "levels" and "class"; the reader's finding S2 | |
+| 128 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 129 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 130 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 131 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 132 | (01:55, before the code.) A data frame whose column is neither a vector nor a list (a function): refused | no source says what it gives, and data.frame() doesn't make one; TASK.md, Before you start 2; the same finding S2 | |
+
+## Round 13: after the second reader's report 12
+Rows 133 to 137 written 2026-12-25, 02:55 UTC, before the change of the code. Lists zb and zc stand in out/asked/.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 133 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 134 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 135 | A data frame without the attribute `row.names` has no rows, whatever its columns hold. Until now the columns told the number: no source, and wrong | observed, ra-C1 (dim is 0 2, var and cor NA), ra-C2 (all.obs, by pairs and complete.obs an error); against: the same columns in data.frame() | the old lines of frame_rows |
+| 136 | A factor as a column: a code from 1 to the number of levels gives that level, a higher one a missing text without a warning. A factor without levels: error. Refused: codes that aren't integers, below 1, and levels that aren't text | observed, ra-D1, D2 (higher codes), ra-D4 (no levels); against: ra-D3 (codes that fit); page factor, Value: integer codes and levels of mode character. The refused ones: no source says what they give | addition to 102, 127; before, a Python exception |
+| 137 | OUT (now row 160), see ANSWERS.md, after round 15, point 5 | |
+| 138 | (02:55, before the code) A matrix or frame inside a frame whose number of rows isn't that of the outer one: refused, as columns of unequal length are. Until now a matrix was cut into wrong columns without a word | data.frame() makes no such object and no source says what it gives; TASK.md, Before you start 2 | addition to 105 |
+
+Notes of round 13:
+- Row 127 says "integer vector"; the code asks only for a vector with class "factor" (its type is looked at first), and row 136 looks at the codes where they are used.
+- Row 136 also holds for a factor given as `use`, which goes through the same reader (`labels_of`); a code beyond the levels, or a missing one, is then no known `use`: error.
+- Row 135, wording put right in round 14 (S1 of report 13): by pairs is an error with pearson; with kendall and spearman the result is NA (observed, zf-A1).
+- Row 135 rests on R's `dim`; Rill has to set `row.names` on every data frame, as TASK.md says it does.
+
+## Round 14: after the second reader's report 13
+Rows 139 to 142 written 2026-12-25, 03:23 UTC, before the change of the code. Lists zd and ze stand in out/asked/.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 139 | Row names of two numbers of which the first is missing are the short form: the second is the number of rows, with either sign, a fraction cut off | page row.names, Examples: c(NA, 4L) and c(NA, -4L) as compact storage of four rows; observed, zd-A9 to A14, A18 (0 rows), zd-C1, ze-A7, A8. Against: zd-A2, A30 (the second one missing) and zd-C4 (three numbers, the first missing), where the names are counted | the lines of frame_rows without a row (H2) |
+| 140 | Short form whose second number is missing, infinite or beyond the integers (2^31 - 1): error | observed, zd-A3, A5, A6 (missing), A15 to A17 (infinite, 1e10); against: zd-A10 | a Python exception (H1) |
+| 141 | Row names that are text or whole numbers, other than the short form: their number is the number of rows, also where some are missing. Row names of another type (double other than the short form, logical, complex, factor, list, function): refused | text and integers: page row.names, Details ("allowed to be integer or character") and Description (length the number of rows); observed, zd-A0, A1, A2, B0, C0, C2, C3 (text, some missing), A30, C4 (integers). Other types: zd-A4, A20 to A28, A31, A32, A38 to A41, ze-A1 to A6, A9: R doesn't let them be set | the same lines (H1) |
+| 142 | A vector or matrix, no list, whose class is "data.frame": refused in var, cov and cor, as x, as y and as a column of a frame. Until now it counted as a plain vector or matrix. sd stays as it is | observed, zd-D00 to D32: without row names all NA with a row and column for every element, with other row names an error, with fitting ones the plain result; no page says it. sd gives the plain result in all twelve | a silently wrong value (the same elsewhere: an attribute taken on trust) |
+
+## Round 15: after the second reader's report 14
+Rows 143 to 149 written 2026-12-25, 04:19 UTC, before the change of the code. Lists zg and zh stand in out/asked/.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 143 | The class Date, POSIXct or difftime makes a time only of integers and doubles. Text with such a class is text: row 100 for a vector or matrix, row 102 as a column of a frame, an error in cov and cor | page sd (Arguments: what as.double can turn into numbers, but no factor); observed, zg, data txt, day, tna, tbad: vectors (V), frames (F), matrices (M), the same for all three classes; zh-X, zh-A, zh-Ms. Against: zg, data int (a time: rows 99, 102) | the lines of kind_of and vector_kind that believed the class (H1); a Python exception, and in frames a wrong value |
+| 144 | Complex or logical data with such a class, as a vector or matrix or as an element of a list: like the same data without it, also in cov and cor | observed, zg-V and M0 to M2, data cpl, cpi, lgl, lna; zg-Fk; against: data int, an error in cov and cor | the same lines |
+| 145 | The same data as a column of a frame: difftime, like the data without the class; Date and POSIXct, refused | difftime: observed, zg-F, Ft, Fl, Fc, Fi, Fn, M3 with T. Date and POSIXct: R's answer changes with the other columns (zg-F0 NA, zg-Fo a value; zh-AL1 an error, zh-AL4 the value 1), no page says how, so TASK.md, Before you start 2 | the same lines |
+| 146 | OUT (now row 163), see ANSWERS.md, after round 15, point 8 | |
+| 147 | A vector that isn't a list but has the class POSIXlt: sd() and a frame with such a column are refused; var, cov and cor as without the class | observed, zh-Q (sd and the frame: an error; var and cor: the plain result) | in sd a value where R has an error (the same elsewhere) |
+| 148 | OUT (now row 159), see ANSWERS.md, after round 15, point 4 | |
+| 149 | A result for which the bound of DESIGN.md (1350 bytes a column, 80 a cell) passes 10^10 bytes is refused before it is begun | derivation in DESIGN.md, Memory; the number is our own choice (about 11,000 columns with y left out). R stops too, sooner or later: observed, zh-H (40,000 and 2^31 - 1 columns without a row) | nothing; the same elsewhere: a matrix with 0 rows may claim 2^31 - 1 columns |
+| 150 | OUT (now row 163), see ANSWERS.md, after round 15, point 8 | |
+| 151 | OUT (now row 161), see ANSWERS.md, after round 15, point 6 | |
+| 152 | (04:24, basis put anew in round 16) var of a frame by way of text with a column of class roman, hexmode, octmode or object_size: refused | page matrix, Details: such a frame becomes text through format; none of the opened pages says what numbers come back from the text of these classes, so TASK.md, Before you start 2. Without text beside them they are plain numbers: observed, b-D2, e-D1 (first), bulk-classes | a silently wrong value, for hexmode |
+| 153 | OUT (now row 163), see ANSWERS.md, after round 15, point 8 | |
+| 154 | (04:54) cov and cor with ranks (spearman, kendall) of an object, not a frame, whose class has its own way of taking elements: refused for a matrix of class roman, hexmode, octmode or numeric_version if use drops rows or pairs; for a plain vector of class numeric_version always; for logical data of class difftime without units always | observed, bulk-classes (6,171 programs): R stops with an error in these, 352 programs, as soon as a value is missing. Against, all values in R and agreeing here: the same objects with pearson; the matrices with use = "everything"; vectors of class roman, hexmode, octmode; the same objects as columns of a frame; the classes object_size, noquote, AsIs, table and unknown ones; difftime with units. No page says when R stops, so a refusal (TASK.md, Before you start 2), also where nothing is missing | a value where R has an error (H1, the same elsewhere) |
+| 155 | (04:55) A column of a frame with class difftime but without units, unless its data are text: refused | observed, bulk-classes: in var of such a frame R takes integers and doubles as plain numbers, 12 programs, where the same column with units gives NA and a warning (row 102). What R does beside text or in inner frames wasn't asked, no page says it (TASK.md, Before you start 2). Text without units is text (row 143): observed, asked/zk.out, 7 programs. The page difftime says its objects carry an attribute for the units, and that units must be given with numbers, so by the page's ways such a column isn't made | in var NA and a warning where R has numbers (H1, the same elsewhere) |
+
+Notes of round 15:
+- Row 99 speaks of times; since row 143 that means integers and doubles only.
+- Row 140, S2 of report 14: setting row names whose count is beyond the integers gives a warning in R ("NAs introduced by coercion to integer range") while the frame is made, before the call of ours begins. It isn't var's or cor's own, so the code doesn't give it.
+
+## Round 16: after ANSWERS.md, "After round 15"
+Rows 156 to 165 written 2026-12-25, 05:45 UTC, before the change of the code. There was no report of a second reader in check/ this time; the findings are the nine points of that text ("point n"). A point is a decision of the coordinator and a full basis; the page, case or list behind it stands beside it. Where the result isn't R's, DIFFERENCES.md says so. Lists that rows 125, 126, 135, 136 and 152 named but that are no longer in asked/ were asked again as list ra (or the row rests on a page now).
+
+| No. | Step | Basis, a case on each side | Replaces |
+|---|---|---|---|
+| 156 | cor: at most one warning about the zero deviation for the whole call, with every method and `use`, and only by the rule of row 95: a column that is constant in the rows used calls for it if the other column has no missing value, or if y is left out and the constant is the later of the two | point 1; warning: cases 57, 59 (first), 68; none: cases 58, 59 (second), 56 (no constant column) | 94, 118 |
+| 157 | Ranks by pairs, y left out: a column with itself is a cell like any other: 1 if it varies, NA if it is constant, with the warning of row 156; no error for a single column | point 2; cases 64, 65 (NA for one observation, 1 for a column that varies) | 110 |
+| 158 | One row: NA, shape and names as for any number of rows; a missing value with all.obs is an error | point 3; page cor, Details (all.obs; NA for one observation); case 60 | 109, 116 |
+| 159 | Different numbers of rows in x and y: "incompatible dimensions" with every method and `use`, and nothing before it: no warning about text or imaginary parts, no other error about the numbers of rows, none about the choice of method and `use`, no refusal for times. Nothing is repeated | point 4; case 39; against: case 33. Errors about an unsuitable x or y themselves may be named instead | 111, 117, 148; in row 21 "no observations" now needs equal numbers of rows |
+| 160 | Ranks with complete.obs or na.or.complete, time series: x alone, or beside data that is no series: rows with a missing value are dropped wherever they stand. Two series with the same three numbers in `tsp`: the same rule. Otherwise refused, with the advice to use ts.intersect() or plain vectors. A `tsp` is usable if it is three finite numbers with a frequency above 0; without tolerance, without counting steps. Pearson and other `use` don't look at it. A data frame is no series, whatever its columns are | point 5; page cor, Details (complete observations (rows)); page tsp, Details (start, end, frequency) and argument value (numeric, length 3); page ts.union, Description (ts.intersect restricts to the time covered by all) | 115, 120 to 124, 128 to 131, 133, 134, 137 |
+| 161 | var of a data frame with a list as a column, also in an inner frame and also without rows: refused. A POSIXlt column is a time (row 125), an inner frame is a frame | point 6 | 113, 119, 151 |
+| 162 | var of a frame by way of text: integers and doubles are used as they are, exactly; text and factors as in rows 100 and 136; logical values, dates and complex numbers NA with the warning | point 7; case 70 (text and factor); row 102 | the part of 102 that was out, 77 |
+| 163 | Refused: beside text, several columns in one that are all logical (matrix or inner frame) or a complex matrix of class difftime; and a matrix of times with several columns as a column of a frame | point 8 | 146, 150, 153 |
+| 164 | sd of a list, a data frame included: refused; NULL has no observations: NA; other things that are no vector: an error of our own | point 9; case 17 (NULL); page sd, argument x | 112 |
+| 165 | One warning about lost text for each of x and y and one about imaginary parts for each; they are given when both arguments are read and their numbers of rows agree | our own arrangement (ANSWERS.md, after round 15, "Also"); in accord with ra-E1, a-N2 and cases 15, 23 | the reasons given in 84, 91, 100, 101 |
+
+Which one of several faults in a call is named first is our own arrangement everywhere; no row rests on an order in R.

@@ -25,3 +25,15 @@ Time (UTC): 2026-12-24 20:10:20
 The coordinator answered: TASK.md's rule applies, that is William Stein's decision of December 23, 2026 as TASK.md quotes it; the brief was wrong where it was stricter.
 My answer stays "details". I go on under that decision and its four conditions. What I remember is not written anywhere.
 The section "Consequence" above is therefore superseded.
+
+## Start of round 11
+Time (UTC): 2026-12-24 22:34:54. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session.
+
+## Start of round 12
+Time (UTC): 2026-12-24 23:11:54. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session. The version the second reader saw is in previous/.
+
+## Start of round 13
+Time (UTC): 2026-12-24 23:35:14. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session. The version the second reader saw is in previous/.
+
+## Start of round 14
+Time (UTC): 2026-12-24 23:52:29. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session. The version the second reader saw is in previous/.

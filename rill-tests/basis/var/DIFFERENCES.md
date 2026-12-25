@@ -1,42 +1,24 @@
-# Differences from the recorded results
-70 cases in CASES.md and CASES-2.md: 65 pass, none differs as far as it can be checked here, 5 wait for data. None of these 70 is refused.
+# Differences from R 4.5.3
+All are wanted. "Point n" is a number in ANSWERS.md, "After round 15"; "row n" is in BASIS.md. What R prints is taken from kept answers (asked/), the cases or ANSWERS.md; where no answer is kept any more, that is said.
 
-To be run with Rill's own data, not counted as passed:
-
-| Case | Needs | Checked here |
-|---|---|---|
-| 9 | mtcars | nothing |
-| 27 | mtcars, first line | the second line agrees |
-| 64 | airquality and mtcars | nothing |
-| 69 | mtcars, third program | the four other programs agree |
-| 70 | mtcars, second program | the two others agree |
-
-The test holds the columns mpg and hp of mtcars, typed from memory and marked so. They are counted apart and prove nothing about cases 9 and 27. No airquality value was typed.
-
-What the check leaves out:
-- Parts of a program that aren't var, sd, cov or cor (mean, median, toupper, tapply, tryCatch) were computed in the test or skipped.
-- The heading "Error in <call> :" and the layout of matrices and warnings belong to Rill. Texts, numbers at the decimals shown, shape, names and warnings are compared.
-- The help pages' examples with longley and swiss need data that isn't here; the same demands were tested on columns made up for the purpose.
-
-# Deliberate differences from recorded results (ANSWERS.md, 3)
-R printed NaN or NA here because squares or products leave the range of the doubles. We give the result of the definition, computed exactly and rounded once, as TASK.md, item 4, asks. The first three have a well-defined correlation, because neither column is constant; the same holds for the fourth.
-
-| Program | Recorded | Here | Reason |
+| What | Example | R | Here |
 |---|---|---|---|
-| x <- c(1e-200, 2e-200); cor(x, x) | NaN | 1 | the squares, about 1e-400, are below the smallest double |
-| cor(c(1e-200, 3e-200, 2e-200), c(1e-200, -3e-200, 5e-200)) | NaN | -0.5 | the same |
-| cor(cbind(c(1e200, 2e200), c(1e200, 2e200))), off the diagonal | NaN | 1 | the squares, about 1e400, are beyond the largest double |
-| cor(cbind(c(1e-200, 2e-200), c(1, 3))), off the diagonal | NA, with the warning | 1, no warning | the first column isn't constant: its standard deviation is about 7e-201, not 0 |
-
-# Recorded programs that are refused (ANSWERS.md, 7)
-- var(1:10, na.rm = 1)
-- sd(1:10, na.rm = 1)
-
-The help pages call na.rm "logical" and don't say what a number means there. What R gave isn't in the files I have. So both are refused in our own words (row 86) until the recorded results are handed over.
-
-# Known differences outside the cases
-- Very large and very small numbers: the result of the definition, rounded once (task, item 4). For example, sd(c(1e300, 2e300, 3e300)) is 1e300, although the variance is beyond the doubles and var gives Inf.
-- Digits beyond those recorded can differ from R's: these are the nearest doubles to the exact values.
-- A column counts as constant only if all its values are equal, exactly.
-- **sd() and var() treat ts, Date and difftime differently.** sd() takes what as.double can turn into numbers (page sd), so sd() of such a vector is a number, as far as Rill's as.double gives one. var(), cov() and cor() need numeric input, and no open source says whether these classes count as numeric, so they are refused there. A user can have sd(x) and be refused var(x) for the same x, until P4 and P7 are recorded.
-- The refused inputs in QUESTIONS.md.
+| Exact arithmetic (rows 24, 25, 31, 81): products that leave the range of doubles in R | `x <- c(1e-200, 2e-200); cor(x, x)` | NaN | 1 |
+| | `cor(cbind(c(1e-200, 2e-200), c(1, 3)))` | NA and the warning | 1, no warning |
+| Nearly equal numbers, and last digits everywhere | `cor(1e10 + c(0, 0, 1e-5), 1:3)` | 0.8574929 (c-F2) | 0.8660254, the exact result for the numbers as stored |
+| Warning about a zero deviation, 1 (point 1, row 156): never more than one | `d <- data.frame(b = c(3, 1, 2, 7)); d$a <- c(TRUE, NA, TRUE, TRUE); cor(d, use = "pairwise", method = "spearman")` | two warnings (kept for the same column with class difftime, bulk-classes) | one |
+| Warning about a zero deviation, 2 (point 1, row 156): never without a constant column | `cor(airquality, method = "kendall")` | the warning, though no column is constant (seen in an earlier round, the answer isn't kept) | none |
+| One column, ranks by pairs, y left out (point 2, row 157) | `cor(data.frame(a = c(6, 2)), use = "pairwise", method = "spearman")` | an error; 15 kept answers | 1 |
+| One row (point 3, row 158) | `cor(cbind(a = 1, b = 2), cbind(c = 3), method = "kendall")` | not kept | NA with the names a, b and c |
+| | `cov(data.frame(a = NA_real_, b = NA_real_), use = "all.obs", method = "kendall")` | NA | an error: the row has missing values |
+| One complete row that is left over counts as one row and keeps the names | `cor(cbind(a = c(1, 2), b = c(NA, 3)), use = "complete.obs", method = "spearman")` | no names | NA with the names a and b |
+| Different numbers of rows (point 4, row 159) | `var(c("1", "x"), 1:3)` | the warning about text, then the error | the error alone |
+| | `cor(1:4, 1:2, method = "kendall", use = "pairwise")` | not kept | the error, as for every other call |
+| Two time series with ranks and complete rows (point 5, row 160) | `cor(ts(c(1, NA, 3, 2)), ts(c(2, 1, 4, 3), start = 2), use = "complete", method = "spearman")` | not kept | refused; as.vector() or ts.intersect() settles it |
+| | the same `tsp`: `cor(ts(c(1, NA, 4, 3)), ts(c(2, 1, 5, 9)), use = "complete.obs", method = "spearman")` | an error | 0.5 |
+| A list as a column (point 6, row 161) | `d <- data.frame(a = 1:3); d$z <- list(1, 2, 4); var(d)` | not kept | refused |
+| Numbers beside text (point 7, row 162) | `var(data.frame(a = c(1/3, 2/3, 1), b = c("1", "2", "4")))` | can differ from the seventh digit on | exact |
+| Several logical columns in one beside text; a matrix of times (point 8, row 163) | `d <- data.frame(b = c("1", "2")); d$m <- cbind(c(TRUE, FALSE), c(TRUE, TRUE)); var(d)` | not kept | refused |
+| sd() of a list (point 9, row 164) | `sd(data.frame(a = 1:3))` | an error; NA for a frame with a single value (c-E4) | refused |
+| Classes that write numbers their own way beside text (row 152); ranks of such objects (row 154); malformed times (rows 145, 147, 155) | `var(data.frame(a = as.hexmode(1:3), b = c("1", "2", "4")))` | other numbers, or an error | refused |
+| Very many columns (row 149) | `cov(matrix(0, 1, 20000))` | not asked | refused above 10^10 bytes |

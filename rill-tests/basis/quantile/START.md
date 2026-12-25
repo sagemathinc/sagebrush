@@ -20,3 +20,41 @@ What follows from it, under the four conditions of TASK.md:
 4. A second reader should look at quantile() and the names with particular care, because the answer above is "details".
 
 The shell of this session starts in a repository folder. I don't read, list or search it. A status listing of that repository (file names only) and general project notes were shown to me at the start; I don't use them.
+
+## Before starting round 11
+
+Written 2026-12-24 22:35 UTC, by a fresh author, after reading TASK.md, before asking R anything of my own beyond the first program of SETTLE.md.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So: every new rule rests on programs run through rcheck, tried from both sides, and is written as "observed" with their ids; the arrangement stays that of the earlier versions.
+
+## Before starting round 13
+
+Written 2026-12-25 01:34 UTC, by a fresh author, after reading TASK.md, the notes, out/ and check/report-12.md, before asking R anything and before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the only new step rests on programs run through rcheck, tried from both sides, and the arrangement stays that of the version the reader saw.
+
+## Before starting round 14
+
+Written 2026-12-25 02:17 UTC, by a fresh author, after reading TASK.md, the notes, out/ and check/report-13.md, before asking R anything and before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So each new step rests on programs run through rcheck, tried from both sides, and the arrangement stays that of the version the reader saw.
+
+## Before starting round 15
+
+Written 2026-12-25 03:05 UTC, by a fresh author, after reading TASK.md, the notes, out/ and check/report-14.md, before asking R anything and before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So each new step rests on programs run through rcheck, tried from both sides, and the arrangement stays that of the version the reader saw.
+
+## Before starting round 16
+
+Written 2026-12-25 03:43 UTC, by a fresh author, after reading TASK.md, the notes, out/ and check/report-15.md, before asking R anything and before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So each new step rests on programs run through rcheck, tried from both sides, and the arrangement stays that of the version the reader saw.
+
+## Before starting round 17
+
+Written 2026-12-25 04:27 UTC, by a fresh author, after reading TASK.md, the notes and out/, before asking R anything and before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the eight places cut after round 16 are written from the text of ANSWERS.md and the help pages alone, and R isn't asked about them.
+
+Second session of round 17, 2026-12-25 04:32 UTC, after the first was stopped; written before asking R anything and before any change to the code. Do I remember how R itself implements these functions? "details" (from training; no R source was shown in this session). The same rule holds: points 1 to 8 come from ANSWERS.md and the help pages alone.

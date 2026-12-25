@@ -7,15 +7,32 @@ The help page defines the value: `constant * cMedian(abs(x - center))`. It uses 
 
 ## Arrangement
 1. **One integer grid.** A finite double is an integer over a power of two. Let D be the largest such denominator among the values and a given centre. Every value v becomes the integer v*D. Sorting, subtracting and comparing are then integer operations and exact. This is lighter than one fraction object per value.
-2. **Twice the middle instead of the middle.** For sorted values, take a "lower" and an "upper" middle element (the same element when the count is odd). Their sum is twice the median, and no halving is needed. The lo-median is lower + lower, the hi-median upper + upper, so one routine serves all.
+2. **Twice the middle instead of the middle.** For sorted values, take a "lower" and an "upper" middle element (the same element when the count is odd). Their sum is twice the median, and no halving is needed. For low and high see 8.
 3. **Used twice.** With S = twice the centre (on the grid), |2v - S| is twice the distance. Twice the middle of these is four times the wanted median. So
 
        mad = constant * T / (4 D)
 
    with T an integer. With constant = p/q this is one quotient of two integers, p*T / (4*D*q), and one rounding.
 4. **Infinities** stay outside the grid as +Inf or -Inf and are only ordered and added by an explicit rule. The sum of opposite infinities has no value and is marked "undefined".
-5. **Undefined distances** are counted. With the plain median they make the result NA. With low or high the recorded results leave two readings open: the undefined ones are dropped, or they stand after all others. The function answers only where both readings give the same, and refuses elsewhere.
-6. **Anything without a basis** is refused first, before computing.
+5. **Undefined distances** are left out of the order. The usual median is NA if there is one; low and high part the others into halves, with an error if they are too few (observed, BASIS.md 48).
+6. **Times given in parts** (round 12). A POSIXlt in UTC becomes seconds. The days since 1970-01-01 are counted with years that begin in March, so that a leap day is the last day of its year. With m = 0 for March, the months have 31, 30, 31, 30, 31 days, then the same five again, then 31 and the rest. So 153 days make five months, and floor((153 m + 2) / 5) days lie before month m: 0, 31, 61, 92, 122, 153, ... Before year y lie 365 y + floor(y/4) - floor(y/100) + floor(y/400) days (Gregorian rule). For 1970-01-01, that is y = 1969, m = 10, day 1, the sum is 718685 + 492 - 19 + 4 + 306 + 1 = 719469, which is taken off. The test compares every fifth day from year 1 to 9999 with Python's calendar.
+
+7. **Two series** (round 13). The start of the second is a number of steps after the start of the first; if that is a whole number, both are cut to the rows they share, by row numbers and not by comparing times. A time is thus never compared for equality. How far from a whole number the count may be is in BASIS.md 96, with a gap in which mad() refuses.
+
+8. **low and high by halves** (round 15). The page speaks of "the two middle values" of an even number and of the smaller and the larger of them. Part the sorted sample into two halves of equal size. The two middle values are the ones that meet at the cut: the smaller is the end of the lower half, the larger the beginning of the upper half. So low means "the inner end of the lower half" and high "the inner end of the upper half", and the code says just that: it cuts the list and takes an end. low and high stay names of halves and never become numbers or positions. If undefined distances are missing, the lower half can be short or the upper half empty; then its inner end isn't there. The size of a half goes by the count of x (BASIS.md 29, 48, 115).
+9. **Whole numbers with a unit** (round 15). Whether a result is a whole number is one property of the distances, whatever their class; only a change of unit or an average ends it (BASIS.md 116). So integers with and without a unit go the same way through the product and its limit.
+
+## Shape of the code (changed in rounds 11 to 15)
+- `_read` turns every argument into one `Operand` with a kind: number, date, time, span, text, factor, frame, other. Only there are classes looked at; an unknown class is refused.
+- `r_mad` reads all arguments first, then works out the distances, then judges low and high by the count of x, then comes to middle and constant. An x whose count isn't known (82, 114) ends at the distances. This order is our own choice (round 14, BASIS.md 108): reading first means that everything after it deals with one kind of object. When a call has several faults, which one is reported follows from this order and is no statement about R.
+- `Messages` keeps the warnings until there is a value, then hands them on. So no part has to know whether a later one will fail, and an error never comes with a warning (105).
+- `_chosen_half` turns low and high into the name of a half, or None (107, 109, 115). `_inner_end` cuts the sorted distances and takes the end. `_middle` needs no more than that.
+- A name that isn't settled is carried as `UNSETTLED` and refused only where it would be put on the result (110); the same for whether an empty result counts as whole numbers (`whole` None, 112).
+- `Distances` holds twice each distance on the grid, and beside it the names, class and unit it would carry. A unit of time is only a factor on the grid, so changing it costs no digit.
+- `Middle` is one quotient that isn't worked out yet. `_times` multiplies each constant into it and rounds once.
+- `_misfits` holds the one rule for two classes that have no difference (BASIS.md 76), so that no pair needs a branch of its own.
+- `_common_times` is the one place that knows of two series; after it both are plain rows without names. `_unfit` says whether two classes have no difference. A data frame is an error before any of this.
+- Complex numbers are the exception: a modulus is no rational number. They are computed in doubles, and the grid starts at the moduli.
 
 ## Accuracy
 Everything up to the last quotient is exact. The quotient of two Python integers is rounded to the nearest double, so the result is the double nearest to the true value for the doubles given: error at most half a unit in the last place, no overflow or underflow on the way. The tests check this last claim against exact fractions. The constant is the double given (for the default, the double nearest to 1.4826).
@@ -23,6 +40,8 @@ Everything up to the last quotient is exact. The quotient of two Python integers
 A consequence: the default centre is the exact median, not the median rounded to a double. `mad(x)` and `mad(x, center = median(x))` can therefore differ when the mean of the two middle values is not a double, which matters only if the spread is about as small as the spacing of doubles near the centre.
 
 ## Memory
+Round 11: the arrangement of the lists changed; the bound (43 + 2B) n below still holds, and the test checks it. While the distances are made there are the list without NA values, the grid values and the distances, the last one perhaps twice while it grows: 9 + 9 + 17 = 35 bytes and two integers. While the middle is looked for, the grid values are gone; there is one integer, and up to 9 + 9 + 8 bytes for lists and 32 for a position, which is less, as B is at least 32. Measured with the inputs of the table: 97, 93, 357, 358, 630 and 634 bytes; with na.rm = TRUE about 9 more. The table and the text below are of the earlier arrangement.
+
 Added 2026-12-24 20:13 UTC. For n numbers, 64-bit CPython 3.14 (8-byte pointers; integers with a 24-byte header and 4 bytes per 30-bit digit; small blocks rounded up to 16 bytes). Beside the input:
 
 **Lists: at most 43 bytes per number.** At the peak there are four lists of pointers: `known` (8n), `ordered`, `distances` and `defined` (each up to 9n, as a growing list reserves an eighth more). While `defined` grows, its old and new copy can exist together (8n + 9n). That gives 8 + 9 + 9 + 17 = 43. Sorting it later needs up to 4n more, but then there is one copy: 8 + 9 + 9 + 9 + 4 = 39. `defined` holds the same integers as `distances`.
