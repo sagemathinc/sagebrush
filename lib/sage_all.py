@@ -514,6 +514,7 @@ def show(obj, *more, **options):
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
+from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 Reals = RealField
 FractionField = Frac
@@ -2610,10 +2611,25 @@ def _int_value(x=0, base=0):
     # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
     if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
-            return int(x)
-        except TypeError:
-            pass
+            v = int(x)
+        except (TypeError, OverflowError):
+            v = None
+        except ValueError:  # (an mpmath NaN)
+            if hasattr(x, "parent"):
+                raise
+            v = None
+        # (a number of another library's, such as mpmath's: only one that equals the integer, never truncated, #19420)
+        if v is not None and (hasattr(x, "parent") or _equals_int(x, v)):
+            return v
     raise TypeError("unable to coerce %s to an integer" % type(x))
+
+
+def _equals_int(x, v):
+    """Whether x == v, for a number x that has no Sage parent."""
+    try:
+        return bool(x == v)
+    except Exception:
+        return False
 
 
 def _c_long(base):
@@ -2986,6 +3002,7 @@ def _nf_element_is_prime(K, a):
     also make up norm p^k, which needs the valuations of a, it is refused."""
     if a == 0 or not a.is_integral():
         return False
+    K = getattr(a, "_K", K)  # (the field of an element of an order)
     N = abs(Integer(a.norm()))
     if N == 1:
         return False
@@ -3657,7 +3674,7 @@ def _is_real_number(p):
     return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
 
 
-class Factorization(_parents.FactorizationOrder, list):
+class Factorization(_FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3674,14 +3691,16 @@ class Factorization(_parents.FactorizationOrder, list):
         self._unit = unit
 
     def unit(self):
-        """The unit: 1 or -1, for an integer or a rational number.
+        """The unit: 1 or -1 for an integer or a rational number.
 
         EXAMPLES::
 
-            sage: factor(-12).unit(), factor(3/4).unit(), Factorization([(2, 3)], unit=-1).unit()
+            sage: factor(-6).unit(), factor(6).unit(), factor(-3/4).unit()
             (-1, 1, -1)
+            sage: Factorization([(3, 2)], unit=1/2).unit()
+            1/2
         """
-        return self._unit
+        return Integer(self._unit) if isinstance(self._unit, int) else self._unit
 
     def _parts(self, show, power):
         """The printed unit and factors: show(p) is a factor's text, and
@@ -3801,6 +3820,8 @@ def factor(n, proof=None, **kwds):
         -1 * 2^3 * 3^2 * 5
         sage: factor(2/15)
         2 * 3^-1 * 5^-1
+        sage: factor(SR(15/2), proof=True)
+        15/2
         sage: R.<x> = ZZ[]
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
@@ -3854,16 +3875,18 @@ def factor(n, proof=None, **kwds):
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
-        if proof:
+        if proof and not isinstance(F, _Expr):
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
+                if type(p) is _Polynomial and p.degree() == 0:
+                    p = p[0]
                 if isinstance(p, int) and not is_prime(p, proof=True):
                     raise RuntimeError("factor: %d was reported prime but is composite" % p)
         return F
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit())
+        return Factorization(pairs, num._unit)
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
@@ -4304,6 +4327,19 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _polynomial_first(args, start):
+    """args for gcd (start 0) or lcm (1), one of them a polynomial: a univariate
+    one first where a rational number comes before it (gcd(3/2, R(0)) is a gcd
+    of polynomials, not of numbers), and one alone with start, for its normal
+    form (gcd([2*x + 2]) is x + 1 over QQ)."""
+    i = next(i for i, a in enumerate(args) if _poly_like(a))
+    if type(args[i]).__name__ == "MPolynomial":
+        return args
+    if any(isinstance(a, _Fraction) for a in args[:i]):
+        args = (args[i], *args[:i], *args[i + 1:])
+    return args if len(args) > 1 else (args[0], start)
+
+
 def _nf_gcd(args, listed, op):
     """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
     from the integer 0 or 1, as Sage's: gcd([K(4)]) is 1, lcm([a, 2]) is 2 where lcm([2, a]) is 1,
@@ -4337,6 +4373,8 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+        sage: R.<x> = QQ[]; gcd([2*x + 2]), gcd(3/2, R(0)), lcm([2*x + 2])
+        (x + 1, 1, x + 1)
         sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
         (1, 1, 2, 6)
 
@@ -4370,6 +4408,8 @@ def gcd(*args):
             return r
         return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
     if any(_poly_like(a) for a in args):
+        if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
+            args = _polynomial_first(args, 0)
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
@@ -4423,6 +4463,8 @@ def lcm(*args):
             return r
         return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
+        if len(args) != 2 or type(args[0]) is not _Polynomial and isinstance(args[0], _Fraction):
+            args = _polynomial_first(args, 1)
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
@@ -4997,6 +5039,13 @@ def inverse_mod(a, m):
 
         sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
         443480982
+
+    For a polynomial in one variable, its inverse_mod::
+
+        sage: R.<v> = QQbar[]; inverse_mod(v, v^2 + 1)
+        -v
+        sage: x = polygen(QQ); inverse_mod(2*x + 1, x^2 + 1)
+        -2/5*x + 1/5
     """
     if isinstance(a, int) and isinstance(m, int) and m != 0:
         if abs(m) == 1:
@@ -5011,6 +5060,9 @@ def inverse_mod(a, m):
             except ValueError:
                 pass
         raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+    if type(a).__name__ in _UNIVARIATE:
+        # ([m], one polynomial in a list, is m)
+        return a.inverse_mod(m[0] if isinstance(m, (list, tuple)) and len(m) == 1 and type(m[0]).__name__ in _UNIVARIATE else m)
     from _sage_nt_more import _inverse_mod_general
     return _inverse_mod_general(a, m)
 
@@ -5038,6 +5090,10 @@ def pow(base, exp, mod=None):
     return _pow(base, exp) if mod is None else _pow(base, exp, mod)
 
 
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field, AA, QQbar)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
+
+
 def power_mod(a, k, m):
     """a^k modulo m.
 
@@ -5045,6 +5101,18 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+        sage: R.<g> = GF(7)[]; power_mod(g, -3, g^2 + 2)
+        2*g
+
+    Polynomials are taken to their common ring, and the exponent is converted
+    to an integer after the modulus is looked at, as Sage does::
+
+        sage: x = polygen(QQ); power_mod(3, -1, x^2), power_mod(x, QQ(-1), 2*x + 1)
+        (1/3, -2)
+        sage: power_mod(x, 1/2, 0*x)
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: modulus must be nonzero
 
     A negative modulus, as Sage: exponents 0 and -1 in 0, ..., |m| - 1, others with m's sign::
 
@@ -5057,6 +5125,13 @@ def power_mod(a, k, m):
             return r if type(a) is int and type(m) is int else _Integer(r)
         except ValueError:
             pass  # (not invertible: refused below)
+    if type(a).__name__ in _UNIVARIATE or type(m).__name__ in _UNIVARIATE and (
+            isinstance(a, int) or type(a).__name__ in ("NumberFieldElement", "AlgebraicNumber", "AlgebraicReal")
+            or isinstance(a, _Fraction) and m.degree() <= 0):
+        import _sage_frac_more
+        r = _sage_frac_more.polynomial_power_mod(a, k, m)
+        if r is not None:
+            return r
     from _sage_nt_more import power_mod as _impl
     return _impl(a, k, m)
 

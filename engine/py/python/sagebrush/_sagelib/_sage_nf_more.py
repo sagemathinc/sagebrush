@@ -439,6 +439,36 @@ def _cyclo_convert(x, K):
     return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
 
 
+def _embedded_convert(x, K):
+    """x, an element of another field, in the number field K when both fields
+    are embedded in the complex numbers, one contains the other, and x's value
+    is in K; else None.  For the fields of _embedded_image, exactly.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(5); J.<b> = QuadraticField(5, 'b', embedding=-2.2)
+        sage: a in J, J(a), a == -b, J(a) == a, QuadraticField(2).gen() in K, QuadraticField(2)(1) in K
+        (True, -b, True, True, False, False)
+        sage: C.<z> = CyclotomicField(5); C(a), C(b) + C(a), K(z + 1/z), z in K, a in C
+        (-2*z^3 - 2*z^2 - 1, 0, 1/2*a - 1/2, False, True)
+        sage: Q.<q> = QuadraticField(20); Q(a), K(q), i in QuadraticField(-1, 'i', embedding=-I)
+        (1/2*q, 2*a, True)
+    """
+    y = _embedded_image(x, K)
+    if y is not None or K._n != 2:
+        return y
+    g = _embedded_image(K.gen(), x._K)
+    if g is None:
+        return None
+    # (K is quadratic inside x's field: x = u + v g, v from a coordinate where g has one)
+    xs, gs = x.list(), g.list()
+    j = next(j for j in range(1, len(gs)) if gs[j])
+    v = xs[j] / gs[j]
+    if any(a != v * b for a, b in zip(xs[1:], gs[1:])):
+        return None
+    return K([xs[0] - v * gs[0], v])
+
+
 def _real_sign(x):
     """The sign, 1 or -1, of the nonzero element x of a field with an embedding, None if its number is not real."""
     n = _cyclo_order(x._K)
@@ -621,7 +651,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); (1 - a).abs(), CyclotomicField(5)(-2).abs()
             (a - 1, 2.00000000000000)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement) and _cyclo_order(K) is None and _nf_embedded(K) and _nf_real(K):
             return abs(self)
         return abs(self).n()
@@ -767,7 +797,7 @@ class RationalValueMethods:
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "xgcd")
         a, b = self._common(other)
-        K = a.parent()
+        K = getattr(a, "_K", None) or a.parent()  # (the field, for an element of an order)
         if a.is_integer() and b.is_integer():
             return tuple(K(c) for c in _sa().xgcd(int(a), int(b)))
         return (K(1), 1 / a, K(0)) if a else (K(1), K(0), 1 / b)
@@ -780,7 +810,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); K(2).is_square(), K(3).is_square(), (3 + 2*a).is_square()
             (True, False, True)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         r = _rational_root(_F(self._rational_())) if self._is_rational() else None
         if r is None:
             r = next((r for r, e in K["x"]([-self, 0, 1]).roots()), None)
@@ -823,7 +853,7 @@ class RationalValueMethods:
         """
         if self._is_rational():
             return self
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement):
             if K._n == 2:
                 return self if _quadratic_parts(self)[2] > 0 else self._K(self.trace()) - self
@@ -867,6 +897,37 @@ class ElementMethods:
     # in the field, and float, int, round, abs, n, ... of it are 3's).  An
     # irrational one has them where its field's embedding is modelled
     # exactly: a quadratic field's order, absolute value and symbolic form.
+    def abs(self, prec=None, i=None):
+        """The absolute value at the i-th embedding into CC, to prec bits; by
+        default at the specified embedding (exact if it is real), or the first.
+        An element of an order has the same absolute value as in the field: Sage
+        reads a flag of the field from the order there, so its answer varies.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: (a + 1).abs(), (a + 1).abs(prec=80)
+            (2.44948974278318, 2.4494897427831780981973)
+            sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r)
+            sage: w.abs(), w.abs()^2 == (1 - r)^2, w.abs(prec=80)  # sagebrush only
+            (r - 1, True, 0.41421356237309504880169)
+            sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c)
+            sage: abs(v), abs(v)^3 == 3, v.abs()^3 == 3  # sagebrush only
+            (c, True, True)
+            sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs()  # sagebrush only
+            2.41421356237309
+        """
+        K = self._K
+        p = 53 if prec is None else prec
+        if i is None:
+            if prec is None and K._emb is not None and K._real_embedding():
+                return abs(self)
+            if K._emb is not None:
+                return abs(self.n(p))
+            i = 0
+        return abs(self.complex_embeddings(p)[i])
+
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
 

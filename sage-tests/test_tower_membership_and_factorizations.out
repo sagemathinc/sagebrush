@@ -1,0 +1,8 @@
+[[True, True, True, True, False, False, False, False, True, True, False, True, False, False], [True, False, True, False, False, False, False, True, True, True, False, True, False, False], [True, True, True, True, True, False, False, False, True, True, False, True, False, False], [True, True, True, True, True, True, True, False, True, True, True, True, False, False], [True, True, True, True, True, True, False, False, True, True, False, True, False, False]]
+[[True, True, True, True, True, False], [False, True, True, True, True, True], [True, True, True, True, True, False], [True, True, True, True, True, False], [True, True, True, True, True, False], [True, False, True, True, True, False], [False, True, True, False, False, False], [True, True, True, True, True, False], [False, True, True, True, True, True], [False, False, False, False, False, False], [False, False, False, False, False, True], [True, True, True, True, True, False]]
+[[True, True], [False, True], [False, True]] True
+True True True True
+[True, True, True, True]
+True False False False [(t + 3) * (t + s), (t + 3) * (t + s)^2] 2 True False
+0 * (t + 3) * (t + s)^2 s^2*t + 2*s*t^2 + t^3 + 3*s^2 + 7*s*t + 4*t^2 + 3*s + 3*t (t + 3, 1) 1
+no append

@@ -18,6 +18,7 @@ a black-box oracle.
 from fractions import Fraction as _F
 
 import _parents
+from _parents import member as _member
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -540,11 +541,7 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return not _is_real(x) and _member(self, x)
 
 
 class EisensteinExtensionFieldCappedRelative(EisensteinExtensionGeneric):
@@ -2177,7 +2174,8 @@ class Polynomial_padic:
             unit = K(_F(unit.lift()) / _F(p) ** (shift + c), unit.precision_absolute() - shift - c)
             F = PolyFactorization(items, unit, field=True, by_exponent=True)
             if c:
-                F[:] = [(self._R(K(p)), c)] + list(F)
+                from _parents import _remake_factorization
+                F = _remake_factorization(PolyFactorization, [(self._R(K(p)), c)] + list(F), F.__dict__)
             return F
         return PolyFactorization(items, unit, field=True, by_exponent=True)
 
