@@ -381,6 +381,14 @@
 
   /* the composer */
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
+  /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
+  .to-end-at { flex: none; height: 0; position: relative; }
+  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid #d5d1c4; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #to-end[hidden], body.task-shown .to-end-at { display: none; }
+  #to-end:hover { background: #e8e5db; } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  @media (pointer: coarse) { #to-end { width: 44px; height: 44px; margin-left: -22px; } }
+  main.drop-files .composer { border-color: var(--accent2); box-shadow: 0 0 0 2px var(--accent2); }
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
@@ -739,6 +747,8 @@
   #home .explore3d b { font-size: 16px; } #home .explore3d span { font-size: 13px; color: #b9c6d8; }
   #home .explore3d:hover, #home .explore3d:focus-visible { border-color: #7fb7ff; outline: none; box-shadow: 0 0 0 3px rgba(127,183,255,.25); }
   #home .hint { color: var(--muted); font-size: 14px; }
+  #home-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 18px; color: var(--muted); font-size: 14px; } #home-open[hidden] { display: none; }
+  #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: #4a6b49; cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
   body.file-main main, body.file-main #sep-pane { display: none !important; }
   body.file-main.has-artifact #artifacts { flex: 1 1 auto; width: auto !important; border-left: 0; }
@@ -1061,6 +1071,7 @@
         </div>
       </div>
     </div>
+    <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
@@ -1116,6 +1127,7 @@
     <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button></div>
     <!-- (the 3D view, where this page offers it (page/home.ts unhides it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
+    <p id="home-open" hidden></p>
     <p class="hint">Files you open here, from the file list on the left, are open on their own. Open one while a chat is shown and it opens beside that chat instead, so you can ask its agent about it.</p>
   </section>
 </div>
