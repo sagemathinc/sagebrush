@@ -1173,7 +1173,7 @@ def can_cast(from_, to, casting="safe"):
     elif isinstance(casting, str):
         mode = str.__str__(casting)
     else:
-        raise TypeError("casting must be str, not %s" % type(casting).__name__)
+        raise TypeError("casting must be str, not %s" % ("numpy.ndarray" if type(casting) is ndarray else type(casting).__name__))
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
@@ -6628,13 +6628,35 @@ def atleast_3d(*arys):
 
 def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
     arrays = list(arrays)
-    if out is None and dtype is None and casting == "same_kind":
+    if out is None and dtype is None and type(casting) is str and casting == "same_kind":
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
 
 
+def _joined_shape(arrays, axis):
+    if axis is None and arrays:
+        return (_builtins.sum([a.size for a in arrays]),)
+    first = arrays[0].shape if arrays else ()
+    nd = len(first)
+    if nd and -nd <= axis < nd:
+        axis %= nd
+        before, after, n = first[:axis], first[axis + 1:], 0
+        for a in arrays:
+            s = a.shape
+            if len(s) != nd or s[:axis] != before or s[axis + 1:] != after:
+                break
+            n += s[axis]
+        else:
+            return before + (n,) + after
+    # (they do not fit: joining them raises the error)
+    return _np.concatenate([broadcast_to(False, a.shape) for a in arrays], axis).shape
+
+
 def _concatenate_to(arrays, axis, out, dtype, casting):
-    can_cast(bool_, bool_, casting)  # (its errors for the mode)
+    same_kind = type(casting) is str and casting == "same_kind"
+    if not same_kind:
+        can_cast(bool_, bool_, casting)  # (its errors for the mode)
+        casting = bytes.decode(casting, "latin-1") if isinstance(casting, bytes) else str.__str__(casting)
     if out is not None:
         if dtype is not None:
             raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
@@ -6646,7 +6668,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
         to = r.dtype
     else:
         # (the shapes are checked first, then out, then the casts)
-        shape = _np.concatenate([broadcast_to(False, a.shape) for a in arrays], axis).shape
+        shape = _joined_shape(arrays, axis)
         if out is not None:
             if axis is None and out.ndim != 1:
                 raise ValueError("Output array must be 1D")
@@ -6656,6 +6678,8 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
                 raise ValueError("Output array is the wrong " + ("size" if axis is None else "shape"))
         r, to = None, _np_dtype(dtype) if out is None else out.dtype
     for a in arrays:
+        if a.dtype == to or (same_kind and _KIND_RANK.get(a.dtype.kind, 9) <= _KIND_RANK.get(to.kind, -1)):
+            continue
         if a.dtype.kind == "O" and to.kind == "U" and not to.itemsize:
             raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
         if not can_cast(a.dtype, to, casting):
@@ -6663,7 +6687,7 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
     if r is None:
         # (each operand by itself: a common type would have made the ints beside floats 1.0 before they are strings)
         native = to if to.isnative else to.newbyteorder("=")
-        r = _np.concatenate([a.astype(native, copy=False) for a in arrays], axis)
+        r = _np.concatenate([a if a.dtype == native else a.astype(native, copy=False) for a in arrays], axis)
         if native is not to:
             r = r.astype(to)
     return _out(r, out)

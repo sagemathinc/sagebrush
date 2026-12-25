@@ -6,7 +6,8 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import (_NumberFieldMap, NumberField_absolute, NumberFieldElement, _ParentMethods, _RationalValue, _inexact_number, _is_expression,
+from _sage_nf import (_NumberFieldMap, NumberField_absolute, NumberFieldElement, _ParentMethods, _RationalValue, _inexact_number, _is_algebraic,
+                      _is_expression,
                       _is_nf_polynomial, _more, _sa)
 
 
@@ -59,6 +60,15 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         if _is_expression(x):
             # (a variable was read as a polynomial in the generator: L(x) was r)
             x = _sa().QQ(x)
+        if type(x).__name__ == "MPolynomial" and x.is_constant():
+            return self(x.constant_coefficient())
+        if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self):
+            c = _tower_constant(x)
+            if c is None:
+                raise TypeError("%s is not a constant polynomial" % x)
+            return self(c)
+        if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring()(1)):
+            raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
         return self._element(self, super().__call__(x).lift())
 
     def gen(self, i=0):
@@ -109,6 +119,23 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         return [(self(a), m) for a, m in roots]
 
 
+def _tower_over(x, S):
+    """Whether x is in a polynomial ring over a polynomial ring over S."""
+    B = x.parent()
+    while hasattr(B, "variable_name") and B is not S:
+        B = B.base_ring()
+    return B is S
+
+
+def _tower_constant(x):
+    """The coefficient of x, a polynomial over polynomial rings, or None if x has a variable."""
+    while hasattr(x, "degree") and hasattr(x, "variable_name"):
+        if x.degree() > 0:
+            return None
+        x = x[0]
+    return x
+
+
 def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
@@ -119,6 +146,9 @@ def _relative_op(method, reflected):
             return NotImplemented
         if _inexact_number(other):
             raise TypeError("no embedding of this relative field into the inexact field")
+        if _is_algebraic(other):
+            # (the base field may be embedded; the extension is not)
+            raise TypeError("no embedding of this relative field into %s" % other.parent())
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
             return getattr(f, reflected)(self) if hasattr(f, reflected) else NotImplemented
@@ -196,13 +226,23 @@ class _RelativeElement(_RationalValue, QuotientElement):
             return NotImplemented
         return self._S(other) / self, self._S(0)
 
+    def _coerce(self, other):
+        # (v of M['u']['v'] was read as M's generator d, and d*v was d^2)
+        if type(other).__name__ == "_TowerPolynomial" and (_tower_over(other, self._S) or _tower_constant(other) is None):
+            return None
+        return super()._coerce(other)
+
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
+        # (no common parent, as Sage: L(2) == RR(2) is False)
         if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
-            return False  # (no common parent, as Sage)
+            return False
+        import _sage_ff
+        if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
+            return False
         from _sage_poly import Polynomial
-        if isinstance(other, Polynomial) or _is_nf_polynomial(other):
+        if isinstance(other, Polynomial) or _is_nf_polynomial(other) or type(other).__name__ == "_TowerPolynomial":
             return other.degree() <= 0 and self == other[0]
         m = _sys.modules.get("_sage_mpoly")
         if m is not None and isinstance(other, m.MPolynomial):
