@@ -10622,14 +10622,22 @@ def _held_sample(f, names, fast, notes):
     except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError):
         watch = None
 
+    misses = 0
+
+    def exactly(t, w):
+        """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one."""
+        nonlocal misses
+        exact = _exact_sample(f, names, t) if misses < 12 else _m.nan
+        misses = 0 if exact == exact else misses + 1
+        return exact if exact == exact else w
+
     def absorbed(t, v):
         nonlocal wide
         if wide is None:
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if w != w or rough:
-            exact = _exact_sample(f, names, t)
-            w = exact if exact == exact else w
+            w = exactly(t, w)
         if w != w:
             return w  # (no evaluation decides: v may be anything)
         return w if _m.isfinite(w) and abs(w - v) > 1e-9 * abs(w) else v
@@ -10658,8 +10666,7 @@ def _held_sample(f, names, fast, notes):
         w, rough = wide(t)
         if past:
             if w != w or rough:
-                exact = _exact_sample(f, names, t)
-                w = exact if exact == exact else w
+                w = exactly(t, w)
             # (the tail of x^4/gamma(x) is no sign of a peak that no sample met)
             notes["hidden" if special else "overflow"] = t
         return w if past or _m.isfinite(w) else v

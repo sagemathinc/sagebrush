@@ -40,3 +40,8 @@ print(25, close(sqrt(exp(-gamma(x))), 2, 200, 0.7114192538737711))
 print(26, close(cos(exp(-x^x))/x^2, 1, oo, 0.985734107551492))
 print(27, close(erf(exp(-gamma(x + 1))), 1, 300, 0.339592773576023))
 print(28, close(sin(exp(-gamma(x + 1)))/x, 1, oo, 0.208108008387474))
+# 1 + t and a function of it, less 1, for a t far below the digits of 1
+print(29, close(sqrt(1 + exp(-gamma(x))) - 1, 2, 200, 0.145595065933483))
+print(30, close(exp(exp(-x^x)) - 1, 1, 300, 0.19558206879822096))
+print(31, close(sqrt(sqrt(exp(-gamma(x)))), 2, 200, 1.2128169603850898))
+print(32, close(log(1 + exp(-factorial(x))), 1, oo, 0.27574503684490403))

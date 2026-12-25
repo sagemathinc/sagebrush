@@ -811,15 +811,22 @@ class _Wide:
     off by at most `off` (e^t for a huge t, itself rounded). err bounds the relative error that comes from gamma
     values: gamma(x + 1/3) at x = 10^10 has 4 digits, and gamma(x + 10^-9)/gamma(x) - 1 few. As a float, a value
     known to less than 9 digits is NaN, unless it is certainly tiny. lost is 2 when that number is below 2^(-2^500), or
-    above 2^(2^500), so that a root of it is 0 or infinite too. exact: no operation so far has rounded (x + 1/2, not x + 1/3)."""
+    above 2^(2^500), so that a root of it is 0 or infinite too. exact: no operation so far has rounded (x + 1/2, not
+    x + 1/3), but for `rest`: the number is m*2^e + rest, and that part is below m*2^e*2^(-50). So the 1 + t of a tiny
+    t gives t again when 1 is subtracted, and sqrt(1 + t) - 1 gives t/2."""
 
-    __slots__ = ("m", "e", "lost", "off", "err", "exact")
+    __slots__ = ("m", "e", "lost", "off", "err", "exact", "rest")
 
-    def __init__(self, m, e=0, lost=False, off=0, err=0.0, exact=False):
+    def __init__(self, m, e=0, lost=False, off=0, err=0.0, exact=False, rest=None):
         self.m, k = math.frexp(m)
         special = m == 0 or not math.isfinite(m)
         self.e, self.lost, self.off = 0 if special else e + k, lost if special else False, 0 if special else off
-        self.err, self.exact = 0.0 if special else err, exact
+        self.err, self.exact, self.rest = 0.0 if special else err, exact, None
+        if rest is not None and exact:
+            if special or not math.isfinite(rest.m) or rest.m and rest._top() > self.e - 50:
+                self.exact = False
+            else:
+                self.rest = _Wide(rest.m, rest.e, rest.lost, rest.off, rest.err)
 
     def _top(self):
         """An integer t with |value| < 2^t, for a finite value."""
@@ -835,10 +842,10 @@ class _Wide:
         return math.ldexp(self.m, max(self.e, -1100))
 
     def __abs__(self):
-        return _Wide(abs(self.m), self.e, self.lost, self.off, self.err)
+        return -self if self.m < 0 else self
 
     def __neg__(self):
-        return _Wide(-self.m, self.e, self.lost, self.off, self.err, self.exact)
+        return _Wide(-self.m, self.e, self.lost, self.off, self.err, self.exact, self.rest and -self.rest)
 
     def __gt__(self, o):
         return (self - o).m > 0
@@ -854,21 +861,32 @@ class _Wide:
         o = _wide(o)
         if self._hides(o) or o._hides(self):
             return _Wide(math.nan)
-        exact = self.exact and o.exact
+        exact, rest = self.exact and o.exact, None
         if exact:
             n = int(self.m * 2.0 ** 53) * int(o.m * 2.0 ** 53)
             exact = (n // (n & -n or 1)).bit_length() <= 53
-        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off, self.err + o.err, exact)
+            if exact and self.rest:
+                rest = self.rest * _Wide(o.m, o.e)
+            if exact and o.rest:
+                rest = o.rest * _Wide(self.m, self.e) + (rest or 0.0)
+        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off, self.err + o.err, exact, rest)
+
+    def _beside(self, t):
+        """self + t for a t that is certainly below the digits of self."""
+        rest = self.rest + t if self.rest else t
+        return _Wide(self.m, self.e, self.lost, self.off, self.err, self.exact, rest)
 
     def __add__(self, o):
         o = _wide(o)
-        if self.m == 0:
-            return o
+        if self.m == 0 and (o.m or not self.lost):
+            return o._beside(self) if self.lost and o.exact else o
         if o.m == 0:
-            return self
+            return self._beside(o) if o.lost and self.m and self.exact else self
         if not (math.isfinite(self.m) and math.isfinite(o.m)):
             return _Wide(self.m + o.m, 0, self.lost or o.lost)
         big, small = (self, o) if self.e >= o.e else (o, self)
+        if big.exact and big.e - small._top() >= 53:
+            return big._beside(small)
         off = self.off + o.off
         if big.e - big.off - small._top() > 200:
             return _Wide(big.m, big.e, False, big.off, big.err)
@@ -876,12 +894,17 @@ class _Wide:
             return _Wide(math.nan)
         low, err = math.ldexp(small.m, max(small.e - big.e, -200)), 0.0
         m = big.m + low
-        if m == 0 and not (big.exact and small.exact):
+        exact = big.exact and small.exact and low - (m - big.m) == 0
+        if m == 0 and not exact:
             # (what is left of cosh(x) - sinh(x) at x = 750 is past these digits)
             return _Wide(math.nan)
+        if exact and (big.rest or small.rest):
+            rest = big.rest + small.rest if big.rest and small.rest else big.rest or small.rest
+            r = _Wide(m, big.e, exact=True, rest=rest)
+            return r if r.exact else _Wide(m, big.e) + rest if m else rest
         if big.err or small.err:
             err = (abs(big.m) * big.err + abs(low) * small.err) / abs(m)
-        return _Wide(m, big.e, False, big.off, err, big.exact and small.exact and big.e - small.e < 200 and low - (m - big.m) == 0)
+        return _Wide(m, big.e, False, big.off, err, exact)
 
     __radd__, __rmul__ = __add__, __mul__
 
@@ -894,7 +917,8 @@ class _Wide:
     def _inverse(self):
         if self.m == 0:
             return _Wide(math.copysign(math.inf, self.m), 0, self.lost)
-        return _Wide(1.0 / self.m, -self.e, self.lost, self.off, self.err)
+        r = _Wide(1.0 / self.m, -self.e, self.lost, self.off, self.err, abs(self.m) == 0.5 and self.exact)
+        return r._beside(-(self.rest * r * r)) if r.exact and self.rest else r
 
     def __truediv__(self, o):
         return self * _wide(o)._inverse()
@@ -914,6 +938,10 @@ class _Wide:
             return (self ** -n)._inverse()
         if n == 0:
             return _Wide(1.0)
+        if self.exact and self.m == 0.5 and self.e == 1:
+            # (1^n, and (1 + t)^n = 1 + n*t for a tiny n*t)
+            r = _Wide(1.0, exact=True, rest=self.rest and self.rest * n)
+            return r if r.exact else _Wide(math.nan)
         whole = n == int(n)
         if self.m < 0 and not whole:
             return _Wide(math.nan)
@@ -921,7 +949,7 @@ class _Wide:
             # (a root of a huge or tiny number can be of any size)
             return _Wide(math.nan)
         if self.m == 0 or not math.isfinite(self.m):
-            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost and (1 if n < 1 else self.lost))
+            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost and (1 if n < 2.0 ** -8 else self.lost))
         if whole and n <= 1024:
             r = self
             for bit in bin(int(n))[3:]:
@@ -937,6 +965,12 @@ class _Wide:
 
     def __rpow__(self, a):
         return _wide(a) ** self
+
+
+def _whole_root(v):
+    """Whether the square root of the double v > 0 is a double."""
+    p, q = v.as_integer_ratio()
+    return math.isqrt(p) ** 2 == p and math.isqrt(q) ** 2 == q
 
 
 def _wide(v):
@@ -1000,7 +1034,7 @@ def _wide_gamma(t, err=0.0):
     rest = (1 / 12 - (1 / 360 - 1 / (1260 * t * t)) / (t * t)) / t + 0.9189385332046727
     k, r = divmod((2 * p - q) * _log_fixed(t) // (2 * q) - (p << 100) // q + int(rest * 2 ** 100), _LN2_100)
     # (the error of the logarithm)
-    err = t * math.log(t) * err + 2 * _EPS + t * 2.0 ** -88
+    err = math.log(t) * err * t + 2 * _EPS + t * 2.0 ** -88
     return _Wide(math.exp(r / 2 ** 100), k, False, 0 if err < 0.01 else int(min(2 * err, 2.0 ** 1000)) + 1, err)
 
 
@@ -1060,22 +1094,29 @@ class _WideMath:
                 return _Wide(0.0, 0, 2)
             if name == "erfc" and v >= 26 and not t.off:
                 return _wide_erfc(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
+            if name == "Ei" and v <= -2.0 ** 499:
+                return _Wide(-0.0, 0, 2)
             if name == "Ei" and (-math.inf < v <= -50 or 700 <= v < math.inf) and not t.off:
                 return _wide_Ei(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if name == "sqrt" and (t.off and t.m > 0 or t.lost == 2):
                 return t ** 0.5
-            if len(args) == 1 and (t.off and t._top() < -1000 or t.lost and t.m == 0):
-                # (few digits of t are known, but it is certainly tiny)
+            tiny = t._top() if t.m else -2000 if t.lost else 0
+            if tiny < -27 and name in ("cos", "cosh"):
+                return _wide(1.0) + t * t * (0.5 if name == "cosh" else -0.5)
+            if tiny < -54 and len(args) == 1:
+                # (few digits of t may be known, but it is certainly tiny: the terms left out are below its digits)
                 if name in _SMALL or name in ("expm1", "log1p"):
-                    return t * _SMALL.get(name, 1.0)
-                if name in ("cos", "cosh", "exp", "erfc"):
-                    return _Wide(f(0.0))
+                    r = t * _SMALL.get(name, 1.0)
+                    return _Wide(r.m, r.e, r.lost, r.off, r.err + _EPS)
+                if name in ("exp", "erfc"):
+                    return _wide(1.0) + (t if name == "exp" else t * -_SMALL["erf"])
+            if t.exact and t.rest and name == "log" and v == 1:
+                return t.rest
+            if t.exact and name == "sqrt" and v > 0 and _whole_root(v):
+                r = _Wide(math.sqrt(v), exact=True)
+                return r._beside(t.rest * (0.5 / r)) if t.rest else r
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
-            if name in _SMALL and t.m and t.e < -60 and len(args) == 1:
-                # (f(t) = c*t for a tiny t, which may be 0 as a double; the next term, in t^3, is an error)
-                r = t * _SMALL[name]
-                return _Wide(r.m, r.e, r.lost, r.off, r.err + _EPS)
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
                 if name == "log" and len(args) == 1:
                     r = _wide_log(t)
