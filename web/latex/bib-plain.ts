@@ -724,7 +724,7 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
   // (the letters of a sorted list go by the authors, ACM's by the last names alone, then the year as the label has it, cut
   //  or "n.d.", where the list goes by the whole year, then the title or key; `cited`: in the order cited)
   const by = style?.sort ? entries.map(({ type, f, tie }, i) => {
-    const year = style.acm && labels[i].year === style.noYear ? "n d" : sortText(labels[i].year || f("year")), who = sortAuthor(type, f, style);
+    const year = style.acm && labels[i].year === style.noYear ? "" : sortText(labels[i].year || f("year")), who = sortAuthor(type, f, style);
     return [...(style.acm ? [sortAuthor(type, f, { ...style, first: "none" }), year, who] : [who, year]), tie].join("    ");
   }) : [], order = labels.map((_, i) => i);
   if (style?.sort) order.sort((i, j) => (style.cited || by[i] === by[j] ? entries[i].at - entries[j].at : by[i] < by[j] ? -1 : 1));

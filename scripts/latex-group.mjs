@@ -351,9 +351,9 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (22,210 / 9,175: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 22,146 / 9,111
   //  measured, + 64)
-  // (22,748 / 9,356: Dec 24 2026, the labels' commas, years and letters as each style writes them: 22,684 / 9,292
+  // (22,984 / 9,458: Dec 24 2026, the labels' commas, years and letters as each style writes them: 22,920 / 9,394
   //  measured, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 22748, gzip: 9356 },
+  BIB: { label: "the LaTeX .bib chunk", raw: 22984, gzip: 9458 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
