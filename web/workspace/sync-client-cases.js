@@ -7242,15 +7242,9 @@ async function sealedStale() {
   await stop(c);
 }
 
-// A change sealed in the first signed form and kept (the page closed before the server decided it): after the update it is
-// sealed again in the second form, accepted once, and another device reads it.
-async function sealedFirstForm() {
-  const id = await account();
-  const f = await sealedFixture(id);
-  const other = await f.device();
-  const w = await fresh();
-  // (the kit as it was: no `after`, and the signature of the first form)
-  const was = { ...f.kit, sealOps: async (keys, gen, dev, ops, prev) => {
+// The kit as it was: no `after`, and the signature of the first form.
+function firstKit(f) {
+  return { ...f.kit, sealOps: async (keys, gen, dev, ops, prev) => {
     const out = [];
     for (const { after, ...s } of await f.kit.sealOps(keys, gen, dev, ops, prev)) {
       const ctx = { account: keys.account, syncGeneration: gen, chainGeneration: s.chainGen, head: s.head, device: dev, dseq: s.dseq, adds: s.adds, releases: s.releases, signer: s.signer };
@@ -7258,6 +7252,16 @@ async function sealedFirstForm() {
     }
     return out;
   } };
+}
+
+// A change sealed in the first signed form and kept (the page closed before the server decided it): after the update it is
+// sealed again in the second form, accepted once, and another device reads it.
+async function sealedFirstForm() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const other = await f.device();
+  const w = await fresh();
+  const was = firstKit(f);
   const c0 = client(w, { e2e: { keys: f.provider, kit: was } });
   check(await until(() => settled(w, c0)), "sealed first form: synced");
   await ctl("log", { reset: true });
@@ -7279,6 +7283,50 @@ async function sealedFirstForm() {
   check(await until(async () => !!(await w2.stat("/kept")) && settled(w2, c2), 15_000), "sealed first form: another device reads it: " + J(c2.status));
   await stop(c);
   await stop(c2);
+}
+
+// Two changes, the first accepted with its answer lost (and the next connection's first index too, so both are sent again
+// before its echo), the second not decided, when the server asks for new ones to be sealed again: the first is sent as it
+// was and gets its seq, the second is sealed again after it, and another device reads both.
+async function sealedStaleAfterLost() {
+  for (const form of ["the head moved", "the first form"]) {
+    const what = `sealed again after a lost answer (${form})`;
+    const id = await account();
+    const f = await sealedFixture(id);
+    const other = await f.device();
+    await f.provider.chain(true); // (read after the other device was added: the first change goes under the head as it is)
+    const w = await fresh();
+    const first = form === "the first form";
+    await ctl("sealedFirst", { on: first });
+    const c0 = client(w, { e2e: { keys: f.provider, kit: first ? firstKit(f) : f.kit } });
+    check(await until(() => settled(w, c0)), what + ": synced");
+    await ctl("log", { reset: true });
+    await ctl("set", { set: { dropAcks: 1 } });
+    await w.mkdir("/one");
+    check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), what + ": the first accepted, its answer lost");
+    await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+    await w.mkdir("/two");
+    check(await until(async () => itemsOf(sealedSends(await ctl("log"))).some((o, _, l) => o.dseq === l[0].dseq + 1)), what + ": the second sent, not decided");
+    await stop(c0);
+    const kept = itemsOf(sealedSends(await ctl("log")));
+    check(kept.filter((o) => o.dseq === kept[0].dseq).every((o) => J(o) === J(kept[0])) && kept.every((o) => ("after" in o) !== first), what + ": both kept in that form, the first sealed once");
+    if (first) await ctl("sealedFirst", { on: false });
+    else await f.move();
+    await ctl("set", { set: { fakeOps: [], dropIndex: 1 } });
+    await ctl("log", { reset: true });
+    const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+    check(await until(() => settled(w, c) || c.debug().halted !== undefined, 25_000) && c.debug().halted === undefined, what + ": settled: " + J({ status: c.status, halted: c.debug().halted }));
+    const sent = itemsOf(sealedSends(await ctl("log"))), one = sent.filter((o) => o.dseq === kept[0].dseq), two = sent.filter((o) => o.dseq === kept[0].dseq + 1);
+    check(one.length >= 2 && one.every((o) => J(o) === J(kept[0])), what + ": the accepted one sent again as it was, each time: " + J(one.map((o) => o.env === kept[0].env)));
+    const last = two.at(-1);
+    check(two.length >= 2 && last.env !== two[0].env && last.head === f.server.head && last.after === (await f.kit.envHashOf(kept[0].env)), what + ": the other sealed again under the head as it is, after the accepted one: " + J(two.map((o) => ({ head: o.head, after: o.after }))));
+    check((await outbox(w)) === 0, what + ": each decided once, nothing left");
+    const w2 = await fresh();
+    const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
+    check(await until(async () => !!(await w2.stat("/one")) && !!(await w2.stat("/two")) && settled(w2, c2), 15_000), what + ": another device reads both: " + J(c2.status));
+    await stop(c);
+    await stop(c2);
+  }
 }
 
 async function sealedBusy() {
@@ -9186,6 +9234,7 @@ const CASES = {
   sealedRefusal,
   sealedStale,
   sealedFirstForm,
+  sealedStaleAfterLost,
   sealedBusy,
   sealedLogFull,
   sealedForeign,

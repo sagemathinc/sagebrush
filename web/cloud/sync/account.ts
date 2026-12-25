@@ -1056,11 +1056,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const d = (raw as { dseq?: unknown })?.dseq;
       return isNat(d) && d >= next;
     };
+    // (every stale_head answer says up to where this device's ops are decided (next_dseq), as the order error does: those
+    // before it were accepted or refused earlier, their answers perhaps lost, and are sent again as they were)
     const stale = (next: number, now: { hash: string; generation: string }) => {
       for (const raw of list) {
         const { head: h, chain_gen: g } = (raw ?? {}) as { head?: unknown; chain_gen?: unknown };
         if (fresh(raw, next) && ((isChainHead(h) && h !== now.hash) || (isChainGeneration(g) && g !== now.generation))) {
-          throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now });
+          throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now, next_dseq: next });
         }
       }
     };
@@ -1079,7 +1081,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         continue;
       }
       // (the first form, from before each op named the one it follows: sealed again, as under a moved head; nothing decided)
-      if (op.after === undefined && !(testMode(this.env) && this.sealedFirst)) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head });
+      if (op.after === undefined && !(testMode(this.env) && this.sealedFirst)) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head, next_dseq: next0 });
       const key = await store.currentSigner(op.signer);
       const msg = await sealedOpMessage({ after: op.after, account: store.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await verifyStrict(key, msg, unb64(op.sig, 64)))) {
@@ -1105,7 +1107,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
       const now = store.current();
       if (!now || now.hash !== head.hash || now.generation !== head.generation) {
-        throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: now });
+        throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: now, next_dseq: next });
       }
       if (next !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
       // (the log's cap, for the new ops only: a resend at a full log is still answered with its seq)

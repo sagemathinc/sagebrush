@@ -148,6 +148,7 @@ export class ReferenceServer {
   private sealedCap: number = LIMITS.sealedLog;
   private sealedHold: Promise<void> | null = null;
   private refuseSealedAt: { dseq: number; code: string } | null = null;
+  private sealedFirst = false;
   /** The force-reload floors and the release registry (n -> core sha); none by default, so every build may write. */
   private floors: Floors = { reload: 0, compat: 0, served: 0 };
   private registry = new Map<number, string>();
@@ -224,6 +225,8 @@ export class ReferenceServer {
     setSealedCap: (n: number) => { this.sealedCap = n; },
     /** The next sealed op at `dseq` (any device) refused with `code`, once, as a server's per-op check would. */
     refuseSealed: (dseq: number, code: string) => { this.refuseSealedAt = { dseq, code }; },
+    /** Ops of the first signed form (no `after`) taken, as before each op named the one it follows. */
+    sealedFirst: (on: boolean) => { this.sealedFirst = on; },
     holdSealed: (): (() => void) => {
       let release!: () => void;
       this.sealedHold = new Promise<void>((r) => (release = r));
@@ -605,7 +608,7 @@ export class ReferenceServer {
   /**
    * A device's sealed ops (e2e PR 5b), as the account object decides them (web/sync/account.ts sealedOps):
    * - for the whole message, before anything is decided (no dseq spent): a key chain (no_chain); every new op under the
-   *   current head and generation (stale_head); every new op signed by a current device over its exact place,
+   *   current head and generation (stale_head, with next_dseq: up to where the device's ops are decided); every new op signed by a current device over its exact place,
    *   envelope and references (forbidden); the new ops within the sealed log's cap (limit);
    * - after the checks' awaits, the same sync generation, head and next dseq, or the message is refused;
    * - then each op in dseq order: a resend answered as it was decided (an accepted one with its envelope's hash);
@@ -629,7 +632,7 @@ export class ReferenceServer {
     for (const raw of list) {
       const { head: h, chain_gen: g } = (raw ?? {}) as { head?: unknown; chain_gen?: unknown };
       if (fresh(raw, next0) && ((isChainHead(h) && h !== now.hash) || (isChainGeneration(g) && g !== now.generation))) {
-        throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now });
+        throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now, next_dseq: next0 });
       }
     }
     e2eCore(); // (the fleet core's backend installed, once, before any signature is checked or hash taken)
@@ -643,7 +646,7 @@ export class ReferenceServer {
       } catch {
         continue;
       }
-      if (op.after === undefined) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head: now });
+      if (op.after === undefined && !this.sealedFirst) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head: now, next_dseq: next0 });
       const key = chain.signers.get(op.signer);
       const msg = await sealedOpMessage({ after: op.after, account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await core.verifyStrict(key, msg, core.unb64(op.sig, 64)))) {
@@ -656,9 +659,10 @@ export class ReferenceServer {
     this.admit(a);
     if (a.generation !== gen) throw new SyncError("conflict", "this account's sync changed meanwhile", { reason: "generation" });
     const cur = a.chain;
-    if (!cur || cur.head !== now.hash || cur.generation !== now.generation) throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: cur ? { hash: cur.head, generation: cur.generation } : null });
+    if (!cur || cur.head !== now.hash || cur.generation !== now.generation) throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: cur ? { hash: cur.head, generation: cur.generation } : null, next_dseq: dev.next_dseq });
     if (dev.next_dseq !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
-    const added0 = list.filter((raw) => fresh(raw, next0)).length;
+    // (counted once per new dseq, as the server counts them)
+    const added0 = new Set(list.filter((raw) => fresh(raw, next0)).map((raw) => (raw as { dseq: number }).dseq)).size;
     if (added0 > 0 && a.sealed + added0 > this.sealedCap) throw new SyncError("limit", "this account's sealed log is full", { limit: "sealed_log", max: this.sealedCap });
     let next = next0, refused = dev.refused, seq = a.ops.length ? a.ops[a.ops.length - 1].seq : 0, ended = false;
     const out: SealedAck[] = [], rows: IndexOp[] = [], answers = new Map<number, { seq: number; env_sha256?: string } | { code: string }>();
@@ -680,7 +684,7 @@ export class ReferenceServer {
       if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
       try {
         const op = checkSealedOp(raw);
-        if (op.after !== last) {
+        if (op.after !== undefined && op.after !== last) {
           out.push({ dseq, undecided: true });
           ended = true;
           continue;
@@ -694,7 +698,7 @@ export class ReferenceServer {
         for (const r of op.releases) if (indexRefs.get(`${r.address}:${r.add}`) !== null) throw new SyncError("invalid", "a release of an index reference that isn't live", { address: r.address, add: r.add });
         const h = envHash.get(at);
         if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
-        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, after: op.after };
+        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, ...(op.after === undefined ? {} : { after: op.after }) };
         rows.push(row);
         last = h;
         for (const x of op.adds) {
