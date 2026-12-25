@@ -20,14 +20,14 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 import { switchToIf } from "./sync-outbox";
 import { readLife, sameLife, syncOffIf, type LifeMark } from "./sync-pins";
-import { SyncOwner } from "./sync-owner";
+import { STARTED_OVER, SyncOwner } from "./sync-owner";
 import { accountHash } from "../sync-protocol/protocol";
 import { openHistoryDb } from "../notebook/stores.js";
 import { readDebt, unackedDocs } from "../journal/rows.js";
 import { CLIENT, type Refusal } from "./sync-client";
 import { listedSummary, type Listed } from "./sync-view";
 import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } from "./sync-old";
-import { RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
+import { MAY_BE_BACK, RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
 import { signInUrl } from "../share-client/upload";
 import { syncConfirmDocs } from "./doc-sync-switch";
@@ -187,12 +187,13 @@ export const SYNC_LINE = "Sync your files and notebooks between your own devices
  * browser has keys for it; `elsewhere`, only other devices do; `unavailable`, the site has no encrypted sync. */
 type Setup = "asking" | "unavailable" | "none" | "here" | "elsewhere" | "withheld" | "unknown";
 // (while the account has no keys the encryption section has one button, the setup's, which this panel's own button
-// presses: not shown twice. What it says of a setup that failed is shown)
+// presses: not shown twice. What it says of a setup that failed is shown, and so is what the setup needs first, with its
+// link: signing in again)
 let styled = false;
 function style() {
   if (styled) return;
   styled = true;
-  document.head.append(h("style", { textContent: ".sync-e2e.setup > :not(.error) { display: none; }" }));
+  document.head.append(h("style", { textContent: ".sync-e2e.setup > :not(.error, .warn, .warn + p) { display: none; }" }));
 }
 
 /** The Sync section, drawn into `into`; dispose() (the panel's close) ends its poll and its subscription. */
@@ -247,6 +248,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   const poll = new PanelPoll(boundStatus, (a) => answered(a), opts.random, opts.after);
   const e2e = e2eSection(e2eBox, {
     chain: async () => {
+      // (no setup under way: one that was agreed to and came to nothing is over, and what turns sync on next asks)
+      if (!e2e.busy()) agreed = false;
       const account = last?.account;
       let c: { status: number; entries?: unknown } = { status: 0 };
       try {
@@ -299,7 +302,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       if (!signedOut) poll.later(a.retryAfter);
       return;
     }
-    poll.good();
+    // (while the account's keys can't be read, each try waits longer than the one before)
+    if (setup !== "unknown") poll.good();
     if (last?.account !== a.account) {
       setup = "asking";
       agreed = false;
@@ -389,8 +393,12 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
       else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));
-      else if (setup === "elsewhere") line(elsewhere, "storage#sync");
+      else if (setup === "elsewhere") {
+        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
+        line(elsewhere, "storage#sync");
+      }
       else {
+        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
         line(setup === "here" && on ? elsewhere : SYNC_LINE, "storage#sync");
       }
@@ -501,7 +509,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     agreed = false;
     try { uploads = await uploadWords(last.status); } finally { enabling = false; }
     if (setup === "none" && !poll.closed) [...e2eBox.querySelectorAll("button")].find((b) => b.textContent === "Turn on encrypted sync…")?.click();
+    // (its question answered yes, and then its next one with Cancel: over)
+    if (!e2e.busy()) agreed = false;
   }
+  /** Whether sync is off here because what was synced as it was is cleared (SyncOwner), until it is turned on again. */
+  const startedOver = () => owner.view().s.message === STARTED_OVER;
   /** What turning sync on uploads, in words. */
   async function uploadWords(st: Status): Promise<string> {
     const use = await host.usage(), supported = "limit_bytes" in st;
@@ -512,7 +524,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // "0 data files")
     const fetched = owner.view().s.used && use.files.count > 0 ? " (files fetched from your other devices included)" : "";
     const docs = await syncConfirmDocs(location.origin, f);
-    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${lim}${warn}`;
+    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${startedOver() ? `\n${MAY_BE_BACK}` : ""}${lim}${warn}`;
   }
   /** `expect`: the account the caller turns sync on for (the E2E section's setup); nothing is sent for any other */
   async function enableOnce(expect?: string) {
@@ -561,6 +573,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       return poll.request();
     }
     let lease;
+    const again = startedOver();
     try {
       lease = await switchToIf(w, `${bound}:${body.generation}:${w.device}`, mark);
     } catch (e) {
@@ -572,7 +585,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       note = "Sync was turned on for your account, but this browser's sync changed meanwhile (another tab), so it was left as it is";
       return poll.request();
     }
-    note = "";
+    note = again ? MAY_BE_BACK : "";
     owner.nudge("on");
     host.say("Sync turned on");
     poll.request();
