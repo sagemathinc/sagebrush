@@ -120,6 +120,7 @@ __all__ = [
     "ideal",
     "Ideal",
     "TermOrder",
+    "InfinitePolynomialRing",
     "GF",
     "FiniteField",
     "IntegerModRing",
@@ -270,6 +271,7 @@ __all__ = [
     "sxrange",
     "xsrange",
     "prod",
+    "mul",
     "continued_fraction",
     "numerator",
     "denominator",
@@ -1000,9 +1002,20 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
-        if issubclass(t, float) and _real_kind(b) == "float":
-            return cmp(_q_double(a), b if t is float else float.__float__(b))
+        if issubclass(t, float):
+            kind = _real_kind(b)
+            q = _q_double(a) if kind is not None else 0.0
+            # (in RR, whose exponents are not a double's, by doubles only where the nearest one is the 53-bit value; an
+            # element of RR past the doubles is on the same side as its float)
+            if kind == "float" or kind == "rdf" or kind == "rr" and 1e-300 < abs(q) < 1e300:
+                return cmp(q, b if t is float else float.__float__(b))
+            if kind == "rr":
+                import _sage_real
+                c = _sage_real._to_real(_sage_real._rr53(), b)._cmp_coerced(a)
+                return negate if c == "nan" else cmp(0, c)
         if issubclass(t, complex):
+            if t is not complex and cmp not in (_operator.eq, _operator.ne):
+                return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -1221,6 +1234,15 @@ class Rational(_Fraction):
 
         sage: format(1/40, '.2f'), format(3/40, '.2f')  # sagebrush only
         ('0.02', '0.08')
+
+    Beside a 53-bit number it is compared as one, as Sage does::
+
+        sage: 1/3 == RR(1)/3, RR(1)/3 == 1/3, RDF(1)/3 < 1/3, 1/3 + 1/2^60 > RR(1)/3, 1/3 + 1/2^50 > RR(1)/3
+        (True, True, False, False, True)
+        sage: 1/3 in [RR(1)/3], RR(1)/10 != 1/10, 10^400/3 > RR(1), 1/10^400 == RR(0)
+        (True, False, True, False)
+        sage: q = 1/10^300; RR(q) == q, q == RR(q), q < RR(q), 10^400/3 == RR(10^400/3)
+        (True, True, False, True)
     """
 
     __slots__ = ()
@@ -6059,14 +6081,14 @@ def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpo
 
 
 def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
-    from _sage_lang import _common, progression
+    from _sage_lang import _common, _counted, progression
     if end is None:
         start, end = 0, start
     if coerce and universe is not None:
         start, end, step = universe(start), universe(end), universe(step)
     elif not step:
         step = 0  # (progression refuses it)
-    elif coerce:
+    elif coerce and _counted((start, end, step)) is None:  # (else progression converts them)
         convert = _common([start, end, step])
         start, end, step = convert(start), convert(end), convert(step)
     return progression(start, end, step, endpoint, room, tolerance)
@@ -6142,6 +6164,9 @@ def prod(x, z=None, recursion_cutoff=5):
         raise ValueError("recursion_cutoff must be positive")
     r = _prod_halves(x, 0, len(x), cutoff)
     return r if z is None else z * r
+
+
+mul = prod
 
 
 def _prod_halves(x, a, b, cutoff):

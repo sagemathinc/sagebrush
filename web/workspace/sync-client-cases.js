@@ -2647,7 +2647,8 @@ async function noCopyFullOnce(what, setup) {
   // on once there is room)
   const p = "/x." + "e".repeat(240), put = IDBObjectStore.prototype.put;
   const [oa, ob] = await setup(), a = await fresh(), b = await fresh();
-  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0;
+  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0, first = null, looks = 0, looking = null;
+  const said = [], last0 = b.lastSeq;
   try {
     check((await until(() => settled(a, ca))) && (await until(() => settled(b, cb))), `${what}: both synced`);
     await a.create(p, { content: "init" });
@@ -2661,20 +2662,34 @@ async function noCopyFullOnce(what, setup) {
     ca = viewClient(a, oa);
     check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
     IDBObjectStore.prototype.put = function (...x) {
-      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { refused++; throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
+      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { if (!refused++) first = said.length; if (looking) { looks++; looking(); looking = null; } throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
       return put.apply(this, x);
     };
+    // (each page waits for a look at what is left to send that finds nothing left; that look ends as the page is refused)
+    b.lastSeq = async function () {
+      const n = await last0.call(this);
+      if (full && !looking && (await outbox(b)) === 0) await new Promise((ok) => { looking = ok; });
+      return n;
+    };
     cb = viewClient(b, ob);
-    check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
-    // (each new connection may say "synced" for a moment: nothing waits here to be sent, and the page isn't read yet.  Once it
-    // can't be kept, the client says "offline", until the next try)
-    check(await until(() => cb.status.state === "offline", 10_000), `${what}: it doesn't stay at "synced": ` + J(cb.status));
+    const on = cb.opts.onIndex;
+    cb.opts.onIndex = async (x) => { if (full) await until(() => looking, 2000); return on(x); };
+    cb.onStatus((x) => { if (full) said.push(x.state); });
+    check(await until(() => refused >= 2 && looks > 0, 20_000), `${what}: tried, and tried again, a look under way: ` + J([refused, looks]));
+    // (before the first refusal it may say "synced": B's own write is up, and what the server made of it isn't read.  From then
+    // on never, though nothing waits to be sent: "offline" until the next try, and "syncing" while there is a page to keep)
+    check(await until(() => said.filter((x) => x === "offline").length >= 2, 10_000), `${what}: it says "offline" each time: ` + J(said));
     const e = await b.stat(p);
     check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own", `${what}: B's text stays`);
     full = false;
+    looking?.();
+    check(!said.slice(first).includes("synced"), `${what}: and never "synced" from the first refusal on: ` + J([first, said]));
     const last = {};
     check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
   } finally {
+    delete b.lastSeq;
+    full = false;
+    looking?.();
     IDBObjectStore.prototype.put = put;
     await stop(ca);
     await stop(cb);
@@ -8433,6 +8448,110 @@ async function docKeyExact() {
 }
 
 /** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
+async function syncedWhileOn() {
+  // (a look at what is left to send, still under way when its connection ends or sync is stopped, says nothing over "offline" or
+  // "off", with an edit to send or not; nor does a connection's end, over "off")
+  await account();
+  const w = await fresh(), last = w.lastSeq, said = [];
+  let c = null, open = null, n = 0;
+  const connect = async () => {
+    c = viewClient(w);
+    c.onStatus((s) => said.push(s.state));
+    return until(() => settled(w, c), 20_000);
+  };
+  const hold = () => new Promise((ok) => { open = ok; });
+  // (with an edit, the look that counted it; with none, the last one, of what is logged)
+  const held = async (edit) => {
+    let asked = false;
+    const gate = hold(), ob = c.conn.ob, status = ob.status;
+    said.length = 0;
+    if (edit) {
+      ob.status = async function () {
+        const st = await status.call(this);
+        if (st.count > 0) { asked = true; await gate; }
+        return st;
+      };
+      await w.mkdir("/m" + n++);
+    } else {
+      w.lastSeq = async function () { asked = true; await gate; return last.call(this); };
+      c.kick();
+    }
+    return until(() => asked);
+  };
+  const after = async () => { delete w.lastSeq; open(); await sleep(200); };
+  try {
+    check(await connect(), "synced while on: synced");
+    for (const edit of [false, true]) {
+      const tag = `synced while on${edit ? ", with an edit to send" : ""}`;
+      check(await held(edit), `${tag}: (a look is under way)`);
+      await ctl("closeAll");
+      check(await until(() => said.includes("offline")), `${tag}: the connection ended: ` + J(said));
+      await after();
+      const since = said.slice(said.indexOf("offline") + 1);
+      check(!since.length || since[0] === "connecting", `${tag}: "offline" stays until the next connection: ` + J(said));
+      check(await until(() => settled(w, c), 20_000), `${tag}: synced again on the next: ` + J(said));
+      check(await held(edit), `${tag}: (another look is under way)`);
+      const over = c.stop();
+      check(await until(() => c.status.state === "off"), `${tag}: stopped: ` + J(said));
+      await after();
+      check(c.status.state === "off" && said.at(-1) === "off", `${tag}: "off" stays: ` + J(said));
+      await over;
+      check(await connect(), `${tag}: synced again`);
+    }
+    // (the connection's end, its next try being written down as sync is stopped)
+    const fail = c.timerFail, gate = hold();
+    let ending = false;
+    c.timerFail = async function (...x) { ending = true; await gate; return fail.apply(this, x); };
+    await ctl("closeAll");
+    check(await until(() => ending), "synced while on: (a connection is ending)");
+    const over = c.stop();
+    open();
+    await sleep(200);
+    check(c.status.state === "off", "synced while on: \"off\" stays though the connection was just ending: " + J(said));
+    await over;
+  } finally {
+    delete w.lastSeq;
+    open?.();
+    if (c) await stop(c);
+  }
+}
+async function syncedAfterRebuildBetween() {
+  // (a rebuild that starts between two pages of the log and reads the rest itself: said "synced" when it is done, without
+  // waiting for the idle pull)
+  const tag = "synced after a rebuild between two pages";
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b), ns = nsOf(cb);
+  let c = null, open = null, pages = 0;
+  class ByOne extends WebSocket {
+    set onmessage(f) {
+      super.onmessage = (e) => {
+        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+        f(m.t === "index" && m.ops?.length > 1 ? { data: JSON.stringify({ ...m, ops: m.ops.slice(0, 1), more: true }) } : e);
+      };
+    }
+  }
+  try {
+    await stop(cb);
+    for (const d of ["/b1", "/b2", "/b3"]) await a.mkdir(d);
+    await until(() => settled(a, ca));
+    const gate = new Promise((ok) => { open = ok; });
+    c = viewClient(b, { WebSocket: ByOne, onIndex: async (page) => { if (!pages++) await gate; return index(page); } });
+    check(await until(() => pages > 0), `${tag}: (the first page is here, not yet kept)`);
+    await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    c.kick();
+    check(await until(() => c.conn?.rebuilding), `${tag}: (the rebuild is under way)`);
+    open();
+    check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced once it is done: ` + J([c.status, c.debug(), pages]));
+    check(pages === 1 && c.stats.rebuildPasses === 1, `${tag}: (one page read live, the rest by the rebuild): ` + J([pages, c.stats.rebuildPasses]));
+    check((await Promise.all(["/b1", "/b2", "/b3"].map((d) => b.stat(d)))).every(Boolean), `${tag}: with all the other device made`);
+    await a.mkdir("/after");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/after")) && (await until(() => c.status.state === "synced")), `${tag}: and what it makes after`);
+  } finally {
+    open?.();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function rebuildWhilePulling() {
   // (a live page asked for before a rebuild began, its answer come once the rebuild reads the log; or one still being kept
   // for a connection that ended, done once the rebuild reads the log on the next)
@@ -8822,6 +8941,8 @@ const CASES = {
   storageFull,
   tooLarge,
   reservation,
+  syncedWhileOn,
+  syncedAfterRebuildBetween,
   rebuildWhilePulling,
   rebuildBehindLive,
   rebuildLatePage,

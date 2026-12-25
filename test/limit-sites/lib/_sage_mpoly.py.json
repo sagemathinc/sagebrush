@@ -31,6 +31,14 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"indexed polynomials require ZZ, QQ, RR or a prime field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"unknown order for indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: MFraction._pair :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -76,6 +84,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: TypeError: unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
@@ -211,10 +224,20 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: _limit = _parents.coefficient_index(_limit) #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "the argument must be an integer: a type check, no cap"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
   "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: if _limit is not None: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "the argument must be an integer: a type check, no cap"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: if _limit is not None and len(out) > _limit: #0": {
   "class": "2+3",
@@ -250,6 +273,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomialRing_.coerce :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -264,6 +291,34 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._ring._max_index = max(i, self._ring._max_index) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._variables[i]._max_index = self._ring._max_index #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__init__ :: self._max_index = ring._max_index if poly._ring._names else -1 #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__pow__ :: raise NotImplementedError(\"fractional powers of indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__truediv__ :: raise NotImplementedError(\"division by a nonconstant indexed polynomial\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.degree :: if int(name.rsplit(\"_\", 1)[1]) > self._max_index: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfiniteRing.__init__ :: self._max_index = -1 #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",
@@ -368,6 +423,36 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
+ "lib/_sage_mpoly.py :: _lift :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift :: remaining = _limits.finalize()[\"poly.work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift.charge :: raise NotImplementedError(\"polynomial ideal reduction exceeds poly.work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
  "lib/_sage_mpoly.py :: _maps_into :: except (NotImplementedError, TypeError, AttributeError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -412,9 +497,24 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
+ "lib/_sage_mpoly.py :: _with_matrices :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: _with_matrices :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (S, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "polynomials",
+  "reason": "coercion: values whose polynomial rings have no common ring, a TypeError as in Sage; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: ideal :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _beside_tower :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "No ring where the polynomials meet: the values go on as they are, and the operations raise their own error."
  }
 }
