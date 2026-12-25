@@ -382,7 +382,7 @@ const dev2 = "device-two-0002";
   a = await s.ask({ t: "ops", ops: [op(3, { op: "mkdir", path: "/x/../y" }), op(4, { op: "forget", path: "/A/n.ipynb", kind: "notebook", by: "agent:helper" }), op(5, { op: "mkdir", path: "/C" })] });
   ok(a?.ops?.[0].code === "invalid" && a.ops?.[1].code === "forbidden" && a.ops?.[2].seq === 3, "a bad path and an agent's forget are refused; the op after them applies");
   const sealed = await s.ask({ t: "sops", ops: [{ dseq: 4, head: "A".repeat(43), chain_gen: "A".repeat(43), env: "AAAA", signer: "a".repeat(26), sig: "A".repeat(86), after: "" }] });
-  ok(sealed?.code === "invalid" && /takes no sealed changes/.test(sealed.message ?? ""), "a sealed op: refused, this server keeps no sealed log: " + JSON.stringify(sealed));
+  ok(sealed?.code === "invalid" && /takes no sealed changes/.test(sealed.detail?.message ?? ""), "a sealed op: refused, this server keeps no sealed log: " + JSON.stringify(sealed));
   a = await s.ask({ t: "ops", ops: [op(3, { op: "mkdir", path: "/x/../y" }), op(4, { op: "mkdir", path: "/Z" })] });
   ok(a?.ops?.[0].code === "invalid" && a.ops?.[1].code === "forbidden", "a refusal is final: the same dseq gets the same refusal, whatever is sent");
   a = await s.ask({ t: "ops", ops: [op(6, { op: "mkdir", path: "/D", extra: 1 })] });
