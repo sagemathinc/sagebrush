@@ -316,7 +316,7 @@ try {
     for (const s of open) await post(`/${s}/cancel`, {});
   }
 
-  // ---- the list, and Remove: whatever the sign-in's age, and where none can be added
+  // ---- the list, and Remove: with a sign-in confirmed lately, and where none can be added
   {
     await signedIn(OLD);
     lie.off = true;
@@ -328,6 +328,10 @@ try {
     await sleep(500);
     ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200, "asked first: not confirmed, nothing removed");
     await P.ev(`T.answer = true; ${mine}; true`);
+    await P.until(`idle() && text().includes(Panel.REMOVE_SIGN_IN)`, 20000);
+    ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200 && (await P.ev(`!!document.querySelector("#box a[href^='/auth/login?reauth=1']")`)), "an old sign-in: asked to confirm it, nothing removed");
+    await signedIn(0);
+    await P.ev(`${mine}; true`);
     await P.until(`idle() && text().includes("Removed")`, 20000);
     const after = await look();
     ok(J(after.buttons) === J(["Approve a new device…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1)`)) === (await P.ev(`Panel.cliRemoveConfirm(${J(NAME)})`)), "removed: off the list", after);
