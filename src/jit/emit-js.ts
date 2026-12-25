@@ -9,15 +9,22 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
 import { always, type Spec } from "./state";
 import { repeats } from "./wide";
+import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
+import { repr } from "../runtime/format";
+import { NDArray, admitWork, copy as ndCopy } from "../runtime/numpy";
 
 
 export interface Compiled {
+  /** What its result shares with its arguments (identity.ts). */
+  shares: Shares | null;
+  /** The globals' arrays it uses, and its callees'. */
+  arrays?: (() => NDArray)[];
   fn: Fn;
   exactInts: boolean;
   /** The generated source, for tests and `SAGEBRUSH_JIT_DUMP`. */
@@ -523,10 +530,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     "};",
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const run = new Function("H", "INTR", "K", src)(H, INTR, K);
+  const run = new Function("H", "INTR", "K", src)(H, INTR, K), shares = (run as Callee).shares = sharing(fn);
   // (the kinds of numbers and arrays, looked up once)
   const key = (t: Ty) => t.k === "scalar" ? tyKey(t) : t.k === "arr" ? "arr" : null;
-  return { fn, src, run, exactInts, keys: fn.params.map(p => key(p.ty!)), result: fn.ret!.k === "scalar" ? tyKey(fn.ret!) : null };
+  return { fn, src, run, shares, exactInts, keys: fn.params.map(p => key(p.ty!)), result: fn.ret!.k === "scalar" ? tyKey(fn.ret!) : null };
 }
 
 /**
@@ -546,6 +553,63 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
     H.bail("an np.float64 NaN that may be the same object as another");
 }
 
+/** A compiled call that a check undoes, to compare it with the interpreter's (auto.ts). */
+export interface Held {
+  ms: number;
+  undo(): void;
+  /** After the interpreter's call: how its result, its stores or its random numbers differ from the compiled call's. */
+  differs(value: any): string | null;
+}
+/** Told that a compiled call has answered; `make` keeps what it did. */
+export type Hold = (make: () => Held) => void;
+
+const arraysIn = (x: any): NDArray[] => x instanceof NDArray ? [x] : Array.isArray(x) ? x.flatMap(arraysIn) : [];
+/** `given`: the arrays the call did not make, its arguments' and the globals' it uses. */
+function holdCall(c: Ctx, given: NDArray[], value: any): Held {
+  const after = new Map<any, any>(), touched = new Set<any>(given.map(x => x.data)), made = new Map<any, any>();
+  let bytes = 0;
+  for (const d of touched) bytes += d.byteLength;
+  admitWork(bytes, "the JIT's check");
+  for (const d of touched) after.set(d, d.slice());
+  // (kept before the call is undone: its log can name arrays it made)
+  for (const a of arraysIn(value)) if (!touched.has(a.data)) made.set(a, ndCopy(a).data);
+  // (a generator the call replaced is another object in the interpreter's call)
+  const gens = c.undo?.length ? [] : [...(c.gens?.keys() ?? [])].map(g => ({ g, key: Uint32Array.from(g.key), pos: g.pos, hasGauss: g.hasGauss, gauss: g.gauss }));
+  const list = (a: any, b: any) => {
+    for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return i;
+    return -1;
+  };
+  const show = (x: any) => { try { return repr(x); } catch { return "?"; } };
+  const same = (a: any, b: any): boolean => {
+    if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return Object.is(a, b);
+    if (a instanceof NDArray) {
+      if (!(b instanceof NDArray) || a.dt !== b.dt || a.ro !== b.ro || list(a.shape, b.shape) >= 0 || a.ndim !== b.ndim || list(a.strides, b.strides) >= 0) return false;
+      // (an array that shares memory with one given to the call has to be that array, or the same view of it)
+      if (touched.has(a.data) || touched.has(b.data)) return a.data === b.data && a.offset === b.offset && given.includes(a) === given.includes(b) && (!given.includes(a) || a === b);
+      return list(made.get(a), ndCopy(b).data) < 0;
+    }
+    if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && Obj.typeOf(a) === Obj.typeOf(b) && a.every((x, i) => same(x, b[i]));
+    if (a instanceof Obj.FloatBox) return b instanceof Obj.FloatBox && Object.is(a.v, b.v);
+    if (whole(a)) return whole(b) && Obj.getattr(a, "_numerator") === Obj.getattr(b, "_numerator");
+    return a.constructor === b.constructor && "$v" in a && same(a.$v, b.$v);
+  };
+  return {
+    ms: 0,
+    undo: () => rollback(c),
+    differs(v) {
+      if (!same(value, v)) return value instanceof NDArray || v instanceof NDArray ? "The array it returned differs." :
+        `Compiled: ${show(value)}. Python: ${show(v)}.`;
+      for (const [d, was] of after) {
+        const i = list(was, d);
+        if (i >= 0) return `Element ${i} of an array it stores into differs: compiled ${was[i]}, Python ${d[i]}.`;
+      }
+      for (const s of gens)
+        if (s.pos !== s.g.pos || s.hasGauss !== s.g.hasGauss || !Object.is(s.gauss, s.g.gauss) || list(s.key, s.g.key) >= 0) return "The random numbers it drew differ.";
+      return null;
+    },
+  };
+}
+
 /** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
 export type Outcome = { ok: true; value: any } | { ok: false; why: string; /** Not a deopt: to be repeated by the interpreter, this many ms. */ repeat?: number };
 
@@ -554,10 +618,11 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string; /** N
  * result boxed.  On a deopt, or any exception other than the interrupt, the call is rolled back and the reason
  * returned: the caller runs the interpreter.
  */
-export function invoke(comp: Compiled, args: any[], counters?: { bigints: number; exact?: boolean }, spec?: Spec): Outcome {
+export function invoke(comp: Compiled, args: any[], counters?: { bigints: number; exact?: boolean }, spec?: Spec, hold?: Hold): Outcome {
   const c = newCtx(), start = spec?.wide ? performance.now() : 0;
-  // (it can be undone after its last store: wide.ts)
-  if (start) c.timed = c.deep = true;
+  if (start) c.timed = true;
+  // (it can be undone after its last store: exactNaN, a check, wide.ts)
+  if (start || counters?.exact) c.deep = true;
   try {
     // (the context first: an array of nothing but floats need not keep a NaN's bits)
     const { keys, run } = comp, all: any[] = [c];
@@ -576,7 +641,10 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
         return { ok: false, why: "", repeat: end - start };
       }
     }
-    return { ok: true, value: comp.result ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk) };
+    const value = comp.result ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk);
+    if (counters?.exact && comp.shares) exactObjects(comp.shares, value, args);
+    hold?.(() => holdCall(c, [...arraysIn(args), ...(comp.arrays ?? []).map(read => read())], value));
+    return { ok: true, value };
   } catch (e) {
     if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     rollback(c);

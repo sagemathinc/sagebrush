@@ -17,6 +17,9 @@ export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: str
  *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
+export type HostButton = { label: string; run: (host: string) => void; waits?: (host: string) => number };
+/** What such a button says. */
+export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
   /** Once, as the page starts, after the composer is mounted: its slots for controls. */
   start: [] as ((slots: PageSlots) => void)[],
@@ -35,8 +38,9 @@ export const hooks = {
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */
   composerExtras: [] as ((composer: HTMLElement) => void)[],
-  /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. */
-  hostPanel: [] as { label: string; run: (host: string) => void }[],
+  /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. `waits`: how
+   *  many things there wait for the person, said on the button and beside the computer's name in the chat list. */
+  hostPanel: [] as HostButton[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
   /** A chat's ⋯ menu's items. */

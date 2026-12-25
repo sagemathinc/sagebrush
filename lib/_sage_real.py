@@ -6004,6 +6004,8 @@ def _ev(s, R, prec):
             return R(1).exp()
         if name == "g":
             return R._fixed(_euler_gamma(W), W)
+        if name == "l":
+            return R._fixed(_ln2(W), W)
         if name in ("+", "-"):
             # oo and -oo: RealField(100)(oo) is +infinity, as in Sage
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
@@ -6235,8 +6237,15 @@ def _certified_n(expr, prec):
     limit = min(_EXACT_BITS, 64 * prec)
     w = min(limit, prec + 24)
     proof = ""
+    s = expr._s
+    # Only for numerical evaluation, identify log(2) with the named
+    # constant. Independent enclosures cannot certify exact cancellation.
+    if _sage_expr.log2._s in s:
+        logarithm = _sage_expr.log(2)._s
+        if logarithm in s:
+            s = _sage_expr._call("subs", s, logarithm, _sage_expr.log2._s)[0]
     while True:
-        box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        box = _sage_expr._call("enclose_ball", s, str(w), proof)
         if box[0] == "base":
             return None
         if box[0] == "complex_nan":
@@ -6971,8 +6980,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
-        if type(o).__name__ == "ndarray":
-            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6988,8 +6997,8 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
-        if type(o).__name__ == "ndarray":
-            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
