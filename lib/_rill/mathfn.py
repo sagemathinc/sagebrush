@@ -278,4 +278,3 @@ def _div(a, b):
 
 ENTRIES = {name: _one(name) for name in ONE}
 ENTRIES["log"] = log
-

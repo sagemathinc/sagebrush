@@ -239,7 +239,7 @@ for f in ("abs", "sign"): check(g, "70", X(f, ("y", D([1.0]))), stops); check(g,
 
 # ---- odd values for every argument: a value, RError or NotSupported, never a Python exception
 g = "odd values"
-ODD = [S.NULL, L([]), I([]), D([]), C([]), Z([]), N, I([None]), D([None]), C([None]), Z([None]), B, D([inf, -inf, -0.0]), D([1e308, 5e-324]), 
+ODD = [S.NULL, L([]), I([]), D([]), C([]), Z([]), N, I([None]), D([None]), C([None]), Z([None]), B, D([inf, -inf, -0.0]), D([1e308, 5e-324]),
        S.RList([]), S.RList([D([1.0]), S.NULL]), S.RList([S.RFunction()]), S.RList([S.RList([])]), S.RFunction(), S.REnvironment(),
        I([1, 2], {"class": C(["factor"]), "levels": C(["a", "b"])}), S.RList([D([1.0])], {"class": C(["data.frame"]), "names": C(["a"])}), D([1.0], {"class": C(["Date"])}), C(["a"]), C(["TRUE", ""]),
        Z([complex(nan, 1), complex(inf, inf)]), S.RVector("raw", [1]), I([1, 2, 3]), D([1.5] * 7, names(*"abcdefg")), M([1, 2, 3, 4], 2, 2), M([1], 1, 1), M([], 0, 3), ts([1, 2, 3]), I([1, 2], {"dim": S.NULL, "names": S.NULL}), ts([1, 2, 3], 2.0), I([1, 2], {"tsp": T, "class": C(["ts"])}), D([1.0, 2.0], {"tsp": D([nan, inf, None]), "class": C(["ts"])}), C(["a", "b"], {"tsp": D([1e300, 1e300, 1.0]), "class": C(["ts"])}),
