@@ -911,20 +911,27 @@
   dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
   dialog.sb-hosts-dlg .row > .sb-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
   dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes):disabled { opacity: .5; cursor: default; }
-  /* (a finger: the list's and the header's buttons large enough for one) */
+  /* (a finger: the header's buttons large enough for one, and the list's where the window is high enough: on a phone on
+     its side the chats and the files need the room themselves) */
   @media (pointer: coarse) {
-    body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h, body.ui-next main > .top button { min-height: 36px; box-sizing: border-box; }
-    body.ui-next :is(.sb-cs-btn, .sb-find-btn, #activity-btn, #chat-close) { min-width: 36px; }
-    body.ui-next #threads :is(.thread-more, .tnew-host, .tcaret), body.ui-next nav.side .ft-act { min-width: 36px; }
-    body.ui-next #threads .thost { padding-left: 0; }
-    body.ui-next nav.side .ft-row { min-height: 36px; }
+    body.ui-next main > .top button { min-height: 36px; min-width: 36px; box-sizing: border-box; }
     dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { min-height: 40px; }
   }
+  @media (pointer: coarse) and (min-height: 600px) {
+    body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h { min-height: 36px; min-width: 36px; box-sizing: border-box; }
+    body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next nav.side .ft-row { min-height: 36px; }
+    body.ui-next nav.side .ft-place .ft-act:not(.ft-plus, .ft-more) { display: none; } /* (New folder and Upload: in the + menu) */
+  }
   /* (forced colors, as Windows' contrast themes: the signs that are only a color keep theirs, what is shown or chosen
-     has an outline, and one's own messages a border) */
+     has the theme's own colors for it (its outline stays the focus's), and one's own messages a border) */
   @media (forced-colors: active) {
     .conn, .thread .dot, .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
-    .thread.on, #threads .asks-row.on, .ft-row.sel, #side-board.on { outline: 2px solid Highlight; outline-offset: -2px; }
+    :is(.thread, #threads .asks-row, #side-board).on, .ft-row.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board).on :not(.dot, .twait, .bcount, input), .ft-row.sel :not(.ft-dot, input) { color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board).on:focus-visible, .ft-row.sel:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
+    .ft-row:not(.sel):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+    :is(.thread, .ft-row) input { forced-color-adjust: auto; }
     .user .bubble { border: 1px solid CanvasText; }
   }
 </style>
