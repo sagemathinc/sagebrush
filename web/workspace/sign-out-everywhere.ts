@@ -134,15 +134,13 @@ async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, sh
       if ((signIn = code === "sign_in")) break;
     }
   }
-  // (whoever removed them, and an earlier time too: "all" is asked for again until it is done)
-  const unsealed = gone.size || ids === "all" ? await seal(keys) : undefined;
-  try {
-    const list = await clis(keys);
-    return { left: wanted(list), list, sure: true, tried, signIn, unsealed };
-  } catch {
-    const list = before.filter((d) => !gone.has(d.id));
-    return { left: wanted(list), list, sure: false, tried, signIn, unsealed };
-  }
+  let list: Cli[], sure = true;
+  try { list = await clis(keys); } catch { list = before.filter((d) => !gone.has(d.id)); sure = false; }
+  // (what removing them left to do: asked once the list is known, as a removal whose answer was lost is one all the same, and
+  // asked too while that isn't known. Whoever removed them, and an earlier time too: "all" is asked for again until it is done)
+  const out = !sure || wanted(shown).some((d) => !list.some((x) => x.id === d.id));
+  const unsealed = ids === "all" || gone.size || out ? await seal(keys) : undefined;
+  return { left: wanted(list), list, sure, tried, signIn, unsealed };
 }
 
 /** Why the account's key chain couldn't be read just now, if it is that this browser isn't signed in to `account` any more
@@ -253,13 +251,15 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
     draw();
   }
 
-  /** The list read again after it couldn't be: until it can, what the dialog says of it stays. */
+  /** The list read again after it couldn't be: until it can, what the dialog says of it stays. A removal that went through
+   *  meanwhile is finished then, or said not to be. */
   async function checkAgain(keys: Keys) {
     if (busy) return;
     busy = "read";
     say("Checking your command-line devices…");
     draw();
     const list = await clis(keys).catch(() => null), why = list ? null : await notSignedIn(host.account);
+    if (list) unsealed = await seal(keys);
     busy = null;
     if (list) {
       devices = { kind: "some", keys, list, sure: true };
