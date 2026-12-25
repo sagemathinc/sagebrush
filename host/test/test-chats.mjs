@@ -1004,6 +1004,42 @@ for (const agent of ["claude", "codex"]) {
     const e = evs(a.id).findLast((x) => x.type === "turn_error");
     ok(e.code === "host_not_signed_in" && !e.waits && !C3.retry(a.id, evs(a.id).at(-1).turn), "a turn that had begun its work: said, but never run again by itself", e);
   }
+  // ---- signed in while the host takes no messages, for an update: they go once it takes them again, or has started again
+  const inn = () => execFileSync("rm", ["-f", sign]), begun = (id) => evs(id).filter((e) => e.type === "turn_started").length;
+  for (const how of ["the update given up", "the update made"]) {
+    out(); const c = C3.create(agent); C3.send(c.id, { id: "c1", text: `${agent} while updating` }); await ends(c.id, 1);
+    C3.paused = "the host is restarting"; inn(); C3.signedIn(agent); await sleep(100);
+    ok(begun(c.id) === 1, "signed in as the host is about to restart: nothing begins", evs(c.id));
+    if (how === "the update given up") C3.paused = null; else { C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); }
+    ok(await ends(c.id, 2) && replies(c.id).includes(`${agent} while updating`) && begun(c.id) === 2, `…${how}: its message goes then, with nothing more asked`, evs(c.id));
+    C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); await sleep(200);
+    ok(begun(c.id) === 2, "…and once", evs(c.id));
+  }
+  // ---- what waited for a sign-in for a day: not sent any more, as the host runs on or as it starts again
+  const clock = Date.now, DAY = 24 * 3_600_000, dropped = (id) => C3.get(id).after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => `${e.params.id}:${e.params.reason}`).join();
+  try {
+    for (const again of [false, true]) {
+      const start = async () => { if (!again) return; C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); };
+      Date.now = clock; out();
+      const d = C3.create(agent), e = C3.create(agent), where = again ? "started again" : "running on";
+      C3.send(d.id, { id: "d1", text: `${agent} long ago` }); C3.send(e.id, { id: "e1", text: `${agent} the day before` }); await ends(d.id, 1); await ends(e.id, 1);
+      Date.now = () => clock() + DAY - 60_000; await start();
+      ok(dropped(d.id) === "" && begun(d.id) === 1, `${where}, just under a day: it still waits`, dropped(d.id));
+      // (one sent just now, to the program that still isn't signed in, takes what waited with it)
+      C3.send(e.id, { id: "e2", text: `${agent} only now` }); await ends(e.id, 2);
+      Date.now = () => clock() + DAY + 60_000; await start(); inn(); C3.signedIn(agent);
+      ok(await ends(e.id, 3) && replies(e.id).includes(`${agent} only now`) && !replies(e.id).includes("the day before") && dropped(e.id) === "e1:late", `${where}, over a day, then signed in: only what was sent since goes`, { r: replies(e.id), d: dropped(e.id) });
+      if (!again) {
+        // (signed in elsewhere, so nobody said so here: the person's next message goes alone)
+        Date.now = clock; out(); const g = C3.create(agent); C3.send(g.id, { id: "g1", text: `${agent} the week before` }); await ends(g.id, 1); inn();
+        Date.now = () => clock() + DAY + 60_000;
+        ok(C3.send(g.id, { id: "g2", text: `${agent} a new start` }) === "started" && await ends(g.id, 2) && replies(g.id).includes("a new start") && !replies(g.id).includes("the week before") && dropped(g.id) === "g1:late", "…nor does it go with the next message", { r: replies(g.id), d: dropped(g.id) });
+      }
+      const l = evs(d.id).at(-1);
+      ok(begun(d.id) === 1 && replies(d.id) === "" && dropped(d.id) === "d1:late" && l.type === "model_prep" && l.step === "back" && /wasn't signed in here within a day/.test(l.text) && !C3.retry(d.id, l.turn), "…a turn with nothing else is dropped, said, and not to be tried again", { l, d: dropped(d.id) });
+      ok(C3.send(d.id, { id: "d1", text: `${agent} long ago` }) === "started" && await ends(d.id, 2) && replies(d.id).includes("long ago"), "…the person can send it again", evs(d.id));
+    }
+  } finally { Date.now = clock; }
   C3.stopAll(); delete process.env.STUB_OUT; execFileSync("rm", ["-f", sign]);
 }
 done();

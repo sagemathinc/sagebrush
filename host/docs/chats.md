@@ -36,7 +36,7 @@ conversations open as usual.
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
-  sent again after an install failed). A dropped message never ran. Then,
+  sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
