@@ -160,6 +160,9 @@
    "SYNC_URL_KEY": {
     "type": "secret"
    },
+   "GRANT_TAG_KEY": {
+    "type": "secret"
+   },
    "REMOTE_RELAY": {
     "type": "durable-object",
     "worker": "sagebrush-site-dev",

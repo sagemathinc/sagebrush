@@ -111,6 +111,11 @@ for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e
   const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
 }
+// (a secret nothing reads any more, still declared on DEV: never in production)
+{
+  const at = [...cfg.matchAll(/\bGRANT_TAG_KEY\b/g)].map((m) => m.index);
+  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd, `the config names GRANT_TAG_KEY only inside a dev branch (${at.length} mention(s))`);
+}
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);
 ok(keyAt.length === 1 && keyAt[0] > envEnd && keyAt[0] < cfg.indexOf("\n            }),", envEnd) && /REMOTE_CHAL_KEY: bindings\.secret\(\)/.test(cfg), "the config binds REMOTE_CHAL_KEY once, as a secret, in production's branch only");
