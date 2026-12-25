@@ -3295,17 +3295,17 @@ class Panel:
         t = math.radians(rot)
         return self._drawn_width(s, ts, bold) * abs(math.sin(t)) + (ts + self._more_lines(s, ts, bold)) * abs(math.cos(t))
 
-    def _top_label_svg(self, s, x, P, ts, rot, kind="major"):
+    def _top_label_svg(self, s, x, P, ts, rot, kind="major", more=""):
         """an x tick label above the plot area, as matplotlib's label2: its box from 7 points (0.7 tick sizes) above
         the axes, turned by rot as a bottom label is, the turned box's bottom there"""
         far = self._tick_shift("x", kind)
         if rot:
             t = math.radians(rot)
-            bold = self.options.get("xtick_weight") == "bold"
+            bold = self.options.get("xtick_weight" if kind == "major" else "xminor_weight") == "bold"
             H = self._label_width(s, ts, bold) * abs(math.sin(t)) + (1.03 * ts + self._more_lines(s, ts, bold)) * abs(math.cos(t))
             cy = P.top - far - 0.7 * ts - H / 2
-            return self._tick_text(s, x, cy, ts, rot, bold)
-        return self._tick_text(s, x, P.top - far - 0.94 * ts - self._more_lines(s, ts), ts, 0)
+            return self._tick_text(s, x, cy, ts, rot, bold, more)
+        return self._tick_text(s, x, P.top - far - 0.94 * ts - self._more_lines(s, ts), ts, 0, False, more)
 
     def _top_labels_room(self, xt, minor=(), upright=False):
         """the height above the plot area x tick labels drawn above it take (labeltop, major and minor), as drawn, or as if
@@ -4012,7 +4012,7 @@ class Panel:
             if g[2] == "inout":
                 return ("m0 %s" if a == "x" else "m%s 0") % _fmt(-n / 2) + go + _fmt(n)
             return go + _fmt(-n if g[2] == "in" else n)
-        xfar, xnear, ygap, ynear = self._tick_shift("x"), self._tick_shift("x", "minor"), self._ytick_gap(), self._ytick_gap("minor")
+        xfar, ygap, ynear = self._tick_shift("x"), self._ytick_gap(), self._ytick_gap("minor")
         xrot = float(o.get("xtick_rotation") or 0) % 360
         # (turned y labels: _ytick_turned, matplotlib's rotation= and labelrotation; upright ones as before; none at a
         # non-finite angle)
@@ -4104,9 +4104,7 @@ class Panel:
                         mt.append("M%s %s%s" % (_fmt(p[0]), _fmt(ax_y), mark("x", "minor", 1, 2.3 if frame else 1.7)))
                     if lab and o.get("xminor_labels_top") and mangle is not None:
                         # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
-                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - xnear - 0.94 * ts)) if mrot else ""
-                        labels.append('<text x="%s" y="%s" text-anchor="middle"%s%s>%s</text>' % (
-                            _fmt(p[0]), _fmt(P.top - xnear - 0.94 * ts), rot, mw, lab))
+                        labels.append(self._top_label_svg(lab, p[0], P, ts, mrot if mangle else 0, "minor", mw))
                     if lab and o.get("xminor_labels") is not False and mangle is not None:
                         ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts, "minor")
                         if mangle:  # (turned as the major ones are)
