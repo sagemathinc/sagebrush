@@ -1481,7 +1481,7 @@ def _check_like(like):
     from _pyjs_types import lookup
     if lookup(type(like), "__array_function__")[0]:
         raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
-    if not isinstance(like, ndarray):
+    if not isinstance(like, (ndarray, _matrix_type)):
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
 
 
