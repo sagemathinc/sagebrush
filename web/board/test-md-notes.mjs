@@ -116,8 +116,8 @@ try {
   // a picture pasted, wherever the caret is in the note: the note's picture, its text as it was; more of them, one where it
   // has one and one in a group: beside it, still written in; one still being read as the note is left; what is no picture: said
   const nodes = () => ev(() => sagebrush.board.snapshot().doc.nodes);
-  const paste = (n = 1, type = "image/png") => ev(async ([n, type]) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) { const c = document.createElement("canvas"); c.width = 30; c.height = 20 + i; c.getContext("2d").fillRect(0, 0, 9, 9); const b = await new Promise((r) => c.toBlob(r)); dt.items.add(new File([type === b.type ? b : "words"], "image.png", { type })); }
-    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, [n, type]);
+  const paste = (n = 1, type = "image/png", times = 1) => ev(async ([n, type, times]) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) { const c = document.createElement("canvas"); c.width = 30; c.height = 20 + i; c.getContext("2d").fillRect(0, 0, 9, 9); const b = await new Promise((r) => c.toBlob(r)); dt.items.add(new File([type === b.type ? b : "words"], "image.png", { type })); }
+    while (times--) document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, [n, type, times]);
   const pic = () => pg.waitForFunction(() => document.querySelector(".board-editing .be-pic img")?.naturalWidth === 30).then(() => true, () => false);
   await load({ ...DOC, title: "Pasted" }); await twice(await word("plain")); await inNew(); await press("Control+End"); await paste();
   eq("a picture pasted in a note: shown in it, still written in", [await pic(), await state()], [true, { on: "b", me: true, mb: false, focus: true }]);
@@ -148,7 +148,19 @@ try {
   await twice(await word("page One")); await inNew(); await paste(); await press("Escape"); await left(); await press("Delete");
   eq("...its note deleted: said", await pg.waitForFunction(() => /The picture wasn't added/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText), { timeout: 5000 }).then(() => true, () => false), true);
   eq("...and nothing of it on the board", await ev(() => sagebrush.board.snapshot().doc.pages[0].nodes.map((x) => [x.id, !!x.image])), [["z", false]]);
-  await slowly(false);
+  // ...a second one pasted while the first is read, and one that comes when the note has got another meanwhile: beside it, none lost
+  const both = async () => { const ns = await nodes(), b = ns.find((x) => x.id === "b"); return [!!b.image, ns.filter((x) => !["a", "b", "g"].includes(x.id)).map((x) => !!x.image)]; };
+  await load({ ...DOC, title: "One after the other" }); await twice(await word("plain")); await inNew(); await paste(1, "image/png", 2); await sleep(900); await press("Escape"); await left();
+  eq("...a second while the first is read: both", await both(), [true, [true]]);
+  await load({ ...DOC, title: "Left, then another" }); await twice(await word("plain")); await inNew(); await paste(); await press("Escape"); await left();
+  await slowly(false); await twice(await word("plain")); await inNew(); await paste(); await pic(); await press("Escape"); await left(); await sleep(700);
+  eq("...it has another by the time the first comes: both", await both(), [true, [true]]);
+  // the page left while an input method is at work in a note (by a button, no click in the page): what it has so far is in it
+  for (const src of [false, true]) {
+    await load(two("Composing" + (src ? " in the source" : ""))); await twice(await word("page One")); await inNew(); if (src) await press("Control+Shift+m"); await press("Control+End");
+    await pg.cdp("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 }); await sleep(50); await ev(() => document.querySelector("[data-sbb=pgnext]").click()); await word("page Two"); await left(); await sleep(100);
+    eq("composing" + (src ? " in its source" : "") + ", and the page is left: kept", await pages(), [[["on page Oneか", false]], [["on page Two", false]]]); if (src) await ev(() => localStorage.removeItem("sagebrush-md-source"));
+  }
   await load({ ...DOC, title: "Not a picture" }); await twice(await word("plain")); await inNew(); await paste(1, "application/pdf");
   eq("...what is no picture: said", await pg.waitForFunction(() => /Only PNG/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText)).then(() => true, () => false), true); await press("Escape"); await left();
   // the caret at the letter that was double-clicked, though the editor lays code, formulas and quotes out otherwise
@@ -197,6 +209,11 @@ try {
   await pg.cdp("Network.enable"); await pg.cdp("Network.setCacheDisabled", { cacheDisabled: true }); await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
   await twice(await word("last")); await pg.waitForFunction(() => !!document.querySelector(".board-editing :is(.mb, .me)")); eq("the blocks meanwhile", (await state()).mb, true); await press("End", "~ fi"); await inNew(); await press("~rst"); await outside();
   eq("the file late: nothing typed is lost", (await node("a")).text, MD + " first");
+  // ...and never while an input method is at work in the blocks: once it's done
+  await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await go("?editor=new&ime"); await one("abc"); await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1 });
+  await twice(await word("abc")); await pg.waitForFunction(() => !!document.querySelector(".board-editing :is(.mb, .me)")); await press("End"); await pg.cdp("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 });
+  await pg.waitForFunction(() => performance.getEntriesByType("resource").some((r) => /mdeditor/.test(r.name) && r.responseEnd > 0), { timeout: 15000 }).catch(() => {}); await sleep(400); const during = (await state()).mb; await pg.cdp("Input.insertText", { text: "愛" }); await inNew(); await press("~x", "Escape"); await left();
+  eq("the file late, an input method at work: after it", [during, (await node("a")).text], [true, "abc愛x"]);
   // ...after lines that end as on Windows; and Undo goes back through what was typed in the blocks
   const latency = (ms) => pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: ms, downloadThroughput: -1, uploadThroughput: -1 });
   for (const [md, word1, keys, then, want] of [["# Header\r\nsecond", "second", ["Home", "ArrowRight"], ["~X"], "# Header\r\nsXecond"], ["abc", "abc", ["End", "~y"], ["Control+z"], "abc"]]) {
