@@ -90,6 +90,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
 | `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
+| `src/drive/`, `src/verbs/drive.ts` | the host's folder saved to the person's cloud, encrypted, off until they turn it on ([docs/drive.md](docs/drive.md)) |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
@@ -163,7 +164,8 @@ The token list (`--tokens FILE`) is a versioned state file. It holds each token'
 - `account`: 1 to 200 characters, any name you choose. A client reaches only hosts registered under its own token's
   account, so give a person's host and their clients the same one.
 - The file is read again when it changes, so adding or removing a line needs no restart. A removed token opens nothing
-  new; what it has open stays open. A bad file stops the relay at start; a bad edit later leaves the last good list.
+  new; what it has open stays open. A bad file stops the relay at start. After a bad edit later nobody new is let in until it's
+  right again: they're told to come again (4408), not that they aren't allowed.
 
 A self-hosted Sagebrush site can be the relay itself, with no token file
 (`web/cloud/portable/RUNBOOK.md`, section 14).
