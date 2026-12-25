@@ -94,13 +94,14 @@ export class SyncAccount extends BaseAccount {
     let tries = 0, before = 0;
     self.set = (k, v) => {
       if (k === "claim_tries") (tries = Number(v)), (before = Date.now());
-      if (k === "claim_retry_at") this.claimRetries.push({ tries, before, after: Date.now(), retryAt: Number(v) });
+      if (k === "claim_retry_at") this.claimRetries.push({ tries, before, after: Date.now(), retryAt: Number(v), alarm: null, armed: 0 });
       set.call(this, k, v);
     };
   }
-  private claimRetries: { tries: number; before: number; after: number; retryAt: number }[] = [];
+  /** `alarm`: when the alarm that made the retry set the next one for; `armed`: the clock once it had */
+  private claimRetries: { tries: number; before: number; after: number; retryAt: number; alarm: number | null; armed: number }[] = [];
   /** The retries of an owed claim release since this object started. */
-  async testClaimRetries(): Promise<{ tries: number; before: number; after: number; retryAt: number }[]> {
+  async testClaimRetries(): Promise<SyncAccount["claimRetries"]> {
     return this.claimRetries;
   }
   async fetch(req: Request): Promise<Response> {
@@ -134,7 +135,10 @@ export class SyncAccount extends BaseAccount {
       this.alarmGate.waiting = true;
       await this.alarmGate.wait;
     }
-    return super.alarm();
+    const had = this.claimRetries.length;
+    await super.alarm();
+    const made = this.claimRetries.length > had ? this.claimRetries.at(-1) : undefined;
+    if (made) (made.armed = Date.now()), (made.alarm = await this.ctx.storage.getAlarm());
   }
 }
 export class SyncDoc extends BaseDoc {

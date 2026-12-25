@@ -184,6 +184,8 @@ try {
     const e = await enable(s3);
     ok(e.status === 200 && (await put(s3, Buffer.from("G3's file"))) === 201, "G3, run 4 (fixed plan): on, a file uploaded (a claim taken in D1)");
     const a = await stub();
+    // (its alarm held, so no retry is made here: run 5 sees them from the first)
+    await a.testGateAlarm({ on: true });
     await a.setFailClaim({ on: true });
     const r = await a.releaseClaim({ account: G3 });
     const b = await a.budget();
@@ -197,17 +199,19 @@ try {
   {
     const a = await stub();
     const b0 = await a.budget();
-    const n0 = (await a.inspect({})).alarms;
     // (what the object decided, never how long an alarm took to come: a busy machine runs alarms late, so the times
-    // between them needn't grow.  Four retries, however long they take)
-    await until(async () => (await a.testClaimRetries()).length >= 4, 60_000);
-    const n = (await a.inspect({})).alarms - n0;
-    const tries = await a.testClaimRetries();
+    // between them needn't grow.  Five retries, the fifth at the 4 s cap, however long they take)
+    const made = async () => (await a.testClaimRetries()).filter((t) => t.alarm !== null);
+    await until(async () => (await made()).length >= 5, 90_000);
+    // (both since this object started; the alarms first, so a retry made in between isn't missing its own)
+    const n = (await a.inspect({})).alarms, tries = await made();
     const b1 = await a.budget();
     ok(b0?.dirty === true && b1?.dirty === true, `G3, run 5 (no plan, D1 failing): the release still owed (dirty) (${j({ before: b0?.dirty, after: b1?.dirty })})`);
-    ok(tries.length >= 4 && n <= tries.length + 2, `G3, run 5: the alarm ran for the retries, not in a loop: ${n} alarm(s), ${tries.length} retries`);
     const wait = (t) => Math.min(4000, 200 * 2 ** t.tries);
-    ok(tries.length >= 4 && tries.every((t, i) => t.retryAt - t.before >= wait(t) && t.retryAt - t.after <= wait(t) && (i === 0 || t.tries === tries[i - 1].tries + 1)), `G3, run 5: each retry's wait doubles, 400 ms to 4 s: ${j(tries)}`);
+    ok(tries.length >= 5 && n <= tries.length + 1, `G3, run 5: the alarm ran for the retries, not in a loop: ${n} alarm(s), ${tries.length} retries`);
+    ok(tries.length >= 5 && tries.every((t, i) => t.tries === i + 1 && t.retryAt - t.before >= wait(t) && t.retryAt - t.after <= wait(t)), `G3, run 5: the first retry waits 400 ms, each after it twice as long, to 4 s: ${j(tries)}`);
+    // (at the retry's time; later only if that had passed by the time the alarm was set)
+    ok(tries.every((t) => t.alarm >= t.retryAt && t.alarm <= Math.max(t.retryAt, t.armed + 1)), `G3, run 5: the alarm is set for each retry's time: ${j(tries)}`);
     ok(tries.every((t, i) => i === 0 || t.after >= tries[i - 1].retryAt), `G3, run 5: no retry before the wait set by the last is over: ${j(tries)}`);
   }
   await mf.dispose();
