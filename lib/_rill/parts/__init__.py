@@ -21,8 +21,12 @@ class Joined:
         self.name, self.part, self.method, self.function = name, part, method, None
 
     def __call__(self, sess, call, args):
-        from ..adapt import run_method, run
-        return (run_method if self.method else run)(self, sess, call, args)
+        from ..adapt import run, run_method, settled, view
+        if not self.method:
+            return run(self, sess, call, args)
+        # (called outside the evaluator's loop, as by a part's function that asked for it: its value; in it dispatch.py
+        # calls run_method)
+        return settled(view(sess).rill, run_method(self, sess, call, args))
 
 
 def add(part, load, functions="", methods="", values=""):
@@ -47,7 +51,9 @@ class Table(dict):
         return value
 
     def get(self, name, default=None):
-        return self[name] if name in self else default
+        # (every call of a function asks for its signature: base's own are found at once)
+        value = dict.get(self, name, self)
+        return value if value is not self else self[name] if name in self.theirs else default
 
     def __iter__(self):
         return iter({**dict.fromkeys(self.keys()), **self.theirs})
@@ -59,3 +65,14 @@ def table(own, theirs):
     out = Table((name, v) for name, v in own.items() if name not in theirs)
     out.theirs = theirs
     return out
+
+
+# (the group Ops; here, not in dispatch.py, as R's start needs it with the first part that has a method)
+OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
+
+
+def generics(methods):
+    """The functions these methods ("generic.class") can be for: what stands before any of a name's dots, and for one
+    of the group Ops each operator.  No other function has to look for a method (eval.Session._apply)."""
+    out = {key[:i] for key in methods for i, c in enumerate(key) if c == "."}
+    return out | OPS if "Ops" in out else out

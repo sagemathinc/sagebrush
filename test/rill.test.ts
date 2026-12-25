@@ -844,6 +844,11 @@ with mem.Reservation(2 * S, 0, "held"):
     r["4 MiB of them"] = read(4096)
     now[0] += 1
     r["after a while"] = read(1)
+    # (0.047 seconds later, then 0.055 after the first; and by a clock that went back)
+    r["by its age"] = []
+    for after in (0.03125, 0.015625, 0.0078125, -500.0):
+        now[0] += after
+        r["by its age"].append(read(1))
     # (what is large is always measured anew, and so is the next one after it)
     free[0] = 5 * S
     r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
@@ -874,13 +879,35 @@ def nested(n):
 r["nested"] = [nested(1144000), nested(1143999)]
 # (alone, a small one isn't measured)
 r["alone"] = refused(S)
+# (many small values: hold() counts what is a quarter of what one operation takes unchecked, and no less)
+def held(*reservations):
+    before = mem.open_bytes()
+    with mem.Held() as many:
+        for one in reservations:
+            many.add(one)
+        inside = mem.open_bytes() - before
+    return inside, mem.open_bytes() - before
+now[0] += 1
+free[0] = 5 * S
+r["hold"] = [held(mem.hold(n)) for n in (S // 4 - 1, S // 4, S)] + [held(mem.hold(S // 2, 1000))]
+r["Held"] = held(mem.hold(S), mem.hold(S // 2), mem.reserve(10, "integer"), mem.hold(8))
+def past():
+    with mem.Held() as many:
+        many.add(mem.hold(3 * S))
+        many.add(mem.hold(2 * S + 1, 1000))
+try:
+    past()
+except _memguard.SagebrushMemoryError as e:
+    r["past"] = [e.r_bytes, mem.open_bytes()]
+r["text"] = [mem.text_bytes(t) for t in ("", "abc", "ab\u00e9", "\u{1f431}")]
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
   // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
-  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [[true, 1], [false, 1], [false, 1]],
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, "by its age": [0, 0, 1, 1], large: [[true, 1], [false, 1], [false, 1]],
     "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
-    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0], open: 0 });
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0],
+    hold: [[0, 0], [262144, 0], [1048576, 0], [524288, 0]], Held: [1048576 + 524288 + 320, 0], past: [8000, 0], text: [0, 3, 12, 4], open: 0 });
 });
 
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
@@ -2633,6 +2660,8 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
     ["base.py", 'PREFLIGHT = {"cat": print_}\n', /PREFLIGHT assigned more than once/],
     ["base.py", 'PREFLIGHT["probe"] = cat\n', /^preflight:probe$/],
     ["base.py", 'VALUES["probe"] = cat\n', /^value:probe$/],
+    ["parts/names/probe.py", 'add("probe", load, NAMES)\n', /probe\.py:1: a part's names in a form the census can't read/],
+    ["parts/names/probe.py", 'add("probe", load, "evil")\n', /^builtin:evil$/],
   ];
   for (const [file, code, want] of MUTANTS) {
     const dir = mkdtempSync(join(tmpdir(), "rill-census-"));

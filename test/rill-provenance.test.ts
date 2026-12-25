@@ -262,7 +262,10 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["", "Error in foo(zz) : bad\n", "Error: bad\n"],
     ["", "Warning message:\nIn inner(zz) : bad\n", "Warning message:\nbad \n"],
     ["", 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: In zz <- inner(1) :\n  bad\n  more\n', 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: bad\n  more \n'],
-    ["", "Error: bad\n", "Error: bad\n"], ["", own, own], ["", "Error in `foo()`:\n! bad\n", "Error in `foo()`:\n! bad\n"],
+    ["", "Error: bad\n", "Error: bad\n"], ["", own, own],
+    // (a call of values alone, as do.call() makes one, is no line of a function)
+    ["", "Error in c(1, 2) : bad\nIn addition: Warning message:\nIn c(1, 2) : bad\n", "Error in c(1, 2) : bad\nIn addition: Warning message:\nIn c(1, 2) : bad\n"],
+    ["", "Error in `foo()`:\n! bad\n", "Error in `foo()`:\n! bad\n"],
     // (try()'s text for an error without a call; " : " in a string of the call; a message's own "Calls: " line)
     ["", 'Error in inner("p : q") : bad\nError in inner(zz) : \n  worse\nCalls: none\nmore\nCalls: foo -> inner\n', "Error : bad\nError: worse\nCalls: none\nmore\n"],
     ["", 'Error in inner("x : y", 1) : bad : worse\n', "Error: bad : worse\n"],
@@ -284,7 +287,7 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
     ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
-  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<environment: namespace:base>\n", ""], ["<simpleError in x$y: bad>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
     // (warnings' headers that no masking reached: a report or an immediate header in printed output, or one after an unfinished line)
     ["Warning message:\nIn inner(zz) : bad\n", ""], ["Warning messages:\n1: In foo(\"x\", 1 + (0+2i)) : fine\n2: In inner(zz) :\n  bad\n", ""], ["", "checking Warning in inner(zz) : bad\n"]];
   // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)

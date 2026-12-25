@@ -4,6 +4,7 @@ dispatch does for these generics.  Base R's own classes stay in Rill's own code;
 up here, and those of Rill's parts (parts/), which hold for any generic and for replacement functions.
 """
 
+from .parts import OPS
 from .values import Lang, sym
 
 
@@ -21,12 +22,20 @@ def method_for(sess, generic, value):
     return s3_method(sess, generic, cls.data)
 
 
+def _applied(f, sess, e, args):
+    """A method's value for this call, or the evaluator's Callback for a part's generator."""
+    if getattr(f, "joined", False):
+        from .adapt import run_method
+        return run_method(f, sess, e, args)
+    return f(sess, e, args)
+
+
 def index_method(sess, name, e, args):
     """A package's [ or [[ method for the first argument's class, applied; None to use Rill's own."""
     if not args:
         return None
     f = method_for(sess, name, args[0][1])
-    return None if f is None else f(sess, e, args)
+    return None if f is None else _applied(f, sess, e, args)
 
 
 def apply_method(sess, name, e, args):
@@ -37,7 +46,7 @@ def apply_method(sess, name, e, args):
     if name in OPS:
         return apply_ops(sess, name, e, args)
     f = part_method(sess, name, _dispatched(sess, name, args))
-    return None if f is None else f(sess, e, args)
+    return None if f is None else _applied(f, sess, e, args)
 
 
 def _dispatched(sess, name, args):
@@ -62,11 +71,11 @@ def replacing(sess, f, target, e, args):
     if not getattr(f, "joined", False):
         return sess._apply(f, e, args)
     from .adapt import Primitive, run_matched, spec
-    written = None
-    if not isinstance(spec(f).signature, Primitive):
-        # (the call R makes of it, R Language Definition, 3.4.4: `f<-`(`*tmp*`, i, value = 1))
-        e = written = Lang(sym(name), [(None, sym("*tmp*"))] + target.args[1:] + args[-1:] * setting)
-    return run_matched(f, sess, e, args, written)
+    if isinstance(spec(f).signature, Primitive):
+        return run_matched(f, sess, e, args)
+    # (the call R makes of it, R Language Definition, 3.4.4: `f<-`(`*tmp*`, i, value = 1))
+    call = Lang(sym(name), [(None, sym("*tmp*"))] + target.args[1:] + args[-1:] * setting)
+    return run_matched(f, sess, call, args, name)
 
 
 def print_call(sess, call, args):
@@ -86,9 +95,6 @@ def print_method(sess, value):
     return True
 
 
-OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
-
-
 def ops_method(sess, op, e1, e2, call):
     """The Ops group method for `e1 op e2` (or `op e1`): R's rule, the left operand's method or the right's; when
     both have one and they differ, R warns "Incompatible methods" and uses the internal operator (None)."""
@@ -105,4 +111,4 @@ def apply_ops(sess, name, e, args):
     if name not in OPS or not args or len(args) > 2:
         return None
     f = ops_method(sess, name, args[0][1], args[1][1] if len(args) == 2 else None, e)
-    return None if f is None else f(sess, e, args)
+    return None if f is None else _applied(f, sess, e, args)

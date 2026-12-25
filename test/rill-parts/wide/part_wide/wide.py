@@ -1,0 +1,153 @@
+"""wide: the code of a second part, small functions that use what the form gives and say what they got."""
+from ...adapt import (EMPTY, GLOBAL_ENV, NULL, Call, Eval, Force, Name, Promise, RError, Run, RVector, assign, chr_, deparse,
+                      dbl, find_function, int_, invisible, is_env, lgl, make_call, method_for, names_in, to_strings)
+
+
+def said(name, value):
+    """An argument as text: its name, and what it is."""
+    if isinstance(value, Promise):
+        text = "promise " + deparse(value.expr)
+    elif value is EMPTY:
+        text = "empty"
+    elif isinstance(value, RVector):
+        text = " ".join(str(v) for v in to_strings(value))
+    else:
+        text = deparse(value) if isinstance(value, (Name, Call)) else type(value).__name__
+    return "%s=%s" % (name or "", text)
+
+
+def says(what):
+    """A function that gives its name and its arguments as it got them."""
+    return lambda sess, call, args: chr_([what] + [said(n, v) for n, v in args])
+
+
+def gen(sess, call, args):
+    given = dict(args)
+    return (yield Run(given["g"], [])) if "g" in given else NULL
+
+
+def gen_method(sess, call, args):
+    """Calls g, and says when it is closed."""
+    try:
+        return (yield Run(dict(args)["g"], []))
+    finally:
+        if sess.option("digits") == 3:
+            sess.out("closed\n")
+
+
+def set_gen(sess, call, args):
+    given = dict(args)
+    if "g" in given:
+        yield Run(given["g"], [])
+    x = given["x"]
+    return RVector(x.type, list(x.data) + list(given["value"].data), x.attrs)
+
+
+def called(name):
+    """A method that calls the program's function `step`, if there is one, and says what it got."""
+    def method(sess, call, args):
+        step = find_function(sess, "hook")
+        if step is not None:
+            yield Run(step, [])
+        return chr_([name] + [said(n, v) for n, v in args])
+    return method
+
+
+def set_part(sess, call, args):
+    given = dict(args)
+    step = find_function(sess, "hook")
+    if step is not None:
+        yield Run(step, [])
+    x = given["x"]
+    return RVector("character", ["set"] + [said(n, v) for n, v in args if n != "x"], x.attrs)
+
+
+def total(sess, call, args):
+    return dbl([sum(v.data[0] for _, v in args)])
+
+
+def exprs(sess, call, args):
+    return chr_([said(n, v) for n, v in args])
+
+
+def where(sess, call, args, env):
+    return chr_(["global" if env is GLOBAL_ENV else " ".join(names_in(env))])
+
+
+def lazily(sess, call, args):
+    given = dict(args)
+    if "env" in given:
+        return lgl([is_env(given["env"].env)])
+    value = given["x"].value()
+    return chr_([said("x", value), str(given["x"].done)])
+
+
+def applied(sess, call, args):
+    given = dict(args)
+    return sess.apply(given["f"], [given["x"]] if "x" in given else [])
+
+
+def returns(sess, call, args):
+    given = dict(args)
+    env = (yield Force(given["env"])) if "env" in given else given["expr"].env
+    value = yield Eval(given["expr"].expr, env, own_return=True)
+    sess.out("went on\n")
+    return value
+
+
+def runs(sess, call, args):
+    """f called with the promises that are left; how: "call" for a call of its own in errors, "note" for a note."""
+    given = dict(args)
+    how = to_strings((yield Force(given["how"])))[0] if "how" in given else ""
+    f = yield Force(given["f"])
+    rest = [(n, v) for n, v in args if n not in ("f", "how")]
+    return (yield Run(f, rest, "a note" if how == "note" else None, make_call("mine", Name("q")) if how == "call" else None))
+
+
+def kept(sess, call, args):
+    """How often it was called in this session, and sets the program's variable `k`."""
+    try:
+        sess.count += 1
+    except AttributeError:
+        sess.count = 1
+    if args:
+        assign(GLOBAL_ENV, "k", args[0][1])
+    return int_([sess.count])
+
+
+def breaks(sess, call, args):
+    raise RError("broken", call)
+
+
+def quiet(sess, call, args):
+    """Its argument's value, which R doesn't print."""
+    return invisible((yield Force(args[0][1])))
+
+
+def loud(sess, call, args):
+    """Its argument's value, which R prints whatever the argument was."""
+    return (yield Force(args[0][1]))
+
+
+def asks(sess, call, args):
+    """A generic whose arguments aren't evaluated: it asks for gen()'s method and calls it itself."""
+    values = []
+    for name, p in args:
+        values.append((name, (yield Force(p))))
+    return method_for(sess, "gen", values[0][1])(sess, call, values)
+
+
+def of_class(name):
+    """A function that gives a value this class, or takes it away."""
+    return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
+
+
+FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
+             "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
+             "[<-.money": set_part, "mean.money": called("mean"), "Ops.money": called("Ops"), "+.coin": called("+"),
+             "length.money": called("length"), "abs.money": called("abs"), "summary.coin": says("summary"),
+             "needs.money": says("needs"), "needs": says("needs own"), "@": says("@ own"), "total": total,
+             "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where,
+             "lazily": lazily, "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
+             "quiet": quiet, "loud": loud, "asks": asks, "holes": says("holes")}
+OBJECTS = {"month.abb": chr_(["one", "two"])}

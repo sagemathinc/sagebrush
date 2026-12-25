@@ -253,6 +253,7 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = dict(parts.METHODS)
+        self.s3_generics = parts.generics(self.s3_methods)  # (the functions one of them may be for)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -461,6 +462,9 @@ class Session:
                             if e.items:
                                 raise NotSupported("a function's formal arguments as a value (a pairlist)")
                             val, self.visible, mode = NULL, True, "return"
+                        elif isinstance(e, Callback):
+                            # (a part's generator, as a method of `$` or as a step of a replacement)
+                            mode, expr, val = self._resume(e, None, konts)
                         else:
                             raise NotSupported("evaluating this kind of value")
                         continue
@@ -569,6 +573,9 @@ class Session:
                         # (x$name: only x is evaluated; the name is the field's, never a variable)
                         _, e, f = k
                         val = self._apply(f, e, [(None, val)])
+                        if isinstance(val, Callback):
+                            expr, mode = val, "eval"
+                            continue
                     elif kind == "repl":
                         _, e, st = k
                         step, st = self._replace(e, st, val, konts)
@@ -1114,7 +1121,10 @@ class Session:
                   "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
-            st["args"].append((st["levels"][k].args[j][0], val))
+            if j is None:
+                self._replaced(st, val)
+            else:
+                st["args"].append((st["levels"][k].args[j][0], val))
         while True:
             nxt = self._repl_next(st)
             if nxt is not None:
@@ -1124,11 +1134,14 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
+                    new = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
                 else:
-                    st["new"] = self._replacing(st["setters"][k], lv, e,
-                                                [(None, objs[k])] + st["args"] + [("value", st["new"])])
-                st["cur"] = None
+                    new = self._replacing(st["setters"][k], lv, e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                if isinstance(new, Callback):
+                    st["at"] = (k, None)
+                    konts.append(("repl", e, st))
+                    return new, st
+                self._replaced(st, new)
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
                 return None, st
@@ -1144,10 +1157,20 @@ class Session:
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
+    def _replaced(self, st, new):
+        """Keep what the current step of a replacement gave."""
+        what, k = st["cur"]
+        if what == "get":
+            st["objs"][k - 1] = new
+        else:
+            st["new"] = new
+        st["cur"] = None
+
     def _replacing(self, f, target, e, args):
         """One step of a replacement: f, the function that reads or sets target, applied to the arguments as they are
         written."""
-        if getattr(f, "joined", False) or self.s3_methods:
+        if getattr(f, "joined", False) or self.s3_generics and "class" in (getattr(args[0][1], "attrs", None) or ()) and \
+                target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
             from .dispatch import replacing
             return replacing(self, f, target, e, args)
         return self._apply(f, e, args)
@@ -1208,7 +1231,8 @@ class Session:
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
-            if self.frame is None:
+            if self.frame is None and not any(k[0] == "environment" and k[4] is None for ks in self.stacks for k in ks):
+                # (an evaluation in the global environment that a return() ends, _InEnvironment.returns, is one)
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
@@ -1481,7 +1505,7 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods:
+        if name in self.s3_generics and _any_class(args):
             # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
             from .dispatch import apply_method
             v = apply_method(self, name, e, args)
@@ -1543,6 +1567,14 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def _any_class(args):
+    for _, v in args:
+        attrs = getattr(v, "attrs", None)
+        if attrs and "class" in attrs:
+            return True
+    return False
 
 
 def _control_arg(call, index):

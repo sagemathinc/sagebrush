@@ -23,17 +23,21 @@ try:
 except OverflowError as e:
     print(e)
 `;
-  const run = (command: string, args: string[]) => {
+  const run = (umask: string, command: string, args: string[]) => {
     const dir = mkdtempSync(join(tmpdir(), "mkdir-mode-"));
     try {
-      const r = spawnSync("sh", ["-c", 'umask 027 && exec "$@"', "sh", command, ...args, "-c", src], { cwd: dir, encoding: "utf8", timeout: 50000 });
+      const r = spawnSync("sh", ["-c", `umask ${umask} && exec "$@"`, "sh", command, ...args, "-c", src], { cwd: dir, encoding: "utf8", timeout: 50000 });
       assert.equal(r.status, 0, r.stderr);
       return r.stdout;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  const ours = run(process.execPath, [CLI]);
-  assert.equal(ours, run("python3", ["-I"]));
+  const ours = run("027", process.execPath, [CLI]);
+  assert.equal(ours, run("027", "python3", ["-I"]));
   assert.match(ours, /^0o750\n0o700\n0o1750\n0o550\n0o1750\n0o750\n0o750\n0o750\n/);
+  // (a umask that takes nothing of the default mode: all of 0o777)
+  const open = run("000", process.execPath, [CLI]);
+  assert.equal(open, run("000", "python3", ["-I"]));
+  assert.equal(open.split("\n")[7], "0o777");
 });
