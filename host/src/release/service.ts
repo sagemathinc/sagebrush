@@ -501,6 +501,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     if (prev.port !== null) put(portFile(dir), prev.port);
     putExeBack(old1);
     if (links && prev.current && prev.current !== linkVersion(L.current)) {
+      // (what this version brought up to its own formats, as the one before can read it)
+      restoreOlder(dir, prev.current, say);
       rmSync(L.pending, { force: true }); rmSync(L.starts, { force: true });
       if (prev.previous) try { switchTo(dir, prev.previous); } catch {}
       switchTo(dir, prev.current);

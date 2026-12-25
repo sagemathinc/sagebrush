@@ -4,6 +4,9 @@
 //   - A pending upgrade to the version bin/current names: this start is counted (a line in <dir>/upgrade-starts) before
 //     the program runs. After MAX_ATTEMPTS counted starts, bin/current goes back to the version it came from, which runs
 //     at once, and does the rest itself (upgrade.ts startupCheck): the note, the failed versions, its state files.
+//   - But a new version that got as far as bringing state files up to its own formats (there are copies of the old ones)
+//     gets PUT_BACK_STARTS more, in which it does nothing but put them back and go back itself: the version before may be
+//     one that doesn't know of the copies, and couldn't read the files.
 //   - A new version still on trial after TRIAL_SECONDS, not counting the time it waits for its port, is hung: it's ended,
 //     and the service starts it again, which counts.
 // Each step is one append or one rename, so a power cut between any two leaves something the next start goes on from.
@@ -18,6 +21,8 @@ import { writeFileAtomic } from "../state-file.ts";
 export const STARTER_ENV = "SB_HOST_STARTER";
 /** How many starts a new version gets to come up healthy; the next one goes back. */
 export const MAX_ATTEMPTS = 2;
+/** How many more it gets, if it changed state files, to put them back and go back itself. */
+export const PUT_BACK_STARTS = 2;
 /** How long one start may take: two minutes to come up, and then to stay up for a while (upgrade.ts SETTLE_MS).
  *  (SB_TRIAL_SECONDS: a test's own) */
 export const TRIAL_SECONDS = 150;
@@ -37,7 +42,9 @@ if [ -f "$pending" ]; then
   from=$(field from) to=$(field to)
   if [ -n "$to" ] && [ "$(readlink "$bin/current")" = "../versions/$to/sagebrush-host" ]; then
     n=$(grep -cxF -e "$to" "$starts" 2>/dev/null)
-    if [ "\${n:-0}" -ge ${MAX_ATTEMPTS} ] && [ -n "$from" ] && [ -x "$(exe "$from")" ]; then
+    most=${MAX_ATTEMPTS}
+    [ -d "$dir/state/before-$from" ] && most=${MAX_ATTEMPTS + PUT_BACK_STARTS}
+    if [ "\${n:-0}" -ge "$most" ] && [ -n "$from" ] && [ -x "$(exe "$from")" ]; then
       rm -f "$bin/current.tmp-$$"
       ln -s "../versions/$from/sagebrush-host" "$bin/current.tmp-$$" && mv -f "$bin/current.tmp-$$" "$bin/current" &&
         echo "[upgrade] $to didn't come up in $n starts: back to $from" >&2

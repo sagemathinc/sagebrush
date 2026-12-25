@@ -22,8 +22,10 @@
 //   again instead, whatever is wrong with the new one: `from` then writes the note (startupCheck). Started some other way
 //   (a supervisor that runs bin/current itself), the new version counts its own starts, and switches back itself.
 // - State files the new version brought up to a newer format while on trial, which `from` couldn't read: each is copied to
-//   <dir>/state/before-<from> first (keepOlder), and `from` puts them back at its next start, with the newer ones kept in
-//   <dir>/state/newer-<to> (restoreOlder). Once the trial is over the copies go: a rollback after that is the person's.
+//   <dir>/state/before-<from> first (keepOlder), and they're put back, with the newer ones kept in <dir>/state/newer-<to>
+//   (restoreOlder): by the new version itself before it switches back, since `from` may be a version from before there were
+//   copies, and by `from` at its start, for what's left. Once the trial is over the copies go: a rollback after that is
+//   the person's.
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
@@ -306,11 +308,12 @@ export function keepOlder(dir: string, running: string, path: string, v: number)
   mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
   writeFileAtomic(to, readFileSync(path, "utf8"));
 }
-/** `running` is back after another version's trial: each state file that one brought up is put back as `running` had it,
- *  the newer one kept beside it, never lost. A file that can't be is said, and tried again at the next start. */
-export function restoreOlder(dir: string, running: string, log?: (s: string) => void) {
+/** `running` runs again after another version's trial, or is about to: each state file that one brought up is put back as
+ *  `running` had it, the newer one kept beside it, never lost. How many can't be now: each is said, and tried again at the
+ *  next start. */
+export function restoreOlder(dir: string, running: string, log?: (s: string) => void): number {
   const at = join(dir, "state", `before-${running}`);
-  if (!existsSync(at)) return;
+  if (!existsSync(at)) return 0;
   const p = readPending(dir), of = p && p.to !== running ? p.to : p?.from, aside = join(dir, "state", `newer-${typeof of === "string" && VERSION_RE.test(of) ? of : "unknown"}`);
   let n = 0, left = 0;
   for (const e of readdirSync(at, { recursive: true, withFileTypes: true })) {
@@ -328,6 +331,7 @@ export function restoreOlder(dir: string, running: string, log?: (s: string) => 
   }
   if (!left) rmSync(at, { recursive: true, force: true });
   if (n) log?.(`[upgrade] ${n} file(s) put back as ${running} had them; the newer ones are in ${aside}`);
+  return left;
 }
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
 export const writeNote = (dir: string, n: Note) => writeJson(layout(dir).note, n);
@@ -350,10 +354,11 @@ export function addFailed(dir: string, v: string) {
   writeState(failedFile(dir), FAILED, [...have, v]);
 }
 export { MAX_ATTEMPTS };
-export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "rolled-back"; from: string; to: string } | { action: "back"; to: string };
+export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "again" } | { action: "rolled-back"; from: string; to: string } | { action: "back"; to: string };
 /** At the start of the host, before anything else. A pending upgrade to this version: one more start of its trial (counted
  *  by the starter already, or here); one more than MAX_ATTEMPTS switches bin/current back to the version it came from (the
- *  caller exits for the service to start that), with a note. A pending upgrade from this version to another one is over: it
+ *  caller exits for the service to start that), with a note, once the state files it brought up are as that one had them
+ *  ("again": one can't be put back yet, so the caller exits for another start to try). A pending upgrade from this version to another one is over: it
  *  was never switched, or the starter went back from it ("back": the note is written here). */
 export function startupCheck(dir: string, running: string, log?: (s: string) => void): Startup {
   restoreOlder(dir, running, log);
@@ -377,6 +382,9 @@ export function startupCheck(dir: string, running: string, log?: (s: string) => 
     endTrial(dir);
     return { action: "none" };
   }
+  // (before the switch: `from` may be a version that puts nothing back itself. Not for good, though: a file that never can
+  //  be keeps nobody from the rest)
+  if (restoreOlder(dir, p.from, log) && attempts <= MAX_ATTEMPTS + PUT_BACK_STARTS) { if (!counted) writePending(dir, { ...p, attempts }); return { action: "again" }; }
   switchTo(dir, p.from);
   wentBack(dir, p);
   try { unlinkSync(layout(dir).pending); } catch {}
@@ -412,11 +420,12 @@ export const recount = (dir: string, running: string, by: 1 | -1) => onPending(d
 export const SETTLE_MS = 30_000;
 /** The same for a trial of another length (SB_TRIAL_SECONDS, in tests). */
 export const settleMs = () => (/^\d{1,4}$/.test(process.env.SB_TRIAL_SECONDS ?? "") ? Math.min(SETTLE_MS, Number(process.env.SB_TRIAL_SECONDS) * 250) : SETTLE_MS);
-/** The host is up: a pending upgrade to this version succeeded, and its trial ends once it has stayed up for `afterMs`. */
-export function markHealthy(dir: string, running: string, afterMs = 0): boolean {
+/** The host is up: a pending upgrade to this version succeeded, and its trial ends once it has stayed up for `afterMs`;
+ *  then `over` is called (at once, if it isn't on trial). */
+export function markHealthy(dir: string, running: string, afterMs = 0, over?: () => void): boolean {
   const p = readPending(dir);
-  if (!p || p.to !== running) return false;
-  const end = () => { if (onTrial(dir, running)) endTrial(dir); };
+  if (!p || p.to !== running) { over?.(); return false; }
+  const end = () => { if (onTrial(dir, running)) endTrial(dir); over?.(); };
   if (afterMs > 0) setTimeout(() => { try { end(); } catch {} }, afterMs); else end();
   writeNote(dir, { kind: "upgraded", from: p.from, to: p.to, at: Date.now(), text: compareVersions(p.to, p.from) > 0 ? `upgraded from ${p.from} to ${p.to}` : `rolled back from ${p.from} to ${p.to}` });
   return true;

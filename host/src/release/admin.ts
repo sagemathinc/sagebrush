@@ -23,7 +23,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, 
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, readNote, switchTo, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -204,6 +204,8 @@ export function startAdmin(o: AdminOptions) {
       log(`[upgrade] bin/current is ${to}: restarting`);
       try { o.beforeRestart?.(); } catch {}
       stop();
+      // (a rollback during this version's trial: what it brought up to its own formats, as `to` can read it)
+      try { restoreOlder(o.dir, to, log); } catch (e: any) { log(`[upgrade] ${e?.message ?? e}`); }
       (o.exit ?? ((c) => process.exit(c)))(RESTART_CODE);
     });
     return { ok: true, to, ...waits() };

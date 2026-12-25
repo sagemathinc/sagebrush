@@ -257,10 +257,11 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
   no cap) and isn't offered again (a newer one is, and running `install.sh` again installs it anyway). A failed-versions file this host can't read (malformed, or a newer
   host's) is left as it is: the rollback still happens, and its note says the failure wasn't recorded. `sagebrush-host rollback` goes back by hand; with no host running it switches
   the links only (`rollback --status` just says what's there). A service installed before `bin/start` is made to run it by
-  the first version that has it, once that's up (on a Mac from the next login, or `install`, on).
+  the first version that has it, once its own trial is over (on a Mac from the next login, or `install`, on).
 - **State files:** a version may keep a state file in a newer format, which the one before can't read. While it's on trial, a
-  copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were; what the
-  new version had written is kept in `state/newer-<version>`. After the trial the copies go, so a rollback by hand later
+  copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were, by the new
+  version itself before it switches (the one before may be from before there were copies); what the new version had written
+  is kept in `state/newer-<version>`. After the trial the copies go, so a rollback by hand later
   doesn't change the files. Removing a device ends the trial at once: no older copy may bring one back.
 - **The admin endpoint** the command line uses (`upgrade`, `rollback`, `pair`, and `install` over a running host) is a Unix
   socket in `state/`, a folder only the user can enter; its name and a token new at each start are in `state/admin.json`

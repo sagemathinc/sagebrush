@@ -7,8 +7,9 @@
 // ci: checks.1 order=71 runner=bun
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { check, tempHome } from "./kit.mjs";
-import { STARTER_ENV, placeStarter } from "../src/release/starter.ts";
+import { check, tempHome, until } from "./kit.mjs";
+import { startAdmin } from "../src/release/admin.ts";
+import { PUT_BACK_STARTS, STARTER_ENV, placeStarter } from "../src/release/starter.ts";
 import { beginTrial, endTrial, exeOf, keepOlder, layout, linkVersion, markHealthy, onTrial, readFailed, readNote, readPending, recount, starts, startupCheck, switchTo, trialWaits, writePending } from "../src/release/upgrade.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { beforeMigration, readState, writeState } from "../src/state-file.ts";
@@ -115,6 +116,13 @@ for (const sh of shells) {
   ok(markHealthy(D, "0.1.2", 300) && onTrial(D, "0.1.2") && readNote(D).kind === "upgraded", "up: it says so, and is on trial a while longer");
   await new Promise((r) => setTimeout(r, 600));
   ok(!readPending(D) && !existsSync(layout(D).starts), "…until it has stayed up");
+  beginTrial(D, "0.1.1", "0.1.2");
+  const told = [];
+  markHealthy(D, "0.1.2", 300, () => told.push(onTrial(D, "0.1.2")));
+  const early = told.length;
+  await new Promise((r) => setTimeout(r, 600));
+  markHealthy(D, "0.1.2", 300, () => told.push("at once"));
+  ok(early === 0 && told.join() === "false,at once", "what's for after the trial (its service made to run bin/start) waits for that, and is done at once without one", told);
   // (a second upgrade while the first is on trial: back to the one known to work)
   beginTrial(D, "0.1.1", "0.1.2");
   writeFileSync(exeOf(D, "0.1.1"), OLD);
@@ -153,6 +161,35 @@ for (const sh of shells) {
   const kept = JSON.parse(readFileSync(join(D, "state", "newer-0.1.2", "sessions.json"), "utf8"));
   ok(kept.v === 2 && kept.data.words.join() === "written,since" && existsSync(join(D, "state", "newer-0.1.2", "chats", "abc", "meta.json")) && !existsSync(join(D, "state", "before-0.1.1")) && said.some((s) => /newer ones are in .*newer-0\.1\.2/.test(s)), "…what the new version had written is kept, and the log says where", { kept, said });
   ok(!ownEntries(D).other.some((p) => p.startsWith(join(D, "state")) || p.startsWith(join(D, "bin"))), "…and all of it is known as the host's own", ownEntries(D).other);
+  // (the version before is one that knows nothing of the copies: the new one, which counted its own starts, puts them
+  //  back before it switches)
+  D = set(); migrate(D);
+  for (let i = 0; i < 2; i++) startupCheck(D, "0.1.2");
+  const at2 = linkVersion(layout(D).current), third = startupCheck(D, "0.1.2");
+  ok(at2 === "0.1.2" && third.action === "rolled-back" && linkVersion(layout(D).current) === "0.1.1" && texts(D) === "sessions.json,chats/abc/meta.json,gone.json,same.json", "a new version that goes back by itself: every file is as the old one had it before that one starts", { third, now: texts(D) });
+  // (and under bin/start, whose count is full: the new one is started once more for it, if it had brought files up)
+  D = set(); migrate(D); appendFileSync(layout(D).starts, "0.1.2\n0.1.2\n");
+  writeFileSync(exeOf(D, "0.1.2"), "#!/bin/sh\necho new\n", { mode: 0o755 }); chmodSync(exeOf(D, "0.1.2"), 0o755);
+  ok(start(D).out === "new\n" && linkVersion(layout(D).current) === "0.1.2" && asHost(D, "0.1.2").action === "rolled-back" && linkVersion(layout(D).current) === "0.1.1" && texts(D).startsWith("sessions.json,chats/abc/meta.json,gone.json"), "under bin/start too: it's started once more, only to put them back and go back", texts(D));
+  // (…but one that can't even do that is gone back from all the same)
+  D = set(); migrate(D); appendFileSync(layout(D).starts, "0.1.2\n".repeat(2 + PUT_BACK_STARTS));
+  ok(start(D).out.includes("old ") && linkVersion(layout(D).current) === "0.1.1", "…and not for ever: after that the version before runs");
+  // (a rollback the person asks for while the new one is on trial)
+  D = set(); migrate(D);
+  const codes = [], admin = startAdmin({ dir: D, version: "0.1.2", chats: { paused: null, busy: () => 0, interruptAll() {} }, updater: null, service: true, exit: (c) => codes.push([c, texts(D)]) });
+  const asked = admin.upgrade({ when: "now", rollback: true });
+  await until(() => codes.length, 5000);
+  ok(asked.ok && asked.to === "0.1.1" && codes[0]?.[0] === 75 && codes[0][1] === "sessions.json,chats/abc/meta.json,gone.json,same.json" && linkVersion(layout(D).current) === "0.1.1", "a person's rollback during the trial: every file is as the old one had it before this one ends", { asked, codes });
+  admin.stop();
+  // (a file that can't be put back now)
+  D = set(); migrate(D); mkdirSync(join(D, "state"), { recursive: true }); writeFileSync(join(D, "state", "newer-0.1.2"), "in the way");
+  const acts = [];
+  for (let i = 0; i < 5; i++) { acts.push(startupCheck(D, "0.1.2").action); if (i === 2) acts.push(linkVersion(layout(D).current)); }
+  ok(acts.join() === "trial,trial,again,0.1.2,again,rolled-back" && existsSync(join(D, "state", "before-0.1.1", "sessions.json")), "a file that can't be put back: tried at two more starts before it goes back without it, the copy still there", acts);
+  D = set(); migrate(D); mkdirSync(join(D, "state"), { recursive: true }); writeFileSync(join(D, "state", "newer-0.1.2"), "in the way");
+  for (let i = 0; i < 3; i++) startupCheck(D, "0.1.2");
+  rmSync(join(D, "state", "newer-0.1.2"));
+  ok(startupCheck(D, "0.1.2").action === "rolled-back" && texts(D).startsWith("sessions.json,chats/abc/meta.json,"), "…and once it can, everything is back", texts(D));
   // (cut half way: one file back, the other not)
   D = set(); migrate(D);
   switchTo(D, "0.1.1"); appendFileSync(layout(D).starts, "0.1.2\n0.1.2\n");

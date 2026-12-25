@@ -498,6 +498,7 @@ export async function runHost(argv: string[]) {
     console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
+  if (start.action === "again") { console.log(`[upgrade] ${VERSION} didn't come up healthy, and can't yet put back what the version before it needs: trying again`); process.exit(service ? RESTART_CODE : 1); }
   if (start.action === "back") console.log(`[upgrade] ${readNote(dir)?.text}`);
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
   beforeMigration((path, from) => keepOlder(dir, VERSION, path, from));
@@ -588,8 +589,10 @@ export async function runHost(argv: string[]) {
     console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
-  if (service) try { if (useStarter(dir)) console.log("[upgrade] the service now runs bin/start, which goes back from a new version that doesn't start"); } catch (e: any) { console.error(`[upgrade] the service still runs bin/current itself: ${e?.message ?? e}`); }
-  if (markHealthy(dir, VERSION, settleMs())) console.log(`[upgrade] ${readNote(dir)?.text}`);
+  // (only once this version's own trial is over: it counted its starts itself, and it's the one that can put back what the
+  //  version before it needs)
+  const starter = () => { if (service) try { if (useStarter(dir)) console.log("[upgrade] the service now runs bin/start, which goes back from a new version that doesn't start"); } catch (e: any) { console.error(`[upgrade] the service still runs bin/current itself: ${e?.message ?? e}`); } };
+  if (markHealthy(dir, VERSION, settleMs(), starter)) console.log(`[upgrade] ${readNote(dir)?.text}`);
   return host;
 }
 

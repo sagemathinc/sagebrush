@@ -666,7 +666,31 @@ esac`);
     const go = await adminCall(D, "restart", { to: "0.1.4", when: "now" });
     s = await until(async () => { const x = await st(); return x && x.pid !== s.pid && x; }, 30_000, 100);
     ok(go?.ok && s?.version === "0.1.2" && readFailed(D).includes("0.1.4") && linkVersion(layout(D).current) === "0.1.2" && Date.now() - at < 15_000 && readFileSync(join(sd, "journal"), "utf8").split("this version never comes up").length === 3, "a new version whose program ends at once: tried twice, and the one before runs again within seconds", { go, s, ms: Date.now() - at });
+    // (the version before is one that knows nothing of copies, as hosts are today: the new one puts its files back itself.
+    //  By the host's own update, under a service that runs bin/current; then by an install, which writes bin/start first)
+    const [today, late6] = [["0.1.5", "today"], ["0.1.6", "late"]].map(([version, n]) => buildHost({ version, out: join(out, `${n}-${version}`), targets: [platformKey()], keys, entry: new URL(`./stubs/${n}-build.ts`, import.meta.url).pathname })[0]);
+    r = await inst(today, ["install"]);
+    ok(r.code === 0 && (await st())?.version === "0.1.5" && await until(() => !readPending(D), 15_000, 100), "(a version from before the copies runs)", r.out);
+    const direct = unit.replace("/bin/start ", "/bin/current "), now = devices();
+    writeFileSync(unitF, direct); await exec(join(bin, "systemctl"), ["--user", "daemon-reload"], { PATH });
+    { const q = kid.pid; kid.kill("SIGTERM"); await until(async () => kid && kid.pid !== q && (await st())?.port, 10_000, 100); }
+    mkdirSync(join(exeOf(D, "0.1.6"), ".."), { recursive: true }); copyFileSync(late6, exeOf(D, "0.1.6"));
+    for (const [what, go] of [["its own update, its service running bin/current", () => adminCall(D, "restart", { to: "0.1.6", when: "now" })], ["an install, its service running bin/start", () => inst(late6, ["install"])]]) {
+      const pid = kid.pid, runs = [], see = setInterval(() => { try { const v = devices()[0]; if (runs.at(-1) !== v) runs.push(v); } catch {} }, 50);
+      await go();
+      s = await until(async () => { const x = await st(); return x?.version === "0.1.5" && x.pid !== pid && !x.waiting && x.port && x; }, 60_000, 100);
+      clearInterval(see);
+      ok(s && runs.includes("2") && devices() === now && now.startsWith("1,") && linkVersion(layout(D).current) === "0.1.5" && existsSync(join(D, "state", "newer-0.1.6", "sessions.json")), `a new version that fails, over one from before the copies (${what}): that one can read its files again, and runs`, { s, runs, now, is: devices(), text: readFileSync(join(sd, "journal"), "utf8").slice(-1500) });
+      if (what.startsWith("its own")) ok(readFileSync(unitF, "utf8") === direct, "…and a version on trial leaves its service as it is", readFileSync(unitF, "utf8").match(/ExecStart.*/)?.[0]);
+    }
+    // (over a stopped host, one that hangs: it counts no second start, so the install that waited for it puts the files back)
+    await halt(); rmSync(join(D, "state", "newer-0.1.6"), { recursive: true }); writeFileSync(`${D}.hang`, "");
+    r = await inst(late6, ["install"]);
+    rmSync(`${D}.hang`); s = await st();
+    ok(r.code === 1 && /the host didn't come up within/.test(r.out) && /it runs again: sagebrush-host 0\.1\.5/.test(r.out) && s?.version === "0.1.5" && devices() === now && existsSync(join(D, "state", "newer-0.1.6", "sessions.json")), "…and one that hangs once it has changed them: the install puts them back", { out: r.out, s, now, is: devices() });
   }
+  r = await inst(v2, ["install", "--allow-downgrade"]);
+  ok(r.code === 0 && (await st())?.version === "0.1.2" && await until(() => !readPending(D), 15_000, 100), "(back on 0.1.2)", r.out);
   await halt();
 
   // (its port taken, the host stopped: known at once)
