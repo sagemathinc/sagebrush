@@ -11,7 +11,7 @@ import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./s
 
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
 type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string };
-export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `still`, asked as the write begins: false, and nothing is written */ put(r: Row, still?: () => boolean): Promise<void>; del(host: string, chat: string): Promise<void> };
+export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). */
 export const keepOnlyHosts = (hosts: Set<string>, cache = chatCache()): Promise<unknown> => (hosts.size ? cache.keepOnly(hosts) : deleteDb(HOST_CHATS_DB));
@@ -32,27 +32,34 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
   return {
     get: (h, c) => run("readonly", (s) => s.get([h, c]) as IDBRequest<Row | undefined>),
     keys: () => run("readonly", (_s, seen) => seen.getAll() as IDBRequest<{ host: string; chat: string; at: number }[]>),
-    put: async (r, still) => void (await run("readwrite", (s, seen) => { if (still && !still()) throw new Error("signed out"); seen.put({ host: r.host, chat: r.chat, at: r.at }); return s.put(r); })),
+    put: async (r, by) => void (await run("readwrite", (s, seen) => { const w = by(); if (w === null) throw new Error("signed out"); seen.put({ host: r.host, chat: r.chat, at: r.at, by: w }); return s.put(r); })),
     del: async (h, c) => void (await run("readwrite", (s, seen) => { seen.delete([h, c]); return s.delete([h, c]); })),
+    // (one transaction, which waits for a write under way, on a connection of its own; the database isn't made for it)
+    dropBy(by) {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => { r.transaction!.abort(); };
+      r.onerror = (e) => { e.preventDefault(); };
+      r.onsuccess = () => {
+        const t = r.result.transaction(["chats", "seen"], "readwrite"), c = t.objectStore("seen").openCursor();
+        r.result.close();
+        c.onsuccess = () => { const x = c.result; if (!x) return; if (x.value.by === by) { t.objectStore("chats").delete(x.primaryKey); x.delete(); } x.continue(); };
+      };
+    },
   };
 }
 
-/** What this tab wrote since the last forget, each copy with its time: when another tab's sign-out is heard only after a
- *  write here (its deletion of the database done before), these go, and no copy written since. With no host remembered,
- *  the database goes, as at a sign-out. */
-let wrote: { epoch: number; at: Map<string, number> } | null = null;
-function noteWrite(rows: ChatRows, epoch: number, r: Pick<Row, "host" | "chat" | "at">) {
-  if (wrote?.epoch !== epoch) {
-    const at = new Map<string, number>();
-    wrote = { epoch, at };
-    undoOnForget(async () => {
-      let hosts = true;
-      try { hosts = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length > 0; } catch {}
-      if (!hosts) return void (await deleteDb(HOST_CHATS_DB));
-      try { for (const x of await rows.keys()) if (at.get(JSON.stringify([x.host, x.chat])) === x.at) await rows.del(x.host, x.chat); } catch {}
-    });
+/** The id of this tab's writes since the last forget. When another tab's sign-out is heard only after a write here (its
+ *  deletion of the database done before), the copies with this id go, at once; what's written after it has a new id. With
+ *  no host remembered, the whole database goes a moment later, as at a sign-out. */
+let mine: { epoch: number; by: string } | null = null;
+function writer(rows: ChatRows, epoch: number): string {
+  if (mine?.epoch !== epoch) {
+    const by = crypto.randomUUID();
+    mine = { epoch, by };
+    undoOnForget(() => rows.dropBy(by), true);
+    undoOnForget(() => { if ((localStorage.getItem(HOSTS_KEY) ?? "[]") === "[]") void deleteDb(HOST_CHATS_DB); });
   }
-  wrote.at.set(JSON.stringify([r.host, r.chat]), r.at);
+  return mine.by;
 }
 
 export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Date.now) {
@@ -74,9 +81,8 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
       if (json.length > CHAT_MAX) { quiet(rows.del(host, chat)); return; }
       quiet((async () => {
         if (linkEpoch() !== epoch) return;
-        const at = now();
         // (asked again as the write begins: the database may have been a while opening)
-        await rows.put({ host, chat, at, last: k.last, turnSeq: k.turnSeq, json }, () => linkEpoch() === epoch && (noteWrite(rows, epoch, { host, chat, at }), true));
+        await rows.put({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
         const all = await rows.keys();
         if (all.length > COUNT_MAX) for (const x of all.sort((a, b) => a.at - b.at).slice(0, all.length - COUNT_MAX)) await rows.del(x.host, x.chat);
       })());

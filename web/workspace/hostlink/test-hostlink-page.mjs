@@ -761,8 +761,21 @@ try {
     await P.ev(`h.forget()`); await P.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
     const anew = await P.ev(`o.lateWrite("chat", "write", ["since"])`);
     ok(anew.before === true && anew.after.join() === "false,true", "O-3: …a host remembered by then: only what was written before the sign-out was heard goes", anew);
+    // (a host remembered by then, in each of these, so the copies go one by one)
+    const again = async (X) => { await X.ev(`h.forget()`); await X.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`); };
+    await again(P); const same = await P.ev(`o.lateChat("same")`);
+    ok(same.heard && same.last === 3, "O-4: a chat kept again right after the sign-out was heard, in the same millisecond: that copy stays", same);
+    await again(P); const between = await P.ev(`o.lateChat("between")`);
+    ok(between.looked && between.last === 3, "O-4: …kept again while the copies to take back are being looked up: it stays", between);
+    await again(P); const fails = await P.ev(`o.lateChat("fails")`);
+    ok(fails.heard && fails.last === null, "O-4: a copy whose replacement couldn't be written, then the sign-out heard: gone", fails);
+    await again(P);
+    const X = await B.tab(); await go(X, site + "/agents/"); const closed = await X.ev(`o.lateChat("closed")`);
+    await new Promise((r) => setTimeout(r, 100)); await B.send("Target.closeTarget", { targetId: X.targetId }); await new Promise((r) => setTimeout(r, 1500));
+    const left = await P.ev(`o.chatLast()`);
+    ok(closed.heard && left === null, "O-4: …the tab that wrote it closed 100 ms after it heard: gone", { closed, left });
     await P.ev(`h.forget()`);
-    ok(P.errors.length === 0, "O-3: no exceptions", P.errors);
+    ok(P.errors.length === 0, "O-3, O-4: no exceptions", P.errors);
   }
   // ---- pairing dialogs open at a sign-out in another tab: gone, whether asked about or under way
   for (const fails of [false, true]) {
