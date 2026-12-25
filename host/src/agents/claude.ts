@@ -161,7 +161,7 @@ export class ClaudeDriver {
   /** each conversation's place in line: resolved when the last turn asked for is done with the process (one that ended
    *  while still waiting passes on its own wait, so a turn after it never starts beside a running one) */
   private last = new Map<string, Promise<void>>();
-  /** turns waiting their go, to end if the host stops */
+  /** turns waiting their go, or for why their program ended, to end if the host stops */
   private waiting = new Set<TurnState>();
   private stopped = false;
   constructor(private o: ClaudeOptions) {}
@@ -299,6 +299,8 @@ export class ClaudeDriver {
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       const t = me.owner; me.owner = null;
       if (me.dead || !t || t.ended) return;
+      // (the host may stop meanwhile, as when its service is stopped, its agents with it: the turn has an end then too)
+      this.waiting.add(t);
       const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
       await Promise.race([errDone, Bun.sleep(500)]);
       if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"), { by: "program", why: "memory" });

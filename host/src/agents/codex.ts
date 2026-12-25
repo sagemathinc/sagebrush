@@ -242,12 +242,16 @@ export class CodexDriver {
       const h = me.turn; me.turn = null;
       // (why, for what waits for its answers too: it may be ended as it starts)
       let why = "";
+      // (the host may stop meanwhile, as when its service is stopped, its agents with it: the turn has an end then too)
+      const stopping = () => h?.end("interrupted");
+      this.waiting.add(stopping);
       if (!killed) {
         const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
         await Promise.race([errDone, Bun.sleep(500)]);
         if (over && p.signalCode === "SIGKILL" && its.outOfMemory()) why = noMemory("Codex");
         else me.noRoom = !me.said && (isBusy(me.errTail) || its.noRoom());
       }
+      this.waiting.delete(stopping);
       for (const r of me.wait.values()) r({ error: { message: why || "Codex stopped." } });
       me.wait.clear();
       if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."), why ? { by: "program", why: "memory" } : endOf(p));
