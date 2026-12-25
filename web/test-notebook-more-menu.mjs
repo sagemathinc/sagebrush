@@ -158,7 +158,7 @@ try {
   ok(runs.open && JSON.stringify(runs.rows) === JSON.stringify(["Browser", "About…"]), `the menu of where code runs: Browser and About (${JSON.stringify(runs)})`);
   await ev(`document.querySelector("#runsinmenu > button:last-of-type").click(), true`);
   const about = await ev(`(() => { const d = document.getElementById("runsdlg"), p = document.getElementById("runsdlghosts"); return { open: d.open, text: p.textContent, href: p.querySelector("a").getAttribute("href"), all: d.textContent }; })()`);
-  ok(about.open && about.text === "Your own computers are hosts now: add one, and open its notebooks, on the Agents page ↗." && about.href === "/agents/" && !/sagebrush remote/.test(about.all), `About says where one's own computers are now (${JSON.stringify(about.text)})`);
+  ok(about.open && about.text === "Your own computers are hosts now: add one on the Agents page ↗, for Claude Code or Codex to work there. A notebook you open from a host runs in this browser." && about.href === "/agents/" && !/sagebrush remote/.test(about.all), `About says where one's own computers are now (${JSON.stringify(about.text)})`);
   await ev(`document.getElementById("runsdlg").close(), true`);
   ok(await ev(`document.getElementById("rtermbtn") === null && !performance.getEntriesByType("resource").some((e) => e.name.includes("/api/remote/"))`), "no terminal on a connected computer in the menu, and nothing asked of /api/remote");
 
