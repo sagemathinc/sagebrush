@@ -44,7 +44,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   if (!Array.isArray(first)) return first;
   let all = first, closed = false, asked = 0, shown = "";
   // (revoked here: a list that was asked for before that doesn't bring them back)
-  const ended = new Set<string>(), made = new Map<string, HTMLElement>();
+  const ended = new Set<string>(), made = new Map<string, { row: HTMLElement; now: (t: Token) => void }>();
   const row = el("div", "sb-relay-row"), msg = el("p", "sb-relay-msg muted small", TOKEN_ONCE), make = el("div", "sb-relay-make", row, msg);
   msg.setAttribute("role", "status");
   const list = el("details", "sb-relay-tokens") as HTMLDetailsElement, count = el("summary", "small"), rows = el("div", "sb-relay-list");
@@ -85,9 +85,9 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     // (its place kept while there are none, so the dialog doesn't grow as the first is made)
     list.style.visibility = all.length ? "" : "hidden";
     if (!all.length) list.open = false;
-    // (a token's row stays the one it was: it may be asking, or waiting for the site)
+    // (a token's row stays the one it was, as it may be asking, or waiting for the site; what it says of its use is the list's)
     const at = document.activeElement;
-    rows.replaceChildren(...all.map((t) => { const e = made.get(t.id) ?? one(t); made.set(t.id, e); return e; }));
+    rows.replaceChildren(...all.map((t) => { const o = made.get(t.id) ?? one(t); made.set(t.id, o); o.now(t); return o.row; }));
     if (at instanceof HTMLElement && rows.contains(at)) at.focus();
   };
   const again = async () => {
@@ -96,11 +96,17 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     all = now.filter((t) => !ended.has(t.id));
     show();
   };
-  const one = (t: Token): HTMLElement => {
-    const host = hostRecords().find((h) => h.id === t.last_host)?.name, used = t.last_used ? `last used ${day(t.last_used)}` : "not used yet";
-    const about = el("small", "muted", used), acts = el("span", "sb-relay-acts");
-    const calm = () => { about.textContent = used; acts.replaceChildren(revoke); };
+  const one = (t: Token) => {
+    let used = "", asking = false;
+    const name = el("b", ""), about = el("small", "muted"), acts = el("span", "sb-relay-acts");
+    const calm = () => { asking = false; about.textContent = used; acts.replaceChildren(revoke); };
+    const now = (x: Token) => {
+      name.textContent = hostRecords().find((h) => h.id === x.last_host)?.name ?? x.label;
+      used = x.last_used ? `last used ${day(x.last_used)}` : "not used yet";
+      if (!asking) about.textContent = used;
+    };
     const revoke = button("", "Revoke", () => {
+      asking = true;
       about.textContent = "Its connections end now.";
       const yes = button("", "Revoke it", () => end(yes, keep)), keep = button("", "Keep", () => { calm(); revoke.focus(); });
       acts.replaceChildren(yes, keep);
@@ -122,7 +128,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
       if (list.open) count.focus();
     };
     calm();
-    return el("div", "sb-relay-one", el("span", "", el("b", "", host ?? t.label), " ", about), acts);
+    return { row: el("div", "sb-relay-one", el("span", "", name, " ", about), acts), now };
   };
   fresh();
   show();

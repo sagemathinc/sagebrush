@@ -186,6 +186,18 @@ try {
   await seen(`${D}.querySelectorAll(".sb-relay-one").length === 2`);
   const names = await listedNow();
   ok(new Set(names).size === 2, "two made one after the other: told apart", names);
+  // (one used since the list was read, and another made: the list says so, also in a row that was asking to be revoked)
+  await open();
+  const row0 = `${D}.querySelector(".sb-relay-one:last-child")`, old = kept["acct-1"].find((t) => !t.revoked);
+  const label0 = await P.ev(`${row0}.querySelector("b").textContent`);
+  await P.ev(`(${row0}.querySelector("button").click(), true)`);
+  old.last_used = 1766600000; old.last_host = HOSTID;
+  await press("Make a token");
+  await seen(`${row0}.querySelector("b").textContent === "lab box"`);
+  const asking = await P.ev(`${row0}.querySelector("small").textContent`);
+  await press("Keep");
+  const calm = await P.ev(`${row0}.textContent`);
+  ok(label0 !== "lab box" && asking === "Its connections end now." && /^lab box last used [A-Z][a-z]{2} \d+Revoke$/.test(calm), "a token used while the dialog is open: its row says so as the list is read again, and Keep leaves it so", { label0, asking, calm });
 
   // (a site that offers no installer: a host that's there already needs a token as well)
   const N = await B.tab();
