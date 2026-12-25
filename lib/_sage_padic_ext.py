@@ -18,7 +18,7 @@ a black-box oracle.
 from fractions import Fraction as _F
 
 import _parents
-from _parents import member as _member
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)

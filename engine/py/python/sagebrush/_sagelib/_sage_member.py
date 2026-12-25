@@ -53,6 +53,8 @@ def member(R, x):
             return False
         if parent_of(x) is R:
             return True
+        if type(x).__name__ == "QuotientRingElement" and (R is _ZZ[0] or R is _parent_QQ()):
+            return member(R, x._f)  # (a constant of QQ[x,y]/I)
         kind, c = (None, None) if isinstance(x, _Fraction) else _layer(x)
         if kind == "constant" and not _is_a(x, _SERIES):
             return not _apart(R, x) and c in R

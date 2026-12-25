@@ -133,3 +133,5 @@ Z6 nb :: [('ValueError', "Coefficient ring must be a field for function 'normal_
 Z6 nb :: [('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'.")]
 Z6 nb :: [('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'.")]
 Z6 nb :: [('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'.")]
+in 6 :: [True, True, False, False, False, False, True, False, False, False, False, False, False, False, False, True, True, False, False, False]
+in 7 :: [True, True, True, False, False, False]

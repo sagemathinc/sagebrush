@@ -149,3 +149,6 @@ for B in (QQ['s'], ZZ['t'], GF(7)['r'], QQ['a,b']):
         T('local 1', lambda: (Rl.ideal(1).is_one(), Rl.ideal(1) <= Rl.ideal(1), X <= X, X == X))
 R6 = PolynomialRing(Zmod(6), 'x,y'); x6, y6 = R6.gens()
 for g in ([x6, y6], [x6^2, y6^2], [2*x6, 3*y6], [R6(1)]): T('Z6 nb', lambda: [err(lambda: R6.ideal(g).normal_basis(d)) for d in (0, 1, 2)])
+# constants of a quotient ring, and of a ramified extension of the p-adic integers
+P3 = QQ['x,y']; Q3 = P3.quotient(P3.ideal(P3.gen(0)^2)); T('in 6', lambda: [Q3(c) in K for c in (3, 1/2, P3.gen(0), P3.gen(0)^2) for K in (ZZ, QQ, RR, AA, GF(5))])
+W = Zp(5, 10).extension(ZZ['t'].gen()^2 - 5, names='w'); T('in 7', lambda: [c in W for c in (1, 1/2, W.gen(), 0.5, RR(1), 1/5)])
