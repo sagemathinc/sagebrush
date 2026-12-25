@@ -113,6 +113,24 @@ try {
   await twice(await word("here")); await inNew(); await sleep(100);
   eq("its pictures", await ev(() => [[...document.querySelectorAll(".board-editing .me img")].filter((i) => i.getAttribute("src")).map((i) => i.src.slice(0, 15)), document.querySelectorAll(".board-editing .me-held button").length]), [["data:image/png;"], 1]);
   await press("Escape"); await left();
+  // a picture pasted, wherever the caret is in the note: the note's picture, its text as it was; more of them, one where it
+  // has one and one in a group: beside it, still written in; one still being read as the note is left; what is no picture: said
+  const nodes = () => ev(() => sagebrush.board.snapshot().doc.nodes);
+  const paste = (n = 1, type = "image/png") => ev(async ([n, type]) => { const dt = new DataTransfer(); for (let i = 0; i < n; i++) { const c = document.createElement("canvas"); c.width = 30; c.height = 20 + i; c.getContext("2d").fillRect(0, 0, 9, 9); const b = await new Promise((r) => c.toBlob(r)); dt.items.add(new File([type === b.type ? b : "words"], "image.png", { type })); }
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, [n, type]);
+  const pic = () => pg.waitForFunction(() => document.querySelector(".board-editing .be-pic img")?.naturalWidth === 30).then(() => true, () => false);
+  await load({ ...DOC, title: "Pasted" }); await twice(await word("plain")); await inNew(); await press("Control+End"); await paste();
+  eq("a picture pasted in a note: shown in it, still written in", [await pic(), await state()], [true, { on: "b", me: true, mb: false, focus: true }]);
+  await press("~ words"); await paste(2); await pg.waitForFunction(() => sagebrush.board.snapshot().doc.nodes.length === 5); await press("~!"); await press("Escape"); await left();
+  let ns = await nodes(), b = ns.find((x) => x.id === "b"), more = ns.filter((x) => !["a", "b", "g"].includes(x.id));
+  eq("...kept with its text; two more are beside it", [b.text, !!b.image, more.map((x) => !!x.image && x.x >= b.x + b.w)], ["plain words!", true, [true, true]]);
+  await load({ ...DOC, title: "Pasted in its source" }); await twice(await word("plain")); await inNew(); await press("Control+Shift+m"); await paste(); eq("...in its source", await pic(), true); await press("Control+Shift+m", "Escape"); await left();
+  await load({ ...DOC, title: "Pasted and left" }); await twice(await word("plain")); await inNew(); await paste(); await press("Escape"); await left();
+  eq("...and left at once", await pg.waitForFunction(() => !!sagebrush.board.snapshot().doc.nodes.find((x) => x.id === "b").image).then(() => true, () => false), true);
+  await load({ ...DOC, title: "Pasted in a group" }); await twice(await word("notes", ".board-group")); await inNew(); await paste(); await pg.waitForFunction(() => sagebrush.board.snapshot().doc.nodes.length === 4);
+  await press("Escape"); await left(); ns = await nodes(); eq("...in a group: beside it", [ns.find((x) => x.id === "g").text, !!ns.at(-1).image], ["of *notes* here", true]);
+  await load({ ...DOC, title: "Not a picture" }); await twice(await word("plain")); await inNew(); await paste(1, "application/pdf");
+  eq("...what is no picture: said", await pg.waitForFunction(() => /Only PNG/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText)).then(() => true, () => false), true); await press("Escape"); await left();
   // the caret at the letter that was double-clicked, though the editor lays code, formulas and quotes out otherwise
   let k0 = 0; const one = (text, more = {}) => load({ ...DOC, title: "One " + ++k0, nodes: [{ id: "a", text, x: 0, y: 0, w: 320, ...more }] });
   for (const before of ["~~~\nabc\n~~~", "$$\nx^2 + \\frac{1}{2}\n$$", "> quoted\n\n> more", "a [link](https://e.invalid) **b** &amp; `c`\n\n| a | b |\n|--|--|\n| c | d |", "# Big\n\n- [ ] do\n- x\n\n<b>raw</b>\n\n---"]) {

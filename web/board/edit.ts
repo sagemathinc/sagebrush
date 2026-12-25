@@ -12,7 +12,7 @@ import { INK, type Board, type InkStyle, type Item } from "./board";
 import { answerProblem, ASK_LIMITS } from "./ask";
 import { getOwn, setOwn, inkNode, isNote, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
 import { EMOJI } from "./stickers";
-import { prepare, type ImageStore, type ImageInfo } from "./images";
+import { ONLY_PICTURES, prepare, type ImageStore, type ImageInfo } from "./images";
 import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
@@ -122,6 +122,8 @@ export class Editor {
   /** the function search's index of a language (the host's), or none */
   docs: ((lang: string) => Promise<DocEntry[] | null>) | null = null;
   /** the new Markdown editor's file (inplace.ts), and math typeset wherever it is written */
+  /** says something on the board */
+  say: (text: string) => void = () => {};
   mdEditor: InPlaceHost["mdEditor"] = null;
   typeset: InPlaceHost["typeset"] = () => {};
   picture: InPlaceHost["picture"] = () => null;
@@ -743,28 +745,31 @@ export class Editor {
     return true;
   }
 
-  /** Add pictures (files: pasted, dropped, chosen) at (x, y) in the world, each a note that is only the picture. */
-  async addImages(files: Iterable<Blob>, x: number, y: number, opts: { paste?: boolean } = {}) {
+  /** Add pictures (files: pasted, dropped, chosen) at (x, y) in the world, each a note that is only the picture; `beside`:
+   *  the first with its left edge and top there. */
+  async addImages(files: Iterable<Blob>, x: number, y: number, opts: { paste?: boolean; beside?: boolean } = {}) {
     if (!this.images) return;
+    let left = 0;
     const added: { id: string; key: string; info: ImageInfo; w: number }[] = [];
     for (const f of files) {
       const p = await prepare(f, opts);
-      if (!p) continue;
+      if (!p) { left++; continue; }
       const key = await this.images.put(p.blob);
       // (at its natural size, in CSS pixels: a 2x screenshot at half its pixels)
       added.push({ id: "p" + Math.random().toString(36).slice(2, 8), key, info: { w: p.w, h: p.h }, w: Math.min(480, p.cssW) });
     }
+    if (left) this.say(ONLY_PICTURES);
     if (!added.length) return;
     await this.commit((d) => {
-      const p = this.pg(d);
+      const p = this.pg(d), k = opts.beside ? 0 : 1;
       p.nodes ??= [];
       this.freeze(d, null, p.nodes);
       added.forEach((a, i) => {
         setOwn((d.images ??= {}), a.key, a.info);
-        p.nodes!.push({ id: a.id, image: a.key, w: a.w, x: Math.round(x - a.w / 2 + 30 * i), y: Math.round(y - (a.w * a.info.h) / a.info.w / 2 + 30 * i) });
+        p.nodes!.push({ id: a.id, image: a.key, w: a.w, x: Math.round(x - (k * a.w) / 2 + 30 * i), y: Math.round(y - (k * a.w * a.info.h) / a.info.w / 2 + 30 * i) });
       });
     });
-    this.select(added.map((a) => a.id));
+    if (!this.inplace) this.select(added.map((a) => a.id));
   }
 
   // Alignment while dragging: the moving items' box, its edges and middle,
@@ -1268,6 +1273,8 @@ export class Editor {
       openDrawer: this.onOpenDrawer ? (id) => this.onOpenDrawer?.(id, false) : null,
       canOpenDrawer: (id) => !!this.onOpenDrawer && (this.canOpenDrawer?.(id) ?? false),
       get images() { return ed.images; },
+      addBeside: (id, files) => { const it = this.board.item(id); if (it) void this.addImages(files, it.x + it.w + 24, it.y, { paste: true, beside: true }).catch((e) => this.say(String((e as Error)?.message ?? e))); },
+      say: (text) => this.say(text),
       mdEditor: this.mdEditor,
       typeset: this.typeset,
       picture: this.picture,

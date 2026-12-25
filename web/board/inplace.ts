@@ -15,7 +15,7 @@
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
 import { docHead, entryExamples, searchIndex, type DocEntry } from "../docsearch";
-import { prepare, type ImageStore, type ImageInfo } from "./images";
+import { ONLY_PICTURES, prepare, type ImageStore, type ImageInfo } from "./images";
 import { highlight as highlightPython, highlightMarkdown } from "../notebook/highlight.js";
 import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
@@ -71,6 +71,10 @@ export interface InPlaceHost {
   /** whether this item has one (a note) */
   canOpenDrawer(id: string): boolean;
   images: ImageStore | null;
+  /** pictures that don't go in the item: each a note of its own, beside it */
+  addBeside(id: string, files: File[]): void;
+  /** said on the board */
+  say(text: string): void;
   /** the new Markdown editor's file, for whoever has turned it on (mdedit/option.ts); null: not on this page */
   mdEditor: (() => Promise<MdModule>) | null;
   /** typeset the math in an element, KaTeX loaded for it if it isn't yet */
@@ -772,22 +776,52 @@ export class InPlace {
     input.style.cssText = "position:fixed;left:-9999px";
     input.onchange = async () => {
       input.remove();
-      const f = input.files?.[0], ready = f ? await prepare(f) : null;
-      if (!ready || !this.host.images || this.ended) return;
-      this.pic = { key: await this.host.images.put(ready.blob), info: { w: ready.w, h: ready.h } };
-      const old = this.picEl;
-      const box = this.picture();
-      if (old) old.replaceWith(box);
-      else this.text.el.before(box);
-      this.refresh();
-      this.save();
-      this.place();
+      if (input.files?.[0]) void this.takePicture(input.files[0]).catch(this.failed);
     };
     // (one at most: a chooser cancelled earlier left its input behind)
     for (const old of document.querySelectorAll("input.sb-fileinput")) old.remove();
     document.body.append(input);
     input.click();
   }
+  private failed = (e: unknown) => this.host.say(String((e as Error)?.message ?? e));
+  private async takePicture(f: File, paste = false) {
+    const { images } = this.host, ready = images && await prepare(f, { paste });
+    if (!ready) return this.host.say(ONLY_PICTURES);
+    const pic = { key: await images.put(ready.blob), info: { w: ready.w, h: ready.h } };
+    // (left meanwhile: into the item all the same, or beside it if it has another by now)
+    if (this.ended) {
+      await this.ending;
+      let there = true;
+      await this.host.commit((d) => {
+        const n = this.host.node(d, this.id) as DocNote | null;
+        if (!n || n.image) { there = !n; return; }
+        n.image = pic.key;
+        (d.images ??= {})[pic.key] ??= pic.info;
+      }, false);
+      if (!there) this.host.addBeside(this.id, [f]);
+      return;
+    }
+    this.pic = pic;
+    const old = this.picEl;
+    const box = this.picture();
+    if (old) old.replaceWith(box);
+    else this.text.el.before(box);
+    this.refresh();
+    this.save();
+    this.place();
+  }
+  // A picture pasted, whichever of its fields has the caret: the item's, as the toolbar's; where it has one already, or is a
+  // group, and any more of them: beside it. (With words too, the words are what's pasted.)
+  private paste(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (!files.length || e.clipboardData!.getData("text/plain")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const mine = this.group || this.pic || this.taking ? null : files.shift()!;
+    if (mine) { this.taking = true; void this.takePicture(mine, true).catch(this.failed).finally(() => { this.taking = false; }); }
+    if (files.length) this.host.addBeside(this.id, files);
+  }
+  private taking = false; // (a pasted picture is on its way in)
 
   private listen() {
     const on = <K extends keyof DocumentEventMap>(t: EventTarget, type: K | string, f: (e: any) => void, capture = false) => {
@@ -825,6 +859,7 @@ export class InPlace {
         this.fit();
       }
     };
+    on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
     on(this.el, "input", () => { this.fit(); this.place(); });

@@ -28,6 +28,7 @@ export interface ImageInfo {
   src?: string;
 }
 
+export const ONLY_PICTURES = "Only PNG, JPEG, GIF, WebP and SVG pictures can be added.";
 /** The pictures a board takes: raster images, as a browser shows them in <img>. */
 export const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 /** How large a picture is kept: a larger one is scaled down on the way in. */

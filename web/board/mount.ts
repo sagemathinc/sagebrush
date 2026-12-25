@@ -1627,6 +1627,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   editor.remotePictures = () => writtenHere;
   editor.typeset = (el) => { if (board.typeset) board.typeset(el); else if (host.math) (mathModule ??= host.math()).then((m) => m.typeset(el)).catch(() => {}); };
   editor.images = images;
+  editor.say = (text) => say(esc(text));
   const editBtn = $("edit");
   // (the person's own toggle, by the button or the shortcut: kept by the host; Present, TimeTravel and a dropped
   // picture change the mode for their own reasons, and aren't kept)

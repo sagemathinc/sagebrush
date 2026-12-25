@@ -756,6 +756,7 @@ for (const told of [false, true]) {
   await eol("a\r\nb\r\n", (t) => t + "c\n", "a\r\nb\r\nc\r\n", "CRLF, a line added: CRLF throughout");
   await eol("a\nb\r\nc\r\n", (t) => t.replace("b", "B\nx"), "a\nB\r\nx\r\nc\r\n", "mixed: each line not touched keeps its ending, a new one the most common");
   await eol("a\nb\n", (t) => t + "c\n", "a\nb\nc\n", "LF stays LF");
+  await eol("a\r\nb\nc\n\nd\r\ne\r\nf\r\n", (t) => "X" + t.replace("d", "d\nD").replace("f", "fY"), "Xa\r\nb\nc\n\nd\r\nD\r\ne\r\nfY\r\n", "mixed, changed in three places at once: the lines between keep theirs");
   await eol("\uFEFFx\r\n", (t) => t + "y", "\uFEFFx\r\ny", "a byte-order mark kept");
   // (any text over any mix of endings: what's written reads back as exactly what was typed)
   let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
