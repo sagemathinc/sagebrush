@@ -36,7 +36,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const sp = (k) => { while (tok(k) === " ") k++; return k; };
     const word = (k, w) => { k = sp(k); for (const c of w) if ((tok(k++) ?? "").toLowerCase() !== c) return -1; return k; };
     const signs = (k) => { let g = 1; for (k = sp(k); tok(k) === "-" || tok(k) === "+"; k = sp(k + 1)) if (tok(k) === "-") g = -g; return [k, g]; };
-    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
+    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(2147483647, parseFloat(s) || 0)]; };
     // ([the index after it, its sign, the number or null]: digits, or a \numexpr, its value worked out by the machine, "-5\relax")
     const number = (k0) => {
       let [k, g] = signs(k0), n; const x = tok(k) === "\\numexpr"; if (x) { const [j, s] = signs(k + 1); k = j; g *= s; }

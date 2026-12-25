@@ -498,7 +498,8 @@ export class Machine {
     for (;;) {
       t = op(); if (is(t, 40)) { open.push(f); f = frame(); continue; }
       if (t !== null) this.back(t);
-      x = BigInt(this.scanInt());
+      // (an operand not read here, a length or a counter the renderer numbers: said, its value here 0)
+      this.missed = null; x = BigInt(this.scanInt()); if (this.missed !== null) { this.exprBad?.((isCs(this.missed) ? "\\" + this.intern.name(this.missed) : String.fromCodePoint(codeOf(this.missed))) + " is not read as a number here"); this.missed = null; }
       for (;;) {   // (x: a number, or a parenthesis closed; what follows it says what to do with it)
         t = op();
         if (f.xy !== null) { f.v = div(f.xy, x); f.xy = null; } else if (f.op === 42) { if (is(t, 47)) f.xy = f.v * x; else f.v = fit(f.v * x); } else f.v = f.op ? div(f.v, x) : x;
@@ -517,23 +518,23 @@ export class Machine {
     for (;;) { t = this.nextX(); if (t === null) return 0; if (t === SPACE_TOK) continue; if (t === mkChar(CAT.OTHER, 45)) { sign = -sign; continue; } if (t === mkChar(CAT.OTHER, 43)) continue; break; }
     if (isCs(t)) {
       const m = this.mean(t);
-      if (m && m.type === "count") return sign * this.regGet(m.n);
+      if (m && m.type === "count") { if (this.rendererReg?.(m.n)) this.missed = t; return sign * this.regGet(m.n); }
       if (m && (m.type === "chardef" || m.type === "mathchardef")) return sign * m.n;
-      if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); return sign * this.regGet(n); }
+      if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (n === 0 || this.rendererReg?.(n)) this.missed = t; return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
       if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, INT_PAR_DEFAULT[m.name]);
       // (\spacefactor read: TeX sets it after every character, which the preview doesn't follow, so a read (\ifnum
       //  \spacefactor>\@m, \number\spacefactor) is said where it is, never a silently chosen branch)
       if (m && m.type === "prim" && m.name === "spacefactor") { this.emit(t); return sign * INT_PAR_DEFAULT.spacefactor; }
       if (m && m.type === "prim" && m.name === "numexpr") return sign * this.numExpr();
-      this.d("E-MISSING-NUMBER"); this.back(t); return 0;
+      this.d("E-MISSING-NUMBER"); this.back(t); this.missed = t; return 0;
     }
     const c = codeOf(t);
     if (t === mkChar(CAT.OTHER, 96)) { const u = this.nextRaw(); this.skipOneSpace(); return sign * (u === null ? 0 : isCs(u) ? (this.intern.name(u).codePointAt(0) || 0) : codeOf(u)); }
     let base = 10, v = 0, any = false;
     if (t === mkChar(CAT.OTHER, 34)) base = 16; else if (t === mkChar(CAT.OTHER, 39)) base = 8;
     else if (c >= 48 && c <= 57 && catOf(t) === CAT.OTHER) { v = c - 48; any = true; }
-    else { this.d("E-MISSING-NUMBER"); this.back(t); return 0; }
+    else { this.d("E-MISSING-NUMBER"); this.back(t); this.missed = t; return 0; }
     for (;;) {
       const u = this.nextX();
       if (u === null) break;
@@ -847,7 +848,7 @@ export class Machine {
     P.prim("relax", function () {});
     // (where no number is read, before a length's unit or a register, as in \hspace{\numexpr2*\value{q}\relax pt}, or in text:
     //  its value kept with it, for a length (lengths.mjs scan) and to say it)
-    P.prim("numexpr", function (t) { const n = this.str2toks(String(this.numExpr())); this.emit(t); for (const x of n) this.emit(x); this.emit(this.csTok("relax")); });
+    P.prim("numexpr", function () { const n = this.str2toks(String(this.numExpr())); this.emit(this.csTok("numexpr")); for (const x of n) this.emit(x); this.emit(this.csTok("relax")); });
     P.prim("par", function (t) { this.emit(t); });
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
