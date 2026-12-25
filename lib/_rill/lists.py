@@ -22,12 +22,16 @@ def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
-def _only_names(v, what, simple_list=False):
-    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
-    accepted too: its $ and [[ are a plain list's, an element with no class of its own."""
+# classes without methods for $ and [[: their lists are read as plain ones (R.version, a model, and what qr(), eigen()
+# and determinant() give)
+PLAIN_READ = {"simple.list", "lm", "summary.lm", "qr", "eigen", "det"}
+
+
+def _only_names(v, what, plain_read=False):
+    """Refused unless v has no attributes but names; with plain_read (for $ and [[) a class of PLAIN_READ is accepted too."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
-        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+        if plain_read and set(v.attrs) <= {"names", "class"} and cls is not None and set(cls.data) <= PLAIN_READ:
             return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
@@ -115,7 +119,7 @@ def double_bracket(sess, call, args):
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        _only_names(x, "[[", simple_list=True)
+        _only_names(x, "[[", plain_read=True)
     elif x.attrs and set(x.attrs) != {"names"}:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
@@ -214,11 +218,8 @@ def _match_name(names, s, exact):
 
 def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
-    list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
-    qr) is read as a list."""
-    cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
-        _only_names(x, "$", simple_list=True)
+    list matches partially, silently)."""
+    _only_names(x, "$", plain_read=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
         name = f.name

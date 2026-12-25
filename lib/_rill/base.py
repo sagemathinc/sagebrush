@@ -1123,7 +1123,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts)
+        cls = v.attrs.get("class") if v.attrs else None
+        if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) in (["eigen"], ["det"], ["qr"]) \
+                and all(isinstance(e, RVector) for e in v.data):
+            _print_decomposition(sess, v, cls, opts, digits)
+        else:
+            _print_list(sess, v, opts)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1149,7 +1154,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
         _print_classed(sess, v, digits)
         return
-    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
+    if isinstance(v, RVector) and v.attrs and ("dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}
+                                               or set(v.attrs) == {"logarithm"}):
+        # (determinant()$modulus says in an attribute whether it is a logarithm)
         _print_with_attributes(sess, v, digits)
         return
     limit = sess.options["max.print"] if max_print is None else max_print
@@ -1171,6 +1178,21 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_decomposition(sess, v, cls, opts, digits):
+    """print() of what eigen(), determinant() and qr() give, as R 4.5.3 prints it: the first under a heading, the others
+    as lists that show their class as an attribute."""
+    if cls.data[0] == "eigen":
+        sess.write_out("eigen() decomposition\n")
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        return
+    for i, e in enumerate(v.data):
+        sess.write_out(_list_tag(v.attrs["names"].data[i], i) + "\n")
+        print_value(sess, e, digits)
+        sess.write_out("\n")
+    sess.write_out('attr(,"class")\n')
+    print_value(sess, cls, digits)
 
 
 def _is_table_class(v):
@@ -1219,9 +1241,9 @@ def _print_with_attributes(sess, v, digits):
     """A matrix, then each further attribute: attr(,"assign") and its value; a list's elements each under
     attr(,"contrasts")$name, followed by a blank line."""
     extra = [k for k in v.attrs if k not in ("dim", "dimnames")]
-    if any(k not in MATRIX_EXTRA_ATTRIBUTES for k in extra) or "class" in v.attrs:
+    if any(k not in MATRIX_EXTRA_ATTRIBUTES and k != "logarithm" for k in extra) or "class" in v.attrs:
         raise NotSupported("printing this value")
-    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}),
+    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")} or None),
                 digits)
     for k in extra:
         a = v.attrs[k]
@@ -1580,14 +1602,6 @@ PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
-def _preflight_det(call, plan):
-    from .mat import preflight_det
-    preflight_det(call, plan)
-
-
-PREFLIGHT["det"] = _preflight_det
-
-
 def _preflight_attr(e, plan):
     from .formula import attr_check
     attr_check(e, plan)
@@ -1706,11 +1720,7 @@ crossprod_ = _lazy("mat", "crossprod")
 tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
-solve_ = _lazy("mat", "solve")
-det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
-chol2inv_ = _lazy("mat", "chol2inv")
-diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
 format_date_ = _lazy("dates", "format.Date")
@@ -1974,11 +1984,7 @@ FORMALS = {
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
-    "solve": Closure("a", "b", DOTS, required=("a",)),
-    "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
-    "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
-    "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
     # (merge.data.frame's formals: merge() of anything else is refused)
     "merge": Closure("x", "y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups",
@@ -2198,11 +2204,7 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
-BUILTINS["solve"] = solve_
-BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_
-BUILTINS["chol2inv"] = chol2inv_
-BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
