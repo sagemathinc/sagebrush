@@ -8,9 +8,11 @@
 // - a chain, and this browser's device: that it is on, and, if its recovery code may never have been saved, so;
 // - a chain, and no device here: "Set up this browser from another device…" (second-device enrollment, notes
 //   e2e-enroll-protocol r8, the new browser's side): a setup code to enter on the other device, then a six-digit code
-//   to compare, confirmed here only by the person's own "The codes match" (never automatically, SEC A C1/N1);
+//   to type there, confirmed here only by the person's own "They match" (never automatically, SEC A C1/N1);
 // - a chain, and this browser's device: "Approve a new device…" (the approving side): the new browser's setup code,
-//   the six-digit code and the new browser's name to compare, and Approve only on the person's tap;
+//   then the six digits that the new browser shows, typed here (this one shows none), and its name;
+// - a removal that isn't finished (a storage volume's key isn't sealed for the epoch it began): said, tried again on
+//   each load, and at the person's Finish now;
 // - the same browser, where the site offers it: "Add a command-line device…": a one-time code to paste there, then the
 //   six-digit code and the name the device gave itself, and it is added only on the person's click; and the account's
 //   command-line devices, each with its own Remove;
@@ -28,7 +30,7 @@ export type E2EPanelDeps = {
   /** the account's key chain as the server answers it (its status, and its entries when 200) */
   chain(): Promise<{ status: number; entries?: unknown }>;
   /** the E2E chunk (sagebrush-e2e.js) */
-  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "resetDevice" | "startOverEnrollment">>;
+  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "resetDevice" | "startOverEnrollment" | "sealAgain" | "unfinished">>;
   /** the signed-in account's hash (its sync namespace's first part), or null when unknown */
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
@@ -61,8 +63,16 @@ export const UNCONFIRMED_LINE = "This browser's recovery code may never have bee
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
 export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use: a browser can't be removed from the account here yet.";
 export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
-export const COMPARE_HERE = "Check that your other device shows this same code:";
-export const COMPARE_THERE = "Check that the new browser shows this same code:";
+export const COMPARE_HERE = "Type these digits in your other device:";
+export const COMPARE_THERE = "Type the six digits that the new browser shows:";
+export const KEYS_GONE = "The keys of this account's files are gone from the server, so nothing was turned on. Every file here is kept.";
+export const NOT_THOSE = "Those aren't the digits. Look again.";
+export const ONLY_DIGITS = "Approve only a browser that you are setting up yourself. It chose its name itself: only the digits tell that it's yours.";
+export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on encrypted sync again.";
+export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then choose Remove again.";
+export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever this opens.";
+export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
+export const UNFINISHED_UNSEEN = "Removing a device isn't finished yet: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.";
 export const REMOVED_LINE = "This browser was removed from your account's devices, so it can't sync here. Reset this device, then set it up again from another device.";
 /** How often the section asks again while a setup from another device is finishing. */
 export const PENDING_POLL_MS = 4000;
@@ -140,12 +150,17 @@ function stepDialog(host: HTMLElement, title: string, gone: () => void) {
 // (DeviceKeys.load's refusals that answer definitely: no device here, another account's, or a chain this device refuses)
 const DEFINITE: ReadonlySet<string> = new Set(["no_device", "wrong_account", "forked", "chain_fork", "chain_reset", "chain_unanchored"]);
 
+type Device = Parameters<E2EChunk["sealAgain"]>[0];
+/** The server wants the person's sign-in confirmed first. */
+const wantsSignIn = (e: unknown) => ["sign_in", "fresh_auth_required"].includes((e as { code?: string })?.code ?? "");
+
 /** Words for a turn-on that failed, by DeviceKeys' code: the person's words, never an internal message. */
 function failWords(e: unknown): string {
   const code = (e as { code?: string })?.code, message = (e as Error)?.message ?? "";
   if (code === "exists") return "End-to-end encryption is already on for this account.";
   if (code === "plaintext_log") return USED_LINE;
   if (code === "wrong_account") return WRONG_ACCOUNT;
+  if (code === "keys_gone") return KEYS_GONE;
   if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so encryption can't be turned on here. Update it or use the desktop app.";
   // (the server's answer lost: whether it was turned on isn't known until the page reads the account again)
   if (code === "server" && /reload/.test(message)) return "It isn't known whether end-to-end encryption was turned on. Reload the page to see.";
@@ -257,7 +272,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     } catch (e) {
       working = false;
       await refresh();
-      fail(failWords(e));
+      if (wantsSignIn(e)) into.append(line(TURN_ON_SIGN_IN, "note warn"), h("p", {}, reauth()));
+      else fail(failWords(e));
     }
   }
 
@@ -289,6 +305,26 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     d.show(...kids, h("p", {}, btn(yes, () => settle(() => { try { onYes(); done(); } catch (e) { no(e); } })), " ", btn("They're different", () => settle(() => no(differ())))));
   });
 
+  /** The digits the other browser shows, typed here: three tries, then they differ. This one shows none. */
+  async function typed6(d: ReturnType<typeof stepDialog>, stop: AbortController, code: string, name: string): Promise<void> {
+    for (let tries = 0; ; tries++) {
+      const input = h("input", { type: "text", inputMode: "numeric", autocomplete: "off", maxLength: 9 });
+      input.setAttribute("aria-label", "Six digits");
+      let said = "";
+      await new Promise<void>((done, no) => {
+        const cancelled = () => no(Object.assign(new Error("setup was cancelled"), { code: "cancelled" }));
+        if (stop.signal.aborted) return cancelled();
+        stop.signal.addEventListener("abort", cancelled, { once: true });
+        const go = () => { stop.signal.removeEventListener("abort", cancelled); said = input.value.replace(/\D/g, ""); done(); };
+        input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+        d.show(line(COMPARE_THERE), h("p", {}, input), ...(tries ? [line(NOT_THOSE, "note error")] : []), line(`The new browser is named: ${name}`), line(ONLY_DIGITS), h("p", {}, btn("Approve", go), " ", btn("Cancel", () => stop.abort())));
+        input.focus();
+      });
+      if (said === code) return;
+      if (tries >= 2) throw differ();
+    }
+  }
+
   /** "Set up this browser from another device…": the new browser's side (N). The keys stay with the setup until it
    * ends; Cancel is offered until the last step, after which only Start over (below) undoes it. */
   async function setUp() {
@@ -316,7 +352,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       d.show(line(SETUP_INTRO), big(showSession(setup.session)), h("p", {}, copy, copied), line("Waiting for your other device…"), cancel());
       const code = await setup.code({ signal: stop.signal });
       // (the comparison is confirmed to the setup only here, in the person's own click: never by the page itself)
-      await ask(d, stop, [line(COMPARE_HERE), big(showCode(code)), line("If the codes are the same, approve on your other device, then choose The codes match here.")], "The codes match", () => setup.confirmCode(code));
+      await ask(d, stop, [line(COMPARE_HERE), big(showCode(code)), line("Go on only once it says that they match.")], "They match", () => setup.confirmCode(code));
       d.show(line("Waiting for your other device to approve…"), cancel());
       // (the commit boundary: called synchronously with the last Cancel check, so no Cancel can be clicked after it; from
       //  here the dialog shows no Cancel, H2)
@@ -366,10 +402,10 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       ap = await keys.approveEnrollment(session, { signal: stop.signal });
       const a = ap;
       const code = await a.code({ signal: stop.signal });
-      await ask(d, stop, [line(COMPARE_THERE), big(showCode(code)), line(`The new browser is named: ${a.device.name}`), line("Approve only if the codes are the same and you are setting up that browser yourself.")], "The codes match: approve", () => {});
+      await typed6(d, stop, code, a.device.name);
       d.show(line("Sending your approval…"));
       await a.approve();
-      d.show(line("Waiting for the new browser to finish…"), cancel());
+      d.show(line("The digits match. Now choose They match in the new browser."), cancel());
       const dd = d;
       await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;
@@ -464,11 +500,23 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (unended) into.append(line(CLI_NOT_ENDED, "note warn"));
   }
 
+  /** What a removal has left to do (volume-keys.ts sealAgain): tried now, and `at` says what still isn't done. */
+  async function finishRemoval(k: Device, at: HTMLElement, again = false): Promise<void> {
+    const m = await deps.chunk();
+    if (!again && !(await m.unfinished(k).catch(() => [])).length) return;
+    const { left, why } = await m.sealAgain(k);
+    if (disposed) return;
+    if (!left) { at.replaceChildren(...(again ? [line("Removing the device is finished.")] : [])); return; }
+    const now = btn("Finish now", () => { now.disabled = true; void finishRemoval(k, at, true).catch(() => { now.disabled = false; }); });
+    at.replaceChildren(line(why === "sign_in" ? UNFINISHED_SIGN_IN : why === "unseen" ? UNFINISHED_UNSEEN : UNFINISHED_LINE, "note warn"),
+      ...(why === "unseen" ? [] : [h("p", {}, ...(why === "sign_in" ? [reauth(), " "] : []), now)]));
+  }
+
   /** Remove a command-line device from the account: its access ends, and what is written after is sealed without it. */
   async function removeCli(id: string, name: string) {
     if (working || !deps.confirm(cliRemoveConfirm(name))) return;
     working = true;
-    let failed = false;
+    let failed = false, signIn = false;
     try {
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
@@ -477,12 +525,15 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       await k.removeDevice(id);
     } catch (e) {
       // (gone already, by another of the person's devices: what was asked for)
-      failed = (e as { code?: string })?.code !== "device_unknown";
+      signIn = wantsSignIn(e);
+      failed = !signIn && (e as { code?: string })?.code !== "device_unknown";
     } finally {
       working = false;
     }
     await refresh();
-    if (failed) fail(`“${name}” couldn't be removed. Check your connection and try again.`);
+    // (what is left to do of it, the section's own load does and says)
+    if (signIn) into.append(line(REMOVE_SIGN_IN, "note warn"), h("p", {}, reauth()));
+    else if (failed) fail(`“${name}” couldn't be removed. Check your connection and try again.`);
     else into.append(line(`Removed “${name}”.`));
   }
 
@@ -579,7 +630,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     else if (chain.entries.length > 0) {
       // ("on in this browser" only from this browser's own device, loaded and verified as sync does; none, or one this
       // browser refuses, says what it is instead)
-      let k: { recoveryUnconfirmed: boolean } | null = null, code: string | null = null, stuck = false;
+      let k: (Device & { recoveryUnconfirmed: boolean }) | null = null, code: string | null = null, stuck = false;
       // (the account this answer is about: read once, before the load, and every decision below is about it)
       let loadedFor: string | null = null;
       try {
@@ -637,6 +688,9 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         // (the site is asked whether it offers this while the rest is shown)
         void forCli.cliAccount?.().then((id) => { if (id && mine === gen && !disposed) adds.append(" ", btn("Add a command-line device…", () => void addCli())); }, () => {});
         if (clis.length) out.push(line(CLI_LIST), h("ul", {}, ...clis.map(({ device: c }) => { const li = h("li", {}, `${c.name} `, btn("Remove…", () => void removeCli(c.id, c.name))); li.style.overflowWrap = "anywhere"; return li; })));
+        const rest = h("div");
+        out.push(rest);
+        void finishRemoval(k, rest).catch(() => {});
       } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
       else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());
