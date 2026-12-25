@@ -873,29 +873,6 @@ async function sendEntry(t: Transport, ctx: { aud: string; account: string }, st
   if (r === "pending") throw new DeviceKeysError("unconfirmed", "this change couldn't be confirmed; look at the devices list again");
 }
 
-const SESSION = /^[a-z2-7]{25}[aeimquy4]$/;
-const signIn = () => new DeviceKeysError("sign_in", "this needs a recent sign-in");
-
-/** The new epoch's secret, wrapped to every current device of `next` and to the recovery key. */
-async function wrapAll(next: State, ctx: { aud: string; account: string }, sender: { id: string; sign: Signer }, S: Uint8Array): Promise<string[]> {
-  const to = [...[...next.devices.values()].filter((d) => d.removed === null).map((d) => ({ kind: "device", id: d.id })), { kind: "recovery", id: ctx.account }], out: string[] = [];
-  for (const recipient of to) out.push(new TextDecoder().decode(await e2eCore().wrapEpoch({ hpke, state: next, ctx, sender, recipient, n: next.epoch.n, S })));
-  return out;
-}
-
-/** Send an entry that extends `state`, with its package. Throws unless it is on the chain: `sign_in`, `stale` (another
- * change was first: nothing was done), `server`, or `unconfirmed` (not known whether it was stored). */
-async function sendEntry(t: Transport, ctx: { aud: string; account: string }, state: State, entry: Uint8Array, keyring: Uint8Array | null, wrappers: string[]): Promise<void> {
-  const F = fleetCore(), text = new TextDecoder().decode(entry);
-  // (the package exactly as the server and every device will check it, before it leaves this page)
-  await e2eCore().checkTransition({ state, ctx, entry, keyring, wrappers: wrappers.map((w) => new TextEncoder().encode(w)) });
-  const r = await appendBytes(t, ctx.account, state.seq + 1, F.b64(await F.sha256(F.enc(text))), F.canonText({ entry: text, keyring: keyring && b64(keyring), wrappers }));
-  if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
-  if (r === "sign_in") throw signIn();
-  if (r === "refused") throw new DeviceKeysError("server", "the server refused this change");
-  if (r === "pending") throw new DeviceKeysError("unconfirmed", "this change couldn't be confirmed; look at the devices list again");
-}
-
 /** Whether a chain's first entry is genesis (a compacted chain starts at a reset, which needs an anchor). */
 function e2eFirstIsGenesis(entry: string): boolean {
   try { return (JSON.parse(entry) as { body?: { op?: unknown } })?.body?.op === "genesis"; } catch { return false; }
