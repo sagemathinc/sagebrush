@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { newDevice, pairedClient } from "../../host/test/client.mjs";
+import { keyOf, newDevice, pairedClient } from "../../host/test/client.mjs";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -36,7 +36,7 @@ try {
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: yes }); } });
   const seen = async (expr, ms = 8000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const D = `document.querySelector("dialog.host-page-dlg[open]")`, name = `document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name')`;
-  const rows = () => P.ev(`[...(${D}?.querySelectorAll(".hp-b") ?? [])].map((r) => r.querySelector("span").textContent + (r.querySelector("button") ? " [" + r.querySelector("button").textContent + "]" : ""))`);
+  const rows = () => P.ev(`[...(${D}?.querySelectorAll(".hp-b") ?? [])].map((r) => r.querySelector("span").firstChild.textContent + (r.querySelector("button") ? " [" + r.querySelector("button").textContent + "]" : ""))`);
   const note = () => P.ev(`${D}.querySelector(".hp-paired-note").textContent`), n = (k) => seen(`${D}?.querySelectorAll(".hp-b").length === ${k}`);
   const press = (who) => P.ev(`(() => { const b = [...${D}.querySelectorAll(".hp-b")].find((r) => r.textContent.startsWith(${JSON.stringify(who)})).querySelector("button"); b.focus(); b.click(); return true; })()`);
   const open = async () => { await P.ev(`(${name}.click(), true)`); await P.until(`!!${D}`); await P.ev(`(${D}.querySelector(".hp-details").open = true)`); };
@@ -57,13 +57,47 @@ try {
   ok(await P.ev(`(() => { const d = ${D}, r = [...d.querySelectorAll(".hp-b button")].map((b) => b.getBoundingClientRect()); return d.scrollWidth <= d.clientWidth && r.every((x) => x.right <= innerWidth && x.width > 0); })()`), "HB-phone: on a phone nothing is cut off");
   await shot("phone"); await P.send("Emulation.clearDeviceMetricsOverride"); await sleep(200);
 
+  // ---- two of one name, one of them added by another browser: told apart in the list, on the button and in the question
+  const devs = () => H.transport.sessions.list().devices, codeOf = (name) => devs().find((d) => d.name === name)?.fingerprint;
+  {
+    const T = await pair("Twin browser"), raw = keyOf(newDevice());
+    const w = await T.c.call("device.add", { key: raw, name: "Twin browser", kind: "browser" }), yes2 = await T.c.call("device.add", { key: raw, confirm: w.result?.fingerprint });
+    await n(6);
+    const twins = devs().filter((d) => d.name === "Twin browser"), said = await P.ev(`[...${D}.querySelectorAll(".hp-b")].filter((r) => /^Twin/.test(r.textContent)).map((r) => [r.querySelector("small").textContent, r.querySelector("button").getAttribute("aria-label")])`);
+    ok(yes2.result?.state === "added" && twins.length === 2 && twins.every((t) => said.some(([s, b]) => s.startsWith(t.fingerprint) && b.includes(t.fingerprint))) && said.filter(([s]) => s.endsWith(`, added by Twin browser (${twins.find((t) => !t.addedBy).fingerprint})`)).length === 1, "HB-twins: two browsers of one name each have their code, and the one added by the other says so", { said, w, yes2 });
+    await shot("twins");
+    yes = false;
+    const its = twins.find((t) => t.addedBy);
+    await P.ev(`([...${D}.querySelectorAll(".hp-b button")].find((b) => b.getAttribute("aria-label").includes("${its.fingerprint}")).click(), true)`);
+    ok(asked.at(-1)?.includes(`code ${its.fingerprint},`), "HB-twins-asked: …and the question names the one meant", asked.at(-1));
+    for (const t of twins) H.transport.sessions.removeHere(t.key);
+    await n(4); asked.length = 0;
+  }
+
   // ---- asked first
   yes = false; await press("Firefox");
-  ok(/^Remove Firefox on a laptop, last used .*, paired .* from lite\? It's disconnected at once and has to be paired again to come back; notebooks and terminals only it uses there end; agents' work goes on\.$/.test(asked[0] ?? "") && !calls.includes("device.remove") && (await rows()).length === 4, "HB-asks: Remove asks first, and says what it does; no: nothing is done", asked);
+  ok(/^Remove Firefox on a laptop, last used .*, paired .*, code [A-Z2-7-]{19}, from lite\? It's disconnected at once and has to be paired again to come back; notebooks and terminals only it uses there end, a shared terminal stays open\. Agents' work goes on\.$/.test(asked[0] ?? "") && asked[0].includes(codeOf("Firefox on a laptop")) && !calls.includes("device.remove") && (await rows()).length === 4, "HB-asks: Remove asks first, and says what it does; no: nothing is done", asked);
   yes = true; await press("Firefox");
   ok(await n(3) && !(await rows()).some((x) => /Firefox/.test(x)) && (await note()) === "Removed Firefox on a laptop." && (await Promise.race([X.c.closed, sleep(3000)]))?.code === 4403, "HB-removed: yes: it's out of the list and disconnected", { rows: await rows(), note: await note() });
   ok((await pairedClient({ ...to, device: X.device }, { kind: "browser" })).reply?.error?.data?.reason === "removed", "HB-refused: …and not let in again");
-  ok(await P.ev(`document.activeElement?.closest(".hp-b") !== null && /^Remove/.test(document.activeElement.textContent)`), "HB-keys: the keyboard is on the next one's Remove", await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  // (the list of the test's own order: the last used first)
+  {
+    const on = () => P.ev(`document.activeElement?.closest(".hp-b")?.querySelector("span").firstChild.textContent ?? document.activeElement?.className ?? ""`), extra = [];
+    for (const [i, name] of ["Third", "Second", "First"].entries()) { await sleep(20); extra.push(await pair(name)); await n(4 + i); }
+    const order = (await rows()).map((x) => x.split(",")[0]), mid = order.indexOf("Second"), after = order[mid + 1];
+    await press("Second"); await n(5); await sleep(200);
+    const then = await on();
+    await pair("Newcomer"); await n(6); await sleep(200);
+    ok(mid > 1 && then.startsWith(after) && (await on()).startsWith(after), "HB-keys: the keyboard is on the next one's Remove, and stays on it as another browser is paired", { order, after, then, now: await on() });
+    // (gone already as the question is answered)
+    const key = devs().find((d) => d.name === "First").key;
+    at["device.remove"] = async () => { H.transport.sessions.removeHere(key); };
+    await press("First"); await seen(`${D}.querySelector(".hp-paired-note").textContent !== ""`);
+    ok((await note()) === "First was already removed.", "HB-already: one removed elsewhere while the question was open: said so", await note());
+    delete at["device.remove"];
+    for (const x of ["Third", "Newcomer"]) H.transport.sessions.removeHere(devs().find((d) => d.name === x).key);
+    await n(3);
+  }
 
   // ---- one removed somewhere else (another browser, or the host's own command): out of the list here
   H.transport.sessions.removeHere(H.transport.sessions.list().devices.find((d) => d.name === "Safari on a phone").key);
@@ -76,9 +110,9 @@ try {
   delete at["device.remove"];
   at["device.list"] = async (raw, real) => { const r = await real(); delete r.result.ends; return r; };
   await P.ev(`(${D}.close(), true)`); await open(); await sleep(600); yes = false; await press("Edge");
-  ok(!/notebooks/.test(asked.at(-1)) && /paired again to come back; agents' work goes on\.$/.test(asked.at(-1)), "HB-older: a host from before this ends connections only: no more is said", asked.at(-1));
+  ok(/paired again to come back; what it runs there goes on, for lite is of an older version: update it first to have that end too\. Agents' work goes on\.$/.test(asked.at(-1)), "HB-older: a host from before this ends connections only: said, with what helps", asked.at(-1));
   delete at["device.list"];
-  ok(!/"key"|added/.test(await P.ev(`localStorage.getItem("sb-host-facts-v1")`)), "HB-kept: what names them to the host isn't kept in this browser", await P.ev(`localStorage.getItem("sb-host-facts-v1")`));
+  ok(!/"key"|"code"|added/.test(await P.ev(`localStorage.getItem("sb-host-facts-v1")`)), "HB-kept: what names them to the host isn't kept in this browser", await P.ev(`localStorage.getItem("sb-host-facts-v1")`));
 
   // ---- not connected: as last known, with nothing to press
   H.stop();

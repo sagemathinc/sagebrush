@@ -7,13 +7,13 @@ import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
 import type { HostLink } from "./host-live";
 import { updatesOf } from "./host-update";
 
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, and when it was paired: as the host says it, never kept here */ key?: string; added?: number };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}/gu, "").trim().slice(0, max) : "");
 /** The host's answer, taken only as far as it has the shape expected. */
 function devicesOf(v: unknown): Device[] | null {
   const l = (v as { devices?: unknown } | null | undefined)?.devices;
-  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}) })) : null;
+  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}) })) : null;
 }
 const all = (): Record<string, unknown> => { try { const v = JSON.parse(localStorage.getItem(HOST_FACTS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 
