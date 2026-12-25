@@ -364,11 +364,11 @@ const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" 
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with
  * May run code unticked, so a notebook the agent creates isn't run by itself (workspace/agent-made.ts). */
-async function pair({ run = true, remember = null, how = null } = {}) {
+async function pair({ run = true, remember = null, how = null, ui = "old" } = {}) {
   const before = loads;
   stamp("pair: navigate");
   if (!firstLoadLogged) timing.clear();
-  await send("Page.navigate", { url: `${site}/agents/?pair=123-456&port=${daemon.port}` });
+  await send("Page.navigate", { url: `${site}/agents/?ui=${ui}&pair=123-456&port=${daemon.port}` });
   // (the page loaded before its Connect is looked for: a load that never comes fails here, with the page's state)
   const t1 = Date.now();
   while (loads === before && Date.now() - t1 < 20000) await sleep(50);
@@ -404,7 +404,7 @@ async function failedConnect() {
   const net = await import("node:net");
   const closed = await new Promise((r) => { const sv = net.createServer(); sv.listen(0, "127.0.0.1", () => { const p = sv.address().port; sv.close(() => r(p)); }); });
   const before = loads;
-  await send("Page.navigate", { url: `${site}/agents/?pair=123-456&port=${closed}` });
+  await send("Page.navigate", { url: `${site}/agents/?ui=old&pair=123-456&port=${closed}` });
   const t1 = Date.now();
   while (loads === before && Date.now() - t1 < 20000) await sleep(50);
   await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent)`, 20000);
@@ -1212,9 +1212,9 @@ try {
       conv = notes.find((m) => m.method === "chat.message").params.conversation;
     };
     const untilNote = async (m) => { for (const t = Date.now(); !notes.some((x) => x.method === m) && Date.now() - t < 10000; ) await sleep(50); };
-    await ev(`(localStorage.setItem("sb-ui", "next"), document.querySelector("#new")?.click(), true)`);
+    await ev(`(document.querySelector("#new")?.click(), true)`);
     await sleep(700);
-    await pair();
+    await pair({ ui: "next" });
     await ask("run it");
     const t = `t${++turnN}`, path = "/notes/run-behind.ipynb";
     await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nprint('on')\ntime.sleep(4)\nprint('BEHIND', 6 * 7)" }]), mode: "python" });
@@ -1228,7 +1228,7 @@ try {
     ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
       "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
     event(t, { type: "turn_finished", outcome: "completed" });
-    await ev(`(localStorage.removeItem("sb-ui"), true)`);
+    await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
 

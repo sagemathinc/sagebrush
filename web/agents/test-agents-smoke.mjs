@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=21 runner=bun chrome
-// The Agents page's smoke test, run for each UI: the next one (?ui=next, page/ui-flag.ts) and the classic one (the
-// default). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
+// The Agents page's smoke test, run for each UI: the new page (the default, page/ui-flag.ts; "next" here) and the old one
+// (?ui=old; "classic" here). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
 // S2 (the chat view): a tool row the person opened stays open as the chat is drawn again (the next UI; the classic page
 // draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
@@ -219,10 +219,10 @@ try {
     return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
       tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
   })()`);
-  // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
+  // One pass per UI: the next (the default) and the classic (?ui=old). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
   // (the next UI opens on Home (N1, page/home.ts): ?chat, the current chat, is where these cases chat)
-  for (const [ui, query] of [["next", "&ui=next&chat"], ["classic", ""]]) {
+  for (const [ui, query] of [["next", "&chat"], ["classic", "&ui=old"]]) {
     await fresh(1600, { query });
     ok(`SM-${ui}-mode`, (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), `the ${ui} UI is the one shown`);
     // (a chat that opens a file in a tab: the scripted agent's code artifact)
@@ -703,10 +703,10 @@ try {
   }
   // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
   {
-    await fresh(1600, { query: "" });
+    await fresh(1600, { query: "&ui=old" });
     const k = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { next: document.body.classList.contains('ui-next'), home: document.body.classList.contains('file-main'), search: location.search, brand: d('#brand'), agents: d('nav.side .brand > span.brand-name'), sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), homeSec: d('#home'), x: d('#chat-close'), arts: document.getElementById('arts-top').hidden, main: document.querySelector('main').getBoundingClientRect().width }; })()`);
     ok("N1b-classic", await ev(`window.__sbChatsEarly === undefined && window.__sbPageBuild === undefined && document.getElementById('page-reload').hidden && document.getElementById('stop').textContent.startsWith('Stop ') && document.getElementById('stop').textContent !== 'Stop '`), "the classic page: no early chats' read, no build check, its Stop named after the agent, as before");
-    ok("N1-classic", !k.next && !k.home && k.search === "?speed=20" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
+    ok("N1-classic", !k.next && !k.home && k.search === "?speed=20&ui=old" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

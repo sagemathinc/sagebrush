@@ -46,14 +46,14 @@ try {
   // ---- D1: no recognition in the browser: no mic
   const P0 = await B.tab();
   await P0.send("Page.addScriptToEvaluateOnNewDocument", { source: NONE });
-  await P0.navigate(`${site}/agents/?speed=20`);
+  await P0.navigate(`${site}/agents/?chat&speed=20`);
   ok(!(await P0.ev(`!!document.querySelector('#mic')`)), "D1: where the browser can't turn speech into text, there is no mic");
 
   const P = await B.tab();
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE });
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await P.ev(`(localStorage.removeItem('sb-dictation-on-v1'), true)`);
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   // (the page settled: its first render puts the keyboard in the composer, after load)
   await sleep(1500);
 
@@ -129,7 +129,7 @@ try {
   }
 
   // ---- D7: turned on is kept: after a reload, a click listens at once
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await sleep(1000);
   await clickMic(P);
   const m7 = await mic(P);

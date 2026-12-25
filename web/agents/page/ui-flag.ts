@@ -1,28 +1,31 @@
-// The Agents page's next UI (the prototype's, landing slice by slice): OFF by default, so this page behaves as it always
-// has until the set is complete enough to flip. `?ui=next` turns it on and is remembered in this browser (localStorage
-// sb-ui=next); `?ui=classic` turns it off again. On, the body has the class `ui-next`: each slice's CSS and code apply
-// only under it (index.html's shell block; uiNext() in code).
+// Which Agents page this is: the new one, for everybody, or the one before it, for a while still, where a person asks for
+// it. `?ui=old` (or `?ui=classic`, its name until now) asks for the old page and is remembered in this browser
+// (localStorage sb-ui=classic); `?ui=next` (or `?ui=new`) goes back to the new one. The new page's body has the class
+// `ui-next`: its CSS and code apply only under it (index.html's shell block; uiNext() in code).
+// The same rule is in chats-early.js and first-paint.js, which run before any module, and in workspace/ui-next-read.ts.
 const KEY = "sb-ui";
 
 function decide(): boolean {
   let q: string | null = null;
   try { q = new URLSearchParams(location.search).get("ui"); } catch {}
+  const old = q === "old" || q === "classic", now = q === "next" || q === "new";
   try {
-    if (q === "next") localStorage.setItem(KEY, "next");
-    else if (q === "classic") localStorage.removeItem(KEY);
-    return localStorage.getItem(KEY) === "next";
+    if (old) localStorage.setItem(KEY, "classic");
+    else if (now) localStorage.removeItem(KEY);
+    // (the address's own choice first: a browser whose storage is full remembers nothing)
+    return old ? false : now || localStorage.getItem(KEY) !== "classic";
   } catch {
-    // (no storage, a sandboxed frame say: only this address's own choice)
-    return q === "next";
+    // (no storage, a sandboxed frame say, or none left: only this address's own choice)
+    return !old;
   }
 }
 
 const on = decide();
 document.body.classList.toggle("ui-next", on);
-// (and `ui-classic` when off: what only the classic page shows waits for this, so it never flashes in the next UI)
+// (and `ui-classic` on the old page: what only it shows waits for this, so it never flashes on the new one)
 document.body.classList.toggle("ui-classic", !on);
 
-/** Whether the next UI is on in this page (decided once, as the page loads). */
+/** Whether this is the new page (decided once, as the page loads). */
 export const uiNext = (): boolean => on;
 
 /** Whether the scripted stand-in for an agent may answer a chat that has none: on the old page, as always; on the new one

@@ -65,7 +65,8 @@ try {
   //  running when it looks gives a slower one)
   const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=${speed}${query}`;
+    // (the old page's layout, but where a case names the new one)
+    const url = `${origin}/agents/?speed=${speed}${/[?&](ui|new-page)\b/.test(query) ? query.replace("&new-page", "") : query + "&ui=old"}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -356,10 +357,10 @@ try {
     }
   }
 
-  // ---- the next UI is behind a flag (page/ui-flag.ts): off by default, the classic page exactly as it was; ?ui=next turns
-  //  it on and is remembered in this browser; ?ui=classic turns it off again
+  // ---- which page (page/ui-flag.ts): the new one by default; ?ui=old the one before it, exactly as it was, remembered in
+  //  this browser; ?ui=next the new one again (test-agents-ui-switch.mjs has the rest of it)
   {
-    // (classic, by default: the separators as before (24 px, centred on the border), the heading not in a box of its own,
+    // (the old page: the separators as before (24 px, centred on the border), the heading not in a box of its own,
     //  no account at the foot even when the site says signed out)
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
     fetchAnswer = { responseCode: 401, body: "" };
@@ -369,20 +370,18 @@ try {
     const c = await ev(`(() => { const s = document.getElementById('sep-side').getBoundingClientRect(), n = document.querySelector('nav.side').getBoundingClientRect(); return { next: document.body.classList.contains('ui-next'), sepW: s.width, sepMid: s.left + s.width / 2 - n.right, row: getComputedStyle(document.querySelector('#side-agents .sec-hrow')).display, acct: document.getElementById('acctslot').hidden && !document.getElementById('acctslot').childElementCount }; })()`);
     fetchAnswer = null;
     await send("Fetch.disable");
-    ok("U-classic-default", !c.next && near(c.sepW, 24) && Math.abs(c.sepMid) < 1.5 && c.row === "contents" && c.acct, "by default the classic page: the separators as before, the headings unboxed, no account at the foot (its slot hidden and empty, though signed out)", c);
-    // (?ui=next: on, and remembered without it)
-    await fresh(1600, { query: "&ui=next" });
-    await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
-    await sleep(800);
-    await until(`document.readyState === 'complete'`);
-    const kept = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
-    ok("U-next-remembered", kept.next && kept.stored === "next", "?ui=next turns the next UI on, and it stays on without it", kept);
-    // (?ui=classic: off again, and forgotten)
-    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
-    await sleep(800);
-    await until(`document.readyState === 'complete'`);
-    const off = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
-    ok("U-classic-again", !off.next && off.stored === null, "?ui=classic turns it off again, and forgets it", off);
+    ok("U-old-as-it-was", !c.next && near(c.sepW, 24) && Math.abs(c.sepMid) < 1.5 && c.row === "contents" && c.acct, "the old page: the separators as before, the headings unboxed, no account at the foot (its slot hidden and empty, though signed out)", c);
+    // (remembered without it)
+    const at = async (q) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` }); await sleep(800); await until(`document.readyState === 'complete'`); return ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`); };
+    const kept = await at("");
+    ok("U-old-remembered", !kept.next && kept.stored === "classic", "?ui=old asks for the old page, and it stays without it", kept);
+    // (?ui=next: the new one again, the choice forgotten; and so without it)
+    const back = await at("&ui=next"), still = await at("");
+    ok("U-next-again", back.next && back.stored === null && still.next, "?ui=next goes back to the new page, for good", [back, still]);
+    // (nobody asked for anything: the new page)
+    await fresh(1600, { query: "&new-page" });
+    const d = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
+    ok("U-new-default", d.next && d.stored === null, "by default the new page", d);
   }
 
   // ---- the chat keeps 420 px; the pane keeps 320 (1600 px, a code artifact open)
