@@ -85,6 +85,13 @@ for the agents in the page:
 - Codex repeats a request's tokens after an interrupt, a compaction and a resume: only what its total grew by counts.
 - A subagent's tokens are under the model it ran on.
 
+**All of it, added up:** `src/chats/usage-book.ts` keeps a sum per conversation, half hour, agent, model and way of paying
+(`usage/usage.db`, numbers and ids only), made again from the logs whenever it's missing or damaged. `usage.get` gives
+the days and the conversations of a stretch of time, `usage.rows` every row of it. The Agents page's Usage window
+(`web/agents/usage/`) adds up all of the person's hosts and this browser's own chats, by the same lines
+(`web/workspace/agent-chat/use-sums.ts`), and says what isn't in the sum: a host that's away or too old, and tokens no
+price is known of.
+
 `turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole

@@ -246,6 +246,20 @@ export class ConversationLog {
     });
   }
 
+  /** Events after `n` whose line has one of `words`, a chunk's at a time, each with the number of the last event looked at
+   *  (only those lines are parsed: a long log's few events of one kind, cheaply). */
+  *having(n: number, words: readonly string[]): Generator<{ events: LogEvent[]; upto: number }> {
+    const has = (l: string) => words.some((w) => l.includes(w));
+    let upto = n;
+    // (by its number, not its place: chunks are added while this is read)
+    for (let c; (c = this.chunks.find((c) => c.b > upto));) {
+      const text = readFileSync(c.file, "utf8"), events = has(text) ? text.split("\n").filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto) : [];
+      upto = c.b;
+      yield { events, upto };
+    }
+    if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
+  }
+
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
    *  is had by asking again after the last one given. */
   after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {

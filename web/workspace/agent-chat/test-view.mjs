@@ -503,7 +503,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const OPUS = { model: "claude-opus-5-6", effort: "medium", input_tokens: 1000, output_tokens: 80, cache_read_tokens: 5000, cache_write_tokens: 30, thinking_tokens: 40, cost_usd: 0.4 }, SUB = { model: "claude-haiku-5-5", by: "subagent", input_tokens: 200, output_tokens: 10, thinking_tokens: 0, cost_usd: 0.0213 };
   const words = (h) => (/<div class="use-box">.*?<\/div>/s.exec(h)?.[0] ?? "").replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
   const one = words(box({ usage, models: [OPUS], paid: "plan" })());
-  check(one === "|Model|Opus 5.6|Thinking level|medium|New input|1,200|Read from cache|5,000|Written to cache|30|Output|90 (40 thinking)|Time|8.0 s|About $0.40 through the API, included in your subscription.|", "the box: model, thinking level, each kind of token, the time, and the cost through the API, on a subscription", one);
+  check(one === "|Model|Opus 5.6|Thinking level|medium|New input|1,200|Read from cache|5,000|Written to cache|30|Output|90 (40 thinking)|Time|8.0 s|About $0.40 through the API, included in your subscription.|All usage|", "the box: model, thinking level, each kind of token, the time, and the cost through the API, on a subscription", one);
   const two = words(box({ usage, models: [OPUS, SUB], paid: "key" })());
   check(/\|Opus 5\.6, medium\|6,110 tokens\|Haiku 5\.5 \(subagent\)\|210 tokens\|/.test(two) && /About \$0\.42 through the API, paid with your API key\./.test(two), "…two models: what each used, one cost for both", two);
   const part = words(box({ usage, models: [OPUS, { ...SUB, cost_usd: undefined }], paid: "plan" })());

@@ -53,5 +53,5 @@ export function useBox(turn: Turn, time: string): string {
     ...(time ? [["Time", time] as [string, string]] : []),
   ];
   const cost = costWords(turn);
-  return `<div class="use-box"><dl>${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost ? `<p>${esc(cost)}.</p>` : ""}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}</div>`;
+  return `<div class="use-box"><dl>${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost ? `<p>${esc(cost)}.</p>` : ""}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}<p><button type="button" class="use-all" data-use-all>All usage</button></p></div>`;
 }

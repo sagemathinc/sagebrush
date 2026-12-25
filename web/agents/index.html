@@ -409,6 +409,7 @@
   .use-box dl { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; }
   .use-box dt { min-width: 0; overflow-wrap: anywhere; } .use-box dd { margin: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
   .use-box p { margin: 7px 0 0; padding-top: 7px; border-top: 1px solid var(--line); color: var(--ink); } .use-box p + p { border: 0; padding-top: 0; margin-top: 3px; color: var(--muted); }
+  .use-box .use-all { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .turn-error { color: var(--bad); font-size: 14px; }
   .spinner { width: 12px; height: 12px; border: 2px solid #d8d4c8; border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -1106,7 +1107,9 @@
   body.board-on #board-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
   /* what runs, and what can wake an agent (page/activity.ts; the window's own styles come with it, activity/view.ts) */
   #activity-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
-  #activity-btn[hidden], .composer .row #chat-activity[hidden], #activity-strip[hidden], #activity-wakes[hidden] { display: none; }
+  #activity-btn[hidden], .composer .row #chat-activity[hidden], #activity-strip[hidden] { display: none; }
+  #usage-btn { flex: none; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+  #usage-btn[hidden] { display: none; } #usage-btn:hover { background: #e8e5db; color: var(--ink); }
   #activity-btn:hover { background: #e8e5db; color: var(--ink); }
   #activity-btn.on { color: var(--accent); }
   #activity-btn .bcount { position: absolute; top: -3px; right: -2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #b45309; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }

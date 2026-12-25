@@ -94,6 +94,7 @@ import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
+import "./page/usage";
 import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)

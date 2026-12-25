@@ -1,0 +1,88 @@
+// ci: web-hosts.1 order=61 runner=bun
+// The Usage window's sums (web/agents/usage/data.ts): the days of a range as the calendar here has them, through a change
+// to and from summer time; this browser's own turns; the bars, by day, week or month; the numbers up the side; the file,
+// which never begins a formula. And the computers asked: each once, the answer to a range no longer looked at dropped,
+// one away or too old said, what one said last kept while it's away.
+//   bun web/agents/test-agents-usage-data.mjs
+process.env.TZ = "America/Los_Angeles";
+const { bars, csv, dayAt, dayOf, mineOf, openUsage, stretch, ticks, tokens } = await import("./usage/data.ts");
+
+let fails = 0, checks = 0;
+const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), H = 3_600_000;
+const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
+
+// ---- the days of a range
+{
+  const now = at(2026, 12, 24, 15);
+  const days = (r, t = now) => { const { from, to } = stretch(r, t); return [dayOf(from), dayOf(to - 1), new Date(from).getHours(), new Date(to).getHours()]; };
+  ok(same(days("today"), ["2026-12-24", "2026-12-24", 0, 0]) && same(days("7"), ["2026-12-18", "2026-12-24", 0, 0]) && same(days("30"), ["2026-11-25", "2026-12-24", 0, 0]) && same(days("month"), ["2026-12-01", "2026-12-24", 0, 0]), "today, 7 and 30 days and this month: whole days, today the last", [days("today"), days("7"), days("30"), days("month")]);
+  // (March 8 and November 1, 2026: a day of 23 hours, and one of 25)
+  ok(same(days("7", at(2026, 3, 10)), ["2026-03-04", "2026-03-10", 0, 0]) && same(days("7", at(2026, 11, 3)), ["2026-10-28", "2026-11-03", 0, 0]), "…from midnight to midnight through both changes of the clock");
+  const { from, to } = stretch("today", at(2026, 11, 1));
+  ok(to - from === 25 * H, "…a day of 25 hours whole");
+  ok(stretch("all").to - stretch("all").from < 3700 * 24 * H, "all time is a stretch the host takes");
+}
+
+// ---- this browser's own
+const OPUS = "claude-opus-5-6", models = (...l) => ({ models: l.map(([model, input_tokens, output_tokens, more]) => ({ model, input_tokens, output_tokens, ...more })) });
+const turns = [
+  { chat: "a", agent: "Claude Code", at: at(2026, 12, 24, 0, 1), event: { ...models([OPUS, 1000, 100, { cost_usd: 0.5 }], ["claude-haiku-5-5", 10, 1, { est_usd: 0.01, prices: "2026-12-01" }]), paid: "plan" } },
+  { chat: "a", agent: "Claude Code", at: at(2026, 12, 23, 23, 59), event: { ...models([OPUS, 2000, 200, { cost_usd: 1 }]), paid: "plan" } },
+  { chat: "b", agent: "Open model", at: at(2026, 12, 24, 9), event: models(["qwen", 300, 30, { from: "browser" }], ["made-up-9", 7, 1]) },
+  { chat: "c", agent: "Codex", at: at(2026, 1, 2), event: { usage: { input_tokens: 50, output_tokens: 5 } }, model: "gpt-9" },
+  { chat: "d", agent: "", at: NaN, event: models([OPUS, 5, 5]) },
+];
+{
+  const { from, to } = stretch("today", at(2026, 12, 24)), { answer: x, rows } = mineOf(turns, from, to);
+  const a = x.chats.find((c) => c.chat === "a");
+  ok(x.chats.length === 2 && a.usd === 0.51 && tokens(a) === 1111 && x.days.every((d) => d.day === "2026-12-24"), "today's turns by chat, one of a minute before midnight not among them", x.chats);
+  ok(rows.length === 4 && rows.find((r) => r.src === "browser").none === 0 && rows.find((r) => r.model === "made-up-9").none === 8, "a model in the browser is free; one with no price is said to have none");
+  ok(x.first === at(2026, 1, 2), "the first there ever was, before the days asked for too");
+}
+
+// ---- the bars
+{
+  const day = (d, usd) => ({ day: d, agent: "", model: "", src: "", paid: "", usd, input: 1 });
+  const b = bars([day("2026-12-20", 1), day("2026-12-20", 2), day("2026-12-24", 5)], dayAt("2026-12-18"), dayAt("2026-12-25"));
+  ok(b.length === 7 && b[2].sums.usd === 3 && b[0].sums.usd === 0 && b[6].from === "2026-12-24" && b[6].sums.usd === 5, "a bar for each day, those with nothing too", b.map((x) => [x.from, x.sums.usd]));
+  ok(bars([], dayAt("2026-10-28"), dayAt("2026-11-04")).map((x) => x.from).join().startsWith("2026-10-28,2026-10-29,2026-10-30,2026-10-31,2026-11-01,2026-11-02,2026-11-03"), "…each once when the clock changes");
+  const all = stretch("all", at(2026, 12, 24)), w = bars([day("2026-09-01", 1), day("2026-12-24", 2)], all.from, all.to), m = bars([day("2025-02-10", 1), day("2026-12-24", 2)], all.from, all.to);
+  ok(w[0].from === "2026-08-30" && w[1].from === "2026-09-06" && w.at(-1).to === "2026-12-24" && w.length === 17 && w.reduce((s, x) => s + x.sums.usd, 0) === 3, "all time: by week when there are months of it, from the first", [w.length, w[0], w.at(-1)]);
+  ok(m.length === 23 && m[0].from === "2025-02-01" && m[0].to === "2025-02-28" && m[0].sums.usd === 1 && m.at(-1).sums.usd === 2, "…by month when there are years", [m.length, m[0]]);
+  ok(bars([], all.from, all.to).length === 1, "…and nothing at all: one");
+}
+ok([[0.0007, 0.00075], [3, 3], [7, 7.5], [40, 40], [101, 150], [12_345, 15_000]].every(([v, t]) => { const l = ticks(v); return l[0] === 0 && l.at(-1) >= v && l.at(-1) === t && l.length <= 5; }), "the numbers up the side are round, and the highest bar fits", [0.0007, 3, 7, 40, 101, 12_345].map(ticks));
+ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["plain", 0.5]]) === "a,b\r\n'=1+1,2\r\n\" \"\"x\"\", y\",-3\r\n'@SUM,0\r\n\"'\t=2\",1\r\nplain,0.5\r\n", "a file: quotes where they're needed, and no text begins a formula", csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["plain", 0.5]]));
+
+// ---- the computers
+{
+  const say = (usd) => ({ days: [{ day: dayOf(Date.now()), agent: "claude", model: OPUS, src: "", paid: "plan", usd, input: 10 }], chats: [{ chat: "x", usd, input: 10 }], more: 0, first: 1 });
+  const asked = [];
+  const box = (id, answer) => { const link = { client: null, down: "it's asleep" }; link.client = answer && { call: async (m, p) => { asked.push([id, m, p]); return answer(m, p); } }; return { r: { id, name: id }, link }; };
+  let hold = null;
+  const l = [box("one", async (m, p) => { if (hold && p.to - p.from < 8 * 24 * H) await hold; return { result: m === "usage.get" ? say(p.to - p.from < 8 * 24 * H ? 1 : 4) : { rows: [{ ...say(1).days[0], chat: `r${p.at}` }], next: p.at < 2 ? p.at + 1 : null } }; }),
+    box("old", async () => ({ error: { code: -32601, message: "no such method" } })), box("away", null)];
+  let dials = 0, drawn = 0;
+  const U = openUsage({ hosts: () => l.map((x) => x.r), link: (r) => l.find((x) => x.r === r).link, open: async () => { dials++; return false; }, mine: () => turns, changed: () => drawn++ });
+  const settle = () => new Promise((r) => setTimeout(r, 20)), of = (id) => U.places().find((p) => p.id === id);
+  U.refresh(true); await settle();
+  ok(of("one").answer.days[0].usd === 1 && of("old").old && /older host program/.test(of("old").no) && /isn't connected/.test(of("away").no) && of("").answer && dials === 1 && drawn > 0, "every computer asked: the answer, or why there's none", U.places());
+  ok(asked[0][2].tz === "America/Los_Angeles", "…for days as they are here");
+  U.refresh(); await settle();
+  ok(dials === 1 && asked.length === 4, "asked again as time goes: one away isn't dialed again and again", [dials, asked.length]);
+  // (a slow answer to the days before)
+  let go; hold = new Promise((r) => { go = r; });
+  U.refresh(); U.set("30"); await settle(); go(); hold = null; await settle();
+  ok(of("one").answer.days[0].usd === 4, "a late answer for the days no longer looked at is dropped", of("one"));
+  const was = l[0].link.client; l[0].link.client = null; U.refresh(); await settle();
+  ok(of("one").answer.days[0].usd === 4 && /isn't connected/.test(of("one").no), "what one said last stays while it's away, and that is said");
+  l[0].link.client = was; U.set("7"); await settle();
+  const f = await U.rows(["one", "away", ""]);
+  ok(f.not.join() === "away" && f.rows.filter((r) => r.place === "one").map((r) => r.chat).join() === "r0,r1,r2", "the file: page after page of each, and who couldn't be asked", [f.not, f.rows.length]);
+  U.forget();
+  ok(U.places().length === 1 && !U.places()[0].answer, "forgotten: nothing of it stays");
+  U.stop();
+}
+console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+process.exit(fails ? 1 : 0);
