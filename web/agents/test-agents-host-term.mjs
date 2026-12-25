@@ -441,6 +441,8 @@ try {
       const was = main()?.run;
       await sleep(wait);
       const said1 = await ev(said);
+      // (a line typed for it, waiting for it to be here)
+      if (!wait) { await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`); await line("exit 42"); }
       await more("End this shell");
       await sleep(200);
       H.terms.endOne({ key: "" }, "main");
@@ -449,7 +451,7 @@ try {
       const next = main();
       await sleep(8000);
       ok(id, !!was && next.run !== was && !next.over && main() === next && !/^Ended/.test(await ev(said)), `End pressed before this page has the shell, which another page replaced ${wait ? "after" : "before"} the opening arrived: the new one keeps its work`, { said1, was, next: next.run, over: next.over, now: main()?.run, said: await ev(said) });
-      ok(`${id}-said`, wait ? /ended/.test(await ev(said)) : /started after you pressed End/.test(await ev(said)), "…and the page says what came of it", await ev(said));
+      ok(`${id}-said`, wait ? /ended/.test(await ev(said)) : /may have started after you pressed End, so it goes on.*Not typed: you had pressed End/.test(await ev(said)), "…and the page says what came of it, and that what was typed for it wasn't", await ev(said));
       H.terms.endOne({ key: "" }, "main");
       link.ms = 60;
       await H.terms.open(other, "main", { cols: 100, rows: 30 });
@@ -472,12 +474,46 @@ try {
     // (…and with the shell here)
     link.ms = 600;
     await more("End this shell");
+    await line("echo for''it; read mark");
     await sleep(75);
-    link.down = true; cut();
+    cut();
+    // (more output than is kept, meanwhile)
+    H.terms.input(other, "main", Buffer.from("head -c 1114112 /dev/zero | tr '\\0' x; echo\n"));
     ok("HT-end-lost", await seen(`/may still be running/.test(${said})`, 5000), "End pressed, and the connection breaks before the answer: the shell may still be running", await ev(said));
+    const full = main().total;
+    for (let i = 0; i < 200 && main().total < full + 1114112; i++) await sleep(50);
     link.ms = 60; link.down = false;
-    ok("HT-end-lost-back", await seen(`${said} === "The shell wasn't ended: it's still running."`, 25000) && main()?.run === kept, "…and back again it says that it is", [await ev(said), main()?.run, kept]);
+    ok("HT-end-lost-back", await seen(`/^The shell wasn't ended: it's still running\\. Not typed: you had pressed End.* Some output was skipped\\.$/.test(${said})`, 25000) && main()?.run === kept, "…and back again it says that it is, that what was typed meanwhile wasn't, and that output was skipped", [await ev(said), main()?.run, kept]);
+    await press(btn("Type again", D));
+    await line("echo go''on");
+    ok("HT-end-lost-typed", await has(/^goon$/m) && !/forit/.test(await ev(text)), "…and what was typed after End isn't typed into it", await ev(text));
+    // (…and another browser starts the next meanwhile)
+    link.ms = 600;
+    await more("End this shell");
+    await sleep(75);
+    cut();
+    H.terms.endOne({ key: "" }, "main");
+    await H.terms.open(other, "main", { cols: 100, rows: 30 });
+    link.ms = 60; await sleep(300); link.down = false;
+    ok("HT-end-lost-other", await seen(`${said} === "The shell you pressed End on has ended: this is another one."`, 25000) && !main().over, "End pressed, the connection breaks, and another shell is there when it's back: it says so", await ev(said));
     H.terms.close(other, "main");
+
+    // (a folder's shell, started on the host, its answer not here yet: End, and the connection breaks. Open again finds that one)
+    const folder = () => [...H.terms.terms.values()].filter((t) => t.kind === "folder" && !t.over).map((t) => t.run);
+    link.ms = 600;
+    await terminalHere();
+    for (let i = 0; i < 200 && !folder().length; i++) await sleep(25);
+    const its = folder();
+    await more("End this shell");
+    cut();
+    const broke = await seen(`/^The connection broke before the shell was ended/.test(${said})`, 5000);
+    link.ms = 60; link.down = false;
+    await press(btn("Open again", D));
+    ok("HT-end-cut-folder", broke && its.length === 1 && await has(/\$\s*$/, 25000) && folder().join() === its.join() && [...H.terms.terms.values()].find((t) => t.run === its[0])?.subs.size === 1, "End on a folder's shell, and the connection breaks before it's here: Open again shows that one, and starts no other", { broke, its, now: folder(), said: await ev(said) });
+    await more("End this shell");
+    await seen(`/^(Ended|The shell ended)/.test(${said})`);
+    await more("Close this one");
+    await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
 
     // (a program asks where the cursor is while its only page is disconnected, and waits a few seconds)
     await line(`(sleep 0.8; stty raw -echo; printf '\\033[6n'; timeout --foreground 5 dd bs=1 count=6 of=${join(home, "ans")} 2>/dev/null; stty sane; echo answ''ered)`);
@@ -486,6 +522,14 @@ try {
     await sleep(1500);
     link.down = false;
     ok("HT-asked", await has(/^\s*answered/m, 20000) && /^\x1b\[\d+;\d*R?/.test(readFileSync(join(home, "ans"), "latin1")), "asked with no page connected: answered when it's back", [await ev(text), readFileSync(join(home, "ans"), "latin1")]);
+    await ctrl("c", 67);
+    // (…and something else came first, too long ago to be answered)
+    await line(`(sleep 0.8; stty raw -echo; printf 'old'; sleep 5.5; printf '\\033[6n'; timeout --foreground 5 dd bs=1 count=6 of=${join(home, "ans2")} 2>/dev/null; stty sane; echo again''answered)`);
+    await sleep(300);
+    cut();
+    await sleep(6800);
+    link.down = false;
+    ok("HT-asked-late", await has(/againanswered/m, 20000) && /^\x1b\[\d+;\d*R?/.test(readFileSync(join(home, "ans2"), "latin1")), "asked just now, after older output that comes with it: answered", [await ev(text), readFileSync(join(home, "ans2"), "latin1")]);
     await ctrl("c", 67);
 
     // (the connection breaks before the first of the output; more than is kept comes meanwhile)

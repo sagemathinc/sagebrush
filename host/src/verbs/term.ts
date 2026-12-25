@@ -1,11 +1,12 @@
 // The term.* verbs: the person's terminals on this host (term/terms.ts), for their paired browsers only: never a peer
 // host, and no agent's tool reaches a verb. Whose terminal it is comes from the connection's device key, never params.
-//   term.open {id, cols, rows} → {id, run, total, cols, rows, joined, asked, lost?, cwd?, note?}
+//   term.open {id, cols, rows} → {id, run, total, cols, rows, joined, me, age, asked, lost?, by?, cwd?, note?}
 //       id "main": the shell, started or joined. Any other id is this browser's own: with cwd, a shell in that folder; with
 //       signIn {agent, id}, that sign-in of the host's, whose program the host works out. Its kept output follows.
 //       (asked: what a program asks of its terminal in the output before this byte isn't to be answered any more: a page has,
-//       or it's too long ago. lost: this browser's page was the one in use when its connection broke, and none has been
-//       since: that page answers from the byte it has, but none before this one)
+//       or it's too long ago. lost, by: a page of this browser's was the one in use when its connection broke, and none has been
+//       since: that page, which was told it is `me` when it joined, answers from the byte it has, but none before `lost`.
+//       age: how long ago this run of it started, in ms)
 //   term.attach {id, have, run?} → the same   (after a reconnect: the output after byte `have` of that run follows)
 //   term.input {id, data (base64), src?, from?} → {typed?}   (64 KiB a call; refused as "busy" when the program doesn't
 //       read. src: this page's own name for its typing, from: the byte of it this starts at: sent again after a lost

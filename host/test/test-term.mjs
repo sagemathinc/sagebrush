@@ -179,6 +179,10 @@ function slow(ms, piece) {
   C = await again(D1);
   const later = (await C.call("term.attach", { id: "cut", have: sent.total, run: o.result.run })).result;
   ok(later.lost === later.total && later.asked === later.total, "seconds later that isn't answered any more: it would be typed into what reads next", later);
+  // (5 seconds are 5 seconds, not a half more)
+  const t = H.terms.terms.get([...H.terms.terms.keys()].find((k) => k.endsWith("/cut")));
+  t.marks = [{ at: 0, ms: performance.now() - 5001 }, { at: 7, ms: performance.now() - 4000 }];
+  ok(H.terms.old(t) === 7, "what came over 5 seconds ago is too old, by a millisecond too", t.marks);
   await C.call("term.end", { id: "cut" });
   C.close();
 }
@@ -189,10 +193,24 @@ function slow(ms, piece) {
   await Q.call("term.open", { id: "main", ...S });
   await P.call("term.resize", { id: "main", ...S, use: true });
   P.close();
-  await until(() => Q.notes.some((n) => n.method === "term.pages" && n.params.yours && n.params.attached === 1));
+  ok(await until(() => Q.notes.some((n) => n.method === "term.pages" && n.params.yours)), "one's connection breaks: the other is told it's the one in use", Q.notes.filter((n) => n.method === "term.pages").map((n) => n.params));
   const P2 = await again(D1), r = (await P2.call("term.open", { id: "main", ...S })).result;
   ok(r.joined && r.lost === undefined && r.asked <= r.total, "another page has been in use since: it answers, not the one that's back", r);
   P2.close(); Q.close();
+}
+{
+  // (two pages of one browser: the first's connection breaks, the second comes and breaks too: only the second may answer)
+  const M = await again(D1), m = (await M.call("term.open", { id: "tabs", ...S, cwd: home })).result;
+  M.close();
+  await sleep(200);
+  const N = await again(D1), n = (await N.call("term.attach", { id: "tabs", have: 0, run: m.run })).result;
+  ok(m.me && n.me && m.me !== n.me && n.by === m.me && n.lost !== undefined, "a page of this browser's that comes is told which page was in use when its connection broke", { m, n });
+  N.close();
+  await sleep(200);
+  const M2 = await again(D1), back = (await M2.call("term.attach", { id: "tabs", have: 0, run: m.run })).result;
+  ok(back.by === n.me && back.age >= 400 && back.age < 60_000, "…and the first, back again, that it was the second; and how long ago the shell began", back);
+  await M2.call("term.end", { id: "tabs" });
+  M2.close();
 }
 
 // ================= whose it is

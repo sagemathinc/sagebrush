@@ -32,8 +32,9 @@ const PAGES_KNOWN = 1000, PAGE_SILENT_MS = 86400_000;
 /** how long what ignores the hang-up has, ended by the person, and as the host itself stops (which waits for it, and as long again, at most, for the kill) */
 const GRACE_MS = 3000, STOP_MS = 300;
 /** What a program asked of its terminal is still answered this long after, when no page was there to: one that waited gives up
- *  in a second or so, and an answer that comes later is typed into whatever reads next. Counted in steps of MARK_MS */
-const ASKED_MS = 5000, MARK_MS = 500;
+ *  in a second or so, and an answer that comes later is typed into whatever reads next. Counted in steps of MARK_MS, never
+ *  longer */
+const ASKED_MS = 5000, MARK_MS = 50;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
 
@@ -57,8 +58,9 @@ export type TermsOptions = {
 };
 
 type Kind = "shell" | "folder" | "sign-in";
-/** `size`: the terminal in that page; `told`: what it was last told of the pages (Terms.pages) */
-type Sub = { v: Viewer; sent: number; acked: number; size?: Size; told?: string };
+/** `size`: the terminal in that page; `told`: what it was last told of the pages (Terms.pages);
+ *  `me`: what this page is called here, for as long as its connection lasts (as its join is told) */
+type Sub = { v: Viewer; me: string; sent: number; acked: number; size?: Size; told?: string };
 type Term = {
   id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
@@ -67,9 +69,9 @@ type Term = {
   /** the page in use: the last one of its pages that the person went to or typed in. It has that page's size, and only
    *  that page answers what a program asks of the terminal (as the page is told: term.pages) */
   user?: string;
-  /** the byte up to which its output has gone to the page in use, which answers what's asked in it; the device whose page
-   *  was in use when its connection broke, with none after it; and when its latest output came: from which byte on */
-  asked: number; lost?: string; marks: { at: number; ms: number }[];
+  /** the byte up to which its output has gone to the page in use, which answers what's asked in it; the page that
+   *  was in use when its connection broke, with none after it, and its device; and when its latest output came: from which byte on */
+  asked: number; lost?: { dev: string; me: string }; marks: { at: number; ms: number }[];
   /** typed, not given to the terminal yet; and whether it still has the last piece */
   queue: Uint8Array[]; waiting: number; writing: boolean;
   /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
@@ -78,7 +80,7 @@ type Term = {
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
 };
-export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; asked?: number; lost?: number; cwd?: string; note?: string };
+export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
 
 export class Terms {
   private terms = new Map<string, Term>();
@@ -213,7 +215,7 @@ export class Terms {
     const s = t.subs.get(page);
     if (!s) return;
     t.subs.delete(page);
-    if (t.user === page) { t.user = [...t.subs.keys()].at(-1); t.lost = cut && t.user === undefined ? s.v.key : undefined; this.fit(t); }
+    if (t.user === page) { t.user = [...t.subs.keys()].at(-1); t.lost = cut && t.user === undefined ? { dev: s.v.key, me: s.me } : undefined; this.fit(t); }
     this.pages(t);
   }
   /** This page is done with it: the shell goes on; one of its device's own ends, unless another page still shows it. */
@@ -320,7 +322,7 @@ export class Terms {
   }
   /** The byte before which its output is too old for an answer to what's asked in it. */
   private old(t: Term, now = performance.now()): number {
-    while (t.marks.length && t.marks[0].ms + MARK_MS <= now - ASKED_MS) t.marks.shift();
+    while (t.marks.length && t.marks[0].ms <= now - ASKED_MS) t.marks.shift();
     return t.marks[0]?.at ?? t.total;
   }
   /** Send `s` what it lacks, as far as its window goes; and once it has the last of it, that it's over. */
@@ -344,10 +346,10 @@ export class Terms {
   /** `have`: the bytes of its output this page has already; null: none, all that's kept is sent. */
   private join(v: Viewer, t: Term, have: number | null): Joined {
     if (!t.over) { clearTimeout(t.detached); t.detached = undefined; }
-    const sent = have === null ? 0 : Math.min(have, t.total), s: Sub = { v, sent, acked: sent };
+    const sent = have === null ? 0 : Math.min(have, t.total), s: Sub = { v, me: randomBytes(9).toString("base64url"), sent, acked: sent };
     // (what was asked in the output from here on, this page may answer: the page whose connection broke knows by itself how
     //  far it got; for any other, all that went to a page in use has been answered, or never will be)
-    const old = this.old(t), may = { asked: Math.max(t.asked, old), ...(t.lost === v.key ? { lost: old } : {}) };
+    const old = this.old(t), may = { asked: Math.max(t.asked, old), ...(t.lost?.dev === v.key ? { lost: old, by: t.lost.me } : {}) };
     t.subs.set(v.id, s);
     if (t.user === undefined) { t.user = v.id; t.lost = undefined; }
     if (!this.hooked.has(v.id)) {
@@ -359,7 +361,7 @@ export class Terms {
       this.pages(t);
       if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
-    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, ...may };
+    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, me: s.me, age: Math.max(0, Date.now() - t.since), ...may };
   }
   /** No page shows it now: the shell goes on; another waits for its device, then ends. One that's over
    *  already is kept as long as it was going to be, for a page that comes back for the last of its output. */

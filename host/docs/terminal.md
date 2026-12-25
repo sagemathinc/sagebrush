@@ -51,9 +51,11 @@ program is gone, so that none is completed afterwards.
   `use`). The shell has that page's size, and only that page answers what a program asks of its terminal, such as where the
   cursor is; the host tells each page which it is (`term.pages`). When it goes, the page that joined last is.
 - What a program asks while no page is connected is answered by the page that comes back, for up to 5 seconds. A later answer
-  would be typed into whatever reads next. The host says from which byte of the output on it may be answered (`asked`, `lost`).
+  would be typed into whatever reads next. The host says from which byte of the output on it may be answered (`asked`, `lost`), and
+  which page that was in use when its connection broke may answer more (`by`, the name it was given as `me`).
 - Ending names the run that was meant (`term.end` with `run`): a shell started since isn't ended by a late request. End pressed
-  before the page has the shell waits for it, and leaves one alone that started after it was pressed. The page says that a shell
+  before the page has the shell waits for it, and leaves one alone that may have started after it was pressed (by its `age`). What
+  was typed before End and hadn't gone, and what is typed until End is answered, isn't typed. The page says that a shell
   ended only once the host has said so: if the connection breaks first, that it may still be running. Stop on a
   sign-in ends it whichever pages show it, and one still being opened never starts.
 
