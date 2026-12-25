@@ -4222,6 +4222,9 @@ class _SymbolicRing:
             xs = [self.var(n) for n in v.parent().variable_names()]
             if v._d and _algebraic(next(iter(v._d.values()))):
                 return _algebraic_mpoly(v, xs)
+            import sage_all
+            if len(v._d) > 1 and v.parent().base_ring() in (sage_all.ZZ, sage_all.QQ):
+                return _exact_mpoly(v, xs)
             return _expr(v(*xs))
         try:
             return _expr(v)
@@ -4258,6 +4261,27 @@ class _SymbolicRing:
 
     def _latex_(self):
         return "\\text{SR}"
+
+
+def _exact_mpoly(f, xs):
+    """The polynomial f over ZZ or QQ at the symbols xs.  Its terms are added in pairs, then those sums in pairs: one
+    after the other each addition would go over the whole sum so far.
+
+    EXAMPLES::
+
+        sage: x, y = ZZ['x,y'].gens(); SR(x^2*y - 3*y + 5), SR((x + y)^40) == (SR(x) + SR(y))^40
+        (x^2*y - 3*y + 5, (x + y)^40 == (x + y)^40)
+    """
+    terms = []
+    for exponents, c in f.dict().items():
+        t = SR(c)
+        for x, k in zip(xs, exponents):
+            if k:
+                t = t * x**k
+        terms.append(t)
+    while len(terms) > 1:
+        terms = [terms[i] + terms[i + 1] if i + 1 < len(terms) else terms[i] for i in range(0, len(terms), 2)]
+    return terms[0]
 
 
 SR_parent = _SymbolicRing()
