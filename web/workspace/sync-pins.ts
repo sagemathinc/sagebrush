@@ -393,8 +393,8 @@ export function readLife(w: Workspace): Promise<LifeMark> {
   return inTx(w.ws, "meta", "readonly", (tx) => lifeMarkOf(tx.objectStore("meta")));
 }
 /** Why sync was turned off here, kept in the lease for the sidebar's line: "deleted" for this device's "Delete my
- * synced data". */
-export type OffWhy = "deleted";
+ * synced data"; "site": the site syncs nobody's files (a self-hosted one, since an update). */
+export type OffWhy = "deleted" | "site";
 /** syncOff, and with `expect` only as a compare-and-set: if this browser's lifecycle is still the one the action saw,
  * in the same transaction; otherwise nothing is written (a late answer never turns off a newer lifecycle).  Returns
  * whether it applied (true too when sync was already off and that was expected). */

@@ -3,6 +3,7 @@
 // registered, the page is as it was.
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
+import type { SessionHost } from "../../workspace/agent-chat/session";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
@@ -17,7 +18,13 @@ export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: str
  *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
+export type HostButton = { label: string; run: (host: string) => void; waits?: (host: string) => number };
+/** What such a button says. */
+export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
+  /** Optional context supplied at send time, only for a paired chat. */
+  preface: undefined as SessionHost["preface"],
+  prefaceEnd: undefined as SessionHost["prefaceEnd"],
   /** Once, as the page starts, after the composer is mounted: its slots for controls. */
   start: [] as ((slots: PageSlots) => void)[],
   /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns
@@ -35,10 +42,13 @@ export const hooks = {
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */
   composerExtras: [] as ((composer: HTMLElement) => void)[],
-  /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. */
-  hostPanel: [] as { label: string; run: (host: string) => void }[],
+  /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. `waits`: how
+   *  many things there wait for the person, said on the button and beside the computer's name in the chat list. */
+  hostPanel: [] as HostButton[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** The ids of this browser's chats (page.ts). */
+  chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */

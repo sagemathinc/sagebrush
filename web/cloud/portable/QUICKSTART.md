@@ -9,7 +9,8 @@
 > image. It doesn't run Safari, Docker Desktop, or an upgrade to a different release.
 
 This runs a complete Sagebrush site on your own computer, in one container, so you can see what you'd be getting: the
-notebooks, sync between devices, accounts and the admin pages.
+notebooks, sharing by link, accounts and the admin pages. Notebooks and files stay in the browser they were made in: a
+self-hosted site doesn't sync them between devices.
 
 **This is for evaluation, not a hardened setup.**
 - It is plain HTTP, reachable only from this computer.

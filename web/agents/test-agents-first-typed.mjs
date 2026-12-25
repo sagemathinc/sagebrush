@@ -35,7 +35,7 @@ try {
   const cdp = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
-  const waiting = new Map(), held = [], exceptions = [];
+  const waiting = new Map(), held = [], exceptions = [], asked = [];
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   cdp.onmessage = async (e) => {
     const m = JSON.parse(e.data);
@@ -47,7 +47,7 @@ try {
       else if (/api\/share\/me/.test(request.url)) { if (who) { await whoHeld; return void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ account_id: who, name: "Ada", email: "ada@example.org" })) }); } }
       else if (hold) return void held.push(requestId);
       void send("Fetch.continueRequest", { requestId });
-    } else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
+    } else if (m.method === "Page.javascriptDialogOpening") asked.push(m.params.type), void send("Page.handleJavaScriptDialog", { accept: true });
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
@@ -181,7 +181,7 @@ try {
     const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
     let answer;
     const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
-    const asked = ["-…", "In this browser", "Add a computer…"], named = ["On lab box", "In this browser", "Add a computer…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
+    const asked = ["-…", "In this browser", "Add a host…"], named = ["On lab box", "In this browser", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
     for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
       await start(); const was = await ids(), text = `asked where${id}`;
       await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });
@@ -299,6 +299,62 @@ try {
     await reload({ ready: `!!document.querySelector('#threads [data-thread="gamma"]')`, wait: 0 });
     await ev(`(document.querySelector('#threads [data-thread="gamma"]').closest(".trow").querySelector(".thread-more").click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
     ok("FT-deleted", had && (await until(`!/Gamma/.test(localStorage.getItem("${KEY}") ?? "")`, 300)), "a chat deleted as soon as the page is there: at once in no record", had);
+  }
+  // ---- words there's room for are kept, those there isn't are said to be lost, and nothing is asked for a deleted chat's
+  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = "some words of a long text\n";
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
+    await other("alpha", "a".repeat(450_000)); await other("snow", "s".repeat(450_000));
+    const words = LINE.repeat(3850).trim();
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(words); }, wait: 1200 });
+    await type(" extra"); await sleep(800);
+    const now = await shown(), note = await said();
+    await reload({ wait: 1200 });
+    const d = await drafts();
+    ok("FT-room-once", note === "" && d[now] === `${words} extra` && (await box()).endsWith(" extra"), "a long text begun before the page is there, beside others near the limit: counted once, so what's typed on is kept", { note, now, n: d[now]?.length, want: words.length + 6 });
+  }
+  {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("not here", "SecurityError"); } });` });
+    await go(URL_("gamma")); await sleep(1000);
+    await click("#editor .mb"); await type("words with nowhere to go"); await key("End", 35); await sleep(700);
+    const note = await said(); asked.length = 0;
+    await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old");
+    ok("FT-no-storage", /lets this site store nothing/.test(note) && !/older version/.test(note) && asked.includes("beforeunload"), "a browser that keeps nothing for the site: said at the box, and asked before the page goes", { note, asked });
+    // (…and typed in and left before the page's script is there)
+    await until(REAL); asked.length = 0; let early = "", emptied = "";
+    await reload({ path: URL_("gamma"), ready: null, meanwhile: async () => { await type("early words"); early = await said(); await ev(`document.querySelector("#first-box").select()`); await key("Backspace", 8); emptied = await said(); await type("early words"); } });
+    asked.length = 0; await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old && !!document.querySelector('#first-box')");
+    ok("FT-no-storage-early", /lets this site store nothing/.test(early) && emptied === "" && asked.join() === "beforeunload", "…so too when it's left before the page's script came", { early, emptied, asked });
+    asked.length = 0; await type("early words"); await release(); await until(REAL); await sleep(700);
+    ok("FT-no-storage-on", /early words/.test(await box()) && /lets this site store nothing/.test(await said()) && (await ev(`document.querySelectorAll("#draft-unkept").length`)) === 1, "…and the page goes on with it: the words in the box, said once", { b: await box(), note: await said() });
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
+  // ---- two tabs that wrote in the same moment: this one's write was without the other's, which it's told of only after
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await other("math", "sent there"); await go(URL_("gamma")); await sleep(1300);
+    // (each list ends in marks of twelve blanks: its own, then those of the lists it was made from, page/kept-together.ts)
+    const marks = [" ".repeat(12), " " + "\t".repeat(11), " \n" + "\t".repeat(10)];
+    const was = (await ev(`localStorage.getItem("${DRAFTS}")`)).trimEnd() + marks[0]; await ev(`(localStorage.setItem("${DRAFTS}", ${JSON.stringify(was)}), true)`);
+    await click("#editor .mb"); await type("words here"); await until(`/words here/.test(localStorage.getItem("${DRAFTS}") ?? "")`, 5000);
+    await ev(`(() => { const say = (key, oldValue, newValue) => dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage }));
+      const d = JSON.parse(${JSON.stringify(was)}); delete d.math; d.alpha = "the other tab's words"; say("${DRAFTS}", ${JSON.stringify(was)}, JSON.stringify(d) + ${JSON.stringify(marks[1] + marks[0])}); return true; })()`);
+    await sleep(400);
+    const d = await drafts();
+    ok("FT-both-wrote", JSON.stringify(Object.entries(d).sort()) === JSON.stringify([["alpha", "the other tab's words"], ["gamma", "words here"]]), "two tabs that wrote in the same moment: what the other put in and took out is so, beside the words typed here", d);
+    // (a change this tab's write already had, or that another came after, is left as it is)
+    await ev(`dispatchEvent(new StorageEvent("storage", { key: "${DRAFTS}", oldValue: ${JSON.stringify(was)}, newValue: JSON.stringify({ ...JSON.parse(${JSON.stringify(was)}), gamma: "older still" }) + ${JSON.stringify(marks[2] + marks[0])}, storageArea: localStorage }))`); await sleep(400);
+    ok("FT-both-same", (await drafts()).gamma === "words here", "…and one of the same chat isn't written over what's typed here", await drafts());
+  }
+  {
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("snow")); await sleep(1300);
+    await click("#editor .mb"); await type("w".repeat(530_000)); await key("End", 35);
+    await until(`!!document.querySelector("#draft-unkept:not([hidden])")`, 15000);
+    const note = await said(), had = [(await box()).length, await shown()]; asked.length = 0;
+    await ev(`(document.querySelector('#threads [data-thread="snow"]').closest(".trow").querySelector(".thread-more").click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+    await until(`!document.querySelector('#threads [data-thread="snow"]')`, 5000); await sleep(600);
+    await ev("window.__old = 1"); await send("Page.reload"); await until("!window.__old");
+    ok("FT-deleted-long", /too long/.test(note) && asked.join() === "confirm", "a chat deleted with a text too long to be kept: nothing is asked about it after", { note, asked, had });
+    await until(REAL); await sleep(500);
   }
   ok("FT-no-errors", !exceptions.length, "no page exceptions", exceptions.slice(0, 3));
 

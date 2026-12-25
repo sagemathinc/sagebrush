@@ -186,7 +186,8 @@ class Colorbar:
                 # above it where an x label above is drawn, #4881)
                 self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
                 cax._hold(x=(lo, hi), y=(0.0, 1.0))
-                cax._opts.update({"margins": 0, "yticks": [], "_colorbar": True, "xlabel_pad": self._label_shift})
+                cax._opts.update({"margins": 0, "yticks": [], "_colorbar": True,
+                                  "xlabel_pad": self._label_shift + (float(cax._opts.get("_xlabelpad", 4)) - 4) * PT})
             else:
                 cax._hold(x=(0.0, 1.0), y=(lo, hi))
                 cax._opts.update({"margins": 0, "xticks": [], "yaxis_side": "right", "_colorbar": True})
@@ -378,16 +379,11 @@ class Colorbar:
         if loc is not None and loc not in places:
             raise ValueError("%r is not a valid value for loc. Supported values are %s"
                              % (loc, ", ".join("'%s'" % v for v in places)))
-        # (None clears it, as matplotlib's Text.set_text(None))
-        self.ax._opts[self._long() + "label"] = "" if label is None else str(label)
-        from matplotlib.text import _weight_arg
-        given, weight = _weight_arg(None, kw)
-        if given:
-            self.ax._label_texts()[self._long()]._weight = weight
-        if labelpad is not None:
-            # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
-            pad = float(labelpad) - (4 if self._long() == "x" else 0)
-            self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
+        # (the label of its Axes, as matplotlib's; its loc, pad and Text properties too)
+        a = self._long()
+        getattr(self.ax, "set_%slabel" % a)(label, loc=loc, labelpad=labelpad, **kw)
+        if labelpad is not None and a == "x":
+            self.ax._opts["xlabel_pad"] += self._label_shift
 
     def set_ticks(self, ticks, labels=None, **kw):
         # (on the long axis, minor=True its minor ticks, the major ones kept, as matplotlib's; the view widened to take
@@ -494,6 +490,16 @@ def colorbar(fig, mappable, cax, ax, **kw):
             # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
             from matplotlib._axes_geometry import position as _position
             g["frozen"] = _position(parent, original=True)
+        elif _grid_now(parent, False):
+            # (its box taken from its cell as the grid is now, whatever one made with use_gridspec=False took of it, as
+            # matplotlib's set_subplotspec)
+            for o in getattr(parent, "_cbs", None) or ():
+                if o.get("frozen") is not None:
+                    o["released"] = True
+            if getattr(parent, "_spec", None) is not None:
+                from matplotlib.gridspec import _put
+                _put(parent, parent._spec.get_position(fig))
+                g["cell"] = parent._spec_box
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect

@@ -70,9 +70,13 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string, picture?: (src: string) => Shown | null): string {
-  return markdown(src, { texParens: true, remote: "click", ...(picture ? { picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; picture?: (src: string) => Shown | null } = {}): string {
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+/** …and a person's message, its lines as they wrote them. */
+export const mdMine = (src: string) => md(src, { lines: true });
+/** …one that's sent: with the pictures they attached, too. */
+const said = (src: string) => md(src, { lines: true, ...(mdWanted() ? { picture: pictures.shown } : {}) });
 
 /** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
 const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
@@ -164,6 +168,10 @@ export function renderThread() {
   // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
   else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   if (nearEnd) scrollToEnd(false);
+  // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
+  const now = furthest(thread);
+  toEnd(endOf === thread.id && now !== endAt);
+  endOf = thread.id; endAt = now;
   for (const f of hooks.threadRender) f(thread);
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
 }
@@ -187,6 +195,39 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
   else editor.focus();
 }
 
+/** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
+ *  something was added or changed (`came`) since the person left it. */
+let endOf = "", endAt = "";
+const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
+function toEnd(came = false) {
+  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  if (b.hidden === away) b.hidden = !away;
+  b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
+  const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
+  if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
+}
+export function mountToEnd() {
+  const log = $("#log"), b = $("#to-end");
+  log.addEventListener("scroll", () => toEnd(), { passive: true });
+  new ResizeObserver(() => toEnd()).observe(log);
+  // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
+  for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
+  // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.onclick = () => {
+    const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
+    // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,
+    //  unless the person has scrolled meanwhile)
+    if (document.activeElement === b) {
+      untilLetGo(); editor.focus();
+      let at = go();
+      const again = () => { if (log.scrollTop >= at) at = go(); };
+      requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+    }
+    go();
+  };
+}
+
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
@@ -200,8 +241,7 @@ function unsentOf(e: UserEntry): Unsent {
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
-  const see = (s: string) => md(s, mdWanted() ? pictures.shown : undefined);
-  return e.marker ? viewUserNode(e, see) : withCopy(viewUserNode(e, see, unsentOf(e)), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
@@ -209,9 +249,8 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     inOtherTab: (t) => session.inOtherTab(thread, t),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    md: (s: string) => md(s),
-    // (the person's own words within it: with the pictures they attached. An agent's show none of these)
-    ...(mdWanted() ? { said: (s: string) => md(s, pictures.shown) } : {}),
+    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
+    md: (s: string) => md(s), said,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });

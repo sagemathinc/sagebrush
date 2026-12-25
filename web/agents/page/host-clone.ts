@@ -1,8 +1,8 @@
 // Cloning an agent on one of the person's hosts (host/src/verbs/clone.ts), the page's side:
 //   - an agent asked for a clone: a card over its chat's message box till the person decides. The host says every fact
 //     on it; the agent's own words are quoted, apart. One line of facts; what would reach beyond the agent that asks
-//     (a tag it hasn't, the end of another agent's chat) stands under it, not ticked, and goes in only if the person
-//     ticks it; the rest is behind Details. Approving names the request's sha256 as the host gave it with what's shown:
+//     (a tag it hasn't, the end of another agent's chat, a clone that may do more than it may) stands under it, not
+//     ticked, and goes in only if the person ticks it (with the last, there's no approving without); the rest is behind Details. Approving names the request's sha256 as the host gave it with what's shown:
 //     anything different since, and the host makes nothing. Whom its tags reach isn't part of that, so the request is
 //     asked for once more as the person presses: if it isn't what the card shows, it's shown anew, and nothing is approved.
 //   - the person's own: Clone… in the ⋯ menu of a chat on a host.
@@ -22,6 +22,8 @@ export interface Cloner {
   of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
   /** a model's name, as that host's chats say it */
   model(host: string, agent: AgentKind, slug: string): string;
+  /** a mode's name there, as its program has it ("": not known) */
+  mode(host: string, agent: AgentKind, id: string): string;
   /** show a chat just made there */
   made(host: string, chat: string): void;
   dialog(cls: string, title: string): HTMLDialogElement;
@@ -29,9 +31,13 @@ export interface Cloner {
   redraw(): void;
 }
 type Party = { conversation: string; title: string; handle: string; tags: string[] };
+/** (`mode` "": it does everything without asking) */
+type May = { agent: AgentKind; mode: string; held: boolean; folder: string };
 type Request = {
-  id: string; sha: string; reason: string; expires: number; requester: Party;
-  source: Party & { agent: AgentKind; model: string; effort: string; folder: string; open: Record<string, unknown> | null };
+  id: string; sha: string; reason: string; expires: number; requester: Party & May;
+  source: Party & May & { model: string; effort: string; open: Record<string, unknown> | null };
+  /** the clone may do more than the agent that asks */
+  freer: boolean;
   handle: string; tags: string[]; wider: string[]; summary: boolean; sensors: { title: string; kind: string; sha: string }[] | null;
   /** whom each tag lets the clone write to now */
   reaches: Record<string, string[]>;
@@ -45,6 +51,8 @@ const CALL_MS = 30_000, UNKNOWN_METHOD = -32601;
 /** the most of one fact that's shown: a request with a longer one isn't shown, rather than shown cut */
 const FACT_MAX = 4000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}+/gu, " ").trim().slice(0, max) : "");
+/** A folder's name so that no two look the same: with anything in it that can't be seen as it is, in quotes and escaped */
+const folderName = (v: unknown) => { const f = typeof v === "string" ? v : ""; return /^ | $| {2}|[^\S ]|[\p{C}"]/u.test(f) ? `"${f.replace(/["\\]/g, "\\$&").replace(/[^\S ]|\p{C}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"` : f; };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);
@@ -52,15 +60,16 @@ const left = (o: Record<string, unknown>, known: string[], under = ""): [string,
 export function requestOf(v: unknown): Request | null {
   if (!isObj(v) || v.state !== "waiting" || typeof v.id !== "string" || !/^[0-9a-f]{64}$/.test(String(v.sha)) || !isObj(v.facts)) return null;
   const f = v.facts, party = (p: Record<string, any>): Party => ({ conversation: String(p.conversation), title: text(p.title, 200), handle: text(p.handle, 40), tags: list(p.tags) });
-  if (!isObj(f.requester) || !isObj(f.source) || !Array.isArray(f.tags) || !Object.hasOwn(AGENT_NAMES, String(f.source.agent)) || (f.sensors !== null && !(Array.isArray(f.sensors) && f.sensors.every(isObj)))) return null;
-  const requester = party(f.requester), tags = list(f.tags), P = ["conversation", "title", "handle", "tags"];
+  if (!isObj(f.requester) || !isObj(f.source) || !Array.isArray(f.tags) || ![f.requester, f.source].every((x) => Object.hasOwn(AGENT_NAMES, String(x.agent))) || typeof f.freer !== "boolean" || (f.sensors !== null && !(Array.isArray(f.sensors) && f.sensors.every(isObj)))) return null;
+  const may = (p: Record<string, any>): May => ({ agent: p.agent, mode: text(p.mode, 64), held: p.held === true, folder: folderName(p.folder) });
+  const requester = { ...party(f.requester), ...may(f.requester) }, tags = list(f.tags), P = ["conversation", "title", "handle", "tags", "agent", "mode", "held", "folder"];
   const open = isObj(f.source.open) ? f.source.open : null, sensors = f.sensors as Record<string, unknown>[] | null;
-  const more = [...left(f, ["requester", "source", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "agent", "model", "effort", "folder", "open"], "clones: "), ...left(f.requester, P, "asked by: "),
+  const more = [...left(f, ["requester", "source", "freer", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "model", "effort", "open"], "clones: "), ...left(f.requester, P, "asked by: "),
     ...(sensors ?? []).flatMap((x) => left(x, ["title", "kind", "sha"], `sensor ${text(x.title, 100)}: `))];
-  if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX)) return null;
+  if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX) || [f.requester, f.source].some((x) => folderName(x.folder).length > FACT_MAX)) return null;
   return {
     id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? v.reason.replace(/[^\P{C}\n]/gu, " ").trim().slice(0, 1000) : "", expires: Number(v.expires) || 0, requester,
-    source: { ...party(f.source), agent: f.source.agent, model: text(f.source.model, 100), effort: text(f.source.effort, 40), folder: text(f.source.folder, 1024), open },
+    source: { ...party(f.source), ...may(f.source), model: text(f.source.model, 100), effort: text(f.source.effort, 40), open }, freer: f.freer,
     // (by both: what the host marked, and what the tags themselves say)
     handle: text(f.handle, 40), tags, wider: tags.filter((t) => list(v.wider).includes(t) || !requester.tags.includes(t)), summary: f.summary === true,
     sensors: sensors && sensors.map((s) => ({ title: text(s.title, 100), kind: text(s.kind, 30), sha: text(s.sha, 64) })),
@@ -165,17 +174,21 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its host";
   const model = s.model ? A?.model(id, s.agent, s.model) || s.model : "", tools = s.open ? list(s.open.tools) : [];
   const near = q.tags.filter((t) => !q.wider.includes(t));
-  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, ...(s.open ? [tools.length ? `may use ${tools.join(", ")}` : "no tools"] : []), s.folder, near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
+  // (none: said in words, or it would look like nothing to say)
+  const does = (x: May) => (!x.mode ? "does everything without asking" : `may do: ${A?.mode(id, x.agent, x.mode) || x.mode}`);
+  const its = s.open ? (tools.length ? `may use ${tools.join(", ")}` : "no tools") : does(s);
+  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder, near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
   const names = (t: string) => (q.reaches[t] ?? []).map((x) => `@${x}`);
   // (what goes beyond the agent that asks: said in full, and not ticked)
   const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also the tag ${t}`, false, `${called(q.requester)} hasn't it. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${t}.`) }; });
+  const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, `The clone: ${its}, in ${s.folder}. ${called(q.requester)}: ${does(q.requester)}, in ${q.requester.folder}. Without this it can't be approved.`) : null;
   const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
   const tags = near.map((t) => ({ t, ...tick(`Tag ${t}`, true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
   const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
   const rows: [string, string][] = [
-    ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}`],
+    ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in ${q.requester.folder}`],
     ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
-    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ["Folder", s.folder],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
     ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],
@@ -187,11 +200,14 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const note = el("p", { className: "clq-note", textContent: refusals.get(q.id) ?? "" });
   note.setAttribute("role", "status");
   const yes = el("button", { type: "button", className: "primary", textContent: "Approve" }), no = el("button", { type: "button", textContent: "Decline" });
+  const ready = () => { yes.disabled = !!free && !free.box.checked; };
+  if (free) free.box.onchange = ready;
+  ready();
   const decide = async (e: MouseEvent, method: "clone.approve" | "clone.decline") => {
     // (the person's own press, and one meant for this card: not a script's, not a double click's second, nor one that
     //  was on its way as the cards changed places)
     if (!e.isTrusted || e.detail > 1 || Date.now() - moved < 400) return;
-    const approve = method === "clone.approve", busy = (on: boolean) => { for (const x of [yes, no, ...c.querySelectorAll("input")]) x.disabled = on; };
+    const approve = method === "clone.approve", busy = (on: boolean) => { for (const x of [yes, no, ...c.querySelectorAll("input")]) x.disabled = on; if (!on) ready(); };
     busy(true); refusals.delete(q.id); note.textContent = "";
     let r = await call(h, approve ? "clone.get" : method, { id: q.id }), sent = !approve;
     if (approve && r.result) {
@@ -204,7 +220,7 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
         return refusal(q.id, "Not approved: it changed since it was shown here. Look again.");
       }
       sent = true;
-      r = await call(h, method, { id: q.id, sha: q.sha, tags: [...tags, ...wide].filter((x) => x.box.checked).map((x) => x.t), summary: !!sum?.box.checked, sensors: !!sens?.box.checked });
+      r = await call(h, method, { id: q.id, sha: q.sha, tags: [...tags, ...wide].filter((x) => x.box.checked).map((x) => x.t), summary: !!sum?.box.checked, sensors: !!sens?.box.checked, ...(free ? { freer: free.box.checked } : {}) });
     }
     busy(false);
     const failed = r.result ? "" : `Not ${approve ? "approved" : "declined"}: ${r.timeout ? `${host} didn't answer in time${sent ? ", so it may be: look at its chats" : ""}` : text(why(r), 300)}.`;
@@ -221,7 +237,7 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
     el("p", { className: "clq-ask", textContent: `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
     el("p", { className: "clq-why", textContent: `“${q.reason}”` }),
     el("p", { className: "clq-facts", textContent: facts.join(" · ") }),
-    ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
+    ...(free ? [free.row] : []), ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
     // (open where there's something this page has no words for)
     el("details", { open: q.more.length > 0 }, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl),
     note, el("div", { className: "clq-row" }, no, yes));

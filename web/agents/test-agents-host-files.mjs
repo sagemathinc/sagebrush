@@ -105,7 +105,8 @@ try {
   // ---- a file opens beside the chat; edited, saved only over the version it came from
   await press(row("notes.txt"));
   ok("HF-open", await seen(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "") && /lab box/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "")`), "a host file opens beside the chat, named with its host");
-  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
+  // (Edit; not the two beside it, which are there while a file still loads and Edit is hidden)
+  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy):not(.place-reload)')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("HF-edit-offered", await ev(`!!${toggle}`), "a connected host's file: ✎ Edit offered");
   await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
@@ -127,6 +128,8 @@ try {
   ok("HF-conflict-kept", readFileSync(file, "utf8") === "# Notes\n\ntheirs", "nothing is written over the host's change", readFileSync(file, "utf8"));
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
+  // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
+  await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;
@@ -207,8 +210,8 @@ try {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.port === ${H.transport.loopbackPort})`, 15000);
   ok("HF-repair-tab", await seen(`/second/.test(${artText})`, 20000), "paired again on another port: the open tab shows the file as it is now", await ev(artText));
-  if (!(await ev(`!!${row("notes.txt")}`))) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
-  await until(`!!${row("notes.txt")}`, 10000);
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  for (let i = 0; i < 4 && !(await seen(`!!${row("notes.txt")}`, 4000)); i++) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
   await press(row("notes.txt"));
   await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
   if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);

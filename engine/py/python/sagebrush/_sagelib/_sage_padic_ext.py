@@ -17,6 +17,8 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
+import _parents
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -539,11 +541,12 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
+        # (of a ring of polynomials in several variables or over another such ring only the zero, and of a field of
+        # fractions nothing, as in Sage)
+        if (_parents._is_a(x, _parents._FRACTIONS) or type(x).__name__ == "QuotientRingElement"
+                or _parents._is_a(x, _parents._SEVERAL + _parents._TOWER) and x != 0):
             return False
+        return not _is_real(x) and _member(self, x)
 
 
 class EisensteinExtensionFieldCappedRelative(EisensteinExtensionGeneric):
@@ -1724,7 +1727,7 @@ class Polynomial_padic:
             if c[-1] is None:
                 c[-1] = self._R._base(0)
             return Polynomial_padic(self._R, c)
-        c = self._coeff(int(i))
+        c = self._coeff(_parents.coefficient_index(i))
         return self._R._base(0) if c is None else c
 
     def __iter__(self):
@@ -1955,6 +1958,24 @@ class Polynomial_padic:
                 b = b * b
         return r
 
+    def _order(self, o, op):
+        """self op o: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = Zp(3)[]; t < t^2, t > 5
+            (True, True)
+        """
+        if not (type(o) is Polynomial_padic or isinstance(o, (_Padic, pAdicCappedRelativeElement)) or _parents.is_exact_number(o)):
+            return NotImplemented
+        t = self._common(o)
+        if t is None:
+            return NotImplemented
+        a, b = ([c if c is not None else 0 for c in f._c[:f.degree() + 1]] for f in t)
+        return _parents.polynomial_order(a, b, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         try:
             t = self._common(o)
@@ -2150,7 +2171,8 @@ class Polynomial_padic:
             unit = K(_F(unit.lift()) / _F(p) ** (shift + c), unit.precision_absolute() - shift - c)
             F = PolyFactorization(items, unit, field=True, by_exponent=True)
             if c:
-                F[:] = [(self._R(K(p)), c)] + list(F)
+                from _parents import _remake_factorization
+                F = _remake_factorization(PolyFactorization, [(self._R(K(p)), c)] + list(F), F.__dict__)
             return F
         return PolyFactorization(items, unit, field=True, by_exponent=True)
 
