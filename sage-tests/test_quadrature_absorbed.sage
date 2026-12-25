@@ -66,3 +66,27 @@ print(47, close(atan(1 + exp(-gamma(x + 1))) - pi/4, 2, 200, 0.0229944874762298)
 print(48, close(tan(1 + exp(-x^x)) - tan(1), 1, oo, 1.04175996325463))
 # values just above the smallest double
 print(49, close(exp(-x)/x, 700, 715, 1.40651834490803502e-307))
+# a function whose value at the point is only just representable, and differences of functions of a + t
+def not_wrong(f, a, b, value):
+    # (1 + t)^(1/t) for a t below the digits of 1: e, or refused, but never 1
+    try:
+        return close(f, a, b, value)
+    except ValueError:
+        return True
+print(50, close((-Ei(-x))^(1/x)/x^2, 1, oo, 0.2381333217131719))
+print(51, close((2^(1/2 - exp(-sinh(x))) - 2^(1/2))*x^5, 2, 200, -0.302472805419298))
+print(52, close(((1/3 + exp(-3*x))^(5/2) - (1/3)^(5/2))*x, 1, oo, 0.0111760357625986))
+print(53, not_wrong((1 + exp(-gamma(x + 1)))^(1/exp(-gamma(x + 1))), 20, 60, 40*e))
+print(54, close((tanh(pi + exp(-x^2)) - tanh(pi))*x^2, 1, oo, 0.00162504809372211))
+print(55, close(((1/4 + exp(-x))^(5/2) - (1/4)^(5/2))*x^5, 2, oo, 38.303243854127))
+print(56, close((1 + exp(-x))^(-exp(x)), 170, 232, 62/e))
+print(57, close(sqrt(-Ei(-x))*exp(x/2), 750, 751, 0.03647841123994556))
+print(58, close(sqrt(-Ei(-x))*exp(x/2), 730, 735, 0.18461669772625375))
+print(59, not_wrong((1 + exp(-exp(x)/2))^(1/exp(-exp(x)/2)), 20, 60, 40*e))
+print(60, not_wrong((1 + exp(-exp(x)/2))^(1/exp(-exp(x)/2)), 100, 200, 100*e))
+print(61, close((cosh(pi + exp(-sinh(x))) - cosh(pi))*exp(x), 1, oo, 7.24231175286361))
+print(62, close((cos(1/4 + exp(-gamma(x))) - cos(1/4))*exp(x), 1, oo, -2.29125795422069))
+print(63, close(((pi + exp(-gamma(x)))^(1/3) - pi^(1/3))*x^5, 2, oo, 6.65491573009806))
+print(64, close((-Ei(-x))^(1/10), 750, 751, 1.31458216943526e-33))
+print(65, close((sinh(1/3 - 2^(-x^3)) - sinh(1/3))*x^5, 1, oo, -0.607822355832993))
+print(66, close((8 - exp(-exp(x)))^(1/3) - 2, 2, 200, -6.21252978821251e-06))

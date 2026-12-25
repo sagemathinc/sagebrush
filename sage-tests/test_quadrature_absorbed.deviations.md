@@ -20,3 +20,7 @@ The values in `test_quadrature_absorbed.sage` are mpmath's (30 digits, the inter
 - Lines 43, 44, 46: the same values as here, to 12, 7 and 12 digits.
 - Line 45: NaN for 0.7561068.
 - Lines 47, 48, 49: the same values as here, to 10 digits or more.
+- Lines 50, 57, 58, 61, 64: TypeError.
+- Lines 51, 52, 54, 55, 62, 63, 65: the same values as here, to 10 digits or more.
+- Lines 53, 56, 59, 60: 40.0, 62.0, 40.0 and 100.0 for 108.7312731, 22.8085254, 108.7312731 and 271.8281828. Lines 53, 59 and 60 are refused here (ValueError).
+- Line 66: -6.2125301e-6 for -6.2125298e-6.

@@ -179,11 +179,6 @@
   "owner": "Sage kernel",
   "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
  },
- "lib/_sage_expr.py :: _ball_callable.at :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "a sample whose rounding error has no bound: NaN tells the caller, _held_sample, to evaluate it another way; refuses nothing"
- },
  "lib/_sage_expr.py :: _c_int :: raise OverflowError(\"value too large to convert to int\") #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
@@ -643,6 +638,11 @@
   "class": "none",
   "owner": "Sage-mode numerical integration",
   "reason": "a part without a value at the sample tells nothing: the value of the whole integrand stands"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a part without a value among the doubles is one to compute again: no refusal"
  },
  "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
   "class": "coverage",

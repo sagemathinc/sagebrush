@@ -595,7 +595,7 @@ def _break_points(f, a, b, points):
     return sorted({c for c in cuts if a < c < b}), mass
 
 
-def _confirmed(f, a, b, value, points, known=(), slow=lambda: False):
+def _confirmed(f, a, b, value, points, known=(), slow=lambda: False, noise=None):
     """value, the integral of f from a to b by one adaptive rule, or a better
     one where a second computation shows that the rule missed a peak or lost
     digits at a singular endpoint.
@@ -605,12 +605,13 @@ def _confirmed(f, a, b, value, points, known=(), slow=lambda: False):
     saw, this one sees too, with at least as many samples. It replaces value
     only when its own error estimate is small. When it cannot tell, value
     stands. slow() tells whether samples have shown to be slow and noisy: then
-    it stops at the digits it needs.
+    it stops at the digits it needs, and noise(lo, hi) bounds what the errors
+    of the samples so far make in the integral from lo to hi.
     """
     try:
         cuts, mass = _break_points(f, a, b, points)
         known = {p for p in known if a < p < b}
-        found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12)
+        found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12, noise if slow() else None)
         if found is None or found[1] > (1e-7 if slow() else 1e-9) * abs(found[0]):
             # The first rule crowds its parts at a singularity, down to where
             # f is all rounding error. The extrapolation needs none of those,
@@ -618,7 +619,7 @@ def _confirmed(f, a, b, value, points, known=(), slow=lambda: False):
             width = 1e-3 * (b - a if math.isfinite(b - a) else 1.0)
             crowded = [p for p in (a, b, *points) if math.isfinite(p)]
             known = {p for p in known if all(abs(p - q) > width for q in crowded)}
-            found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12)
+            found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12, noise if slow() else None)
     except (ArithmeticError, ValueError):
         return value
     if found is None:
@@ -629,23 +630,43 @@ def _confirmed(f, a, b, value, points, known=(), slow=lambda: False):
     return second
 
 
-def _on_parts(f, ends, value, goal=1e-12):
+def _on_parts(f, ends, value, goal=1e-12, noise=None):
     """(integral, error estimate) of f as a sum over the parts between
     consecutive ends, for an integral near value. None when a part has no
-    value or the sum takes too many samples."""
+    value or the sum takes too many samples. A part whose error estimate is
+    the noise of its samples isn't subdivided for ever: see _confirmed."""
     small = 0.1 * goal * max(abs(value), 1e-300)
+
+    def adapted(g, lo, hi, rule, low, high):
+        if noise is None:
+            return _adaptive(g, lo, hi, small, goal, 60, rule, True)
+        values, last = {}, math.inf
+
+        def kept(t):
+            if t not in values:
+                values[t] = g(t)
+            return values[t]
+        for limit in (6, 12, 24):
+            part = _adaptive(kept, lo, hi, small, goal, limit, rule, True)
+            if not part[1] > max(small, goal * abs(part[0])):
+                return part
+            if 0.1 * part[1] <= noise(low, high) and (part[1] <= 3e-10 * abs(value) or part[1] > 0.3 * last):
+                return part  # (finer parts no longer help)
+            last = part[1]
+        return _adaptive(kept, lo, hi, small, goal, 60, rule, True)
+
     parts, error, count = [], 0.0, 0
     for lo, hi in zip(ends, ends[1:]):
         # (an unbounded part is as wide as its end is far: the tail of
         # 1/x^2 past 2^20 is all within t < 1e-6 otherwise)
         if math.isinf(lo):
             scale = max(abs(hi), 1.0)
-            part = _adaptive(lambda t: scale * f(hi - scale * (1 - t) / t) / t / t, 0.0, 1.0, small, goal, 60, _GK15, True)
+            part = adapted(lambda t: scale * f(hi - scale * (1 - t) / t) / t / t, 0.0, 1.0, _GK15, lo, hi)
         elif math.isinf(hi):
             scale = max(abs(lo), 1.0)
-            part = _adaptive(lambda t: scale * f(lo + scale * (1 - t) / t) / t / t, 0.0, 1.0, small, goal, 60, _GK15, True)
+            part = adapted(lambda t: scale * f(lo + scale * (1 - t) / t) / t / t, 0.0, 1.0, _GK15, lo, hi)
         else:
-            part = _adaptive(f, lo, hi, small, goal, 60, _GK61, True)
+            part = adapted(f, lo, hi, _GK61, lo, hi)
         parts.append(part[0])
         error += part[1]
         count += part[2]

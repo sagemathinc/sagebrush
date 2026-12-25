@@ -10574,7 +10574,11 @@ def _held_quadrature(f, x, a, b, exact=False):
             # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
             v = _in_parts(g, a, b, points)
         overflow = "overflow" in notes
-        v = _confirmed(g, a, b, v, _special_points(f, x), ends, lambda: "watched" in notes)
+
+        def noise(lo, hi):
+            rough = notes.get("rough", {})
+            return _rough_total(sorted(t for t in rough if lo <= t <= hi), rough, lo, hi)
+        v = _confirmed(g, a, b, v, _special_points(f, x), ends, lambda: "watched" in notes, noise)
         if overflow and abs(v) < 1e-6:
             raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
         if "rough" in notes:
@@ -10682,13 +10686,22 @@ def _held_sample(f, names, fast, notes):
             if notes["blurred"] > most:
                 raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
 
+    def agree(c, v):
+        """Whether the doubles' value v is c: noise would differ (1/x^2, beside a difference that is 0 in both)."""
+        return c != 0 and abs(c - v) <= 1e-3 * abs(c)
+
     def skipped(t, c, r, v):
         """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
         counted(c, r, 30000)
         notes.setdefault("skipped", 0)
         far = 2.0 ** r
-        if abs(v) <= far and abs(c) <= 16 * far:
+        if agree(c, v):
+            pass
+        elif abs(v) <= far and abs(c) <= 16 * far:
             v, far = 0.0, far + abs(c)  # (both are mostly noise, for which a quadrature would subdivide)
+        elif abs(c) <= far:
+            c, far = 0.0, far + abs(c)  # (as here)
+            v = 0.0
         notes.setdefault("rough", {})[t] = far, abs(c) <= far
         return v if abs(c - v) <= far else c
 
@@ -10698,10 +10711,10 @@ def _held_sample(f, names, fast, notes):
         misses = 0 if exact == exact else misses + 1
         return exact
 
-    def exactly(t, w):
+    def exactly(t, w, v=_m.nan):
         """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one. Before
         that (unless notes ask for exact values), and where w is NaN too, a value with a bound of its error, which notes
-        receive: _held_quadrature adds them up."""
+        receive: _held_quadrature adds them up. v is the doubles' value."""
         c, r = bounded(t)
         rough = notes.setdefault("rough", {})
         if known(c, r):
@@ -10716,7 +10729,11 @@ def _held_sample(f, names, fast, notes):
         if c == c and r < -20:
             if notes["exact"]:
                 counted(c, r, 5000)
-            rough[t] = 2.0 ** r, abs(c) <= 2.0 ** r
+            far = 2.0 ** r
+            blurred = abs(c) <= far
+            if blurred and not agree(c, w) and not agree(c, v):
+                c, far = 0.0, far + abs(c)  # (noise, which would add up over a long range)
+            rough[t] = far, blurred
             return c
         return _m.nan if w == w and doubtful(c, r, w) else w
 
@@ -10739,7 +10756,7 @@ def _held_sample(f, names, fast, notes):
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if w != w or rough or doubtful(c, r, w):
-            w = exactly(t, w)
+            w = exactly(t, w, v)
         elif not w:
             notes.setdefault("rough", {})[t] = 0.0, True
         if w != w:
