@@ -5036,6 +5036,11 @@ def _acts_on_residues(b, B, op, name):
     return n == 1
 
 
+def _not_invertible(B):
+    """inverse_mod's error over the field B, as Sage's."""
+    return ArithmeticError("element is non-invertible") if _is_ff_base(B) else ValueError("Impossible inverse modulo")
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -5396,7 +5401,21 @@ class Polynomial_ff:
         if op != "==":
             refuse_inexact(self, b, op, rev)
         B = self._ring._base
-        if not _is_ff_base(B) or isinstance(b, int):
+        if not _is_ff_base(B):
+            # (over AA or QQbar: an element of QQbar, real or not, and a
+            # polynomial of the other ring meet self over QQbar)
+            poly = isinstance(b, Polynomial_ff)
+            if poly and b._ring is self._ring:
+                return self, b
+            if poly and b._ring._name == self._ring._name or type(b).__name__ == "AlgebraicNumber":
+                A = b._ring._base if poly else b.parent()
+                kinds = type(B).__name__, type(A).__name__
+                if kinds == ("_AlgebraicRealField", "_AlgebraicField"):
+                    self = self.change_ring(A)
+                elif poly and kinds == ("_AlgebraicField", "_AlgebraicRealField"):
+                    b = b.change_ring(B)
+            return self, self._coerce(b)
+        if isinstance(b, int):
             return self, self._coerce(b)
         poly = isinstance(b, Polynomial_ff)
         if poly:
@@ -5704,6 +5723,13 @@ class Polynomial_ff:
             # (Sage's series have no //, though quo_rem and % take them)
             P = self._outer_parent(b)
             raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % ((P, P) if P is not None else (self._ring, b.parent())))
+        if type(b).__name__ == "AlgebraicNumber" and type(self._ring._base).__name__ == "_AlgebraicRealField":
+            b = self._ring._base(b)  # (// converts the divisor into AA, as Sage's)
+        elif not _is_ff_base(self._ring._base):
+            import _sage_poly
+            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b)) and b.parent() is not self._ring:
+                # (nor has it a common ring for two polynomials, as Sage's)
+                raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % (self._ring, b.parent()))
         return self.quo_rem(b)[0]
 
     def __mod__(self, b):
@@ -6109,17 +6135,23 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
+
+        With a zero operand it is the other one as it is, as Sage's (monic only
+        over a prime field past a machine word, and over AA and QQbar)::
+
             sage: (3*x + 1).gcd(R(0)), R(0).gcd(R(3)), R(3).gcd(R(3))
             (3*x + 1, 3, 1)
             sage: S.<y> = GF(10^20 + 39)[]; (3*y + 6).gcd(S(0))
             y + 2
             sage: R(0).gcd(3*x + 3), R(3).gcd(7*x)
             (3*x + 3, 3)
+            sage: S.<v> = QQbar[]; S(0).gcd(2*v + 2)
+            v + 1
         """
         a, b = self._common(b)
         if not a or not b:
             g, B = a or b, a._ring._base
-            return g.monic() if isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
+            return g.monic() if not _is_ff_base(B) or isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
         B = a._ring._base
         if not B.is_field() and any(len(v._c) == 1 and v._c[0].is_unit() for v in (a, b)):
             return a._ring(1)
@@ -6250,9 +6282,13 @@ class Polynomial_ff:
             sage: (5*f) % S([1, 5])
             1
         """
-        R, B = self._ring, self._ring._base
-        m = self._modulus(m)
         f = self
+        if _is_ff_base(self._ring._base):
+            m = self._modulus(m)
+        else:
+            # (over AA and QQbar in the common ring, as Sage's)
+            f, m = self._common(m)
+        R, B = f._ring, f._ring._base
         if len(f._c) == 1 and (not m or not B.is_field()):
             # (a unit is one modulo anything)
             try:
@@ -6261,7 +6297,7 @@ class Polynomial_ff:
                 pass
         if not m:
             if B.is_field():
-                raise ArithmeticError("element is non-invertible")
+                raise _not_invertible(B)
             # (2*x + 1 is a unit of Z/4[x])
             return _frac_more()._inverse_mod_composite(self, m)
         try:
@@ -6274,7 +6310,7 @@ class Polynomial_ff:
             # (xgcd gives the modulus itself for f = 0, a unit of Z/n[x] or not)
             return _frac_more()._inverse_mod_composite(self, m)
         if len(g._c) != 1:
-            raise ArithmeticError("element is non-invertible")
+            raise _not_invertible(B)
         return s if len(s._c) < len(m._c) else s % m
 
     def _modulus(self, m):
@@ -6322,7 +6358,18 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x + 1).divides(x^2 - 1), (x + 2).divides(x^2 - 1)
             (True, False)
         """
-        return not (self._coerce(b) % self)
+        a, b = (self, self._coerce(b)) if _is_ff_base(self._ring._base) else self._common(b)
+        return not b % a
+
+    def is_one(self):
+        """Whether 1.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(7)[]; R(8).is_one(), x.is_one()
+            (True, False)
+        """
+        return self == 1
 
     def is_squarefree(self):
         """Whether self has no repeated factor.
@@ -6368,7 +6415,14 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        return _ff_roots()._FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
+        unit, items = self._c[-1], _sqf_items(self.monic())
+        if not _is_ff_base(self._ring._base):
+            if items and items[0][1] == 1 and not self._ring._base.characteristic():
+                # (Sage keeps the leading coefficient in the part of exponent 1: 2*u over AA)
+                items, unit = [(items[0][0] * unit, 1)] + list(items[1:]), self._ring._base(1)
+            if items:
+                unit = self._ring(unit)
+        return _ff_roots()._FFFactorization(items, unit, self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient
