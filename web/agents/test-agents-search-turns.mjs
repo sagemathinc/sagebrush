@@ -191,8 +191,9 @@ try {
   }
 
   // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
+  // (the page's first drawing, page/first-paint.ts, comes before the bar: left out here, so the chat's drawn at the end of the start)
   const early = async (then = "") => {
-    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__then = () => {${then}}; if (location.pathname === '/agents/') { let v; Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__then = () => {${then}}; if (location.pathname === '/agents/') { let v, first; Object.defineProperty(window, '__sbFirst', { configurable: true, get: () => first, set: (x) => { first = Object.assign(x, { next: false, draw() {} }); } }); Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
       document.querySelector('.sb-find-btn').click();
       const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       window.__then?.();

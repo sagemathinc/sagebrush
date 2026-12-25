@@ -46,6 +46,7 @@ ORACLE_ENV.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR"
 # there: float64 products near 1e16 differ in the last digit between an AVX2 and an AVX-512 runner. Haswell's kernels, as in
 # the conformance harnesses, give every x86-64 host the AVX2 runners' results.
 ORACLE_ENV.setdefault("OPENBLAS_CORETYPE", "Haswell")
+ORACLE_ENV.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 
 def run(cmd, env=None):

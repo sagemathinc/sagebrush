@@ -117,7 +117,7 @@ function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.di
 export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string, out = false) {
   const keyOf = (a: Artifact) => hostKey(threadId, a.id), left: { a: Artifact; id: string }[] = [];
   if (out) { for (const a of files) if (a.location?.startsWith("machine:")) dropHost(keyOf(a)); files = files.filter((a) => !a.location?.startsWith("machine:")); }
-  await leaveHosts(threadId);
+  await leaveHosts(threadId, true);
   for (const a of files) {
     if (!a.path) continue;
     // (still here: it could neither save nor be kept, so its tab goes to Home as it is; one of another place may have

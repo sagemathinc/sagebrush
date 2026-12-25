@@ -174,7 +174,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   const echoes = log.filter((o) => o.device === w.device && recs.some((r) => r.dseq === o.dseq && r.op.op === o.op && r.op.path === o.path)).map((o) => ({ dseq: o.dseq, seq: o.seq }));
   await W.stageEchoes(w, ns, p, echoes);
   await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
-  await W.logDone(w, ns);
+  await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
   while (!(await W.captureStep(w, ns)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
   const d = await W.rebuildDone(w, ns);

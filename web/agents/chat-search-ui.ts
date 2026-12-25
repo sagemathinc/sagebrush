@@ -245,6 +245,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
           keep.add(p);
           if (!p.open) { p.open = true; opened.add(p); }
         }
+        // (a long code block folded to its first lines: opened as the person goes to a match in it, and left so)
+        else if (go && p.classList.contains("code-fold")) p.dispatchEvent(new Event("sb-unfold"));
       }
       for (const d of opened) if (!keep.has(d)) { d.open = false; opened.delete(d); }
       if (scroll) {

@@ -6,6 +6,7 @@ import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, syncPlaceUrl } from "./home";
+import { boardWaits } from "./first-paint";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
@@ -23,7 +24,7 @@ const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r) => openLink
 /** The sidebar's row: there once one of the computers has a board. */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
-  b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed));
+  b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
   b.classList.toggle("on", boardPlace.on);
   if (boardPlace.on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";

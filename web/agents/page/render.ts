@@ -11,6 +11,7 @@ import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcrip
 import { renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
+import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
@@ -35,16 +36,17 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
+/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
-  const load = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
   if (thread && uiNext()) {
-    typesetChat(load, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
-  load().then((m) => m.typeset(el)).catch(() => {});
+  loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
@@ -53,6 +55,9 @@ const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
   return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+
+/** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
+const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
 
 // (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
 if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
@@ -85,6 +90,8 @@ export const drawnThread = () => renderedThread;
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
 export function renderThread() {
+  // (as the page starts: the first paint's stays until the chat can be drawn in one go)
+  if (chatHeld()) return;
   const thread = current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
@@ -114,7 +121,7 @@ export function renderThread() {
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
     //  one never redraws it)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
@@ -182,6 +189,7 @@ function userNode(e: UserEntry): HTMLElement {
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
+    inOtherTab: (t) => session.inOtherTab(thread, t),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),

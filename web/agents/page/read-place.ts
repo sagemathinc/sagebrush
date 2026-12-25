@@ -70,6 +70,15 @@ export function toPlace(id: string) {
   put();
 }
 
+/** The chat drawn is shown where the first paint had it (first-paint.ts): that's its place. */
+export function placeAt(entry: string, off: number) {
+  const id = drawnThread(), at = { entry, off };
+  awaited = "";
+  places.delete(id); places.set(id, at);
+  held = { id, at, top: 0, high: 0 };
+  put();
+}
+
 /** All of chat `id` is here: to its place, if that wasn't drawn before; one left near its end stays there as it grows. */
 export function placeCame(id: string) {
   if (awaited === id) { toPlace(id); if ($("#log").clientHeight) awaited = ""; }
