@@ -209,6 +209,32 @@ big = np.float64(5); print(largest(a, big) is big, largest(a, np.float64(0)))
   assert.doesNotMatch(out, /False/);
 });
 
+test("a tiny loop that gains nothing is left to the interpreter, and one that gains stays compiled", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  try {
+    const m = C.execModule(`
+def tiny(n):
+    s = 0
+    for i in range(n): s += i
+    return s
+def longer(n):
+    s = 0.5
+    for i in range(n): s = s * 0.5 + i
+    return s
+def run(f, n, times):
+    for k in range(times): f(n)
+`, "<auto tiny>", "auto_tiny");
+    // (it takes 4,000 to 30,000 calls to find out)
+    m.run(m.tiny, 3, 300_000);
+    m.run(m.longer, 400, 30_000);
+    const [tiny, longer] = [m.tiny.$hot, m.longer.$hot];
+    assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, `${tiny.checks} checks, ${tiny.d.jit} compiled calls`);
+    assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, `${longer.checks} checks, ${longer.d.jit} compiled calls`);
+  } finally { auto.on = false; }
+});
+
 test("a function whose compiled form was wrong is not called by compiled code either, and a check runs nothing compiled", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());

@@ -23,6 +23,8 @@ const MISSES = 8;
 const CHECK = 0.01;
 /** How much faster a compiled call is taken to be until a check has measured it. */
 const ASSUMED = 5;
+/** A check of a call shorter than this (ms) times it so many times each way. */
+const SHORT = 0.02, TIMES = 8;
 
 /** (check: Infinity, every call is checked) */
 export const tuning = { hot: HOT, check: CHECK };
@@ -117,16 +119,48 @@ export class Hot {
       throw e;
     }
     plain.on = false;
-    const t = performance.now() - t0, why = held.differs(value);
+    let t = performance.now() - t0;
+    const why = held.differs(value);
     if (why !== null) this.wrong(why, args);
     else {
-      this.on = true;
       this.saved = 0;
-      // (half the last measurement: one slow moment is not the rule)
-      this.ratio = (this.ratio + t / Math.max(held.ms, 1e-4)) / 2;
+      const short = held.pure && t < SHORT && tuning.check !== Infinity;
+      if (short) t = this.shortest(args, held, t);
+      this.on = true;
+      // (half the last measurement: one slow moment is not the rule. The shortest of several says enough, once the
+      //  engine has compiled both, which the first checks come too early for)
+      const measured = t / Math.max(held.ms, 1e-4);
+      this.ratio = short && this.checks > 2 ? measured : (this.ratio + measured) / 2;
       if (this.ratio < 1 && tuning.check !== Infinity) this.on = false;
     }
     return { value };
+  }
+  /**
+   * One call of a microsecond says little: the interpreter's comes after hundreds of compiled ones and takes several
+   * times as long as when it is in use. So both are run again, each several times in a row, and the shortest of each counts.
+   */
+  private shortest(args: any[], held: Held, t: number): number {
+    const begin = performance.now();
+    plain.on = true;
+    try {
+      for (let i = 0; i < TIMES; i++) {
+        const t0 = performance.now();
+        this.f(...args);
+        t = Math.min(t, performance.now() - t0);
+      }
+    } finally { plain.on = false; this.on = true; }
+    // (the whole of a compiled call: also what giving its result back takes)
+    const jit = compiler()!;
+    let ms = Infinity;
+    for (let i = 0; i < TIMES; i++) {
+      const t0 = performance.now();
+      if (jit.tryCall(this.d, args)) ms = Math.min(ms, performance.now() - t0);
+      this.d.repeat = undefined;
+    }
+    if (ms < Infinity) held.ms = ms;
+    // (it counts as part of the check: the next one is that much later)
+    this.saved = (begin - performance.now()) / CHECK;
+    return t;
   }
   private wrong(why: string, args: any[]) {
     this.on = false;

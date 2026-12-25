@@ -571,6 +571,8 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
 /** A compiled call that a check undoes, to compare it with the interpreter's (auto.ts). */
 export interface Held {
   ms: number;
+  /** It stored nothing, drew no random number and used no array: it can be run again. */
+  readonly pure: boolean;
   undo(): void;
   /** After the interpreter's call: how its result, its stores or its random numbers differ from the compiled call's. */
   differs(value: any): string | null;
@@ -609,6 +611,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   };
   return {
     ms: 0,
+    pure: !given.length && !made.size && !gens.length,
     undo: () => rollback(c),
     differs(v) {
       if (!same(value, v)) return value instanceof NDArray || v instanceof NDArray ? "The array it returned differs." :
