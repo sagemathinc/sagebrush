@@ -49,8 +49,8 @@ export type OpCommit = Readonly<{ prev: Uint8Array | null; adds: readonly string
 export type OpContext = Readonly<{
   account: string; syncGeneration: number; chainGeneration: string; head: string; device: string; dseq: number;
   adds: readonly string[]; releases: readonly OpRelease[]; signer: string;
-  /** the envelope it follows (its hash as an ack names it), "" for its device's first; absent: the first signed form */
-  after?: string;
+  /** the envelope it follows (its hash as an ack names it), "" for its device's first */
+  after: string;
 }>;
 
 const core = () => fleetCore();

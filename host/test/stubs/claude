@@ -8,6 +8,10 @@
 //   "fail …"    the result is an error
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "compact …" its context is compacted before the reply
+//   "hold …"    a Bash call that takes 1.5 s, and its result, a moment before the reply
+//   "exits N"   a Bash call that goes on, and then the program itself exits with that code, saying nothing
+//   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
+//               result, and exits 0)
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
@@ -74,16 +78,36 @@ async function want(command, cancel = false) {
   act(a.updatedInput?.command ?? command);
   return "did it";
 }
+// (STUB_SLOW_END=1: something it started keeps its error output open for 5 s, also after it has ended)
+if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+process.on("SIGINT", () => {
+  out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "The user doesn't want to proceed with this tool use. STOP what you are doing and wait for the user to tell you how to proceed." }] } });
+  out({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } });
+  result({ type: "result", subtype: "error_during_execution", is_error: true, result: "" });
+  setTimeout(() => process.exit(0), 100);
+});
 let n = 0;
 const queue = [];
 let busy = false, behind = null;
-async function handle(text) {
+async function handle(given) {
   if (behind) { await behind; behind = null; }
+  // (what the host puts first when the last turn was cut off isn't part of what's asked)
+  const text = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "");
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
-  if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text }) + "\n");
+  if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
+  if (text.startsWith("hold")) {
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    await sleep(1500);
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
+    await sleep(300);
+  }
+  if (text.startsWith("exits ")) {
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    await sleep(100); process.exit(Number(text.slice(6)));
+  }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);

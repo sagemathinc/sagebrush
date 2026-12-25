@@ -743,7 +743,7 @@ The index of step 1 (§2.2) is this API. It is written once (`web/workspace/api.
    - Driving a page by CDP stays for headless automation only: it would need the person's profile run with a debugging port, which is itself an attack surface. (Proposed by the python agent, Oct 19.)
    - The wire protocol is `design/workspace-agent-protocol.md`.
    - **With sync,** they talk to the sync service directly (surface 3).
-3. **Anywhere, with sync:** an authenticated agent endpoint on the sync service (§7.3), which relays (design/agent-endpoint.md §4).
+3. **Anywhere, with sync:** an authenticated agent endpoint on the sync service (§7.3). Built for `list` and `stat` only, and removed since: it needed an index the server could read.
    - Under end-to-end encryption the server can't read the workspace, so it admits a request only by the grant's token, rate and expiry, and forwards it opaquely to an online, trusted device of the person's: an open tab, the desktop app, the sagebrush CLI or an Autonomous VM.
    - That device checks the grant's sealed scope, does the verb through this API, and makes the signed, sealed ops or patches, credited to the agent.
    - This lets cocalc.ai agents, or Claude Code and Codex running anywhere, work in a person's workspace without a page open, as long as one of the person's devices is online. When none is, the request waits ("waiting for one of your devices"); the server never answers it from its own copy.
@@ -803,7 +803,7 @@ Each needs **either an explicit confirmation from the person at the time, or a s
   - **may run code**, or not (§8.3);
   - an expiry, and a rate limit.
 - **The token** is held by the account object, which stores only its hash. Revoking it takes effect immediately and closes the agent's sockets.
-- **Every request** is checked against the grant, and logged: time, agent, verb, path. Under end-to-end encryption, the server checks only the token, rate, expiry and revocation; the person's device that answers checks the scope and writes the log row, encrypted (design/agent-endpoint.md §3, §8).
+- **Every request** is checked against the grant, and logged: time, agent, verb, path. Under end-to-end encryption, the server checks only the token, rate, expiry and revocation; the person's device that answers checks the scope and writes the log row, encrypted.
 - **An "Agents with access" panel,** in the Sync panel and in the file browser's ⋯, lists every grant with its scope and last use, its log, and Revoke.
 - A file an agent can see shows a small marker in the browser.
 - **The rule from the start of §8 holds here:** nothing leaves the device unless sync is on and a grant exists. An in-page agent (surface 1) is the exception only because it *is* the person's own page.

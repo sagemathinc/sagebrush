@@ -2036,12 +2036,12 @@ class NumberFieldElement(_RationalValue):
         sage: b.norm(), b.trace(), b.minpoly()
         (1/2, 3, x^3 - 3*x^2 - 1/2)
 
-    In an imaginary quadratic field abs() is the square root of the norm,
-    with or without a chosen embedding::
+    In an imaginary quadratic field abs() takes the square root of the
+    norm. This is the value at both embeddings, so none has to be chosen::
 
         sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
-        sage: abs(a + 1), abs(NumberField(x^2 + 4, 'f')(2))  # sagebrush only (Sage: ValueError)
-        (sqrt(6), 2)
+        sage: abs(a + 1)  # sagebrush only (Sage: ValueError)
+        sqrt(6)
         sage: abs(QuadraticField(-5).gen() + 1)
         sqrt(6)
         sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
@@ -2616,38 +2616,61 @@ class NumberFieldElement(_RationalValue):
         return [s(self) for s in self._K.embeddings(_sa().ComplexField(prec))]
 
     def n(self, prec=None, digits=None, algorithm=None):
-        """Approximate this element in its specified embedding."""
+        """Approximate this element in its specified embedding.
+
+        A rational element needs no embedding, in a field or in an order.
+
+        EXAMPLES::
+
+            sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order()
+            sage: O(-3).n(80), O(0).n()  # sagebrush only (Sage: RecursionError)
+            (-3.0000000000000000000000, 0.000000000000000)
+            sage: O(a).n(80)  # sagebrush only (Sage: RecursionError)
+            Traceback (most recent call last):
+            ...
+            TypeError: a numerical image requires a specified embedding
+        """
         from _sage_nf_embed import _numerical_approx
         return _numerical_approx(self, prec, digits, algorithm)
 
     numerical_approx = N = n
 
     def __abs__(self):
+        """The exact absolute value in a real quadratic field or at a chosen
+        real embedding. In an imaginary quadratic field, take the square
+        root of the norm in the corresponding real field. Else use the
+        numerical absolute value.
+
+        EXAMPLES::
+
+            sage: K.<r> = QuadraticField(2, embedding=-1.4)
+            sage: v = K.maximal_order()(r + 1); abs(v), abs(v).parent() is v.parent()
+            (-r - 1, True)
+            sage: L.<a> = QuadraticField(-5); abs(a), abs(1 - a)
+            (sqrt5, sqrt(6))
+            sage: x = polygen(QQ, 'x'); M.<b> = NumberField(x^2 + 5); abs(b), abs(b).parent()
+            (sqrt5, Number Field in sqrt5 with defining polynomial x^2 - 5)
+            sage: abs(b + 1)  # sagebrush only (Sage: ValueError)
+            sqrt(6)
+            sage: N.<c> = NumberField(x^2 + 4); abs(N(2)), abs(c + 1)  # sagebrush only (Sage: ValueError)
+            (2, sqrt(5))
+        """
         K = self._K
-        if K._n == 2:
-            if K._f[1]**2 > 4*K._f[0]:
-                return -self if self < 0 else self
-            # In Q(sqrt(-d)) both embeddings are conjugate, so the modulus is
-            # the positive square root of the rational norm, whether or not an
-            # embedding is chosen: in Q(sqrt(d)) if it lies there, else symbolic.
-            sa = _sa()
-            a = sa.QQ(self.norm())
-            D = -K.discriminant()
-            d = D if D % 4 else D // 4
-            if d != 1:
-                embedded = K._emb is not None or hasattr(K, "_cyclotomic_order") or self.parent() is not K
-                Q = QuadraticField(d, "sqrt%d" % d, embedding=embedded)
-                for b, u in ((a, Q(1)), (a / d, Q.gen())):
-                    if b.is_square():
-                        return b.sqrt() * u
-            return sa.sqrt(a)
-        if K._emb is not None:
-            import _sage_qqbar as q
-            z = q._embed_nf(K._to_user(self._c), K._chosen_root())
-            if K._real_embedding():
-                return -self if z < 0 else self
-            return abs(z.n(53))
-        return abs(K.embeddings(_sa().CC)[0](self))
+        if K._n == 2 and not _real_order(K):
+            # Q(sqrt(-d)) has the same positive radicand d for every
+            # choice of generator. An order uses the positive embedding.
+            d = _sa().squarefree_part(4 * K._f[0] - K._f[1] ** 2)
+            embedded = _nf_embedded(K) or self.parent() is not K
+            if d == 1:
+                return _sa().QQ(self.norm()).sqrt()
+            # Both embeddings give the same value, so none has to be chosen:
+            # a root outside Q(sqrt(d)) is the exact positive radical.
+            N = _sa().QQ(self.norm())
+            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded or not (N.is_square() or (N * d).is_square()))
+            return F(N).sqrt()
+        if K._n == 2 or K._real_embedding():
+            return -self if self._compare(0) < 0 else self
+        return self.abs(prec=53)
 
     def _totally_real(self):
         if not any(self._c[1:]):
