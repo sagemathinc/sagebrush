@@ -7228,7 +7228,8 @@ async function keysOverPlain413() {
     await ctl("set", { set: { serverNotices: true, fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error }, times: 1 }] } });
     const c = viewClient(w, e2e(f.provider)), done = await until(() => settled(w, c), 25_000);
     const w2 = await fresh(), c2 = viewClient(w2, e2e(await f.device()));
-    await until(async () => (await settled(w2, c2)) && Object.keys(await filesHere(w2)).length >= 3, 15_000);
+    // (their contents too, which come after their names)
+    await until(async () => { const l = Object.values(await filesHere(w2)); return (await settled(w2, c2)) && l.length >= 3 && !l.includes("(not here)"); }, 15_000);
     const there = await filesHere(w2), missing = Object.keys(want).filter((p) => !(p in there)), said = await refusalsSaid(w, nsOf(c), missing.length ? new RegExp(missing[0].slice(1)) : /./);
     check(done && Object.keys(there).length === 3 && missing.length === 1 && Object.entries(there).every(([p, t]) => want[p] === t), `${what}: every other file is on another device, once: ` + J([c.status, there]));
     check(J(Object.entries(await filesHere(w)).sort()) === J(Object.entries(want).sort()) && said.rows.length === 1 && said.rows[0].startsWith(`${missing[0]}: too large to sync yet`) && !/^Synced$/.test(said.foot), `${what}: the one refused is whole here, and named: ` + J([await filesHere(w), said]));
