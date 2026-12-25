@@ -91,6 +91,7 @@
   "test_item_conversion.py",
   "test_item_own_conversion.py",
   "test_iteration_live.py",
+  "test_joined_shape.py",
   "test_lexsort.py",
   "test_linalg.py",
   "test_linalg_basic.py",
