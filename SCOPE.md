@@ -54,7 +54,7 @@ The launch target is **Jan 1, 2027**, with a classroom pilot whose instruction s
 - **In:** publishing frozen versions plus a "latest" link.
 - **In:** "Runs in" as pluggable backends:
   - the browser (the default);
-  - your own computer, via `sagebrush remote`;
+  - your own computer, as a host;
   - your CoCalc project, via the browser bridge, with no stored CoCalc credentials;
   - Colab;
   - GPU machines.

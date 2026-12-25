@@ -1,5 +1,7 @@
 # Remote r3.7: an amendment to r3.3 (data gravity; the remote engine)
 
+*Superseded (Dec 24 2026): `sagebrush remote` is gone, and a person's own computers are agent hosts now (host/README.md). This note is kept as a record of the design; build nothing from it.*
+
 The approved amendments to design/remote-r3.md (r3.4 to r3.7, reviewed for security, limits, sync and the engine), kept here as the reference the implementation steps name. Where they differ from remote-r3.md, these win.
 
 Status: frozen (r3.7). It supersedes r3.6 (0910328d) and answers its reviews, marked **(r3.7)**: sync's C3 (the evict journal checked first) and LIMITS' H2 (the volume's accounting without double counting).
