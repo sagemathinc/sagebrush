@@ -15,19 +15,25 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 // (open-models.js: the next UI's open models, a chunk of their own the page fetches only when a chat needs it;
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "open-models.js", "webllm-worker.js", "board.js", "activity.js"].sort();
+const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
 ok(existsSync(dist) && FILES.every((f) => existsSync(join(dist, f)) && statSync(join(dist, f)).size > 0), "the default build (no flags) built the Agents page: dist/agents/index.html and agents.js, and connect/index.html");
 const html = existsSync(join(dist, "index.html")) ? readFileSync(join(dist, "index.html"), "utf8") : "";
-ok(/<script[^>]+src="\/agents\/agents\.js"/.test(html), "its page loads its own script, /agents/agents.js");
+// (by its build's name, with which it's kept for good: a reload asks for no script. agents.js is the same file)
+const named = JSON.parse(readFileSync(join(dist, "build.json"), "utf8")).build, own = `agents-${named}.js`;
+ok(new RegExp(`<script[^>]+src="/agents/${own}"`).test(html) && html.includes(`<link rel="modulepreload" href="/agents/${own}">`) && !html.includes('"/agents/agents.js"') && readFileSync(join(dist, own)).equals(readFileSync(join(dist, "agents.js"))), "its page loads its own script, by its build's name");
+ok(readdirSync(dist).filter((f) => /^agents-/.test(f)).length === 1, "…the one there is");
+ok(/^\/agents\/agents-\*\n\s+Cache-Control: public, max-age=31536000, immutable$/m.test(readFileSync(join(web, "dist", "_headers"), "utf8")), "…which a browser keeps for good");
 // (and the fleet pages, /agents/fleet/: a page and a script of their own, so none of the fleet code loads elsewhere)
 const fleetHtml = existsSync(join(dist, "fleet", "index.html")) ? readFileSync(join(dist, "fleet", "index.html"), "utf8") : "";
 ok(/<script[^>]+src="\/agents\/fleet\/fleet\.js"/.test(fleetHtml) && !/agents\.js"/.test(fleetHtml.replace(/fleet\.js"/g, "")), "the fleet page loads its own script, /agents/fleet/fleet.js, and not the Agents page's");
 ok(/<a href="\/agents\/connect\/">/.test(html), "its help box links to \"How to connect your agent\", /agents/connect/ (a directory's index: served without .html on every host)");
 // (the help box and the connect page name one sagebrush-agent release, the same one, with the same sha256: a new
 // release changes the URL, the sha and every "sagebrush-agent X.Y.Z" mention together, in both pages)
+const reference = readFileSync(join(dist, "connect.md"), "utf8");
+ok(reference.includes("**Tasks (optional):** with **Tasks** on") && !/\bDelegate\b/.test(reference), "the connection reference names the Tasks switch");
 const conn0 = existsSync(join(dist, "connect", "index.html")) ? readFileSync(join(dist, "connect", "index.html"), "utf8") : "";
 const release = (t) => ({ v: [...new Set([...t.matchAll(/sagebrush-agent(?:-|(?:<\/code>)?\s+)(\d+\.\d+\.\d+)/g)].map((m) => m[1]))], sha: [...new Set([...t.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]))] });
 const rh = release(html), rc = release(conn0);
@@ -129,8 +135,8 @@ const site = join(web, "site");
 if (process.env.SAGEBRUSH_NO_SITE !== "1" && existsSync(site)) {
   const pub = join(site, "public", "agents");
   const have = walk(pub);
-  ok(JSON.stringify(have) === JSON.stringify(FILES), `the site serves exactly the pages and the script at /agents: ${JSON.stringify(have)}`);
-  ok(FILES.every((f) => existsSync(join(pub, f)) && existsSync(join(dist, f)) && readFileSync(join(pub, f)).equals(readFileSync(join(dist, f)))), "…byte for byte as built in dist/agents");
+  ok(JSON.stringify(have) === JSON.stringify([...FILES, own].sort()), `the site serves exactly the pages and the script at /agents: ${JSON.stringify(have)}`);
+  ok([...FILES, own].every((f) => existsSync(join(pub, f)) && existsSync(join(dist, f)) && readFileSync(join(pub, f)).equals(readFileSync(join(dist, f)))), "…byte for byte as built in dist/agents");
   ok(!have.some((f) => f.endsWith(".tgz")), "…and no sagebrush-agent tarball from the site");
   const headers = existsSync(join(site, "public", "_headers")) ? readFileSync(join(site, "public", "_headers"), "utf8") : "";
   const rule = /^\/agents\/\*\n((?:[ \t].*\n?)*)/m.exec(headers)?.[1] ?? "";

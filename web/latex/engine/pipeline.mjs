@@ -110,10 +110,11 @@ function has(text, begin) {
 }
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every chunk that can make a formula. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
-// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+// (a document whose text uses a command or column specification the fix-ups are for, or has a tabular (it may be in a
+//  formula; the chunk is small): their chunk fetched before its
 //  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
 //  one render. A cheap look, not a parse: a match in a comment only fetches it early)
-const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]|\\begin\s*\{tabular/;
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
@@ -276,7 +277,8 @@ export class Engine {
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events) };
+    // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)

@@ -1,7 +1,7 @@
 // Claude Code, native on the host: print mode with stream-json both ways, one long-lived process per conversation on
 // the conversation's own session (--session-id the first time, --resume after). Its output becomes the page's turn
 // events (turn.ts). A message sent while a turn runs is one more user line into the same process (a steer); the turn
-// ends when every line sent has its result, or STEER_IDLE_MS after the last one if Claude Code answers a steer early.
+// ends when every line sent has its result, or STEER_IDLE_MS after the last one if Claude Code answered a steer early.
 // A conversation's turns run one at a time (a turn asked for while one runs waits for it), and each turn owns what its
 // process writes: a turn that ends with lines still unanswered (an error, the idle wait, an interrupt) ends its process
 // too, so nothing it was still owed can reach the next turn, which resumes the session in a new process.
@@ -14,11 +14,14 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
+import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
-import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
+import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
-const STEER_IDLE_MS = 15_000;
+/** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
+ *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
+const STEER_IDLE_MS = 15_000, STEER_UNREAD_MS = 10 * 60_000;
 // (the streamed text not yet sent goes out at most this often)
 const FLUSH_MS = 200;
 // (a file the agent wrote is shown beside the chat with its text up to this size)
@@ -83,14 +86,16 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
-  p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
+  p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
   /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
   switched: boolean;
+  /** it has said anything yet: before that, nothing of the turn has been done */
+  said: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -121,6 +126,9 @@ export type ClaudeOptions = {
   kept?: (chat: string) => string;
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
   onRateLimit?: (account: string, info: unknown) => void;
+  /** how long a turn whose steers have no result yet may be silent after one: Claude Code has read them all, or isn't known to have */
+  steerIdleMs?: number;
+  steerUnreadMs?: number;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
 };
@@ -155,6 +163,8 @@ export class ClaudeDriver {
     this.procs.delete(chat);
     if (me.owner) me.stale = true; else this.kill(me);
   }
+  /** Every conversation's process on this sign-in ends, as drop() does. */
+  dropAccount(id: string) { for (const [chat, me] of [...this.procs]) if (me.account.id === id) this.drop(chat); }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
   stopAll() {
@@ -211,15 +221,20 @@ export class ClaudeDriver {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
       // (one memory: the person's, which this host keeps and their other agents read; not Claude Code's own beside it)
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      // (how long it waits for the host's tools to start: on a busy machine they're late, not missing)
+      MCP_TIMEOUT: process.env.MCP_TIMEOUT ?? "300000",
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
-    const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
+    const place = placeFor([this.o.bin(), ...args], env, cwd);
+    let p: Proc["p"];
+    try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
+    void p.exited.then(() => place.over());
+    const me: Proc = { p, place, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
-    (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
+    const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
       let buf = "";
@@ -229,6 +244,7 @@ export class ClaudeDriver {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           let m: any; try { m = JSON.parse(line); } catch { continue; }
+          me.said = true;
           // (one line's handling never stops the reading: a throw is logged as the turn's, and the next line is read)
           try { if (!me.dead) this.line(chat, me, m); }
           catch (e: any) {
@@ -242,7 +258,13 @@ export class ClaudeDriver {
       this.all.delete(me);
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       const t = me.owner; me.owner = null;
-      if (!me.dead) t?.end("error", tailOf(errTail, "Claude Code stopped."));
+      if (me.dead || !t || t.ended) return;
+      const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
+      await Promise.race([errDone, Bun.sleep(500)]);
+      if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"));
+      // (the machine had no room for its processes as it started, or for its file, being written: it has some later)
+      if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
+      t.end("error", tailOf(errTail, "Claude Code stopped."));
     })().catch(() => {});
     return me;
   }
@@ -292,7 +314,7 @@ export class ClaudeDriver {
         else if (c.type === "tool_use" && !HIDDEN_TOOLS.has(c.name)) this.toolStarted(t, c.id, c.name, JSON.stringify(c.input ?? {}));
       }
     } else if (m.type === "user" && Array.isArray(m.message?.content)) {
-      for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
+      for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(me, t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
       if (!m.parent_tool_use_id) t.reads.step();
     } else if (m.type === "result") {
       t.reads.next();
@@ -310,7 +332,7 @@ export class ClaudeDriver {
       }
       if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
       else if (me.pending === 0) this.release(chat, me, t, "completed");
-      else me.idle = setTimeout(() => { if (me.owner === t) this.release(chat, me, t, "completed"); }, STEER_IDLE_MS);
+      else me.idle = setTimeout(() => { if (me.owner === t) this.release(chat, me, t, "completed"); }, t.reads.waits() ? this.o.steerUnreadMs ?? STEER_UNREAD_MS : this.o.steerIdleMs ?? STEER_IDLE_MS);
     }
   }
 
@@ -338,11 +360,11 @@ export class ClaudeDriver {
     t.calls.set(id, { at: Date.now(), tool, on, input });
     t.emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
   }
-  private toolFinished(t: TurnState, id: string, ok: boolean, output: string) {
+  private toolFinished(me: Proc, t: TurnState, id: string, ok: boolean, output: string) {
     const c = t.calls.get(id);
     if (!c) return;
-    const line = [c.on, toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
-    t.emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line.slice(0, 200), ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+    const line = callRow(c.on, wasKilled(output) && me.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
+    t.emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
     if (ok && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.tool)) this.artifact(t, c.input);
   }
 
@@ -399,13 +421,37 @@ export class ClaudeDriver {
       self.waiting.delete(t);
       if (self.stopped) return t.end("interrupted");
       began = true;
+      since = Date.now();
       emit({ type: "turn_started" });
+      run();
+    };
+    // (a machine with no room for another process just now has some later: the turn starts late)
+    let tries = 0, since = 0, handed = false;
+    /** what was sent to it, till it says something: sent again to the next one if this one couldn't start */
+    let lines = [prompt];
+    t.again = () => {
+      if (t.ended || self.stopped || Date.now() - since > BUSY_FOR_MS) return false;
+      me = null;
+      self.waiting.add(t);
+      setTimeout(run, busyWait(tries++));
+      return true;
+    };
+    const run = () => {
+      self.waiting.delete(t);
+      if (t.ended) return;
       try { me = self.ensure(chat, account); }
-      catch (e: any) { return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`); }
+      catch (e: any) {
+        if (isBusy(e) && t.again!()) return;
+        return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
+      }
       me.owner = t;
       if (me.model) emit({ type: "turn_info", model: me.model });
-      me.pending++;
-      try { handing?.(); self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
+      me.pending += lines.length;
+      try { if (!handed) { handed = true; handing?.(); } for (const l of lines) self.write(me, l); } catch (e: any) {
+        // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
+        const its = me;
+        setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);
+      }
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
@@ -422,6 +468,7 @@ export class ClaudeDriver {
         p.pending++;
         clearTimeout(p.idle);
         try { self.write(p, text); } catch { p.pending--; return false; }
+        if (!p.said) lines.push(text);
         t.reads.add(read);
         return true;
       },
