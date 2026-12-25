@@ -72,9 +72,10 @@ async function page({ ms = 1500, old = false, on = {}, kept } = {}) {
   if (!kept) { await P.open(); await P.chats.refresh(); }
   return P;
 }
-/** The page loaded again, not connected yet: another, with what the first kept at that moment (page/host-agents.ts). */
-async function reloaded(P) {
-  const kept = structuredClone([...P.chats.unansweredAll(), ...P.chats.takenAll().map((x) => ({ ...x, taken: true }))]), Q = await page({ kept });
+/** The page loaded again, not connected yet: another, with what the first kept at that moment (page/host-agents.ts).
+ *  `ms`: as page's. */
+async function reloaded(P, ms) {
+  const kept = structuredClone([...P.chats.unansweredAll(), ...P.chats.takenAll().map((x) => ({ ...x, taken: true }))]), Q = await page({ kept, ms });
   P.drop();
   for (const x of kept) if (x.taken) Q.chats.keepTaken(x.conversation, x.text, x.id, x.told); else Q.chats.unanswered(x.conversation, x.text, x.id, x.at, x.steer, x.passed, x.turn);
   return Object.assign(Q, { kept });
@@ -224,7 +225,8 @@ try {
     await P.chats.send(c.id, "step one");
     void P.chats.send(c.id, "step two");
     await sleep(100);
-    const Q = await reloaded(P);
+    // (it waits long: nothing here looks again after an answer that didn't come, as the page's link does)
+    const Q = await reloaded(P, 15_000);
     ok(Q.kept.map((x) => x.text).join() === "step one,step two", "loaded again with one unanswered and the next on its way: kept in the order they were sent", Q.kept);
     await Q.open(); await Q.chats.open(c.id); await Q.chats.resume();
     ok(await until(() => said(c.id).length === 2, 20_000) && said(c.id).join() === "step one,step two", "…and they go in that order", said(c.id));
