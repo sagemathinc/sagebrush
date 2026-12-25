@@ -15555,8 +15555,10 @@ def Decomposition(*args):
     F = _field(O, "Decomposition", (O, p))
     if not _int(p):
         raise _bad_types("Decomposition", args, _located("Decomposition"))
-    if p < 2:
-        raise MagmaError("a positive prime is required", "'Decomposition'", True, _located("Decomposition"))
+    if p < 2 or not _sa.is_prime(p):
+        text = "The second argument must be a positive prime number" if isinstance(O, _MOrder) else \
+            "Argument 2 (%d) should be prime" % p
+        raise MagmaError(text, "'Decomposition'", True, _located("Decomposition"))
     try:
         primes = F.primes_above(p)
     except ValueError as e:
