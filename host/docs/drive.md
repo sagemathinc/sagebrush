@@ -59,7 +59,8 @@ show an older one; it can't change a file. The browser refuses a version older t
 The files of one folder: names, bytes, modification times and permission bits. Left out, and said:
 
 - folders that programs make again: `node_modules`, `__pycache__`, virtual environments, `.cache`, tool caches and any
-  folder marked with a `CACHEDIR.TAG`; what the person adds to the list.
+  folder marked with a `CACHEDIR.TAG`; what the person adds to the list: a name, a pattern of names (`*.iso`), or a path,
+  where a star stands for a part of one name (`runs/*/*.tmp`).
 - a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
   (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
   chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
@@ -73,7 +74,9 @@ The files of one folder: names, bytes, modification times and permission bits. L
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
 last change, at least five minutes after the save before it, and once every six hours in any case, since a watch can miss
-changes. Only changed files are read. Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
+changes. Only changed files are read; when the host's list of what it saved is lost, each file is read once more, and what
+is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
+so a file that was moved is in every version there is on the way. Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
@@ -102,7 +105,8 @@ A HEAD lists the repository's index files, one more at each step. Past 200 the h
 
 ## The host's verbs
 
-For the person's own paired clients only, never another host, never an agent.
+For the person's own paired clients only (a browser, the `sagebrush-host` program, an app), never another host, never an
+agent.
 
 | | |
 |---|---|

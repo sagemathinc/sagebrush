@@ -6,13 +6,14 @@
 //     host's own folder. No log line, status or error has either, or a credential.
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { absOf, FsError, realish, under } from "../files/place.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
+import { CACHED } from "./cached.ts";
 import type { SaveCode, Saved } from "./save.ts";
 import type { Order, Refusal } from "./saver.ts";
 import { settings } from "./settings.ts";
@@ -91,6 +92,10 @@ export class Drive {
   /** the next save may take an empty folder as it is */
   private emptied = false;
   private closed = false;
+  /** look once more, soon: a folder has been watched only since the last save walked it */
+  private lookAgain = false;
+  /** what was asked for last (on, off, pause): an answer that comes late turns nothing on over it */
+  private asked = 0;
   private looker: ChildProcess | null = null;
   private toldAt = 0; private toldSoon: ReturnType<typeof setTimeout> | null = null;
 
@@ -157,16 +162,15 @@ export class Drive {
   async reach(site: string): Promise<boolean> {
     try {
       const r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.reach) });
-      const first = r.status === 401 ? (await r.body?.getReader().read())?.value : undefined;
-      if (!first) void r.body?.cancel().catch(() => {});
-      return !!first && new TextDecoder().decode(first.subarray(0, 200)).includes("no such grant");
+      return r.status === 401 ? await noGrant(r) : (void r.body?.cancel().catch(() => {}), false);
     } catch { return false; }
   }
   /** on(), once the site has taken the grant from here: until then nothing is kept, and what was on goes on. */
   async turnOn(o: Parameters<Drive["on"]>[0]): Promise<Status> {
     this.folderOf(o.folder);
-    const r = await this.credsFrom(o.site, o.grant);
+    const mine = ++this.asked, r = await this.credsFrom(o.site, o.grant);
     if ("refused" in r) throw new FsError(r.refused.code === "ended" ? `${o.site} refused this host: nothing is saved` : `this host can't reach ${o.site}, so nothing is saved`);
+    if (this.asked !== mine) throw new FsError("something else was asked for since, so this wasn't turned on", "conflict");
     return this.on(o);
   }
   /** How much there is to save, before anything is turned on. */
@@ -196,6 +200,7 @@ export class Drive {
   }
   set(o: { paused?: boolean; git?: boolean; skip?: string[]; rate?: number }): Status {
     const k = this.need();
+    if (o.paused !== undefined) this.asked++;
     this.write({ ...k, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) });
     if (this.kept!.paused || o.git !== undefined || o.skip !== undefined || o.rate !== undefined) this.endSave();
     if (this.kept!.paused) { this.watch.close(); this.watching = false; } else this.now();
@@ -218,17 +223,25 @@ export class Drive {
     return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0 };
   }
   off(): Status {
+    this.asked++;
     this.endSave(); this.watch.close(); this.watching = false;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = null; this.stop = null; this.offline = false; this.firstChange = 0;
+    this.timer = null; this.stop = null; this.offline = false; this.firstChange = 0; this.lookAgain = false;
     if (this.kept) { this.write({ ...this.kept, on: false, grant: null }); this.o.log("[drive] off"); }
     this.tell();
     return this.status();
   }
-  close() { this.closed = true; this.looker?.kill("SIGTERM"); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
+  close() { this.closed = true; this.asked++; this.looker?.kill("SIGTERM"); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
   private need(): Kept { if (!this.kept?.on) throw new FsError("this host's folder isn't saved: turn it on first", "not_found"); return this.kept; }
   /** What was kept of another volume (its list, its cache): it's of no use for this one. */
-  private forgetLists() { for (const n of existsSync(this.state) ? readdirSync(this.state) : []) if (n !== "drive.json") rmSync(join(this.state, n), { recursive: true, force: true }); }
+  private forgetLists() {
+    // (its own files, by their names: anything else that's there isn't its to remove)
+    for (const n of ["saved.sqlite", "saved.sqlite-wal", "saved.sqlite-shm", "start.json", "start.json.part"]) rmSync(join(this.state, n), { force: true });
+    const cache = join(this.state, "cache");
+    if (!existsSync(cache)) return;
+    for (const n of readdirSync(cache)) if (CACHED.test(n)) rmSync(join(cache, n), { force: true });
+    try { rmdirSync(cache); } catch {}
+  }
 
   // ---- when
   private heard() {
@@ -244,7 +257,7 @@ export class Drive {
     this.timer = null;
     if (!this.active || this.child || this.closed) return;
     if (this.stop && this.stop !== "error" && !LATER.includes(this.stop)) return;
-    const due = this.firstChange ? Math.max(Math.min(this.lastChange + this.t.quiet, this.firstChange + this.t.longest), this.lastEnd + this.t.gap) : this.lastEnd + (this.watching ? this.t.every : this.t.unwatched);
+    const due = this.firstChange ? Math.max(Math.min(this.lastChange + this.t.quiet, this.firstChange + this.t.longest), this.lastEnd + this.t.gap) : this.lastEnd + (this.lookAgain ? this.t.gap : this.watching ? this.t.every : this.t.unwatched);
     // (now() asks for at once: a change at 1, long ago, and no save before it)
     const at = Math.max(this.stop || this.offline || this.tryAt ? this.tryAt : 0, this.firstChange === 1 ? 0 : due);
     this.timer = setTimeout(() => { this.timer = null; void this.save(); }, Math.max(0, Math.min(at - Date.now(), 2 ** 31 - 1)));
@@ -261,19 +274,25 @@ export class Drive {
     const emptied = this.emptied;
     this.tell();
     let mine: ChildProcess | null = null;
-    const r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, (c) => { mine = this.child = c; });
+    // (whatever goes wrong here is said, and tried again: nothing waits for this)
+    const wrong = (e: unknown): { failed: Refusal } => ({ failed: { code: "error", message: `the host's own folder: ${(e as { code?: string })?.code ?? "it failed"}` } });
+    let r: { done: unknown } | { failed: Refusal };
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, (c) => { mine = this.child = c; }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();
     const again = this.rerun; this.rerun = false;
-    if ("done" in r) {
+    if ("done" in r) try {
       const d = r.done as Saved;
-      this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.emptied = false;
       this.write({ ...this.kept!, saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation } });
+      this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.emptied = false;
       this.watching = this.watch.set(realpathSafe(k.folder), d.folders);
-      // (changed while it was read, or between the walk and the watch)
+      // (changed between the walk and the watch: nobody heard it)
+      this.lookAgain = this.watching && this.watch.fresh;
+      // (changed while it was read)
       if (d.again && !this.firstChange) this.firstChange = this.lastChange = since;
-    } else this.failed(r.failed);
+    } catch (e) { r = wrong(e); }
+    if ("failed" in r) this.failed(r.failed);
     if (again) this.now(); else this.plan();
     this.tell();
   }
@@ -311,7 +330,7 @@ export class Drive {
           let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; done?: unknown; failed?: Refusal };
           try { m = JSON.parse(buf.slice(0, i)); } catch { m = {}; }
           buf = buf.slice(i + 1);
-          if (m.want === "creds") void this.creds().then(send);
+          if (m.want === "creds") void this.creds().catch(() => ({ refused: { code: "site", message: "the site can't be reached", status: 0 } })).then(send);
           else if (m.progress) { if (this.child === c) { this.progress = m.progress; this.tell(); } }
           else if ("done" in m) last = { done: m.done };
           else if (m.failed) last = { failed: m.failed };
@@ -335,9 +354,9 @@ export class Drive {
     try {
       r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { authorization: `Bearer ${grant}`, "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.site) });
       // (the site's own word only: a sign-in page or a proxy in front of it ends nothing)
-      if (r.status === 401 && (await r.text()).slice(0, 200).includes("no such grant")) return no("ended", "the site ended this host's access");
+      if (r.status === 401 && (await noGrant(r))) return no("ended", "the site ended this host's access");
       if (!r.ok) { await r.body?.cancel().catch(() => {}); return no("site", `the site answered ${r.status}`, r.status); }
-      v = (await r.json()) as Partial<Creds>;
+      v = ((await r.json()) ?? {}) as Partial<Creds>;
     } catch { return no("site", "the site can't be reached", 0); }
     const text = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length < 4000 && !/[\u0000-\u0020\u007f]/.test(s);
     if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one this host understands", 502);
@@ -345,5 +364,9 @@ export class Drive {
     if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one this host understands", 502);
     return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires! } };
   }
+}
+/** Whether a refusal is the site's own that it has no such grant, in its own form: a page that has the words isn't. */
+async function noGrant(r: Response): Promise<boolean> {
+  try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
 }
 const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

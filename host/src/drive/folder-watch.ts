@@ -21,17 +21,20 @@ export class FolderWatch {
   private each = new Map<string, { w: FSWatcher; ino: number }>();
   private whole: { root: string; w: FSWatcher } | null = null;
   constructor(private changed: () => void, private budget = watchBudget()) {}
+  /** The last set() began to watch a folder: what changed in it just before, after it was walked, wasn't heard. */
+  fresh = false;
   get size() { return this.each.size + (this.whole ? 1 : 0); }
 
   /** Watch exactly these folders (`root` first among them); false: too many, nothing is watched. */
   set(root: string, folders: string[] | null): boolean {
+    this.fresh = false;
     if (process.platform === "darwin") {
       if (this.whole?.root === root) return true;
       this.close();
       try {
         const w = watch(root, { recursive: true, persistent: false }, (_t, name) => { if (!String(name ?? "").split(sep).some((s) => REMADE.has(s) || s === ".git")) this.changed(); });
         w.on("error", () => { this.close(); this.changed(); });
-        this.whole = { root, w };
+        this.whole = { root, w }; this.fresh = true;
         return true;
       } catch { return false; }
     }
@@ -46,7 +49,7 @@ export class FolderWatch {
         had?.w.close(); this.each.delete(d);
         const w = watch(d, { persistent: false }, (_t, name) => { if (!REMADE.has(basename(String(name ?? "")))) this.changed(); });
         w.on("error", () => { w.close(); if (this.each.get(d)?.w === w) this.each.delete(d); this.changed(); });
-        this.each.set(d, { w, ino });
+        this.each.set(d, { w, ino }); this.fresh = true;
       } catch (e) {
         const c = (e as NodeJS.ErrnoException).code;
         if (c === "ENOSPC" || c === "EMFILE") { this.close(); return false; }

@@ -44,6 +44,8 @@ export class Pace {
   }
 }
 
+/** A version as the store gives it: its hash. */
+const ETAG = /^(W\/)?"?[0-9a-f]{32,64}"?$/;
 const SLICE = 16 << 10, IDLE_MS = 60_000, REPLY_MAX = 80 << 20;
 type Reply = { status: number; etag: string; body: Uint8Array };
 
@@ -101,13 +103,14 @@ export class VolumeStore {
         continue;
       }
       this.o.sent?.(body?.length ?? 0); this.o.got?.(r.body.length);
-      if (r.status < 300 || r.status === 412) return r;
+      // (what was read or stored comes with its version: a "200 OK" without one, a sign-in page's, stored nothing)
+      if (r.status < 300 && (query || ETAG.test(r.etag))) return r;
       const text = new TextDecoder().decode(r.body.subarray(0, 2000)), code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
       // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there)
-      if (r.status === 404 && code === "NoSuchKey") return r;
-      if (tries < 3 && r.status >= 500) { await this.nap(1000 * 2 ** tries); continue; }
+      if ((r.status === 404 && code === "NoSuchKey") || (r.status === 412 && code === "PreconditionFailed")) return r;
+      if (tries < 3 && (r.status >= 500 || r.status < 300)) { await this.nap(1000 * 2 ** tries); continue; }
       if (tries < 1 && r.status === 403 && code !== "QuotaExceeded") { fresh = true; continue; }
-      throw new StoreError(r.status, code);
+      throw new StoreError(r.status, code, r.status < 300 ? "something else answers in the store's place" : undefined);
     }
   }
   private nap(ms: number) { return new Promise<void>((r) => { const t = setTimeout(r, ms); this.o.signal?.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true }); }); }

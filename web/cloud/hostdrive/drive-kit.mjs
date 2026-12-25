@@ -1,8 +1,12 @@
 // What the drive suites share: the real store (web/cloud/store/serve.ts, on a folder), and a stand-in for the site's one
 // route a host calls (POST /api/drive/v1/token), which mints with the volume's owner key as the site does with its own.
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadCore } from "../../../host/src/drive/core-module.ts";
+import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
+import { save } from "../../../host/src/drive/save.ts";
 import { spawnTracked, until } from "../../../host/test/kit.mjs";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
@@ -30,9 +34,9 @@ export async function startStore(dir, env = {}, args = []) {
   return { url, volume, mint, stop: () => p.kill() };
 }
 
-/** The site's token route for these grants: {grant: volume}. `down` answers 503, `gone` 401. */
+/** The site's token route for these grants: {grant: volume}. `down` answers 503, `odd` a page with that status; `slow`: ms before it answers. */
 export function startSite(store) {
-  const grants = new Map(), site = { down: false, minted: 0, ttl: 3600, grants, give(v) { const g = "hd_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; } };
+  const grants = new Map(), site = { down: false, slow: 0, asked: 0, minted: 0, ttl: 3600, grants, give(v) { const g = "hd_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; } };
   const s = Bun.serve({
     port: 0, hostname: "127.0.0.1",
     async fetch(req) {
@@ -42,10 +46,47 @@ export function startSite(store) {
       if (new URL(req.url).pathname !== "/api/drive/v1/token" || req.method !== "POST") return new Response("no", { status: 404 });
       if (!v) return Response.json({ error: "no such grant" }, { status: 401 });
       site.minted++;
+      site.asked++;
+      if (site.slow) await Bun.sleep(site.slow);
       return Response.json(await store.mint(v, { ttl: site.ttl }));
     },
   });
   site.url = `http://127.0.0.1:${s.port}`;
   site.stop = () => s.stop(true);
   return site;
+}
+
+/** A folder for a suite, the store and the core, and what saves a folder in this process and reads its copy back. */
+export async function workshop(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  if (process.env.KEEP !== "1") process.on("exit", () => rmSync(root, { recursive: true, force: true }));
+  const store = await startStore(join(root, "store")), core = await loadCore();
+  const old = (p, s = 60) => { const t = Date.now() / 1000 - s; utimesSync(p, t, t); };
+  const put = (dir, path, bytes, s) => { const p = join(dir, path); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, bytes); old(p, s); return p; };
+  const RULES = { git: false, skip: [], never: [], homes: [] }, PASS = "p".repeat(43);
+  const counted = () => ({ sent: 0, got: 0 });
+  async function volumeStore(v, mode = "rw", n = counted()) {
+    const c = await store.mint(v, { mode });
+    return new VolumeStore({ volume: v.volume, creds: async () => c, pace: new Pace(0), sent: (x) => { n.sent += x; }, got: (x) => { n.got += x; } });
+  }
+  let states = 0;
+  /** One save in this process, its own list unless given one. */
+  async function saveIn(v, folder, o = {}) {
+    const n = counted(), state = o.state ?? join(root, `state${++states}`);
+    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress }).catch((e) => ({ error: e }));
+    return { ...r, sent: n.sent, got: n.got, state };
+  }
+  /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. */
+  async function copyOf(v, password = PASS) {
+    const s = await volumeStore(v, "ro"), head = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body));
+    const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/");
+    const repo = await core.open(config, (await s.get(`repo/keys/${k}`)).body, password);
+    const fetch = async (key) => (await s.get(`repo/${key}`)).body;
+    await repo.loadIndex(head.index, fetch);
+    const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
+    while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }
+    return { head, files, nodes, repo, snap };
+  }
+  const same = (files, want) => JSON.stringify(Object.keys(files).sort()) === JSON.stringify(Object.keys(want).sort()) && Object.entries(want).every(([p, b]) => files[p].equals(Buffer.from(b)));
+  return { root, store, core, old, put, RULES, PASS, volumeStore, saveIn, copyOf, same };
 }

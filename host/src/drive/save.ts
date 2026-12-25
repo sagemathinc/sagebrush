@@ -4,13 +4,16 @@
 //     version this save read (a compare-and-swap), so a stop at any moment leaves the version before, whole.
 //   - What each file was when it was saved (size, both times, inode, mode) is kept in saved.sqlite, written after HEAD:
 //     only files that differ are read again. HEAD is the truth: when it isn't the one this file goes with (a crash
-//     between the two, an older copy of the host's folder), the list is made again from HEAD.
+//     between the two, an older copy of the host's folder), the list is made again from HEAD, and every file is read
+//     again: what HEAD says of one can't tell a change that kept its size and time. What's stored isn't sent again.
+//   - What's gone from the folder is taken out last, after what's new is in: a file that was moved is in every version.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { under } from "../files/place.ts";
+import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
 import { settings } from "./settings.ts";
@@ -49,8 +52,6 @@ export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { fil
 
 type Row = { size: number; mtime: number; ctime: number; ino: number; mode: number };
 const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f.mtimeMs) && a.mode === f.mode && (a.ctime === f.ctimeMs && a.ino === f.ino);
-/** a row made again from HEAD has no change time or inode: the rest is all that's known */
-const ALIKE = (a: Row, f: Found) => a.ctime === 0 && a.size === f.size && a.mtime === Math.floor(f.mtimeMs) && a.mode === f.mode;
 
 function openList(path: string): Database {
   const open = () => {
@@ -69,9 +70,11 @@ class Cache {
   private at(key: string) { return join(this.dir, key.slice(key.lastIndexOf("/") + 1)); }
   get(key: string): Uint8Array | null { try { const p = this.at(key), b = readFileSync(p); const t = new Date(); utimesSync(p, t, t); return new Uint8Array(b); } catch { return null; } }
   put(key: string, bytes: Uint8Array) { const p = this.at(key); try { writeFileSync(p + ".part", bytes, { mode: 0o600 }); renameSync(p + ".part", p); } catch { rmSync(p + ".part", { force: true }); } }
-  drop(key: string) { rmSync(this.at(key), { force: true }); }
+  /** (only what this put there: a file of the person's that came to be among them isn't touched) */
+  private own() { return readdirSync(this.dir).filter((n) => CACHED.test(n)); }
+  clear() { for (const n of this.own()) rmSync(join(this.dir, n), { force: true }); }
   trim(most = CACHE_MAX) {
-    const all = readdirSync(this.dir).flatMap((n) => { try { const s = statSync(join(this.dir, n)); return [{ p: join(this.dir, n), size: s.size, t: s.mtimeMs }]; } catch { return []; } }).sort((a, b) => b.t - a.t);
+    const all = this.own().flatMap((n) => { try { const s = statSync(join(this.dir, n)); return [{ p: join(this.dir, n), size: s.size, t: s.mtimeMs }]; } catch { return []; } }).sort((a, b) => b.t - a.t);
     let sum = 0;
     for (const f of all) if ((sum += f.size) > most) rmSync(f.p, { force: true });
   }
@@ -166,7 +169,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     };
     /** `f`, once more without what the cache has if it was damaged */
     const trusted = async <T>(f: () => Promise<T>): Promise<T> => {
-      try { return await f(); } catch (e) { if ((e as { kind?: string }).kind !== "CorruptBlob") throw e; for (const n of readdirSync(join(job.state, "cache"))) cache.drop(n); return f(); }
+      try { return await f(); } catch (e) { if ((e as { kind?: string }).kind !== "CorruptBlob") throw e; cache.clear(); return f(); }
     };
     if (head) await trusted(() => repo.loadIndex(head!.index, fetch));
     let base: Snapshot | null = head ? await trusted(() => repo.snapshot(head!.snapshot, fetch)) : null;
@@ -191,21 +194,27 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     const saved = new Map<string, Row>((db.query("SELECT * FROM files").all() as (Row & { path: string })[]).map((r) => [r.path, r]));
 
     // ---- what to do
-    if (saved.size && !found.length && !w.unknown.length && !job.emptied) throw new SaveError("empty", "the folder is empty now");
+    if (saved.size && !found.length && !w.unknown.length && !w.big.length && !job.emptied) throw new SaveError("empty", "the folder is empty now");
     const here = new Set(found.map((f) => f.path));
     const kept = (p: string) => w.unknown.some((d) => !d || p.startsWith(d + "/"));
     // (a file that's too big now keeps the version that was saved)
     const big = new Set(w.big);
     const gone = [...saved.keys()].filter((p) => !here.has(p) && !big.has(p) && !kept(p));
-    const change: Found[] = [], touch: [string, Row][] = [];
+    const change: Found[] = [];
     let ofBytes = 0;
     for (const f of found) {
       const r = saved.get(f.path);
       if (r && SAME(r, f)) continue;
-      if (r && ALIKE(r, f)) { touch.push([f.path, { size: f.size, mtime: Math.floor(f.mtimeMs), ctime: f.ctimeMs, ino: f.ino, mode: f.mode }]); continue; }
       change.push(f); ofBytes += f.size;
     }
-    if (touch.length) db.transaction(() => { for (const [p, r] of touch) put.run(p, r.size, r.mtime, r.ctime, r.ino, r.mode); })();
+    // (a file where a folder was, or a folder where a file was: what's in its way goes in the same step as it comes, and
+    //  they come last, since what was there may be what's new elsewhere)
+    const goes = new Set(gone), news = new Set(change.map((f) => f.path)), inside = new Map<string, string[]>();
+    const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
+    for (const p of gone) for (const d of above(p)) if (news.has(d)) { const l = inside.get(d); if (l) l.push(p); else inside.set(d, [p]); }
+    const inWay = (p: string) => [...(inside.get(p) ?? []), ...above(p)].filter((x) => goes.has(x));
+    const last = gone.length ? change.filter((f) => inWay(f.path).length) : [], late = new Set(last);
+    const order = last.length ? [...change.filter((f) => !late.has(f)), ...last] : change;
 
     // (each step writes the lists of the folders it's in again: with very many small files, at most ten or so of them)
     const stepFiles = o.step?.files ?? Math.max(STEP_FILES, Math.ceil(change.length / 10));
@@ -216,15 +225,14 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     /** HEAD moved to these, from the version this save goes on from */
     const moveHead = async (snapshot: string, index: string[]) => {
       const h: Head = { snapshot, generation: (head?.generation ?? 0) + 1, host: job.host, time: Math.floor(now() / 1000), index };
-      let e: string | null;
-      try { e = await store.swap("HEAD", enc.encode(JSON.stringify(h)), etag); }
-      catch (x) {
-        // (no answer: it may have moved)
-        const r = await store.get("HEAD").catch(() => null);
-        if (!r || parseHead(r.body).snapshot !== h.snapshot || parseHead(r.body).generation !== h.generation || parseHead(r.body).host !== h.host) throw x;
-        e = r.etag;
+      let e: string | null = null, x: unknown = new SaveError("moved", "something else saved there meanwhile");
+      try { e = await store.swap("HEAD", enc.encode(JSON.stringify(h)), etag); } catch (y) { x = y; }
+      if (e === null) {
+        // (no answer, or one to its second try: it may have moved, to this)
+        const r = await store.get("HEAD").catch(() => null), n = r && parseHead(r.body);
+        if (!n || n.snapshot !== h.snapshot || n.generation !== h.generation || n.host !== h.host || n.index.join() !== h.index.join()) throw x;
+        e = r!.etag;
       }
-      if (e === null) throw new SaveError("moved", "something else saved there meanwhile");
       head = h; etag = e;
     };
     const fewer = async () => {
@@ -269,18 +277,18 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       cache.trim(o.step?.cache);
     };
 
-    for (let i = 0; i < gone.length; i += STEP_FILES * 5) await step(gone.slice(i, i + STEP_FILES * 5), []);
-    let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], size = 0;
-    for (const f of change) {
-      if (part.length && (size + f.size > stepBytes || part.length >= stepFiles)) { await step([], part); part = []; size = 0; }
+    let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], away: string[] = [], size = 0;
+    for (const f of order) {
+      if (part.length && (size + f.size > stepBytes || part.length >= stepFiles)) { await step(away, part); part = []; away = []; size = 0; }
       const r = readFile(realRoot, realRoot, job.rules, f);
       if (typeof r === "string") {
         if (r === "unreadable") { w.left.unreadable++; if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "unreadable" }); } else again = true;
         continue;
       }
       part.push({ path: f.path, ...r }); size += r.bytes.length;
+      if (late.has(f)) for (const p of inWay(f.path)) { goes.delete(p); away.push(p); }
     }
-    if (part.length) await step([], part);
+    for (const rest = [...goes]; part.length || rest.length; part = [], away = []) await step([...away, ...rest.splice(0, STEP_FILES * 5)], part);
     // (an empty folder is saved as one)
     if (!head) await step([], []);
     const sum = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM files").get() as { n: number; b: number };

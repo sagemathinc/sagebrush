@@ -21,7 +21,7 @@ const CACHEDIR = "Signature: 8a477f597d28d172789f06886806bc55";
 export type Rules = {
   /** save .git too */
   git: boolean;
-  /** the person's own list: a name ("data"), a pattern of names ("*.iso"), or a path from the folder's top ("big/raw") */
+  /** the person's own list: a name ("data"), a pattern of names ("*.iso"), or a path from the folder's top ("big/raw", "runs/*/*.tmp") */
   skip: string[];
   /** folders never read, by their real paths: the host's own */
   never: string[];
@@ -38,17 +38,20 @@ export function skipRule(s: unknown): string | null {
   return t && !t.split("/").some((x) => !x || x === "." || x === "..") ? t : null;
 }
 function matcher(rules: string[]): (rel: string, name: string) => boolean {
-  const names = new Set<string>(), paths = new Set<string>(), globs: { path: boolean; parts: string[] }[] = [];
-  for (const r of rules) (r.includes("*") ? globs.push({ path: r.includes("/"), parts: r.split("*") }) : (r.includes("/") ? paths : names).add(r));
-  // ("*" is any run of characters but "/"; matched greedily from both ends, never by a regular expression made of it)
+  // (a pattern's names, each cut at its stars)
+  const names = new Set<string>(), paths = new Set<string>(), globs: string[][][] = [];
+  for (const r of rules) (r.includes("*") ? globs.push(r.split("/").map((n) => n.split("*"))) : (r.includes("/") ? paths : names).add(r));
+  // ("*" is any run of characters in one name; matched greedily from both ends, never by a regular expression made of it)
   const glob = (parts: string[], s: string) => {
+    if (parts.length === 1) return s === parts[0];
     let at = parts[0].length;
     if (!s.startsWith(parts[0])) return false;
     for (let i = 1; i < parts.length - 1; i++) { const k = s.indexOf(parts[i], at); if (k < 0) return false; at = k + parts[i].length; }
     const end = parts[parts.length - 1];
-    return s.length - end.length >= at && s.endsWith(end) && !s.slice(parts[0].length, s.length - end.length).includes("/");
+    return s.length - end.length >= at && s.endsWith(end);
   };
-  return (rel, name) => names.has(name) || paths.has(rel) || globs.some((g) => glob(g.parts, g.path ? rel : name));
+  const whole = (g: string[][], rel: string) => { const s = rel.split("/"); return s.length === g.length && g.every((parts, i) => glob(parts, s[i])); };
+  return (rel, name) => names.has(name) || paths.has(rel) || globs.some((g) => (g.length === 1 ? glob(g[0], name) : whole(g, rel)));
 }
 
 export type Found = { path: string; size: number; mtimeMs: number; ctimeMs: number; ino: number; mode: number };
@@ -129,7 +132,8 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
       let st;
       // (gone since the listing, or in a folder that may be listed but not entered: that isn't gone)
       try { st = lstatSync(join(root, path)); } catch (x) {
-        if ((x as NodeJS.ErrnoException).code === "ENOENT") continue;
+        const c = (x as NodeJS.ErrnoException).code;
+        if (c === "ENOENT" || c === "ENOTDIR") continue;
         out.left.unreadable++; note(path, "unreadable");
         if (out.unknown.at(-1) !== rel) out.unknown.push(rel);
         continue;
