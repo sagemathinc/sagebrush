@@ -318,14 +318,37 @@ export async function purgeHostDrives(env: HostDriveEnv, account: string): Promi
   }
 }
 
-/** The daily job: access whose end the store hasn't been told, and what's left of copies that are being removed. */
-export async function hostDriveScheduled(env: HostDriveEnv): Promise<void> {
+/** What an account's hosts have saved here: how many copies, and their bytes (null: the store can't say now). Nothing
+ *  where migration 0025 isn't applied. */
+export async function heldHostDrives(env: HostDriveEnv, account: string): Promise<{ copies: number; bytes: number | null }> {
+  const volumes = await volumesWhere(env, "account_id = ?1", account);
+  let bytes = 0;
+  try {
+    if (volumes.length && !reaches(env)) return { copies: volumes.length, bytes: null };
+    for (const v of volumes) {
+      const n = ((await budget(env, v)).stored as { bytes?: unknown } | undefined)?.bytes;
+      if (typeof n !== "number") throw new StoreDown("bytes");
+      bytes += n;
+    }
+  } catch (e) { if (!(e instanceof StoreDown)) throw e; return { copies: volumes.length, bytes: null }; }
+  return { copies: volumes.length, bytes };
+}
+/** Copies of deleted accounts that are still being removed: cut off from them (purgeHostDrives), so nobody's by name. */
+export const orphanedHostDrives = async (env: HostDriveEnv) => (await volumesWhere(env, "account_id = ?1", "")).length;
+async function volumesWhere(env: HostDriveEnv, where: string, ...v: unknown[]): Promise<string[]> {
+  try { return (await env.SHARE_DB!.prepare(`SELECT volume FROM host_drives WHERE ${where}`).bind(...v).all<{ volume: string }>()).results.map((r) => r.volume); }
+  catch (e) { if (/no such table/i.test(String((e as Error)?.message))) return []; throw e; }
+}
+
+/** The daily job: access whose end the store hasn't been told, and what's left of copies that are being removed; for
+ *  about `ms` at most. */
+export async function hostDriveScheduled(env: HostDriveEnv, ms = 300_000): Promise<void> {
   if (!reaches(env)) return;
   const rows = async (where: string) => (await env.SHARE_DB!.prepare(`SELECT volume FROM host_drives WHERE ${where}`).all<{ volume: string }>()).results;
   let owed: { volume: string }[], going: { volume: string }[];
   try { owed = await rows("fence_owed IS NOT NULL LIMIT 200"); going = await rows("deleting IS NOT NULL ORDER BY deleting LIMIT 50"); }
   catch (e) { if (/no such table/i.test(String((e as Error)?.message))) return; throw e; }
-  const end = Date.now() + 300_000;
+  const end = Date.now() + ms;
   const each = async (l: { volume: string }[], f: (volume: string) => Promise<unknown>) => {
     for (const { volume } of l) {
       if (Date.now() > end) return;

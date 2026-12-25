@@ -373,6 +373,7 @@ async function admin(argv: string[]) {
     console.log(`${email} holds, on this site:
   synced by an earlier release: ${n(h.synced_files, "data file")} (${h.synced_bytes} bytes)${h.synced_total === null ? "; its notebooks couldn't be counted" : `; with notebooks and boards ${h.synced_total} bytes in all, as storage is counted`}
   shared: ${n(h.shares, "share")}, ${n(h.shared_files, "stored file")} (${h.shared_bytes} bytes); their links stop working
+  saved by its hosts, encrypted: ${n(h.host_folders, "folder")} (${h.host_bytes === null ? "their size isn't known now" : `${h.host_bytes} bytes`})
   ${n(h.remotes, "connected computer")}, ${n(h.relay_tokens, "relay token")}, ${n(h.sessions, "session")}
 Nothing was deleted.  To delete the account and all of this, for good, run the same command with: --confirm ${email}
 Backups made before keep their copy.`);

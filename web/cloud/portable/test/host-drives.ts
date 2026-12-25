@@ -67,7 +67,7 @@ const person = (email: string) => {
     return `${SESSION}=${(issueSession(s.d1.db, { account_id: id, credential_generation }) as { token: string }).token}`;
   } };
 };
-const ann = person("ann@example.org"), bob = person("bob@example.org"), cat = person("cat@example.org"), annC = ann.signIn(), bobC = bob.signIn();
+const ann = person("ann@example.org"), bob = person("bob@example.org"), cat = person("cat@example.org"), dan = person("dan@example.org"), annC = ann.signIn(), bobC = bob.signIn();
 ok((await get("hosts", annC)).status === 404 && (await post("hosts", { host: HOST }, annC)).status === (await at("/api/nothing/here", { method: "POST", headers: { origin, cookie: annC }, body: "{}" })).status && (await at("/sb-store/s3/sb/x")).status === 404, "off unless asked for: its routes and the store aren't there (as any path the site doesn't know)");
 await stop(s);
 ok(/own origin/.test(await start({ accounts: "*", store_key: key(), admin_key: key() }, { site: undefined }).then(() => "started", (e) => String(e.message))), "on without a site origin: refused at start");
@@ -75,7 +75,7 @@ ok(drivesProblem(undefined) === null && drivesProblem({ on: true, accounts: "*",
   && [{ on: true, accounts: [], store_key: key(), admin_key: key() }, { on: "yes", accounts: "*", store_key: key(), admin_key: key() }, { on: true, accounts: "*", store_key: "short", admin_key: key() }, { on: true, accounts: "*", admin_key: key() }, { on: true, accounts: "*", store_key: key(), admin_key: key(), bytes: -1 }, null].every((d) => drivesProblem(d)), "config.json's part is checked: no list, no key, a wrong size are refused, never taken as everyone");
 
 // ---- on, for those named
-const drives = { accounts: ["ann@example.org", "cat@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000 };
+const drives = { accounts: ["ann@example.org", "cat@example.org", "dan@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000 };
 s = await start(drives);
 ok((await get("hosts", bobC)).status === 403 && (await post("hosts", { host: HOST }, bobC)).status === 403, "an account that isn't named: refused");
 ok((await get("hosts", "")).status === 401 && (await post("hosts", { host: HOST }, "")).status === 401, "nobody signed in: refused");
@@ -284,6 +284,26 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   const gone = await until(async () => { await scheduled(portableEnv as never); return !rowOf(g.volume); }, 5000);
   ok(gone && kept(g.volume) === 0, "…and an account deleted meanwhile takes its copies with it", [gone, kept(g.volume), rowOf(g.volume)]);
   await stop(s); s = await start(drives);
+}
+
+// ---- an account deleted by the site's own command (auth/delete.ts): it counts them, and isn't done while one is there
+{
+  const g = await makes("n".repeat(26), dan.signIn()), c = await creds(g.grant);
+  await storeOf(c, g.volume).create("repo/x", new Uint8Array(9));
+  // (one with a write on its way that ends nowhere: the store doesn't know yet, so the copy can't be taken as gone)
+  const url = `${c.endpoint}/${c.bucket}/vols/${g.volume}/repo/late`;
+  let more!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start(x) { more = x; x.enqueue(new Uint8Array(500)); } });
+  const put = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!.fetch(new Request(url, { method: "PUT", body, duplex: "half", headers: { ...sign(c, "PUT", url, { headers: { "if-none-match": "*" }, payload: "UNSIGNED-PAYLOAD" }), "content-length": "1000" } } as RequestInit));
+  await Bun.sleep(300);
+  const holds = await s.del.plan(dan.id), none = await s.del.plan(bob.id);
+  ok(holds.host_folders === 1 && holds.host_bytes === 9 && none.host_folders === 0 && none.host_bytes === 0, "what an account holds, before it's deleted: its hosts' folders and their bytes", [holds, none]);
+  const first = await s.del.run(dan.id), there = !!s.d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(dan.id);
+  ok(!first.done && first.left.join() === "folders that hosts saved here, still being removed (1)" && there && (await asHost(g.grant)).status === 401, "one that can't be removed yet: named, the deletion isn't over, and the host's access is", [first, there]);
+  more.enqueue(new Uint8Array(500)); more.close();
+  await put;
+  const second = await s.del.run(dan.id);
+  ok(second.done && !rowOf(g.volume) && kept(g.volume) === 0 && !s.d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(dan.id), "asked again when it can: all of it is gone", [second, rowOf(g.volume), kept(g.volume)]);
 }
 
 // ---- restarted, and removed
