@@ -12,7 +12,8 @@
 //   - A claim is one agent's at a time: the host runs one call at a time, so of two asking together one gets it. It
 //     lapses CLAIM_MS after its agent's last word in the thread, or when that conversation is removed.
 //   - Nothing that looks like a credential is kept (secrets.ts); a known key of 8 to 15 characters is masked in a title or
-//     a text, and refused in a name. A conversation that posts too much is stopped, and told so.
+//     a text, and refused in a name. One learned later is masked in all there is, names too, as it's read. A conversation
+//     that posts too much is stopped, and told so.
 // Kept in <host>/board/threads/<id>.json (a versioned state file per thread, written before memory changes), each with the
 // host's MAC: a file changed outside the host is shown as such and takes no more posts. What each conversation was already
 // told of is in <host>/board/told.json.
@@ -164,16 +165,28 @@ export function openBoard(o: BoardOptions) {
   /** What's given for a post, with every short key the host knows replaced by [key]. (One that's refused for a credential
    *  in it stays as it is.) */
   const mask = (s: string) => { const kn = known(); return hasCredential(s, kn) ? s : scrubCredentials(s, kn); };
-  /** A thread, masked; the very same if there's nothing to mask. */
-  function masked(t: Thread, kn: readonly string[]): Thread {
-    const m = { ...t, title: scrubCredentials(t.title, kn), posts: t.posts.map((p) => { const text = scrubCredentials(p.text, kn); return text === p.text ? p : { ...p, text }; }) };
-    return m.title === t.title && m.posts.every((p, i) => p === t.posts[i]) ? t : m;
+  /** Who wrote it, with a key in their handle masked (a name given before the host knew the key). */
+  function maskedBy<B extends By>(b: B, kn: readonly string[]): B {
+    if (isPerson(b) || b.handle === undefined) return b;
+    const handle = scrubCredentials(b.handle, kn);
+    return handle === b.handle ? b : { ...b, handle };
   }
+  /** A thread, masked, but for its scope, which says who may read it (`called`); the very same if there's nothing to mask. */
+  function masked(t: Thread, kn: readonly string[]): Thread {
+    const its = <X extends { by: By }>(x: X): X => { const by = maskedBy(x.by, kn); return by === x.by ? x : { ...x, by }; };
+    const m = { ...t, title: scrubCredentials(t.title, kn), posts: t.posts.map((q) => { const p = its(q), text = scrubCredentials(p.text, kn); return text === p.text ? p : { ...p, text }; }), ...(t.claim ? { claim: its(t.claim) } : {}), ...(t.done ? { done: its(t.done) } : {}) };
+    return m.title === t.title && m.claim === t.claim && m.done === t.done && m.posts.every((p, i) => p === t.posts[i]) ? t : m;
+  }
+  /** A group or a handle as it's shown: they're compared as they are. */
+  const called = (name: string) => (name === "host" ? name : scrubCredentials(name, keys));
   const learned = new Set<string>();
+  let keys: readonly string[] = [];
   /** A key the host learned since: masked in all there is here before any of it is read or written (`fresh`, at the end);
-   *  in a file, as that is next written. */
+   *  in a file, as that is next written. One it no longer knows is learned anew if it comes back. */
   function learn() {
-    const kn = known().filter((k) => k.length >= 8 && !learned.has(k));
+    const all = known().filter((k) => k.length >= 8), kn = all.filter((k) => !learned.has(k)), now = new Set(all);
+    for (const k of learned) if (!now.has(k)) learned.delete(k);
+    keys = all;
     if (!kn.length) return;
     for (const t of threads.values()) threads.set(t.id, masked(t, kn));
     o.person?.mask((s) => scrubCredentials(s, kn));
@@ -190,6 +203,8 @@ export function openBoard(o: BoardOptions) {
     return t;
   }
   const NAMED = "a group or a handle it names has a key this host knows in it";
+  /** Whether what this agent writes in that scope would say a name with a key in it: its own handle, or the group. */
+  const named = (who: Author, scope: string) => inName([who.handle, scope], known());
   const convOf = (b: By) => (isPerson(b) ? undefined : b.conversation);
   /** The person's post a thread names, if there is one: its own thread's, never another's id written into a file. */
   const theirs = (t: Thread, p: Post): PersonPost | undefined => { const x = isPerson(p.by) ? o.person?.get(p.id) : undefined; return x?.thread === t.id ? x : undefined; };
@@ -267,10 +282,10 @@ export function openBoard(o: BoardOptions) {
   function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; like: Thread[]; warn?: string }> {
     const scope = input.scope ?? "host", kind = kindOf(input.kind);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
+    if (named(who, String(scope))) return no(NAMED);
     if (scope === "global") return no("the board reaches this computer only, for now: scope is host, or group:<tag>");
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
     if (!scopes.has(scope)) return no(`you aren't in ${scope} (the person gives a conversation its tags)`);
-    if (inName(scope, known())) return no(NAMED);
     // (masked first, so the same one sent again is known by what was kept of it)
     const asked = typeof input.title === "string" ? line(input.title) : input.title, title = typeof asked === "string" ? mask(asked) : asked;
     const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(title !== asked || text !== input.text);
@@ -299,6 +314,7 @@ export function openBoard(o: BoardOptions) {
     if (!t) return noThread(id);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (t.untrusted) return no(changed);
+    if (named(who, t.scope)) return no(NAMED);
     const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(text !== input.text);
     const before = typeof text === "string" ? again(t, who, text, kind) : undefined;
     if (before) return { ok: true, thread: t, post: before, ...warn };
@@ -320,6 +336,7 @@ export function openBoard(o: BoardOptions) {
     const c = claimOf(t), mine = c?.by.conversation === who.conversation;
     const often = tooMany(who);
     if (often) return no(often);
+    if (!release && named(who, t.scope)) return no(NAMED);
     if (release) {
       if (!mine) return no("it isn't claimed by you");
       const { claim: _c, ...rest } = t;
@@ -342,7 +359,7 @@ export function openBoard(o: BoardOptions) {
     if (t.done) return convOf(t.done.by) === who.conversation ? { ok: true, thread: t } : no(`it's done already: ${nameOf(t.done.by)} said so`);
     const c = claimOf(t);
     if (c ? c.by.conversation !== who.conversation : convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
-    const why = refusal(who, text);
+    const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
     const result = mask(text as string), p = make(who, "note", result), kept = save({ ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } });
     counted(who);
@@ -378,10 +395,10 @@ export function openBoard(o: BoardOptions) {
   function head(t: Thread): string {
     const c = claimOf(t), n = t.posts.length - 1;
     const st = t.done ? `done by ${nameOf(t.done.by)}` : c ? `claimed by ${nameOf(c.by)}` : stateOf(t);
-    return `[${t.id}] ${JSON.stringify(line(t.title))} (${t.scope}, ${st}${waiting(t) ? ", a question waits" : ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
+    return `[${t.id}] ${JSON.stringify(line(t.title))} (${called(t.scope)}, ${st}${waiting(t) ? ", a question waits" : ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
   }
   const until = (x: PersonPost) => (x.until === undefined ? "" : `, until ${new Date(x.until).toISOString().slice(0, 16)}Z`);
-  const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${h}`).join(", ")}` : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${x.scope}`);
+  const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${called(h)}`).join(", ")}` : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${called(x.scope)}`);
   /** Whether a post of the person's is one for this conversation. */
   const isFor = (x: Pick<PersonPost, "scope" | "to">, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (!!r.handle && x.to.includes(r.handle)));
   /** One of the person's in its thread: what the host says of it, then its words quoted. */
@@ -537,7 +554,7 @@ export function openBoard(o: BoardOptions) {
     } else if (i.title === undefined) return no("a new thread needs a title");
     const scope = t?.scope ?? i.scope ?? "host";
     if (!SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
-    const why = badPerson(i);
+    const why = badPerson({ ...i, scope });
     if (why) return no(why);
     const lone = i.to?.find((h) => o.reaches && !o.reaches(h, scope));
     if (lone) return no(`there's no agent @${lone}${scope === "host" ? "" : ` in ${scope}`}`);
@@ -560,7 +577,7 @@ export function openBoard(o: BoardOptions) {
   const told1 = (id: string) => { for (const f of listeners) { try { f(id); } catch {} } };
   function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
     const x = o.person?.get(id), lone = x && what.to?.find((h) => o.reaches && !o.reaches(h, x.scope));
-    const why = !o.person ? none : lone ? `there's no agent @${lone}${x.scope === "host" ? "" : ` in ${x.scope}`}` : badPerson(what);
+    const why = !o.person ? none : badPerson(what) ?? (lone ? `there's no agent @${lone}${x!.scope === "host" ? "" : ` in ${x!.scope}`}` : null);
     if (why) return no(why);
     const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, text === undefined ? what : { ...what, text }, by);
     if (!r.ok) return r;
@@ -622,5 +639,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
+  return { post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
 }

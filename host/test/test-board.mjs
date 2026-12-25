@@ -218,6 +218,41 @@ const macKey = new Uint8Array(32).fill(7);
   x.data.thread.title = "Changed"; writeFileSync(f, JSON.stringify(x)); const was = readFileSync(f, "utf8");
   keys.push("outside-key"); b = open();
   ok(b.get(o2).untrusted && b.get(o2).posts[0].text === "the endpoint takes [key]" && readFileSync(f, "utf8") === was, "a file changed outside this host: masked as it's shown, still marked, and left as it is", b.get(o2));
+  // (a key the host knew, didn't for a while, and knows again: what was posted meanwhile)
+  const again2 = keys.splice(keys.indexOf(L), 1)[0]; t += 60_000;
+  const gap = b.post({ title: `Between ${L}`, text: `then the endpoint took ${L}` }, A, host).thread.id, mineToo = b.personPost({ title: `Mine ${L}`, text: `Mind ${L}` }, P).post.id;
+  ok(b.get(gap).title.includes(L) && b.search(L, host).length === 2, "one the host doesn't know any more is a word like others");
+  keys.push(again2);
+  ok(!all().includes(L) && !b.render(b.get(gap)).text.includes(L) && !b.search(L, host).length && b.person.get(mineToo).text === "Mind [key]", "…and known again: masked in what was posted meanwhile, and not found by it", b.get(gap));
+  // (a handle and a group whose names turn out to have a key in them)
+  t += 60_000;
+  const N = "sprint-key-7", G = b.scopesFor([N]), C = { conversation: "c".repeat(16), handle: `${N}-bot` }, scope = `group:${N}`;
+  const g1 = b.post({ title: "In the group", text: "who takes it?", scope, kind: "question" }, C, G).thread.id, g2 = b.post({ title: "Of the bot", text: "a rule", kind: "proposal" }, C, G).thread.id, g3 = b.post({ title: "The third", text: "ended" }, C, G).thread.id;
+  const g4 = b.reply(g1, { text: "a rule of the group's", kind: "proposal" }, A, G).post.id;
+  b.claim(g1, C, G); b.claim(g2, C, G); b.done(g3, "all of it", C, G);
+  const p1 = b.personPost({ title: "For them", text: "Mind it.", scope, to: [`${N}-bot`] }, P);
+  const V2 = new VerbTable(), T2 = new ToolTable(), M2 = openMemory({ dir: join(home, "memory-names"), host: "h", known });
+  registerBoardVerbs(V2, b, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+  registerBoardTools(T2, b, (c) => (c === C.conversation ? C.handle : "builder"), () => G);
+  const given = async () => {
+    const v = (name, x = {}) => V2.call(name, x, by).then((r) => { if (r.error) throw new Error(`${name}: ${r.error.message}`); return r.result; }), a = (name, x) => T2.call(A.conversation, name, x).then((r) => r.text);
+    return JSON.stringify([await v("board.list", { show: "all" }), ...await Promise.all([g1, g2, g3, p1.thread.id].map((thread) => v("board.thread", { thread }))), await v("board.search", { query: "it" }), await v("board.mine"), await v("board.proposals", { show: "all" }),
+      await a("board_read", { show: "all" }), ...await Promise.all([g1, g2, g3, p1.thread.id].map((thread) => a("board_read", { thread }))), await a("board_search", { query: "it" }), await a("board_search", { query: N }), await a("board_claim", { thread: g1 }), await a("board_done", { thread: g3, result: "x" }),
+      b.forTurn("n".repeat(16), G, C.handle), b.forTurn("m".repeat(16), G, "builder")]);
+  };
+  const open1 = await given();
+  keys.push(N);
+  const shut = await given();
+  ok(open1.split(N).length > 30 && !shut.includes(N) && shut.includes("@[key]-bot") && shut.includes("group:[key]"), "names given before the host knew the key in them: masked wherever a thread or a post is shown", shut.slice(Math.max(0, shut.indexOf(N) - 300), shut.indexOf(N) + 60));
+  ok(b.see(g1, G)?.id === g1 && !b.see(g1, host) && b.isFor(b.person.get(p1.post.id), { scopes: G, handle: C.handle }), "…and who may read them, and whom the person's post is for, is as it was");
+  const files1 = () => readFileSync(join(dir, "threads", `${g2}.json`), "utf8"), no1 = [b.post({ title: "New", text: "x" }, C, G), b.reply(old, { text: "x" }, C, G), b.claim(old, C, G), b.done(g2, "x", C, G), b.post({ title: "New", text: "x", scope }, A, G), b.reply(g1, { text: "x" }, A, G), b.personPost({ thread: g1, text: "x" }, P)];
+  ok(no1.every((r) => !r.ok && /a group or a handle it names has a key/.test(r.why) && !r.why.includes(N)), "…and no new post says one: refused, in words without it", no1);
+  const no2 = await V2.call("board.decide", { post: g4, keep: true }, by).then((r) => r.error?.message ?? "kept");
+  ok(/its group's name has a key/.test(no2) && !no2.includes(N) && !M2.all().length, "…nor is a note made for such a group", no2);
+  ok(files1().includes(N) && b.claim(g2, C, G, true).ok && !files1().includes(N) && b.personDone(g1, true, P).ok && b.personWithdraw(p1.post.id, P).ok, "a claim can still be given back, and the person can end a thread and take a post back; the handle goes from a file as that is written", files1());
+  const kept3 = await V2.call("board.decide", { post: b.get(g2).posts[0].id, keep: true }, by).then((r) => JSON.stringify(r)), M3 = JSON.stringify(M2.all());
+  b = open();
+  ok(!kept3.includes(N) && !M3.includes(N) && /@\[key\]-bot/.test(M3) && b.get(g1)?.done && !b.get(g1).untrusted && b.get(g2).posts[0].by.handle === "[key]-bot" && b.person.trouble() === null, "…a proposal of theirs is kept without it, and after a restart they're the host's own still", [kept3, M3]);
   // (longer ones and what looks like a credential are refused, as before)
   keys.push("a-longer-key-of-the-hosts");
   ok([b.post({ title: "x", text: "a-longer-key-of-the-hosts" }, A, host), b.personPost({ title: "a-longer-key-of-the-hosts", text: "x" }, P)].every((r) => !r.ok && /credential/.test(r.why)), "a key of 16 characters or more: refused");
