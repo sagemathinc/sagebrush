@@ -25,7 +25,13 @@ const home = tempHome("sb-agents-hostwin-"), STUBS = new URL("../../host/test/st
 process.env.STUB_LOG = join(home, "stub.log");
 // (the host's calls: `at` one of them, answered before the host sees it)
 const at = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { return (await at[name]?.(raw)) ?? call0.call(this, name, raw, ctx); };
+// (and what it says it is, in its answer to hello: null, as a host from before it said so)
+let deployed;
+VerbTable.prototype.call = async function (name, raw, ctx) {
+  const r = (await at[name]?.(raw)) ?? await call0.call(this, name, raw, ctx);
+  if (name === "hello" && r.result && deployed !== undefined) { r.result = { ...r.result }; if (deployed === null) delete r.result.deployment; else r.result.deployment = deployed; }
+  return r;
+};
 const start = (port) => startHost({ dir: join(home, ".sagebrush-host"), name: "lite", home, work: join(home, "work"), port, origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 let H = start(0);
 const ID = H.transport.keys.id, port = H.transport.loopbackPort, PHONE = "Safari on an iPhone";
@@ -55,7 +61,7 @@ try {
       if (d) {
         const at = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(","); };
         const main = d.querySelector(".hp-main");
-        seen.places.add([at(d), ...[...d.querySelectorAll(".hp-head button"), ...main.querySelectorAll(".hp-row, .hp-act, .hp-v, .row, .row button, summary")].map(at)].join(" "));
+        seen.places.add([at(d), ...[...d.querySelectorAll(".hp-head button"), ...main.querySelectorAll(".hp-row, .hp-act, .hp-v, .hp-reach, .row, .row button, summary")].map(at)].join(" "));
         const t = main.innerText; seen.first ??= t; seen.texts.add(t); seen.frames++;
       }
       if (seen.on) requestAnimationFrame(look);
@@ -97,6 +103,21 @@ try {
   ok(await P.ev(`!${D}.querySelector(".hp-details").open && !/${ID}|relay|Paired|Forget/.test(${D}.innerText) && !/computer/i.test(${D}.textContent)`), "HW-few: its id, how it's reached, its pairings and Forget are under Details, closed", await P.ev(`${D}.innerText`));
   await close();
 
+  // ---- what its agents can reach
+  const reach = () => P.ev(`[...${D}.querySelectorAll(".hp-reach p")].filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.innerText).join(" + ")`);
+  const YOU = "Agents run as you on this host: they can read and change your files.\nThey don't ask first, unless you choose another mode in a chat.";
+  for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
+    await size(w, h, where === "phone");
+    for (const [name, what, says] of [["account", undefined, YOU], ["older", null, YOU], ["newer", "own-machine", "This host runs agents in a way this page doesn't know.\nReload the page to update it."], ["odd", { a: 1 }, "This host runs agents in a way this page doesn't know.\nReload the page to update it."]]) {
+      deployed = what; mode = { slow: true }; await forgetFacts(); await go(); await forgetFacts(); await on();
+      const r = await watch(settled(SAYS.slow)), s = await reach();
+      ok(r.places === 1 && s === says, `HW-reach-${name}: ${where}: what its agents can reach, in two lines, and nothing moved`, { places: r.places, s });
+      if (what !== null) await shot(`${where}-reach-${name}`);
+      await close();
+    }
+  }
+  deployed = undefined; mode = {}; await size(1280, 900); await go(); await on(); await seen(`/"deployment":"account"/.test(localStorage.getItem("sb-host-facts-v1"))`);
+
   // ---- opened on what was last known, the host slow to answer; what's new is put in its place
   mode = { slow: true }; await go(); await on(); version = "0.1.12";
   let r = await watch(settled(/0\.1\.12/));
@@ -128,11 +149,13 @@ try {
   await go(); await P.until(`!!${name}`);
   r = await watch(settled(/not connected/), 20_000);
   ok(r.s && r.places === 1 && /0\.1\.12/.test(r.first) && await P.ev(`[...${D}.querySelectorAll(".hp-row button")].some((b) => b.textContent === "Reconnect now" && !b.classList.contains("off")) && ${D}.textContent.includes("${PHONE}")`), "HW-off: a host that's off: what was last known, Reconnect in its place, nothing moved", { ...r, rows: await rows() });
+  ok(await reach() === YOU, "HW-off-reach: …what its agents can reach too", await reach());
   await shot("wide-off");
   await close(); await forgetFacts(); await go(); await P.until(`!!${name}`);
   await size(390, 844, true); await sleep(300);
   r = await watch(settled(/not connected/), 20_000);
   ok(r.s && r.places === 1 && /not known/.test((await rows())[1]), "HW-off-new: …and nothing known of it, on a phone", { ...r, rows: await rows() });
+  ok(await reach() === "", "HW-off-new-reach: …nor said what its agents can reach", await reach());
   await close(); await size(1280, 900);
   // (and back, with the window open)
   await watch(settled(/not connected/), 20_000);

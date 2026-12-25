@@ -44,6 +44,8 @@ import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { hostSearch, type HostToSearch } from "./host-search";
+import { hostPast } from "./host-past";
 import { leftSaid } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
@@ -61,6 +63,38 @@ type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; ke
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
 const cache = chatCache();
+const searcher = hostSearch(cache);
+const placesChanged = new Set<() => void>();
+const toSearch = (): HostToSearch[] => [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => ({
+  id: l.record.id, name: l.record.name, chats: l.chats.chats,
+  open: (id) => (l.chats.kept(id)?.last || l.chats.thread(id)?.entries.length ? l.chats.thread(id) : undefined),
+  away: () => !l.link.client && !!l.link.down,
+  connect: () => openLink(l.record, l.link), call: callerOf(l.link).call,
+}));
+/** a chat there looked at far back, without the rest of it loaded */
+const past = hostPast({
+  async call(id, m, p) {
+    const l = hostOf(id);
+    if (!l) return { closed: { code: 1000, reason: "that chat is no longer here" } };
+    // (asked again and again as the person scrolls)
+    if (!l.link.client) await openLink(l.record, l.link, true);
+    return callerOf(l.link).call(m, p);
+  },
+  about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { title: titleOf(c), agent: c.agent, last: c.last ?? 0 } : null; },
+  place(id, t) { const l = hostOf(id); if (l) placed(l, t); },
+  async have(id) { const l = hostOf(id); return !l ? 0 : l.chats.lastOf(id) || (await cache.get(l.record.id, id))?.last || 0; },
+  whole(id) { const l = hostOf(id), n = l?.chats.lastOf(id); return !!l?.link.client && !!n && !loads.has(id) && !l.chats.problem(id) && n >= (summaryOf(id)?.last ?? 0); },
+  begun: (id) => !!hostOf(id)?.chats.thread(id),
+  async load(id, blank) {
+    const l = hostOf(id);
+    if (!l) return;
+    if (!l.chats.thread(id)) l.chats.seed(id, { thread: blank, last: 0, turnSeq: 0 });
+    if (!looked.has(id)) return load(l, id);
+    if (loads.has(id)) return loads.get(id);
+    if (await openLink(l.record, l.link, true)) { await catchUp(l); await l.chats.catchUp(id); }
+  },
+  sending: (id) => hostOf(id)?.chats.sending(id) ?? [],
+});
 /** new chats, by the id of the chat each is since its host made it: what was begun for one (words typed, a file being
  *  attached) is that chat's */
 const became = new Map<string, string>();
@@ -241,6 +275,7 @@ function sync() {
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
       l.chats.notify(m, p);
+      if (m === "chat.event") past.event((p as { event?: unknown } | null)?.event);
       // (Codex may have been installed there: only then can it say its models. Asked already, the answer may be from before)
       if (m === "accounts.changed" && !l.models?.codex.models.length) { if (l.asking) l.again = true; else askModels(l); }
     }, onState = () => { void catchUp(l); redraw(); }, onAnswers = () => {
@@ -256,6 +291,7 @@ function sync() {
     // (the page's own doing, not the person's: nothing the browser would ask about)
     void openLink(r, link, true).then(() => { void catchUp(l); redraw(); });
   }
+  if (changed) { searcher.drop(); for (const f of placesChanged) f(); }
   if (!known) { if (changed) redraw(); return; }
   // (a host forgotten: what's kept of it here goes, its chats' drafts and pins too)
   for (const k of new Set([...Object.keys(lists), ...Object.keys(readJson(LAST, {})), ...readNew().map((x) => x.host)])) if (!now.has(k)) forgetKept(k);
@@ -275,6 +311,7 @@ let out = false;
  *  so one of that name later is read afresh; and what's typed and not saved in a file beside it is kept, in Home. */
 function gone(id: string, t: Thread | undefined) {
   for (const m of [looked, arts, loads, came, arrived, waits, restored]) m.delete(id);
+  past.gone(id);
   // (the chat shown: what's written for its questions, taken before the record of them goes, is seen to in settle)
   if (id === state.current) answers = { chat: id, words: answersIn(id) }; else forgetAnswers(id);
   const files = (t?.artifacts ?? []).filter((a) => a.path);
@@ -411,6 +448,7 @@ function listed(l: Live) {
   earlyDrafts(isHere);
   if (first) goWanted();
   redraw();
+  if (up) past.look();
   // (whether the shown chat's last turn can still be stopped is the list's to say: dontGoOn)
   const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, !!c?.running]);
   if (up && c && now !== cutDrawn) { cutDrawn = now; schedule(); }
@@ -543,14 +581,14 @@ async function loadIt(l: Live, id: string) {
       const t = l.chats.thread(id);
       placed(l, k.thread);
       if (t) l.chats.adopt(id, k); else l.chats.seed(id, k);
-      if (up && id === state.current) { renderAll(); scrollToEnd(true); }
+      if (up && id === state.current) { renderAll(); if (!past.thread()) scrollToEnd(true); }
     }
   }
   // (drawn by the page: a click on it has asked already (show))
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
-  if (up && id === state.current) { renderAll(); scrollToEnd(false); }
+  if (up && id === state.current) { renderAll(); if (!past.thread()) scrollToEnd(false); }
 }
 
 async function show(id: string) {
@@ -635,6 +673,9 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   // (nor to one that updates: it takes none till it's done)
   if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
+  // (looked at only far back till now: it's begun to be loaded, with this in it)
+  const far = past.blank(id);
+  if (far) l.chats.seed(id, { thread: far, last: 0, turnSeq: 0 });
   // (the id it goes with, known here: after a reload it's how the message is recognised if the host has it)
   const mid = l.chats.idFor(id, text), at = ++sends;
   const turn = mode === "steer" ? l.chats.turnIn(id) : undefined, free = hold(id, text, mid, mode === "steer", turn);
@@ -1016,6 +1057,8 @@ const hostAgents: import("./state").HostAgents = {
     if (!l) return null;
     let t = l.chats.thread(id);
     if (!s && l.listed) return null;
+    const far = past.blank(id);
+    if (far) { if (s) far.title = titleOf(s); return far; }
     // (first asked for: an empty thread of its own at once, filled from what's kept here and by the host)
     if (!t) t = l.chats.seed(id, { thread: newThread(id, s ? titleOf(s) : "New chat"), last: 0, turnSeq: 0 });
     if (!looked.has(id)) void load(l, id);
@@ -1098,6 +1141,21 @@ const hostAgents: import("./state").HostAgents = {
       } }),
     });
   },
+  places: () => searcher.places(toSearch),
+  searched: () => searcher.closed(),
+  keptHere: () => searcher.size(),
+  async isOn(host, id) {
+    const l = live.get(host), has = () => live.get(host) === l && !!l?.chats.chats.some((c) => c.id === id);
+    if (!l || has()) return has();
+    // (its list still on its way, or from before the chat was made)
+    if (!(await openLink(l.record, l.link))) return false;
+    await catchUp(l);
+    if (!has()) await l.chats.refresh();
+    return has();
+  },
+  reading: (id) => loads.has(id),
+  placesChanged,
+  past,
   attach: attachTo,
   picture(id, path) {
     const host = drafts.get(id)?.host ?? hostOf(id)?.record.id, c = host ? live.get(host)?.chats : undefined;

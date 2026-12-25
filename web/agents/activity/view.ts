@@ -17,14 +17,16 @@ import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, wr
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
-/** A notebook with an interpreter started. `chat`: the one it's open beside. */
-export type Notebook = { key: string; title: string; running: boolean; chat?: string };
+/** A notebook with an interpreter started, in this browser or on a host. `chat`: the one it's open beside. */
+export type Notebook = { key: string; title: string; running: boolean; where: string; chat?: string; /** no page here has it, so it can only be ended */ apart?: true };
 export type ViewOptions = {
   activity: Activity;
   notebooks: () => Notebook[];
   openNotebook: (n: Notebook) => void;
-  /** stops its running cell (its variables stay), or, of one that is idle, its interpreter */
-  stopNotebook: (n: Notebook) => void;
+  /** stops its running cell (its variables stay), or with `end` its interpreter: what went wrong, if anything did */
+  stopNotebook: (n: Notebook, end: boolean) => Promise<string | null>;
+  /** the hosts asked anew which notebooks run there */
+  look: () => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** stops one: what went wrong, if anything did */
@@ -275,7 +277,15 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
-  function stopBook(b: Notebook) { said = ""; o.stopNotebook(b); draw(); }
+  async function stopBook(b: Notebook, end: boolean) {
+    const key = `nb-stop ${b.key}`;
+    if (busy.has(key)) return;
+    busy.add(key); said = ""; draw();
+    let no: string | null;
+    try { no = await o.stopNotebook(b, end); } finally { busy.delete(key); }
+    said = no ?? "";
+    draw();
+  }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   /** What was being read is gone, and not by a button here: said, or it would seem that something was pressed. */
@@ -316,10 +326,10 @@ export function mountActivity(o: ViewOptions): View {
         books.length > 0 && el("section", "act-books", {}, el("h4", "", {}, "Notebooks"), ...books.map((b) => el("div", "act-run", { "data-notebook": b.key },
           el("span", `act-dot${b.running ? " on" : ""}`, { "aria-hidden": "true" }),
           el("span", "act-t", { title: b.title }, b.title),
-          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} in this browser${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
+          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} ${b.where === "this browser" ? "in" : "on"} ${b.where}${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
           button("Open", `nb-open ${b.key}`, () => { win.close(); o.openNotebook(b); }),
-          b.running ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Stops the running cell. Variables stay." })
-            : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
+          b.running && !b.apart ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b, false), "btn", { title: "Stops the running cell. Variables stay." })
+            : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b, true), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
     },
@@ -336,8 +346,10 @@ export function mountActivity(o: ViewOptions): View {
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null; read = was = null;
     if (p?.replaces) void look(w!.host, p.id, "was", activity.get(w!.host)!.items);
     clearInterval(timer); clearInterval(clock);
+    let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
-    clock = setInterval(tick, 1000);
+    clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
+    o.look();
     activity.refresh(true);
     win.open();
   }
