@@ -14,7 +14,9 @@
 //   - An upgrade (or a rollback) drains: no new messages are taken (chat.send says the host is restarting), the running
 //     turns end ("idle") or are interrupted ("now"); then bin/current switches, the pending upgrade is written
 //     (upgrade.ts: the new version has MAX_ATTEMPTS starts to come up healthy), and the host exits with RESTART_CODE for
-//     its service to start the new one. Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
+//     its service to start the new one. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
+//     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the
+//     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
@@ -27,20 +29,28 @@ import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersio
 export const SERVICE_ENV = "SB_HOST_SERVICE";
 /** A note (an upgrade, a rollback) is shown this long after it. */
 const NOTE_MS = 86_400_000;
+/** An upgrade "when idle" waits at most this long for notebooks that hold variables. */
+export const NOTEBOOKS_MS = 86_400_000;
 
 export type UpgradeRequest = {
   when?: When; rollback?: boolean; cancel?: boolean;
   /** the version the person was shown and said yes to: another one that's ready by now is refused, never installed */
   expect?: string;
+  /** with "now": how many running turns the person agreed to stop. With more running by then, none is stopped */
+  turns?: number;
   /** the version an install placed here, started without the updater's say (only through the admin endpoint: the
    *  host.upgrade verb never passes it) */
   install?: string;
 };
-export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; cancelled?: boolean } | { ok: false; error: string };
+/** `more`: refused only because more turns run than the person agreed to stop; so many. */
+export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks?: number; cancelled?: boolean } | { ok: false; error: string; more?: number };
 export type AdminOptions = {
   dir: string;
   version: string;
   chats: { busy(): number; interruptAll(): void; paused: string | null };
+  /** notebooks here that hold variables a restart would lose (kernels/kernels.ts holding), and how long "idle" waits */
+  notebooks?: () => number;
+  notebooksMs?: number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => PairAnswer | null;
@@ -68,14 +78,17 @@ export function startAdmin(o: AdminOptions) {
   const log = o.log ?? (() => {});
   const service = o.service ?? !!process.env[SERVICE_ENV];
   const token = randomBytes(24).toString("base64url"), started = Date.now();
-  let upgrading: { drain: Drain; to: string; rollback: boolean } | null = null;
+  let upgrading: { drain: Drain; to: string; rollback: boolean; pause: () => void } | null = null;
+  const notebooks = () => o.notebooks?.() ?? 0;
+  const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}) });
 
   const status = () => {
     const n = readNote(o.dir);
     return {
       version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir), turns: o.chats.busy(),
+      ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
-      ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy() } } : {}),
+      ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
     };
   };
@@ -93,13 +106,20 @@ export function startAdmin(o: AdminOptions) {
       return { ok: true, cancelled: true };
     }
     const when: When = r.when === "now" ? "now" : "idle";
+    // (counted here, in the same step that would stop them: one begun in another tab since the page last asked counts)
+    const more = (): UpgradeAnswer | null => {
+      const n = o.chats.busy();
+      return when === "now" && r.turns !== undefined && n > r.turns ? { ok: false, error: `${n} turn(s) run there now, not ${r.turns}: none was stopped`, more: n } : null;
+    };
     if (upgrading) {
       // (an upgrade under way and a rollback asked for, or the other way round: refused, never turned into the other)
       if (!!r.rollback !== upgrading.rollback) return { ok: false, error: `${upgrading.rollback ? "a rollback" : "an upgrade"} to ${upgrading.to} is under way: cancel it first (${command(o.dir, "upgrade", "--cancel")})` };
       if (r.install && r.install !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way: let it finish, or cancel it (${command(o.dir, "upgrade", "--cancel")})` };
       if (r.expect !== undefined && r.expect !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way there, not to ${r.expect.slice(0, 40)}` };
-      if (when === "now") upgrading.drain.escalate();
-      return { ok: true, to: upgrading.to, waiting: o.chats.busy() };
+      const m = more();
+      if (m) return m;
+      if (when === "now") { upgrading.pause(); upgrading.drain.escalate(); }
+      return { ok: true, to: upgrading.to, ...waits() };
     }
     if (!service) return { ok: false, error: `this host isn't running under its service (${command(o.dir, "install")}), so nothing would start it again` };
     if (!isInstalled(o.dir)) return { ok: false, error: `this host isn't installed in ${o.dir} (${command(o.dir, "install")})` };
@@ -108,18 +128,46 @@ export function startAdmin(o: AdminOptions) {
     if (!to) return { ok: false, error: r.rollback ? "there's no previous version to go back to" : `no new version is downloaded yet (${command(o.dir, "upgrade", "--check")} looks for one now)` };
     if (r.expect !== undefined && to !== r.expect) return { ok: false, error: `${to} is the version ready there now, not ${r.expect.slice(0, 40)}` };
     if (to === o.version && !r.install) return { ok: false, error: `${to} is the version running` };
-    const drain = new Drain({ busy: () => o.chats.busy(), when, interrupt: () => o.chats.interruptAll() });
-    upgrading = { drain, to, rollback: !!r.rollback };
+    const m = more();
+    if (m) return m;
+    const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
+    // (messages are refused only from here on: not while it waits for notebooks, which may be long)
+    let paused = false, hurry = when === "now";
+    const pause = () => {
+      if (paused) return;
+      paused = true;
+      o.chats.paused = `the host is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`}: send again in a minute`;
+      log(`[upgrade] ${what}: no new messages; ${o.chats.busy()} turn(s) running`);
+      changed();
+    };
+    // (a notebook given something to run while the last turns end is waited for as the others are: messages are taken
+    //  again meanwhile. Not once "now" is asked for)
+    const until = Date.now() + (o.notebooksMs ?? NOTEBOOKS_MS);
+    const held = () => (!hurry && Date.now() < until ? notebooks() : 0);
+    const busy = () => {
+      const n = held();
+      if (!n) { pause(); return o.chats.busy(); }
+      if (paused) { paused = false; o.chats.paused = null; log(`[upgrade] ${what}: a notebook has variables again: waiting for it, and messages are taken`); changed(); }
+      return n;
+    };
+    log(`[upgrade] ${what} (${when})${when === "idle" && notebooks() ? `: waiting for ${notebooks()} notebook(s) that hold variables, at most a day` : ""}`);
+    if (when === "now") pause();
+    const drain = new Drain({ busy, when, interrupt: () => o.chats.interruptAll() });
+    upgrading = { drain, to, rollback: !!r.rollback, pause: () => { hurry = true; pause(); } };
     // (the target kept while the turns drain: a newer download meanwhile doesn't prune it)
     o.updater?.hold?.(to);
     const over = () => { o.updater?.unhold?.(to); upgrading = null; o.chats.paused = null; changed(); };
-    const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
-    o.chats.paused = `the host is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`}: send again in a minute`;
-    log(`[upgrade] ${what} (${when}): no new messages; ${o.chats.busy()} turn(s) running`);
     changed();
     // (a moment first, even when there's nothing to wait for: the caller gets its answer before the host exits)
-    //  (and the page hears that nothing is waited for any more, so it knows why its connection then drops)
-    void drain.wait().then((res) => { if (res !== "cancelled") changed(); return res; }).then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
+    // (and looked at again after it: what follows, to the exit, leaves no gap for a notebook's run)
+    const drained = async () => {
+      let res = await drain.wait();
+      // (the page hears that nothing is waited for any more, so it knows why its connection then drops)
+      if (res !== "cancelled") changed();
+      do { await new Promise((ok) => setTimeout(ok, 250)); if (drain.isCancelled) res = "cancelled"; } while (res !== "cancelled" && !hurry && busy());
+      return res;
+    };
+    void drained().then((res) => {
       if (res === "cancelled" || upgrading?.drain !== drain) { o.updater?.unhold?.(to); return; }
       // (checked once more just before the switch: its signer still accepted, its manifest still valid)
       // (an installed one was checked by install.sh, or is the person's own choice)
@@ -152,7 +200,7 @@ export function startAdmin(o: AdminOptions) {
       stop();
       (o.exit ?? ((c) => process.exit(c)))(RESTART_CODE);
     });
-    return { ok: true, to, waiting: o.chats.busy() };
+    return { ok: true, to, ...waits() };
   }
 
   const want = Buffer.from(`Bearer ${token}`);

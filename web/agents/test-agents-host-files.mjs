@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-hosts.1 order=55 runner=bun chrome
 // A paired host's files in the Agents page's next UI (page/host-files.ts, P4's page side), in headless Chromium
 // against the assembled host (host/src/main.ts): with the hosts preview on, the page pairs over loopback from the
 // host's link, and the host's home folder is a node of the Files tree beside the chat. Its folders open in place; a
@@ -116,6 +116,10 @@ try {
   ok("HF-saved", await savedOnHost("# Notes\n\nfirst plus mine"), "the edit is saved to the host's file", readFileSync(file, "utf8"));
 
   // ---- a change on the host while the person's text isn't saved: the bar, nothing written over it
+  // (once the page has heard that the save is done: words typed before that are saved as soon as it has, and could be in
+  //  the file before the host's change)
+  const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
+  ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
@@ -150,7 +154,6 @@ try {
   ok("HF-offline-saved", await savedOnHost("# Notes\n\nfirst plus mine again offline", 20000), "the host back: the text typed while it was away is saved to it", readFileSync(file, "utf8"));
 
   const artText = `(document.querySelector('#artifacts textarea.lf-edit')?.value ?? "") + " " + (document.querySelector('#artifacts')?.textContent ?? "")`;
-  const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   // ---- a permission taken away from the file's folder: said (not "deleted"); given back: the file now shown
   await until(`/Saved/.test(${savedWord})`, 10000);
   const beforeMine = readFileSync(file, "utf8");

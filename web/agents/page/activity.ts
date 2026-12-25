@@ -9,11 +9,12 @@ import { ended, inChat, openActivity, type Host } from "../activity/data";
 import { blockLang } from "../code-color";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
-import { fileMode, showChat } from "./home";
+import { FILES, fileMode, goHome, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { session, state } from "./session";
-import { hostAgents } from "./state";
+import { hostAgents, setOpenArtifact } from "./state";
+import { renderArtifacts, runningNotebooks } from "./pane";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../activity/view");
@@ -27,10 +28,28 @@ const running = () => [
   ...state.threads.filter((t) => session.isRunning(t)).map((t) => ({ id: t.id, title: t.title, agent: "The agent" })),
   ...(hostAgents?.running() ?? []),
 ];
+// ---- the notebooks that run, of every chat and Home
+const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? state.threads.find((t) => t.id === id)?.title);
+const notebooks = () => runningNotebooks().map((m) => ({ key: m.key, title: m.title, running: m.running, chat: chatTitle(m.thread) }));
+async function openNotebook(key: string) {
+  const m = runningNotebooks().find((x) => x.key === key);
+  if (!m) return;
+  // (the board gone from over it, as for a chat)
+  leaveBoard(m.thread === FILES.id ? fileMode : m.thread === state.current && !fileMode);
+  if (m.thread === FILES.id) return void goHome(true, m.id);
+  if (hostAgents?.about(m.thread)) hostAgents.open(m.thread); else await showChat(m.thread);
+  // (shown once its chat is: one that was left asks first)
+  for (let i = 0; i < 100 && (state.current !== m.thread || fileMode); i++) await new Promise((r) => setTimeout(r, 50));
+  if (state.current === m.thread && !fileMode) { setOpenArtifact(m.id); renderArtifacts(); }
+}
+function stopNotebook(key: string, end: boolean) {
+  const h = runningNotebooks().find((x) => x.key === key)?.h;
+  if (end) h?.nb?.stopKernel(); else h?.nb?.interrupt();
+}
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running,
+    activity, running, notebooks, openNotebook: (n) => void openNotebook(n.key), stopNotebook: (n) => stopNotebook(n.key, !n.running),
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
@@ -57,8 +76,8 @@ function here() {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting")).length, 0);
-  side.hidden = !hosts.length;
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + notebooks().filter((b) => b.running).length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting")).length, 0);
+  side.hidden = !hosts.length && !now && !runningNotebooks().length;
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
@@ -107,6 +126,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(() => { $("#side-agents .sec-hrow").append(side); sync(); });
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
+  hooks.notebooks.push(changed);
   const sync = () => activity.sync();
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);

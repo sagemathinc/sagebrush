@@ -2,10 +2,12 @@
 // than editing the page's modules. Each list is run in its order where its kind of addition goes; with none
 // registered, the page is as it was.
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { Host } from "./pane";
 
-/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
-export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
+/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
+ *  for the chats on the person's hosts, and only those; else for this browser's. */
+export type SideMenuItem = { label: string; host?: boolean; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
 /** A pane host for the artifacts it claims, asked before the page's own (notebook, board, 3D, LaTeX, file, text): it
  *  fills `h.el`, and sets on `h` what it can do (copy, flush, release, dispose, download), as mountHost's own do. */
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
@@ -43,8 +45,13 @@ export const hooks = {
   fileOpened: [] as ((thread: Thread, id: string) => void)[],
   /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
   fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
+  /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
+   *  it ends; null where the page has no such terminal. */
+  hostSignIn: null as ((host: HostRecord, which: { agent: "claude" | "codex"; id: string }, done: () => void) => void) | null,
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
+  /** A notebook's cell started or stopped running, in the pane or behind it. */
+  notebooks: [] as (() => void)[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
   paneShown: [] as ((a: Artifact | null) => void)[],
 };

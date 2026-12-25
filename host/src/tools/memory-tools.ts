@@ -112,7 +112,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => {
       const r = mem.change(String(a.id), { archived: true }, { by: "agent", conversation: chat, handle: handleOf(chat) });
-      return r.ok ? `Archived ${r.note.id}.` : err(`memory_archive: ${r.why}`);
+      return r.ok ? `Archived ${r.note.id}.${r.warn ? ` Note: ${r.warn}.` : ""}` : err(`memory_archive: ${r.why}`);
     },
   });
   t.register({

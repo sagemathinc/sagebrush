@@ -57,6 +57,7 @@ __all__ = [
     "QQbar",
     "AA",
     "RealField",
+    "Reals",
     "ComplexField",
     "RealIntervalField",
     "RIF",
@@ -172,6 +173,7 @@ __all__ = [
     "Factorization",
     "PolynomialRing",
     "Frac",
+    "FractionField",
     "polygen",
     "parent",
     "copy",
@@ -360,6 +362,9 @@ __all__ = [
     "elliptic_ec",
     "legendre_P",
     "gen_legendre_P",
+    "bessel_I",
+    "chebyshev_T",
+    "chebyshev_U",
     "diff",
     "derivative",
     "integrate",
@@ -461,7 +466,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         log, ln, floor, ceil, ceiling, gamma, erf, sgn, sign, heaviside, dirac_delta, laplace, inverse_laplace, diff,
                         psi, log_gamma, zeta, zetaderiv, hurwitz_zeta, beta, erfc, erfi, erfinv, exp_integral_e1,
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
-                        gen_legendre_P,
+                        gen_legendre_P, bessel_I, chebyshev_T, chebyshev_U,
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
@@ -502,6 +507,8 @@ def show(obj, *more, **options):
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
+Reals = RealField
+FractionField = Frac
 true, false = True, False
 
 
@@ -664,25 +671,36 @@ def hue(h, s=1, v=1):
 
 
 def norm(x):
-    """x.norm(): the Euclidean norm of a vector, the algebraic norm of a
-    number (|z|^2 for a complex number).
+    """x.norm(): the Euclidean norm of a vector, the 2-norm of a matrix, the
+    algebraic norm of a number (|z|^2 for a complex number); an error for
+    anything that has none, such as an integer or a polynomial.
 
     EXAMPLES::
 
-        sage: norm(vector([3, 4])), norm(3 + 4*I)
-        (5, 25)
+        sage: norm(vector([3, 4])), norm(3 + 4*I), norm(matrix([[3, 4]])), norm(-3/4)
+        (5, 25, 5.0, -3/4)
+        sage: norm(5)
+        Traceback (most recent call last):
+        ...
+        AttributeError: 'Integer' object has no attribute 'norm'
     """
     if hasattr(x, "norm"):
         return x.norm()
-    if isinstance(x, complex):
-        return x.real ** 2 + x.imag ** 2
     try:
         from _sage_expr import Expression as _E
         if isinstance(x, _E):
+            if x.is_constant() and x.is_real():
+                return (x * x).expand()
             return (x * x.conjugate()).expand().simplify()
     except ImportError:
         pass
-    return x * x
+    if type(x) is Rational:
+        return x
+    kind = type(x).__name__
+    if type(x).__module__.startswith("_sage_") and kind in ("Polynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf",
+                                                            "Polynomial_padic", "_TowerPolynomial"):
+        raise TypeError("a polynomial has no norm of its own: p.norm(k) is not available in sagebrush yet")
+    raise AttributeError("'%s' object has no attribute 'norm'" % ("Integer" if kind == "int" else kind))
 
 
 def timeit(stmt, number=0, repeat=3, globals=None, **kwds):
@@ -797,7 +815,7 @@ __all__.append("LatexExpr")
 
 
 def VectorSpace(base, n):
-    """The vector space base^n (over a finite field, so far).
+    """The vector space base^n over a supported field.
 
     EXAMPLES::
 
@@ -810,6 +828,10 @@ def VectorSpace(base, n):
     if base is QQ:
         import _sage_matrix
         return _sage_matrix.VectorSpace_QQ(n)
+    from _sage_frac import _FractionField
+    if isinstance(base, _FractionField):
+        import _sage_matrix
+        return _sage_matrix._mp()._FractionFieldSpace(base, _sage_matrix._vector_dim(n))
     raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 
@@ -5927,7 +5949,7 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-def sqrt(x):
+def sqrt(x, prec=None, extend=None, all=False):
     """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
     exact numbers and expressions, numerical for reals.
 
@@ -5947,6 +5969,35 @@ def sqrt(x):
         sage: all((F(h) - F(math.ulp(h)) / 2) ** 2 <= F(x) ** 2 + F(y) ** 2 <= (F(h) + F(math.ulp(h)) / 2) ** 2 for x, y in xs for h in [_hypot_rn(x, y)])  # sagebrush only
         True
     """
+    if prec is not None:
+        from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
+        if isinstance(x, IntegerMod):
+            x = x.lift()
+        elif isinstance(x, FiniteFieldElement):
+            if not x.is_in_prime_field():
+                raise TypeError("unable to convert %r to a real number" % (x,))
+            x = _prime_field_constant(x)
+        if isinstance(x, (int, _Fraction)):
+            return Rational(x).sqrt(prec=prec, all=all)
+        x = RealField(prec)(x)
+        if isinstance(x, float):
+            r = sqrt(x)
+            return ([r, -r] if r else [r]) if all else r
+        return x.sqrt(all=all)
+    elif isinstance(x, int) and extend is False and not is_square(x):
+        if all:
+            return []
+        raise ArithmeticError("square root of %s is not an integer" % x)
+    if all or extend is not None:
+        if isinstance(x, Rational):
+            return x.sqrt(extend=True if extend is None else extend, all=all)
+        if hasattr(x, "sqrt") and not isinstance(x, (int, float, complex, _Fraction, _Expr)):
+            opts = {"all": all}
+            if extend is not None:
+                opts["extend"] = extend
+            return x.sqrt(**opts)
+        r = sqrt(x)
+        return ([r, -r] if r else [r]) if all else r
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles: its root in the MP field
