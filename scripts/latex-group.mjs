@@ -253,7 +253,8 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
   //  Dec 24: the \footnotes of IEEEtran's one-column titles (14,155 / 5,523 measured + 64)
   //  Dec 24: the title block's citations in the order it prints them (14,656 / 5,726 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14720, gzip: 5790 },
+  //  Dec 24: IEEEtran's title \footnotes in boxes and minipages (15,087 / 5,897 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 15151, gzip: 5961 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
@@ -304,15 +305,16 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: { label: "the LaTeX natbib chunk", raw: 8566, gzip: 3838 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
+  // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3617, gzip: 1736 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
   //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
   TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  6,721 / 3,189 measured + 64)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6785, gzip: 3253 },
+  //  Dec 24 2026: 8,444 / 4,008 measured + 64, with a heading's afterskip by a length)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8508, gzip: 4072 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

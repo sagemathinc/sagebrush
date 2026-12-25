@@ -45,6 +45,10 @@ def _call(op, *args):
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
 
 
+# Private engine names distinguish built-ins from calls made by function().
+_BESSEL_I = "sage:bessel_I"
+
+
 def _one(op, *args):
     return Expression(_call(op, *args)[0])
 
@@ -306,6 +310,11 @@ def _expr(v):
     if isinstance(v, str):
         # (Python's whitespace is a space here, as in Sage: U+001C-U+001F and U+00A0 too)
         e = Expression(_call("parse", v if v.isprintable() else "".join([" " if c.isspace() else c for c in v]))[0])
+        if "@bessel_I" in e._s:
+            # An explicit function('bessel_I') binding shadows the built-in.
+            main = _sys.modules.get("__main__")
+            if getattr(main, "bessel_I", bessel_I) is bessel_I:
+                e = _reduce_calls(e, "@bessel_I", {"fun:bessel_I": _rebuild_bessel})
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1141,7 +1150,8 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
-        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            # (over SR[x] this expression is a constant)
             return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
@@ -1220,6 +1230,8 @@ class Expression:
                 return (c == complex(other)) == (op == "==")
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
+        if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            return NotImplemented  # (as in _bin)
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1557,13 +1569,13 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0]
+            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I")
         return self._repr
 
     __str__ = __repr__
 
     def _latex_(self):
-        t = _call("latex", self._s)[0]
+        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
@@ -1920,7 +1932,11 @@ class Expression:
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         result = _one("subs", self._s, *(pairs + extra))
-        return _reduce_maxima(result) if "F4:@max" in result._s else result
+        if "sage:" in result._s:
+            result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
+        if "F4:@max" in result._s:
+            result = _reduce_calls(result, "F4:@max", {"fun:max": _symbolic_max})
+        return result
 
     substitute = subs
 
@@ -1992,7 +2008,8 @@ class Expression:
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
-        if digits is not None or (prec is not None and int(prec) != 53):
+        # Modified Bessel calls use the MP evaluator even at 53 bits.
+        if digits is not None or (prec is not None and int(prec) != 53) or _BESSEL_I in self._s:
             return _sage_real.N(self, prec, digits)
         v = _sage_real._certified_n(self, 53)
         if v is not None:
@@ -2111,6 +2128,8 @@ class Expression:
     def __float__(self):
         if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to float approximation")
+        if _BESSEL_I in self._s:
+            return float(self.n())
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
             raise TypeError("unable to simplify to float approximation")
@@ -7011,6 +7030,109 @@ def _small_int(v):
     return None
 
 
+def _chebyshev_value(k, x, second, one):
+    # Degree doubling keeps the argument intact and avoids cancellation
+    # between large monomials. Only adjacent degrees at each level are needed.
+    values = {0: one, 1: 2 * x if second else x}
+
+    def value(j):
+        if j not in values:
+            h = j // 2
+            a = value(h)
+            if second:
+                b = value(h - 1)
+                values[j] = 2 * a * (x * a - b) if j % 2 else a * a - b * b
+            else:
+                values[j] = 2 * a * value(h + 1) - x if j % 2 else 2 * a * a - 1
+        return values[j]
+
+    return value(k)
+
+
+def _chebyshev_sum(k, x, second):
+    """The sum of the powers of x, or of 2*x for an x with decimals, as Sage; for a degree k of at least 1."""
+    decimals = _has_float(x)
+    t, c, total = 2 * x if decimals else x, _Fraction(1) if second else _Fraction(1, 2), 0
+    for j in range(k // 2 + 1):
+        # (T_k: k/(2(k - j)) binomial(k - j, j); U_k: binomial(k - j, j); with alternating signs)
+        d = k - 2*j
+        total = total + (c * (1 if decimals else 2**d)) * (t**d if d else 1)
+        c = -c * d * (d - 1) / ((j + 1) * ((k - j) if second else (k - j - 1) or 1))
+    return total
+
+
+def _chebyshev(n, x, second):
+    name = "chebyshev_U" if second else "chebyshev_T"
+    k = _small_int(n)
+    exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
+    if k is None or k < 0 or not (exact or isinstance(x, Expression) or _is_poly(x)):
+        raise NotImplementedError("%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument" % name)
+    from _sage_poly import _admit_terms
+    _admit_terms(k * (max(0, x.degree()) if _is_poly(x) else 1) + 1, name)
+    a = x.parent()(1) if hasattr(x, "parent") else 1
+    if not k:
+        return a
+    if isinstance(x, Expression) and _py_number(x._s) is None and k < 32:
+        return _chebyshev_sum(k, x, second)
+    if not _is_poly(x):
+        # (from degree 32 on Sage keeps a symbolic result in this form too, which stays accurate at a decimal number)
+        return _chebyshev_value(k, x, second, a)
+    b = 2 * x if second else x
+    for _ in range(1, k):
+        a, b = b, 2 * x * b - a
+    return b
+
+
+def chebyshev_T(n, x):
+    """The Chebyshev polynomial of the first kind, T_0 = 1, T_1 = x."""
+    return _chebyshev(n, x, False)
+
+
+def chebyshev_U(n, x):
+    """The Chebyshev polynomial of the second kind, U_0 = 1, U_1 = 2*x."""
+    return _chebyshev(n, x, True)
+
+
+def bessel_I(n, x):
+    """Modified Bessel function of the first kind, symbolic at exact arguments."""
+    from _sage_real import RealNumberMP
+    from _sage_rdf import RDF, RealDoubleElement
+    symbolic = isinstance(n, Expression) or isinstance(x, Expression)
+    if isinstance(x, Expression):
+        x = _py_number(x._s)
+    double_order = isinstance(n, RealDoubleElement) and n.is_integer()
+    k = int(n) if double_order else _small_int(n)
+    if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
+        raise NotImplementedError("bessel_I needs an integer order and a real number")
+    if x == 0 and ((symbolic and k != 0) or (not _inexact(x) and not double_order)):
+        from sage_all import Integer
+        return _expr(int(k == 0)) if symbolic else Integer(int(k == 0))
+    value = _one("fun", _BESSEL_I, _expr(k)._s, _expr(x)._s)
+    if _inexact(x) or double_order:
+        # Keep an exact argument through evaluation. Only round the result.
+        prec = x.prec() if isinstance(x, RealNumberMP) else 53
+        if isinstance(x, RealDoubleElement) or (double_order and prec >= 53):
+            value = RDF(value.n(53))
+        elif type(x) is float:
+            value = (RDF if symbolic else float)(value.n(53))
+        else:
+            value = value.n(prec)
+    return _expr(value) if symbolic else value
+
+
+def _rebuild_bessel(args):
+    if len(args) != 2:
+        raise TypeError("bessel_I takes two arguments")
+    n, x = args
+    if n._names() or x._names():
+        return _one("fun", _BESSEL_I, n._s, x._s)
+    return bessel_I(n, x)
+
+
+_OPERATORS[_BESSEL_I] = bessel_I
+_BUILTIN_CALLS = {"fun:" + _BESSEL_I: _rebuild_bessel}
+
+
 def _legendre_poly(k, t):
     """P_k(t), by (j + 1) P_(j+1) = (2j + 1) t P_j - j P_(j-1)."""
     p0, p1 = _expr(1), t
@@ -10104,16 +10226,17 @@ def _symbolic_max(terms):
     return _one("fun", "max", *[v._s for v in terms])
 
 
-def _reduce_maxima(expr):
+def _reduce_calls(expr, marker, handlers):
+    """Rebuild marked calls from the inside out, including calls in sums."""
     op = expr._op()
     args = [Expression(s) for s in op[1:]]
     rules = []
     for i, t in enumerate(args):
-        if "F4:@max" in t._s:
-            args[i] = _reduce_maxima(t)
+        if marker in t._s:
+            args[i] = _reduce_calls(t, marker, handlers)
             rules.extend((t._s, args[i]._s))
-    if op[0] == "fun:max":
-        return _symbolic_max(args)
+    if op[0] in handlers and expr._s.startswith("F"):
+        return handlers[op[0]](args)
     return _one("subs", expr._s, *rules) if rules else expr
 
 
