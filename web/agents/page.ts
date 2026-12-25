@@ -74,6 +74,7 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
+import { keepOffline } from "./page/offline";
 import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -577,3 +578,4 @@ mountLayout();
 }
 if (!editor.field || document.activeElement !== editor.field) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
+keepOffline();
