@@ -21,8 +21,9 @@ const fidOf = async (w, name) => (await w.branchAtName(name))?.fid;
 const stateOf = async (w, name) => (await w.branchReview(await fidOf(w, name), name))?.review ?? null;
 const at = async (w, name) => { const s = await stateOf(w, name); return { fid: await fidOf(w, name), name, head: s.head, seq: s.reviewSeq }; };
 /** An agent's edit of a branch file: `f` gets the current document and returns the new one. */
+// (as an agent does: what it changes, it has read)
 async function edit(w, path, f) {
-  const r = await w.read(path);
+  const r = await agent(w).read(path);
   await agent(w).write(path, f(r.content), { base: r.rev });
 }
 const nb = (cells, mode) => ({ cells, ...(mode ? { mode } : {}) });
