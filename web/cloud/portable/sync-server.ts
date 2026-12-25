@@ -19,6 +19,7 @@ import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
 import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
 import { sourceOf } from "../share/source.ts";
+import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
 import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
@@ -420,8 +421,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
     // (one setting for every socket here.  With the relay on, a message just over sync's own limit at most, not Bun's 16 MiB:
     // sync's limit and the relay's 65,535 bytes are checked by their objects, which answer 1009; anything longer than this
     // is cut off at its first bytes.  Bun's own backpressure limit, where it drops a message, stays above the relay's
-    // bufferedBytes (1 MiB), so the relay acts first and ends the pipe)
-    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: 16 << 20 } : {}) },
+    // bufferedBytes, so the relay acts first and ends the pipe)
+    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: DEFAULTS.relay.bufferedBytes + (1 << 20) } : {}) },
   });
   // (the files origin: user content, on a hostname of its own; the files Worker needs no credential, so the site's cookies
   // and any Authorization never reach it, whatever a proxy or a browser sends)
