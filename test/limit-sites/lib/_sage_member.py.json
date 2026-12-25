@@ -33,5 +33,10 @@
   "class": "none",
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: polynomial_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "a conversion that the ring refuses means that the element is not in it; refuses nothing"
  }
 }
