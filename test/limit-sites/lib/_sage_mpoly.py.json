@@ -334,6 +334,11 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: _Text.power :: raise OverflowError(\"the exponent %s is too large\" % n) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an exponent beyond 2^62 is refused, as Sage does (OverflowError)"
+ },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
   "owner": "multivariate polynomials",
@@ -357,6 +362,11 @@
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _eval_string :: except (ValueError, NotImplementedError, OverflowError) as e: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a text whose value the base ring refuses becomes the conversion's TypeError; other limits are raised again"
  },
  "lib/_sage_mpoly.py :: _exact_copy :: raise NotImplementedError(\"a standard basis in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
   "class": "coverage",
@@ -477,6 +487,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where it has no divmod; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: _of_expression.value :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a number the base ring does not have (pi in QQ, 1/10 in GF(5)) becomes the conversion's TypeError"
  },
  "lib/_sage_mpoly.py :: _operands :: except NotImplementedError: #0": {
   "class": "none",
