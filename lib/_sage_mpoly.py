@@ -7736,7 +7736,7 @@ class MPolynomialIdeal:
         field: over ZZ and rings of polynomials they are refused."""
         R = self._ring
         if _is_poly_ring(R._base):
-            if what in ("elimination_ideal", "intersection", "quotient"):
+            if what in ("elimination_ideal", "intersection", "quotient", "reduce"):
                 raise TypeError(_FIELDS_ONLY)
             raise ValueError("Coefficient ring must be a field for function '%s'." % what)
         if R._base is _sa().ZZ:
@@ -8074,6 +8074,8 @@ class MPolynomialIdeal:
         """
         R = self._ring
         if not R._base.is_field():
+            if _is_poly_ring(R._base):
+                self._over_field("dimension")
             raise ValueError("the dimension needs a coefficient field, not %s" % (R._base,))
         lms = self._leading_exponents() if R._order.is_global() else self._local_exponents()
         if any(not any(e) for e in lms):
@@ -8091,6 +8093,8 @@ class MPolynomialIdeal:
             6
         """
         if not self._ring._base.is_field():
+            if _is_poly_ring(self._ring._base):
+                self._over_field("vector_space_dimension")
             raise ValueError("the dimension needs a coefficient field, not %s" % (self._ring._base,))
         d = self.dimension()
         if d != 0:
