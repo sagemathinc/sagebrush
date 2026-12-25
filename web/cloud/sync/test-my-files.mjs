@@ -4,8 +4,8 @@
 // headless Chromiums (cloud-devices.mjs), each its own profile and session, with the Wasm core when it's here
 // (cloud-core-pick.mjs, as test-cloud-two-tabs.mjs). Every case is a data-loss case; each checks nothing is lost:
 //   1. the first browser, not set up: nothing is made and it's no copy yet; set up, it makes the account's My files and
-//      becomes its copy; the
-//      files that were here before are held back (never uploaded without the person's word), new ones sync;
+//      becomes its copy; the files that were here before are held back (never uploaded without the person's word),
+//      new ones sync;
 //   2. a second browser, not approved: locked, and nothing of it changes; approved, it opens the same volume and pulls it:
 //      the held files aren't there;
 //   3. "Move them to Cloud": the held files go up; the other browser gets them, a notebook as a notebook;
@@ -56,7 +56,12 @@
 //  33. a file from before files had ids, moved into My files: still the account's once it has one, its edits go up;
 //  35. another tool's notebook edited here, then put back as it was: sent, and the sync ends; one saved again just before it is
 //      sent, its entry's time not moved: sent as it is by then, at once;
-//  34. this browser's copy opens only for its account: signed out, or another account in, it doesn't; signed in, it does.
+//  36. this browser's copies deleted (a sign-out, or this browser removed): only what was read back from Cloud and is as it
+//      was then; an edit since, a file never sent or never read back, and Trash stay; nothing is removed in Cloud; and with
+//      another tab that doesn't stop, nothing is deleted;
+//  34. this browser's copy opens only for its account: signed out, or another account in, it doesn't; signed in, it does;
+//  37. signed out while this browser opens My files for the first time: it stays closed, and this browser is no copy.
+//  38. this browser was removed: only the removed device's keys go, not those of an approval in another tab since.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -103,6 +108,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
+  `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
@@ -151,7 +157,7 @@ window.boot = async (o = {}) => {
   await mf.start();
   return view();
 };
-window.view = () => { const v = mf.view; return { state: v.state, pending: v.pending, held: v.held, holder: v.holder, conflicts: v.conflicts, line: v.line, vid: v.vid, quota: !!v.quota }; };
+window.view = () => { const v = mf.view; return { state: v.state, need: v.need ?? null, pending: v.pending, held: v.held, holder: v.holder, conflicts: v.conflicts, line: v.line, vid: v.vid, quota: !!v.quota }; };
 window.settled = () => mf.view.holder ? (mf.view.state === "saved" && mf.view.pending === 0) : false;
 window.put = async (p, text) => { await ws.putFile(p, enc.encode(text)); return true; };
 window.get = async (p) => { try { const r = await ws.read(p); return r.entry.kind === "file" ? dec.decode(r.content) : r.entry.kind === "notebook" ? { kind: "notebook", cells: r.content.cells.map((c) => c.code) } : { kind: "board", nodes: (r.content.nodes ?? []).map((n) => n.text) }; } catch { return null; } };
@@ -198,7 +204,7 @@ try {
   // (and a DEV ?cloud= drive's folder, /Cloud/<volume id>: that drive's own sync's, never My files')
   await a.ev(`open_().then(() => Promise.all([put("/old.txt", "from before"), nb("/old.ipynb", ["x = 1"]), put("/Cloud/${"a".repeat(26)}/drive.txt", "a DEV drive's")]))`);
   const v0 = await a.ev(`boot({ device: "dev-a" })`);
-  ok(v0.state === "locked" && !(await a.ev(`m.readMyFiles(ws)`)) && (await a.ev(`new m.CloudClient("").ownVolume()`)) === null, "1: not set up: locked, and nothing is made, nor is this browser its copy", v0);
+  ok(v0.state === "locked" && v0.need === "setup" && !(await a.ev(`m.readMyFiles(ws)`)) && (await a.ev(`new m.CloudClient("").ownVolume()`)) === null, "1: not set up: locked, and nothing is made, nor is this browser its copy", v0);
   const v1 = await a.ev(`(giveKey(${J(PASS)}), mf.unlock().then(() => view()))`);
   const vid = v1.vid;
   ok(/^[a-z2-7]{26}$/.test(vid ?? "") && (await a.ev(`new m.CloudClient("").ownVolume()`)) === vid, "1: …the volume made and claimed as the account's own", v1);
@@ -211,7 +217,7 @@ try {
 
   // ---- 2. a second browser: the same volume once it's approved; pulls it, never the held files
   const w2 = await b.ev(`boot({ device: "dev-b" })`);
-  ok(w2.state === "locked" && !(await b.ev(`m.readMyFiles(ws)`)) && (await b.ev(`ls()`)).length === 0, "2: another browser, not approved: locked, and nothing of it changes", w2);
+  ok(w2.state === "locked" && w2.need === "approve" && !(await b.ev(`m.readMyFiles(ws)`)) && (await b.ev(`ls()`)).length === 0, "2: another browser, not approved: locked, and nothing of it changes", w2);
   const v2 = await b.ev(`(giveKey(${J(PASS)}), mf.unlock().then(() => view()))`);
   ok(v2.vid === vid && v2.state !== "locked", "2: …approved, it opens the same My files", v2);
   await send(b);
@@ -364,7 +370,7 @@ try {
   // ---- 11. another account on a browser that is this account's copy
   {
     const before = await a.ev(`ls()`);
-    const other = await a.ev(`(async () => { const x = new m.MyFiles({ ws, account: ${J(B)}, core, device: "dev-a", keys: { open: async () => { throw new Error("asked"); }, close() {} } }); await x.start(); return { state: x.view.state, line: x.view.line, sync: !!x.sync }; })()`);
+    const other = await a.ev(`(async () => { const x = new m.MyFiles({ ws, account: ${J(B)}, core, device: "dev-a", keys: { need: async () => { throw new Error("asked"); }, open: async () => { throw new Error("asked"); }, close() {}, forget: async () => {} } }); await x.start(); return { state: x.view.state, line: x.view.line, sync: !!x.sync }; })()`);
     ok(other.state === "other-account" && !other.sync && /another account's My files/.test(other.line) && J(await a.ev(`ls()`)) === J(before), "11: another account signed in here: nothing synced, said, every file kept", other);
   }
 
@@ -828,6 +834,91 @@ try {
     await b.ev(`(m.wsModule.MY_FILES_WS.docCheckMs = 300, true)`);
   }
 
+  // ---- 36. this browser's copies deleted
+  {
+    const g = await devices[1].tab(); await open(g, origins[1].origin + "/");
+    await g.ev(`open_("mf-g").then(() => (giveKey(${J(PASS)}), m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await trySend(g); await trySend(a);
+    const names = `ls().then((l) => l.filter((x) => !x.startsWith("/Cloud/")))`;
+    const cloud = await a.ev(names);
+    // (another tab that syncs, and doesn't hear that it must stop)
+    await g.ev(`(mf.ch.onmessage = null, true)`);
+    const g2 = await devices[1].tab(); await open(g2, origins[1].origin + "/");
+    await g2.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`);
+    const n0 = (await g2.ev(names)).length;
+    const deaf = await g2.ev(`(m.MY_FILES.aloneMs = 1500, mf.clear())`);
+    ok((await g.ev(`view().holder`)) && deaf.done === false && deaf.wiped === 0 && (await g2.ev(names)).length === n0, "36: another tab that syncs doesn't stop: nothing is deleted", deaf);
+    await g2.send("Page.close").catch(() => {});
+    await g.ev(`mf.restart()`);
+    await trySend(g); await g.ev(`mf.read.check()`);
+    // (sent, and Cloud unreadable: not read back)
+    await g.ev(`Promise.all([put("/wipe/unread.txt", "sent, never read back"), put("/wipe/trash.txt", "put in Trash")])`); await trySend(g);
+    await g.ev(`ws.remove("/wipe/trash.txt").then(() => true)`); await trySend(g);
+    origins[1].refuse((method, url) => method === "GET" && /\/objects\//.test(url));
+    const r1 = await g.ev(`mf.clear({ read: true })`);
+    origins[1].refuse(null);
+    const l1 = await g.ev(names);
+    ok(r1.done && r1.wiped > 0 && l1.includes("/wipe/unread.txt:file") && !l1.includes("/new.txt:file"), "36: a file sent and never read back from Cloud is kept; what a pull brought is deleted", { r1, l1 });
+    await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
+    ok(J((await a.ev(names)).filter((x) => cloud.includes(x))) === J(cloud) && (await g.ev(`get("/new.txt")`)) === (await a.ev(`get("/new.txt")`)), "36: …nothing is removed in Cloud, and all of it comes back here", { a: await a.ev(names), cloud });
+    // (read back; then one edited and one made, offline)
+    await g.ev(`Promise.all([put("/wipe/sent.txt", "sent"), put("/wipe/edited.txt", "one")])`); await trySend(g);
+    await g.ev(`mf.read.check()`);
+    await offline(g, true); await g.until(`navigator.onLine === false`);
+    await g.ev(`Promise.all([put("/wipe/edited.txt", "two, not sent"), put("/wipe/new.txt", "never sent")])`);
+    const r2 = await g.ev(`mf.clear({ read: true })`), l2 = await g.ev(names);
+    ok(r2.done && !l2.includes("/wipe/sent.txt:file") && !l2.includes("/wipe/unread.txt:file") && (await g.ev(`get("/wipe/edited.txt")`)) === "two, not sent" && (await g.ev(`get("/wipe/new.txt")`)) === "never sent" && r2.kept >= 2, "36: read back: deleted; edited since, or never sent: kept", { r2, l2 });
+    ok((await g.ev(`ws.list("/Trash").then((l) => l.some((e) => e.trashed?.from === "/wipe/trash.txt"))`)), "36: …and Trash stays");
+    await offline(g, false);
+    await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
+    ok((await hasText(a, "two, not sent")) && (await hasText(a, "never sent")) && (await a.ev(`get("/wipe/sent.txt")`)) === "sent", "36: …online again, they go up, and what was deleted here is still in Cloud", await a.ev(names));
+    // (three tabs: the one that syncs, one that waits to, and the one that deletes, which asked for its turn last)
+    const more = [];
+    for (let i = 0; i < 2; i++) { const t = await devices[1].tab(); await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`); more.push(t); }
+    await g.ev(`mf.read.check()`);
+    const r3 = await more[1].ev(`(m.MY_FILES.aloneMs = 4000, mf.clear())`);
+    ok(r3.done && r3.wiped > 0, "36: with more tabs open than the one that syncs, each lets go, and it's done", { r3, holders: await Promise.all([g, ...more].map((t) => t.ev(`view().holder`))) });
+    for (const t of more) await t.send("Page.close").catch(() => {});
+    await g.send("Page.close").catch(() => {});
+  }
+
+  // ---- 37. signed out while a browser opens My files for the first time: it becomes no copy of it
+  {
+    const p = await devices[1].tab(), q = await devices[1].tab();
+    await open(p, origins[1].origin + "/"); await open(q, origins[1].origin + "/");
+    // (`during`: signed out only while its keys are asked for; else before)
+    const start = (during) => p.ev(`(async () => { await open_("mf-h"); giveKey(${J(PASS)}); window.asked = 0; window.shut = 0; window.go = null; window.mf = new m.MyFiles({ ws, account: ${J(A)}, core, device: "dev-h", keys: testKeys(${J(A)}, core, async () => { asked++; if (${during}) await new Promise((r) => (window.go = r)); }) }); const keys = mf.h.keys, close = keys.close; keys.close = function () { shut++; return close?.call(this); }; window.booting = mf.start(); return true; })()`);
+    const state = () => p.ev(`booting.then(async () => [view().state, mf.sync !== null, !!(await m.readMyFiles(ws)), asked, shut])`);
+    await q.ev(`signAs(null)`);
+    await start(false);
+    const before = await state();
+    await p.ev(`(mf.stop(), true)`);
+    await q.ev(`signAs(${J(A)})`);
+    await start(true);
+    await p.until(`!!window.go`, 15000);
+    await q.ev(`signAs(null)`);
+    await p.ev(`(go(), true)`);
+    const during = await state();
+    ok(J([before, during]) === J([["locked", false, false, 0, 1], ["locked", false, false, 1, 1]]), "37: signed out in another tab before My files opens here for the first time, or while it does: it stays closed, its keys too, and this browser is no copy of it", { before, during });
+    await q.ev(`signAs(${J(A)})`);
+    await p.ev(`(window.go = null, mf.stop(), true)`);
+    await start(false);
+    ok(await p.ev(`booting.then(() => m.readMyFiles(ws)).then((b) => !!b && !!mf.sync?.unlocked)`), "37: …signed in again, it opens", await p.ev(`view()`));
+    // ---- 38. removed: the keys that go are the removed device's
+    const gone = await p.ev(`(async () => {
+      mf.stop();
+      const calls = [], load = async () => { throw Object.assign(new Error("gone"), { code: "no_device", removed: true, device: "the-old-one" }); };
+      const keys = new m.DriveKeys({ account: ${J(A)}, core, client: new m.CloudClient(""), chunk: async () => ({ DeviceKeys: { load }, forgetKeys: async (...a) => { calls.push(a.slice(1)); } }) });
+      window.ws = await m.Workspace.open({ name: "mf-38", mainName: "mf-38-main" });
+      window.mf = new m.MyFiles({ ws, account: ${J(A)}, core, device: "dev-i", keys });
+      await mf.start();
+      const removed = calls.splice(0);
+      await keys.forget();
+      return { removed, asked: calls, need: view().need };
+    })()`);
+    ok(J(gone) === J({ removed: [["the-old-one"]], asked: [[]], need: "removed" }), "38: this browser was removed: the keys of that device go, never another's; at the person's word, whichever is here", gone);
+    for (const x of [p, q]) await x.send("Page.close").catch(() => {});
+  }
 } catch (e) {
   console.error(e);
   ok(false, "the run threw: " + String(e?.message ?? e).slice(0, 300));

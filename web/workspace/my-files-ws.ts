@@ -70,7 +70,17 @@ export class NotOwned extends Error {
   }
 }
 
-export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
+/** What a sync never does with this copy: my-files-read.ts and the end of the copy (my-files.ts clear). */
+export interface Copy {
+  /** the account's file at `path` as it is here: its bytes, and its SHA-256 as it is listed (another than the bytes' own
+   *  for a document only pulled) */
+  peek(path: string): Promise<{ bytes: Bytes; sha: string } | null>;
+  /** Deletes for good each of these files that is still these bytes (path -> SHA-256 as listed), with its history, and the
+   *  folders that leaves empty. How many went. */
+  wipe(files: Map<string, string>): Promise<number>;
+}
+
+export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const { workspace, generation } = ws.identity;
   const store: BaseStore | null = o.store ?? (typeof localStorage === "undefined" ? null : { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
   const owned = o.owned ?? (async () => () => true);
@@ -326,6 +336,33 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
       const a = load<Aliases>("aliases");
       if (from.normalize("NFC") in a) { delete a[from.normalize("NFC")]; save("aliases", a); }
       return "done";
+    },
+    async peek(rel) {
+      const e = await statFile(rel);
+      if (!e || e.missing || !(await mine(e))) return null;
+      const bytes = await textOf(e), sha = await shaOf(e);
+      return bytes === null || sha === null ? null : { bytes, sha };
+    },
+    async wipe(files) {
+      here();
+      const gone: string[] = [], folders = new Set<string>();
+      for (const [rel, sha] of files) {
+        const e = await statFile(rel);
+        if (!e || !(await mine(e))) continue;
+        const was = await still(rel, e, sha);
+        if (!was) continue;
+        try { gone.push((await ws.remove(e.path, was)).path); } catch (x) { if (changed(x)) continue; throw x; }
+        for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
+      }
+      const n = gone.length;
+      for (const d of [...folders].sort((a, b) => b.length - a.length)) {
+        const e = await ws.stat(at(d));
+        if (e?.kind !== "folder" || (await ws.list(e.path)).length) continue;
+        const none = async () => (await ws.list(e.path)).length === 0;
+        try { gone.push((await ws.remove(e.path, asRead(e), undefined, { still: none })).path); } catch (x) { if (!changed(x)) throw x; }
+      }
+      if (gone.length) await ws.emptyTrash(gone);
+      return n;
     },
     watch(f) {
       return ws.watch((c) => {

@@ -2,15 +2,13 @@
 // My files on the Agents page's next UI, end to end: the built page (web/dist) on two devices (headless Chromiums, each
 // its own profile and session) against the REAL /api/cloud/v1 and /api/share/me in Miniflare (test-harness.mjs
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
-//   - the page as the site has it: nothing opens My files yet (my-files-keys.ts), so Files has "This browser", and nothing
-//     is asked of the drive. From here on, the page's Cloud chunk is built with keys of this test's (my-files-test-keys.mjs);
-//   - signed in, no key in this browser yet: "not syncing yet"; with one, My files opens by itself (the account has none
-//     yet: it's made); the Files tree's place for this browser's files is "☁ My files", its line "saved";
+//   - signed in, the page makes My files (the account has none yet) and shows its recovery sheet; the Files tree's
+//     place for this browser's files is "☁ My files", its line "saved";
 //   - a file that was in this browser before: the notice "1 file is stored only in this browser." with Move them to
 //     Cloud; moved, it goes up;
 //   - offline (the browser's own, through CDP), a new file: the line says "offline · 1 change waiting to sync"; back
 //     online it goes up by itself and the line says "saved";
-//   - the other device, signed in to the same account and with its key, opens the same My files; it has both
+//   - the other device, signed in to the same account: approved from the first (test-agents-keys.mjs has that in full), it has both
 //     files; from then on each is told of the other's changes: a file made on one is in the other's Files tree seconds
 //     later, long before the timed look, and a look that finds nothing changes nothing in the tree;
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
@@ -33,7 +31,6 @@ import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = join(here, "../..", "dist");
 const A = "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1a901";
-const PASS = "correct horse battery staple, the agents page";
 let failures = 0, count = 0;
 const J = JSON.stringify;
 const ok = (c, msg, detail) => {
@@ -50,27 +47,10 @@ if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sa
 const PLACE = `(() => { const n = [...document.querySelectorAll("#side-files-body .ft-name")].find((x) => x.textContent === "My files" || x.textContent === "This browser"); const row = n?.parentElement; return n ? { label: n.textContent, line: row?.querySelector(".ft-status")?.textContent ?? "", icon: row?.textContent.includes("☁") ?? false } : null; })()`;
 const W = `window.__pageFiles.w`;
 
-// (the page's Cloud chunk as web/build.ts makes it, but for what opens My files)
-const cloudChunk = () => {
-  const dir = mkdtempSync(join(tmpdir(), "sb-agents-my-files-")), ws = join(here, "../../workspace");
-  const from = (f, names) => `import { ${names} } from ${J(join(ws, f))};`;
-  const keys = [from("cloud-client.ts", "CloudClient"), from("cloud-volume.ts", "VolumeSync"), from("my-files.ts", "NeedsKeys"), from("../sync-protocol/protocol.ts", "accountHash"),
-    "const m = { CloudClient, VolumeSync, NeedsKeys, accountHash };", TEST_KEYS, "export const driveKeys = (o) => window.testKeys(o.account, o.core);"].join("\n");
-  const define = { __SB_CLOUD_CORE_HASH__: J(createHash("sha256").update(readFileSync(join(DIST, "sagebrush-cloud-core.wasm"))).digest("hex")) };
-  writeFileSync(join(dir, "build.ts"), `const r = await Bun.build({ entrypoints: [${J(join(ws, "cloud-boot.ts"))}], target: "browser", format: "esm", define: ${J(define)},
-    plugins: [{ name: "test keys", setup(b) { b.onLoad({ filter: /my-files-keys\\.ts$/ }, () => ({ contents: ${J(keys)}, loader: "ts" })); } }] });
-  if (!r.success) throw new Error(r.logs.join("\\n"));
-  await Bun.write(${J(join(dir, "cloud.js"))}, await r.outputs[0].text());`);
-  execFileSync("bun", [join(dir, "build.ts")], { stdio: ["ignore", "ignore", "inherit"] });
-  const body = readFileSync(join(dir, "cloud.js"));
-  rmSync(dir, { recursive: true, force: true });
-  return { type: "text/javascript", body };
-};
-
-const h = await startCloud({ accounts: [A], cloud: true });
-const devices = [], origins = [], pages = {};
+const h = await startCloud({ accounts: [A], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
+const devices = [], origins = [];
 try {
-  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages }));
+  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST }));
   for (let i = 0; i < 2; i++) devices.push(await device());
   // (each tab's JS dialogs (confirm): recorded, answered as `answer` says)
   const dialogs = [];
@@ -86,28 +66,29 @@ try {
     await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
     return P;
   };
-  const giveKey = (P) => P.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
+  // (My files' own dialogs: waited for by their title, then a button pressed)
+  const DLG = `document.querySelector("dialog.mfk[open]")`;
+  const asks = (P, title, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(title)}`, ms);
+  const press = async (P, label) => {
+    await P.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((b) => b.textContent === ${J(label)})`, 30000);
+    await P.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}).click(), true)`);
+  };
   const line = (P) => P.ev(PLACE);
   const put = (P, p, text) => P.ev(`${W}.putFile(${J(p)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
   const get = (P, p) => P.ev(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
 
-  // ---- the page as the site has it
-  let a = await tab(0);
-  await a.until(`!!${PLACE} && !!document.querySelector("#acctslot .sbacct-btn")`, 30000);
-  await a.until(`performance.getEntriesByType("resource").some((e) => e.name.endsWith("/sagebrush-cloud.js"))`, 15000);
-  await new Promise((r) => setTimeout(r, 1500));
-  const plain = { ...(await line(a)), asked: await a.ev(`performance.getEntriesByType("resource").filter((e) => e.name.includes("/api/cloud/")).length`), bound: await a.ev(`localStorage.getItem("sagebrush-myfiles-bound")`) };
-  ok(plain.label === "This browser" && plain.asked === 0 && plain.bound === null, "a: signed in, on the page as the site has it: Files has This browser, and nothing is asked of the drive", plain);
+  // ---- device a: signed in, My files made; a file from before held, then moved
+  const session = await h.signIn(A);
+  origins[0].session("");
+  const a = await tab(0);
   await put(a, "/before.txt", "here before My files");
-  await a.send("Page.close").catch(() => {});
-
-  // ---- device a: My files made; a file from before held, then moved
-  pages["/sagebrush-cloud.js"] = cloudChunk();
-  a = await tab(0);
-  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "not syncing yet"`, 30000);
-  ok((await a.ev(`localStorage.getItem("sagebrush-myfiles-bound")`)) === null, "a: no key here yet: not syncing yet, and this browser is no copy of anything");
-  await giveKey(a);
-  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 40000);
+  ok((await line(a)).label === "This browser", "a: not signed in: this browser's files, as before");
+  origins[0].session(session);
+  await a.send("Page.reload");
+  await asks(a, "Your recovery sheet");
+  await press(a, "I saved it");
+  ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
+  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
   const p1 = await line(a);
   ok(p1.label === "My files" && p1.icon && p1.line === "saved", "a: the Files tree's place is ☁ My files, its line \"saved\"", p1);
   await a.until(`!!document.querySelector("#side-files-body .ft-notice")`);
@@ -127,10 +108,20 @@ try {
   await a.until(`(${PLACE}).line === "saved"`, 30000);
   ok(true, "a: back online: it goes up by itself, the line \"saved\"");
 
-  // ---- device b: the same My files, opened with its key; both files there
+  // ---- device b: the same My files, approved from a; both files there
   const b = await tab(1);
-  await giveKey(b);
-  await b.until(`(${PLACE})?.line === "saved"`, 40000);
+  await asks(b, "Approve this browser");
+  await asks(a, "Is this you?", 40000);
+  await press(a, "Show code");
+  const digits = await b.until(`!!${DLG}?.querySelector(".mfk-digits")`, 30000).then(() => b.ev(`${DLG}.querySelector(".mfk-digits").textContent`));
+  await a.until(`!!${DLG}?.querySelector("input")`, 30000);
+  await a.ev(`(${DLG}.querySelector("input").value = ${J(digits)}, true)`);
+  await press(a, "Go on");
+  await a.until(`/choose They match/.test(${DLG}?.innerText ?? "")`, 30000);
+  await press(b, "They match");
+  await press(a, "Done");
+  ok(true, "b: signed in to the same account: approved from a, by the digits it shows");
+  await b.until(`(${PLACE})?.line === "saved"`, 30000);
   const got = [await get(b, "/before.txt"), await get(b, "/offline.txt")];
   ok(J(got) === J(["here before My files", "made offline on the Agents page"]), "b: both files are there", got);
 
@@ -169,8 +160,10 @@ try {
   answer = false;
   await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
-  for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
-  ok(dialogs.length === 1 && /^1 change in My files hasn't reached Cloud yet/.test(dialogs[0]), "a: Sign out offline with a change not in Cloud: asked first", dialogs);
+  await asks(a, "Sign out?");
+  const said = await a.ev(`${DLG}.innerText`);
+  ok(/1 change in My files hasn't reached Cloud yet/.test(said) && dialogs.length === 0, "a: Sign out offline with a change not in Cloud: asked first", { said, dialogs });
+  await press(a, "Stay");
   await new Promise((r) => setTimeout(r, 500));
   ok(a.loads === loads && (await get(a, "/unsent.txt")) === "not in Cloud yet", "a: …staying: the page stays signed in, the change kept");
   await offline(a, false);
@@ -232,7 +225,9 @@ try {
     await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
     const loads0 = a.loads;
     await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
-    for (let i = 0; i < 150 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
+    await asks(a, "Sign out?");
+    await press(a, "Sign out");
+    for (let i = 0; i < 300 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
     // (the open files are closed first, and what couldn't be saved is kept beside its file, sent as the account's changes are)
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;

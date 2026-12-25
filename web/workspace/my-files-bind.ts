@@ -13,7 +13,8 @@
 import type { Workspace } from "./api";
 import { req } from "./db";
 
-export const MY_FILES_KEY = "myfiles";
+/** (a copy made before the drive had keys was kept under another name: nothing reads it, and its files count as held) */
+export const MY_FILES_KEY = "myfiles-keys";
 /** What the Sync line says while My files owns this browser's files. */
 export const MY_FILES_REASON = "My files (Cloud) syncs this browser's files";
 

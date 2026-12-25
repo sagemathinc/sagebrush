@@ -110,8 +110,9 @@ export type SyncState =
   | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; unread?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
-  /** quota: this device's storage refused a write (full) */
-  | { state: "error"; message: string; quota?: true }
+  /** quota: this device's storage refused a write (full); access: this browser isn't let at the volume (not, or no longer,
+   *  one of the account's) */
+  | { state: "error"; message: string; quota?: true; access?: true }
   /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
    *  still work, and no file is to blame */
   | { state: "needs-compaction"; index_files: number }
@@ -480,7 +481,7 @@ const FILE_TRIES = 20;
 
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const sha256 = async (bytes: Bytes) => hex(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-const b64 = (bytes: Bytes) => {
+export const b64 = (bytes: Bytes) => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
@@ -709,6 +710,23 @@ export class VolumeSync {
     return this.running !== null;
   }
 
+  /** Resolves once no sync runs. */
+  async ended(): Promise<void> {
+    while (this.running) await this.running.catch(() => {});
+  }
+
+  /** What this device and the volume last agreed on: the volume's generation, and each file's SHA-256. */
+  agreed(): { generation: number; files: Record<string, string> } | null {
+    const b = this.loadBase();
+    return b && { generation: b.generation, files: b.files };
+  }
+  /** This folder is no copy of the volume any more: nothing missing in it from here on was deleted. (Its files are about to
+   *  be; no sync may run, in any tab.) Throws when that can't be kept. */
+  forget() {
+    for (const k of ["", ":pull", ":copies"]) this.store.set(this.baseKey() + k, "");
+    if (this.loadBase()) throw new Error("this browser's record of the volume couldn't be deleted");
+  }
+
   /** Whether this device has synced this folder with this volume before. */
   hasBase(): boolean {
     return this.loadBase() !== null;
@@ -839,7 +857,7 @@ export class VolumeSync {
       if (e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone")
         return this.tell({ state: "volume-missing", status: e.status });
       const quota = (e as { name?: string })?.name === "QuotaExceededError" || /quota/i.test(String((e as Error)?.message ?? ""));
-      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}) });
+      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}), ...(e instanceof CloudError && (e.code === "device" || e.code === "removed") ? { access: true as const } : {}) });
     }
   }
 

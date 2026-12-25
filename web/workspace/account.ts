@@ -58,6 +58,8 @@ export interface AccountHost {
   stayed?: () => void;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
+  /** The list of the account's browsers, where this one is among them: asked each time the menu opens */
+  browsers?: () => (() => void) | null;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
@@ -84,6 +86,7 @@ const CSS = `
 .sbacct-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sbacct-menu button[hidden] { display: none; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
 .sbacct-dlg { box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
   background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
@@ -242,13 +245,15 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
   let leaving = false;
-  // (`go` answers false when the page stays after all)
-  const navigate = async (go: () => void | Promise<void | boolean>) => {
+  // (`go` answers false when the page stays after all; `first`: what's open let go of before it, not by it)
+  const navigate = async (go: (leave?: () => Promise<boolean>) => void | Promise<void | boolean>, first = true) => {
     if (leaving || gone) return;
     leaving = true;
     try {
-      if (host.beforeNavigate && !(await host.beforeNavigate())) return;
-      if (!gone && (await go()) === false && !gone) host.stayed?.();
+      let left = first;
+      if (first && host.beforeNavigate && !(await host.beforeNavigate())) return;
+      const leave = host.beforeNavigate && (() => { left = true; return host.beforeNavigate!(); });
+      if (!gone && (await go(first ? undefined : leave)) === false && left && !gone) host.stayed?.();
     } finally {
       leaving = false;
     }
@@ -311,13 +316,17 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       b.textContent = text;
       b.onclick = () => { close(); run(); };
       menu.append(b);
+      return b;
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
-    item("Sign out", () => void navigate(signOut));
+    const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
+    // (asked first, and what's open let go of once the answer is yes)
+    item("Sign out", () => void navigate(signOut, false));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
     btn.onclick = () => {
       if (!menu.hidden) return close();
+      if (browsers) browsers.hidden = !host.browsers!();
       menu.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       (menu.querySelector("button") as HTMLButtonElement | null)?.focus();
@@ -328,7 +337,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
         const here = slot.contains(document.activeElement);
         // (with the focus elsewhere, in Find say, Escape closes the menu and goes on to whatever has the focus)
         if (e.key === "Escape") { close(); if (here) { btn.focus(); e.preventDefault(); e.stopPropagation(); } return; }
-        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([hidden])')], at = items.indexOf(document.activeElement as HTMLButtonElement);
         const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
         if (to < 0 || !items.length || !here || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
@@ -371,8 +380,9 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
  *  files' changes; `unsent` counts the changes still not in Cloud after; `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
-/** `close`: lets go of the workspace. */
-type PageHooks = { close?: () => void; flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
+/** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
+ *  changes aren't in Cloud, once `leave` (what's open let go of) says it may; null where that is the plain question's. */
+type PageHooks = { close?: () => void; signOut?: (unsent: number, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -389,26 +399,28 @@ export const unsentQuestion = (n: number) =>
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t));
   if (flush) await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
-  // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first)
-  let k = 0;
-  try { k = unsaved ? unsaved() : 0; } catch {}
-  if (k > 0 && !ask(unsavedQuestion(k))) return false;
+  // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first; or
+  //  once what's open is let go of, which keeps such an edit in a copy)
+  const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
+  const leave = o.leave && (async () => (await o.leave!()) && !drops());
+  if (!leave && drops()) return false;
   const n = unsent ? await unsent().catch(() => 0) : 0;
-  if (!(n > 0)) return true;
-  return ask(unsentQuestion(n));
+  const asked = o.unsent ? null : hooks.signOut?.(n, leave);
+  if (asked) return asked;
+  return (!(n > 0) || ask(unsentQuestion(n))) && (!leave || (await leave()));
 }
 
 /** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
  *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
  *  server's sign-out, the site keys, and the reload. */
-async function signOut(): Promise<void | boolean> {
+async function signOut(leave?: () => Promise<boolean>): Promise<void | boolean> {
   // (not signed out after all: the page stays)
-  if (!(await signOutGuard())) return false;
+  if (!(await signOutGuard({ leave }))) return false;
   // (nobody is signed in here from now: no file made meanwhile is the account's (signed-in.ts))
   await setSignedInHere(null);
   await forgetHosts(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }), askSite);
