@@ -494,12 +494,12 @@ export class Machine {
     const fit = (v) => { if (v >= -2147483647n && v <= 2147483647n) return v; bad = true; return 0n; };
     const div = (a, b) => { if (!b) { bad = true; return 0n; } const n = a < 0n ? -a : a, d = b < 0n ? -b : b, q = (2n * n + d) / (2n * d); return fit(a < 0n === b < 0n ? q : -q); };
     const open = [], frame = () => ({ sum: 0n, neg: false, v: 0n, op: 0, xy: null });
-    let bad = false, short = false, f = frame(), t, x;
+    let bad = false, short = false, f = frame(), t, x; const was = this.missed;   // (one inside a number of another's)
     for (;;) {
-      t = op(); if (is(t, 40)) { open.push(f); f = frame(); continue; }
+      this.missed = null; t = op(); if (is(t, 40)) { open.push(f); f = frame(); continue; }
       if (t !== null) this.back(t);
-      // (an operand not read here, a length or a counter the renderer numbers: said, its value here 0)
-      this.missed = null; x = BigInt(this.scanInt()); if (this.missed !== null) { this.exprBad?.((isCs(this.missed) ? "\\" + this.intern.name(this.missed) : String.fromCodePoint(codeOf(this.missed))) + " is not read as a number here"); this.missed = null; }
+      // (an operand not read here, a length or a counter the renderer numbers: said, its value here 0; the look ahead may have read it, in a \number)
+      x = BigInt(this.scanInt()); if (this.missed !== null) { this.exprBad?.((isCs(this.missed) ? "\\" + this.intern.name(this.missed) : String.fromCodePoint(codeOf(this.missed))) + " is not read as a number here"); this.missed = null; }
       for (;;) {   // (x: a number, or a parenthesis closed; what follows it says what to do with it)
         t = op();
         if (f.xy !== null) { f.v = div(f.xy, x); f.xy = null; } else if (f.op === 42) { if (is(t, 47)) f.xy = f.v * x; else f.v = fit(f.v * x); } else f.v = f.op ? div(f.v, x) : x;
@@ -508,7 +508,7 @@ export class Machine {
         if (is(t, 43) || is(t, 45)) { f.neg = is(t, 45); break; }
         const m = t !== null && isCs(t) ? this.mean(t) : null;
         if (open.length ? !is(t, 41) : !(m?.type === "prim" && m.name === "relax")) { if (t !== null) this.back(t); if (open.length && !short) { short = true; this.exprBad?.("a ) is missing"); } }
-        if (!open.length) { if (bad) { this.d("E-NUMBER-TOO-BIG"); this.exprBad?.("arithmetic overflow, read as 0"); } return bad ? 0 : Number(f.sum); }
+        if (!open.length) { if (bad) { this.d("E-NUMBER-TOO-BIG"); this.exprBad?.("arithmetic overflow, read as 0"); } this.missed = was; return bad ? 0 : Number(f.sum); }
         x = f.sum; f = open.pop();
       }
     }
@@ -518,7 +518,7 @@ export class Machine {
     for (;;) { t = this.nextX(); if (t === null) return 0; if (t === SPACE_TOK) continue; if (t === mkChar(CAT.OTHER, 45)) { sign = -sign; continue; } if (t === mkChar(CAT.OTHER, 43)) continue; break; }
     if (isCs(t)) {
       const m = this.mean(t);
-      if (m && m.type === "count") { if (this.rendererReg?.(m.n)) this.missed = t; return sign * this.regGet(m.n); }
+      if (m && m.type === "count") { if (m.n === 0 || this.rendererReg?.(m.n)) this.missed = t; return sign * this.regGet(m.n); }
       if (m && (m.type === "chardef" || m.type === "mathchardef")) return sign * m.n;
       if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (n === 0 || this.rendererReg?.(n)) this.missed = t; return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
