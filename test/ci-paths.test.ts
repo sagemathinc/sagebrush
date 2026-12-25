@@ -163,7 +163,7 @@ test("the CPython package's own Python selects engine-cpython, not the engine's 
     assert.deepEqual(o([f]), { engine_smoke: "false", engine_cpython: "true", node: "false" }, f);
   // (#862 exactly: those, and web notebook files)
   const pr862 = ["engine/py/python/sagebrush/remote/enroll.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py",
-    "web/notebook/remote-terminal-view.ts", "web/notebook/test-remote-terminal.mjs", "web/test-remote-terminal-page.mjs"];
+    "web/notebook/remote-terminal-view.ts", "web/notebook/test-host-terminal-view.mjs", "web/test-remote-host-page.mjs"];
   assert.equal(classify(pr862).engine_smoke, "false");
   assert.equal(classify(pr862).engine_cpython, "true");
   // (anything the engine compiles still selects them, alone or beside the package's Python)
@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs, remote_terminal_page.mjs), and what
-  // they import
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/remote-terminal.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
+  // it imports
+  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
@@ -450,8 +450,9 @@ test("track pushes have master integration parity, including after a superseded 
     const track = run("refs/heads/track/math", files);
     for (const key of ["full", "engine_full", "web_runner", "wasm_build", "docs_only", "long"])
       assert.equal(track[key], master[key], `${files.trim()}: ${key}`);
-    // (the one difference: on a track an engine source moves the shipped bytes, so it is a size input there)
-    assert.equal(track.size_inputs, files.startsWith("engine/") ? "true" : master.size_inputs, `${files.trim()}: size_inputs`);
+    // (an engine source moves the measured bytes on both)
+    assert.equal(master.size_inputs, String(files.startsWith("engine/")), `${files.trim()}: size_inputs`);
+    assert.equal(track.size_inputs, master.size_inputs, `${files.trim()}: size_inputs`);
     assert.equal(track.full, "true", files.trim());
     assert.equal(track.engine_full, "true", files.trim());
     assert.equal(track.long, "false", files.trim());
@@ -663,6 +664,34 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
   assert.equal(classify(["web/index.html"], "bug,full-ci-later").full, "false");
 });
 
+test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts, the full tier); an ordinary pull request keeps its selection", () => {
+  const sw = join(dir, "pr-ci-fast-hosts");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" };
+  const TRAIN = { ...FAST, GITHUB_HEAD_REF: "batch/train-9" };
+  // (what ci.yml's web-hosts job asks for)
+  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && !(o.plan_skip ?? "").includes(",web-hosts,");
+  for (const f of [
+    "web/agents/page/host-term.ts", "web/agents/page/host-may.ts", "web/agents/page/host-accounts.ts", "host/src/main.ts",
+    "host/src/term/terms.ts", "web/agents/page.ts", "web/agents/index.html", "web/agents/window/window.ts", "web/agents/board/view.ts",
+    "web/workspace/hostlink/hidden.ts", "web/workspace/hostlink/test-hostlink-page-entry.ts", "web/notebook/remote-terminal-view.ts",
+    "host/test/stubs/claude", "host/test/kit.mjs",
+  ]) {
+    assert.ok(existsSync(join(__dirname, "..", "..", f)), `${f} is in the checkout`);
+    assert.ok(runs(classify([f], "", TRAIN)), `a train of ${f} alone`);
+    // (among other changes too)
+    assert.ok(runs(classify(["README.md", f], "", TRAIN)), `a train with ${f}`);
+    // an ordinary pull request: fast into master, and the fast tier elsewhere, with only the full-ci label for more
+    const fast = classify([f], "", { ...FAST, GITHUB_HEAD_REF: "lane/x-batch/y" });
+    assert.deepEqual([fast.pr_fast, fast.full, fast.web, fast.web_runner], ["true", "false", "false", "false"], f);
+    assert.equal(classify([f]).full, "false", f);
+    assert.ok(runs(classify([f], "full-ci", FAST)), `${f} with the label`);
+  }
+  // (a train of anything else keeps its selection: words, the host's other files, and a suite, which selects its own job)
+  for (const f of ["web/agents/connect.md", "host/docs/terminal.md", "web/board/frame.ts", "web/notebook/x.ts", "web/agents/test-gone.mjs"])
+    assert.equal(classify([f], "", TRAIN).full, "false", f);
+});
+
 test("the web jobs by area (CI speed plan option 7): a change inside one area runs that area's suites", () => {
   const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
   const pick = (files: string[]) => {
@@ -730,7 +759,7 @@ test("examples: ci-paths finds the corpus beside it in a checkout whose path has
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
   // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs; ci-paths.mjs imports node-test-shards.mjs)
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "changed-suites.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -959,7 +988,7 @@ test("wasm_build: a pull request into a track always builds the modules; a track
   assert.equal(classify(["README.md"], "", { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }).wasm_build, "false");
 });
 
-test("size_inputs: on a track an engine source is a gate input (the engine ships as built); elsewhere it is not", () => {
+test("size_inputs: an engine source is a gate input, on a track and on master", () => {
   // (a track's pull request with only an engine change was once measured as docs-only: no base record, an empty gate)
   const size = (files: string[], env: Record<string, string>) => classify(files, "", env).size_inputs;
   const intoTrack = { GITHUB_BASE_REF: "track/math", GITHUB_HEAD_REF: "r6" };
@@ -967,10 +996,14 @@ test("size_inputs: on a track an engine source is a gate input (the engine ships
     assert.equal(size([f], intoTrack), "true", f);
   assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }), "true");
   for (const f of ["README.md", "bench/core/run.py", "lib/sagebrush/linalg.py"]) assert.equal(size([f], intoTrack), "false", f);
-  // (on master, and on a track's pull into master, an engine source moves no shipped bytes until its pin does)
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x" }), "false");
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "track/math" }), "false");
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }), "false");
+  // (on master too, for a pull request, a train and a track's pull: size-totals measures the modules the run built.  A
+  // train of one engine file skipped it and was rebuilt 19 times for want of its totals: #23336, Dec 24 2026)
+  for (const head of ["x", "batch/x", "track/math"]) for (const light of ["", "true"])
+    for (const f of ["engine/bigint/src/dashu_impl.rs", "wasm/pins.json", "engine/Cargo.lock", "scripts/build-engine.mjs"])
+      assert.equal(size([f], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: head, CI_PR_LIGHT: light, CI_PR_FAST_FILE: ".github/pr-ci-fast" }), "true", `${f} ${head} ${light}`);
+  // (the CPython package's own Python is in no module)
+  for (const f of ["engine/py/python/sagebrush/_x.py", "engine/py/test_audit.py"])
+    assert.equal(size([f], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x" }), "false", f);
 });
 
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
@@ -1340,7 +1373,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
 });
 
-test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shard 1 of 5; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
+test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shards 1 and 2 of 8; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
   const sw = (v: string) => { const f = join(dir, `pr-ci-fast-${Buffer.from(v).toString("hex")}`); writeFileSync(f, v); return f; };
   const FAST = { CI_PR_FAST_FILE: sw("true\n"), GITHUB_BASE_REF: "master" };
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "engine/py/test_remote_fd.py", "web/latex/split.ts", "web/sync/sync-client.ts"];
@@ -1362,21 +1395,21 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
     for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
       assert.deepEqual([classify([f], "", env).pr_fast, classify([f], "", env).engine_smoke], ["true", "false"], f);
   }
-  // (shard 1, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
+  // (shards 1 and 2, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
   //  parity check's shard, #18511; the exact shards per mapped path are pinned in node-test-shards.test.ts)
   const onShards = JSON.parse(on.node_tests_shards);
-  assert.ok(onShards.includes(1) && onShards.length < 5, on.node_tests_shards);
-  assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  assert.ok(onShards.includes(1) && onShards.includes(2) && onShards.length < 8, on.node_tests_shards);
+  assert.equal(off.node_tests_shards, "[1,2,3,4,5,6,7,8]");
   // (a change touching R runs every shard: R's tests, the conf-r-001 module-hash test among them, are spread over all
-  // five, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
+  // of them, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
   for (const f of ["lib/_rill/frames.py", "lib/_rill/sub/x.py", "rill-tests/access/test_1.R", "test/conformance/r/conf-r-001/runtime-profile.json", "test/rill-conformance-001.test.ts", "test/rill.test.ts", "test/rill-corpus-run.ts", "test/precompile-rill-docstrings.test.ts", "src/rill.ts", "scripts/rill-gates.mjs", "scripts/rill-gates.json", "catalog/rill/base.json"]) {
     for (const set of [[f], ["src/compile.ts", f]]) {
       const o = classify(set, "", FAST);
-      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5]"], set.join());
+      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5,6,7,8]"], set.join());
     }
   }
   for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
-    assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5]", f);
+    assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5,6,7,8]", f);
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
   for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
@@ -1424,7 +1457,7 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
     const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
     assert.deepEqual(o, classify(files, "", { GITHUB_EVENT_NAME: event, GITHUB_REF: ref }), event);
-    assert.equal(o.node_tests_shards, "[1,2,3,4,5]", event);
+    assert.equal(o.node_tests_shards, "[1,2,3,4,5,6,7,8]", event);
   }
   // (the checked-in switch is well formed, and ci.yml names it)
   const root = join(__dirname, "..", "..");
@@ -1432,7 +1465,7 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
   assert.match(yml, /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
   assert.match(yml, /\n        shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.node_tests_shards\) \}\}\n/);
-  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/5 -- /);
+  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/8 -- /);
   // (the aggregate reports ci-fast under fast, ci otherwise: a fast run never satisfies master's required ci)
   assert.match(yml, /\n      pr_fast: \$\{\{ steps\.paths\.outputs\.pr_fast \}\}\n/);
   const ciJob = yml.split("\n  ci:\n")[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];

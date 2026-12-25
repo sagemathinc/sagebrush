@@ -60,8 +60,8 @@ if (isMainThread) {
   await send({ startDir: "/work" });
   await send({ init: { limits: null } });
   let id = 0;
-  const cell = async (code, want, sage = false) => {
-    await send({ code, sage, id: ++id });
+  const cell = async (code, want, sage = false, matlab = false) => {
+    await send({ code, sage, matlab, id: ++id });
     const out = messages.filter(m => m.id === id);
     const stream = name => out.filter(m => m.stream === name).map(m => m.text).join("");
     assert.ok(out.some(m => m.done && !m.error), stream("stderr") || code);
@@ -82,7 +82,8 @@ if (isMainThread) {
     const hot = workerData === "hot";
     // (a file with the wrong bytes is asked for once more, and neither answer runs)
     const asked = workerData === "corrupt" ? 2 : 1;
-    await cell("import numba, _njit, numpy as np\n@numba.njit\ndef f(x): return x+1\n@numba.jit\ndef total(a): return np.sum(a)", "");
+    // (functions this small gain nothing compiled, and are not unless asked)
+    await cell("import numba, _njit, numpy as np\n_njit.always(True)\n@numba.njit\ndef f(x): return x+1\n@numba.jit\ndef total(a): return np.sum(a)", "");
     assert.deepEqual(counts(), [0, 0]);
     await cell("print(f(41), _njit.stats(f))", hot ? "42 (1, 0, 0)" : "42 (0, 1, 0)");
     assert.deepEqual(counts(), [asked, +hot]);
@@ -93,6 +94,13 @@ if (isMainThread) {
       await cell("import math\ndef nested(x): return math.sqrt(f(x))\nnumba.jit_module()\nprint(nested(8), _njit.stats(nested))", "3.0 (1, 0, 0)");
       assert.deepEqual(counts(), [1, 1]);
     }
+    // (a MATLAB function marked %#jit: compiled by the same chunk, or run as written without it)
+    await cell(`function s = addup(n) %#jit
+s = 0; for k = 1:n, s = s + k; end
+end
+disp(addup(10))`, "55", false, true);
+    await cell("import _mjit\nprint(_mjit.report().split(', ')[0])", `addup: ${+hot} compiled calls`);
+    assert.deepEqual(counts(), [asked, +hot]);
     assert.equal(g.unverified, undefined);
     if (!hot) await cell("print(_njit.signatures(f), _njit.signatures(total))", "[] []");
     const notices = messages.filter(m => m.offlineMissing);

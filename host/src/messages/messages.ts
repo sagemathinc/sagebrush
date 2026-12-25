@@ -10,7 +10,8 @@
 //     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
-//     (secrets.ts: the patterns, and the host's own secrets by value) is never sent.
+//     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
+//     is masked in the text. The guards know a message by what it was as sent, kept as a hash.
 //   - A delivered message starts a turn in the recipient with the same permissions as any of the person's agents, so an
 //     agent steered by text it read can ask another to act. The framing is advice to the model, not a boundary: the
 //     person's controls are the tags (who may write to whom) and the pause.
@@ -23,7 +24,7 @@ import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
-import { hasCredential } from "../secrets.ts";
+import { hasCredential, scrubCredentials } from "../secrets.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
@@ -31,11 +32,12 @@ const DEDUPE_DELIVERED_MS = 20_000, MAX_DEADLINE_MIN = 7 * 24 * 60;
 const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+/g, " ").trim();
 
 export type AgentEntry = { handle: string; tags: string[] };
-export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string };
+/** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
+export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string };
 /** retired: handles of removed conversations, never given again (nothing meant for the old agent reaches a new one) */
 type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: string[] };
 const isEntry = (e: any) => !!e && typeof e === "object" && typeof e.handle === "string" && HANDLE_RE.test(e.handle) && Array.isArray(e.tags) && e.tags.length <= MAX_TAGS && e.tags.every((t: unknown) => typeof t === "string" && TAG_RE.test(t));
-const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string";
+const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string");
 export const MESSAGES_STATE: StateFormat<State> = {
   name: "agent messages", version: 1, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
   check: (d: any) => {
@@ -50,7 +52,8 @@ export const MESSAGES_STATE: StateFormat<State> = {
 /** a message given to its recipient's conversation (`to`): delivered (when), or put in its queue. What's held isn't
  *  here: the held list says it (files written before that may have "held" and "failed", and no `to`) */
 type Send = { id: string; at: number; state: "delivered" | "queued" | "held" | "failed"; n: number; to?: string };
-/** the guards' counts, the recent sends (for deduplication) and when the person was last told, kept across restarts */
+/** the guards' counts, the last texts to each agent (a hash of each; a file from before has the texts), the recent sends
+ *  (for deduplication) and when the person was last told, kept across restarts */
 type Rates = { recent: Record<string, string[]>; sentAt: Record<string, number[]>; sends: Record<string, Send>; alerted: Record<string, number> };
 const isSend = (x: any) => !!x && typeof x.id === "string" && Number.isFinite(x.at) && ["delivered", "queued", "held", "failed"].includes(x.state) && Number.isFinite(x.n) && (x.to === undefined || typeof x.to === "string");
 const RATES_STATE: StateFormat<Rates> = {
@@ -68,7 +71,8 @@ const RATES_STATE: StateFormat<Rates> = {
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists">;
 export type MessagesOptions = { dir: string; chats: ChatsLike; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
-  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value */
+  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
+   *  shorter than 16 characters: masked) */
   known?: () => readonly string[] };
 export type Messages = ReturnType<typeof openMessages>;
 
@@ -78,8 +82,12 @@ export function openMessages(o: MessagesOptions) {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const path = join(o.dir, "agents.json");
   let st: State = readState(path, MESSAGES_STATE);
+  const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+  const sendKey = (from: string, to: string, text: string) => hash(`${from}\0${to}\0${text}`);
+  /** A message as it's held, shown and delivered: every known key in it masked, also one learned since it was sent. */
+  const mask = (m: Held, known = o.known?.() ?? []): Held => { const text = scrubCredentials(m.text, known); return text === m.text ? m : { ...m, text, sent: m.sent ?? sendKey(m.from, m.to, m.text) }; };
   /** Write the state, then keep it: nothing changes in memory unless it's on disk. */
-  const commit = (next: State) => { writeState(path, MESSAGES_STATE, next); st = next; };
+  const commit = (s: State) => { const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; writeState(path, MESSAGES_STATE, next); st = next; };
   // (a conversation removed while the host was down, or before its handle was retired: retired now, what's held to or
   //  from it discarded)
   {
@@ -99,10 +107,9 @@ export function openMessages(o: MessagesOptions) {
   // (a file this host can't read (a newer version, damage) is left as it is: counted afresh in memory, never written over)
   let ratesWritable = true;
   try { rates = readState(ratesPath, RATES_STATE); } catch (e) { ratesWritable = false; log(`[messages] the rate counts can't be read (${(e as Error).message}): counted afresh, the file left as it is`); }
-  const recent = new Map<string, string[]>(Object.entries(rates.recent)), sentAt = new Map<string, number[]>(Object.entries(rates.sentAt));
+  const recent = new Map<string, string[]>(Object.entries(rates.recent).map(([k, v]) => [k, v.map((x) => (/^[0-9a-f]{64}$/.test(x) ? x : hash(x)))])), sentAt = new Map<string, number[]>(Object.entries(rates.sentAt));
   const sends = new Map<string, Send>(Object.entries(rates.sends));
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
-  const sendKey = (from: string, to: string, text: string) => createHash("sha256").update(`${from}\0${to}\0${text}`).digest("hex");
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
    *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
    *  delivered 20 s ago, is forgotten. */
@@ -178,13 +185,14 @@ export function openMessages(o: MessagesOptions) {
     try { o.alert?.(conversation, text); } catch {}
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(m: Held): { ok: true } | { ok: false; why: string } {
+  function deliver(held: Held): { ok: true } | { ok: false; why: string } {
     try {
+      const m = mask(held);
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
-      sends.set(sendKey(m.from, m.to, m.text), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
+      sends.set(m.sent ?? sendKey(m.from, m.to, m.text), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
       return { ok: true };
     }
     catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
@@ -211,9 +219,10 @@ export function openMessages(o: MessagesOptions) {
     settleSends(t);
     // (held: the same text from the same agent to the same one, still within its deadline, is held already, however long
     //  ago and across restarts; one past its deadline is replaced by this one)
-    const same = st.held.find((x) => x.fromConversation === fromConversation && x.toConversation === toConv && x.text === text);
+    const key = sendKey(me.handle, them.handle, text);
+    const same = st.held.find((x) => (x.sent ?? sendKey(x.from, x.to, x.text)) === key);
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
-    const prev = sends.get(sendKey(me.handle, them.handle, text));
+    const prev = sends.get(key);
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
     if (prev && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
@@ -221,7 +230,7 @@ export function openMessages(o: MessagesOptions) {
         : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }
     // (the guards)
-    const pair = `${me.handle}>${them.handle}`, n = norm(text), last = recent.get(pair) ?? [];
+    const pair = `${me.handle}>${them.handle}`, n = hash(norm(text)), last = recent.get(pair) ?? [];
     if (last.length >= REPEATS - 1 && last.slice(-(REPEATS - 1)).every((x) => x === n)) {
       log(`[messages] refused a repeat: @${me.handle} to @${them.handle}`);
       alertOnce(`rep:${pair}`, 60_000, fromConversation, `@${me.handle} sent @${them.handle} the same message ${REPEATS} times in a row; the third was refused.`);
@@ -238,16 +247,17 @@ export function openMessages(o: MessagesOptions) {
     // (counted only once it's delivered or held: a send that failed doesn't count against the agent)
     const count = () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(me.handle, [...minute, t]); sentAt.set(pair, [...day, t]); keepRates(); };
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined;
-    const m: Held = { id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) };
+    const m = mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) });
+    const told = m.text === text ? "" : " A key this host knows was in it: [key] is in its place.";
     if (st.paused) {
       if (st.held.length >= MAX_HELD) return `Not sent: messages on this host are paused and ${MAX_HELD} are held already; wait for the person.`;
       try { commit({ ...st, held: [...st.held.filter((x) => x !== same), m] }); } catch (e) { return `Not sent: it couldn't be held (${(e as Error).message}).`; }
       count();
-      return `Held: the person paused messages between agents on this host. It goes when they resume them.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}`;
+      return `Held: the person paused messages between agents on this host. It goes when they resume them.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
     }
     const r = deliver(m);
     if (r.ok) count();
-    return r.ok ? `Delivered to @${them.handle}.` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${told}` : `Not delivered: ${r.why}.`;
   }
 
   /** Deliver what's held (not paused): each only if its sender and recipient are still the same agents and still share a
@@ -282,12 +292,14 @@ export function openMessages(o: MessagesOptions) {
   return {
     setAgent, reachable, send, setPaused,
     isPaused: () => st.paused,
-    held: () => st.held.map(({ fromConversation: _f, toConversation: _t, ...m }) => ({ ...m, text: m.text.slice(0, 200) })),
+    held: () => { const kn = o.known?.() ?? []; return st.held.map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, ...m } = mask(x, kn); return { ...m, text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => st.agents[conversation]?.handle,
     tagsOf: (conversation: string) => st.agents[conversation]?.tags ?? [],
     tagsOfHandle: (handle: string) => { const c = convOf(handle); return c ? st.agents[c].tags : []; },
     handleExists: (h: string) => !!convOf(h),
+    /** whether a new conversation could have it: no one's, and never was (a removed conversation's is never given again) */
+    handleFree: (h: string) => !convOf(h) && !st.retired.includes(h),
     /** whether a conversation's agent may hand off to a handle (memory's handoffs: the same rule as a message) */
     mayHandOff: (conversation: string, to: string) => { const c = convOf(to); return !!c && mayWrite(conversation, c); },
     /** a conversation removed: its handle retired (never given again), and what's held to or from it discarded */

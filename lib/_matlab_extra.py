@@ -159,6 +159,9 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
+    if _istext(skip) and machinefmt is None:
+        # (fwrite(fid, A, precision, machinefmt): the skip may be left out)
+        skip, machinefmt = None, skip
     big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
@@ -218,6 +221,9 @@ def _map_items(arg):
         return [Str(x) for x in arg.a]
     if _isnumlike(arg):
         A = _arr(arg)
+        if A.size == 1 and A.dtype.kind == "c":
+            # (one value, as given: complex(1, 0) stays complex, though an element of a larger array would be real)
+            return [arg]
         return [_box1(x, A) if A.dtype.kind != "f" else float(x) for x in A.reshape(-1)] if A.ndim else [arg]
     raise _err("containers.Map: the keys and values must be cell arrays, text or numeric arrays.")
 
@@ -244,7 +250,8 @@ def _map_new(nargout, *args):
     if len(ks) != len(vs):
         raise _err("The number of keys and values must be the same.", "MATLAB:Containers:Map:KeyValueMismatch")
     if kt is None:
-        kt = "char" if all(_istext(k) for k in ks) else (class_(ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
+        # (a numeric array's keys have its class)
+        kt = "char" if all(_istext(k) for k in ks) else (class_(args[0] if type(args[0]) is not Cell else ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
     if vt is None:
         uniform = "uniformvalues" not in opts or bool(_scalar(opts["uniformvalues"]))
         if type(args[1]) is not Cell and _isnumlike(args[1]) and not _istext(args[1]):
@@ -617,6 +624,9 @@ def bsxfun_(nargout, f, A, B):
             raise _err("Non-singleton dimensions of the two input arrays must match each other.", "MATLAB:bsxfun:arrayDimensionsMustMatch")
     ra = [q if p == 1 else 1 for p, q in zip(da, db)]
     rb = [p if q == 1 else 1 for p, q in zip(da, db)]
+    if type(fh) in (_m.Builtin, _m.Handle) and fh.name in _m._B and (_m._numel(A) == 1 or _m._numel(B) == 1):
+        # (a scalar stays one: int8([10 20]) with 3)
+        return _m._call(fh, [A, B], max(nargout, 1))
     rep = _m._B["repmat"].f
     A2 = rep(1, A, _m._box(np.array([[float(v)] for v in ra]))) if any(v != 1 for v in ra) else A
     B2 = rep(1, B, _m._box(np.array([[float(v)] for v in rb]))) if any(v != 1 for v in rb) else B

@@ -1,4 +1,4 @@
-// ci: web-runner-sync.1 order=52 runner=bun chrome
+// ci: web-hosts.1 order=52 runner=bun chrome
 // What a person typed for a chat on one of their hosts is never lost, nor sent to another chat (page/host-agents.ts), in
 // headless Chromium against the assembled host (host/src/main.ts) with stand-ins for its agents: a message that fails
 // while another chat is shown; words typed while a new chat is being made, and a file being attached to it then; a new
@@ -200,6 +200,71 @@ try {
   if ((await ev(onPage)).includes(D)) await pick(D);
   ok("HT-new-words", /not sent yet/.test(await ev(inBox)), "…its words in its box", await ev(inBox));
 
+  // ---- new chats half written in two more tabs, open beside this one; both tabs then die (no page of theirs says goodbye)
+  {
+    const another = async (chat) => {
+      const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+      await new Promise((r) => (w.onopen = r));
+      let k = 0;
+      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+      const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
+      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
+      await send("Runtime.enable");
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${chat ?? mine}` });
+      await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && !!document.querySelector("#threads .thost .conn.on")`);
+      await sleep(500);
+      return { send, ev, until, die: async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+    };
+    const half = async (words, agent) => {
+      const T = await another();
+      const list = await T.ev(onPage);
+      await T.ev(`(document.querySelector("#threads .thost .tnew-host").click(), true)`);
+      await T.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
+      const id = await T.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+      if (agent) {
+        await T.ev(`(document.querySelector("#who").click(), true)`);
+        await T.until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`);
+        await T.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = ${JSON.stringify(agent)}; s.dispatchEvent(new Event("change")); [...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Save").click(); return true; })()`);
+      }
+      await T.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`);
+      await T.send("Input.insertText", { text: words });
+      await sleep(700);
+      return { ...T, id, list };
+    };
+    const T1 = await half("half written in one tab", "codex"), T2 = await half("half written in another");
+    ok("HT-tabs-own", !T1.list.includes(D) && !T2.list.includes(D) && !T2.list.includes(T1.id), "a new chat open in one tab isn't in another's list", { D, one: T1.list, two: T2.list, id: T1.id });
+    // (this one loaded again while they're open: it takes neither, and keeps its own)
+    await go(`${origin}/agents/?speed=20&chat=${mine}`);
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(500);
+    const open = await ev(onPage);
+    ok("HT-tabs-open", open.includes(D) && !open.includes(T1.id) && !open.includes(T2.id) && (await T1.ev(onPage)).includes(T1.id), "…nor taken from it by another that is loaded meanwhile", { open, D, ids: [T1.id, T2.id] });
+    // (as it came up it looks for closed tabs' chats three times in 5 s, and would take these over itself: past that)
+    await sleep(5500);
+    await T1.die(); await T2.die();
+    // (and one of a tab closed long ago: gone)
+    const old = `host-${(Date.now() - 9 * 86_400_000).toString(36)}-oldnewx`;
+    await ev(`(() => { const k = "sb-host-new-v1", l = JSON.parse(localStorage.getItem(k) ?? "[]"), d = "sagebrush-agents-drafts-v1"; l.push({ id: ${JSON.stringify(old)}, host: ${JSON.stringify(ID)}, page: "gone", at: Date.now() - 8 * 86400000, key: "k", choice: { agent: "claude" }, artifacts: [] }); localStorage.setItem(k, JSON.stringify(l)); localStorage.setItem(d, JSON.stringify({ ...JSON.parse(localStorage.getItem(d)), ${JSON.stringify(old)}: "words of long ago" })); return true; })()`);
+    const T3 = await another();
+    const back = await T3.until(`[${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000).catch(() => false), l3 = await T3.ev(onPage);
+    ok("HT-tabs-back", back && !l3.includes(D) && !l3.includes(old), "both tabs gone, the page opened in a new one: each half-written new chat is in the list again, once; one open elsewhere, or of long ago, isn't", { l3, ids: [T1.id, T2.id], D });
+    const shown = async (T, id) => { await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]')?.click(), true)`); await sleep(500); return T.ev(`[document.querySelector("#who")?.innerText, [...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ")].join(" | ")`); };
+    const one = await shown(T3, T1.id), two = await shown(T3, T2.id);
+    ok("HT-tabs-words", /Codex/.test(one) && /half written in one tab/.test(one) && /half written in another/.test(two), "…with its words, and the agent chosen for it", { one, two });
+    // (that tab closed too, with what it took over and nothing new: they come back once more, here)
+    await T3.die();
+    await go(`${origin}/agents/?speed=20&chat=${mine}`);
+    ok("HT-tabs-again", await seen(`[${JSON.stringify(D)}, ${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000), "…and again after that one is closed, beside this tab's own", await ev(onPage));
+    // (one of them deleted here: gone for good)
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(500);
+    await ev(`(document.querySelector('#threads .thread[data-thread="${T2.id}"]')?.closest(".trow").querySelector(".thread-more").click(), true)`);
+    await seen(`!!document.querySelector(".tmenu")`, 3000);
+    await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete")?.click(), true)`);
+    await sleep(300);
+    const k = (await ev(`JSON.parse(localStorage.getItem("sb-host-new-v1") ?? "[]")`)).map((x) => x.id), d2 = Object.keys(await drafts());
+    ok("HT-tabs-deleted", !k.includes(T2.id) && k.includes(T1.id) && !k.includes(old) && !d2.includes(T2.id), "…one deleted is kept no more", { k, d2, ids: [T1.id, T2.id, old] });
+  }
+
   // ---- a new chat asked for while the list is drawn anew before it's shown: it's the one shown
   await pick(mine);
   await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
@@ -223,6 +288,23 @@ try {
   await box(); await send("Input.insertText", { text: `long start ${"word ".repeat(15000)}long end` }); await sleep(500);
   await pick(mine); await pick(E);
   ok("HT-long", await ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`), "a very long text in the box, another chat opened and back: all there", await ev(`document.querySelector("#editor").innerText.length`));
+  const longIn = () => ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`);
+  const unkept = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n?.checkVisibility() ? n.textContent : ""; })()`);
+  const quiet = await unkept();
+  await go(`${origin}/agents/?speed=20&chat=${mine}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await pick(E);
+  ok("HT-long-reload", quiet === "" && await longIn(), "…and over a reload", { quiet, n: await ev(`document.querySelector("#editor").innerText.length`) });
+  // (one too long even so: said at the box, there only, and not once it's short again)
+  const all = (t) => ev(`(() => { const b = document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")); b.focus(); b.value = ${t}; b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await all(`"long start " + "word ".repeat(110000) + "long end"`); await sleep(1500);
+  const tells = await unkept();
+  await pick(mine);
+  const there = await unkept();
+  await pick(E);
+  const again = await unkept();
+  await all(`"short"`); await sleep(600);
+  ok("HT-too-long-said", /too long to be kept/.test(tells) && there === "" && again === tells && (await unkept()) === "", "one too long to be kept: said at the box as it's typed, in its chat, until it's shorter", { tells, there, again, now: await unkept() });
   await ev(`(document.querySelector('#threads .thread[data-thread="${E}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
   await until(`!!document.querySelector(".tmenu")`, 3000);
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete").click(), true)`);
@@ -251,7 +333,7 @@ try {
     ok("HT-taken", await seen(`!/taken unheard/.test(${inBox})`, 5000) && said(A).filter((x) => x === "taken unheard").length === 1, "a message the host took as the page went, unheard: in the chat, not in the box to be sent again", { box: await ev(inBox), said: said(A) });
   }
 
-  // ---- the same, with words added to it before the page has read what the host has: only the added words go
+  // ---- the same, with words typed before the page has read what the host has: only those go
   {
     await ev(`(window.__deaf = true)`);
     await say("unheard again");
@@ -260,13 +342,13 @@ try {
     await ev(`(sessionStorage.setItem("__slow0", "1200"), true)`);
     await go(`${origin}/agents/?speed=20&chat=${A}`);
     await ev(`(sessionStorage.removeItem("__slow0"), true)`);
-    ok("HT-taken-setup", await seen(`/unheard again/.test(${inBox})`, 3000), "(back in the box while the page asks)", await ev(inBox));
+    ok("HT-taken-setup", await seen(`/unheard again/.test(${log}) && /it may have arrived/.test(${log})`, 3000) && !/unheard again/.test(await ev(inBox)), "in its chat, in doubt, while the page asks; not in the box", { log: (await ev(log)).slice(-200), box: await ev(inBox) });
     await box(); await ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
     await send("Input.insertText", { text: " and more" });
     await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
     await enter();
     await sleep(300); await slow(0); await sleep(4000);
-    ok("HT-taken-joined", said(A).filter((x) => /unheard again/.test(x)).length === 1 && /and more/.test(await ev(inBox)), "Enter before the page has read what the host has: a message the host took isn't sent again with the words added to it; they stay in the box", { said: said(A).slice(-3), box: await ev(inBox) });
+    ok("HT-taken-joined", said(A).filter((x) => /unheard again/.test(x)).join() === "unheard again" && (/and more/.test(await ev(inBox)) || said(A).at(-1) === "and more"), "Enter before the page has read what the host has: a message the host took isn't sent again; what's typed since is a message of its own", { said: said(A).slice(-3), box: await ev(inBox) });
     if (/and more/.test(await ev(inBox))) { await box(); await enter(); }
     await until(turns(8), 15000);
   }
@@ -366,7 +448,7 @@ try {
   const store = JSON.parse(left);
   delete store[0]["x-hosts"]; for (const k of Object.keys(store[0])) if (/chat-?s?(tore)?|index/i.test(k) && !/host/.test(k)) delete store[0][k];
   const traces = JSON.stringify(store);
-  ok("HT-signed-out", !traces.includes(ID) && ![A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved"].some((x) => traces.includes(x)) && traces.includes("mine.txt"), "a sign-out: nothing of the host's chats, words or files in this browser's records", { has: [ID, A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved"].filter((x) => traces.includes(x)), keys: Object.keys(store[0]).filter((k) => [ID, A, B, C, D].some((x) => store[0][k].includes(x))), session: Object.keys(store[1]) });
+  ok("HT-signed-out", !traces.includes(ID) && ![A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved", "half written"].some((x) => traces.includes(x)) && traces.includes("mine.txt"), "a sign-out: nothing of the host's chats, words or files in this browser's records", { has: [ID, A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved", "half written"].filter((x) => traces.includes(x)), keys: Object.keys(store[0]).filter((k) => [ID, A, B, C, D].some((x) => store[0][k].includes(x))), session: Object.keys(store[1]) });
   ok("HT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

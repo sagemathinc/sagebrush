@@ -2,12 +2,15 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
-import { NOT_SENT, mayDemo } from "./connection";
+import { NOT_SENT, goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, agentCellsByPath, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { renderSidebar } from "./sidebar";
+import { hooks } from "./hooks";
+import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
@@ -19,6 +22,16 @@ import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/age
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
+/** The classic page's last save was refused (storage full): its chats are as they are in this page alone. */
+export let storeFailed = false;
+/** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
+ * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
+ * model's tools would go on changing files, spending from the person's key, in a page nobody sees. */
+export function stopSession() {
+  storeWaiting = false;
+  clearTimeout(saveTimer);
+  session.end();
+}
 
 // The next UI (?ui=next): the chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
 // merged with what another tab wrote, never over it, the other tabs told and merging it in (agent-chat/thread-store.ts).
@@ -53,9 +66,11 @@ function chatsChanged(ids: string[], removed: string[]) {
 }
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
+export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (linuxFor(current().id) ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : goneHere(current()) ?? "Claude");
 
 export const session = new ChatSession({
+  preface: (thread) => hooks.preface?.(thread) ?? null,
+  prefaceEnd: (key, ok) => hooks.prefaceEnd?.(key, ok),
   load() {
     // (the next UI: the chats as the store has them, null for none)
     if (chatStore) return chatStore.loaded;
@@ -66,6 +81,7 @@ export const session = new ChatSession({
     }
   },
   store(s) {
+    if (over) return;
     // (the next UI: written a moment after the change, merged with what another tab wrote; and the turns this tab runs
     //  said to the other tabs, so one opened meanwhile doesn't end them as interrupted)
     if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
@@ -75,7 +91,9 @@ export const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
+        storeFailed = false;
       } catch {
+        storeFailed = true;
         // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
         if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
       }
@@ -87,12 +105,12 @@ export const session = new ChatSession({
   remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
-  mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
+  mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
@@ -117,8 +135,14 @@ export const session = new ChatSession({
       }
     }
     if (thread.id === state.current) schedule();
+    // (another chat's agent asks, or was answered: its row in the list says so)
+    else if (d.type === "attention") renderSidebar();
   },
-  changed: (all) => (all ? renderAll() : renderComposer()),
+  changed(all) {
+    // (the demo is done where it was still at work: the chat is as any other)
+    for (const id of demoStill) { const t = session.chat(id); if (!t || (!session.isRunning(t) && !t.queue?.length)) demoStill.delete(id); }
+    if (all) renderAll(); else renderComposer();
+  },
   notSent(why) {
     // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
     if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
@@ -128,6 +152,8 @@ export const session = new ChatSession({
 });
 export const state = session.state;
 if (chatStore) {
+  // (gone into the cache while the chats were being read: it keeps none)
+  if (over) chatStore.cached();
   chatStore.handlers({
     hidden: () => document.hidden,
     // (the session hears of each: a message another tab sent, a chat it deleted, a turn of the agent's it saw)

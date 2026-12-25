@@ -240,16 +240,17 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/ggplot2/**` | `rill-ggplot2` |
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
+  | `_rill/spread.py`, `_rill/median.py` (`var()`, `sd()`, `cov()`, `cor()`, `median()`, each imported at its first call) | `rill-stats` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all five, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-stats`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -316,6 +317,12 @@ For each case, the comparison covers three things, byte for byte:
 ### 7.3 Known differences, enforced both ways (T3)
 
 `rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
+
+Three classes are for functions written from public documentation (`rill-tests/basis/`), and the test checks each entry against its class (`outsideClass` in `test/rill-corpus-run.ts`):
+
+- `own-words`: both sides are errors, or give the same value with a warning in other words.
+- `own-arithmetic`: the numbers agree to 7 digits, or the case is on a short list where R's numbers left the range of doubles.
+- `refused`: Rill refuses the program. A wrong value is never entered.
 
 A listed case still runs, and the test checks two things:
 

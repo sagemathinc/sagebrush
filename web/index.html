@@ -383,13 +383,13 @@
   /* (the files resized (workspace/resize.ts: --sbfw while body.sbfw): the panels follow their edge, as the editors do) */
   @media (min-width: 641px) { body.sbfw.wsfiles #sbpanels { left: var(--sbfw); } }
   @media (max-width: 640px) { body.wsfiles #sbpanels { left: 0; } }
-  #sbpanels > #console, #sbpanels > #rterm, #sbpanels > .sb-term { position: absolute !important; left: 0 !important; right: 0 !important; }
+  #sbpanels > #console, #sbpanels > .sb-term { position: absolute !important; left: 0 !important; right: 0 !important; }
   #sbpanels > #console, #sbpanels > .sb-term { bottom: 0; }
   /* (a narrow window: the terminal is a full-height sheet of the window, as before, web/shell/panel.css) */
   /* (a narrow window: each panel placed on the window as before, as its own rules have it (the terminal a full-height
-     sheet, web/shell/panel.css; the console and the remote terminal above the phone's toolbar): the files there cover
+     sheet, web/shell/panel.css; the console above the phone's toolbar): the files there cover
      the whole width, so there is nothing to sit beside) */
-  @media (max-width: 700px) { #sbpanels > .sb-term, #sbpanels > #console, #sbpanels > #rterm { position: fixed !important; } }
+  @media (max-width: 700px) { #sbpanels > .sb-term, #sbpanels > #console { position: fixed !important; } }
   body.wsfiles #wssidebar .sbfiles .fmeter { white-space: nowrap; }
   /* (above the early-alpha notice while it shows: it says its height, --sb-alpha-banner; the files' foot too) */
   #sbcorner { bottom: calc(6px + var(--sb-alpha-banner, 0px)); }
@@ -704,7 +704,6 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <button role="menuitem" id="ttbtn" aria-pressed="false" aria-controls="timetravel" title="Every past version of this notebook: look at one, or go back to it">TimeTravel</button>
   <button role="menuitem" id="termbtn" title="A bash shell on your workspace's files">Terminal</button>
   <button role="menuitem" id="termendbtn" hidden title="Stop the shell and clear its output and command history">End terminal session…</button>
-  <button role="menuitem" id="rtermbtn" hidden title="A shell on one of your own computers, set up with sagebrush remote login">Terminal on your computer…</button>
   <button role="menuitem" id="moreagent" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose">Connect an agent…</button>
   <hr>
   <button role="menuitem" id="keysbtn" title="Keyboard shortcuts (H in command mode)">Keyboard shortcuts<kbd>H</kbd></button>
@@ -732,19 +731,13 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <p><b>Auto</b> sets how long those automatic reruns may take: cells that would take longer wait, marked <i>stale</i>, and <b>Run stale</b> runs them when you're ready. <b>Always</b> reruns everything that depends on a change; <b>Never</b> reruns nothing by itself.</p>
   <p><a href="/articles/notebook/01-how-cells-run" target="_blank" rel="noopener">How cells run <span aria-hidden="true">↗</span></a></p>
 </dialog>
-<!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
+<!-- (the run target's About…: where a notebook's code can run) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
   <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
   <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
-  <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
-  <ul>
-    <li>They run in the folder <code>sagebrush remote</code> started in, with that computer's files. This browser's files aren't copied there.</li>
-    <li>A computer runs one notebook at a time. Choosing it in another notebook or tab takes it over.</li>
-    <li>If the connection drops, the notebook says so: choose Retry, or Switch to browser to run here. Refreshing or closing the page puts the notebook back in this browser.</li>
-  </ul>
-  <p><a href="/remote/connect" target="_blank" rel="noopener">Connect a computer <span aria-hidden="true">↗</span></a></p>
+  <p id="runsdlghosts"><b>Your own computers</b> are hosts now: add one, and open its notebooks, on the <a href="/agents/" target="_blank" rel="noopener">Agents page <span aria-hidden="true">↗</span></a>.</p>
 </dialog>
 <dialog id="sharedlg" class="pick" aria-labelledby="sharetitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="sharetitle">Share</b><button aria-label="Close">✕</button></form>
@@ -867,8 +860,6 @@ import { createdRunner, runInputs } from "./workspace/agent-made.ts";
 // (a bare pairing link the board page handed over within this tab (pair-handoff.ts): this page's link, taken once, before
 // anything reads it; only when the address has no query and no hash)
 if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(location.pathname); if (h) adoptLink(h); }
-import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
-import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
 import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
 import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/drafts.ts";
@@ -914,7 +905,7 @@ import { toIpynb, toScript, scriptFile, fromFile, isNotebookText, pyMode, cellId
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
 import { filesToggle } from "./workspace/files-toggle.ts";
-import { normPath } from "./workspace/paths.ts";
+import { normPath, TRASH, within } from "./workspace/paths.ts";
 import { filesResize, texSplit } from "./workspace/resize.ts";
 import { notebookFileText } from "./workspace/file-bytes.ts";
 import { toMarimo } from "./notebook/marimo.js";
@@ -924,7 +915,7 @@ import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
 import { versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
-import { installAgentHistory, takeMissed, Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
@@ -1712,8 +1703,6 @@ let hostName = "your machine";
 const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
-// (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
-let relayedSw = null, relayedStart = null;
 let hostSw = null, hostStart = null, hostLoad = null;
 // (a module import that failed (a 503, a dropped connection) is remembered as failed by the browser for its URL: the
 //  next try asks again under a fresh one, so Retry reaches the server instead of the same rejection (Codex #7872 r1, 1))
@@ -1733,7 +1722,7 @@ let hostFilesEl = null, hostBindBC = null;
 //  another's keeps what was typed in it until that machine is chosen again)
 const hostPanes = new Map();
 let hostPaneShown = null;
-const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
+const pickedKind = () => (kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
 function remoteActions(list) {
@@ -1764,7 +1753,6 @@ function leaveRemote() {
   remoteGen++;
   remoteSw?.leave();
   pairedSw?.leave();
-  relayedSw?.leave();
   hostSw?.leave();
   if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
@@ -1810,7 +1798,7 @@ async function useRemote() {
   const kind = pickedKind();
   // (another machine, or none: the files of the one left are shown no more)
   if (hostFilesEl && !(kind === "host" && hostPaneShown === kernelPick.value.slice(5))) hostFilesEl.hidden = true;
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") {
+  if (kind !== "gpu" && kind !== "paired" && kind !== "host") {
     // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
     hostBindBC?.close(); hostBindBC = null;
     remoteActions([]);
@@ -1820,8 +1808,8 @@ async function useRemote() {
   //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
   if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
-  nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
-  const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
+  nb.setKernel(pendingKernel(kind === "paired" ? "your computer" : "remote compute"));
+  const gen = ++remoteGen, id = current.id;
   // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
   //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
   if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
@@ -1841,7 +1829,6 @@ async function useRemote() {
   }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
-  relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
   hostSw?.leave();
   try {
     remoteLoad ??= loadModule("sagebrush-remote.js");
@@ -1922,27 +1909,6 @@ async function useRemote() {
       await hostSw.connect(id);
       return;
     }
-    if (kind === "relayed") {
-      // (on a branch preview, the "remote-kernel" mock: the same picker and words, its runs simulated in this browser)
-      relayedStart ??= RELAY_PREVIEW ? mod.previewRelayedStarter() : mod.relayedStarter({ legUrl: (rid) => pageLegUrl(rid, "kernel") });
-      relayedSw ??= mod.remoteSwitch({
-        currentId: () => current.id,
-        picked: pickedKind,
-        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
-        status: (t) => { statusEl.textContent = t; },
-        reactive: () => REACTIVE,
-        makeLocal: () => makeKernel(null).kernel,
-        setKernel: (k) => nb.setKernel(k), // (another interpreter: every output is stale)
-        actions: remoteActions,
-        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
-      }, {
-        kind: "relayed", label: { toString: () => `Remote: ${kernelPick.selectedOptions[0]?.dataset.name ?? "your computer"}` }, sep: " · ", noLocal: !RELAY_PREVIEW, start: relayedStart,
-        // (no sheet: the picker's choice is the computer; its id and name, as the peers answer gave them)
-        sheet: async () => { const o = kernelPick.selectedOptions[0]; return o?.value.startsWith("relay:") ? { remoteId: o.value.slice(6), name: o.dataset.name } : null; },
-      });
-      await relayedSw.connect(id);
-      return;
-    }
     remoteSw ??= mod.remoteSwitch({
       currentId: () => current.id,
       picked: () => kernelPick.value,
@@ -1971,10 +1937,7 @@ async function useRemote() {
     kernelPick.value = "local";
     syncRunsIn();
     restoreLocal();
-    // (the explicit fallback, said: the computer named, and where the notebook runs now)
-    statusEl.textContent = kind === "relayed"
-      ? `Remote: ${kernelPick.querySelector(`option[value="${CSS.escape(relayValue)}"]`)?.dataset.name ?? "your computer"} · couldn't connect (${e?.message ?? e}). Back to ${HERE}.`
-      : `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
+    statusEl.textContent = `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
@@ -1987,39 +1950,29 @@ if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
 }
-// "Runs in" (the main bar): where this notebook's code runs, shown as the current choice ("Runs in: this browser",
-// "Runs on: NAME"), and chosen in its menu.  Your enrolled computers ("On NAME" each; web/notebook/remote-ui.js
-// relayedStarter, over the relay's kernel page leg) come from the peers answer, asked when this menu first opens (or ⋯,
-// for its Terminal on your computer: one answer, shared), never at load; the menu says "Finding your computers…" until
-// it comes.  Only a literal available: true with computers lists them; anything else offers the way to connect one.
-// The hidden select #kernelpick stays the choice's one state (useRemote reads it; with ?remote=1 or a pairing link it is
-// also shown in More tools, with the paired and preview choices, as before).  Opening or listing connects nothing: only
-// a choice does, and a choice runs nothing.  Not on the CLI's page or in the app, which ask nothing.  On a branch preview
-// with the "remote-kernel" mock, one simulated computer is listed instead, and nothing is asked.
-const RELAY_PREVIEW = mockEnabled("remote-kernel");
+// "Runs in" (the main bar): where this notebook's code runs, shown as the current choice and chosen in its menu.  The
+// hidden select #kernelpick stays the choice's one state (useRemote reads it; with ?remote=1 or a pairing link it is
+// also shown, with the paired and preview choices).  Opening the menu connects nothing and asks nothing: only a choice
+// connects, and a choice runs nothing.
 const runsBtn = $("#runsinbtn"), runsMenu = $("#runsinmenu");
-let computersAsk = null; // (the page's one peers answer, a promise: asked once, by whichever menu opens first)
-const askComputers = () => (computersAsk ??= RELAY_PREVIEW
-  ? new Promise((r) => setTimeout(() => r({ available: true, runners: [{ remote_id: "preview", name: "your-laptop" }] }), 700)) // (as a network answer would come)
-  : listComputers());
-let relayWords = null; // (RELAYED, from the remote chunk: loaded with the list)
 // (the current choice on the button; called wherever the choice changes, with or without a change event)
 // (this page's own interpreter: "Native" in the app and on the CLI's page, whose Python is the computer's own;
 // "Browser" on the site)
 const HERE = LOCAL || TAURI ? "Native" : "Browser";
+if (LOCAL || TAURI) $("#runsdlghosts").remove(); // (the Agents page is the site's)
 if (LOCAL || TAURI) $("#runsdlghere").replaceChildren(Object.assign(document.createElement("b"), { textContent: "Native" }), TAURI
   ? ": this notebook's code runs in the Sagebrush app on this computer, with the files in the notebook's folder."
   : ": this notebook's code runs on this computer, in the sagebrush program that opened this page.");
 const caret = () => Object.assign(document.createElement("span"), { className: "sb-caret" });
 function syncRunsIn() {
   const v = kernelPick.value, o = kernelPick.selectedOptions[0];
-  // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
+  // (on a machine, just its name; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") || v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
-  runsBtn.title = v.startsWith("relay:") || v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
+  runsBtn.title = v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
   // (an aria-label replaces the visible text, so it names the target too, whole, for a screen reader)
   runsBtn.setAttribute("aria-label", `Where this notebook's code runs: ${text}`);
 }
@@ -2036,18 +1989,7 @@ const runsItem = (text, on, value) => {
   b.addEventListener("click", () => { toggleRunsMenu(false); chooseRun(value); });
   return b;
 };
-// (a computer's choice in the hidden select, made once: its value and its name, as text)
-function computerOption(r) {
-  const value = "relay:" + r.remote_id;
-  let o = [...kernelPick.options].find((x) => x.value === value);
-  if (!o) {
-    o = Object.assign(document.createElement("option"), { value, textContent: relayWords.option(r.name), title: relayWords.help });
-    o.dataset.name = r.name;
-    kernelPick.append(o);
-  }
-  return o;
-}
-async function drawRunsMenu() {
+function drawRunsMenu() {
   const v = kernelPick.value;
   const head = [runsItem(HERE, v === "local", "local")];
   // (the paired choice only where it is offered, ?remote=1 or a pairing link; the preview's only with ?remote=1)
@@ -2055,68 +1997,14 @@ async function drawRunsMenu() {
   const about = Object.assign(document.createElement("button"), { type: "button", textContent: "About…" });
   about.setAttribute("role", "menuitem");
   about.addEventListener("click", () => { toggleRunsMenu(false); $("#runsdlg").showModal(); });
-  if (LOCAL || TAURI) return runsMenu.replaceChildren(...head, document.createElement("hr"), about); // (the app asks nothing)
-  const finding = Object.assign(document.createElement("div"), { className: "note", textContent: "Finding your computers…" });
-  runsMenu.replaceChildren(...head, finding, document.createElement("hr"), about);
-  let list = null;
-  try {
-    list = await askComputers();
-    relayWords ??= (await import(new URL("sagebrush-remote.js", location.href).href)).RELAYED;
-  } catch {}
-  if (runsMenu.hidden || !finding.isConnected) return; // (closed, or drawn again, meanwhile)
-  const rows = [];
-  if (list?.available && list.runners.length && relayWords) {
-    for (const r of list.runners) {
-      const o = computerOption(r);
-      rows.push(runsItem(o.textContent, v === o.value, o.value));
-    }
-  } else {
-    const a = Object.assign(document.createElement("a"), { href: "/remote/connect", textContent: "Connect a computer…" });
-    a.setAttribute("role", "menuitem");
-    a.addEventListener("click", () => toggleRunsMenu(false));
-    rows.push(a);
-  }
-  finding.replaceWith(...rows);
-  toggleRunsMenu(true); // (placed again for its new height)
+  runsMenu.replaceChildren(...head, document.createElement("hr"), about);
 }
 const toggleRunsMenu = menuOf(runsBtn, runsMenu);
-runsBtn.addEventListener("click", () => { if (!runsMenu.hidden) void drawRunsMenu(); });
+runsBtn.addEventListener("click", () => { if (!runsMenu.hidden) drawRunsMenu(); });
 kernelPick.addEventListener("change", syncRunsIn);
 runsBtn.hidden = false;
 if (!PAIRED_OFFERED) kernelPick.addEventListener("change", useRemote);
 syncRunsIn();
-// A terminal on one of your computers (terminals T-3; web/notebook/remote-terminal-view.ts, its own bundle
-// sagebrush-remote-terminal.js, loaded on first use): offered on the site when the account can use it (the peers answer,
-// checked once, when ⋯ is first opened).  The check is started, not awaited: the menu opens as it is, and a true answer
-// that comes while ⋯ is still open adds the item to it then (otherwise it is there at the next open).  Not on the CLI's
-// page or in the app, which ask nothing.  One panel at a time; choosing it again while it is open goes back to it.
-let rterm = null, rtermAsked = false;
-{
-  const rtermBtn = $("#rtermbtn");
-  $("#morebtn").addEventListener("click", () => {
-    if (rtermAsked || LOCAL || TAURI) return;
-    rtermAsked = true;
-    // (the page's one peers answer, shared with the Runs in menu; only a literal available: true offers the item, and an
-    // error or another sign-in state offers nothing)
-    void askComputers().then((l) => {
-      if (!l.available) return;
-      rtermBtn.hidden = false;
-      syncTerminalMenu();
-    }, () => {});
-  });
-  rtermBtn.onclick = async () => {
-    if (rterm) return (panelToFront(rterm.el), rterm.focus());
-    let mod;
-    try { mod = await import(new URL("sagebrush-remote-terminal.js", location.href).href); } catch (e) { savedEl.textContent = "the terminal didn't load: " + (e?.message ?? e); return; }
-    if (!rterm) {
-      rterm = mod.openRemoteTerminal({ onEnd: () => { rterm = null; bottomRoom(); } });
-      $("#sbpanels").append(rterm.el);
-      rterm.el.addEventListener("pointerdown", () => panelToFront(rterm?.el));
-    }
-    panelToFront(rterm.el);
-    bottomRoom();
-  };
-}
 // (focus takeover, web/page/handover.ts: the tab in use writes; this one, used while another writes, takes over at
 // once, and one that writes hands over (its typing saved first) when another is used, then follows quietly)
 const handover = writerHandover({
@@ -2587,19 +2475,19 @@ const presence = (() => {
 let consoleUi = null, consoleKernel = null, consoleNb = null;
 const consoleEl = $("#console"), consoleBtn = $("#consolebtn");
 $("#sbpanels").append(consoleEl);
-// (the console, the terminal on your computer and the Terminal share the page's bottom: the one chosen or touched last
+// (the console and the Terminal share the page's bottom: the one chosen or touched last
 // is in front (z-index 40), above every other panel and below the menus (41); the rest keep their own order
-// (the Terminal 39, the remote terminal 6, the console 5))
+// (the Terminal 39, the console 5))
 let shellTerm = null;
 function panelToFront(el) {
-  for (const p of [consoleEl, rterm?.el, shellTerm?.root]) if (p) p.style.zIndex = p === el ? "40" : "";
+  for (const p of [consoleEl, shellTerm?.root]) if (p) p.style.zIndex = p === el ? "40" : "";
 }
 consoleEl.addEventListener("pointerdown", () => panelToFront(consoleEl));
 // (room below the notebook for whichever bottom panels are open, the tallest: its last cells stay reachable; the
 // Terminal's height includes its lift above the page's bottom notices, web/shell/panel.ts place())
 function bottomRoom() {
   const t = shellTerm?.shown ? parseFloat(getComputedStyle(document.body).getPropertyValue("--sb-term-h")) || shellTerm.root.offsetHeight : 0;
-  const h = Math.max(consoleEl.hidden ? 0 : consoleEl.offsetHeight, rterm?.el?.offsetHeight ?? 0, t);
+  const h = Math.max(consoleEl.hidden ? 0 : consoleEl.offsetHeight, t);
   const v = h ? h + "px" : "";
   // (only a change: the Terminal re-places itself on the body's style changes)
   if (document.body.style.paddingBottom !== v) document.body.style.paddingBottom = v;
@@ -2685,10 +2573,9 @@ function setTheme(t) {
   else document.documentElement.dataset.theme = t;
   try { localStorage.setItem("sagebrush-theme", t); } catch {}
   consoleUi?.setTheme();
-  rterm?.setTheme();
 }
 themeEl.onchange = () => setTheme(themeEl.value);
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); rterm?.setTheme(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); });
 themeEl.value = $("#sbcorner").dataset.theme = document.documentElement.dataset.theme || "system";
 // (full screen, beside it: where the browser has it (not an iPhone's); its button says which way it goes)
 {
@@ -2721,7 +2608,7 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
+runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
 let staleShown = 0;
 function showReactiveBar() {
   const r = nb.reactive;
@@ -4857,19 +4744,19 @@ const openHelp = async (on = helpGroup.box.hidden) => {
 };
 helpGroup.button.onclick = (ev) => { ev.stopPropagation(); void openHelp(); };
 void openHelp(false);
-// Terminal is plain while it has only one choice.  When End or the remote terminal is offered, its choices use the
+// Terminal is plain while it has only one choice.  When End is offered, the two use the
 // same in-place group.  Moving the existing buttons keeps their handlers, titles and confirmations unchanged.
-const termBtn = $("#termbtn"), termEndBtn = $("#termendbtn"), remoteTermBtn = $("#rtermbtn");
+const termBtn = $("#termbtn"), termEndBtn = $("#termendbtn");
 const terminalGroup = menuGroup(moreMenu, "Terminal", "terminal", () => {}, false, termBtn);
 let terminalGrouped = null;
 function syncTerminalMenu() {
-  const grouped = !termEndBtn.hidden || !remoteTermBtn.hidden;
+  const grouped = !termEndBtn.hidden;
   if (grouped === terminalGrouped) return;
   terminalGrouped = grouped;
   if (grouped) {
     terminalGroup.button.hidden = false;
     terminalGroup.box.prepend(termBtn);
-    terminalGroup.box.append(termEndBtn, remoteTermBtn);
+    terminalGroup.box.append(termEndBtn);
   } else {
     void terminalGroup.open(false);
     terminalGroup.button.hidden = true;
@@ -5277,28 +5164,165 @@ async function showOpen() {
 const filesEl = $("#files"), filesBtn = $("#filesbtn");
 // (every data file not in Trash, [path, bytes]: through the workspace, which reads each where it is
 // kept, beside the index or still the old way (design/capabilities.md §2b); without one, as before)
-async function storedFiles() {
+async function storedFiles(folders) {
   const w = await wsNow();
-  if (w && !w.closed) return w.dataFiles();
+  if (w && !w.closed) return w.dataFiles(folders);
   db ??= await dbReady;
   if (!db) return [];
   const keys = (await idb(db, "files", "readonly", (st) => st.getAllKeys())) ?? [], vals = (await idb(db, "files", "readonly", (st) => st.getAll())) ?? [];
   return keys.map((k, i) => [k, vals[i]]);
 }
 async function sendFiles(w) {
-  const files = await storedFiles();
-  w.postMessage({ files });
+  const folders = [], files = await storedFiles(folders);
+  for (const path of folders) kernelDirs.add(path);
+  for (const [path] of files) kernelFiles.add(path);
+  w.postMessage({ files, folders });
   return files;
 }
 // (a version of a file the page gives an interpreter while it runs: its token, in the journal's file record too, so a
 // bundle carries the bytes of exactly the versions a run read: notebook/bundle-blobs.mjs)
 const fileTok = () => "f:" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 // A file put (data) or deleted (null) in the page: every live interpreter sees it.
-function filePut(path, data) {
+function filePut(path, data, changed) {
+  if (data === null) kernelFiles.delete(path);
+  else kernelFiles.add(path);
+  queuedOrigins.delete(path);
   const tok = fileTok();
   for (const k of liveKernels()) k.post({ fsPut: path, data, tok });
   for (const e of kernels.values()) e.journal?.fileEvent(path, data, tok);
-  nb.filesChanged([path]); // (the reactive notebook: the cells reading it rerun)
+  if (changed) changed.add(path);
+  else filesChanged([path]);
+}
+// The visible notebook runs within its budget. As with outputs from another tab, mark affected
+// cells in parked notebooks stale, without executing code in the background.
+function filesChanged(paths, from = null) {
+  if (kernel !== from) nb.filesChanged(paths);
+  for (const { kernel: k } of kernels.values()) {
+    if (k !== kernel && k !== from) k.reactive?.filesChanged(paths, true);
+  }
+}
+// The workspace appends each local op's sequence to its call's collector before telling watchers.
+// Skip exactly the changes filePut or tellOthers already handles, even with concurrent writes to one path.
+const ownFileOps = new Set();
+async function ownFileChange(change) {
+  const collect = [];
+  ownFileOps.add(collect);
+  try { return await change(collect); }
+  finally { ownFileOps.delete(collect); }
+}
+
+// Coalesce by path. A move of a folder is one op: remember even its empty subfolders and read
+// its new files in batches, using the workspace's existing move and byte budgets.
+const kernelFiles = new Set(), kernelDirs = new Set();
+function watchFiles(w) {
+  const pending = new Map();
+  let running = false;
+  function directory(path, present, changed) {
+    if (present) kernelDirs.add(path);
+    else kernelDirs.delete(path);
+    for (const k of liveKernels()) k.post({ fsDir: path, present });
+    changed.add(path);
+  }
+  async function moved(path, change, changed) {
+    const entries = await w.list(path, { recursive: true });
+    if (pending.get(path) !== change) return;
+    directory(path, true, changed);
+    // A newer change below this folder wins, including a whole subtree moved again.
+    function skipped(p) {
+      for (; p !== path && p !== "/"; p = parentOf(p)) if (change.skip.has(p)) return true;
+      return false;
+    }
+    let batch = [], bytes = 0;
+    async function send() {
+      for (const [p, data] of await w.readDataFiles(batch)) {
+        if (pending.get(path) === change && !skipped(p)) filePut(p, data, changed);
+      }
+      batch = [];
+      bytes = 0;
+    }
+    for (const e of entries) {
+      if (skipped(e.path)) continue;
+      if (e.kind === "folder") directory(e.path, true, changed);
+      if (e.kind !== "file" || e.remote) continue;
+      if (batch.length && (batch.length >= D11.chunk || bytes + e.size > w.limits.maxFileBytes)) {
+        await send();
+        if (pending.get(path) !== change) return;
+      }
+      batch.push(e);
+      bytes += e.size;
+    }
+    if (batch.length) await send();
+  }
+  async function drain() {
+    running = true;
+    const changed = new Set();
+    try {
+      while (pending.size && !w.closed) {
+        const [path, change] = pending.entries().next().value;
+        try {
+          if (change.skip) await moved(path, change, changed);
+          else if (change.dir) directory(path, !change.remove, changed);
+          else {
+            let data = null;
+            if (!change.remove) {
+              const r = await w.read(path).catch((e) => { if (e.code !== "missing") throw e; });
+              // Sync announces a replacement before its download. Keep the old bytes until install.
+              if (!r && (await w.stat(path))?.remote) continue;
+              if (r?.entry.kind === "file") data = r.content;
+            }
+            // Even a page upload (which deletes the ticket) supersedes a read in flight.
+            if (pending.get(path) === change) filePut(path, data, changed);
+          }
+        } catch (e) { console.warn("workspace: updating Python's files", path, e); }
+        finally { if (pending.get(path) === change) pending.delete(path); }
+      }
+    } finally { running = false; }
+    if (changed.size) filesChanged([...changed]);
+  }
+  w.watch(({ ops, installed }) => {
+    // The confirmed view reports final moves by identity (a swap can be a→b and b→a).
+    // In one batch invalidate all sources before filling destinations from the committed view.
+    const destinations = new Map();
+    function supersede(path) {
+      for (let p = parentOf(path); p !== "/"; p = parentOf(p)) pending.get(p)?.skip?.add(path);
+    }
+    if (installed && !within(installed, TRASH)) {
+      supersede(installed);
+      pending.set(installed, {});
+    }
+    for (const { op, kind, path, to, seq } of ops) {
+      if (kind !== "file" && kind !== "folder") continue;
+      if (!["mkdir", "create", "write", "rename", "remove", "discard", "forget", "restore"].includes(op)) continue;
+      supersede(path);
+      if (kind === "folder" && op === "mkdir") {
+        if (!within(path, TRASH)) pending.set(path, { dir: true });
+        continue;
+      }
+      if ([...ownFileOps].some((a) => a.includes(seq))) {
+        pending.delete(path);
+        if (op === "remove") kernelFiles.delete(path);
+        else kernelFiles.add(path);
+        continue;
+      }
+      if (!within(path, TRASH)) {
+        if (kind === "file") pending.set(path, { remove: op !== "create" && op !== "write" });
+        else {
+          for (const p of pending.keys()) if (within(p, path)) pending.delete(p);
+          for (const p of kernelFiles) if (within(p, path)) pending.set(p, { remove: true });
+          for (const p of kernelDirs) if (within(p, path)) pending.set(p, { dir: true, remove: true });
+        }
+      }
+      if (to && !within(to, TRASH)) {
+        supersede(to);
+        destinations.set(to, kind === "folder" ? { skip: new Set() } : {});
+      }
+    }
+    for (const [path, change] of destinations) {
+      pending.delete(path); // apply after removals below a folder that changed hands
+      pending.set(path, change);
+    }
+    if (!running && pending.size) void drain();
+  });
 }
 // Python's writes and deletes, kept one at a time, in a queue that holds
 // only each path's latest state (a file written again before it was kept is
@@ -5324,6 +5348,8 @@ const queuedBytes = (d) => (isBatch(d) ? d.changes.reduce((n, [, x]) => n + (x ?
 // store's own transaction; `from`: that interpreter, which the others are told about only once
 // the change is kept)
 const fileQueueDoc = new Map(); // key -> { doc, may, from }
+// An interpreter already has its queued write only until another put reaches that path.
+const queuedOrigins = new Map();
 function fileChanged(path, data, doc = null, may = () => true, from = null) {
   const before = fileQueue.has(path) ? queuedBytes(fileQueue.get(path)) : 0;
   if (fileQueueBytes - before + queuedBytes(data) > FILE_QUEUE_MAX) {
@@ -5332,6 +5358,7 @@ function fileChanged(path, data, doc = null, may = () => true, from = null) {
     return;
   }
   fileQueue.delete(path); // (re-inserted: a path's place is its latest change, after any rename queued before it)
+  queuedOrigins.set(path, from);
   fileQueue.set(path, data);
   fileQueueDoc.set(path, { doc, may, from });
   fileQueueBytes += queuedBytes(data) - before;
@@ -5348,6 +5375,7 @@ function fileBatch(changes, doc, may, from) {
     return;
   }
   const key = RENAME_KEY + ++renameSeq;
+  for (const [p] of changes) queuedOrigins.set(p, from);
   fileQueue.set(key, batch);
   fileQueueDoc.set(key, { doc, may, from });
   fileQueueBytes += queuedBytes(batch);
@@ -5361,7 +5389,7 @@ let fileDrainHold = null, fileAdmitHold = null, fileKeepHold = null;
 async function keepFile(path, data, may, refused) {
   // (tests: held after the queue's final check, before the change is kept: only the locked admission decides then)
   if (fileKeepHold) await fileKeepHold;
-  const how = await wsFile(path, data, { keepEmpty: false, may });
+  const how = await ownFileChange((collect) => wsFile(path, data, { keepEmpty: false, may, collect }));
   if (how === "denied") { refused(); return false; }
   if (how === "fallback") {
     if (fileAdmitHold) await fileAdmitHold;
@@ -5373,7 +5401,12 @@ async function keepFile(path, data, may, refused) {
   return true;
 }
 // (the other interpreters see the browser's files as they are: told once a change is kept)
-const tellOthers = (from, path, data) => { for (const o of liveKernels()) if (o !== from) o.post({ fsPut: path, data }); };
+function tellOthers(from, path, data) {
+  const echo = queuedOrigins.get(path) !== from;
+  for (const o of liveKernels()) if (o !== from || echo) o.post({ fsPut: path, data });
+  if (echo) queuedOrigins.delete(path);
+  filesChanged([path], echo ? null : from);
+}
 async function drainFiles() {
   try {
     if (fileDrainHold) await fileDrainHold;
@@ -5406,7 +5439,7 @@ async function drainFiles() {
         if (await keepFile(path, data, may, refused)) tellOthers(from, path, data);
       } catch (e) { statusEl.textContent = `${path}: ${e?.message ?? e}`; }
     }
-  } finally { fileDraining = null; }
+  } finally { queuedOrigins.clear(); fileDraining = null; }
   if (!filesEl.hidden) renderFiles();
 }
 // (for tests and agents in the page: uploads, and what waits to be kept)
@@ -5440,7 +5473,7 @@ async function renderFiles() {
     const rm = li.appendChild(Object.assign(document.createElement("button"), { textContent: "✕" }));
     rm.setAttribute("aria-label", `Delete ${k}`);
     rm.onclick = async () => {
-      const r = await wsFile(k, null);
+      const r = await ownFileChange((collect) => wsFile(k, null, { collect }));
       if (r === "refused") return;
       if (r === "fallback") await idb(db, "files", "readwrite", (st) => st.delete(k));
       filePut(k, null);
@@ -5456,7 +5489,7 @@ async function addFiles(list, folder = "/") {
   for (const f of list) {
     if (f.size > LIMITS.maxFileBytes) { refused.push(`${f.name} (over ${LIMITS.maxFileBytes / 2 ** 20} MB)`); continue; }
     const data = new Uint8Array(await f.arrayBuffer()), path = (folder === "/" ? "" : folder) + "/" + f.name;
-    const r = await wsFile(path, data);
+    const r = await ownFileChange((collect) => wsFile(path, data, { collect }));
     if (r === "refused") { refused.push(f.name); continue; }
     if (r === "fallback") await idb(db, "files", "readwrite", (st) => st.put(data, path));
     filePut(path, data);
@@ -5486,7 +5519,7 @@ async function uploadHere(list, folder) {
       const b = await readBundle(bytes);
       return { notebook: b.notebook, keep: async (ref) => keepBundle(b, ref, { hdb: await historyDbReady, bdb: await blobDbReady }) };
     },
-    keepFile: async (p, data) => { await ws.putFile(p, data); filePut(p, data); },
+    keepFile: async (p, data) => { await ownFileChange((collect) => ws.putFile(p, data, { collect })); filePut(p, data); },
   });
   renderFiles();
   wsBrowser?.refresh();
@@ -6096,6 +6129,7 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    if (!LOCAL) watchFiles(w);
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
       .then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
@@ -6422,7 +6456,7 @@ async function wsFile(path, data, opts = {}) {
     if (data === null) {
       if (!(await w.stat(path))) return "fallback";
       if (fileAdmitHold) await fileAdmitHold;
-      await w.remove(path, undefined, undefined, admit ? { admit } : {});
+      await w.remove(path, undefined, undefined, { admit, collect: put.collect });
     } else {
       if (fileAdmitHold) await fileAdmitHold;
       await w.putFile(path, data, admit ? { ...put, admit } : put);

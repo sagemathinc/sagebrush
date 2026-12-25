@@ -36,6 +36,12 @@ Copyright (c) 2001 Python Software Foundation. See
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
+- `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
+  changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
+  made over `lib/_io_text.py`'s incremental codecs.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -245,7 +251,8 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
 `numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
 `r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
-`ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
+`ndindex`, `ndenumerate` and `fill_diagonal` in `numpy/lib/_index_tricks_impl.py`,
+`indices` from `numpy/_core/numeric.py`,
 `block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
 as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
@@ -267,6 +274,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+the shape that an inhomogeneous array's error names, `raggedAgain`, from `update_shape` and
+`PyArray_DiscoverDTypeAndShape_Recursive` in `numpy/_core/src/multiarray/array_coercion.c`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
 `gradient`, `cov` and `corrcoef` in `lib/numpy/__init__.py`, from `numpy/lib/_function_base_impl.py`, and `ediff1d`,
@@ -276,14 +285,21 @@ size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
 `mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
 their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
-`src/runtime/numpy_random.ts`,
+`lib/numpy/_vectorize.py` (`np.vectorize`'s loop, from `vectorize` in `numpy/lib/_function_base_impl.py`; its
+order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy/_core/src/multiarray/nditer_constr.c`),
+`lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
+`numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
+`numpy/_core/src/multiarray/ctors.c`),
+`lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
 exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
-Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0). The Philox generator is Copyright 2010-2012,
+D. E. Shaw Research, all rights reserved, under the three conditions and the disclaimer below, with D. E. Shaw
+Research in place of the NumPy Developers.
 
 `src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
 float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
@@ -450,6 +466,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### SciPy (BSD 3-Clause)
+
+The linear algebra tutorial and docstring examples in
+`test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
+2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
+
+The checks, messages and eigenvalue predicates of `qz` and `ordqz` in `lib/scipy/linalg.py` follow SciPy 1.18.1's
+`scipy/linalg/_decomp_qz.py`, and the "docs" pencils in `test/scipy_qz_cases.py` are its docstring examples.
 
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
@@ -695,6 +718,59 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+`lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
+losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
+`lib/scipy/_minpack.py` follows its `_root.py` and `_minpack_py.py`
+and implements MINPACK's Powell hybrid and Levenberg-Marquardt routines
+(hybrd, hybrj, lmdif and lmder, by Jorge J. Moré, Burton S. Garbow and
+Kenneth E. Hillstrom).
+
+This product includes software developed by the University of Chicago,
+as Operator of Argonne National Laboratory.
+
+```
+Minpack Copyright Notice (1999) University of Chicago. All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. The end-user documentation included with the redistribution, if any,
+must include the following acknowledgment:
+
+   "This product includes software developed by the University of Chicago,
+   as Operator of Argonne National Laboratory.
+
+Alternately, this acknowledgment may appear in the software itself, if and
+wherever such third-party acknowledgments normally appear.
+
+4. WARRANTY DISCLAIMER. THE SOFTWARE IS SUPPLIED "AS IS" WITHOUT WARRANTY
+OF ANY KIND. THE COPYRIGHT HOLDER, THE UNITED STATES, THE UNITED STATES
+DEPARTMENT OF ENERGY, AND THEIR EMPLOYEES: (1) DISCLAIM ANY WARRANTIES,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE OR NON-INFRINGEMENT,
+(2) DO NOT ASSUME ANY LEGAL LIABILITY OR RESPONSIBILITY FOR THE ACCURACY,
+COMPLETENESS, OR USEFULNESS OF THE SOFTWARE, (3) DO NOT REPRESENT THAT USE
+OF THE SOFTWARE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS, (4) DO NOT WARRANT
+THAT THE SOFTWARE WILL FUNCTION UNINTERRUPTED, THAT IT IS ERROR-FREE OR THAT
+ANY ERRORS WILL BE CORRECTED.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT WILL THE COPYRIGHT HOLDER, THE
+UNITED STATES, THE UNITED STATES DEPARTMENT OF ENERGY, OR THEIR EMPLOYEES:
+BE LIABLE FOR ANY INDIRECT, INCIDENTAL, CONSEQUENTIAL, SPECIAL OR PUNITIVE
+DAMAGES OF ANY KIND OR NATURE, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS
+OR LOSS OF DATA, FOR ANY REASON WHATSOEVER, WHETHER SUCH LIABILITY IS
+ASSERTED ON THE BASIS OF CONTRACT, TORT (INCLUDING NEGLIGENCE OR STRICT
+LIABILITY), OR OTHERWISE, EVEN IF ANY OF SAID PARTIES HAS BEEN WARNED OF THE
+POSSIBILITY OF SUCH LOSS OR DAMAGES.
+```
 
 `brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
 SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
@@ -1224,6 +1300,10 @@ Incomplete elliptic integrals copyright 2014 Eric W. Moore.
 Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
 and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
 
+`src/runtime/hyp2f1.ts` takes the order of its tests at special points, and the
+values there, from the Cephes header `hyp2f1.h` (`special` and `first`); the
+numerical method is Sagebrush's own.
+
 For the Struve function:
 
 ```
@@ -1266,6 +1346,35 @@ mathematics and written in Sagebrush's own form, not translated from the
 paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
 values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
 5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
+
+`lib/_special.py`'s `_erf_c` near the imaginary axis uses the Taylor
+polynomials of `taylor_erfi` in xsf's `include/xsf/faddeeva.h`, Steven G.
+Johnson's Faddeeva package:
+
+```
+Copyright (c) 2012 Massachusetts Institute of Technology
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The next licence is xsf's own.
 
 ```
 BSD 3-Clause License
@@ -1371,6 +1480,12 @@ stacked; rewritten in plain Python.
 bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
 label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
 refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
+`lib/matplotlib/pyplot.py`'s limits (`Axes._request`, `_unstale`, `autoscale_view`, `_autoscale_axis`, `_set_lim`,
+`margins` and what they use) follow matplotlib 3.11.1's `_AxesBase` (`_request_autoscale_view`, `_unstale_viewLim`,
+`autoscale_view`, `margins`, `set_xmargin`, `cla`) and `Axis._set_lim`, and `lib/_graphics.py`'s
+`_mpl_log_autoscale_fixed` its log locator's `nonsingular` for an axis with fixed ticks: which axes are stale, what
+autoscales them, sticky edges and the Axes sharing them. The changes made: rewritten in plain Python for Sagebrush's
+primitives, without units.
 `lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
@@ -1432,6 +1547,14 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_axes_props.py` (an Axes' properties, given to its `set` or where it is made), `_steps.py`
+(`drawstyle=`) and `_live.py`'s `contour_grid` (`origin=` and `extent=`) are ported from matplotlib 3.11.1's
+`_AxesBase.__init__`, `Artist._update_props`, `Line2D.set_drawstyle` and `QuadContourSet._contour_args`: their orders,
+rules and error messages. The changes (clause 3 below): rewritten over Sagebrush's axes options, and values Sagebrush
+can't draw refused.
+`lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
+sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
+messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
@@ -1595,7 +1718,9 @@ SOFTWARE.
 ### fdlibm (log1p, and the elementary functions of fdlibm.ts)
 
 `src/runtime/libm.ts` and `kernels/src/libm.rs` port fdlibm's log1p (as in
-glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `src/runtime/fdlibm.ts` ports
+glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `glibcLog1pf` is its float version, `s_log1pf.c` as
+NetBSD's, OpenBSD's and newlib's libm have it under the same notice (conversion to float by
+Ian Lance Taylor, Cygnus Support, ian@cygnus.com). `src/runtime/fdlibm.ts` ports
 fdlibm's sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log2, log10,
 log1p, sinh, cosh, tanh, asinh, acosh, atanh and hypot (most through the Rust
 libm crate and musl, below).
@@ -1804,11 +1929,25 @@ Sagebrush and licensed under MIT OR Apache-2.0:
 its first version, so it is not covered: it is not ported unless she also
 gives permission. Nothing else in PSAGE is covered.
 
-### LAPACK 3.12.0 (modified BSD)
+### LAPACK 3.12 (modified BSD)
+
+`src/runtime/scipy_qr.ts` implements single and double precision real and
+complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
+including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
+
+`src/runtime/scipy_qz.ts` adapts DGGES and ZGGES (without their sorting), GGBAL's and GGBAK's permutations, GGHRD,
+DHGEQZ, ZHGEQZ, DLAG2, DLAGV2, ZLARTG, and TGSEN (IJOB = 0), TGEXC, TGEX2, GETC2 and GESC2, with the matrix that
+DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
-LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python. Its license:
+LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
+
+`kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
+`src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
+DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
+DLAPY2, DLARTG, IPARMQ) from the reference LAPACK 3.12.1 Fortran sources (tag v3.12.1) to Rust and TypeScript, for
+the eigenvalues of a general real matrix in the order NumPy gives them. Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
                             of Tennessee Research Foundation.  All rights
@@ -1858,6 +1997,48 @@ LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) 
     THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### OpenBLAS: dnrm2 (BSD, The University of Texas at Austin)
+
+`dnrm2_x87` in `kernels/geev` and `nrm2x87` in `src/runtime/geev.ts` give the bits of OpenBLAS 0.3.33's
+x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its order of summation, in software
+80-bit arithmetic. Its license:
+
+    Copyright 2009, 2010 The University of Texas at Austin.
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or
+    without modification, are permitted provided that the following
+    conditions are met:
+
+      1. Redistributions of source code must retain the above
+         copyright notice, this list of conditions and the following
+         disclaimer.
+
+      2. Redistributions in binary form must reproduce the above
+         copyright notice, this list of conditions and the following
+         disclaimer in the documentation and/or other materials
+         provided with the distribution.
+
+       THIS SOFTWARE IS PROVIDED BY THE UNIVERSITY OF TEXAS AT
+       AUSTIN ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+       INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+       MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+       DISCLAIMED. IN NO EVENT SHALL THE UNIVERSITY OF TEXAS AT
+       AUSTIN OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+       INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+       (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+       GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+       BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+       LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+       (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+       OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+       POSSIBILITY OF SUCH DAMAGE.
+
+    The views and conclusions contained in the software and
+    documentation are those of the authors and should not be
+    interpreted as representing official policies, either expressed
+    or implied, of The University of Texas at Austin.
 
 ## Python packages from PyPI (unchanged, pinned)
 

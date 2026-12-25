@@ -62,7 +62,8 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
-  const lines = source.split("\n");
+  // (a file's byte order mark is no part of its first line)
+  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
   try {
     tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
@@ -469,7 +470,7 @@ class Convert {
         return { k: "Pass", line };
       case "FunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, end: s.end_lineno, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
       case "ClassDef": {
         if (s.type_params.length) this.unsupported(s, "type parameters");
         return {
@@ -774,12 +775,18 @@ class Convert {
         parts.push({
           expr: this.expr(v.value),
           conv: v.conversion >= 0 ? String.fromCharCode(v.conversion) : null,
-          spec: v.format_spec ? this.fparts(v.format_spec.values) : null,
+          spec: v.format_spec ? this.specParts(v.format_spec) : null,
           text: "",
         });
       } else this.unsupported(v, v._type);
     }
     return parts;
+  }
+
+  // (a format spec: a JoinedStr, or, where a "\N{...}" escape made its literal parts one, the Constant CPython's parser
+  // gives there)
+  specParts(spec: any): A.FPart[] {
+    return this.fparts(spec._type === "JoinedStr" ? spec.values : [spec]);
   }
 
   // A t-string: string.templatelib.Template's strings and, between them,
@@ -797,7 +804,7 @@ class Convert {
       else {
         args.push(str(text), this.expr(v.value), str(v.str),
           v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
-          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+          v.format_spec ? { k: "FString", line, parts: this.specParts(v.format_spec) } : str(""));
         text = "";
       }
     }
