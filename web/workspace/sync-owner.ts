@@ -31,6 +31,7 @@ import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
+import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -73,6 +74,9 @@ type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
+
+/** The status's reason on a site that syncs nobody's files (a self-hosted one: web/cloud/portable/sync-server.ts). */
+export const NOT_HERE = "not_on_this_site";
 
 const owners = new WeakMap<Workspace, SyncOwner>();
 type Life = { ns: string; epoch: number };
@@ -358,7 +362,7 @@ export class SyncOwner {
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
-    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : {}) };
+    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : cur.why === "site" ? { reason: NOT_HERE } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
   private async holds(l: Life): Promise<boolean> {
@@ -443,7 +447,11 @@ export class SyncOwner {
         d = null;
       } else {
         this.clearRetry();
-        if (who === "no") d = null;
+        if (who === "no") {
+          // (signed out, or as somebody else: whether the site syncs at all doesn't depend on who asks)
+          void this.endIfNotHere(d);
+          d = null;
+        }
       }
     } else this.clearRetry();
     const same = !!d && !!this.life && d.ns === this.life.ns && d.epoch === this.life.epoch;
@@ -471,7 +479,12 @@ export class SyncOwner {
       this.started = null;
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
-      if (start.retry) this.later();
+      if (start.retry) {
+        this.later();
+        // (the keys can't be read: also what a site that syncs nobody's files answers.  Asked beside the retry, never before
+        // it, so an answer that doesn't come holds up neither the reason nor the next try)
+        void this.endIfNotHere(l);
+      }
       return;
     }
     this.started = start.kind === "sealed" ? start.e2e : null;
@@ -486,6 +499,7 @@ export class SyncOwner {
     this.retryWait = OWNER.retryMs;
     this.unStatus = c.onStatus((s) => {
       this.own = snap(s, this.limit);
+      if (s.state === "off" && s.reason === NOT_HERE) void this.endIfNotHere(l);
       // (the client's progress moves the outbox and the scan watermark: counted again)
       void this.recount();
       if (this.isHolder()) this.publish(false);
@@ -516,6 +530,29 @@ export class SyncOwner {
       return await Promise.race([(decide ?? (() => e2eStart({ hash: l.ns.split(":")[0], get: (p) => f(origin + p, { credentials: "same-origin" }) })))(), late]);
     } finally {
       cancel();
+    }
+  }
+  private asking: Life | null = null;
+  /** Sync turned off in this browser, as "Turn off sync here" does, if the site itself says that it syncs nobody's files:
+   * it did when this browser's sync was turned on.  Else this browser would try for good, and keep the files deleted here
+   * for an upload that can't come.  Its files stay as they are.  Asked signed out too: the answer is about the site.  Only
+   * that answer counts, and only for the lifecycle `l`, whichever account's it is; asked once at a time for it. */
+  private async endIfNotHere(l: Life): Promise<void> {
+    if (this.asking?.ns === l.ns && this.asking.epoch === l.epoch) return;
+    const mine = (this.asking = { ns: l.ns, epoch: l.epoch });
+    const ac = new AbortController();
+    const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
+    try {
+      const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
+      const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/status", { credentials: "same-origin", signal: ac.signal });
+      const b = r.status === 200 ? ((await r.json()) as { available?: unknown; reason?: unknown } | null) : null;
+      if (b?.available !== false || b.reason !== NOT_HERE) return;
+      if (await syncOffIf(this.w, { ns: l.ns, off: false, epoch: l.epoch }, "site")) this.nudge("off");
+    } catch {
+      // (no answer: sync stays on here, and is asked about again at a later reconcile)
+    } finally {
+      cancel();
+      if (this.asking === mine) this.asking = null;
     }
   }
   /** Whether the session's account is the namespace's (its hash, the namespace's first part): "unknown" when it

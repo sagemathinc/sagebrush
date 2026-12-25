@@ -224,8 +224,9 @@ export class Sessions {
   }
 
   /** Forget a device and refuse its key from then on. True if it was one of this host's (or waiting to be added). */
-  remove(by: string, key: string): boolean {
-    this.mustBe(by);
+  remove(by: string, key: string): boolean { this.mustBe(by); return this.removeHere(key); }
+  /** …asked for on the host itself (release/browsers.ts), where no device needs to be left that could ask. */
+  removeHere(key: string): boolean {
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     const was = this.devices.has(key) || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(key);

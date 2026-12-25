@@ -6,10 +6,10 @@
 // - Opening writes nothing to the server. A key sealed only for an epoch that is over is `current: false`: the caller
 //   stores it again, which needs a sign-in confirmed recently, so it is the caller's moment to choose.
 // - Every failure throws. None of them means "this volume is empty".
-import { DeviceKeysError, sameOrigin, type DeviceKeys, type Transport } from "./device-keys.ts";
+import { DeviceKeysError, sameOrigin, type EpochReader, type Transport } from "./device-keys.ts";
 import { openVolumeKey, storeVolumeKey, VolumeKeyError, type FirstSeen, type VolumeKeyRow, type VolumeKeyServer } from "./volume-wrap.ts";
 import { firstSeen } from "./volume-seen.ts";
-import { EPOCH_ID } from "./volume-key.mjs";
+import { EPOCH_ID, VOLUME_ID } from "./volume-key.mjs";
 
 const API = "/api/sync/v1/e2e/volume-key";
 /** reads of the chain before giving up on one that keeps moving */
@@ -28,11 +28,11 @@ const isRow = (r: unknown): r is VolumeKeyRow => {
 };
 
 export class VolumeKeys {
-  readonly #keys: DeviceKeys;
+  readonly #keys: EpochReader;
   readonly #seen: FirstSeen;
   readonly #server: VolumeKeyServer;
 
-  constructor(keys: DeviceKeys, t: Transport = sameOrigin) {
+  constructor(keys: EpochReader, t: Transport = sameOrigin) {
     this.#keys = keys;
     this.#seen = firstSeen(keys.account);
     this.#server = {
@@ -142,4 +142,56 @@ export class VolumeKeys {
     }
     throw new DeviceKeysError("stale", "the key chain kept changing; try again");
   }
+}
+
+/** The account's volumes with a key in its chain, and the newest epoch each is sealed for, by the server's word: one that
+ *  leaves a volume out only keeps it from being sealed again. */
+async function sealedVolumes(t: Transport): Promise<{ vid: string; epoch: number }[]> {
+  const r = await t("GET", API);
+  // (a site without storage volumes)
+  if (r.status === 404) return [];
+  if (r.status !== 200 || !Array.isArray(r.json.volumes)) return failed(r, "the volumes' keys couldn't be listed");
+  return (r.json.volumes as { vid: string; epoch: number }[]).filter((v) => typeof v?.vid === "string" && VOLUME_ID.test(v.vid) && Number.isSafeInteger(v.epoch));
+}
+
+/** Every one of the account's volumes opened once (a recovery, before it changes anything): this browser knows their keys
+ *  from then on. Throws if one doesn't open. */
+export async function openAll(keys: EpochReader, t: Transport = sameOrigin): Promise<void> {
+  const volumes = new VolumeKeys(keys, t);
+  for (const { vid } of await sealedVolumes(t)) (await volumes.open(vid)).mk.fill(0);
+}
+
+/** The volumes whose key isn't sealed for the current epoch: a removal or a recovery that isn't finished. Read from the
+ *  chain and the stored rows alone, so any of the account's devices sees it, whenever it looks. */
+export async function unfinished(keys: EpochReader, t: Transport = sameOrigin): Promise<string[]> {
+  const { currentEpoch } = await keys.chain(true);
+  return (await sealedVolumes(t)).filter((v) => v.epoch < currentEpoch).map((v) => v.vid);
+}
+
+/**
+ * Finish what `unfinished` lists: each volume's key, opened from the epoch it is sealed for, stored for the current one.
+ * To call after every removal and recovery, and whenever a device finds one unfinished. `left`: how many still aren't, and
+ * `why` the last wasn't: `sign_in` (confirm the sign-in), `unseen` (this browser never opened the volume: one that has
+ * must do it), or `failed` (try again).
+ */
+export async function sealAgain(keys: EpochReader, t: Transport = sameOrigin): Promise<{ left: number; why?: "sign_in" | "unseen" | "failed"; error?: unknown }> {
+  let vids: string[];
+  try { vids = await unfinished(keys, t); } catch (error) { return { left: 1, why: "failed", error }; }
+  const volumes = new VolumeKeys(keys, t), out: Awaited<ReturnType<typeof sealAgain>> = { left: 0 };
+  for (const vid of vids) {
+    let mk: Uint8Array | null = null;
+    try {
+      const o = await volumes.open(vid);
+      mk = o.mk;
+      if (!o.current) (await volumes.store(vid, mk)).fill(0);
+    } catch (error) {
+      const e = error as { code?: string; why?: string };
+      // (deleted meanwhile: nothing to seal)
+      if (e.code === "deleted" || e.code === "missing") continue;
+      out.left++;
+      out.why = e.code === "fresh_auth_required" ? "sign_in" : e.why === "older_epoch_unseen" ? "unseen" : "failed";
+      out.error = error;
+    } finally { mk?.fill(0); }
+  }
+  return out;
 }

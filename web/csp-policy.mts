@@ -55,12 +55,12 @@ export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(t
  * The site hosts whose Agents page may use the relay on its own origin (the hosted relay, web/cloud/hostrelay, mounted
  * on the site under /relay: wss://<host>/relay). Host names, matched exactly against the page's own location when it
  * runs (pair-url.ts pageRelays), from the build's SAGEBRUSH_RELAY_SELF_HOSTS (comma-separated; set it empty for none),
- * by default DEV's host alone. It is a list of hosts and not a per-mode build constant because one build serves DEV and
- * is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml): production's page
- * (sagebrush.space) never uses a relay on its own origin until its host is named here. The policy needs nothing added:
- * the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
+ * by default DEV's host and production's. It is a list of hosts and not a per-mode build constant because one build
+ * serves DEV and is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml). Each
+ * page allows only the relay on its own origin: DEV's never production's, nor the other way round. The policy needs
+ * nothing added: the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
  */
-export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space";
+export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space,sagebrush.space";
 export function relaySelfHostsFrom(v: string | undefined): string[] {
   const out: string[] = [];
   for (const raw of (v ?? DEFAULT_RELAY_SELF_HOSTS).split(",").map((x) => x.trim()).filter(Boolean)) {

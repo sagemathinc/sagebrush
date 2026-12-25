@@ -251,7 +251,8 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
 `numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
 `r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
-`ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
+`ndindex`, `ndenumerate` and `fill_diagonal` in `numpy/lib/_index_tricks_impl.py`,
+`indices` from `numpy/_core/numeric.py`,
 `block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
 as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
@@ -273,6 +274,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+the shape that an inhomogeneous array's error names, `raggedAgain`, from `update_shape` and
+`PyArray_DiscoverDTypeAndShape_Recursive` in `numpy/_core/src/multiarray/array_coercion.c`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
 `gradient`, `cov` and `corrcoef` in `lib/numpy/__init__.py`, from `numpy/lib/_function_base_impl.py`, and `ediff1d`,
@@ -282,7 +285,11 @@ size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
 `mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
 their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
-`src/runtime/numpy_random.ts`,
+`lib/numpy/_vectorize.py` (`np.vectorize`'s loop, from `vectorize` in `numpy/lib/_function_base_impl.py`; its
+order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy/_core/src/multiarray/nditer_constr.c`),
+`lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
+`numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
+`numpy/_core/src/multiarray/ctors.c`), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
@@ -460,6 +467,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The linear algebra tutorial and docstring examples in
 `test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
 2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
+
+The checks, messages and eigenvalue predicates of `qz` and `ordqz` in `lib/scipy/linalg.py` follow SciPy 1.18.1's
+`scipy/linalg/_decomp_qz.py`, and the "docs" pencils in `test/scipy_qz_cases.py` are its docstring examples.
 
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
@@ -1534,6 +1544,11 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_axes_props.py` (an Axes' properties, given to its `set` or where it is made), `_steps.py`
+(`drawstyle=`) and `_live.py`'s `contour_grid` (`origin=` and `extent=`) are ported from matplotlib 3.11.1's
+`_AxesBase.__init__`, `Artist._update_props`, `Line2D.set_drawstyle` and `QuadContourSet._contour_args`: their orders,
+rules and error messages. The changes (clause 3 below): rewritten over Sagebrush's axes options, and values Sagebrush
+can't draw refused.
 `lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
 sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
 messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
@@ -1914,6 +1929,10 @@ gives permission. Nothing else in PSAGE is covered.
 `src/runtime/scipy_qr.ts` implements single and double precision real and
 complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
 including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
+
+`src/runtime/scipy_qz.ts` adapts DGGES and ZGGES (without their sorting), GGBAL's and GGBAK's permutations, GGHRD,
+DHGEQZ, ZHGEQZ, DLAG2, DLAGV2, ZLARTG, and TGSEN (IJOB = 0), TGEXC, TGEX2, GETC2 and GESC2, with the matrix that
+DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
