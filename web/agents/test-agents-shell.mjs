@@ -88,7 +88,7 @@ try {
     await B.go(AGENTS);
     const read = await B.until(`window.__sbChatsEarlyValue?.some((r) => r.id === 'gone' && r.json)`, 10000);
     await A.ev(`(document.querySelector('#threads [data-thread="gone"]').closest('.trow').querySelector('.thread-more').click(), true)`);
-    await A.ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Delete').click(), true)`).catch(() => {});
+    await A.ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Delete').click(), true)`).catch(notYet);
     const deleted = await A.until(`window.__sbChatStore.read().then((r) => r.deleted.includes('gone'))`, 5000);
     for (const requestId of B.paused) await B.send("Fetch.continueRequest", { requestId });
     await B.send("Fetch.disable");
@@ -110,7 +110,7 @@ try {
     const B = await newTab(), t0 = Date.now();
     await B.go(AGENTS);
     const started = await B.until(READY, 9000);
-    ok("SH-blocked-db", started && Date.now() - t0 < 8000, "the chats' database held shut by another page: the page starts all the same, on its fallback", { started, ms: Date.now() - t0, kind: await B.ev(`window.__sbChatStore?.kind()`).catch(() => null) });
+    ok("SH-blocked-db", started && Date.now() - t0 < 8000, "the chats' database held shut by another page: the page starts all the same, on its fallback", { started, ms: Date.now() - t0, kind: await B.ev(`window.__sbChatStore?.kind()`).catch(notYet) });
     await A.ev(`(window.held.close(), true)`);
     await B.close();
   }

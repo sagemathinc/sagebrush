@@ -132,6 +132,13 @@ try {
   const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(40); } throw new Error("timeout: " + expr); };
+  /** `look` again and again while `turn` goes on; one never answered ends the suite (they're waited for). */
+  const meanwhile = async (gap, look, turn) => {
+    let on = true;
+    const looks = (async () => { while (on) { await look(); await sleep(gap); } })(); looks.catch(() => {});
+    try { await turn(); } finally { on = false; }
+    await looks;
+  };
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Page.addScriptToEvaluateOnNewDocument", { source: GPU });
@@ -195,17 +202,15 @@ try {
   // ---- a turn: the card replaced in place, then a quiet ready line; the answer; its speeds
   let cards = 0, sawDownload = false, sawLoad = false, sawShaders = false;
   const bytes = new Set();
-  const watch = setInterval(async () => {
-    const v = await ev(`(() => { const t = ${lastTurn}; if (!t) return null; return { n: t.querySelectorAll('.model-prep').length, s: [...t.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText).join('|'), bar: !!t.querySelector('.model-prep progress') }; })()`).catch(() => null);
+  await meanwhile(30, async () => {
+    const v = await ev(`(() => { const t = ${lastTurn}; if (!t) return null; return { n: t.querySelectorAll('.model-prep').length, s: [...t.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText).join('|'), bar: !!t.querySelector('.model-prep progress') }; })()`).catch(notYet);
     if (!v) return;
     cards = Math.max(cards, v.n);
     const b = /download:Downloading Qwen3\.5 4B · ([\d.]+)\s?GB of 2\.00\s?GB/.exec(v.s);
     if (b && v.bar) { sawDownload = true; bytes.add(b[1]); }
     if (/load:Loading Qwen3\.5 4B onto the GPU · 30%/.test(v.s)) sawLoad = true;
     if (/shaders:Compiling shaders · 9\/9/.test(v.s)) sawShaders = true;
-  }, 30);
-  await say("hello there", `/local: hello there/.test(${TEXT}(${lastTurn})) && ${idle}`);
-  clearInterval(watch);
+  }, () => say("hello there", `/local: hello there/.test(${TEXT}(${lastTurn})) && ${idle}`));
   const t1 = await ev(`(() => { const t = ${lastTurn}; return { text: ${TEXT}(t), prep: [...t.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText), thinking: [...t.querySelectorAll('.thinking, details.think')].map((x) => x.innerText).join(' ') }; })()`);
   ok("W-card", cards === 1 && sawDownload && bytes.size >= 3 && sawLoad && sawShaders, "one card in the turn: the download's bytes with a bar (several updates), then the GPU load and the shaders, replaced in place", { cards, bytes: [...bytes], sawDownload, sawLoad, sawShaders });
   ok("W-ready", t1.prep.length === 1 && /^ready:Qwen3\.5 4B ready \(downloaded 2\.00 GB, [\d.]+ s; context 4,096 tokens\)/.test(t1.prep[0]), "then one quiet line: downloaded, how long, its context (4,096 on a laptop's GPU)", t1.prep);
@@ -217,9 +222,8 @@ try {
 
   // ---- the next turn: already loaded, no card; while it works, "generating"
   let generating = false;
-  const w2 = setInterval(async () => { if (await ev(`/Working…[^\\n]*generating/.test(${TEXT}(${lastTurn}))`).catch(() => false)) generating = true; }, 50);
-  await say("SLOW one", `/local: SLOW one/.test(${TEXT}(${lastTurn})) && ${idle}`);
-  clearInterval(w2);
+  await meanwhile(50, async () => { if (await ev(`/Working…[^\\n]*generating/.test(${TEXT}(${lastTurn}))`).catch(notYet)) generating = true; },
+    () => say("SLOW one", `/local: SLOW one/.test(${TEXT}(${lastTurn})) && ${idle}`));
   ok("W-loaded", (await ev(`${lastTurn}.querySelectorAll('.model-prep').length`)) === 0, "the next turn: the model is loaded, no card");
   ok("W-generating", generating, "while it works, the Working line says it's generating");
 

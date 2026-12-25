@@ -539,7 +539,7 @@ try {
         const X = await anotherTab(), ours = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
         const look = async () => [(await X.ev(shown)).trim().slice(0, 80), (await X.ev(ask)).slice(0, 80), await X.ev(ours)];
         // (the browser's own place opened if it's shut: never pressed blindly, which would shut one that was only slow)
-        const opened = async (T, r) => { await T.send("Page.bringToFront"); for (let i = 0; i < 8; i++) { if (await T.until(`!!${r}`, 4000).then(() => true, () => false)) break; await T.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await T.until(`!!${r}`); await T.ev(`(${r}.click(), true)`); };
+        const opened = async (T, r) => { await T.send("Page.bringToFront"); for (let i = 0; i < 8; i++) { if (await T.until(`!!${r}`, 4000).then(() => true, notYet)) break; await T.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await T.until(`!!${r}`); await T.ev(`(${r}.click(), true)`); };
         const open = () => opened(X, row("base11b.csv", "browser"));
         await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(notYet);
         const was = await look();
@@ -560,7 +560,7 @@ try {
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv"), ${JSON.stringify(NB)}), true)`);
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
-        const third = [await Z.until(waits, 8000).then(() => true, () => false)];
+        const third = [await Z.until(waits, 8000).then(() => true, notYet)];
         if (!(await Z.ev(`!!${box}`))) { await Z.press(toggle); await Z.until(`!!${box}`); }
         await Z.ev(`(${box}.focus(), true)`); await Z.send("Input.insertText", { text: "own " }); await Z.until(`/^Saved/.test(${word})`, 8000).catch(notYet); await sleep(800);
         await rename(Z, row("base17.csv", "browser"), "base17b.csv"); await Z.until(`!!${row("base17b.csv", "browser")}`, 8000); await sleep(2500);
@@ -761,7 +761,7 @@ try {
           await P.send("Page.bringToFront"); await P.ev(`(${row(name)}.focus(), true)`); await key("x", "KeyX", 88); await P.ev(`(${mine}.focus(), true)`); await key("v", "KeyV", 86);
           for (let i = 0; i < 100 && existsSync(at(name)); i++) await sleep(100);
         };
-        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, () => false)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.press(row(name, "browser")); };
+        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, notYet)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.press(row(name, "browser")); };
         const copyOf = (name) => copyPath(`/${name}`, 1), has = async (P, name, re) => { for (let i = 0; i < 60; i++) { if (re.test((await inB(P, "/base2[4-8]/"))[copyOf(name)] ?? "")) return true; await sleep(100); } return false; };
         const X = await anotherTab();
         // (a closed tab's text of each)
@@ -783,7 +783,7 @@ try {
         const made = [await has(X, "base24.py", /^closed code draft$/), await has(X, "base25.ipynb", /closed notebook draft/), await has(X, "base26.py", /^open code draft base$/)];
         await sleep(500);
         const kept24 = [await rec(X, "base24"), await rec(X, "base25"), await rec(X, "base26")].join("");
-        await openB(X, "base24.py"); const quiet = await X.until(OFFERS, 2500).then(() => false, () => true);
+        await openB(X, "base24.py"); const quiet = !(await X.until(OFFERS, 2500).catch(notYet));
         ok("HF-moved-own-editor", made.every(Boolean) && kept24 === "" && quiet, "files moved to this browser, where its own editors open them: a closed tab's text, a notebook's and an open tab's are each a copy beside the file, and kept no more", { made, kept24, quiet, there: await inB(X, "/base2[4-8]/") });
         // (no copy can be made)
         writeFileSync(at("base27.py"), "base"); await left("base27.py", "no copy draft");

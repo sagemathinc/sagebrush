@@ -222,8 +222,7 @@ try {
   await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
   await until(`!/Agent 1B/.test(document.getElementById('who').textContent) && !document.querySelector('#agent-opts .om-line')`);
-  let stoppedAtOnce = true;
-  try { await until(`document.querySelector('#stop').hidden`, 5000); } catch { stoppedAtOnce = false; }
+  const stoppedAtOnce = await until(`document.querySelector('#stop').hidden`, 5000).catch(notYet);
   ok("OM-stop-using-running", stoppedAtOnce, "Stop using it during a turn: the turn stopped at once");
   await sleep(1500); // (the chats' save, and any late end of the stopped turn)
   const s3 = await store();

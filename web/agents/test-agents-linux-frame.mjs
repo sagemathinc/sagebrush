@@ -408,7 +408,7 @@ try {
   //  own agent is known once its menus are there)
   const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 5000);
   await press(".cl-dlg .cl-clear-go");
@@ -421,13 +421,13 @@ try {
   await send("Page.reload");
   await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
   await say("/clear");
-  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(() => false), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(notYet), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
   ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
   await ev(`(window.__go = true)`);
   if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("after the clear");
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
@@ -444,7 +444,7 @@ try {
   await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
   await fUntil(`__f.seen.some((m) => m.interrupt)`);
   dialogs = 0;
-  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(notYet);
   let again = false;
   for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(notYet); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });

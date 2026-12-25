@@ -275,7 +275,7 @@ try {
   await ev(`(localStorage.removeItem("lp-codex-models"), document.querySelector("#lp-term-btn").click(), true)`);
   await until(`/GPT-X/.test(localStorage.getItem("lp-codex-models") ?? "")`, 15000);
   ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
-  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(() => {}); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
+  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(notYet); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
   }
 
   // ---- the classic UI: none of it, with the host still paired

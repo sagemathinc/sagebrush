@@ -577,7 +577,7 @@ try {
     await until(`!!document.querySelector('.ft-menu button')`, 5000);
     const items = await ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.firstElementChild?.textContent ?? b.textContent)`);
     await ev(`([...document.querySelectorAll('.ft-menu button')].find((b) => (b.firstElementChild?.textContent ?? b.textContent) === '3D view')?.click(), true)`);
-    const opened = await until(`!!document.querySelector('[role=dialog][aria-label="All files in the 3D view"]')`, 15000).then(() => true, () => false);
+    const opened = await until(`!!document.querySelector('[role=dialog][aria-label="All files in the 3D view"]')`, 15000).then(() => true, notYet);
     ok("N1b-place-3d", items[0] === "3D view" && items.includes("New notebook") && opened, "the place menu starts with \"3D view\", which opens the place's files in the 3D view (as Explore in 3D)", { items: items.slice(0, 3), opened });
     await ev(`([...document.querySelectorAll('[role=dialog][aria-label$="in the 3D view"] button')].find((b) => /Close/.test(b.textContent))?.click(), true)`);
     await until(`!document.querySelector('[role=dialog][aria-label$="in the 3D view"]')`, 5000).catch(notYet);

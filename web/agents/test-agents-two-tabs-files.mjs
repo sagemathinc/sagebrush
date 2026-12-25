@@ -78,7 +78,7 @@ try {
     const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
-    const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr + "\n" + (await ev(`document.getElementById("log")?.innerText.slice(-1500) + "\\nbox: " + document.getElementById("editor")?.innerText`).catch(() => ""))); };
+    const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr + "\n" + (await ev(`document.getElementById("log")?.innerText.slice(-1500) + "\\nbox: " + document.getElementById("editor")?.innerText`).catch(String))); };
     await send("Runtime.enable"); await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const front = () => send("Page.bringToFront");

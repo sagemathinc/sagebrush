@@ -101,7 +101,7 @@ try {
   const press = (k, o) => key(k, o);
   const COPY = ["c", { code: "KeyC", vk: 67, modifiers: 2 }], CUT = ["x", { code: "KeyX", vk: 88, modifiers: 2 }], PASTE = ["v", { code: "KeyV", vk: 86, modifiers: 2 }], DEL = ["Delete", { vk: 46 }];
   /** Whether `expr` comes true within `ms`: a check's answer, never a stop of the suite. */
-  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
+  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, notYet);
   const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
   const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, ms);
   /** Paste into this browser's place once the move before is over: its toast comes a moment before that (the folder is
