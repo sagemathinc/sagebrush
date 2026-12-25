@@ -105,7 +105,8 @@ try {
   // ---- a file opens beside the chat; edited, saved only over the version it came from
   await press(row("notes.txt"));
   ok("HF-open", await seen(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "") && /lab box/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "")`), "a host file opens beside the chat, named with its host");
-  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
+  // (Edit; not the two beside it, which are there while a file still loads and Edit is hidden)
+  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy):not(.place-reload)')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("HF-edit-offered", await ev(`!!${toggle}`), "a connected host's file: ✎ Edit offered");
   await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
@@ -127,6 +128,8 @@ try {
   ok("HF-conflict-kept", readFileSync(file, "utf8") === "# Notes\n\ntheirs", "nothing is written over the host's change", readFileSync(file, "utf8"));
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
+  // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
+  await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;

@@ -1,0 +1,7 @@
+{
+  "name": "sagebrush-wisp-relay",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "dependencies": { "ws": "8.21.0" }
+}

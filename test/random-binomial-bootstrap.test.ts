@@ -92,3 +92,20 @@ except NotImplementedError as e:
 `], { encoding: "utf8" });
   assert.equal(out, "[1092, 1158]\nrefused: int64 values beyond 2**53 are not supported yet\n");
 });
+
+test("numpy.random integers and randint: an array draw past 2**53 that no double holds refused, the stream left as it was", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np
+for f, state in [(np.random.default_rng(6).integers, lambda f: f.__self__.bit_generator.state),
+                 (np.random.RandomState(6).randint, lambda f: [x.tolist() if hasattr(x, "tolist") else x for x in f.__self__.get_state()])]:
+    print(f(2**60, 2**60 + 1, size=2).tolist() == [2**60] * 2, f(100, size=3).tolist())
+    for dt, lo, hi, size in ((np.int64, 0, 2**63 - 1, 4), (np.uint64, 0, 2**64, 4), (np.int64, [0, -2**63], [5, 2**63], None)):
+        before = state(f)
+        try:
+            f(lo, hi, size, dt)
+        except NotImplementedError as e:
+            print("refused:", e, state(f) == before)
+`], { encoding: "utf8" });
+  const refused = ["int64", "uint64", "int64"].map((dt) => `refused: ${dt} values beyond 2**53 are not supported yet True\n`).join("");
+  assert.equal(out, "True [44, 53, 51]\n" + refused + "True [10, 73, 99]\n" + refused);
+});
