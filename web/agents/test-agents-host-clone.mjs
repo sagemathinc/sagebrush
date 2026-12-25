@@ -6,7 +6,7 @@
 // host does; with REAL=1, on a host tree that has cloning, one request goes through the host's own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-clone.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -154,12 +154,14 @@ try {
   await ev(`(document.querySelector('${card("c1111aaaa")} details').open = true)`);
   const more = await words("c1111aaaa");
   ok("HC-details", ["high", "disk (script, abababababab)", "tags ops, proj", "tags proj, secret", "c1111aaaa, 1111aaaa1111aaaa"].every((x) => more.includes(x)), "Details has every fact", more);
+  ok("HC-may", /May do\s*everything, without asking/.test(more), "…and what the clone may do, as its chat has it: here, all of it", more);
 
   // ---- only the person's own press decides
   await sleep(500); await click(yes("c1111aaaa")); await sleep(300);
   ok("HC-script", decided().length === 0, "a script's click decides nothing", decided());
-  reqs.push(reqOf("c2222bbbb", {}, { requester: lead, source: { ...lead, agent: "claude", model: null, effort: null, folder: "/home/x/work", open: null }, handle: "lead-2", tags: ["ops"], sensors: null })); reqs[1].wider = []; changed();
+  reqs.push(reqOf("c2222bbbb", {}, { requester: lead, source: { ...lead, agent: "claude", model: null, effort: null, mode: "plan", folder: "/home/x/work", open: null }, handle: "lead-2", tags: ["ops"], sensors: null })); reqs[1].wider = []; changed();
   await until(`document.querySelectorAll(${JSON.stringify(card())}).length === 2`);
+  ok("HC-may-mode", await ev(`/May do\\s*plan(?!\\w)/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent.replace("planFolder", "plan Folder"))`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
   {
     const q = no("c1111aaaa");
     await ev(`(document.querySelector(${JSON.stringify(q)}).scrollIntoView({ block: "center" }), true)`);
@@ -187,6 +189,17 @@ try {
     await tall(900);
   }
   ok("HC-self", /@lead asks to clone itself as @lead-2/.test(await words("c2222bbbb")) && (await ticks("c2222bbbb")).join() === "[x] Tag ops (details),[x] Start it with the end of this chat (details)", "an agent that asks for its own clone: nothing of it is wider", await ticks("c2222bbbb"));
+
+  // ---- the same agent waits to be allowed something too: both in the list, a card each, and each press its own
+  {
+    H.chats.set(A, { mode: "default" }); H.chats.send(A, { id: "beside", text: "ask touch beside" });
+    const may = `#host-approvals .apq`, allow = `${may} .clq-row .primary`;
+    ok("HC-beside", await seen(`!!document.querySelector("${may}")`) && await ev(`document.querySelectorAll(${JSON.stringify(card())}).length`) === 2 && await seen(`/Waiting for you/.test(${text("#threads")}) && /Waiting for you\\s+3\\s+run a command: touch beside/.test(${text("#threads")}) && /2 more/.test(${text("#threads")})`), "an approval beside its clones: both counted in the list, a card for each", await ev(text("#threads")));
+    await press(allow); await seen(`!document.querySelector("#host-approvals")`);
+    for (let i = 0; i < 200 && H.chats.isRunning(A); i++) await sleep(50);
+    ok("HC-beside-allow", existsSync(join(home, "work", "beside")) && decided().length === 0 && await ev(`document.querySelectorAll(${JSON.stringify(card())}).length`) === 2 && await seen(`/Waiting for you\\s+2\\s+Clone @builder as @builder-2\\?/.test(${text("#threads")})`), "allowed: it's done, and no clone is decided by it", [decided(), await ev(text("#threads"))]);
+    H.chats.set(A, { mode: "" });
+  }
 
   // ---- approved: what's ticked, by the sha shown
   await press(yes("c1111aaaa"), 2);
@@ -255,6 +268,7 @@ try {
   const odd = await words("c5555eeee");
   ok("HC-text", odd.includes("<img src=x") && odd.includes('"<b id=bad>t</b>"') && await ev(`!document.querySelector("#bad") && !window.__bad`), "markup in what the host or the agent says is shown as text", odd);
   ok("HC-open", /Open model, m1 · may use run, edit · /.test(odd) && /root\n?\s*\{"shell":true\}/.test(odd), "an open model's switches are in the facts; a fact this page has no words for is shown as it is", odd);
+  ok("HC-may-open", !/May do/.test(odd), "…and nothing says it may do everything", odd);
   ok("HC-marks", (await ticks("c5555eeee"))[0] === "[ ] Also the tag secret", "a tag the asking agent hasn't is wider though the host didn't mark it", await ticks("c5555eeee"));
   await showChat(B);
   ok("HC-away", await seen(`!document.querySelector("#host-clones")`), "another chat shown: no card there");
@@ -275,8 +289,34 @@ try {
   await menuOf(C); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
   ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 1 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat without a handle: neither handle nor tags to choose");
   H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
+  // (made: the list is asked for, then the clone is shown; the next chat is chosen after that)
+  let lists = 0; at["chat.list"] = () => { lists++; };
   await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+  for (let i = 0; i < 100 && !lists; i++) await sleep(50);
+  delete at["chat.list"]; await sleep(500);
   ok("HC-unseen", JSON.stringify(decided()) === JSON.stringify([["clone.make", { from: C, tags: [], summary: false, sensors: false }]]), "given a tag since: none was shown, so none is given", decided());
+
+  // (another chat opened while the host's list, with the clone in it, is on its way: that one stays)
+  await showChat(B); await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
+  lists = 0;
+  at["chat.list"] = async () => { lists++; await sleep(1000); };
+  await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+  for (let i = 0; i < 100 && !lists; i++) await sleep(20);
+  await showChat(A); await sleep(1500); delete at["chat.list"];
+  ok("HC-elsewhere", lists > 0 && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${A}"`), "another chat opened as the clone is made: it stays shown", [lists, await ev(who)]);
+  // (two made from one chat, the second before the first is listed: the second is shown in the end)
+  await showChat(B); lists = 0; let listed = 0;
+  at["chat.list"] = async () => { lists++; await sleep(1500); listed++; };
+  for (const id of [A, C]) {
+    refuse = () => ({ result: { conversation: id, handle: null, tags: [], summary: false, sensors: 0, sensorsLeft: 0 } });
+    await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
+    await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+    if (id === A) for (let i = 0; i < 100 && !lists; i++) await sleep(20);
+  }
+  const early = listed;
+  await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`, 6000); await sleep(300);
+  refuse = null; delete at["chat.list"];
+  ok("HC-two", !early && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`), "two clones made one after the other: the second is shown", [early, lists, await ev(who)]);
 
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {

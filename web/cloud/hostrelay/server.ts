@@ -10,7 +10,8 @@
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
-// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB (migration 0023) and HOST_RELAY_ACCOUNTS. Sockets
+// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
+// 0023, the token routes answer 503 and no socket is admitted. Sockets
 // are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
@@ -47,7 +48,10 @@ export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx
   if (!p.startsWith("/relay/v1/") && !p.startsWith("/api/relay/v1/")) return null;
   if (!bound(env)) return null;
   if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
-  return tokens(req, env, ctx, url);
+  try { return await tokens(req, env, ctx, url); }
+  // (the relay is bound, but its tables aren't there yet: migration 0023 not applied to this site's database.  The
+  // sockets need no such line: relay.ts admits nobody when a token can't be looked up)
+  catch (e) { if (/no such table: relay_/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
 }
 
 async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {

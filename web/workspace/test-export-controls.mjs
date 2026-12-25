@@ -18,7 +18,8 @@ const X = "web/workspace/export/";
 //  The bound is the parent's own (bounded-run.mjs): the control's process group gets SIGTERM, then SIGKILL 10 s later)
 const BUILD_MS = 180_000, CONTROL_MS = 900_000;
 // [name, the rule, file, find, replace, scenario, the checks that must fail (a regex on their FAIL lines: a closed list,
-// the rule's own checks and those that follow from it alone; at least one must fail, and no other may), which file]
+// the rule's own checks and those that follow from it alone; at least one must fail, and no other may; or a list of
+// regexes, each of which must match a failure), which file]
 const CONTROLS = [
   ["C1", "a member's bytes are those of its capture", X + "run.ts", "const src = memberOf(c.entry, c.content, pace, images);", "const src = memberOf(c.entry, (await w.read(e.path)).content, pace, images);", "capture", /saved after its capture is not|a notebook saved after its capture|a board: the save before its capture in/, "chunk"],
   ["C2", "the tree check runs", X + "run.ts", "await treeUnchanged(w, plan.s0, log, opts.signal);", "void log;", "structure", /(a new file|a restore|a server-applied rename|a write that changed the file's (identity|folder|kind)|the log trimmed (before|while) the check(| runs)) stops the export|the status line unchanged by every stopped export/, "chunk"],
@@ -28,7 +29,7 @@ const CONTROLS = [
   // once: either alone stops it in time, so the rule is undone as both)
   ["C5", "Cancel stops a member's writing between slices", X + "zip.ts", "          this.check();\n          const slice = s.subarray(at, Math.min(s.length, at + SLICE));", "          const slice = s.subarray(at, Math.min(s.length, at + SLICE));", "cancel", /Cancel inside a 200 MB member/, "chunk", [[X + "entry.ts", "  worker.cancelOn(ac.signal);", ""], [X + "zip.ts", "              if (p) { await pause(); this.check(); }", "              if (p) await pause();"]]],
   // (the time's rule, cancelRounds: a slow Cancel is taken twice more, and one slow every time still fails)
-  ["C5t", "Cancel inside a near-cap document stops the export within 250 ms", X + "entry.ts", "cancel = btn(\"Cancel\", () => ac.abort());", "cancel = btn(\"Cancel\", () => setTimeout(() => ac.abort(), 300));", "nearcap,nearcap2", /Cancel .* stops within 250 ms.*: \d+, then \d+, then \d+ ms/, "chunk"],
+  ["C5t", "Cancel inside a near-cap document stops the export within 250 ms", X + "entry.ts", "cancel = btn(\"Cancel\", () => ac.abort());", "cancel = btn(\"Cancel\", () => setTimeout(() => ac.abort(), 300));", "nearcap,nearcap2", ["while preflight serializes a near-cap document", "while a near-cap document is serialized and hashed into the archive", "preflight, while a near-cap document's read is still under way,", "writing, while a near-cap document's read is still under way,", "while preflight streams a near-cap document without pictures", "while one is written"].map((row) => new RegExp("Cancel " + row + " stops within 250 ms.*: \\d+, then \\d+, then \\d+ ms")), "chunk"],
   ["C6", "a stopped export aborts the picker's file", X + "zip.ts", "async abort() { try { await this.out.abort(); } catch {} }", "async abort() { try { await this.out.close(); } catch {} }", "picker", /aborts the picker's file/, "chunk"],
   ["C7", "the status line is stamped only after the file is committed", X + "run.ts", "    const closed = await sink.close(name);", "    await w.setLastExport({ at: Date.now(), partial: false, members: 0, bytes: 0 });\n    const closed = await sink.close(name);", "picker", /a picker whose close fails/, "chunk"],
   ["A1a", "an accepted write kept the file's identity, exactly as captured", X + "run.ts", "c.ident !== null && c.ident === a.id", "true", "structure", /changed the file's identity|the status line unchanged by every stopped export/, "chunk"],
@@ -193,12 +194,14 @@ try {
     const lines = (r.stdout ?? "").split("\n").filter((l) => /^FAIL /.test(l));
     // (the run's summary repeats each failure at its end: counted once)
     const failed = [...new Set(lines)];
-    const named = failed.filter((l) => mustFail.test(l)), others = failed.filter((l) => !mustFail.test(l));
-    const ok = named.length > 0 && others.length === 0;
+    // (a list: every one of its checks must fail, so a check that no longer guards the rule isn't hidden by the others)
+    const must = [mustFail].flat(), isNamed = (l) => must.some((m) => m.test(l)), passed = must.filter((m) => !failed.some((l) => m.test(l)));
+    const others = failed.filter((l) => !isNamed(l));
+    const ok = passed.length === 0 && others.length === 0;
     if (!ok) bad++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}: undone "${rule}" (${file}): ${named.length ? "its check failed" : "ITS CHECK DIDN'T FAIL"}${others.length ? `; other checks failed too: ${others.join(" | ").slice(0, 400)}` : ""}`);
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: undone "${rule}" (${file}): ${!passed.length ? (must.length > 1 ? `its ${must.length} checks failed` : "its check failed") : must.length > 1 ? `${passed.length} OF ITS ${must.length} CHECKS DIDN'T FAIL: ${passed.join(" | ")}` : "ITS CHECK DIDN'T FAIL"}${others.length ? `; other checks failed too: ${others.join(" | ").slice(0, 400)}` : ""}`);
     // (the exact FAIL set, each line's head: the packet lists it per control)
-    for (const l of failed) console.log(`     ${mustFail.test(l) ? "named" : "OTHER"}: ${l.slice(5, 150)}`);
+    for (const l of failed) console.log(`     ${isNamed(l) ? "named" : "OTHER"}: ${l.slice(5, 150)}`);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

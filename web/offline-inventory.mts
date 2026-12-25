@@ -16,7 +16,9 @@ export const OFFLINE_CAPS = Object.freeze({
   // ordinary growth (about 1 MB in 12 hours); this leaves about 8.7 MB. sw.js (catalogOk) and
   // scripts/offline-size-gate.mjs (CAPS) hold the same number.
   stored: 80 * 1024 * 1024,
-  transfer: 16 * 1024 * 1024,
+  // 18 MiB (was 16 MiB) from Dec 25 2026 (coordinator ruling): 15,853,684 at fe7c2164, 5.5% left; at that ratio of
+  // transfer to stored, 16 MiB would be reached at about 79.5 MB stored, before the stored cap.
+  transfer: 18 * 1024 * 1024,
   maxEntry: 16 * 1024 * 1024,
   inventoryRaw: 8192,
   inventoryGzip: 3072,
