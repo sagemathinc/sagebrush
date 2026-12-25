@@ -9,7 +9,7 @@ import operator
 from ...adapt import has_class, reserve, to_strings
 from ...elementwise import LOOPS, census, each, holds, holds_nan, stretch, text_order
 from ...eval import NotSupported, RError
-from ...values import NULL, PartNA, RList, RVector, cplx_of, cplx_parts
+from ...values import NULL, Lang, PartNA, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 LARGEST = 2 ** 31 - 1
 NUMBER_KINDS = {"logical": 0, "integer": 1, "double": 2, "complex": 3}
@@ -120,6 +120,40 @@ def is_vector(value):
 
 # ---------------------------------------------------------------- shapes
 
+# What R prints, for all operators alike (../rounding/ takes them from here)
+UNEVEN = "longer object length is not a multiple of shorter object length"
+NO_NUMBER = "non-numeric argument to binary operator"
+OTHER_EXTENTS = "non-conformable arrays"
+ARRAY_TOO_SHORT = "dims [product %d] do not match the length of object [%d]"        # (without a call)
+SERIES_TOO_SHORT = "time-series/vector length mismatch"
+
+
+def warn_single(warn, array_first):                                                 # [23]
+    warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
+         "  Use c() or as.vector() instead." % ("array-vector" if array_first else "vector-array"))
+
+
+OPENING = sym("(")
+
+
+def is_variable(call):
+    """whether the operand written first in an operator's call is a variable, in brackets or not"""
+    operand = call.args[0][1] if isinstance(call, Lang) and call.args else None
+    while isinstance(operand, Lang) and operand.fn is OPENING and len(operand.args) == 1:
+        operand = operand.args[0][1]
+    return isinstance(operand, Sym) and operand.name != "..."
+
+
+def names_stay(op, call, vector, single):                                           # [58]
+    """whether a longer vector in front of an array of length one keeps its names; behind one it never does"""
+    mine, other = vector.type, single.type
+    if mine != "complex" and other == "complex" or mine == "logical" and other == "double":
+        return True
+    if mine == "logical" or mine == "integer" and (other == "double" or op in "/^") or attribute(vector, "tsp"):
+        return False
+    return not is_variable(call)
+
+
 class Meeting:
     """What the shapes of two operands say about the result, before any element is looked at."""
 
@@ -133,7 +167,7 @@ class Meeting:
         extents = [attribute(o.source, "dim") for o in (a, b)]
         self.any_array = any(e is not None for e in extents)
         if None not in extents and list(extents[0].data) != list(extents[1].data):
-            raise RError("non-conformable arrays", call)                            # [21]
+            raise RError(OTHER_EXTENTS, call)                            # [21]
         self.axis = self.time_axis(extents)
         if self.misfit:
             self.warn_misfit()
@@ -144,23 +178,22 @@ class Meeting:
             if o.n == self.n:
                 self.dim = e                                                        # [22] [24]
             elif self.n and arithmetic and o.n == 1:                                # [23]
-                shrunk = ("array-vector", "vector-array")[side]
+                shrunk = ("array", "vector")[side]
             elif self.n:
-                raise RError("dims [product %d] do not match the length of object [%d]" % (o.n, self.n))  # [22] [23]
+                raise RError(ARRAY_TOO_SHORT % (o.n, self.n))  # [22] [23]
         if shrunk:
-            sess.warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
-                      "  Use c() or as.vector() instead." % shrunk, call)
+            warn_single(lambda text: sess.warn(text, call), shrunk == "array")
         if self.dim is not None:
             for o in (a, b):                                                        # [25]
                 if self.dimnames is None:
                     self.dimnames = attribute(o.source, "dimnames")
         elif not self.any_array:
             self.names = self.pick_names()
-        elif shrunk == "vector-array":
-            self.names = self.names_beside_single()
+        elif shrunk == "vector" and names_stay(op, call, a.source, b.source):
+            self.names = attribute(a.source, "names")
 
     def warn_misfit(self):
-        self.sess.warn("longer object length is not a multiple of shorter object length", self.call)
+        self.sess.warn(UNEVEN, self.call)
 
     def pick_names(self):
         ours, theirs = attribute(self.a.source, "names"), attribute(self.b.source, "names")
@@ -169,18 +202,6 @@ class Meeting:
         if self.arithmetic and self.n == 0 and ours is None:                        # [27]
             return None
         return theirs if self.b.n == self.n else None
-
-    def names_beside_single(self):                                                  # [58]
-        """the names of a longer vector whose second operand is an array of length one"""
-        names, mine, single = attribute(self.a.source, "names"), self.a.type, self.b.type
-        if names is None:
-            return None
-        if mine != "complex" and single == "complex" or mine == "logical" and single == "double":
-            return names
-        if mine == "logical" or mine == "integer" and (single == "double" or self.op in "/^"):
-            return None
-        raise NotSupported("arithmetic of a named vector and an array of length one (as.vector() of the array, or "
-                           "unname() of the vector, says which names are wanted)")
 
     def time_axis(self, extents):
         """the operand whose time axis and class the result gets"""                 # [30]
@@ -192,7 +213,7 @@ class Meeting:
         if any(o.n != self.n for o in timed):
             if len(timed) == 2:
                 raise NotSupported("two time series of different length")
-            raise RError("time-series/vector length mismatch", self.call)
+            raise RError(SERIES_TOO_SHORT, self.call)
         if len(timed) == 2:
             one, two = (list(attribute(o.source, "tsp").data) for o in timed)
             if one != two and any(has_class(o.source, "ts") for o in timed):
@@ -424,7 +445,7 @@ def arithmetic(op):
                 return NULL
         for v in values:                                                            # [20]
             if not (v is NULL and len(values) == 2 or is_vector(v) and v.type in NUMBER_KINDS):
-                raise RError("non-numeric argument to binary operator" if len(values) == 2
+                raise RError(NO_NUMBER if len(values) == 2
                              else "invalid argument to unary operator", call)
         if len(values) == 1:
             return signed(op, values[0])

@@ -187,7 +187,7 @@ for f in "+-*/^":
     for ta, xa in (("L", L([True, False], ab)), ("I", I([5, 6], ab)), ("D", D([5.0, 6.0], ab)), ("Z", Z([1j, 2j], ab))):
         for tb, xb in (("L", L([True], {"dim": shape(1, 1)})), ("I", I([3], {"dim": shape(1, 1)})), ("D", D([2.0], {"dim": shape(1)})), ("Z", Z([2j], {"dim": shape(1, 1)}))):
             if "Z" in ta + tb and f in "/^": continue
-            want = ("keep" if tb == "Z" != ta or ta + tb == "LD" else "drop" if ta == "L" or ta + tb == "ID" or ta == "I" and f in "/^" else "refuse")
+            want = ("keep" if tb == "Z" != ta or ta + tb == "LD" else "drop" if ta == "L" or ta + tb == "ID" or ta == "I" and f in "/^" else "keep")
             got = call(f, xa, xb)
             check(g, "58 %s %s %s" % (ta, f, tb), "refuse" if refused(got) else "keep" if got[2] == kept_names else "drop" if not got[2] else got, want)
             check(g, "58 array first", (call(f, xb, xa)[2], len(call(f, xb, xa)[3])), ([], 1))

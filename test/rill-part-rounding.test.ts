@@ -27,7 +27,7 @@ function run(where: "engine" | "python3", file: string, ...args: string[]): Prom
 }
 
 // (five groups that don't depend on each other, side by side; the engine runs a part of the long loops, python3 every round)
-for (const [where, all, counts] of [["engine", [], [4023, 2552, 4697, 44296, 24822]], ["python3", ["--all"], [80225, 2552, 80697, 558768, 311708]]] as const) {
+for (const [where, all, counts] of [["engine", [], [4023, 2552, 4697, 44356, 24822]], ["python3", ["--all"], [80225, 2552, 80697, 558828, 311708]]] as const) {
   test(`the author's tests (${where})`, { timeout: 300000 }, async () => {
     const outs = await Promise.all(["numbers2", "calls", "more", "points", "odd"].map((group) => run(where, "test_own.py", ...all, group)));
     assert.deepEqual(outs.map((out) => out.trim().split("\n").pop()), counts.map((n) => `all: ${n} of ${n} pass`));

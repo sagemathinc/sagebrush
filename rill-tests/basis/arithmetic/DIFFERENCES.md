@@ -1,7 +1,7 @@
 # Differences
 
-## Refusals of something a course or textbook uses
-0. **A named vector with a 1 x 1 matrix as second operand**, `c(low = 1, high = 3) * crossprod(x)`: refused for a vector of doubles, for whole numbers with `+ - *` and whole or logical arrays, and for complex vectors. R keeps the names if the vector is written in place and drops them if it is held in a variable; our function sees only values (row 58, QUESTIONS 10). The refusal names the way out: `as.vector()` on the array, or `unname()` on the vector. Type pairs that R treats the same in both forms are given.
+## What a course or textbook uses
+0. **A named vector with a 1 x 1 matrix as second operand** isn't refused any more, but **R's answer depends on how the operand is written**: `c(a = 1, b = 2) * crossprod(x)` has names, and with `v <- c(a = 1, b = 2)`, `v * crossprod(x)` has none (rows 58, 76). Rill follows this for a variable, in brackets or not, and for what is computed or written on the spot. In R the names also go in some other places where the value is held somewhere: `l$v * m`, `{v} * m`, `(w <- v) * m`, `f(v) * m` if `f` hands its argument on, `do.call("*", list(v, m))`, `Reduce("*", list(v, m))`, `sapply(list(v), "*", m)`, and at times in a loop. Rill keeps them there. The values are the same.
 1. Division and powers of complex numbers: answered by `../rounding/` since the join.
 2. **Comparison with a list** (`list(1, 2) == 1`): lists are another part. With functions, calls and symbols too: they can't be told apart here (QUESTIONS 2).
 3. **Factors, dates, date-times, time differences, data frames, version numbers** as operands, in `abs()`, `sign()` and as first argument of `any()`, `all()`: other parts. At the join: factors and Dates are answered by Rill's own functions as far as those go, `/ ^ %% %/%` of data frames and time differences by `../rounding/`, `abs()` of a time difference here; the rest stays refused.
@@ -30,4 +30,4 @@ Withdrawn, not used for any step: 26, 38, 39.
 No case is known to come out differently.
 
 ## At the join
-Recorded cases of `rill-tests/` that this part refuses now: `arith/test_4.R` cx-mul-annexg (a complex product without a defined part though an operand is infinite, row 15), cx-na-nan-order (row 57); `arith/test_5.R` recycle-names-complex, recycle-names-reuse and mat-one-recycle-vector-first-names (row 58). With words of our own, standard output unchanged: `mat/test_4.R` inf-power-warning, outer-inf-power-warning (row 60).
+Recorded cases of `rill-tests/` that this part refuses now: `arith/test_4.R` cx-mul-annexg (a complex product without a defined part though an operand is infinite, row 15), cx-na-nan-order (row 57). With words of our own, standard output unchanged: `mat/test_4.R` inf-power-warning, outer-inf-power-warning (row 60).

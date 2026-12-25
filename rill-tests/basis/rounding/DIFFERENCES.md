@@ -1,7 +1,6 @@
 # Differences
 
 ## At the top: refusals of something a course or textbook uses
-- **`x / crossprod(x)` for an x with names**, and every other longer vector with names beside an array of one element (`x / (t(x) %*% x)`), for `/`, `^`, `%%`, `%/%` in both orders (M102). Without names it works, with a warning. Way round it: `x / as.vector(crossprod(x))` or `x / sum(x^2)`.
 - An operator on a data frame whose result has another number of rows, if its row names are 1, 2, ... or it has one row: `d / table(...)` of two dimensions, `d / NULL` (M108).
 - `round()` and `signif()` of a data frame with more digits than rows (R52); one digit fits a data frame without rows.
 - A complex power with an exponent beyond 2^25 in size (P10): `(0.6+0.8i)^1e12`.
@@ -39,7 +38,9 @@ Names of a result without elements come from the first operand that has none (M1
 Warnings before an error aren't shown (M105); R prints them, for example for `head(women, 3) / ts(1:3, start = 2020)`.
 Last digits of complex powers may differ, as ours are rounded once: `2^(3-1i)`.
 ## At the join
-- **Our own words** for errors and warnings of `%%`, `%/%`, `/` and `^` where R has others and Rill showed R's before: `1:3 %% 1:2` warns "the longer operand is not a whole number of copies of the shorter", `"7" %% 2` stops with "an operand of this operator is not a number". The other operators have the words of `../arithmetic/`. The values are the same: 5,670 calls as a statistics course has them, 210 for each joined function, have no other value than those of this file.
-- `/` and `^` of plain real numbers go to `../arithmetic/`, which answers some types of a named vector beside an array of one element (its row 58).
+- **Our own words** are left where `+` has none of R's for the same event: the warning for `(-Inf)^1e20`, time differences (`x %% 2`, `2 / x`), and data frames beside a list, a data frame of another size or a column that can't be computed. Where both have an event, the words are R's (M117): `1:3 %% 1:2` warns "longer object length is not a multiple of shorter object length". Two faults in one call can be reported in another order: `matrix(1:4, 2) %% matrix(1i, 1)` names the complex operand, R the extents. R also shows a warning of the call before the error, ours doesn't (M105).
+- **`x / crossprod(x)` for an x with names: R's answer depends on how the operand is written.** `x / crossprod(x)` has no names, `x[1:2] / crossprod(x)` has them (M116). Rill does the same; `../arithmetic/DIFFERENCES.md`, 0, has the places where it doesn't. `x / as.vector(crossprod(x))` and `x / sum(x^2)` keep the names always.
+- The values are the same: 5,670 calls as a statistics course has them, 210 for each joined function, have no other value than those of this file.
+- `/` and `^` of plain real numbers go to `../arithmetic/`.
 - A complex number with one missing part: P24.
 - Recorded cases of `rill-tests/` with another value: `access/test_1.R` power-complex-big-exponents; `arith/test_2.R` intdiv-extended-precision, mod-divisor-past-2-63, mod-divisor-past-2-63-dividend-larger, mod-extended-ties-to-even, mod-loss-of-accuracy; `arith/test_4.R` cx-div-inf, cx-div-overflow, cx-div-smith, cx-pow-inf, cx-pow-integer, cx-pow-precision, cx-pow-whole-from-one; `math/test_1.R` math-digits-beyond-integer-range, math-infinite-digits, math-round-large-digits, math-round-scaling-underflow. Refused: `arith/test_4.R` cx-na-div-zero, cx-na-nan-divide, cx-pow-na-general, cx-pow-one (P24). In our own words: `arith/test_5.R` complex-after-warning-mod, mat-error-complex-mod-one-recycle, mat-error-complex-mod-warn, mat-error-complex-order-first, mat-error-complex-order-warn. By the lexer's rule for hexadecimal numbers below the normal range (H2): `print/test_2.R` number-hex-fraction-large-exponent, number-hex-range.

@@ -37,9 +37,13 @@ for (const where of ["engine", "python3"] as const) {
 
 for (const where of ["engine", "python3"] as const) {
   test(`the shorter ways of the join and the general ones agree (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 12778 of 12778 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 14836 of 14836 pass\n");
   });
 }
+
+test("every operator is a direct entry of base.py, nothing else is one, and each is computed by a part", { timeout: 120000 }, async () => {
+  assert.equal(await run("engine", "test_operators.py"), "476 calls of 18 operators reach their part\n");
+});
 
 test("programs as a statistics course has them print what R 4.5.3 prints", { timeout: 120000 }, () => {
   const cases = JSON.parse(readFileSync(join(DIR, "programs.json"), "utf8")) as [string, string][];

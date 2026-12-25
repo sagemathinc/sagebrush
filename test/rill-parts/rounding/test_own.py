@@ -811,7 +811,11 @@ def test_points_4_and_7_to_10():
                  vec(1, 1, kind='integer', names=['p', 'q'], levels=['u'], class_=['factor']), vec(1., 2., names=['p', 'q'], class_=['ts'], tsp=dbl([1, 2, 1])))
         for v in named:
             s = Session()
-            ok('point 7', outcome(f, v, one, s=s) == outcome(f, one, v, s=s) == 'NotSupported' and not s.warnings, (f, v))
+            # M116: these calls name no variable
+            keeps = not {'levels', 'tsp'} & set(v.attrs) and (v.type == 'double' or one.type == 'integer' and f in ('%%', '%/%'))
+            bare = {} if 'levels' in v.attrs else {k: w for k, w in v.attrs.items() if k != 'names'}
+            ok('point 7', (call(f, v, one, s=s).attrs or {}) == ({'names': v.attrs['names']} if keeps else {}) | bare, (f, v))
+            ok('point 7', (call(f, one, v, s=s).attrs or {}) == bare and len(s.warnings) == 2, (f, v))
         s = Session()
         plain = vec(1., 2., note=['n'])
         ok('point 7', call(f, plain, one, s=s).attrs == call(f, one, plain, s=s).attrs == plain.attrs and len(s.warnings) == 2, f)

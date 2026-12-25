@@ -7,7 +7,7 @@ import random
 from _rill import packed
 from _rill.operators import OPERATORS
 from _rill.parts.arithmetic import vector_ops as V
-from _rill.values import PartNA, cplx_of
+from _rill.values import Lang, PartNA, cplx_of, sym
 from rill_stub import NULL, BUILTINS, NotSupported, RError, RFunction, RList, RVector, REnvironment, Session, dbl, int_, lgl
 
 count, failed = 0, []
@@ -65,6 +65,28 @@ for op in general:
         ok(shown(RVector(got.type, list(got.data), got.attrs)) == shown(BUILTINS[op](Session(), None, [(None, a), (None, b)])), ("packed", op))
         ok(hasattr(got.data, "take"), ("packed result", op))
 
+# names of a longer vector beside an array of one element, "K" kept, "." dropped, as R 4.5.3 printed them for each type of
+# the vector and, within it, of the array: logical, integer, double, complex (row 58)
+IN_PLACE = {op: "..KK KK.K KKKK KKKK" for op in ("+", "-", "*", "%%", "%/%")} | {op: "..KK ...K KKKK KKKK" for op in "/^"}
+VARIABLE = "..KK ...K ...K ...."
+kinds = ("logical", True), ("integer", 2), ("double", 2.5), ("complex", 1j)
+x, m, bracket = sym("x"), sym("m"), lambda e: Lang(sym("("), [(None, e)])
+written = {"variable": x, "brackets": bracket(bracket(x)), "call": Lang(sym("c"), [(None, x)]), "expression": bracket(Lang(sym("-"), [(None, x)])), "dots": sym("...")}
+for op in IN_PLACE:
+    for (i, (kind, value)), (j, (other, single)) in itertools.product(enumerate(kinds), repeat=2):
+        if op[0] == "%" and "complex" in (kind, other):
+            continue
+        for dim in ([1, 1], [1], [1, 1, 1]):
+            names = RVector("character", ["a", "b", "c"])
+            v, one = RVector(kind, [value] * 3, {"names": names}), RVector(other, [single], {"dim": int_(dim)})
+            for how, e in [*written.items(), ("value", v)]:
+                row = VARIABLE if how in ("variable", "brackets") else IN_PLACE[op]
+                sess = Session()
+                got = OPERATORS[op](sess, Lang(sym(op), [(None, e), (None, m)]), [(None, v), (None, one)])
+                ok(got.attrs == ({"names": names} if row.split()[i][j] == "K" else None) and len(sess.warnings) == 1, ("names", op, kind, other, how))
+            got = OPERATORS[op](sess, Lang(sym(op), [(None, m), (None, x)]), [(None, one), (None, v)])
+            ok(got.attrs is None and len(got.data) == 3 and len(sess.warnings) == 2, ("names, array first", op, kind, other))
+
 # a complex number with one missing part (row 71)
 z, missing = cplx_of(None, 2.0), lambda v: (type(v) is PartNA, repr(v))
 ok(missing(BUILTINS["+"](Session(), None, [(None, RVector("complex", [z])), (None, dbl([1.0]))]).data[0]) == (True, repr(z)), "part + 1")
@@ -78,7 +100,6 @@ values = [NULL, RFunction(), REnvironment(), RList([]), RList([dbl([1.0]), NULL]
 for op in OPERATORS:
     run = OPERATORS[op]
     for a, b in itertools.product(values, repeat=2):
-        from _rill.values import Lang, sym
         args = [(None, a), (None, b)]
         try:
             run(Session(), Lang(sym(op), args), args)

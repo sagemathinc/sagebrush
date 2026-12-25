@@ -731,16 +731,11 @@ def _attribute(v, name):
     return None if value is NULL else value
 
 
-ONE_IN_AN_ARRAY = 'an array of one element beside a longer vector is taken as a vector'
-
-
-def _beside_one(vector, texts):
-    """Attributes of a longer vector beside an array of one element.  M28, M102"""
-    if texts is IN_FRAME:
-        return _without(vector, 'names').attrs
-    if _attribute(vector, 'names') is not None:
-        raise NotSupported('an operator on a vector with names and an array of one element')
-    return vector.attrs
+def _beside_one(name, call, vector, single, first, texts):
+    """Attributes of a longer vector beside an array of one element.  M28, M116"""
+    if first and texts is not IN_FRAME and vector_ops.names_stay(name, call, vector, single):
+        return vector.attrs
+    return _without(vector, 'names').attrs
 
 
 def _empty_shape(a, b):
@@ -749,21 +744,21 @@ def _empty_shape(a, b):
     return {} if names is None else {'names': names}
 
 
-def _shape(a, b, n, call, warn, texts):
+def _shape(name, a, b, n, call, warn, texts):
     """Attributes of the result, of type kind, of a binary operator on plain operands.  M12, M28"""
     if not a.attrs and not b.attrs:
         return None
     da, db = _attribute(a, 'dim'), _attribute(b, 'dim')
     if da is not None and db is not None:
         if list(da.data) != list(db.data):
-            raise RError('the two arrays have different dimensions', call)
+            raise RError(vector_ops.OTHER_EXTENTS, call)
     elif da is not None or db is not None:
         array, vector = (a, b) if da is not None else (b, a)
         if len(vector.data) > len(array.data) > 0:
             if len(array.data) > 1:
-                raise RError('the vector is longer than the array beside it', call)
-            warn(ONE_IN_AN_ARRAY)
-            return _beside_one(vector, texts)
+                raise RError(vector_ops.ARRAY_TOO_SHORT % (len(array.data), len(vector.data)))
+            vector_ops.warn_single(warn, array is a)
+            return _beside_one(name, call, vector, array, vector is a, texts)
     out, boxed = {} if n else _empty_shape(a, b), []
     for v in (b, a):                                    # the first operand has the last word
         if len(v.data) != n:
@@ -801,7 +796,7 @@ def _values(name, call, sess, a, b):
     if n == 0:
         return kind, []
     if n % na or n % nb:
-        sess.warn('the longer operand is not a whole number of copies of the shorter', call)
+        sess.warn(vector_ops.UNEVEN, call)
     with reserve(n, kind):
         if whole and nb == 1 and b.data[0]:             # M10
             c = b.data[0]
@@ -842,12 +837,12 @@ def _plain_pair(name, sess, call, a, b, texts=None):
     a, b = [RVector('integer', [], None) if v is NULL else v for v in (a, b)]                              # M29
     for v in (a, b):
         if not isinstance(v, RVector) or v.type not in COUNTED + ('complex',):
-            raise RError('an operand of this operator is not a number', call)
+            raise RError(vector_ops.NO_NUMBER, call)
     na, nb = len(a.data), len(b.data)
     if name in ('%%', '%/%') and 'complex' in (a.type, b.type) and na and nb:                              # M16
         raise RError('unimplemented complex operation', None)
 
-    attrs = _shape(a, b, max(na, nb) if na and nb else 0, call, lambda text: sess.warn(text, call), texts)
+    attrs = _shape(name, a, b, max(na, nb) if na and nb else 0, call, lambda text: sess.warn(text, call), texts)
     kind, data = _values(name, call, sess, a, b)
     return RVector(kind, data, attrs)
 
@@ -876,10 +871,6 @@ def _with_factor(name, sess, call, a, b, texts=None):
     sizes = [0 if v is NULL else len(v.data) if isinstance(v, (RVector, RList)) else None for v in (a, b)]
     if None in sizes:
         raise NotSupported('arithmetic on a factor and something that is no vector')
-    for vector, one in ((a, b), (b, a)):                # M102
-        if one is not NULL and _attribute(one, 'dim') is not None and len(one.data) == 1 < max(sizes) and _attribute(vector, 'names') is not None:
-            if texts is not IN_FRAME:
-                raise NotSupported('an operator on a vector with names and an array of one element')
     sess.warn('arithmetic has no meaning for a factor', call)
     return RVector('logical', [None] * max(sizes), None)
 
@@ -893,7 +884,10 @@ def _with_difftime(name, sess, call, a, b, texts=None):
     """M32, R53"""
     if name != '/' or _method(b) == 'difftime':
         raise RError('a time difference can only be divided, and by plain numbers', call)
-    result = _plain_pair(name, sess, call, _without(a, 'class', 'units'), b if b is NULL or not isinstance(b, RVector)
+    gone = ('class', 'units')
+    if isinstance(b, RVector) and _attribute(b, 'dim') is not None and len(b.data) == 1 < len(a.data) and b.type != 'complex':          # M116
+        gone += ('names',)
+    result = _plain_pair(name, sess, call, _without(a, *gone), b if b is NULL or not isinstance(b, RVector)
                          else _without(b, 'class', 'units'), texts)
     kept = {k: w for k, w in _only_difftime(a).attrs.items() if k in ('class', 'units')}
     return RVector(result.type, result.data, {**(result.attrs or {}), **kept})
@@ -906,7 +900,7 @@ def _with_series(name, sess, call, a, b, texts=None):
     series, other = (a, b) if _method(a) == 'series' else (b, a)
     size = 0 if other is NULL else len(getattr(other, 'data', ()))
     if size > len(series.data):
-        raise RError('the time series is shorter than the vector beside it', call)
+        raise RError(vector_ops.SERIES_TOO_SHORT, call)
     if _attribute(series, 'dim') is None and size > 1 and _attribute(other, 'dim') is not None:
         if list(_attribute(other, 'dim').data)[:1] != [len(series.data)]:
             raise RError('the matrix doesn\'t have a row for each time of the series', call)
@@ -1212,7 +1206,7 @@ def _beside_frame(sess, call, frame, other, width, rows):
     if other is NULL:
         other = RVector('integer', [], None)
     if not isinstance(other, RVector) or other.type not in COUNTED + ('complex', 'character'):     # M89: each column looks at the type
-        raise RError('an operand of this operator is not a number', call)
+        raise RError(vector_ops.NO_NUMBER, call)
     m = len(other.data)                                                             # M50, M84
     if m == 0:
         size = _attribute(other, 'dim')                                             # M71, M110
@@ -1411,7 +1405,7 @@ def _operate(name, sess, call, a, b, texts=None):
             raise RError('these two kinds of object don\'t go together', call)
         raise NotSupported('an operator on two objects whose classes have different rules')
     if not {of_a, of_b} & {'frame', 'factor', 'ordered'} and (isinstance(a, RList) or isinstance(b, RList)):          # M40
-        raise RError('a list is no operand of this operator', call)
+        raise RError(vector_ops.NO_NUMBER, call)
     return METHODS[of_a or of_b](name, sess, call, a, b, texts)
 
 
