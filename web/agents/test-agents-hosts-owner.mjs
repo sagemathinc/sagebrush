@@ -176,7 +176,9 @@ try {
     answer();
     const back = await seen(P, `!document.body.classList.contains("hosts-ask")`) && await words();
     ok(t0.length === 2 && /My notes/.test(w0) && !HERS.test(w0) && /secret-plan/.test(back), "a host's file beside a chat of this browser's own, the answer on its way: named neither in the chat's list of files nor in the line about its text; then it is", { t0, w: HERS.exec(w0)?.[0], back: /secret-plan/.test(back) });
-    ok(/My notes[^]*secret-plan/.test(await P.ev(`document.querySelector(".arts-dlg")?.innerText ?? ""`)) && /secret-plan/.test(await P.ev(`document.querySelector("#artifacts .pane-bar")?.innerText ?? ""`)), "…both of them");
+    // (the file's tab is made again for its host, now known: its line is empty until the host's answer, or that there's none)
+    const line = await seen(P, `/secret-plan/.test(document.querySelector("#artifacts .pane-bar")?.innerText ?? "")`), both = [await P.ev(`document.querySelector(".arts-dlg")?.innerText ?? ""`), await P.ev(`document.querySelector("#artifacts .pane-bar")?.innerText ?? ""`)];
+    ok(line && /My notes[^]*secret-plan/.test(both[0]), "…both of them", both);
     // (somebody else)
     await beside();
     answer = hold0(); who = "acct-2";
