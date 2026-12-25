@@ -9,7 +9,7 @@
 //     watches it and the page is looked at.
 import { openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import { loopbackState } from "../../workspace/hostlink/loopback";
-import { breaks, connection, linkOf, openings, type HostLink, type WayIn } from "./host-live";
+import { breaks, connection, drops, linkOf, NEAR_MS, openings, type HostLink, type WayIn } from "./host-live";
 
 /** Tried after this long: first, then after each failure. */
 const SOON_MS = 300, AGAIN_MS = [30_000, 120_000, 600_000, 1_800_000];
@@ -17,8 +17,6 @@ const SOON_MS = 300, AGAIN_MS = [30_000, 120_000, 600_000, 1_800_000];
 const LASTED_MS = 60_000;
 /** …nor was one that broke within this after the network came back: it was the old network's. */
 const CHANGED_MS = 10_000;
-/** The host's port is on this device or it isn't: not waited for longer. */
-const NEAR_MS = 1500;
 const looked = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 
 type Tries = { failed: number; timer?: ReturnType<typeof setTimeout>; trying: boolean; first: boolean };
@@ -34,8 +32,7 @@ async function tryNear(L: HostLink, again: boolean): Promise<boolean> {
   const h = await openHost({ ...L.record, relay: undefined, port: p.port }, { relays: [], handshakeMs: NEAR_MS, askMs: NEAR_MS, ...on });
   if ("failed" in h) return false;
   if (!canMove(L)) { h.client.close(1000, "not needed"); return true; }
-  take(h.client, "near", h.hello);
-  return true;
+  return take(h.client, "near", h.hello);
 }
 /** A direct connection, if the host takes them. */
 async function tryDirect(L: HostLink): Promise<boolean> {
@@ -45,8 +42,7 @@ async function tryDirect(L: HostLink): Promise<boolean> {
   const { take, ...on } = connection(L), d = await openDirect(L.record, over, L.direct, on);
   if (!d) return false;
   if (!canMove(L)) { d.client.close(1000, "not needed"); return true; }
-  take(d.client, "direct", d.hello);
-  return true;
+  return take(d.client, "direct", d.hello);
 }
 const canMove = (L: HostLink) => !L.dropped && !!L.client && L.way === "relay";
 
@@ -68,6 +64,7 @@ function soon(L: HostLink, ms = AGAIN_MS[Math.min(triesOf(L).failed, AGAIN_MS.le
 }
 openings.add((L) => { links.add(L); if (L.way === "relay") soon(L); else clearTimeout(triesOf(L).timer); });
 breaks.add((L, lived) => { const t = triesOf(L); if (lived < LASTED_MS && performance.now() - changed > CHANGED_MS) t.failed++; else t.failed = 0; t.first = false; });
+drops.add((L) => { links.delete(L); clearTimeout(all.get(L)?.timer); });
 let hiddenAt = 0, changed = -Infinity;
 /** The device may be on another network now: every way may be there again. (One that isn't through the relay just now is
  *  told by its opening.) */

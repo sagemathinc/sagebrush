@@ -53,7 +53,7 @@ export class DirectError extends Error { constructor(message: string, public rea
 
 const ownNets = (): Net[] => Object.values(networkInterfaces()).flatMap((l) => (l ?? []).filter((x) => !x.internal).map((x) => ({ address: x.address, netmask: x.netmask })));
 
-type Entry = { n: number; key: string; from: string; up: boolean; over: boolean; h: ReturnType<typeof noiseServer>; timer?: ReturnType<typeof setTimeout>; answer?: (s: Side | null) => void };
+type Entry = { n: number; key: string; from: string; up: boolean; over: boolean; h: ReturnType<typeof noiseServer>; timer?: ReturnType<typeof setTimeout>; answer?: (s: Side | null) => void; /** it waits for the offer's connection to close no more */ off?: (() => void) | void };
 
 export function startDirect(o: DirectOptions) {
   const limits = { ...DEFAULTS.direct, ...o.limits };
@@ -116,6 +116,7 @@ export function startDirect(o: DirectOptions) {
     e.over = true;
     all.delete(e.n);
     clearTimeout(e.timer);
+    e.off?.(); e.off = undefined;
     e.answer?.(null);
     try { e.h.closed(); } catch (x) { wrong(x); }
     clearTimeout(idle);
@@ -132,7 +133,7 @@ export function startDirect(o: DirectOptions) {
   return {
     mode: o.mode,
     /** An offer of the device `from.key`, made on its connection `from.id`: this host's part. */
-    async offer(from: { id: string; key: string; onClose(f: () => void): void }, side: Side): Promise<Side> {
+    async offer(from: { id: string; key: string; onClose(f: () => void): (() => void) | void }, side: Side): Promise<Side> {
       const now = performance.now();
       offers = offers.filter((x) => now - x.at < 60_000);
       const its = (l: Iterable<{ key: string }>) => [...l].filter((x) => x.key === from.key).length;
@@ -149,11 +150,11 @@ export function startDirect(o: DirectOptions) {
           send: (b) => { if (!e.over) run?.say(frame(KIND.data, n, b)); },
           // (as a socket's: told after, never in the middle of what closes it)
           close: (code, reason) => queueMicrotask(() => close(e, code ?? 1000, reason ?? "")),
-        }, { ...o.handlers, open(c) { e.up = true; clearTimeout(e.timer); o.handlers.open(c); } }, o.log, from.key),
+        }, { ...o.handlers, open(c) { e.up = true; clearTimeout(e.timer); e.off?.(); e.off = undefined; o.handlers.open(c); } }, o.log, from.key),
       };
       all.set(n, e);
       e.timer = setTimeout(() => close(e, 4408, "it didn't open in time"), limits.openMs);
-      from.onClose(() => { if (!e.up) close(e, 4408, "the offer's connection closed"); });
+      e.off = from.onClose(() => { if (!e.up) close(e, 4408, "the offer's connection closed"); });
       const answer = await new Promise<Side | null>((done) => { e.answer = done; if (e.over) { done(null); return; } r.say(frame(KIND.offer, n, JSON.stringify({ side: { ...side, candidates }, stun: o.mode === "on" }))); });
       e.answer = undefined;
       if (!answer || e.over) throw new DirectError("no direct connection could be prepared", "failed");

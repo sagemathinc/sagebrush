@@ -268,5 +268,15 @@ const { updatesOf } = await import("./page/host-update.ts");
   await sleep(5300);
   ok(late.ended?.reason === "not needed" && l.client === relay && !relay.ended, "…and the port, once it does answer, is let go", [late.ended, l.way]);
   dial = null; dropLink(l.record.id);
+}
+// ---- links forgotten aren't kept by what looks for better ways
+{
+  await import("./page/host-way.ts");
+  const refs = [];
+  (() => { for (let i = 0; i < 6; i++) { const l = linkOf({ ...record, id: `r${i}`.padEnd(26, "r") }); connection(l).take(stand("relay"), "relay", hello); refs.push(new WeakRef(l)); dropLink(l.record.id); } })();
+  for (let i = 0; i < 10 && refs.some((r) => r.deref()); i++) { await sleep(300); Bun.gc(true); }
+  // (the last one's may still be on the stack)
+  ok(refs.filter((r) => r.deref()).length <= 1, "hosts that were forgotten: nothing keeps their links", refs.filter((r) => r.deref()).length);
+}
 ok(three.ended?.[1] === "forgotten" && four.ended?.[1] === "forgotten", "a host forgotten: its connection is closed, and one moved from that still waits", [three.ended, four.ended]);
 done();

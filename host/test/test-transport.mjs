@@ -20,6 +20,8 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
+const hooks = [];
+verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { const off = ["a", "b", "c"].map((x) => ctx.conn.onClose(() => hooks.push(x))); off[1](); off[1](); return {}; } });
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
@@ -98,6 +100,9 @@ let A;
   await from("null"); await from("https://a.example/evil; rm");
   for (let i = 0; i < 40; i++) await from(`https://p${i}.example`);
   ok(count(" was refused: it isn't one") === 20 && count("other.example was refused") === 1 && !lines.some((l) => /example\/evil|page of null/.test(l)), "…at most twenty of them, and only what is a page's address", count(" was refused: it isn't one"));
+  const C = await connectClient({ ...at, device: A.device });
+  await C.client.hello({ kind: "cli" }); await C.client.call("chat.hooks", {}); C.client.close();
+  ok(await until(() => hooks.length === 2, 3000) && hooks.join() === "a,c", "what waits for a connection to close runs then, and one that was taken off again doesn't", hooks);
   ok((await A.client.call("ping", {})).result !== undefined, "ping is answered");
 }
 

@@ -112,7 +112,7 @@ export function linkOf(record: HostRecord): HostLink {
 }
 
 /** Told of each opening, a move to another way too; and as one that wasn't the relay's broke, after how long. */
-export const openings = new Set<(L: HostLink) => void>(), breaks = new Set<(L: HostLink, lived: number) => void>();
+export const openings = new Set<(L: HostLink) => void>(), /** …and of one forgotten */ drops = new Set<(L: HostLink) => void>(), breaks = new Set<(L: HostLink, lived: number) => void>();
 /** How long calls wait for the relay when a better way broke, before anybody is told. */
 const QUIET_MS = 4000;
 /** A connection moved from is closed once its calls are answered, this long after at the least and at the most. */
@@ -397,6 +397,7 @@ export function dropLink(id: string) {
   L.client = null; L.way = null; L.down = "forgotten";
   for (const o of [...L.left]) try { o.close(1000, "forgotten"); } catch {}
   each(L.state);
+  each(drops, L);
   L.notify.clear(); L.state.clear(); L.tried.clear(); L.answers.clear();
   try { c?.close(1000, "forgotten"); } catch {}
 }

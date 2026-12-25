@@ -193,6 +193,18 @@ ok(A.hello.result?.direct === "local", "a host that takes direct connections say
   here.close(); there.close(); await o.pc.close();
 }
 
+// ---- what's over isn't kept by the connection it was offered over
+{
+  const D = startDirect({ keys: T.keys, mode: "local", handlers: { open() {}, text() {}, close() {} }, log() {}, limits: { ...limits, openMs: 1500 } });
+  const hooks = new Set(), from = (key) => ({ id: key, key, onClose(f) { hooks.add(f); return () => hooks.delete(f); } }), pcs = [];
+  for (let i = 0; i < 5; i++) pcs.push((await offer({ call: async (_, side) => ({ result: await D.offer(from(`k${i}`), side) }) })).pc);
+  const device = newDevice(), o = await offer({ call: async (_, side) => ({ result: await D.offer(from(keyOf(device)), side) }) }), n = hooks.size, socket = await o.open();
+  const up = connectClient({ hostId: T.keys.id, hostKey: T.keys.noise.raw, socket, device });
+  socket.onopen();
+  ok(!!(await Promise.race([up, sleep(3000)]))?.client && n > 1 && await until(() => D.size === 1, 5000) && hooks.size === 0, "attempts that came to nothing, and one that came to a connection: none of them waits any more for the offer's connection to close", { n, hooks: hooks.size, size: D.size });
+  D.stop(); for (const x of [...pcs, o.pc]) await x.close();
+}
+
 // ---- nothing stays open
 const taken = async (a) => { const u = createSocket(a.ip.includes(":") ? "udp6" : "udp4"); const r = await new Promise((r) => { u.once("error", () => r(true)); u.bind(a.port, a.ip, () => r(false)); }); try { u.close(); } catch {} return r; };
 {

@@ -116,7 +116,9 @@ export function startTransport(o: TransportOptions) {
         notify: (method, params) => l.paired && !l.closed && states.get(conn) === l && send(l, { jsonrpc: "2.0", method, params }),
         onClose: (f) => {
           if (l.closed) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } return; }
-          (l.onClose ??= []).push(f);
+          const all = (l.onClose ??= []);
+          all.push(f);
+          return () => { const i = all.indexOf(f); if (i >= 0) all.splice(i, 1); };
         },
       },
     };
