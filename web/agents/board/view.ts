@@ -464,9 +464,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   function card(p: Pane, x: Post): HTMLElement {
     return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text));
   }
-  /** Run a call from a card: its buttons wait, what went wrong is said in it (and `refused` done, at once), and the thread is read again. */
-  async function act(p: Pane, card: HTMLElement, method: string | (() => Promise<Answer>), params: unknown, done?: (r: any) => string | void, refused?: () => void) {
+  /** Run a call from a card: its buttons wait, what went wrong is said in it (and `refused` done, at once: true if it put a
+   *  question there), and the thread is read again. */
+  const tries = new WeakMap<HTMLElement, number>();
+  async function act(p: Pane, card: HTMLElement, method: string | (() => Promise<Answer>), params: unknown, done?: (r: any) => string | void, refused?: () => boolean) {
     if (acting.has(card)) return false;
+    const nth = (tries.get(card) ?? 0) + 1;
+    tries.set(card, nth);
     // (its boxes stay as they were sent: words typed while it's saved would go with the draft)
     const bs = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")], ts = [...card.querySelectorAll("textarea")];
     const k = `${p.host}/${p.id}/${card.dataset.post}`;
@@ -476,7 +480,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     // (another card of it, drawn since: as it is once this is known)
     if (pane !== p && pane?.host === p.host && pane.id === p.id) { const q = pane; setTimeout(() => { if (pane === q && q.t) drawPosts(q); }, 0); }
     acting.delete(card); saving.delete(k); card.removeAttribute("aria-busy"); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
-    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; refused?.(); if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true); if (pane === p && !card.isConnected) o.toast(r.no, 6000); } return false; }
+    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; const asked = !!refused?.(); if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true);
+      // (its card gone with that: said below. Not where the person has answered since, there or by another try: it's settled)
+      if (pane === p && !card.isConnected && tries.get(card) === nth && !(asked && p.all.some((y) => y.id === card.dataset.post))) o.toast(r.no, 6000); } return false; }
     const m = done?.(r.ok);
     if (m) o.toast(m, 5000);
     p.editing.delete(card.dataset.post!); cards.delete(card.dataset.post!);
@@ -571,13 +577,16 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
       }, null, () => { clear(); return "Changed. Agents that had it get it again, marked as changed."; }, () => {
         // (left, or cancelled, meanwhile: its draft is as that made it)
-        if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return;
+        if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return false;
         // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
         const kept = same(who.to(), x.to);
         if (until.value === dateOf(x.until)) until.value = dateOf(now.until);
-        x = now;
+        const it = x = now;
+        // (the thread too, which may be read again only later: Keep theirs shows it)
+        p.all = p.all.map((y) => (y.id === it.id ? it : y));
         if (kept) { draft(key + "to", ""); const w = whose(); who.el.replaceWith(w.el); who = w; }
         keep(); ask(); from = performance.now() + 600;
+        return true;
       });
     };
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) void save(); } else if (e.key === "Escape") { e.stopPropagation(); if (!typed()) stop(); } };
