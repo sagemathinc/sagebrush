@@ -3253,10 +3253,10 @@ class Panel:
         return any(lo <= v <= hi for v in vals)
 
     def _ylabels_shown(self, angle=True):
-        # (whether the major y tick labels are drawn: not when hidden (labelleft=False, a twin's labelright=False; a
-        # colorbar's always), nor (angle) turned a non-finite angle, which matplotlib's renderer draws nowhere)
+        # (whether the major y tick labels are drawn: not when hidden (labelleft=False, a twin's or a colorbar's
+        # labelright=False), nor (angle) turned a non-finite angle, which matplotlib's renderer draws nowhere)
         o = self.options
-        shown = o.get("ytick_labels") is not False or (o.get("yaxis_side") == "right" and not o.get("twin_host"))
+        shown = o.get("ytick_labels") is not False
         return shown and (not angle or _tick_angle(o.get("ytick_rotation")) is not None)
 
     def _ylabel_lost(self, yt, lo, hi, log):
@@ -3376,6 +3376,45 @@ class Panel:
             P = getattr(self, "_plot_box", None)
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
+
+    def _right_label(self, P, yt):
+        # (how far right of its bar a colorbar's label starts, as matplotlib places it: 4 points beyond the widest tick
+        # label drawn, major (7 points out: a tick's 3.5 and its pad's 3.5) or minor (5.4), measured, turned or not)
+        o, pt, ts, end = self.options, 100 / 72, self._font("y", "tick"), 0.0
+        sets = [(yt, "ytick", 7.0)] if self._ylabels_shown() else []
+        if o.get("yminor") and o.get("yminor_labels") is not False:
+            majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
+            sets.append((self._minor_labels("y", majors, P.ylo, P.yhi, P.ylog), "yminor", 5.4))
+        lo, hi = sorted((P.ylo, P.yhi))
+        slack = 1e-9 * (hi - lo)
+        for labs, kind, out in sets:
+            t = _tick_angle(o.get(kind + "_rotation"))
+            if t is None:
+                continue
+            c, n = abs(math.cos(math.radians(t))), abs(math.sin(math.radians(t)))
+            for v, s in labs:
+                if s and lo - slack <= v <= hi + slack:
+                    bold = o.get(kind + "_weight") == "bold"
+                    w, h = self._drawn_width(s, ts, bold), self._text_extent(s, ts, bold)[2]
+                    end = max(end, out * pt + w * c + h * n)
+        return end + 4 * pt
+
+    def _drawn_width(self, s, ts, bold):
+        # (the width of a tick label s (SVG) as drawn: math's sub- and superscripts at their own size, the zero-width
+        # spaces that end them taking none)
+        if "<" not in s:
+            return self._text_extent(s, ts, bold)[0]
+        import re
+        w, sizes = 0.0, [1.0]
+        for run in re.split(r"(<[^>]*>)", s.replace("\u200b", "")):
+            if run.startswith("</"):
+                sizes = sizes[:-1] or [1.0]
+            elif run.startswith("<"):
+                k = re.search(r'font-size="([\d.]+)%"', run)
+                sizes.append(sizes[-1] * (float(k.group(1)) / 100 if k else 1.0))
+            elif run:
+                w += self._text_extent(run, ts * sizes[-1], bold)[0]
+        return w
 
     def _grid_svg(self, P, xt, yt, lines, cid):
         """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
@@ -3696,7 +3735,8 @@ class Panel:
                 lwr = self._left_room(yt, P.ylo, P.yhi, P.ylog)
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
-                    cx = P.left + pw + self._right_room(yt) + yls * 0.55 + pad
+                    cx = P.left + pw + (self._right_label(P, yt) + yls / 2 if o.get("colorbar") else
+                                        self._right_room(yt) + yls * 0.55) + pad
                     rot = 90 if o.get("ylabel_rotation") == 90 else -90
                 else:
                     cx, rot = P.left - lwr - yls * 0.55 - pad, -90

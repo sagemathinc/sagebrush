@@ -6307,9 +6307,9 @@ class Axes:
                     self._opts[key] = self._opts[kept] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
-        # (a twin's (twinx) y tick labels on the right: labelright)
-        twin = "_twin_host" in self.__dict__
-        # (bottom/left: whether the tick marks are drawn, as matplotlib's; a twin's on the right)
+        # (the y tick labels on the right, a twin's (twinx) or a vertical colorbar's: labelright)
+        twin = "_twin_host" in self.__dict__ or bool(self._opts.get("_colorbar")) and self._opts.get("yaxis_side") == "right"
+        # (bottom/left: whether the tick marks are drawn, as matplotlib's; those on the right: right)
         marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
         for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
             # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
@@ -7770,6 +7770,8 @@ class Axes:
             o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
+        if self._opts.get("_colorbar"):
+            o["colorbar"] = True  # (its label placed by its measured tick labels)
         if "_twin_host" in self.__dict__:
             o["twin_host"] = True
             o["yaxis_side"], o["ylabel_rotation"] = "right", 90
