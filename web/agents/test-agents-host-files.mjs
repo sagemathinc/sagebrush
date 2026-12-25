@@ -956,6 +956,26 @@ try {
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
 
+  // ---- a reload: the Files list where it was scrolled to
+  if (!(await ev(`!!${row("notes.txt")}`))) await press(row("proj/"));
+  for (let i = 10; i < 60; i++) writeFileSync(join(home, "proj", `list${i}.txt`), "x");
+  await until(`!!${row("list59.txt")}`, 15000);
+  const scroller = `document.querySelector("#side-files-body .ft-scroll")`;
+  /** the row at the list's top, and where it is */
+  const atTop = () => ev(`(() => { const y = ${scroller}.getBoundingClientRect().top, r = [...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.getBoundingClientRect().bottom > y); return r && [r.dataset.path, Math.round(r.getBoundingClientRect().top - y)]; })()`);
+  await ev(`(${scroller}.scrollTop = ${row("list30.txt")}.getBoundingClientRect().top - ${scroller}.getBoundingClientRect().top + ${scroller}.scrollTop + 7, true)`);
+  await sleep(200);
+  const top0 = await atTop();
+  await send("Page.reload");
+  await sleep(500);
+  await seen(`!!${row("list59.txt")}`, 20000);
+  let top1 = null;
+  for (let i = 0; i < 40 && JSON.stringify(top1) !== JSON.stringify(top0); i++) { await sleep(100); top1 = await atTop(); }
+  await sleep(1500);
+  ok("HF-reload-scroll", top0?.[0] === "/proj/list30.txt" && JSON.stringify(await atTop()) === JSON.stringify(top0), "…and the Files list is scrolled to where it was", { top0, now: await atTop() });
+  for (let i = 10; i < 60; i++) rmSync(join(home, "proj", `list${i}.txt`));
+  await until(`!${row("list59.txt")}`, 15000);
+
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name
   const onHost = new Place({ home, dir: hostOpts.dir });

@@ -12,7 +12,7 @@
 import { type Download, leftWords, type Moved, saveBlob } from "./place-download";
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
-import { FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
+import { FILES_AT_KEY, FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
 
 export type HostState = "connected" | "connecting" | "offline";
 export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string;
@@ -831,6 +831,28 @@ export function createFiles(hooks: TreeHooks) {
     if (ed >= 0) scrollToIndex(ed);
     else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
+    if (back) backTo();
+  }
+  // (a reload: the list where it was scrolled to, as soon as the row that was at its top is there, its host asked again;
+  //  and kept there while more comes above it, till the person does anything in the list)
+  let back: { key: string; dy: number; until: number } | null = null;
+  function backTo() {
+    const i = indexOfKey(back!.key);
+    if (Date.now() > back!.until) { back = null; return; }
+    if (i < 0) return;
+    if (topsFor !== rows || topsStale) measureTops();
+    const { sc, y0 } = view(), by = tops[i] - back!.dy - y0;
+    if (Math.abs(by) >= 1) { sc.scrollTop += by; if (rows.length > FULL) paint(); }
+  }
+  function keepAt() {
+    try {
+      const { sc, y0 } = view();
+      if (!sc.clientHeight) return;
+      if (topsFor !== rows || topsStale) measureTops();
+      const r = sc.scrollTop > 0 ? rows[rowAt(y0)] : undefined;
+      if (r) sessionStorage.setItem(FILES_AT_KEY, JSON.stringify({ key: r.key, dy: Math.round(tops[indexOfKey(r.key)] - y0) }));
+      else if (!back) sessionStorage.removeItem(FILES_AT_KEY);
+    } catch {}
   }
 
   // ---- drawn: only the rows in view (Dec 19 2026: a folder of 100,000 entries drew 100,000 rows). Every row is in
@@ -1687,6 +1709,9 @@ export function createFiles(hooks: TreeHooks) {
       const sc = scroller();
       sc.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") new ResizeObserver(onScroll).observe(sc);
+      try { const v = JSON.parse(sessionStorage.getItem(FILES_AT_KEY) ?? "null"); if (typeof v?.key === "string" && Number.isFinite(v.dy)) back = { key: v.key, dy: v.dy, until: Date.now() + 30_000 }; } catch {}
+      for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) sc.addEventListener(t, () => { back = null; }, { capture: true, passive: true });
+      window.addEventListener("pagehide", keepAt);
     }
     // (this computer's network back: each place that was offline tried; in the background, once the page is looked at)
     const online = () => {
