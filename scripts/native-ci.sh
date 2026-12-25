@@ -26,6 +26,9 @@ SAGEBRUSH_ADDON="$dir/sagebrush.node"
 SAGEBRUSH_ADDON_SHA256=$( (command -v sha256sum > /dev/null && sha256sum "$SAGEBRUSH_ADDON" || shasum -a 256 "$SAGEBRUSH_ADDON") | cut -d' ' -f1)
 SAGEBRUSH_ENGINE=native
 export SAGEBRUSH_ADDON SAGEBRUSH_ADDON_SHA256 SAGEBRUSH_ENGINE
+# (a process that dies by a signal below leaves its native stacks in the log, after its command's own output)
+. scripts/native-stacks.sh
+stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"
 
 # (a second addon, with the test hooks, for the panic rows only: never the one the corpora run on)
 if in_part node; then
@@ -49,6 +52,7 @@ run() {
   echo "::group::$*"
   "$@" || failed="$failed [$*]"
   echo "::endgroup::"
+  stacks_print
 }
 if in_part node; then
   run node --test engine/node/test/abi.test.mjs dist/test/native-select.test.js
