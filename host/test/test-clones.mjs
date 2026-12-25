@@ -401,6 +401,20 @@ H.stop();
     const got = [undefined, "shared", "mine", "source", ["other"], []].map(of);
     ok(got.join(" ") === "proj| proj| own,proj| other,proj|other other|other |", "shared (the default), mine, the source's, or a list: each with what's wider than the asking agent's marked", got);
   }
+  // (whose mode: the clone's is its source's, and one the asking agent doesn't have is marked)
+  {
+    const v = setup(join(home, "u-mode")), D = v.open(), mode = (id, m) => { const c = v.chats.get(id); if (m) c.mode = m; else delete c.mode; };
+    const of = (mine, theirs, source = "agent-b") => { mode(A, mine); if (source !== "self") mode(at(1), theirs); const r = D.ask(A, { reason: "x", source }), g = D.get(r.id); D.decline(r.id); return `${g.facts.requester.mode ?? "-"} ${g.facts.source.mode ?? "-"} ${g.widerMode}`; };
+    const got = [of("plan"), of("plan", "acceptEdits"), of("plan", "read-only/never"), of("plan", "plan"), of("plan", null, "self"), of(null, "plan"), of(null)];
+    ok(got.join("; ") === "plan - true; plan acceptEdits true; plan read-only/never true; plan plan false; plan plan false; - plan false; - - false", "a mode the asking agent doesn't have is marked; its own isn't, nor any where it's on the default", got);
+    t += 3_600_001;
+    mode(A, null); mode(at(1), null);
+    const r = D.ask(A, { reason: "x", source: "agent-b" }), q = D.get(r.id);
+    mode(A, "plan");
+    ok(!q.widerMode && !D.approve(r.id, q.sha).ok && D.get(r.id).state === "void", "the asking agent's mode changed since it was shown: void", D.get(r.id));
+    const s = D.ask(A, { reason: "x", source: "agent-b" }), g = D.list().find((x) => x.id === s.id);
+    ok(g.widerMode === true && D.approve(s.id, D.get(s.id).sha).ok && v.open().get(s.id).widerMode === true, "marked in the list too, and after a restart; the person may approve it", g);
+  }
   // (a request edited on disk)
   {
     const d = join(home, "u-mac"), v = setup(d), D = v.open(), r = D.ask(A, { reason: "x" }), keep = D.ask(A, { reason: "y" });

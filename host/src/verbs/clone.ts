@@ -4,7 +4,8 @@
 //                                       sensorsLeft}   (the person's own clone of a conversation; tags: the source's
 //                                       unless given; sensors: how many were copied, each waiting for its own approval)
 //   clone.list {conversation?}       -> {requests}     (what agents asked, waiting and decided; one conversation's)
-//   clone.get {id}                   -> {request}      (every fact it asks for, and the sha that approves just that)
+//   clone.get {id}                   -> {request}      (every fact it asks for, and the sha that approves just that; what
+//                                       the asking agent doesn't have itself is marked: wider, its tags, and widerMode)
 //   clone.approve {id, sha, tags?, summary?, sensors?} -> as clone.make   (only what was asked, or less; a tag the asking
 //                                       agent hasn't, and a summary of another's conversation, only when named here)
 //   clone.decline {id}               -> {declined}

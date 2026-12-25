@@ -15,7 +15,8 @@
 //     Approving works them out again: anything different (a tag, the model, a switch, a conversation gone, the handle
 //     taken) and the request is void, and the agent asks again;
 //   - the person can only narrow it: fewer tags, no summary, no sensors. What reaches beyond the agent that asked goes in
-//     only when the approval names it: a tag that agent hasn't, a summary of another agent's conversation;
+//     only when the approval names it: a tag that agent hasn't, a summary of another agent's conversation.
+//     The clone's mode is its source's; one the asking agent doesn't have is marked (widerMode);
 //   - it's decided once: "approving" is on disk before the clone is made, so neither a second approval nor a restart
 //     makes another. A clone counts once its end is on disk too: one that isn't there yet is removed, now or at the
 //     next start (it's known by the key it was made with), and so nobody is told of one that doesn't last;
@@ -46,7 +47,7 @@ const KEY_RE = /^clone-[0-9a-f]{24}$/;
 const BRIEF_RE = /^brief-([a-z2-7]{16})\.txt$/, BRIEF_PART_RE = /^\.brief-[a-z2-7]{16}\.txt\.[0-9a-f]{12}\.tmp$/;
 
 export type Facts = {
-  requester: Party;
+  requester: Party & { /** its mode, if not the default */ mode?: string };
   source: Party & { agent: ChatAgent; model: string | null; effort: string | null; /** its mode (agents/modes.ts), if not the default: the clone gets it too */ mode?: string; folder: string; open: Record<string, unknown> | null };
   /** the clone's: its handle (null: none, and then no tags) and its tags; whether a summary of the source and copies of
    *  its sensors (each by its spec's sha256; null: not asked) are asked for */
@@ -66,7 +67,7 @@ const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "obj
 const isTags = (x: unknown): x is string[] => Array.isArray(x) && x.length <= MAX_TAGS && x.every((t) => typeof t === "string" && TAG_RE.test(t)) && new Set(x).size === x.length;
 const isHandle = (x: unknown) => x === null || (typeof x === "string" && HANDLE_RE.test(x));
 const isParty = (x: any) => isObj(x) && typeof x.conversation === "string" && CHAT_ID_RE.test(x.conversation) && typeof x.title === "string" && isHandle(x.handle) && isTags(x.tags);
-const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && typeof f.source.agent === "string" && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (f.source.mode === undefined || typeof f.source.mode === "string")
+const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && (f.requester.mode === undefined || typeof f.requester.mode === "string") && isParty(f.source) && typeof f.source.agent === "string" && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (f.source.mode === undefined || typeof f.source.mode === "string")
   && typeof f.source.folder === "string" && (f.source.open === null || isObj(f.source.open)) && isHandle(f.handle) && isTags(f.tags) && typeof f.summary === "boolean"
   && (f.sensors === null || (Array.isArray(f.sensors) && f.sensors.every((x: any) => isObj(x) && [x.title, x.kind, x.sha].every((y) => typeof y === "string"))));
 const isKept = (r: any): r is Kept => isObj(r) && typeof r.id === "string" && CLONE_ID_RE.test(r.id) && Number.isFinite(r.at) && typeof r.reason === "string" && isFacts(r.facts) && STATES.includes(r.state)
@@ -151,13 +152,14 @@ export function openClones(o: ClonesOptions) {
   const party = (conversation: string): Party => ({ conversation, title: titleOf(conversation), handle: o.messages.handleOf(conversation) ?? null, tags: [...o.messages.tagsOf(conversation)].sort() });
   type Asked = Pick<Facts, "handle" | "tags" | "summary"> & { sensors: boolean };
   function factsNow(requester: string, source: string, a: Asked): Outcome<{ facts: Facts }> {
-    if (!metaOf(requester)) return { ok: false, why: "the conversation that asked is gone" };
+    const by = metaOf(requester);
+    if (!by) return { ok: false, why: "the conversation that asked is gone" };
     // (an open model must not ask for a wider agent than itself: nor may one that was something else as it asked)
     if (o.chats.openModelsOf(requester) !== null) return { ok: false, why: "an open model can't ask for a clone" };
     const m = metaOf(source);
     if (!m) return { ok: false, why: "the conversation to clone is gone" };
     const model = m.model ?? null;
-    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...(m.mode ? { mode: m.mode } : {}), ...said(o.reach(m.agent, model, m)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
+    return { ok: true, facts: { requester: { ...party(requester), ...(by.mode ? { mode: by.mode } : {}) }, source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...(m.mode ? { mode: m.mode } : {}), ...said(o.reach(m.agent, model, m)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string): string | null {
@@ -249,11 +251,15 @@ export function openClones(o: ClonesOptions) {
   }
 
   const widerOf = (f: Facts) => f.tags.filter((t) => !f.requester.tags.includes(t));
+  /** Whether the clone's mode is one the asking agent doesn't have. (One on the default may do everything already; a mode
+   *  is of one program, so another program's is another mode; an open model has none.) */
+  const widerModeOf = (f: Facts) => f.requester.mode !== undefined && f.requester.mode !== f.source.mode;
   const byId = (id: string) => st.requests.find((r) => r.id === id);
   const view = (r: CloneRequest) => ({
     id: r.id, at: r.at, expires: r.at + CLONE_LIMITS.ttlMs, state: r.state, reason: r.reason, facts: r.facts,
     /** the tags it would have that the agent asking hasn't (each names whom it may write to, and a memory group) */
     wider: widerOf(r.facts),
+    widerMode: widerModeOf(r.facts),
     ...(r.decided ? { decided: r.decided } : {}), ...(r.why ? { why: r.why } : {}), ...(r.conversation && r.state === "approved" ? { conversation: r.conversation, tags: r.tags ?? [] } : {}),
   });
   const reaches = (f: Facts) => Object.fromEntries(f.tags.map((t) => [t, o.messages.directory().filter((x) => x.tags.includes(t)).map((x) => x.handle)]));
