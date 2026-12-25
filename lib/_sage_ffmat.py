@@ -3605,7 +3605,7 @@ class FFMatrix:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
                 e = 0
-        e = int(e)
+        e = 0 if e is None else _ff._exponent(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if e < 0:

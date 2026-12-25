@@ -1938,6 +1938,8 @@ class Series:
             return None
         if _residues(self._R._base) and (isinstance(o, float) or _inexact_parent(o) is not None):
             return None
+        if type(o).__name__ == "MFraction" and self._R._base in (_sa().ZZ, _sa().QQ):
+            return None  # (a constant one converts, but QQ(x,y) and QQ[[t]] have no common parent)
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
             o = self._R._base(o)
@@ -2439,6 +2441,8 @@ class Series:
         if self._residue_target(o, "/") is not None:
             return self._lift_base(o, "/").__truediv__(o)
         B = self._R._base
+        if type(o).__name__ == "MFraction" and B in (_sa().ZZ, _sa().QQ):
+            return NotImplemented  # (as _coerce)
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
             # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
             t = self._common_target(o)

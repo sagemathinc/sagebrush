@@ -470,7 +470,7 @@ class Convert {
         return { k: "Pass", line };
       case "FunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, end: s.end_lineno, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
       case "ClassDef": {
         if (s.type_params.length) this.unsupported(s, "type parameters");
         return {

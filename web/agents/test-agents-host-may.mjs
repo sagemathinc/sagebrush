@@ -1,4 +1,4 @@
-// ci: web-artifacts.2 order=32 runner=bun chrome
+// ci: web-hosts.1 order=62 runner=bun chrome
 // What an agent on a host may do there, the page's side (page/host-may.ts, page/plus-menu.ts), in headless Chromium
 // against the assembled host with the stand-in programs: the message box's + offers the agent's own modes, kept by the
 // host and shown as it has them; what a mode asks is a card over the chat's message box, whole, as text, answered only by

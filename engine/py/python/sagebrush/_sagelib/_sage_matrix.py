@@ -5211,10 +5211,12 @@ class _AmbientOther:
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
         several = type(self._R).__name__ == "MPolynomialRing_"
-        if several or type(self._R).__name__ == "PolynomialRingInexact" or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
+        if several or type(self._R).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_") or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
             field = getattr(self._R.base_ring(), "is_field", None)
             kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
             return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
+        if _vector_ring(self._R) and not hasattr(self._R, "is_field"):
+            return "Ambient free module of rank %d over %r" % (self._n, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)
 
     def base_ring(self):
@@ -5491,8 +5493,69 @@ def _matrix_data(entries, m, n, admit):
     return [list(entries[i * n:(i + 1) * n]) for i in range(m)]
 
 
+def _vector_ring(R):
+    """A base for vectors. Most rings inherit ParentMethods. Older
+    algebras have zero and one, unlike a group, a vector space or a
+    callable vector (which also has base_ring)."""
+    if not callable(R):
+        return False
+    if isinstance(R, _ParentMethods) or _ffmat()._order_field(R) is not R or type(R).__name__ == "WeightRing_":
+        return True
+    if callable(getattr(R, "is_field", None)) or callable(getattr(R, "characteristic", None)):
+        return True
+    if not callable(getattr(R, "zero", None)) or not callable(getattr(R, "base_ring", None)):
+        return False
+    if callable(getattr(R, "nrows", None)) and callable(getattr(R, "ncols", None)):
+        return R.nrows() == R.ncols()
+    return callable(getattr(R, "one", None))
+
+
+def _vector_inputs(args):
+    """Resolve the base before reading entries, even for a degree or dict."""
+    if not 1 <= len(args) <= 3:
+        raise TypeError("vector() takes a ring, a degree and the entries")
+    if _vector_ring(args[0]):
+        if len(args) == 1:
+            raise TypeError("'NoneType' object is not iterable")
+        if len(args) == 2 and isinstance(args[1], int):
+            import itertools
+            n = _vector_dim(args[1])
+            _admit_plain_vector(n)
+            return args[0], itertools.repeat(0, n)
+        # Two rings: the second supplies entries. Never enumerate an
+        # infinite ring or fall back to indexing a polynomial ring.
+        R = args[-1]
+        if _vector_ring(R):
+            if _ffmat()._mod_ring(R):
+                _admit_plain_vector(R.order())
+            elif not hasattr(R, "__iter__") or R is _sa().QQ or R is _sa().ZZ:
+                raise TypeError("a vector needs iterable entries")
+    elif len(args) > 1:
+        if _vector_ring(args[1]):
+            # A trailing degree is ignored, even for a dictionary.
+            args = args[1], args[0]
+        elif len(args) == 2:
+            if isinstance(args[1], int):
+                raise TypeError("first argument must be base ring of zero vector")
+            args = args[:1]
+    entries = args[-1]
+    if isinstance(entries, int) and len(args) < 3:
+        name = type(entries).__name__
+        if type(entries) is type(_sa().Integer(0)):
+            name = "sage.rings.integer.Integer"
+        raise TypeError("'%s' object is not iterable" % name)
+    comb = _sys.modules.get("_sage_combinat")
+    if isinstance(entries, _sa().Primes) or comb is not None and isinstance(entries, comb._AllOf):
+        raise NotImplementedError("infinite set")
+    if len(args) == 1 and comb is not None and isinstance(entries, comb.Partitions):
+        raise TypeError("unable to find a common ring for all elements")
+    if isinstance(entries, dict) or len(args) == 3:
+        return _mp()._vector_arguments(args)
+    return args
+
+
 def vector(*args, **kwds):
-    """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
+    """vector([1, 2, 3]), vector(QQ, [1/2, 1]) or vector([1/2, 1], QQ).
 
     EXAMPLES::
 
@@ -5512,9 +5575,7 @@ def vector(*args, **kwds):
     if set(kwds) - {"sparse"}:
         # (sparse=True gives the same entries, sagebrush's vectors being dense)
         raise TypeError("vector() got an unexpected keyword argument %r" % min(set(kwds) - {"sparse"}))
-    if args and (isinstance(args[-1], dict) or len(args) > 2 or len(args) == 2 and isinstance(args[0], int)):
-        # (the nonzero entries by position, never the positions themselves; a degree)
-        args = _mp()._vector_arguments(args)
+    args = _vector_inputs(args)
     nf = _sys.modules.get("_sage_nf")
     if len(args) == 1 and nf is not None and (isinstance(args[0], nf.NumberFieldElement) or nf._is_tower_element(args[0])):
         return args[0].vector()
@@ -5541,6 +5602,8 @@ def vector(*args, **kwds):
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
+        # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
+        entries = [ring(x) if _algebraic_element(x) else x for x in entries]
     if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
         # (over an order: each entry must be in it, and the vector is over the order's field)
         return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])
@@ -5613,8 +5676,9 @@ def vector(*args, **kwds):
         # vector([QQ(1), 2]), whose QQ(1) is in QQ, not ZZ)
         v._ring = sa.QQ if any(isinstance(x, _F) or _is_rational(x) for x in entries) else v.base_ring()
     if ring is sa.QQ or ring is sa.ZZ:
-        if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
-            raise TypeError("no conversion of this rational to integer")
+        for x in v:
+            if not isinstance(x, int) and (ring is sa.ZZ or not _is_rational(x)):
+                raise TypeError("unable to convert %s to an element of %r" % (x, ring))
         v._ring = ring
     elif ring is sa.SR:
         # (vector(SR, [1, 2]) is over SR, not ZZ by its entries)
