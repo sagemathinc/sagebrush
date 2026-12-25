@@ -91,8 +91,8 @@ async function random(seed, steps) {
       log.push(["enter"]);
       // (in code that isn't closed it's the browser's, a line break, which a made event doesn't do)
       if (F.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))) { if (ed.value !== v) return bad("enter in code"); continue; }
-      // (the whole text: a paragraph more there, or an item, blanks at the ends aside)
-      const want = at === null ? v : bare ? v.slice(0, at) + v.slice(at + was.length) : `${v.slice(0, at)}${item ? was.replace(/(?:\n[ \t]*)+$/, "") : was}${item && ed.field.value ? `\n${ed.field.value}` : "\n\n"}${v.slice(at + was.length)}`;
+      // (the whole text: a paragraph more there, or an item, apart from what's below it, blanks at the ends aside)
+      const want = at === null ? v : bare ? v.slice(0, at) + v.slice(at + was.length) : `${v.slice(0, at)}${item ? was.replace(/(?:\n[ \t]*)+$/, "") : was}${item && ed.field.value ? `\n${ed.field.value}` : "\n\n"}${item ? v.slice(at + was.length).replace(/^\n(?!\n)/, "\n\n") : v.slice(at + was.length)}`;
       const parts = (t) => t.split(/\n(?:[ \t]*\n)+|\n(?=[ \t]*(?:[-*+]|\d+[.)])(?:\s|$))/).map((l) => l.trim()).filter(Boolean).join("\n\n");
       if (parts(ed.value) !== parts(want)) return bad("enter", want);
     } else if (k === 6 && F && !s && !e && ed.active) {
@@ -110,6 +110,13 @@ async function random(seed, steps) {
       F?.blur();
       if (kept && ed.value !== v) return bad("left");
       if (rnd(3)) ed.focus(rnd(2) ? "end" : "start");
+    } else if (k === 9 && F && ed.o.selectsAll) {
+      // (all of it selected; or something typed and taken back: a blank line that came below with it may stay)
+      const lines = (t) => t.split("\n").filter((l) => l.trim()).join("\n");
+      const some = rnd(2) && !(ed.empty && !ed.empty.own.src), one = ed.whole; // (its paragraphs again, after that)
+      log.push([some ? "all" : "undone"]);
+      if (some) ed.selectAll(); else { ed.open = false; document.execCommand("insertText", false, "zz"); ed.history(false); }
+      if (ed.field !== F || document.activeElement !== F || (some ? ed.value !== v : (!one && F.value !== was) || lines(ed.value) !== lines(v))) return bad("all or undone");
     } else {
       // (where paragraphs meet: a message comes there, or the paragraph that begins there goes)
       const all = `\n\n${v}\n\n`, starts = [];
@@ -126,6 +133,14 @@ async function random(seed, steps) {
         gone = z - a;
       }
       log.push(["put", a, gone, w]);
+      if (ed.whole && !gone && a > 0 && a < v.length) {
+        // (between those selected: there, or above the one still written in if that is where it would be; and nothing of it selected)
+        ed.putBeside(a, 0, w);
+        const o = ed.fieldOffset, b = w.replace(/^\n+|\n+$/g, ""), p = v.length - ed.value.length + o, there = v.slice(0, a) + w + v.slice(a);
+        if (!apart(ed.value, there, 0, there.length) && !(p >= 0 && p < a && a < p + F.value.length && apart(ed.value, `${v.slice(0, p)}${b}\n\n${v.slice(p)}`, p, there.length))) return bad("put in the middle", there);
+        if (ed.field !== F || document.activeElement !== F || !v.includes(F.value.slice(F.selectionStart, F.selectionEnd))) return bad("the field, a message put in the middle");
+        continue;
+      }
       const inside = !gone && at !== null && a > at && a < at + was.length, hit = gone && at !== null && a < at + was.length && a + gone > at;
       ed.putBeside(a, gone, w);
       const want = inside ? `${v.slice(0, at)}${w.replace(/^\n+|\n+$/g, "")}\n\n${v.slice(at)}` : v.slice(0, a) + w + v.slice(a + gone);
@@ -139,6 +154,46 @@ async function random(seed, steps) {
     if (one) return bad("two blocks, one in the text", one);
     if (n % 40 === 0) await new Promise((r) => setTimeout(r, 0));
   }
+  return null;
+}
+
+/** (in the page) messages and files' lines come while all is selected, then a letter is typed: null, or what went wrong */
+async function randomOver(seed) {
+  let x = seed * 2654435761 >>> 0, n = 0;
+  const rnd = (k) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % k; }, log = [], F = ed.field;
+  const type = (t) => { log.push(["type", t]); document.execCommand("insertText", false, t); }, enter = () => { log.push(["enter"]); F.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); };
+  const lines = () => ed.value.split("\n").map((l) => l.trim()).filter(Boolean), bad = (why, more) => ({ seed, why, now: ed.value, more, log });
+  // (a message before or after any that's there; or a file's line at the end, as the page adds it)
+  const come = () => {
+    const v = ed.value, w = `m${++n}z`, starts = [...v.matchAll(/^(?:[-#] )?[mp]\d+z/gm)].map((m) => m.index), k = rnd(3);
+    if (!k || !v.trim()) { log.push(["add", w]); ed.add(v + (v ? (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + w, true); return w; }
+    const a = k === 1 ? 0 : starts[rnd(starts.length)] ?? 0;
+    log.push(["put", a, w]); ed.putBeside(a, 0, `${w}\n\n`);
+    return w;
+  };
+  for (let i = rnd(4); i--; ) { type(["", "  ", "- ", "# "][rnd(8)] ?? ""); type(`p${++n}z`); if (rnd(3)) enter(); }
+  if (rnd(3) === 0) type("  ");
+  for (let i = rnd(3); i--; ) come();
+  log.push(["all"]); ed.selectAll();
+  const came = [];
+  for (let i = 1 + rnd(3); i--; ) {
+    const was = lines(), w = come(), now = lines();
+    came.push(w);
+    if (now.filter((l) => l !== w).join() !== was.join() || now.filter((l) => l === w).length !== 1) return bad("what came", was);
+  }
+  const before = lines(), sel = F.value.slice(F.selectionStart, F.selectionEnd), its = came.filter((w) => sel.includes(w));
+  if (its.length) return bad("selected, though it came after", its);
+  type("X");
+  const after = lines(), there = (l) => l.filter((t) => came.includes(t)).join();
+  if (there(after) !== there(before) || ed.value.split(/\n[ \t]*\n/).filter((t) => came.includes(t.trim())).length !== came.length) return bad("typed over what came", before);
+  if (after.filter((l) => l.includes("X")).length !== 1 || after.filter((l) => !l.includes("X")).some((l) => !before.includes(l))) return bad("what's typed", before);
+  // (what was selected is gone, and nothing else)
+  const gone = before.filter((l) => !after.includes(l));
+  if (gone.some((l) => !sel.includes(l) && !after.some((t) => t.includes("X") && t.replace("X", "").trim() === l))) return bad("gone, though not selected", [before, sel]);
+  ed.history(false);
+  if (lines().join("\n") !== before.join("\n")) return bad("undone", before);
+  ed.history(true);
+  if (lines().join("\n") !== after.join("\n")) return bad("redone", after);
   return null;
 }
 
@@ -222,7 +277,8 @@ const B = await browser();
 try {
   const P = await B.tab(), H = hands(P);
   await P.ev(`(document.body.innerHTML = '<div id="editor"></div>', window.__mb = URL.createObjectURL(new Blob([${J(code)}], { type: "text/javascript" })), true)`);
-  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor, splitBlocks }) => { window.cuts = (t) => splitBlocks(t).length; const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
+  let whole = true; // (as the page has it: Ctrl+A selects all of it, and Undo is the whole text's; a board's block has neither)
+  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor, splitBlocks }) => { window.cuts = (t) => splitBlocks(t).length; const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, selectsAll: ${whole}, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
   const put = (at, gone, words = "") => P.ev(`(ed.putBeside(${at}, ${gone}, ${J(words)}), true)`);
   const value = () => P.ev(`ed.value`), blur = () => P.ev(`(document.activeElement.blur(), ed.value)`);
   const select = (a, b, way = "forward") => P.ev(`(${FIELD}.setSelectionRange(${a}, ${b}, ${J(way)}), true)`);
@@ -249,7 +305,7 @@ try {
     ["code being written, blank lines in it", ["```\nx\n\ny\n```", 7, [0, 0, "x\n\n"], [0, 3]], "```\nx\n\nXy\n```"],
     ["a picture being written about", ["![a](b.png)", 3, [0, 0, "![a](b.png)\n\n"]], "![a](b.png)\n\n![aX](b.png)"],
   ];
-  for (const [what, args, want] of ALIKE) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
+  for (whole of [false, true]) for (const [what, args, want] of ALIKE) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
   // (blanks and line breaks typed)
   await start("mine", 4); await H.key("Enter"); await H.type("  "); await put(0, 0, "msg\n\n"); await H.type("X");
   ok((await value()) === "msg\n\nmine\n\n  X" && (await blur()) === "msg\n\nmine\n\n  X", "a new paragraph's own spaces are there once", await value());
@@ -302,6 +358,31 @@ try {
   ok(sel === "3,6,backward" && (await value()) === "one.\n\nmy X words", "a selection stays, and typing replaces that alone", { sel, v: await value() });
   await start("", 0); await put(0, 0, "go"); await P.ev(`(ed.focusAt(0), true)`); await select(0, 2); await put(2, 0, "\n\nhello"); await H.type("X");
   ok((await value()) === "X\n\nhello", "a message selected as the next one comes: typing replaces the one, not both", await value());
+  // (all of it selected, over two paragraphs, as one comes: that one isn't part of what's typed over; and Undo has both again)
+  await start("a b\n\nc d", 3); await H.key("a", 2, ["selectAll"]); await put(0, 0, "one.\n\n"); await H.type("X"); const over = await value();
+  await H.key("z", 2, ["undo"]);
+  ok(over === "one.\n\nX" && (await value()) === "one.\n\na b\n\nc d", "all of it selected as a message comes: typing replaces what was selected, and Undo brings it back", [over, await value()]);
+  // (…and one that belongs between two of those selected comes there: in its order, and not selected)
+  await start("mine", 4); await put(0, 0, "first\n\n"); await H.key("a", 2, ["selectAll"]); await put(7, 0, "second\n\n"); const order = await value(); await H.type("X");
+  ok(order === "first\n\nsecond\n\nmine" && (await value()) === "first\n\nsecond\n\nX", "all of it selected as a message comes that belongs in the middle: it's there, and typing replaces none that wasn't selected", [order, await value()]);
+  // (the empty one kept to write in stays that, no part of the text, also as what replaced all of it is undone)
+  const room = [];
+  for (const between of [false, true]) {
+    if (between) { await start("a\n\nmine\n\nb", 5); await put(3, 6); } else { await start("", 0); await put(0, 0, "first"); }
+    room.push(await value()); await H.key("a", 2, ["selectAll"]); await H.type("X"); room.push(await value()); await H.key("z", 2, ["undo"]); room.push(await value(), await blur());
+  }
+  ok(JSON.stringify(room) === JSON.stringify(["first", "X", "first", "first", "a\n\nb", "X", "a\n\nb", "a\n\nb"]), "an empty paragraph kept to write in, all selected, typed over, and undone: the text is as it was", room);
+  // (a line break alone, as when it is dictated)
+  const breaks = [];
+  for (const v of ["hello\n", "hello\n\n"]) { await start("hello", 5); await P.ev(`(ed.add(${J(v)}), true)`); breaks.push(await value()); await P.ev(`(ed.add(${J(v + "you")}), true)`); breaks.push(await value()); }
+  ok(JSON.stringify(breaks) === JSON.stringify(["hello\n", "hello\nyou", "hello\n\n", "hello\n\nyou"]), "a line break added alone is there, and words after it", breaks);
+  // (a line break typed after an item, a message come right below it, and Enter: the new item is apart from that one in the
+  //  text too, before a letter is typed)
+  await start("- a\n\nb", 3); await P.ev(`document.execCommand("insertLineBreak")`); await put(5, 0, "one.\n\n"); await H.key("Enter"); const item = await value();
+  ok((await P.ev(`cuts(ed.value)`)) === 4 && /\n- \n\none\./.test(item), "a new list item above a message is apart from it at once", item);
+  // (words in a new paragraph taken back, what was below it gone meanwhile: the caret is in that one again)
+  await start("go\n\nmsg", 2); await H.key("Enter"); await put(2, 7); await H.type("X"); const x = await value(); await H.key("z", 2, ["undo"]); await H.type("Y");
+  ok(x === "go\n\nX" && (await value()) === "go\n\nY", "words in a new paragraph, undone: what's typed next is in that one", [x, await value()]);
   // (an input method at work, in the middle of a word)
   await start("ab", 1); await mark(P); await H.compose("に");
   await put(0, 0, "one.\n\n"); await H.compose("にほ");
@@ -335,8 +416,13 @@ try {
   //      wherever paragraphs meet. The text is always what the page and the person made of it, told by their places alone.
   await P.ev(`(window.__random = ${random}, true)`);
   let bad = null;
-  for (let r = 0; r < ROUNDS && !bad; r++) { await start(["", "", "go\n\nhello", "mine"][r % 4], 0); bad = await P.ev(`__random(${SEED + r}, 60)`); }
+  for (let r = 0; r < ROUNDS && !bad; r++) { whole = r % 8 > 3; await start(["", "", "go\n\nhello", "mine"][r % 4], 0); bad = await P.ev(`__random(${SEED + r}, 60)`); }
   ok(!bad, `${ROUNDS} times at random: all that's typed and all that came is there, each where it was put, and the selection as it was`, bad);
+  whole = true;
+  await P.ev(`(window.__over = ${randomOver}, true)`);
+  let typedOver = null;
+  for (let r = 0; r < ROUNDS * 5 && !typedOver; r++) { await start("", 0); typedOver = await P.ev(`__over(${SEED + r})`); }
+  ok(!typedOver, `${ROUNDS * 5} times at random, all of it selected as messages and files' lines come, then a letter typed: what came is whole, in its order, and Undo has the rest back`, typedOver);
   // (…with a real mouse, a message coming between its button's going down and up)
   let off = null;
   for (let r = 0; r < Math.min(40, ROUNDS) && !off; r++) {
