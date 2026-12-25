@@ -135,7 +135,11 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const art = placeArtifact(loc.id, e.path);
   // (one tab of it, whichever way it was opened: `art`'s, or one of the other form that can't be closed now)
-  const its = async (t: Thread) => { const id = art.location ? art.id : await oneTab(t, e.path); return t.artifacts.find((a) => a.id === id) ?? art; };
+  // (…the one its agent wrote, where the chat has it)
+  const its = async (t: Thread) => {
+    const id = art.location ? art.id : await oneTab(t, e.path);
+    return (art.location && t.artifacts.find((a) => a.turn_id && a.location === art.location && a.path === art.path)) || (t.artifacts.find((a) => a.id === id) ?? art);
+  };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
   if (threadId === undefined) return void placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
   const thread = session.chat(threadId);

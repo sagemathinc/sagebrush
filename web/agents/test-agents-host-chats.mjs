@@ -417,6 +417,27 @@ try {
     await until(turns(3), 20000);
     const wide = await ev(`(() => { const b = [...document.querySelectorAll("#log .user .bubble")].at(-1); return [b.scrollWidth, b.clientWidth]; })()`);
     ok("HC-long-word", wide[0] <= wide[1], "a word longer than the person's bubble breaks in it", wide);
+    // (one file, one tab: opened from Files and then written by the agent, or the other way round; a whiteboard is one,
+    //  whoever made it)
+    const tabs = () => ev(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].map((t) => t.textContent.trim() + (t.classList.contains("preview") ? " (preview)" : ""))`);
+    const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${JSON.stringify(name)})`;
+    writeFileSync(join(home, "work", "both.board.json"), "{}\n");
+    for (const n of ["work"]) { await until(`!!${row(n)}`, 10000); if (!(await ev(`!!${row("both.board.json")}`))) await ev(`(${row(n)}.click(), true)`); }
+    await until(`!!${row("both.board.json")}`, 10000);
+    await ev(`(${row("both.board.json")}.click(), true)`);
+    const opened = await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && t.classList.contains("preview"))`, 10000);
+    await say("tool both.board.json");
+    await until(turns(3), 20000);
+    const one = async (name) => (await tabs()).filter((t) => t.includes(name)).length === 1;
+    ok("HC-one-tab", opened && await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && !t.classList.contains("preview"))`, 5000) && await one("both.board.json"), "a whiteboard open from Files, then written by the agent: one tab, kept", { opened, tabs: await tabs() });
+    ok("HC-one-tab-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "…and a whiteboard still, not its text");
+    await say("tool later.board.json");
+    await until(turns(4), 20000);
+    await until(`!!${row("later.board.json")}`, 10000);
+    ok("HC-agents-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "a whiteboard the agent made: shown as one", await tabs());
+    await ev(`(${row("later.board.json")}.click(), true)`);
+    await sleep(500);
+    ok("HC-one-tab-agents-first", await one("later.board.json"), "…and its file opened from Files: the same tab", await tabs());
   }
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();
