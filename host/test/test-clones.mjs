@@ -3,7 +3,7 @@
 // saw: any change since voids it, they can only narrow it, and it's decided once, a restart in the middle included.
 //   bun host/test/test-clones.mjs
 // ci: checks.1 order=77 runner=bun
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLONE_LIMITS, openClones } from "../src/clones/clones.ts";
 import { startHost } from "../src/main.ts";
@@ -64,6 +64,21 @@ for (const [i, t] of ["one far back", "two about quokkas", "three", "tool made.t
 const bMeta = (await call("chat.list")).chats.find((c) => c.id === b);
 H.sensors.propose(b, SPEC);
 { const p = H.sensors.pending()[0]; H.sensors.approve(p.id, p.sha); }
+
+// one held back: its clone is too, in the same folder, on each program
+{
+  const h = await mk("Held"); mkdirSync(join(home, "work", "held"), { recursive: true });
+  await call("chat.set", { conversation: h, mode: "plan", folder: join(home, "work", "held") });
+  await call("chat.set", { conversation: h, agent: "codex" }); await call("chat.set", { conversation: h, mode: "read-only/never" });
+  const m = await call("clone.make", { from: h }), c = (await call("chat.list")).chats.find((x) => x.id === m.conversation);
+  ok(c?.agent === "codex" && c.mode === "read-only/never" && c.folder === realpathSync(join(home, "work", "held")), "a clone of one held back: the same mode, in the same folder", c);
+  await call("chat.set", { conversation: m.conversation, agent: "claude" });
+  ok((await call("chat.list")).chats.find((x) => x.id === m.conversation).mode === "plan", "…and on another program, that one's");
+  const { id, text } = await ask(m.conversation, { reason: "x" }), q = id && await get(id);
+  ok(q?.facts.source.folder === realpathSync(join(home, "work", "held")) && q.facts.source.mode === "plan", "…and an agent that asks for one: the person sees the folder it works in", q ?? text);
+  if (id) await call("clone.decline", { id });
+  for (const x of [h, m.conversation]) await call("chat.remove", { conversation: x });
+}
 
 // the person's own
 {

@@ -1,16 +1,20 @@
 // The Agents page (web/agents/page.ts): the chat list.
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { dropDraft } from "./drafts";
+import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
-import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, leaveFiles } from "./home";
+import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
+import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -24,7 +28,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { menu.remove(); fn(); }; menu.append(b); };
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) item("Agent and model…", () => hostAgents?.settings(t.id));
@@ -39,8 +43,8 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     linuxClaude?.clear?.(t.id);
     addMarker(t, "context-cleared", "Context cleared");
   });
-  for (const m of hooks.sideMenuItems) if (m.shows?.(t) ?? true) item(m.label, () => m.run(t));
   }
+  for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -54,7 +58,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     menu.addEventListener("keydown", (e) => {
       const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); (rowBtn.isConnected ? rowBtn : document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(t.id)}"]`))?.focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
     });
   }
   const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
@@ -73,6 +77,10 @@ function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
   el.addEventListener("pointerup", stop); el.addEventListener("pointercancel", stop);
   el.addEventListener("click", (e) => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
 }
+/** The keyboard on a chat's row, as the list is drawn now. */
+const focusRow = (id: string) => document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(id)}"]`)?.focus();
+/** …after a key that did something: held down still, it doesn't press the row too. */
+const byKey = (id: string) => { focusRow(id); untilLetGo(); };
 function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
   //  may be gone by the click, and an input put in its place would never be seen, #18026)
@@ -84,16 +92,20 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   input.focus(); input.select();
   let done = false;
   const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v && v !== t.title) { t.title = v; if (hostAgents?.thread(t.id)) hostAgents.rename(t.id, v); else save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
-  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); byKey(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); byKey(t.id); } else if (e.key === "Tab") { /* (on from the row, either way) */ finish(true); focusRow(t.id); } };
   input.onblur = () => finish(true);
 }
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
+  // (asked before anything of it is put away: Cancel leaves it as it was)
+  if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  forgetPlacesOf(t.id);
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)
   if (!state.threads.length) {
@@ -122,18 +134,27 @@ let newHere = () => {};
 export function setNewHere(f: () => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+const buttonLike = (was: string) => [...document.querySelectorAll<HTMLElement>("#threads button")].find((b) => buttonOf(b) === was);
+/** Where in the list the keyboard is now: puts it there again, if by then it's nowhere (a window over the page closed). */
+export function listPlace(): () => void {
+  const on = document.activeElement as HTMLElement | null, was = on?.closest("#threads") ? buttonOf(on) : "";
+  return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
+}
+const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
+  for (const f of hooks.sideRender) f();
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-  const back = on ? buttonOf(on) : "";
+  const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
+  const seen = !!on && inSight(on, list);
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -142,18 +163,23 @@ export function renderSidebar() {
   // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
   //  heading is dragged where the person wants it)
   const hosts = hostAgents?.hosts() ?? [];
+  // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
+  const blank = hosts.length ? [] : blankHosts();
   inbox();
-  if (!hosts.length) mine();
+  if (blank.length) list.append(...blankAsks());
+  if (!hosts.length && !blank.length) mine();
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
     const shut = folded(), sections = [
-      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+      ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
+      ...hosts.map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { h.chats.forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
-      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
+      { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
     const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
     sections.sort((a, b) => at(a.key) - at(b.key));
     for (const s of sections) {
+      if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
       const closed = !!shut[s.key], head = Object.assign(document.createElement("div"), { className: "tgroup thost", draggable: true });
       head.dataset.key = s.key;
       const caret = Object.assign(document.createElement("button"), { type: "button", className: "tcaret", textContent: closed ? "▸" : "▾", title: closed ? "Show its chats" : "Hide its chats" });
@@ -166,7 +192,18 @@ export function renderSidebar() {
       const add = Object.assign(document.createElement("button"), { type: "button", className: "tnew-host", textContent: "+", title: `New chat ${s.key === "browser" ? "in" : "on"} ${s.name2}` });
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
-      head.append(caret, name, ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      // (an update of the host's own is there: a small word, till it's installed)
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click to see it.`, onclick: () => hostAgents!.panel(s.key.slice("host:".length), "updates") }) : null;
+      upd?.setAttribute("aria-label", upd.title);
+      // (what else waits for the person on that computer, and the way to it: its memory's notes)
+      const id = s.key.startsWith("host:") ? s.key.slice(5) : "", waits = hooks.hostPanel.flatMap((x) => {
+        const n = id && x.waits?.(id);
+        if (!n) return [];
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "twaits", textContent: String(n), title: `${x.label} ${n} ${n === 1 ? "waits" : "wait"} for you on ${s.name2}`, onclick: () => x.run(id) });
+        b.setAttribute("aria-label", b.title);
+        return [b];
+      });
+      head.append(caret, name, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
@@ -183,7 +220,13 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
-  if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => buttonOf(b) === back)?.focus({ preventScroll: true });
+  // (its chat deleted: the next one's row, or the last; with none, New chat)
+  if (back) {
+    const to = buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new"));
+    to?.focus({ preventScroll: true });
+    // (in sight before, and moved in the list, as when it's pinned: still in sight)
+    if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
+  }
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
@@ -217,22 +260,9 @@ export function renderSidebar() {
     // (before its name: a long one would push it out of sight)
     if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
-    a.onclick = async () => {
+    a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
-      // (a task's view shown: back to the chats, this one)
-      if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current && !fileMode) return;
-      // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
-      if (!(await leaveFiles())) return;
-      if (t.id === state.current) { renderAll(); scrollToEnd(true); document.body.classList.remove("nav-open"); return; }
-      if (!(await mayLeaveThread())) return;
-      state.current = t.id;
-      // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
-      setOpenArtifact(lastOpen(t));
-      save();
-      renderAll();
-      scrollToEnd(true);
-      document.body.classList.remove("nav-open");
+      void showChat(t.id);
     };
     const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
     more.setAttribute("aria-label", `More for ${t.title}`);

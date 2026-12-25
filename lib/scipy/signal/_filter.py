@@ -8,6 +8,7 @@ import warnings
 from math import prod as _prod
 
 import numpy as np
+from _numpy import _admit_work, _lfilter, _running_median, _sosfilt, _upfirdn_loop
 from numpy import fft as sp_fft
 
 from scipy import linalg
@@ -484,59 +485,6 @@ def convolve(in1, in2, mode="full", method="auto"):
         raise ValueError("Acceptable method flags are 'auto', 'direct', or 'fft'.")
 
 
-def _running_median(x, width):
-    # Two heaps share the median at index zero. Update the outgoing
-    # sample in place: comparisons with NaNs leave its position intact.
-    half = width // 2
-    heap = list(range(width))
-    pos = list(range(-half, half + 1))
-    for slot, i in enumerate(pos):
-        heap[i] = slot
-    out = np.empty(len(x) - width + 1, dtype=x.dtype)
-    data = [0.] * width
-
-    def swap(i, j):
-        heap[i], heap[j] = heap[j], heap[i]
-        pos[heap[i]], pos[heap[j]] = i, j
-
-    def before(i, j, side):
-        a, b = data[heap[i]], data[heap[j]]
-        return a < b if side > 0 else a > b
-
-    def sift(side, i):
-        while 2 * i <= half:
-            child = max(1, 2 * i)
-            if i and child < half and before(side * (child + 1), side * child, side):
-                child += 1
-            if not before(side * child, side * i, side):
-                break
-            swap(side * child, side * i)
-            i = child
-
-    for j, value in enumerate(x):
-        slot = (j + 1) % width
-        i = pos[slot]
-        old = data[slot]
-        data[slot] = value
-        if i == 0:
-            sift(-1, 0)
-            sift(1, 0)
-        else:
-            side = 1 if i > 0 else -1
-            i = abs(i)
-            if (side > 0 and value > old) or (side < 0 and value < old):
-                sift(side, i)
-            else:
-                while i and before(side * i, side * (i // 2), side):
-                    swap(side * i, side * (i // 2))
-                    i //= 2
-                if i == 0:
-                    sift(-side, 0)
-        if j >= width - 1:
-            out[j - width + 1] = data[heap[0]]
-    return out
-
-
 def medfilt(volume, kernel_size=None):
     """Perform a median filter on an N-dimensional array."""
     volume = np.asarray(volume)
@@ -562,9 +510,13 @@ def medfilt(volume, kernel_size=None):
         raise TypeError("an integer is required")
     if any(k < 0 for k in sizes):
         raise ValueError("negative dimensions are not allowed")
+    sliding = volume.ndim == 1 and volume.size and sizes[0] > 1
+    if sliding:
+        # (the padded copy, the result, and the kernel's two index arrays and its window of doubles)
+        _admit_work((2 * volume.size + sizes[0]) * volume.itemsize + 16 * sizes[0], "scipy.signal.medfilt")
     padded = np.pad(volume, [(k // 2, k // 2) for k in sizes])
-    if volume.ndim == 1 and sizes[0] > 1:
-        return _running_median(padded, sizes[0])
+    if sliding:
+        return _running_median(padded, sizes[0])  # (padded: a dense copy)
     out = np.empty_like(volume)
     for i in _indices(volume.shape):
         region = tuple(slice(j, j + k) for j, k in zip(i, sizes))
@@ -680,34 +632,35 @@ def lfilter(b, a, x, axis=-1, zi=None):
                 raise ValueError(f"Unexpected shape for zi:  expected ({expected}), found ({found}).")
             raise ValueError(f"Unexpected shape for zi: expected {expected}, found {found}.")
         zi = np.broadcast_to(zi, tuple(shape))
-    state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
-    state = np.moveaxis(state, axis, -1)
-    x = np.moveaxis(x.astype(dtype), axis, -1)
+    last = axis % x.ndim == x.ndim - 1
+    # (dense copies with the axis last, filtered in place, and the results' own copies: C-ordered as SciPy's; an FIR
+    # filter's rows are convolved one at a time, their results left as views, as apply_along_axis leaves them)
+    held = x.size + math.prod(shape)
+    held += 4 * (x.shape[axis] + n + 1) if fir else 0 if last else held
+    _admit_work((held + 4 * (n + 1)) * dtype.itemsize, "scipy.signal.lfilter")
+    state = np.zeros(shape[:axis % x.ndim] + shape[axis % x.ndim + 1:] + [n], dtype)
+    if zi is not None:
+        state[...] = np.moveaxis(zi, axis, -1)
+    x = np.array(np.moveaxis(x, axis, -1), dtype=dtype, order="C")
     if fir and not x.size:
         if 0 in x.shape[:-1]:
             raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
         raise ValueError("v cannot be empty")
-    y = np.empty_like(x)
-    for index in _indices(x.shape[:-1]):
+    if not fir:
+        _lfilter(b, a, x, state)
+    for index in _indices(x.shape[:-1]) if fir else ():
         z = state[index]
         row = x[index]
-        out = y[index]
-        if fir:
-            full = np.convolve(b, row)
-            if zi is not None:
-                full[:n] += z
-                z[:] = full[len(row) :]
-            out[:] = full[: len(row)]
-            continue
-        # Direct form II transposed. Preserve the order of the state updates.
-        for j in range(len(row)):
-            u = row[j]
-            v = b[0] * u + (z[0] if n else 0)
-            out[j] = v
-            for k in range(n):
-                z[k] = (z[k + 1] if k + 1 < n else 0) + b[k + 1] * u - a[k + 1] * v
-    y = np.moveaxis(y, -1, axis)
-    return y if zi is None else (y, np.moveaxis(state, -1, axis))
+        full = np.convolve(b, row)
+        if zi is not None:
+            full[:n] += z
+            z[:] = full[len(row) :]
+        row[:] = full[: len(row)]
+    y = np.moveaxis(x, -1, axis)
+    if fir:
+        return y if zi is None else (y, np.moveaxis(state, -1, axis))
+    y = np.ascontiguousarray(y)
+    return y if zi is None else (y, np.ascontiguousarray(np.moveaxis(state, -1, axis)))
 
 
 def lfiltic(b, a, y, x=None):
@@ -1064,25 +1017,26 @@ def sosfilt(sos, x, axis=-1, zi=None):
     if dtype.char not in "fdgFDGO":
         raise NotImplementedError(f"input type '{dtype}' not supported")
     if zi is not None:
-        zi = np.asarray(zi, dtype=dtype)
-        zi = np.copy(zi)
+        zi = np.asarray(zi)
         if zi.shape != x_zi_shape:
             raise ValueError(
                 f"Invalid zi shape. With axis={axis!r}, an input with shape {x.shape!r}, and an sos array with {n_sections} sections, zi must have shape {x_zi_shape!r}, got {zi.shape!r}."
             )
         return_zi = True
     else:
-        zi = np.zeros(x_zi_shape, dtype=dtype)
         return_zi = False
+    if dtype.kind == "O":
+        raise TypeError("No matching signature found")
+    # (dense copies: the signal, the states as made and with their axes last, the sections)
+    _admit_work((x.size + 2 * _prod(x_zi_shape) + sos.size) * dtype.itemsize, "scipy.signal.sosfilt")
+    zi = np.zeros(x_zi_shape, dtype=dtype) if zi is None else np.array(zi, dtype)
     axis = axis % x.ndim
-    x = np.moveaxis(x, axis, -1)
+    x = np.array(np.moveaxis(x, axis, -1), dtype, order="C")
     zi = np.moveaxis(zi, (0, axis + 1), (-2, -1))
     x_shape, zi_shape = (x.shape, zi.shape)
     x = np.reshape(x, (-1, x.shape[-1]))
-    x = np.array(x, dtype, order="C")
     zi = np.ascontiguousarray(np.reshape(zi, (-1, n_sections, 2)))
-    sos = sos.astype(dtype, copy=False)
-    _sosfilt(sos, x, zi)
+    _sosfilt(np.array(sos, dtype, order="C"), x, zi)
     x = x.reshape(x_shape)
     x = np.moveaxis(x, -1, axis)
     if return_zi:
@@ -1431,20 +1385,6 @@ def _direct(x, kernel, mode, flip, boundary=0, fill=0, two_d=False):
     return result
 
 
-def _sosfilt(sos, x, zi):
-    for i in range(len(x)):
-        for j, section in enumerate(sos):
-            b0, b1, b2, _, a1, a2 = section
-            z0, z1 = zi[i, j]
-            for k in range(x.shape[1]):
-                u = x[i, k]
-                v = b0 * u + z0
-                z0 = b1 * u - a1 * v + z1
-                z1 = b2 * u - a2 * v
-                x[i, k] = v
-            zi[i, j] = [z0, z1]
-
-
 _upfirdn_modes = [
     "constant",
     "wrap",
@@ -1614,9 +1554,19 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     up, down = int(up), int(down)
     if up < 1 or down < 1:
         raise ValueError("Both up and down must be >= 1")
+    # (SciPy pads h to a multiple of up; these are that array's refusals)
+    held = -(-len(h) // up) * up
+    if held >= 2**63:
+        raise ValueError("Maximum allowed dimension exceeded")
+    if held * dtype.itemsize >= 2**63:
+        raise ValueError(
+            "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."
+        )
     n_x = _axis_len(x, axis)
     if isinstance(n_x, tuple):
         raise TypeError("an integer is required")
+    if down >= 2**63:
+        raise OverflowError("Python int too large to convert to C long")
     n = _output_len(len(h), n_x, up, down)
     shape = list(x.shape)
     given = axis
@@ -1656,7 +1606,8 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     # leaves zeros. Only an output longer than its due gets there.
     used = min(n, -(-(x.shape[-1] + taps - 1) * up // down))
     h = h.astype(dtype)
-    if x.dtype != dtype:
+    converted = x.dtype != dtype
+    if converted:
         x = x.astype(dtype)
     out = None
     size = n * _prod(lead)
@@ -1674,10 +1625,11 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
             return out[0]
         out = out.reshape(lead + (n,))
     else:
-        out = np.zeros(lead + (n,), dtype=dtype)
+        # (the filter and the signal converted, and the results once more if their axes move back)
+        held = len(h) + (x.size if converted else 0) + (size if x.ndim > 1 and axis % x.ndim != x.ndim - 1 else 0)
         with np.errstate(all="ignore"):
-            _upfirdn(h, x, up, down, mode, cval, taps, out[..., :used])
-    return np.moveaxis(out, -1, axis) if out.ndim > 1 else out
+            out = _upfirdn(h, x, up, down, mode, cval, taps, n, used, held)
+    return np.ascontiguousarray(np.moveaxis(out, -1, axis)) if out.ndim > 1 else out
 
 
 def _windows(x, left, right, mode, cval, spans, whole):
@@ -1809,27 +1761,48 @@ def _upfirdn_single(h, x, up, down, mode, cval, n, taps, right, whole):
     return [total[i * n : (i + 1) * n] for i in range(len(rows))]
 
 
-def _upfirdn(h, x, up, down, mode, cval, taps, out):
+def _upfirdn(h, x, up, down, mode, cval, taps, n, used, held):
     # Output i sums the taps of one phase of h against as many consecutive
     # samples, the earliest first; the last taps of a short phase are zeros.
+    # Outputs from used on are zeros. held: the numbers the caller holds.
+    rows, n_x = x.shape[:-1], x.shape[-1]
+    count = _prod(rows)
+    left, right = taps - 1, max((used - 1) * down // up - n_x + 1, 0)
+    direct = used * down + taps * up < 2**53 and (mode != "constant" or cval != 0 or bool(np.all(np.isfinite(h))))
+    copied = left or right or not x.flags.c_contiguous
+    held += taps * up + count * (n + (n_x + left + right if copied else 0) + (used if used < n else 0))
+    # (NumPy's loop: the samples, the coefficients and the products of one tap, and three index arrays)
+    _admit_work(
+        held * h.itemsize if direct else (held + (2 * count + 1) * used) * h.itemsize + 24 * used,
+        "scipy.signal.upfirdn",
+    )
     phases = np.zeros(taps * up, dtype=h.dtype)
     phases[: len(h)] = h
+    x = _extend(x, left, right, mode, cval)
+    if direct:
+        sums = _upfirdn_loop(phases, np.ascontiguousarray(x), left, used, up, down)
+        if used == n:
+            return sums
+    whole = np.zeros(rows + (n,), dtype=h.dtype)
+    out = whole[..., :used]
+    if direct:
+        out[...] = sums
+        return whole
     phases = phases.reshape(taps, up)[::-1]
-    n, n_x = out.shape[-1], x.shape[-1]
-    position = np.arange(n) * down
+    position = np.arange(used) * down
     end, phase = position // up, position % up
-    x = _extend(x, taps - 1, max(int(end[-1]) - n_x + 1, 0), mode, cval)
     # Zeros before the signal are left out while its samples last: they would
     # turn an infinite coefficient into a NaN.
     skip = mode == "constant" and cval == 0 and not np.all(np.isfinite(h))
     for k in range(taps):
         if up == 1:
-            term = _product(x[..., k : k + (n - 1) * down + 1 : down], phases[k, :1])
+            term = _product(x[..., k : k + (used - 1) * down + 1 : down], phases[k, :1])
         else:
             term = _product(x[..., end + k], phases[k, phase])
         if skip:
             term = np.where((end + k < taps - 1) & (end < n_x), 0, term)
         out += term
+    return whole
 
 
 def convolve1d(x, coeffs, axis, mode, cval=0):

@@ -7,6 +7,7 @@
 //
 //   node web/cloud/sync/test-cloud.mjs
 import { createHash, createHmac } from "node:crypto";
+import { request } from "node:http";
 import { startCloud } from "./test-harness.mjs";
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
@@ -218,12 +219,22 @@ try {
   const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
   ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
   // (a body longer or shorter than its declared length can't be sent by this client at all; the Worker's own count is
-  // FixedLengthStream's.  The bound itself, with real bodies: 64 MiB is taken, one byte more is 413)
+  // FixedLengthStream's.  The bound itself: 64 MiB is taken, with a real body)
   {
-    const at = Buffer.alloc(64 << 20, 0x41), over = Buffer.alloc((64 << 20) + 1, 0x41);
-    ok((await put(A1, at)).status === 200, "a PUT of exactly 64 MiB: 200");
-    const r413 = await put(A1, over);
-    ok(r413.status === 413, "a PUT of 64 MiB and one byte: 413: " + r413.status);
+    const at = Buffer.alloc(64 << 20, 0x41);
+    const own = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).json()).push_id; // (its own: the commit below names all of its push)
+    ok((await put(A1, at, undefined, own)).status === 200, "a PUT of exactly 64 MiB: 200");
+    // (one byte more is refused by its declared length, before any of its body: only the headers are sent.  With the body,
+    //  the Worker closed the connection while it was still being written, and the answer could be lost: ECONNRESET)
+    const r413 = await new Promise((done) => {
+      const q = request(`${h.url}/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${"a".repeat(64)}`, {
+        method: "PUT", agent: false, headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1, "content-length": String((64 << 20) + 1) } });
+      const end = (what) => (clearTimeout(timer), q.destroy(), done(what));
+      const timer = setTimeout(() => end("no answer in 20 s"), 20_000);
+      q.on("response", (r) => (r.resume(), end(r.statusCode))).on("error", (e) => end(e.message));
+      q.flushHeaders();
+    });
+    ok(r413 === 413, "a PUT of 64 MiB and one byte: 413: " + r413);
   }
   const chunked = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
     method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1 }, body: new ReadableStream({ start(c) { c.enqueue(pack); c.close(); } }), duplex: "half" });
@@ -238,7 +249,8 @@ try {
   r = await commit(A1, { base_generation: 3 });
   let j = await r.json();
   ok(r.status === 409 && j.head?.generation === 0, "a stale base: 409, HEAD as it is: " + JSON.stringify(j));
-  // (a push opened on another generation than HEAD's: its objects can't be committed under HEAD's number, #22836)
+  // (a push opened on another generation than HEAD's: its objects can't be committed under HEAD's number, #22836.
+  //  Opened behind HEAD, as when another device commits meanwhile: below, once HEAD has moved)
   {
     const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 7 } })).json()).push_id, before = await stored(vid);
     for (const x of [pack, idx, snap]) await put(A1, x, sha(x), p);
@@ -278,6 +290,21 @@ try {
     } finally {
       process.off("unhandledRejection", rejected);
     }
+  }
+
+  // ---- a commit's checks and copies: a few at a time, and none still running once a failed one is answered
+  {
+    const v2 = (await (await A1("POST", "volumes", { json: { sealed_meta: "m", config: b64("config"), key_commitment: "kc" } })).json()).vid, S = volume(v2);
+    const p = (await (await A1("POST", `volumes/${v2}/pushes`, { json: { base_generation: 0 } })).json()).push_id, many = Array.from({ length: 24 }, (_, i) => Buffer.from("parallel " + i));
+    await Promise.all(many.map((x) => A1("PUT", `volumes/${v2}/pushes/${p}/objects/${sha(x)}`, { body: x })));
+    const go = () => A1("POST", `volumes/${v2}/commit`, { json: { push_id: p, base_generation: 0, snapshot: sha(many[0]), index: [], packs: many.slice(1).map(sha), locator: null, declared_bytes: 1 } });
+    await S.testSlow({ ms: 400 });
+    await S.testFailPut({ suffix: sha(many[2]) });
+    const failed = await go(), at = await S.testRan();
+    ok(failed.status === 503 && at.now === 0 && at.most === 5, "a copy fails among others: 503 once they have ended, five at once at most: " + JSON.stringify([failed.status, at]));
+    await S.testSlow({ ms: 0 });
+    const fine = await go(), copied = (await bucket.list({ prefix: `v/${v2}/data/` })).objects.length;
+    ok(fine.status === 200 && copied === 23, "sent again: committed, every pack in place: " + JSON.stringify([fine.status, copied]));
   }
 
   // ---- another device's socket hears the commit
@@ -388,6 +415,9 @@ try {
   const conflict = await r2.json();
   ok(r1.status === 200 && r2.status === 409 && conflict.head?.generation === 2 && conflict.head.snapshot === sha(s1b), "the first wins; the second gets 409 with the new HEAD");
   ok((await V.testSwaps()) === 1, "only the winner reached the swap");
+  // (and the loser's push, opened at generation 1, isn't taken under HEAD's new number)
+  const forward = await commit(A1, { push_id: p2, base_generation: 2, snapshot: sha(s2b), index: [] }), fj = await forward.json();
+  ok(forward.status === 409 && fj.head?.generation === 2 && fj.head.snapshot === sha(s1b), "opened at generation 1, committed at 2: 409, with HEAD: " + JSON.stringify(fj));
   head = await (await A1("GET", `volumes/${vid}/head`)).json();
   ok(head.generation === 2 && head.snapshot === sha(s1b), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
   // ---- two tabs committing large packs at once (~60 MiB each, from one base): both finish, one 200, one 409; the
@@ -400,9 +430,9 @@ try {
       const p = (await (await who("POST", `volumes/${vid}/pushes`, { json: { base_generation: g } })).json()).push_id;
       const pack = big(fill), sn = Buffer.from("snapshot over a big pack " + String.fromCharCode(fill));
       ok((await put(who, pack, undefined, p)).status === 200 && (await put(who, sn, undefined, p)).status === 200, "(a 60 MiB pack staged)");
-      tabs.push({ who, p, sn });
+      tabs.push({ who, p, sn, pack: sha(pack) });
     }
-    const rs = await Promise.all(tabs.map((t) => commit(t.who, { push_id: t.p, base_generation: g, snapshot: sha(t.sn), index: [] })));
+    const rs = await Promise.all(tabs.map((t) => commit(t.who, { push_id: t.p, base_generation: g, snapshot: sha(t.sn), index: [], packs: [t.pack] })));
     const sts = rs.map((r) => r.status).sort();
     ok(sts[0] === 200 && sts[1] === 409, "two concurrent commits with 60 MiB packs: one 200, one 409: " + sts);
     const after = await A1("GET", `volumes/${vid}/head`);

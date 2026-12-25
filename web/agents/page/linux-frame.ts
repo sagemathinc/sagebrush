@@ -12,6 +12,10 @@
 import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import type { MessagePictures } from "../../workspace/message-pictures";
+import { pinPlaces, readsOthers, setOthers } from "./may-use";
+import { locations } from "../../workspace/locations";
+import { uiNext } from "./ui-flag";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -28,6 +32,8 @@ export type LinuxFrameDeps = {
   origin: string;
   grant(): ToolGrant;
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
+  /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
+  pictures?(message: string): Promise<MessagePictures> | null;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
   /** a short notice to the person */
@@ -53,9 +59,7 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
-type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean; forget?: number };
-/** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
-export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
 function chatOf(id: string): Chat {
   let c: Chat = {};
@@ -127,6 +131,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       show,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
       steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
+      unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
@@ -236,12 +241,14 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
-    // (what it may read: this browser's files; the person's computers and Cloud only if turned on for this chat)
-    const wide = el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." }) as HTMLLabelElement;
-    const cb = el("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = c.wide === true;
-    cb.onchange = () => { const k = chatOf(id); if (cb.checked) k.wide = true; else delete k.wide; putChat(id, k); };
-    wide.append(cb, " Also read my computers and Cloud");
-    box.replaceChildren(ver, m, e, wide);
+    // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
+    const wide = uiNext() ? [] : [el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." })];
+    if (wide.length) {
+      const cb = el("input", { type: "checkbox", checked: readsOthers(id, locations().map((l) => l.id)) });
+      cb.onchange = () => { setOthers(id, cb.checked); };
+      wide[0].append(cb, " Also read my computers and Cloud");
+    }
+    box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;
   }
 
@@ -257,7 +264,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the chat's agent its own from its first turn: one inherited from the agent last chosen is saved with the chat, so
       //  another chat's later choice never changes it)
       putChat(id, c);
+      pinPlaces(id);
       const h = ensure();
+      // (its pictures: those of the person's own message, never of a conversation given before it, below)
+      const pictures = d.pictures?.(prompt) ?? null;
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -272,7 +282,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      return h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted) as LocalTurn;
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     choose,
     showChat: (id) => drawOptions(id),

@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join } from "node:path";
 import type { ChatAgent } from "../agents/programs.ts";
 import type { Chats } from "../chats/chats.ts";
-import { CHAT_ID_RE, type LogEvent } from "../chats/log.ts";
+import { CHAT_ID_RE, type ChatMeta, type LogEvent } from "../chats/log.ts";
 import { WORK } from "../chats/questions.ts";
 import { quote } from "../checks/checks.ts";
 import { HANDLE_RE } from "../memory/store.ts";
@@ -47,7 +47,7 @@ const BRIEF_RE = /^brief-([a-z2-7]{16})\.txt$/, BRIEF_PART_RE = /^\.brief-[a-z2-
 
 export type Facts = {
   requester: Party;
-  source: Party & { agent: ChatAgent; model: string | null; effort: string | null; folder: string; open: Record<string, unknown> | null };
+  source: Party & { agent: ChatAgent; model: string | null; effort: string | null; /** its mode (agents/modes.ts), if not the default: the clone gets it too */ mode?: string; folder: string; open: Record<string, unknown> | null };
   /** the clone's: its handle (null: none, and then no tags) and its tags; whether a summary of the source and copies of
    *  its sensors (each by its spec's sha256; null: not asked) are asked for */
   handle: string | null; tags: string[]; summary: boolean; sensors: { title: string; kind: string; sha: string }[] | null;
@@ -66,7 +66,7 @@ const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "obj
 const isTags = (x: unknown): x is string[] => Array.isArray(x) && x.length <= MAX_TAGS && x.every((t) => typeof t === "string" && TAG_RE.test(t)) && new Set(x).size === x.length;
 const isHandle = (x: unknown) => x === null || (typeof x === "string" && HANDLE_RE.test(x));
 const isParty = (x: any) => isObj(x) && typeof x.conversation === "string" && CHAT_ID_RE.test(x.conversation) && typeof x.title === "string" && isHandle(x.handle) && isTags(x.tags);
-const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && typeof f.source.agent === "string" && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string")
+const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && typeof f.source.agent === "string" && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (f.source.mode === undefined || typeof f.source.mode === "string")
   && typeof f.source.folder === "string" && (f.source.open === null || isObj(f.source.open)) && isHandle(f.handle) && isTags(f.tags) && typeof f.summary === "boolean"
   && (f.sensors === null || (Array.isArray(f.sensors) && f.sensors.every((x: any) => isObj(x) && [x.title, x.kind, x.sha].every((y) => typeof y === "string"))));
 const isKept = (r: any): r is Kept => isObj(r) && typeof r.id === "string" && CLONE_ID_RE.test(r.id) && Number.isFinite(r.at) && typeof r.reason === "string" && isFacts(r.facts) && STATES.includes(r.state)
@@ -107,7 +107,7 @@ export type ClonesOptions = {
   sensors: Pick<Sensors, "specs" | "propose">;
   xchat: Pick<Xchat, "digest">;
   /** the folder a conversation's agent works in, and an open model's own switches (null: not an open model) */
-  reach: (agent: ChatAgent, model: string | null) => { folder: string; open: Record<string, unknown> | null };
+  reach: (agent: ChatAgent, model: string | null, meta: ChatMeta) => { folder: string; open: Record<string, unknown> | null };
   /** tell a conversation's agent (watches.ts wakeSaved: within the person's pause and wake budget, and once for one
    *  key): whether that's on disk */
   tell: (chat: string, line: string, key: string) => boolean;
@@ -157,7 +157,7 @@ export function openClones(o: ClonesOptions) {
     const m = metaOf(source);
     if (!m) return { ok: false, why: "the conversation to clone is gone" };
     const model = m.model ?? null;
-    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...said(o.reach(m.agent, model)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
+    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...(m.mode ? { mode: m.mode } : {}), ...said(o.reach(m.agent, model, m)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string): string | null {
@@ -210,7 +210,8 @@ export function openClones(o: ClonesOptions) {
     const title = titleOf(from);
     const id = o.chats.create(src.agent, a.title || `${title.slice(0, 180)} (clone)`.trim(), key).id;
     try {
-      if (src.model || src.effort) o.chats.set(id, { ...(src.model ? { model: src.model } : {}), ...(src.effort ? { effort: src.effort } : {}) });
+      // (and what it may do on each program, or the clone could do more than its source)
+      o.chats.set(id, { like: o.chats.get(from)?.meta ?? src, ...(src.folder ? { folder: src.folder } : {}), ...(src.model ? { model: src.model } : {}), ...(src.effort ? { effort: src.effort } : {}), ...(src.mode ? { mode: src.mode } : {}) });
       let sensors = 0, left = 0;
       if (a.sensors) for (const spec of o.sensors.specs(from)) { if (o.sensors.propose(id, spec).ok) sensors++; else left++; }
       const digest = a.summary ? o.xchat.digest(from) : null;

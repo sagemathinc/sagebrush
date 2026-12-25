@@ -89,36 +89,46 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
 // (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
 // (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
+// (math 5,543 / 2,458 B: Dec 22 2026, a text command's argument outside a math alphabet: 5,479 / 2,394 measured + 64, Node's gzip)
+// (math 6,460 / 2,933 B: Dec 22 2026, a math alphabet followed by TeX's groups: 6,396 / 2,869 measured + 64, Node's gzip)
+// (math 7,663 / 3,021 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 7,599 / 2,957 measured + 64)
+// (math 7,663 / 3,034 B: Dec 22 2026, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+// (math 10,868 / 4,077 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 10,804 / 4,013 measured + 64)
+// (math 10,868 / 4,088 B: Dec 22 2026, tabular in math re-measured: 10,804 / 4,024 measured + 64, Node's gzip)
+// (math 9,694 / 3,879 B: Dec 24 2026, both together, 9,630 / 3,815 measured + 64, Node's gzip)
+// (math 12,899 / 4,940 B: Dec 24 2026, the tabular with both, 12,835 / 4,876 measured + 64, Node's gzip)
+// (math 13,978 / 5,475 B: Dec 24 2026, with a math alphabet followed by TeX's groups, 13,914 / 5,411 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [72448, 24788],
+  AGENT: [72894, 24943],
   ALGORITHMS: [9046, 3612],
-  BEAMER: [14849, 6226],
-  BIB: [14813, 6051],
+  BEAMER: [17587, 7546],
+  BIB: [21861, 9063],
+  BOXES: [5408, 2457],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   DOCNAMES: [17223, 7315],
   EXAM: [5887, 2782],
-  FIGURES: [71949, 27172],
-  FRONTMATTER: [14219, 5587],
+  FIGURES: [76039, 29271],
+  FRONTMATTER: [15151, 5961],
   GEOMETRY: [6979, 3180],
   HL: [4474, 2419],
-  INTERACT: [9687, 3931],
+  INTERACT: [10264, 4129],
   JOURNALS: [2064, 858],
-  LENGTHS: [6707, 3210],
-  MATH: [5390, 2374],
+  LENGTHS: [8508, 4072],
+  MATH: [13978, 5475],
   NAMES: [96791, 36027],
-  NATBIB: [8388, 3770],
+  NATBIB: [12680, 5542],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
-  REFNAMES: [3359, 1650],
+  REFNAMES: [4719, 2273],
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
   TABLES: [12668, 5559],
-  TOOLS: [26452, 10727],
+  TOOLS: [26579, 10773],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;
@@ -244,10 +254,12 @@ const metaFile = join(root, "build", "latex-metafile.json");
 if (!existsSync(metaFile)) check(false, "build/latex-metafile.json is there (bun web/build.ts writes it)");
 else {
   const meta = JSON.parse(readFileSync(metaFile, "utf8"));
-  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names, at least those eight)
+  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names)
   const bundles = Object.keys(meta).filter((k) => k.startsWith("the LaTeX editor ("));
   const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].sort();
-  check(bundles.length >= 8, "the metafile names the LaTeX editor's bundles (the group's two and the six lazy chunks)", bundles);
+  check(bundles.length === 2 + Object.keys(LATEX_LAZY).length, "the metafile names both main bundles and all lazy chunks", bundles);
+  const boxes = bundles.filter((k) => meta[k].includes("web/latex/engine/boxes.mjs"));
+  check(boxes.length === 1 && boxes[0] === "the LaTeX editor (sagebrush-latex-boxes.js)", "only the boxes chunk bundles boxes.mjs", boxes);
   // (Run's code stays in Run's chunk: the page imports it only lazily (loadRun) or as a type, so the page bundle's
   //  inputs never list run-core.mjs; Bun tree-shakes an eager import of a re-export down to a few bytes the caps don't
   //  see, so it is the inputs that are checked (Nov 7))

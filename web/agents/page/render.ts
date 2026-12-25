@@ -1,14 +1,17 @@
 // The Agents page (web/agents/page.ts): drawing the chat.
 import { render as markdown } from "../../markdown";
+import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
 import { renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
+import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
@@ -17,7 +20,7 @@ import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { chatMacros, chatTex } from "../chat-macros";
+import { typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
@@ -31,35 +34,18 @@ export function schedule() {
   });
 }
 
-let mathModule: Promise<{ typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void; defines?(name: string): boolean }> | null = null;
-/** A chat's messages' text (the person's and its agents' replies), for the macros defined in them. */
-function chatTexts(thread: Thread): string[] {
-  const out: string[] = [];
-  for (const e of thread.entries) {
-    if (e.kind === "user") out.push(e.text);
-    else if (e.kind === "turn") for (const p of e.parts) if (p.kind === "message") out.push(p.text);
-  }
-  return out;
-}
-// (the next UI: each chat's macros as last typeset; a new definition typesets the whole chat again, so an earlier use
-//  renders too (William, Dec 20: "chat should be able to define macros so they work there"))
-const chatMacroKeys = new Map<string, string>();
+let mathModule: Promise<MathModule> | null = null;
+/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
+  if (thread && uiNext()) {
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    return;
+  }
   if (!el.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
-    // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
-    const macros = thread && uiNext() ? chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined) : null;
-    const tex = macros ? (s: string) => chatTex(s, macros) : undefined;
-    m.typeset(el, macros ? { macros, tex } : {});
-    if (!thread || !macros) return;
-    const key = JSON.stringify(macros), was = chatMacroKeys.get(thread.id);
-    chatMacroKeys.set(thread.id, key);
-    const log = document.getElementById("log");
-    if (was !== undefined && was !== key && thread.id === current().id && log && log !== el) m.typeset(log, { macros, tex });
-  }).catch(() => {});
+  loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
@@ -68,6 +54,12 @@ const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
   return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+
+/** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
+const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
+
+// (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
+if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
 
 let headerFor = "";
 export function renderAll() {
@@ -94,6 +86,8 @@ let renderedThread = "";
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
 export function renderThread() {
+  // (as the page starts: the first paint's stays until the chat can be drawn in one go)
+  if (chatHeld()) return;
   const thread = current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
@@ -120,14 +114,15 @@ export function renderThread() {
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
-    // (the next UI: the Working line's live figures redraw the turn too)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
+    //  one never redraws it)
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
-      for (const f of hooks.entryNode) f(node, thread);
-      if (r) r.node.replaceWith(node);
+      for (const f of hooks.entryNode) f(node, thread, entry);
+      if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
       r = { node, key };
       rendered.set(eid, r);
     }
@@ -139,17 +134,19 @@ export function renderThread() {
     if (made) typeset(r.node, thread);
     prev = r.node;
   }
-  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
+  let gone = false;
+  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
+  // (the next UI: a message that went may have held the chat's definitions)
+  if (gone && uiNext()) typeset(log, thread);
+  // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
+  else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   if (nearEnd) scrollToEnd(false);
+  // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
+  const now = furthest(thread);
+  toEnd(endOf === thread.id && now !== endAt);
+  endOf = thread.id; endAt = now;
   for (const f of hooks.threadRender) f(thread);
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
-}
-
-/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
- *  message box would be sent). Until it's let go, or another is pressed. */
-function heldKey(e: KeyboardEvent) {
-  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
 }
 
 /** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
@@ -164,10 +161,44 @@ function pressedOf() {
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
 function focusNext({ ids, at }: { ids: string[]; at: number }) {
-  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  // (that key, held down still, would send a draft in the message box)
+  untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
+}
+
+/** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
+ *  something was added or changed (`came`) since the person left it. */
+let endOf = "", endAt = "";
+const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
+function toEnd(came = false) {
+  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  if (b.hidden === away) b.hidden = !away;
+  b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
+  const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
+  if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
+}
+export function mountToEnd() {
+  const log = $("#log"), b = $("#to-end");
+  log.addEventListener("scroll", () => toEnd(), { passive: true });
+  new ResizeObserver(() => toEnd()).observe(log);
+  // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
+  for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
+  // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.onclick = () => {
+    const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
+    // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,
+    //  unless the person has scrolled meanwhile)
+    if (document.activeElement === b) {
+      untilLetGo(); editor.focus();
+      let at = go();
+      const again = () => { if (log.scrollTop >= at) at = go(); };
+      requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+    }
+    go();
+  };
 }
 
 export function scrollToEnd(force: boolean) {
@@ -177,6 +208,7 @@ export function scrollToEnd(force: boolean) {
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */
 function unsentOf(e: UserEntry): Unsent {
+  if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
   const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
@@ -188,6 +220,7 @@ function userNode(e: UserEntry): HTMLElement {
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
+    inOtherTab: (t) => session.inOtherTab(thread, t),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),

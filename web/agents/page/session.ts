@@ -6,8 +6,10 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
+import { hooks } from "./hooks";
 import { LINUX_PROTO, STORE, agentCellsByPath, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
@@ -19,6 +21,16 @@ import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/age
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
+/** The classic page's last save was refused (storage full): its chats are as they are in this page alone. */
+export let storeFailed = false;
+/** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
+ * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
+ * model's tools would go on changing files, spending from the person's key, in a page nobody sees. */
+export function stopSession() {
+  storeWaiting = false;
+  clearTimeout(saveTimer);
+  session.end();
+}
 
 // The next UI (?ui=next): the chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
 // merged with what another tab wrote, never over it, the other tabs told and merging it in (agent-chat/thread-store.ts).
@@ -56,6 +68,8 @@ function chatsChanged(ids: string[], removed: string[]) {
 export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
+  preface: (thread) => hooks.preface?.(thread) ?? null,
+  prefaceEnd: (key, ok) => hooks.prefaceEnd?.(key, ok),
   load() {
     // (the next UI: the chats as the store has them, null for none)
     if (chatStore) return chatStore.loaded;
@@ -66,6 +80,7 @@ export const session = new ChatSession({
     }
   },
   store(s) {
+    if (over) return;
     // (the next UI: written a moment after the change, merged with what another tab wrote; and the turns this tab runs
     //  said to the other tabs, so one opened meanwhile doesn't end them as interrupted)
     if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
@@ -75,7 +90,9 @@ export const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
+        storeFailed = false;
       } catch {
+        storeFailed = true;
         // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
         if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
       }
@@ -128,6 +145,8 @@ export const session = new ChatSession({
 });
 export const state = session.state;
 if (chatStore) {
+  // (gone into the cache while the chats were being read: it keeps none)
+  if (over) chatStore.cached();
   chatStore.handlers({
     hidden: () => document.hidden,
     // (the session hears of each: a message another tab sent, a chat it deleted, a turn of the agent's it saw)

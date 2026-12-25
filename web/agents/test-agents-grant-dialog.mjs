@@ -51,7 +51,7 @@ try {
     if (process.env.SHOTS) (await import("node:fs")).writeFileSync(join(process.env.SHOTS, `grant-dialog-${Math.round(zoom * 100)}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
   }
   // Remember makes Allow wait for storage. Edit the still-open field after submit, in the same turn.
-  const field = `[...document.querySelectorAll('.sbag-box label')].find(l => l.textContent === 'Delegate tasks')?.querySelector('input')`;
+  const field = `[...document.querySelectorAll('.sbag-box label')].find(l => l.textContent === 'Tasks')?.querySelector('input')`;
   const edited = await P.ev(`(() => {
     const how = document.querySelector('.sbag-box select');
     how.value = '3600000';
@@ -66,10 +66,10 @@ try {
   })()`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
   for (let i = 0; i < 16; i++) await H.call("workspace.create", { path: `/folder${i}/notes.txt`, content: { text: "notes" } });
-  ok(edited && H.grant && !H.grant.delegate, "the saved grant has Delegate off despite a later edit");
+  ok(edited && H.grant && !H.grant.delegate, "the saved grant has Tasks off despite a later edit");
   await P.send("Emulation.setDeviceMetricsOverride", { width: 844, height: 560, deviceScaleFactor: 1, mobile: false });
   await pair();
-  ok((await P.ev(`${field}?.checked`)) === false, "next pairing uses the submitted Delegate choice, ignoring an edit during save");
+  ok((await P.ev(`${field}?.checked`)) === false, "the next pairing starts with Tasks unticked");
 
   const buttons = await P.ev(`(() => {
     const pos = b => {

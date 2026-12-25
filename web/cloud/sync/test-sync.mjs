@@ -720,6 +720,25 @@ async function until(f, ms = 15_000) {
   }
   return v;
 }
+/**
+ * An account found full is refused for 500 ms (testMode) without asking D1 again; such a refusal carries retry_after, the
+ * time left, and one that asked doesn't. On a slow machine that time can be over before the next request, so a refusal is
+ * held to what the clock around it says: none asks before the time can be over, and retry_after gives its end where the
+ * last one that asked put it. `ask` sends one and answers [code, retry_after]; the first to be seen can be of either kind.
+ */
+function fullWindow() {
+  const w = { asked: 0, kept: 0, wrong: [], ends: null };
+  w.see = async (ask) => {
+    const t = Date.now(), [code, left] = await ask(), done = Date.now();
+    if (code !== "storage_full") return;
+    const cached = Number(left) > 0, ends = cached ? [t + left, done + left] : [t + 500, done + 500];
+    // (5 ms for the two processes' clocks)
+    if (w.ends && (cached ? ends[1] < w.ends[0] - 5 || ends[0] > w.ends[1] + 5 : done < w.ends[0] - 5)) w.wrong.push({ cached, t, done, ends: w.ends, left });
+    cached ? w.kept++ : w.asked++;
+    if (!cached || !w.ends) w.ends = ends;
+  };
+  return w;
+}
 // (an upload's reservation lives 3 s in tests, for the rows that wait for its end. A row that holds one across calls of
 // its own sets the deployment's hour first: on a slow machine those calls take longer than 3 s, and the reservation is
 // then gone, its object left in R2)
@@ -1360,7 +1379,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const mLost = batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]);
   const lr = await s1.ask(mLost);
   ok(lr?.code === "busy", "an answer lost after the commit");
+  const told = s2.next((m) => m.t === "changed" && m.doc === lostDoc && m.by_device === dev1);
   const again = await s1.ask(batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]));
+  ok(again?.batch?.head?.seq >= 1 && (await told)?.head?.seq === again.batch.head.seq, "the resend tells the account's other sockets `changed`: the lost commit told nobody");
   ik = await acctA.inspect({ doc: lostDoc });
   ok(again?.batch?.new === 0 && Number(ik?.doc?.bytes) === before + chargeOf(mLost, 1), "the resend's answer carries the document's total, so the account's bytes include the lost commit");
   // CORR-321-3: on an account with nothing else pending, the alarm is armed by the pin itself, and
@@ -1522,6 +1543,17 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const lb = await live;
   ok(r?.batch?.seq === 2 && lb?.items?.[0]?.seq === 2 && payloads(lb.items[0])[0] === "live", "a batch over a document socket reaches the other at once" + " " + JSON.stringify(typeof a === "undefined" ? null : a).slice(0, 400));
   ok((await changed)?.head?.seq === 2, "and the account's other sockets hear `changed`");
+  // (a batch over a document socket whose answer is lost after its commit told nobody: the resend, with nothing new, does.
+  // by_device: a notice the account's alarm sends by itself, once it settles the lost answer, names no device)
+  {
+    const m = batch(LOSE, 1, [[1, pid(1, "clientDSL1"), [], "lost over a document socket"]]);
+    const dl = await socket(sa, SITE, docPath((await a1.ask({ t: "ticket", doc: LOSE })).ticket).replace(docS, LOSE));
+    ok(dl.status === 101 && (await dl.ask(m))?.code === "busy", "a document socket's batch, its answer lost after the commit");
+    const told = a2.next((x) => x.t === "changed" && x.doc === LOSE && x.by_device === dev1);
+    const again = await dl.ask(m);
+    ok(again?.batch?.new === 0 && again.batch.head.seq >= 1 && (await told)?.head?.seq === again.batch.head.seq, "its resend over the document socket tells the account's other sockets `changed`: " + JSON.stringify(again));
+    dl.ws.close();
+  }
   ok(Number((await acctA.inspect({ doc: docS }))?.doc?.head_seq) === 2, "the account object records the head itself: a document socket's batch is decided through it (CORR-6D6-3)");
   r = await d1.ask(batch(docS, 1, [[2, pid(20, "clientDS02"), [pid(10, "clientDS02")], "x", [sha(big)]]]));
   ok(r?.batch?.new === 1 && (await acctA.inspect({ sha256: sha(big) }))?.pins.some((p) => String(p.ref).endsWith(pid(20, "clientDS02")) && p.state === "held"), "a batch with blobs over a document socket is pinned by the account object too");
@@ -1533,14 +1565,25 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // coalesced: 40 at once reach a peer as at most a few, the last one last
   await new Promise((res) => setTimeout(res, 200));
   d2.queue.length = 0;
+  // (at most 10 a second, for as long as the 40 take to get there: a slow box needs more than half a second for them)
+  const from = Date.now();
   for (let i = 0; i < 40; i++) d1.send({ t: "presence", state: { i } });
-  await new Promise((res) => setTimeout(res, 500));
-  const seen = d2.queue.filter((m) => m.t === "presence");
-  ok(seen.length >= 1 && seen.length <= 8 && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed)`);
+  const relayed = () => d2.queue.filter((m) => m.t === "presence");
+  await until(() => relayed().some((m) => m.state.i === 39));
+  const took = Date.now() - from;
+  await new Promise((res) => setTimeout(res, 300));
+  const seen = relayed(), most = 2 + Math.ceil(took / 100);
+  ok(seen.length >= 1 && seen.length <= Math.min(most, 39) && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed in ${took} ms, at most ${most})`);
   // the batch rate holds on a document socket too (LIMIT-6D6-1)
-  const rates = [];
-  for (let i = 0; i < 30; i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
-  ok(rates.includes("rate"), "batches over a document socket count against the account's batch rate");
+  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is; and
+  // never more taken than that allows for the time it took)
+  const rates = [], ratesFrom = Date.now();
+  for (let i = 0; i < 200 && !rates.includes("rate"); i++) {
+    const r = await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]]));
+    rates.push(r?.batch ? "ok" : (r?.code ?? "no answer"));
+  }
+  const taken = rates.length - 1, allowed = 20 + Math.ceil(((Date.now() - ratesFrom) / 1000) * 4);
+  ok(taken >= 1 && taken <= allowed && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${taken} taken, at most ${allowed}, then ${rates.at(-1)})`);
   // the per-message fence: a fenced session's socket that wasn't closed (a test seam) can't write
   const docNsF = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const sessA = createHash("sha256").update(decodeURIComponent(sa.split("=")[1])).digest("hex");
@@ -1628,15 +1671,13 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const a7 = await socket(s7);
   await hello(a7, "device-lease-001");
   const docNs7 = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
-  let got = 0, refusedAt = null;
   const sess7 = createHash("sha256").update(decodeURIComponent(s7.split("=")[1])).digest("hex");
-  for (let i = 0; i < 17; i++) {
-    const tk = (await a7.ask({ t: "ticket", doc: docS })).ticket;
-    // (redeemed straight from the account object, as the document's upgrade would, with no socket to close)
-    const rd = await acctA.redeem({ nonce: tk, doc: docS, account: A, session: sess7 });
-    if (rd?.ok) got++;
-    else refusedAt ??= rd?.error?.code;
-  }
+  const tickets7 = [];
+  for (let i = 0; i < 17; i++) tickets7.push((await a7.ask({ t: "ticket", doc: docS })).ticket);
+  // (redeemed straight from the account object, as the document's upgrade would, with no socket to close; all at once, as
+  // the first lease may not end before the last is asked for, however slow the machine)
+  const redeemed7 = await Promise.all(tickets7.map((nonce) => acctA.redeem({ nonce, doc: docS, account: A, session: sess7 })));
+  const got = redeemed7.filter((x) => x?.ok).length, refusedAt = redeemed7.find((x) => !x?.ok)?.error?.code ?? null;
   ok(got === 16 && refusedAt === "busy", `16 document sockets per session, then busy (${got}, ${refusedAt})`);
   await new Promise((res) => setTimeout(res, 1200));
   const rd = await acctA.redeem({ nonce: (await a7.ask({ t: "ticket", doc: docS })).ticket, doc: docS, account: A, session: sess7 });
@@ -1674,13 +1715,19 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // (200 when D now holds exactly this plan's storage and membership name, as a notice's "applied" said)
   const noteD = async (limits) => { const l = await replan(D, limits); return l?.storage_bytes === limits.storage_bytes && (l.tier ?? null) === (limits.tier ?? null) ? 200 : 400; };
   const member = (storage, upgrade, more = {}) => ({ ...tiny, storage_bytes: storage, tier: "Basic", ...(upgrade === undefined ? {} : { upgrade }), ...more });
-  const refusal = async (bytes) => { const p = await put(sd, bytes); return { status: p.status, ...(await p.json()) }; };
+  const winD = fullWindow();
+  const refusal = async (bytes) => {
+    let f;
+    await winD.see(async () => { const p = await put(sd, bytes); f = { status: p.status, ...(await p.json()) }; return [f.error, f.retry_after]; });
+    return f;
+  };
   let f = await refusal(Buffer.from("over the new limit"));
   ok(f.status === 507 && f.error === "storage_full" && !("tier" in f) && !("upgrade_tier" in f), "a record without a membership's name: storage_full as before, naming none: " + JSON.stringify(f));
   ok((await noteD(member(5, { storage_bytes: { tier: "Standard", value: 1 << 30 }, max_file_bytes: null }))) === 200, "(D's record now names its membership, Basic, and a larger one for storage, Standard)");
-  f = await refusal(Buffer.from("over the new limit"));
-  // (refused a moment ago, so this is the short-lived "full a moment ago" answer: it names them too)
-  ok(f.status === 507 && f.error === "storage_full" && f.tier === "Basic" && f.upgrade_tier === "Standard" && f.upgrade_max === 1 << 30 && f.retry_after > 0, "storage_full names the membership and the larger one, even while it was full a moment ago: " + JSON.stringify(f));
+  // (refused a moment ago, so this is the short-lived "full a moment ago" answer: it names them too. It is given for 500 ms
+  // after a refusal, so on a slow machine the next one may have to be asked for again; never while it can't be over)
+  for (let i = 0; i < 20; i++) if ((f = await refusal(Buffer.from("over the new limit"))).retry_after > 0) break;
+  ok(f.status === 507 && f.error === "storage_full" && f.tier === "Basic" && f.upgrade_tier === "Standard" && f.upgrade_max === 1 << 30 && f.retry_after > 0 && winD.wrong.length === 0, "storage_full names the membership and the larger one, even while it was full a moment ago: " + JSON.stringify({ ...f, wrong: winD.wrong }));
   await new Promise((res) => setTimeout(res, 600));
   f = await refusal(Buffer.from("over the new limit"));
   ok(f.status === 507 && f.error === "storage_full" && f.tier === "Basic" && f.upgrade_tier === "Standard" && f.upgrade_max === 1 << 30 && f.limit === 5, "…and once that moment has passed, the full refusal names them with its limit: " + JSON.stringify(f));
@@ -2590,11 +2637,16 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok((await post(st7, "/api/sync/v1/enable", {})).status === 200, "(T7: sync on, storage_bytes 1 MiB)");
   const s3 = await socket(st7);
   await hello(s3, dev1);
+  const s3b = await socket(st7);
+  await hello(s3b, dev2);
   const mT3 = batch(LOSE, 1, [[1, pid(1, "clientT3LO"), [], "x".repeat(300)]], { kind: "board" });
+  const toldT3 = s3b.next((m) => m.t === "changed" && m.doc === LOSE);
   const lostT3 = await s3.ask(mT3);
   const bh = await acctT7.budget();
   ok(lostT3?.code === "busy" && bh.holds === 1 && bh.held === holdOf(mT3) && bh.documents === META + clientsC("clientT3LO", "session:" + dev1, pid(1, "clientT3LO")), "a batch whose answer is lost keeps its whole charge held against the budget (" + holdOf(mT3) + " B, beside the new document's 4 KiB): " + JSON.stringify(bh));
   ok(await until(async () => { const b = await acctT7.budget(); return b.holds === 0 && b.held === 0 && b.documents === META + chargeOf(mT3, 1); }), "once its attempt can no longer commit, the alarm asks the document: its total (meta + the batch's charge) replaces the hold");
+  ok((await toldT3)?.head?.seq === 1, "…and tells the account's other sockets `changed`, though its device never sent it again");
+  s3b.ws.close();
   s3.ws.close();
   // T3: the purge gives the claim back
   ok((await del(st3, T3)).status === 202 && (await until(async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(T3)).first())?.state === "purged")), "(T3: Delete my synced data)");
@@ -2667,23 +2719,31 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const s5 = await socket(st5);
   await hello(s5, dev1);
   const docT5 = "7575cafe7575";
-  const c5 = [];
+  const c5 = [], win5 = fullWindow();
   for (let i = 1; i <= 14; i++) {
-    const a = await s5.ask(batch(docT5, 1, [[i, pid(i, "clientT5TL"), i > 1 ? [pid(i - 1, "clientT5TL")] : [], "t".repeat(100_000)]], i === 1 ? { kind: "board" } : {}));
+    let a;
+    await win5.see(async () => { a = await s5.ask(batch(docT5, 1, [[i, pid(i, "clientT5TL"), i > 1 ? [pid(i - 1, "clientT5TL")] : [], "t".repeat(100_000)]], i === 1 ? { kind: "board" } : {})); return [a?.code, a?.detail?.retry_after]; });
     c5.push(a?.batch?.new === 1 ? "ok" : a?.code);
     if (a?.batch?.new !== 1) break;
   }
   const calls5 = (await acctT5.budget()).calls;
   const more = [];
   const writes5 = (await acctT5.budget()).writes;
-  // (each as large as the one refused: none fits)
-  for (let i = 0; i < 6; i++) more.push((await s5.ask(batch(docT5, 1, [[1, pid(100 + i, `clientT5M${i}`), [], "v".repeat(100_000)]])))?.code ?? "ok");
+  // (each as large as the one refused: none fits.  Until three were refused without asking D1, however slow the machine)
+  const asked5 = win5.asked;
+  for (let i = 0; i < 30 && (i < 6 || win5.kept < 3); i++) {
+    await win5.see(async () => {
+      const r = await s5.ask(batch(docT5, 1, [[1, pid(100 + i, `clientT5M${i.toString(36)}`), [], "v".repeat(100_000)]]));
+      more.push(r?.code ?? "ok");
+      return [r?.code, r?.detail?.retry_after];
+    });
+  }
   const b5 = await acctT5.budget();
   const c5d = await claimOf(T5);
   // (each 100,000 B batch is charged its pages, about 109.5 KB, and the document 13 pages / 0.94: 9 fit below L + the ceiling)
   ok(c5.filter((c) => c === "ok").length >= 9 && c5.at(-1) === "storage_full" && writes5 === 2 && calls5 <= 5 && c5d + 40_000 <= (1 << 20) + Math.max(256, Math.floor((1 << 20) / 10)),
     "with production's chunk and less than one left, edits of 100,000 B until full: the tail below L and the ceiling's are one D1 write each (2), with " + calls5 + " statements in all: " + JSON.stringify({ batches: c5, writes: writes5, calls: calls5, claim: c5d }));
-  ok(more.every((c) => c === "storage_full") && b5.calls - calls5 <= 2 && b5.writes === writes5, "and, full, 6 more edits are refused with at most 2 D1 statements (once refused, a while without asking), none a write: " + JSON.stringify({ more, calls: b5.calls - calls5 }));
+  ok(more.every((c) => c === "storage_full") && win5.wrong.length === 0 && win5.kept >= 3 && b5.calls - calls5 <= 2 * (win5.asked - asked5) && b5.writes === writes5, "and, full, more edits are refused with at most 2 D1 statements each time it asks, a while without asking after that, none a write: " + JSON.stringify({ more: more.length, asked: win5.asked - asked5, kept: win5.kept, wrong: win5.wrong, calls: b5.calls - calls5 }));
   s5.ws.close();
   // LIMIT-97A-2: at most 200 open holds; a zero-byte batch takes one too
   const st6 = await signIn(T6);
@@ -2780,12 +2840,16 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
     const sx = await signIn(T5);
     const so = await socket(sx);
     await hello(so, dev2);
-    const a = await so.ask(batch("7575cafe7575", 1, [[1, pid(300, "clientT5RA"), [], "w".repeat(100_000)]]));
-    const b = await so.ask(batch("7575cafe7575", 1, [[1, pid(301, "clientT5RB"), [], "w".repeat(100_000)]]));
+    // (it is given for 500 ms after a refusal, so on a slow machine it may take another edit; never while it can't be over)
+    const w = fullWindow();
+    let b;
+    const edit = (i, who) => w.see(async () => { b = await so.ask(batch("7575cafe7575", 1, [[1, pid(i, who), [], "w".repeat(100_000)]])); return [b?.code, b?.detail?.retry_after]; });
+    await edit(300, "clientT5RA");
+    for (let i = 0; i < 20 && (i < 1 || !(Number(b?.detail?.retry_after) > 0)); i++) await edit(301 + i, "clientT5RB");
     so.ws.close();
-    return [a, b];
+    return [w.wrong, b];
   }
-  ok(full1[1]?.code === "storage_full" && Number(full1[1]?.detail?.retry_after) > 0, "a refusal from the full cache is storage_full with retry_after, the time left: try again shortly: " + JSON.stringify(full1[1]?.detail));
+  ok(full1[1]?.code === "storage_full" && Number(full1[1]?.detail?.retry_after) > 0 && full1[0].length === 0, "a refusal from the full cache is storage_full with retry_after, the time left: try again shortly: " + JSON.stringify({ ...full1[1]?.detail, wrong: full1[0] }));
   // the breakdown: sharing's files and versions, sync's files and documents, against the one storage_bytes
   const me = await (await fetchAt(SITE, "/api/share/me", { headers: { cookie: st2 } })).json();
   ok(me.usage_breakdown?.sync_documents === t2Documents && me.usage_breakdown.sync_files === 0 && me.usage_breakdown.sharing_files === 0 && me.usage === t2Documents, "the usage breakdown shows each part, sync's documents on their own line, and their sum: " + JSON.stringify({ usage: me.usage, parts: me.usage_breakdown }));

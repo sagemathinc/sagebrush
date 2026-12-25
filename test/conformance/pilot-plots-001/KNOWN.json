@@ -22,13 +22,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-0",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-1": {
       "observed": {
@@ -52,13 +52,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-1",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-10": {
       "observed": {
@@ -82,13 +82,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-10",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-11": {
       "observed": {
@@ -112,13 +112,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-11",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-2": {
       "observed": {
@@ -142,13 +142,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-2",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-3": {
       "observed": {
@@ -172,13 +172,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-3",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-4": {
       "observed": {
@@ -202,13 +202,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-4",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-5": {
       "observed": {
@@ -232,13 +232,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-5",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-6": {
       "observed": {
@@ -262,13 +262,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-6",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-7": {
       "observed": {
@@ -292,13 +292,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-7",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-8": {
       "observed": {
@@ -322,13 +322,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-8",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     },
     "PLOT-scatter-9": {
       "observed": {
@@ -352,13 +352,13 @@
         ],
         "error": {
           "class": "AttributeError",
-          "message": "'_Artist' object has no attribute 'get_label'",
+          "message": "'PathCollection' object has no attribute 'get_label'",
           "phase": "expression"
         },
         "id": "PLOT-scatter-9",
         "warnings": []
       },
-      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+      "reason": "Public artist API AttributeError: 'PathCollection' object has no attribute 'get_label'"
     }
   },
   "format": 1

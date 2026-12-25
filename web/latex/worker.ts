@@ -14,6 +14,7 @@ import {
   Engine, withChunks, installPythontex, once,
   declaresBeamer,
   declaresExam,
+  declaresBoxes,
   declaresFigures,
   declaresFrontmatter,
   declaresGeometry,
@@ -28,6 +29,7 @@ import {
   setKatex,
   installBeamer,
   installExam,
+  installBoxes,
   installFigures,
   installFrontmatter,
   installGeometry,
@@ -55,6 +57,7 @@ const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.locati
 //  itself), fetched once, when a render first says it needs it; a failed fetch stays failed until a reload)
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
 const loadExam = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-exam.js", self.location.href).href).then(installExam));
+const loadBoxes = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-boxes.js", self.location.href).href).then(installBoxes));
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 // (journal classes' front matter, engine/frontmatter.mjs: a chunk of its own, fetched with KaTeX's when the class is
@@ -95,13 +98,14 @@ self.onmessage = async (e: MessageEvent) => {
   const m = e.data || {};
   const echo = { doc: m.doc, rev: m.rev };
   try {
-    // (a document that declares beamer or exam: its chunk fetched with KaTeX's, before the first render, so that render is the
+    // (a document that declares beamer, exam or boxes: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withChunks' below, the notice)
     const t0 = String(m.text ?? "");
     await Promise.all([
       ready,
       declaresBeamer(t0) && loadBeamer().catch(() => {}),
       declaresExam(t0) && loadExam().catch(() => {}),
+      declaresBoxes(t0) && loadBoxes().catch(() => {}),
       declaresFigures(t0) && loadFigures().catch(() => {}),
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
@@ -133,15 +137,16 @@ self.onmessage = async (e: MessageEvent) => {
     // (a table the text didn't declare, in an \input or made by a macro: its chunk first, and the inputs settled again with
     //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
     if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
-    const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
-    // (beamer's, PythonTeX's, exam's, the figures' and the math fix-ups' chunks, as the result needs them, in pipeline.mjs's order; the same text
-    //  rendered again after each, not expanded again)
-    r = await withChunks(r, {
+    const cited = hasBib ? JSON.stringify(r.cites) : "";
+    // (beamer's, PythonTeX's, exam's, boxes', the figures' and the math fix-ups' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    //  rendered again after each, expanded again only when the boxes chunk adds its definitions)
+    const chunks = (x: any) => withChunks(x, {
       beamer: loadBeamer,
       frontmatter: loadFrontmatter,
       pythontex: loadPythontex,
       algorithms: loadAlgorithms,
       exam: loadExam,
+      boxes: loadBoxes,
       tables: loadTables,
       lengths: loadLengths,
       figures: loadFigures,
@@ -153,8 +158,10 @@ self.onmessage = async (e: MessageEvent) => {
       sageshow: loadSageShow,
       refnames: loadRefNames,
     }, () => eng.update(text, opts));
-    // (a \cite a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it)
-    if (hasBib && JSON.stringify(r.cites?.keys) !== cited) r = settle(false);
+    r = await chunks(r);
+    // (a \cite or \nocite{*} a chunk's render brought, in a table or a text a PythonTeX result makes, or natbib's style: the .bbl made again with it, then the
+    //  chunks its new entry needs (a journal's name, a formula's fix-ups); this render has no notice of a chunk that failed: said again here)
+    if (hasBib && JSON.stringify(r.cites) !== cited) r = await chunks(settle(false));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
