@@ -5,10 +5,14 @@
 // xterm renders the shell's bytes as text into its own DOM in this page, so its escape-sequence parser is the trust
 // boundary (terminals build plan r1, OUT-ISO): the rules are web/term/xterm-view.ts's, shared with the page's other
 // terminals (no image addons; OSC 52 swallowed; the title as text in the panel's header; links http(s) only, on a click).
-import { Terminal, FitAddon, ensureXtermCss, safeTerminal, themeFromCss } from "../term/xterm-view.ts";
+import { Terminal, FitAddon, TOOLBAR_CSS, BUTTON_CSS, ensureXtermCss, safeTerminal, themeFromCss } from "../term/xterm-view.ts";
 
 // (the module's own check of a link, under xterm's OSC 8 filter: the page test imports it from this chunk)
 export { webHref, webLinksIn } from "../term/xterm-view.ts";
+// (and what the Agents page's terminal on a host is made of: web/agents/page/host-term.ts, which loads this chunk)
+export { ensureXtermCss, extraKeysRow } from "../term/xterm-view.ts";
+/** The extra-keys row's look, for the row of this class. */
+export const KEYS_CSS = (row: string) => `${row}{${TOOLBAR_CSS} flex:none}${row} button{${BUTTON_CSS}}`;
 
 // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
 // (lines 73-74 @2265acac)
@@ -19,7 +23,7 @@ const SCROLLBACK = 5000;
  * pastes as plain text, keys sent while a replay draws, and the fit to its box.  The caller disconnects the observer
  * and disposes the terminal.
  */
-function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void; input: (data: string | Uint8Array) => void; replaying?: () => boolean; onResize: (rows: number, cols: number) => void }): { term: Terminal; fit: FitAddon; observer: ResizeObserver } {
+export function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void; input: (data: string | Uint8Array) => void; replaying?: () => boolean; onResize: (rows: number, cols: number) => void }): { term: Terminal; fit: FitAddon; observer: ResizeObserver } {
   const replaying = o.replaying ?? (() => false);
   const term = safeTerminal({ scrollback: SCROLLBACK, onTitle: o.onTitle });
   // (a paste is sent as its text, never between bracketed-paste markers: a program that turned the mode on and was

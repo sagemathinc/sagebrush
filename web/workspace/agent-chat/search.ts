@@ -73,7 +73,8 @@ export function* fieldsOf(thread: Thread): Generator<SearchField> {
   const inline = new Set<string>();
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer" && users.has(p.id)) inline.add(p.id);
   for (const e of thread.entries) {
-    if (e.kind === "user") { if (!inline.has(e.id)) yield userField(e); continue; }
+    // (a line that says what woke the agent isn't a message: neither this nor the host's search of its chats has it)
+    if (e.kind === "user") { if (!inline.has(e.id) && e.marker !== "woken") yield userField(e); continue; }
     yield* turnFields(e, users);
   }
 }
