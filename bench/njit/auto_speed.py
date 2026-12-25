@@ -1,8 +1,11 @@
 # Functions without a marker, with the switch of design/jit-auto.md off and on: the same results, and is any slower?
 # node dist/src/cli.js bench/njit/auto_speed.py [--check] [name ...]
-# The functions are those of coverage.py, without their decorator, and some of ordinary Python that never compile. Each
-# exists twice in one process, compiled to JavaScript with the switch off and with it on, and the two are called in
-# turn, so that a busy machine slows both. With --check: short timings, one plain line each (test/jit-auto.test.ts).
+# The functions are those of coverage.py, with no decorator, on their helpers neither, and some of ordinary Python that
+# never compile. Each exists twice in one process, one made and called with the switch off and one with it on, in turn,
+# so that a busy machine slows both. The result of every call is compared, the timed ones too, and `compared` counts
+# those that compiled code gave. A function counts as compiled only if there are some; one that should have been
+# compiled and has none, or a different result, ends the program with an error.
+# With --check: short timings, one plain line each; with --results as well: only the results (test/njit-coverage.test.ts).
 import math, os, re, sys, time
 import _njit
 
@@ -54,7 +57,8 @@ def text(n):
 
 def program():
     source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "coverage.py")).read()
-    source = source[:source.index("\ndef same(")] + ORDINARY
+    source = source[:source.index("\ndef same(")].replace("\n@njit\n", "\n") + ORDINARY
+    assert "\n@njit" not in source
     return re.sub(r"^@case\((.*)\)\n(def (\w+))", r'CASES.append(("\3", \1))\n\2', source, flags=re.M)
 
 
@@ -74,63 +78,82 @@ def same(x, y):
     return repr(x) == repr(y)
 
 
-def once(f, make, repeat):
-    args = [make() for i in range(repeat)]
-    t0 = time.perf_counter()
-    for a in args: f(*a)
-    return (time.perf_counter() - t0) / repeat
+class Pair:
+    """A function made with the switch off and with it on."""
+    def __init__(self, name, off, on, make):
+        self.name, self.sides, self.make, self.same, self.compared = name, (off, on), make, True, 0
+        args = make()
+        self.expected = off(*args), args
+
+    def compiled_calls(self):
+        try: return _njit.stats(self.sides[1])[0]
+        except TypeError: return 0  # (the filter leaves it out)
+
+    def once(self, on, repeat):
+        """The time of a call. The switch stands as a person has it, and each result is looked at afterwards."""
+        f, calls = self.sides[on], [self.make() for i in range(repeat)]
+        before, had = _njit.auto(on), self.compiled_calls()
+        t0 = time.perf_counter()
+        results = [f(*args) for args in calls]
+        t = time.perf_counter() - t0
+        _njit.auto(before)
+        self.compared += self.compiled_calls() - had
+        self.same = self.same and all(same((r, a), self.expected) for r, a in zip(results, calls))
+        return t / repeat
+
+    def best(self, budget, repeat):
+        """The shortest time of each, the two in turn: at least 2 of each, and about budget seconds"""
+        off = on = 1e9
+        used, k = 0.0, 0
+        while k < 2 or used < budget and k < 400:
+            a, b = self.once(False, repeat), self.once(True, repeat)
+            off, on, used, k = min(off, a), min(on, b), used + (a + b) * repeat, k + 1
+        return off, on
+
+    def verdict(self):
+        # (a call the compiler's own check looked at gives Python's result: what it found is in the report)
+        if not self.same or "compiled form of %s(" % self.name in _njit.report(): return "DIFFERENT"
+        try: takes = any(s[1] for s in _njit.signatures(self.sides[1]))
+        except TypeError: takes = False
+        return "UNCOMPARED" if takes and not self.compared else "same"
 
 
-def best(f, g, make, budget, repeat):
-    """The shortest time of each, the two in turn: at least 2 of each, and about budget seconds"""
-    tf = tg = 1e9
-    used, k = 0.0, 0
-    while k < 2 or used < budget and k < 400:
-        a, b = once(f, make, repeat), once(g, make, repeat)
-        tf, tg, used, k = min(tf, a), min(tg, b), used + (a + b) * repeat, k + 1
-    return tf, tg
-
-
-def main(names, check):
+def main(names, check, results):
     with_off, with_on = load(False), load(True)
-    faster, rows = [], 0
-    for (name, group, make), (_, _, make_on) in zip(with_off["CASES"], with_on["CASES"]):
+    faster, compiled, bad = [], 0, 0
+    for name, group, make in with_off["CASES"]:
         if names and name not in names: continue
-        f, g = with_off[name], with_on[name]
-        ok, off, on = True, 1e9, 1e9
+        p = Pair(name, with_off[name], with_on[name], make)
         # (the first calls are the interpreter's, the later ones compiled)
-        for k in range(3):
-            a, b = make(), make_on()
-            t0 = time.perf_counter()
-            r = f(*a)
-            t = time.perf_counter() - t0
-            t0 = time.perf_counter()
-            r_on = g(*b)
-            off, on = min(off, t), min(on, time.perf_counter() - t0)
-            ok = ok and same(r, r_on) and all(same(x, y) for x, y in zip(a, b))
-        repeat = max(1, min(1000, int(2e-4 / max(t, 1e-7))))
+        times = [(p.once(False, 1), p.once(True, 1)) for k in range(3)]
+        off, on = min(t[0] for t in times), min(t[1] for t in times)
+        repeat = max(1, min(1000, int(2e-4 / max(times[-1][0], 1e-7))))
         # (a short one: past the calls that find out whether it is worth compiling)
-        if repeat > 1: best(f, g, make, 0.02, repeat)
+        if repeat > 1 and not results: p.best(0.02, repeat)
         # (a long function that is clearly faster is not run again to check it)
-        if not check or repeat > 1 or on > off / 1.5: off, on = best(f, g, make, 0.04 if check else 0.4, repeat)
+        if not results and (not check or repeat > 1 or on > off / 1.5): off, on = p.best(0.04 if check else 0.4, repeat)
         for budget in (0.1, 0.3, 1.0):
-            if on <= 1.15 * off: break
-            off, on = best(f, g, make, budget, repeat)
-        try: compiled = _njit.stats(g)[0] > 0
-        except TypeError: compiled = False
-        rows += 1
+            if results or on <= 1.15 * off: break
+            off, on = p.best(budget, repeat)
+        # (one that gains little is compiled now and then only)
+        t0 = time.perf_counter()
+        while p.compared < 3 and time.perf_counter() - t0 < 0.2: p.once(True, repeat)
+        what, verdict = "compiled" if p.compared else "python", p.verdict()
         faster.append(off / on)
-        what = "compiled" if compiled else "python"
+        compiled += p.compared > 0
+        bad += verdict != "same"
         if check:
-            print(name, what, "same" if ok else "DIFFERENT", "slower" if on > 1.15 * off else "fine", "%.2f" % (off / on), flush=True)
+            print(name, what, verdict, "slower" if on > 1.15 * off else "fine", p.compared, "%.2f" % (off / on), flush=True)
         else:
-            print("| %s | `%s` | %s | %.3g | %.3g | %.2f |%s" % (group, name, what, off * 1e6, on * 1e6, off / on, "" if ok else " DIFFERENT RESULT"), flush=True)
+            print("| %s | `%s` | %s | %d | %.3g | %.3g | %.2f |%s" % (group, name, what, p.compared, off * 1e6, on * 1e6, off / on, "" if verdict == "same" else " " + verdict), flush=True)
     if not check:
-        print("\n%d functions, %d of them at least twice as fast, the slowest %.2f times its time with the switch off."
-              % (rows, sum(r >= 2 for r in faster), 1 / min(faster)))
+        print("\n%d functions, %d compiled; of all, %d at least twice as fast, %d at least ten times, the slowest %.2f times its time with the switch off."
+              % (len(faster), compiled, sum(r >= 2 for r in faster), sum(r >= 10 for r in faster), 1 / min(faster)))
+    return bad
 
 
 options = sys.argv[1:]
 if "--check" not in options:
-    print("| group | function | runs | switch off, µs | switch on, µs | times faster |\n| --- | --- | --- | ---: | ---: | ---: |")
-main([a for a in options if not a.startswith("-")], "--check" in options)
+    print("| group | function | runs | compared | switch off, µs | switch on, µs | times faster |\n| --- | --- | --- | ---: | ---: | ---: | ---: |")
+bad = main([a for a in options if not a.startswith("-")], "--check" in options, "--results" in options)
+if bad: sys.exit("%d functions with a different result, or none from compiled code" % bad)

@@ -2,7 +2,10 @@
 // none is slower for being marked. The same without a mark, with the switch of design/jit-auto.md on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const NOT_YET = `mandel_complex calls_unmarked list_append comprehension`.split(/\s+/);
 
@@ -44,9 +47,34 @@ test("without a mark and with the switch on, no function is slower than with it 
   const rows = out.trim().split("\n").map(line => line.split(" "));
   assert.equal(rows.length, 69, out);
   assert.deepEqual(rows.filter(r => r[2] !== "same").map(r => r[0]), []);
-  // (what the source filter leaves out, or the compiler does not take)
-  assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), `mandel_complex calls_unmarked fib rmse gaussian where_mask list_append
+  // (every result was compared, also of the timed calls; these had none from compiled code: what the source filter
+  //  leaves out, or the compiler does not take)
+  assert.deepEqual(rows.filter(r => r[1] === "compiled" && !(Number(r[4]) >= 1)).map(r => r.join(" ")), []);
+  assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), `mandel_complex fib rmse gaussian where_mask list_append
     comprehension list_total lookups objects longest text`.split(/\s+/));
+});
+
+test("that comparison sees a wrong result of compiled code in every function that compiles", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-fault-")), hook = join(dir, "fault.cjs");
+  // every compiled call answers 0, or 1 where 0 is right
+  writeFileSync(hook, `const M = require("module"), load = M._load;
+M._load = function (name, ...rest) {
+  const m = load.call(this, name, ...rest);
+  if (/emit-js$/.test(name) && !m.spoilt) {
+    const { invoke } = m;
+    m.spoilt = true;
+    m.invoke = (...xs) => { const r = invoke(...xs); return r.ok ? { ...r, value: r.value === 0 ? 1 : 0 } : r; };
+  }
+  return m;
+};`);
+  try {
+    const r = spawnSync(process.execPath, ["--require", hook, "dist/src/cli.js", "bench/njit/auto_speed.py", "--check", "--results"], { encoding: "utf8" });
+    const rows = r.stdout.trim().split("\n").map(line => line.split(" "));
+    assert.equal(rows.length, 69, r.stdout + r.stderr);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /57 functions with a different result/);
+    assert.deepEqual(rows.filter(r => (r[1] === "compiled") !== (r[2] === "DIFFERENT")).map(r => r.join(" ")), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {

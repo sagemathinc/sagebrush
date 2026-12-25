@@ -6,8 +6,7 @@ import { execFileSync } from "node:child_process";
 import * as C from "../src/compile";
 import { repr } from "../src/runtime/format";
 import { importModule } from "../src/runtime/modules";
-import { never, problems, tuning } from "../src/jit/auto";
-import { typeOf } from "../src/jit/rt";
+import { problems, tuning } from "../src/jit/auto";
 import { auto } from "../src/jit/state";
 import { watching } from "../src/jit/watch";
 
@@ -406,36 +405,4 @@ test("in-place operations on an array change it for everyone who has it", async 
   }
   console.log(`arrays, ${total} calls: ${JSON.stringify(count)}`);
   assert.ok(count.compile > total / 4, JSON.stringify(count));
-});
-
-test("what the look before the compiler turns away, the compiler has no type for", async () => {
-  const m = await moduleOf(`
-import collections, decimal, fractions, functools
-class F(float): pass
-class I(int): pass
-class S(str): pass
-class T(tuple): pass
-class L(list): pass
-class D(dict): pass
-class N(np.float64): pass
-class Rational: pass
-class Own:
-    def __float__(self): return 1.0
-P = collections.namedtuple("P", "x y")
-never = [None.__class__, "a", "", [], [1.5], {}, {1: 2}, len, show, lambda x: x, Own, Own(), S("a"), L([1]), D(), D(a=1), collections.OrderedDict(), collections.defaultdict(int)]
-values = never + [b"a", None, True, False, int(3), int(2)**70, 1.5, float(2), float("nan"), 1j, 3, 2/3, 4/2, -7, 2^80, (), (int(1), 2.5), (1, 2/3), (int(1), "a"), ([],), P(1.5, float(2)), T([1.5]),
-    F(1.5), I(3), N(2), Rational(), Ellipsis, NotImplemented, range(3), set(), frozenset(), slice(None), decimal.Decimal(1), fractions.Fraction(1, 2), functools.partial(show), iter([]), np, np.float64, np.dtype("f8")]
-values += [getattr(np, t)(1) for t in "bool int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64 complex64 complex128".split()]
-values += [np.zeros(k, t) for k in ((), 3, (2, 2), (2, 2, 2)) for t in ("f8", "i8", "f4", "i4", "?", "u1", "c16", "O", "U3", ">f8")]
-values += [np.zeros(4)[::2]]
-`);
-  let turned = 0, taken = 0;
-  for (const x of m.values) {
-    if (typeOf(x) !== null) taken++;
-    if (!never(x)) continue;
-    turned++;
-    assert.equal(typeOf(x), null, repr(x));
-  }
-  for (const x of m.never) assert.ok(never(x), repr(x));
-  assert.ok(taken >= 25 && turned >= 20, `${taken} ${turned}`);
 });

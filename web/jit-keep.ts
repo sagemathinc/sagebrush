@@ -21,8 +21,9 @@ function store(text: string, at: number): Promise<void> {
       const before = reports.get("newest");
       before.onsuccess = () => {
         // (the same fault met again is one report)
-        const old = ((before.result ?? []) as Report[]).filter(r => r.text !== text);
-        reports.put([...old, { at, text }].slice(-MOST), "newest");
+        // (by their time, not their order here: another tab's cell can end, and store its older ones, after this one)
+        const old = ((before.result ?? []) as Report[]).filter(r => r.text !== text || (at = Math.max(at, r.at), false));
+        reports.put([...old, { at, text }].sort((a, b) => a.at - b.at).slice(-MOST), "newest");
       };
     };
   });

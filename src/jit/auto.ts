@@ -9,6 +9,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
 import { autos, newDispatcher, plain, type Dispatcher } from "./state";
+import { typeOf, unfit } from "./types";
 import type { Held } from "./emit-js";
 import type * as Jit from "./compiler";
 
@@ -28,17 +29,8 @@ export const tuning = { hot: HOT, check: CHECK };
 let compiler: () => typeof Jit | null = () => null;
 export const setCompiler = (f: typeof compiler) => { compiler = f; };
 
-/** The names of the classes written in Python whose objects a compiled function takes: NumPy's numbers, and Sage's
- *  rationals (as ints, when they are whole). */
-const TAKEN = /(^|\.)(bool_?|int32|int64|float32|float64|Rational)$/;
-/** Surely no argument of a compiled function (rt.ts's typeOf decides the rest): text, a function, a list, a dict, an
- *  object of the person's own class. Told without the compiler, which a program of only such calls then never loads. */
-export function never(x: any): boolean {
-  if (typeof x !== "object" || x === null) return typeof x === "string" || typeof x === "function" || x === undefined;
-  if (Array.isArray(x)) return !(x as any).$t;
-  if (x instanceof Obj.PyDict) return true;
-  return !(x instanceof NDArray) && (Obj.typeOf(x) as any)?.$heap === true && !TAKEN.test(Obj.typeName(x));
-}
+/** It has been asked for, and is there. */
+let ready = false;
 
 export class Hot {
   on = true;
@@ -67,13 +59,16 @@ export class Hot {
       this.start = performance.now();
       return true;
     }
-    const { d } = this, before = d.deopts, at = args.findIndex(never);
+    const { d } = this, before = d.deopts;
+    // (a call it would refuse for an argument does not load the compiler, nor make it read the function)
+    const at = ready && d.specs.size ? -1 : args.findIndex(x => typeOf(x) === null);
     if (at >= 0) {
-      if (d.unfit.size < 4) d.unfit.add(`${d.py.$sig?.args[at] ?? "an argument"} is of type ${Obj.typeName(args[at])}, which is not supported`);
+      if (d.unfit.size < 4) d.unfit.add(unfit(d, args, at));
       return this.miss();
     }
     const jit = compiler();
     if (jit === null) return null;
+    ready = true;
     const t0 = performance.now(), check = tuning.check === Infinity ? Infinity : this.saved * tuning.check, kept: { held: Held | null } = { held: null };
     const r = jit.tryCall(d, args, make => {
       const t = performance.now() - t0;
