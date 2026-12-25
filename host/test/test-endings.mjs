@@ -34,7 +34,7 @@ const open = (name) => new Chats({
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 for (const agent of ["claude", "codex"]) {
-  const work = agent === "claude" ? "sh sleep 1.5; echo made" : "hold the line";
+  const work = "hold the line";
   let name = `chats-${agent}`, C = open(name);
   const id = C.create(agent, "t").id;
   const evs = () => C.get(id).after(0, 1e9), ends = () => evs().filter((e) => e.params.event?.type === "turn_finished").map((e) => e.params.event);

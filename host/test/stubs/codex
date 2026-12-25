@@ -113,6 +113,7 @@ async function runTurn(id, text) {
     await sleep(1500);
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
+    await sleep(300);
   }
   const asked = /^(ask|patchlate|patch|usetool|perms)(?: (.*))?$/s.exec(text);
   if (asked) {
