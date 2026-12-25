@@ -4655,6 +4655,7 @@ async function s5Section() {
   const w = await fresh();
   const shapes = [
     [{ available: false, reason: "not_allowlisted", state: "off" }, (el) => el.textContent === "", "not_allowlisted: hidden"],
+    [{ available: false, reason: "not_on_this_site", state: "off", message: "Files stay in this browser." }, (el) => /Files stay in this browser\./.test(text(el)) && buttons(el).length === 0, "not_on_this_site: the server's sentence, and nothing to turn on"],
     [{ available: false, reason: "plan_has_no_sync", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /Your plan doesn't include sync/.test(text(el)) && !/plan_has_no_sync/.test(text(el)), "plan_has_no_sync: disabled, in plain words (never the code)"],
     [{ available: false, reason: "cocalc_unreachable", state: "off", message: "The plan service says no" }, (el) => /The plan service says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
     [{ available: false, reason: "plan_unavailable", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /plan can't be checked right now/.test(text(el)) && !/plan_unavailable|CoCalc/.test(text(el)), "plan_unavailable: disabled, in plain words (never the code, never CoCalc)"],
@@ -4681,7 +4682,7 @@ async function s5Section() {
 async function s5Reasons() {
   // (the server's reason codes in plain words, one table for the foot and the panel; the code only in the foot's tooltip;
   // the server's own sentence first; a browser that synced before told why sync stopped, and as whom)
-  const codes = ["not_allowlisted", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
+  const codes = ["not_allowlisted", "not_on_this_site", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
   const lines = codes.map((c) => W.sidebarLine({ state: "off", reason: c }));
   check(codes.every((c) => W.REASON_WORDS[c] && W.reasonWords(c).code === c) && lines.every((l, i) => l === "Sync off: " + W.REASON_WORDS[codes[i]] && !l.includes("_")), "reasons: every server code has words, and the foot never shows a code: " + J(lines));
   const unknown = W.reasonWords("email_not_listed"), phrase = W.reasonWords("sign in first");

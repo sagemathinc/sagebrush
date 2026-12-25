@@ -112,6 +112,20 @@ ok(cold.readyMs > 0 && warm.readyMs > 0, `the server starts: cold ${Math.round(c
   ok(r.status === 200 && body?.served === m.assets.n && m.assets.n > 0, `/api/client-floor serves the assets' release: served ${body?.served} (${r.status}), MANIFEST assets n${m.assets.n}`);
 }
 
+// ---- nobody's files are synced: its first admin, signed in, is told so, and can't turn it on
+{
+  const form = (path: string, fields: Record<string, string>, cookie = "") => fetch(site + path, { method: "POST", redirect: "manual", headers: { origin: site, cookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
+  const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith(name + "=")) ?? "";
+  const password = "a long password for this test";
+  const otp = init.stdout.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? "";
+  const pending = cookieOf(await form("/auth/login", { email: "admin@example.org", password: otp }), "__Host-sb_pending");
+  const headers = { origin: site, cookie: cookieOf(await form("/auth/change-password", { password, confirm: password }, pending), "__Host-sb_session"), "content-type": "application/json" };
+  const st = await fetch(`${site}/api/sync/v1/status`, { headers });
+  const b = (await st.json()) as { available?: boolean; reason?: string };
+  const on = await fetch(`${site}/api/sync/v1/enable`, { method: "POST", headers, body: "{}" });
+  ok(st.status === 200 && b.available === false && b.reason === "not_on_this_site" && on.status === 403, `sync isn't offered (${st.status}, ${b.reason}), and turning it on is refused (${on.status})`);
+}
+
 // ---- every static asset, by its hash
 const assets = JSON.parse(readFileSync(join(art, "share", "site-manifest.json"), "utf8")) as Record<string, { sha256: string; size: number }>;
 let assetBad = 0;

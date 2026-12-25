@@ -57,7 +57,7 @@ The line beside it says when you last exported on this device. When that was mor
 
 ## Sync {#sync}
 
-With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. (On another site, notebooks' contents sync only if its server turns notebook sync on; otherwise only data files and the names of things sync.) It isn't peer-to-peer, and nothing is shared with other people.
+With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. (A self-hosted site doesn't sync: your notebooks and files stay in this browser.) It isn't peer-to-peer, and nothing is shared with other people.
 
 - **Data files**, such as CSV tables and images, sync with their contents. When you turn sync on, its confirmation says how many data files it will upload, and their total size.
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
