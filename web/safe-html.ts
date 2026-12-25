@@ -125,7 +125,33 @@ export function loadRemotePicture(e: Event): void {
   if (!b || !(e.currentTarget as Node | null)?.contains?.(b) || !/^https?:\/\/[^\s"'<>\\]+$/i.test(src)) return;
   e.preventDefault();
   e.stopPropagation();
-  b.replaceWith(Object.assign(document.createElement("img"), { src, alt: b.dataset.alt ?? "" }));
+  // (asked for with CORS first: on a cross-origin isolated page that is how a picture whose site lets every other one
+  //  read it is shown; then without, which shows one whose site only says Cross-Origin-Resource-Policy)
+  const img = Object.assign(document.createElement("img"), { alt: b.dataset.alt ?? "" });
+  img.dataset.loadSrc = src;
+  if (new URL(src).origin !== location.origin) {
+    img.crossOrigin = "anonymous";
+    img.addEventListener("error", () => { img.removeAttribute("crossorigin"); img.src = src; }, { once: true });
+  }
+  img.src = src;
+  b.replaceWith(img);
+}
+/** The remote pictures of `root`, buttons and loaded ones, each by its address and which of that address's it is. */
+const remotePictures = (root: ParentNode): Map<string, HTMLElement> => {
+  const n = new Map<string, number>(), all = new Map<string, HTMLElement>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-load-src]")) {
+    const src = el.dataset.loadSrc!, i = n.get(src) ?? 0;
+    n.set(src, i + 1);
+    all.set(`${i} ${src}`, el);
+  }
+  return all;
+};
+/** `from` drawn again as `to`: the pictures loaded in it stay, instead of their buttons. */
+export function keepRemotePictures(from: ParentNode, to: ParentNode): void {
+  const loaded = [...remotePictures(from)].filter(([, el]) => el instanceof HTMLImageElement);
+  if (!loaded.length) return;
+  const now = remotePictures(to);
+  for (const [k, img] of loaded) now.get(k)?.replaceWith(img);
 }
 
 export function safeImage(src: string, o: SafeOptions = {}): string | null {

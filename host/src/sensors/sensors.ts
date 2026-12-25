@@ -29,12 +29,13 @@
 // Kept in <host>/sensors/sensors.json (a versioned state file, written before memory changes) and the approved copies
 // in <host>/sensors/approved/<id>.<sha>.json (0600; written before the state names them, so a crash between leaves
 // the approved one running).
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INVISIBLE, quote } from "../checks/checks.ts";
+import { isBusy, placeFor } from "../share.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
 import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
@@ -175,15 +176,18 @@ export function openSensors(o: SensorsOptions) {
   const log = o.log ?? (() => {});
   const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
   // (whether a node has module.registerHooks: asked once per interpreter, from a neutral folder)
+  // (null: it didn't say, on a machine too busy to run it: asked again the next time)
   const hooks = new Map<string, boolean>();
-  const nodeHooks = (interp: string) => {
-    let ok = hooks.get(interp);
-    if (ok === undefined) {
-      const r = spawnSync(interp, ["-e", "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 3)"], { cwd: tmpdir(), env: { PATH: SYSTEM_PATH, HOME: tmpdir() }, timeout: 15_000, stdio: "ignore" });
-      ok = r.status === 0;
-      hooks.set(interp, ok);
+  const nodeHooks = async (interp: string): Promise<boolean | null> => {
+    if (!hooks.has(interp)) {
+      const r = await new Promise<number | null>((done) => {
+        const p = spawn(interp, ["-e", "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 3)"], { cwd: tmpdir(), env: { PATH: SYSTEM_PATH, HOME: tmpdir() }, timeout: 120_000, killSignal: "SIGKILL", stdio: "ignore" });
+        p.on("error", (e) => done(isBusy(e) ? null : 1)); p.on("exit", (code) => done(code));
+      });
+      if (r === null) return null;
+      hooks.set(interp, r === 0);
     }
-    return ok;
+    return hooks.get(interp)!;
   };
   let st: State = readState(path, SENSORS_STATE);
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
@@ -301,7 +305,11 @@ export function openSensors(o: SensorsOptions) {
     const interp = which(lang.bin);
     // (node must be able to pin what a script loads, for import as for require: an older node is refused like a
     //  missing one)
-    const why0 = !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : lang.bin === "node" && !nodeHooks(interp) ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
+    const hooked = interp && lang.bin === "node" ? await nodeHooks(interp) : true;
+    // (that may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken off
+    //  what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
+    if (stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) return;
+    const why0 = hooked === null ? "this host was too busy to start node" : !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : !hooked ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
     if (why0) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: why0, ...(by ? { by } : {}) }); failed(s, why0, title); return; }
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
@@ -326,9 +334,10 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
+    const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env, home);
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
-      const p = spawn(interp, [...lang.args, ...(pre ? ["--require", pre] : []), file], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
@@ -352,13 +361,16 @@ export function openSensors(o: SensorsOptions) {
       p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
       p.on("close", (code) => finish(code));
     });
+    // (the whole machine's count says nothing of a script that ended by itself)
+    const full = !r.timedOut && r.code !== 0 && (place.own || r.code === null || r.code === 137) && place.outOfMemory();
+    place.over();
     try { rmSync(home, { recursive: true, force: true }); } catch {}
     const ms = now() - t0;
     // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
     if (s.state === "ended" || stopped) return;
     if (r.timedOut || r.code !== 0) {
       // (its stderr is the script's: quoted wherever it's shown)
-      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
+      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : full ? "stopped: this host ran out of memory" : r.code === null ? "stopped by something else on this host" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
       record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
       failed(s, why, title);
       return;

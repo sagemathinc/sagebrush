@@ -22,9 +22,9 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
-import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
+import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
 import { sha256b64, unb64, verifyStrict } from "../../workspace/e2e/core/sealed-prims.mjs";
@@ -4007,6 +4007,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       send(ws, { t: "revoked" });
       ws.close(4401, "session ended");
     }
+    this.feedsCheck();
     // (a test seam: the revoke recorded, its fences not yet delivered)
     if (a.testNoFence && testMode(this.env)) return { complete: false };
     // (the first FENCES_AT_ONCE now, the rest from the alarm; complete only when none is due)
@@ -4108,6 +4109,31 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
     return a.device !== null && devices.includes(a.device) ? "current" : "none";
   }
+  /**
+   * Whether `device`, by `session`, may be told of a volume's changes (volume.ts, the feed): it is the account's now, and
+   * the session wasn't revoked here.  `feed`: the volume has a socket of theirs open until then, so it is asked to look
+   * again (feedCheck) when a device or a session may have ended.
+   */
+  async cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean> {
+    if (a.feed) {
+      this.feedsTable();
+      this.sql.exec("DELETE FROM cloud_feeds WHERE until <= ?", Date.now());
+      this.sql.exec("INSERT INTO cloud_feeds (vid, until) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET until = max(until, excluded.until)", a.feed.vid, a.feed.until);
+    }
+    if ((await this.cloudDevice(a)) === "none") return false;
+    return !this.exists() || !this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", a.session);
+  }
+  private feedsTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cloud_feeds (vid TEXT PRIMARY KEY, until INTEGER NOT NULL)");
+  }
+  /** The volumes with feed sockets open look at them again: after a change of the key chain, or a session's end.  Never
+   * awaited by what made it so: a volume that can't be asked now asks before it next sends anything. */
+  private feedsCheck() {
+    const ns = (this.env as { SYNC_VOLUME?: Namespace<{ feedCheck(): Promise<void> }> }).SYNC_VOLUME;
+    if (!ns || !this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'cloud_feeds'")) return;
+    const open = this.sql.exec("SELECT vid FROM cloud_feeds WHERE until > ?", Date.now()).toArray() as Row[];
+    this.ctx.waitUntil(Promise.allSettled(open.map((r) => ns.get(ns.idFromName("vol:" + r.vid)).feedCheck())));
+  }
   /** Whether a device proved itself for a cloud token (web/workspace/e2e/cloud-token.mjs). */
   async cloudProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<boolean>> {
     return attemptAsync(async () => {
@@ -4115,6 +4141,64 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const wait = this.e2eCloudProofs.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many cloud tokens; wait", { retry_after: wait });
       return store.cloudProof(a.device, a.challenge, a.sig);
+    });
+  }
+
+  /** What a command-line device's token must be bound to now (cloud-cli.ts asks on every request), or null: not one of
+   *  this account's current devices of that kind. */
+  async cliDevice(a: { account: string; device: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliBind(a.device));
+  }
+  /** Whether a command-line device proved itself for a token: what to bind it to, or null. Nothing here is counted for a
+   *  failure: a stranger who knows an account and a device can use nothing up. */
+  async cliProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliProof(a.device, a.challenge, a.sig, Date.now()));
+  }
+
+  /** Each joining device's own bucket (E2E.cliJoinPerMinute), by its code's session: one is made only for a code that is
+   *  in use, so there are never many. */
+  private cliJoins = new Map<string, Bucket>();
+  /** A browser's one-time code for a command-line device, opened or cancelled (cli-join.mjs). */
+  async cliOpen(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; access: unknown }): Promise<Result<{ expires: number }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eMail.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
+      return store.cliOpen(a.session, a.access, this.e2eNow());
+    });
+  }
+  async cliCancel(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown }): Promise<Result<{ cancelled: true }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      if (typeof a.session === "string") this.cliJoins.delete(a.session);
+      return store.cliCancel(a.session);
+    });
+  }
+  /** A command-line device's first request with a code: what its join token names, and how long it has; or null. Nothing
+   *  is counted here for a failure (cloud-cli.ts counts them by address). */
+  async cliJoin(a: { account: string; session: unknown; access: unknown; msg: unknown }): Promise<Result<{ first: string; lasts: number } | null>> {
+    return attemptAsync(async () => {
+      const now = this.e2eNow(), r = await (await this.e2eFor(a.account)).cliJoin(a.session, a.access, a.msg, now);
+      return r && { first: r.first, lasts: r.until - now };
+    });
+  }
+  /** What a join token opens. Each call asks first whether its code goes on; the chain and the account only once the
+   *  person approved this device in the browser (message 4). */
+  async cliJoinCall(a: { account: string; session: string; first: string } & ({ read: 2 | 4 } | { post: 3 | 5; msg: unknown } | { chain: number } | { approved: true })): Promise<Result<unknown>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account), now = this.e2eNow();
+      if (!store.cliJoined(a.session, a.first, now)) ended();
+      let bucket = this.cliJoins.get(a.session);
+      if (!bucket) {
+        if (this.cliJoins.size >= 64) this.cliJoins.delete(this.cliJoins.keys().next().value!);
+        this.cliJoins.set(a.session, (bucket = new Bucket(E2E.cliJoinPerMinute, E2E.cliJoinPerMinute / 60, now)));
+      }
+      const wait = bucket.take(1, now);
+      if (wait) throw new SyncError("rate", "too many requests; wait", { retry_after: wait });
+      if ("post" in a) return store.cliPost(a.session, a.first, a.post, a.msg, now);
+      const m = store.read(a.session, "read" in a ? a.read : 4, now);
+      if (!m) throw new SyncError("missing", "not there yet");
+      return "read" in a ? m : "chain" in a ? store.chain(a.chain) : { approved: true };
     });
   }
 
@@ -4177,7 +4261,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         const wait = this.e2eAppends.take(1, this.e2eNow());
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
-      return store.append(a, {
+      const out = await store.append(a, {
         // (an account's index log is either plaintext or sealed, never both: no chain begins over changes already in the
         // clear, decided in the append's own transaction, so a plaintext op can't land between this check and the chain)
         genesis: () => {
@@ -4198,6 +4282,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           if (wait) throw new SyncError("rate", "too many resets; wait", { retry_after: wait });
         },
       });
+      this.feedsCheck();
+      return out;
     });
   }
 
@@ -4301,7 +4387,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_volumes_gone"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
