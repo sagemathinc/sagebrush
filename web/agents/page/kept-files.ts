@@ -13,6 +13,8 @@
 // - A text the file's view can't show (it was renamed to another kind of file) stays such a record, a closed page's, under
 //   the file's name: offered as a download by each view of it (leftFor), and put back once it has a name whose view can
 //   show it. Nothing takes it over meanwhile, so what's typed in the renamed file is apart from it.
+// - One whose file is in an editor of this browser's own now becomes a copy beside the file (leftUnder), and is a record
+//   till that copy is there; if it can't be made, that editor offers the download.
 // - A sign-out wipes them, and forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
@@ -137,12 +139,24 @@ export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Ke
   return r ? take(r) : null;
 }
 /** The newest text of file `k` that a page closed since left and a view of this kind can't show, and how to let go of it. */
-export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<{ text: string; drop: () => void } | null> {
+export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<LeftText | null> {
   const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") !== view);
   let gone = await closed();
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
   const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
-  return r ? { text: r.row.text, drop: () => { try { localStorage.removeItem(r.key); } catch {} } } : null;
+  return r ? leftText(r) : null;
+}
+/** A closed page's text of the file at `path`; `there`: whether it's still kept, as it was; `drop`: let go of it, if so. */
+export type LeftText = { path: string; text: string; there: () => boolean; drop: () => void };
+function leftText(r: Left): LeftText {
+  const there = () => rows().some((x) => x.key === r.key && x.row.text === r.row.text);
+  return { path: r.path, text: r.row.text, there, drop: () => { if (there()) try { localStorage.removeItem(r.key); } catch {} } };
+}
+/** The texts closed pages left of the file at `path`, or of what's under that folder, once those on their way are there. */
+export async function leftUnder(place: string, path: string): Promise<LeftText[]> {
+  while (busy) await busy;
+  const gone = await closed();
+  return rows().filter((r) => r.place === place && r.page !== page && (r.path === path || r.path.startsWith(path === "/" ? "/" : path + "/")) && gone(r)).map(leftText);
 }
 /** The text of a file that has another kind of name now, `path`, left for whoever opens it as a closed page's is; false: it
  *  can't be (no room, too long, or a file of no host). `from`: the host it was typed on. */

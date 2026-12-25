@@ -12,6 +12,7 @@ import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
+import { offerLeft } from "./location-file";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
@@ -48,6 +49,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
+  // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
+  if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.kind === "notebook" && a.path && workspace) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }

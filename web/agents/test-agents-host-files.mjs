@@ -209,6 +209,7 @@ try {
     // (this tab leaves the file, and has nothing kept)
     await until(`/Saved/.test(${word})`, 10000);
     ok("HF-kept-none", !/sb-host-file-kept/.test(await keptHere()), "text that is saved isn't kept any more", await keptHere());
+    const main = ev;
     const anotherTab = async (script = "") => {
       const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
       await new Promise((r) => (w.onopen = r));
@@ -217,7 +218,12 @@ try {
       const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
       const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true })).result?.value;
       const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
-      const die = async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); };
+      // (ended for good: a slow computer may take seconds over a crash, in which the tab still counts as open)
+      const die = async () => {
+        const its = (await ev(`navigator.locks?.request("whose", async () => { const l = (await navigator.locks.query()).held, me = l.find((x) => x.name === "whose").clientId; return l.filter((x) => x.clientId === me && x.name.startsWith("sb-file-kept-")).map((x) => x.name); })`)) ?? [];
+        void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300);
+        for (const end = Date.now() + 20000; its.length && Date.now() < end && (await main(`navigator.locks?.query().then((q) => q.held.some((x) => ${JSON.stringify(its)}.includes(x.name)))`)); ) await sleep(100);
+      };
       await send("Runtime.enable"); await send("Page.enable");
       // (wide enough that its files are beside the page: in a narrow window they're in a closed drawer, which takes no focus)
       await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -727,6 +733,60 @@ try {
         ok("HF-moved-quiet", /open b/.test(had) && looks < 20 && saw, "two files renamed one after the other, the second with an open tab's text: the page is at rest after, and opens the next file", { had, looks, saw });
         await forget("base23");
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[0-3]/.test(f)) rmSync(at(f));
+      }
+
+      // (moved to this browser, where the page's own editors open them (code, a notebook): a copy beside the file; none can
+      //  be made: kept, and those editors offer it)
+      {
+        const B = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+        const inB = (P, re) => P.ev(`(async () => { const out = {}; for (const e of await ${B}.list("/")) if (${re}.test(e.path)) out[e.path] = new TextDecoder().decode((await ${B}.read(e.path)).bytes); return out; })()`);
+        const move = async (P, name) => {
+          const key = async (key, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: 2 }); };
+          await P.send("Page.bringToFront"); await P.ev(`(${row(name)}.focus(), true)`); await key("x", "KeyX", 88); await P.ev(`(${mine}.focus(), true)`); await key("v", "KeyV", 86);
+          for (let i = 0; i < 100 && existsSync(at(name)); i++) await sleep(100);
+        };
+        const openB = async (P, name) => { for (let i = 0; i < 8; i++) { if (await P.until(`!!${row(name, "browser")}`, 3000).then(() => true, () => false)) break; await P.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await P.ev(`(${row(name, "browser")}.click(), true)`); };
+        const copyOf = (name) => copyPath(`/${name}`, 1), has = async (P, name, re) => { for (let i = 0; i < 60; i++) { if (re.test((await inB(P, "/base2[4-8]/"))[copyOf(name)] ?? "")) return true; await sleep(100); } return false; };
+        const X = await anotherTab();
+        // (a closed tab's text of each)
+        writeFileSync(at("base24.py"), "base"); await left("base24.py", "closed code draft");
+        writeFileSync(at("base25.ipynb"), book("x = 1")); await leftAs("base25.ipynb", "left25", book("x = 1 # closed notebook draft"), 60000, { as: "notebook" });
+        // (an open tab's, not saved: the file changed there since)
+        writeFileSync(at("base26.py"), "base");
+        await inProj(X, "base26.py"); await X.ev(`(${row("base26.py")}.click(), true)`); await X.until(`/base/.test(${shown})`, 10000);
+        chmodSync(at("base26.py"), 0o444); chmodSync(at(""), 0o555);
+        try {
+          if (!(await X.ev(`!!${box}`))) { await X.ev(`(${toggle}.click(), true)`); await X.until(`!!${box}`); }
+          await X.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`); await X.send("Input.insertText", { text: "open code draft " });
+          await X.until(`/^Not saved/.test(${ask})`, 10000).catch(() => {});
+          chmodSync(at("base26.py"), 0o644); writeFileSync(at("base26.py"), "theirs");
+          await X.until(`/changed elsewhere/.test(${ask})`, 10000).catch(() => {});
+        } finally { chmodSync(at(""), 0o755); }
+        await inProj(X, "base24.py"); await inProj(X, "base25.ipynb");
+        for (const f of ["base26.py", "base24.py", "base25.ipynb"]) await move(X, f);
+        const made = [await has(X, "base24.py", /^closed code draft$/), await has(X, "base25.ipynb", /closed notebook draft/), await has(X, "base26.py", /^open code draft base$/)];
+        await sleep(500);
+        const kept24 = [await rec(X, "base24"), await rec(X, "base25"), await rec(X, "base26")].join("");
+        await openB(X, "base24.py"); const quiet = await X.until(OFFERS, 2500).then(() => false, () => true);
+        ok("HF-moved-own-editor", made.every(Boolean) && kept24 === "" && quiet, "files moved to this browser, where its own editors open them: a closed tab's text, a notebook's and an open tab's are each a copy beside the file, and kept no more", { made, kept24, quiet, there: await inB(X, "/base2[4-8]/") });
+        // (no copy can be made)
+        writeFileSync(at("base27.py"), "base"); await left("base27.py", "no copy draft");
+        writeFileSync(at("base28.ipynb"), book("x = 1")); await leftAs("base28.ipynb", "left28", book("x = 1 # no copy notebook"), 60000, { as: "notebook" });
+        await inProj(X, "base27.py"); await inProj(X, "base28.ipynb");
+        await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify([copyOf("base27.py"), copyOf("base28.ipynb")])}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
+        await move(X, "base27.py"); await move(X, "base28.ipynb"); await sleep(1500);
+        const saw = [];
+        for (const [f, words] of [["base27.py", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
+          await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(() => false), (await rec(X, f.slice(0, 6))).includes(words));
+        }
+        const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(() => false));
+        await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(() => {});
+        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; [...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")?.click(); })(), true`);
+        const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(() => false), over = [await X.until(`!(${OFFERS})`, 5000).catch(() => false), await Y.until(`!(${OFFERS})`, 5000).catch(() => false)], rest = await rec(X, "base27");
+        ok("HF-moved-own-offer", saw.every(Boolean) && got && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, over, rest });
+        await X.die(); await Y.die(); await forget("base28");
+        for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));
       }
 
       const long = `base12${"x".repeat(240)}.png`, me = { send, ev, until };

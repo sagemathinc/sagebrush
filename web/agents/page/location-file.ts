@@ -35,7 +35,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
 import { saveBlob } from "../../workspace/place-download";
-import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, leave, leftFor, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
+import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -212,7 +212,8 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
 const sayKept = (loc: FileLocation, as: string, text: string) => toastKept(text, () => openLocationFile(locations().find((l) => l.id === loc.id) ?? loc, { path: as, kind: "file", size: 0, mtime_ms: 0, version: "" }));
 /** The person's unsaved text of a file that's at `path` of `place` now: to the view opened for it there, which asks or
  *  writes; where that view can't take it (another kind of file now, or this browser's own editors), kept as a copy
- *  beside the file, said; a host's file's is left for whoever opens it there instead (kept-files.ts). `was`: its key where
+ *  beside the file, said; a host's file's is left for whoever opens it there instead (kept-files.ts), till there is a copy
+ *  of it where it's an editor of this browser's own that opens it (copyLeft). `was`: its key where
  *  it was; `out`: the text as the file would have it. */
 async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", was: string, out = v.text): Promise<void> {
   v = { ...v, as: view };
@@ -220,17 +221,33 @@ async function handOn(place: string, path: string, v: Kept, view: "text" | "note
   if (viewOf(placeArtifact(place, path)) !== view && leave(place, path, v, from.startsWith("machine:") ? from : typedOn(was) ?? typedOn(now))) {
     // (what's typed in it from here on is no part of that text)
     ownNow(was); ownNow(now);
-    return lookAgain();
+    lookAgain();
+    return copyLeft(place, path, { text: v.text, out });
   }
   cameFrom(now, from);
   if (viewOf(placeArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);
-  if (await asCopy(place, path, out) && handed.get(k) === v) { letWait(k); guardLeave(); }
+  await copying(async () => { if (handed.get(k) === v && await asCopy(place, path, out) && handed.get(k) === v) { letWait(k); guardLeave(); } });
+  lookAgain();
 }
-/** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too. */
-async function asCopy(place: string, path: string, text: string): Promise<boolean> {
+/** Whether an editor of this browser's own opens the file at `path` of `place`, not a view here. */
+const elsewhere = (place: string, path: string) => !placeArtifact(place, path).location;
+// (the copies, one after another; an editor offers what's left once they're made)
+let copies: Promise<void> = Promise.resolve();
+const copying = (f: () => Promise<void>) => (copies = copies.then(f).catch(() => {}));
+/** What closed pages left of the file at `path`, or of what's under that folder, where an editor of this browser's own
+ *  opens it: a copy beside the file, and kept no more once that's there. `now`: a text just left, `out` as its file has it. */
+async function copyLeft(place: string, path: string, now?: { text: string; out: string }) {
+  if (place !== "browser") return;
+  await copying(async () => {
+    for (const l of await leftUnder(place, path)) if (elsewhere(place, l.path) && l.there() && await asCopy(place, l.path, l.text === now?.text ? now.out : l.text, "in this browser: open it to download them")) l.drop();
+  });
+  lookAgain();
+}
+/** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too, and `where` it is then. */
+async function asCopy(place: string, path: string, text: string, where = "in this page till you open it"): Promise<boolean> {
   const loc = locations().find((l) => l.id === place);
   let why = "that place isn't connected here now";
   for (let i = 1; loc && i <= 50; i++) {
@@ -238,7 +255,7 @@ async function asCopy(place: string, path: string, text: string): Promise<boolea
     try { await loc.create(p, new TextEncoder().encode(text)); sayKept(loc, p, `${path}: your last changes weren't saved there; they're kept as ${p}.`); return true; }
     catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
   }
-  toast(`${path}: your last changes aren't saved (${why}); they're kept in this page till you open it.`, 8000);
+  toast(`${path}: your last changes aren't saved (${why}); they're kept ${where}.`, 8000);
   return false;
 }
 // (signed out: text typed on a host goes from this page too, where its file is in this browser now: the file is shown as
@@ -262,6 +279,7 @@ if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () =
  *  moved again, or is under a folder that was: it waits at the new path. */
 export function movedKept(from: { place: string; path: string }, to: { place: string; path: string }) {
   moveLeft(from, to);
+  void copyLeft(to.place, to.path);
   const keys = new Set(handed.keys());
   try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keys.add(k); } } catch {}
   for (const k of keys) {
@@ -337,6 +355,27 @@ function docBar(doc: LocationDoc, name: string, setBar: (b: Host["bar"]) => void
   else setBar(null);
 }
 
+/** What there is of text from before the file at `path` had this name, that its view can't show: offered as a download. */
+const offerOf = (path: string, text: string, drop: () => void): NonNullable<Host["bar"]> => ({ kind: "refused", text: `Your last changes to ${path}, from before it had this name, aren't saved and can't be shown in this view.`, actions: [{ label: "Download a copy", run: () => { saveDownload({ name: copyName(path), text, type: "text/plain;charset=utf-8" }); drop(); } }] });
+/** The same for a file of this browser's in an editor of its own (pane-hosts.ts), of which no copy could be made. */
+export function offerLeft(h: Host, path: string) {
+  const key = keptKey("browser", path);
+  let nth = 0;
+  const look = async () => {
+    const n = ++nth, now = () => n === nth && hosts.get(h.key) === h;
+    for (let c; c !== copies; ) await (c = copies);
+    if (!now()) return;
+    // (a tab of the other form has its own there: oneTab)
+    const form = "\u0000" + locationArtifactId("browser", path), own = handed.get(key) ?? ([...hosts.keys()].some((k) => k.endsWith(form)) ? null : readKept(key));
+    const its = own ? { text: own.text, drop: () => { letWait(key); guardLeave(); } } : mayBeLeft(key) ? await leftFor(key, null) : null;
+    if (!now() || (!its && !h.notice)) return;
+    h.notice = its && offerOf(path, its.text, () => { its.drop(); h.notice = null; if (shownHost() === h) renderBar(h); void look(); });
+    if (shownHost() === h) renderBar(h);
+  };
+  const again = () => void look();
+  drops.set(h, { key, end: () => {}, drop: again, look: again });
+  again();
+}
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
 const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
@@ -375,7 +414,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const offer = async () => {
     const n = ++nth, its = own ? { text: own.text, drop: () => { own = null; letWait(key); guardLeave(); } } : loc && mayBeLeft(key) ? await leftFor(key, viewOf(a)) : null;
     if (n !== nth || hosts.get(h.key) !== h || drops.get(h)?.look !== look) return;
-    notice = its && { kind: "refused", text: `Your last changes to ${path}, from before it had this name, aren't saved and can't be shown in this view.`, actions: [{ label: "Download a copy", run: () => { saveDownload({ name: copyName(path), text: its.text, type: "text/plain;charset=utf-8" }); its.drop(); notice = null; drawBar(); void offer(); } }] };
+    notice = its && offerOf(path, its.text, () => { its.drop(); notice = null; drawBar(); void offer(); });
     drawBar();
   };
   const look = () => void offer();
