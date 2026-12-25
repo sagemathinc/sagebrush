@@ -7,6 +7,7 @@ import math
 import re
 import unicodedata
 
+from ... import elementwise
 from ...adapt import dbl, deparse, has_class, int_, is_df, is_factor, reserve
 from ...eval import NotSupported, RError
 from ...values import NULL, PartNA, RList, RVector, cplx_of
@@ -751,13 +752,13 @@ def _shape(name, a, b, n, call, warn, texts):
     da, db = _attribute(a, 'dim'), _attribute(b, 'dim')
     if da is not None and db is not None:
         if list(da.data) != list(db.data):
-            raise RError(vector_ops.OTHER_EXTENTS, call)
+            raise RError(elementwise.OTHER_EXTENTS, call)
     elif da is not None or db is not None:
         array, vector = (a, b) if da is not None else (b, a)
         if len(vector.data) > len(array.data) > 0:
             if len(array.data) > 1:
-                raise RError(vector_ops.ARRAY_TOO_SHORT % (len(array.data), len(vector.data)))
-            vector_ops.warn_single(warn, array is a)
+                raise RError(elementwise.ARRAY_TOO_SHORT % (len(array.data), len(vector.data)))
+            elementwise.warn_single(warn, array is a)
             return _beside_one(name, call, vector, array, vector is a, texts)
     out, boxed = {} if n else _empty_shape(a, b), []
     for v in (b, a):                                    # the first operand has the last word
@@ -796,7 +797,7 @@ def _values(name, call, sess, a, b):
     if n == 0:
         return kind, []
     if n % na or n % nb:
-        sess.warn(vector_ops.UNEVEN, call)
+        sess.warn(elementwise.UNEVEN, call)
     with reserve(n, kind):
         if whole and nb == 1 and b.data[0]:             # M10
             c = b.data[0]
@@ -837,7 +838,7 @@ def _plain_pair(name, sess, call, a, b, texts=None):
     a, b = [RVector('integer', [], None) if v is NULL else v for v in (a, b)]                              # M29
     for v in (a, b):
         if not isinstance(v, RVector) or v.type not in COUNTED + ('complex',):
-            raise RError(vector_ops.NO_NUMBER, call)
+            raise RError(elementwise.NO_NUMBER, call)
     na, nb = len(a.data), len(b.data)
     if name in ('%%', '%/%') and 'complex' in (a.type, b.type) and na and nb:                              # M16
         raise RError('unimplemented complex operation', None)
@@ -900,7 +901,7 @@ def _with_series(name, sess, call, a, b, texts=None):
     series, other = (a, b) if _method(a) == 'series' else (b, a)
     size = 0 if other is NULL else len(getattr(other, 'data', ()))
     if size > len(series.data):
-        raise RError(vector_ops.SERIES_TOO_SHORT, call)
+        raise RError(elementwise.SERIES_TOO_SHORT, call)
     if _attribute(series, 'dim') is None and size > 1 and _attribute(other, 'dim') is not None:
         if list(_attribute(other, 'dim').data)[:1] != [len(series.data)]:
             raise RError('the matrix doesn\'t have a row for each time of the series', call)
@@ -1206,7 +1207,7 @@ def _beside_frame(sess, call, frame, other, width, rows):
     if other is NULL:
         other = RVector('integer', [], None)
     if not isinstance(other, RVector) or other.type not in COUNTED + ('complex', 'character'):     # M89: each column looks at the type
-        raise RError(vector_ops.NO_NUMBER, call)
+        raise RError(elementwise.NO_NUMBER, call)
     m = len(other.data)                                                             # M50, M84
     if m == 0:
         size = _attribute(other, 'dim')                                             # M71, M110
@@ -1405,7 +1406,7 @@ def _operate(name, sess, call, a, b, texts=None):
             raise RError('these two kinds of object don\'t go together', call)
         raise NotSupported('an operator on two objects whose classes have different rules')
     if not {of_a, of_b} & {'frame', 'factor', 'ordered'} and (isinstance(a, RList) or isinstance(b, RList)):          # M40
-        raise RError(vector_ops.NO_NUMBER, call)
+        raise RError(elementwise.NO_NUMBER, call)
     return METHODS[of_a or of_b](name, sess, call, a, b, texts)
 
 

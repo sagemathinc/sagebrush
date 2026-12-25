@@ -1,9 +1,10 @@
 """What the operators of the parts share over whole vectors (parts/arithmetic/, parts/rounding/): the loops, each written
 out because the runtime runs a written-out loop several times faster than map() with a function, itertools.repeat() or
-`in`; and the reservation of the storage that stands beside a result.  Nothing here knows a rule of R's.
+`in`; the words for an event that all have; and the reservation of the storage that stands beside a result.  Nothing here
+computes by a rule of R's.
 """
 from . import mem
-from .values import RList, RVector
+from .values import Lang, RList, RVector, Sym, sym
 
 # below this many elements the small lists beside the result aren't counted
 FEW = 4096
@@ -83,6 +84,32 @@ def stretch(data, n):
         return []
     times, rest = divmod(n, len(data))
     return data * times + data[:rest]
+
+
+# ---------------------------------------------------------------- the operands beside each other
+
+# what R prints of an event that every operator has
+UNEVEN = "longer object length is not a multiple of shorter object length"
+NO_NUMBER = "non-numeric argument to binary operator"
+OTHER_EXTENTS = "non-conformable arrays"
+ARRAY_TOO_SHORT = "dims [product %d] do not match the length of object [%d]"       # (without a call)
+SERIES_TOO_SHORT = "time-series/vector length mismatch"
+
+
+def warn_single(warn, array_first):
+    warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
+         "  Use c() or as.vector() instead." % ("array-vector" if array_first else "vector-array"))
+
+
+OPENING = sym("(")
+
+
+def is_variable(call):
+    """whether the operand written first in an operator's call is a variable, in brackets or not"""
+    operand = call.args[0][1] if isinstance(call, Lang) and call.args else None
+    while isinstance(operand, Lang) and operand.fn is OPENING and len(operand.args) == 1:
+        operand = operand.args[0][1]
+    return isinstance(operand, Sym) and operand.name != "..."
 
 
 # ---------------------------------------------------------------- the order of texts
