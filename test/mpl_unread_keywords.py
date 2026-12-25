@@ -51,7 +51,6 @@ NO_PICTURE = frozenset("gid url urls picker pickradius mouseover rasterized anim
 LIMITS_ONLY = frozenset(["_off_data"])
 
 # Keywords not read, rightly: what they choose doesn't exist here, or can't change what the function does.
-_AXES_LABEL = "label"  # (a Figure's label is a name for the program: it is in no legend)
 # (each refused by its Axes.set_ method; the path without it is an Axes given in place of a rectangle, whose keywords
 # matplotlib ignores too, or a grid without Axes)
 _REFUSED = "agg_filter axes_locator clip_box clip_path sketch_params transform"
@@ -80,7 +79,6 @@ EXEMPT = {
     "NoNorm.inverse": "clip",                    # it maps every value to itself, as matplotlib's
     "AxLine2D.get_xdata": "orig",                # its coordinates are kept as given
     "AxLine2D.get_ydata": "orig",
-    "Figure": _AXES_LABEL,
     "Axes.set_title": "zorder",                  # nothing else is drawn where a title is
     "seaborn.load_dataset": "data_home",         # nothing is kept on disk (its docstring says so)
     # (one variable, one color: hue=, y= of the densities, and lineplot's repeated x are refused with a message, and

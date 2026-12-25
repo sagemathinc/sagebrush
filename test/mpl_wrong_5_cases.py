@@ -203,6 +203,19 @@ def f():
 
 t("sca and labels", f)
 
+print("== figure(frameon=, label=)")
+for kw in ({}, dict(frameon=False), dict(frameon=True), dict(frameon=None), dict(frameon=False, facecolor="red"), dict(frameon=False, edgecolor="red")):
+    def f():
+        g = plt.figure(figsize=(1, 1), **kw)
+        g.add_axes((.4, .4, .2, .2))
+        b = io.BytesIO()
+        g.savefig(b, format="png", dpi=50)
+        b.seek(0)
+        return [round(float(v), 2) for v in plt.imread(b)[2, 2]]
+    t("corner %s" % kw, f)
+for kw in (dict(label="A"), dict(num="n", label="A"), dict(label=None), dict(label=3), dict(num=7, label="s")):
+    t("label %s" % kw, lambda: (plt.figure(**kw).get_label(), plt.get_figlabels()))
+
 print("== drawstyle=")
 X, Y = [1, 2, 3, 4], [2, 1, 4, 3]
 # (points on the horizontals and the verticals of every kind of step, with limits 0 to 5)

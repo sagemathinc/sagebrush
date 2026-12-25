@@ -669,9 +669,9 @@ def _show_call(f, args, kwargs, own=False):
     pyplot = sys.modules.get("matplotlib.pyplot") if own else None
     if not hasattr(pyplot, "_flush_figures"):
         pyplot = None
-    keep = list(pyplot._figs) if pyplot is not None else ()
-    if keep:
-        aside, pyplot._aside[0] = pyplot._aside[0], True
+    keep, current = (list(pyplot._figs), pyplot._cur[0]) if pyplot is not None else ((), None)
+    if pyplot is not None:
+        pyplot._cur[0] = None
     try:
         result = f(*args, **kwargs)
         if result is not None:
@@ -685,10 +685,8 @@ def _show_call(f, args, kwargs, own=False):
         import traceback
         traceback.print_exception(err)
     finally:
-        if keep:
-            if not aside and keep[-1] in pyplot._figs:
-                pyplot._activate(keep[-1])
-            pyplot._aside[0] = aside and bool(pyplot._figs)
+        if current is not None and current in pyplot._figs:
+            pyplot._cur[0] = current
 
 
 class _Interact:
