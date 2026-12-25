@@ -4,6 +4,7 @@
 // - GET /api/sync/v1/status decides the switch; the page never probes with POST enable.  not_allowlisted: hidden, unless
 //   this browser synced before (then said, with the account signed in); plan_has_no_sync, plan_unavailable (or its older
 //   name, cocalc_unreachable: the same, asked again), deleted: shown disabled with the server's sentence, else the code in plain words (REASON_WORDS), never the code itself;
+//   not_on_this_site (a self-hosted site): the server's sentence and no switch;
 //   deleting: "Deleting…"; a status that can't be read: "unknown", never taken as off or on.
 // - One PanelPoll per open panel: at most one request in flight and one timer; the server's delay clamped to
 //   [PANEL.minMs, PANEL.maxMs], else a backoff of 2 s doubling to 60 s, ±20 %; closing aborts the request, clears the
@@ -121,6 +122,7 @@ type Fetch = typeof fetch;
  * client's own: "sign in first") is said as it is; a code not in the table, generic words. */
 export const REASON_WORDS: Record<string, string> = {
   not_allowlisted: "not available for this account",
+  not_on_this_site: "this site doesn't sync files",
   plan_has_no_sync: "your plan doesn't include sync",
   plan_unavailable: "this account's plan can't be checked right now",
   cocalc_unreachable: "this account's plan can't be checked right now",
@@ -349,6 +351,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       if (!usedHere) return;
       sec.append(h("h4", { textContent: "Sync" }));
       sec.append(h("p", { className: "note" }, `${st.message ?? `Sync is off here: ${REASON_WORDS.not_allowlisted}`}${last.email ? ` (signed in as ${last.email})` : ""}. `.replace(/\.\. $/, ". "), learnMore("storage#sync-off")));
+      return;
+    }
+    // (a site that syncs nobody's files, a self-hosted one: that is said, and there's nothing to turn on)
+    if (!st.available && st.reason === "not_on_this_site") {
+      sec.append(h("h4", { textContent: "Sync" }), h("p", { className: "note", textContent: st.message ?? sentence(REASON_WORDS.not_on_this_site) }));
       return;
     }
     sec.append(h("h4", { textContent: "Sync" }));
