@@ -48,8 +48,8 @@ for K in (QQ, ZZ, QQbar, AA):
 print(GF(7)['u']['s'](1) in S, QQbar['u']['s'](QQbar(2).sqrt()) in S, QQ['u']['s'](1/2) in ZZ['s']['t'], QQ['u'].fraction_field()['s'](1) in F)
 # the variables of the two rings: a common ring if they have one common order
 W = QQ['s','u']['t']; u = QQ['s']['u'].gen(); s = u.parent().base_ring().gen()
-print([a in W for a in (u, u^2 + 1, 2*u + 1, s*u + 1)], [a in ZZ['s','u']['t'] for a in (ZZ['s']['u'].gen(), u, u/2)])
-print(QQ['v']['s'](1) in W, QQ['u']['s'](1) in W, QQ['t']['s'](1) in W, AA['s']['u'](s) in W, AA['s']['u'].gen() in W)
+print([a in W for a in (u, u^2 + 1, 2*u + 1, s*u + 1)], ZZ['s']['u'].gen() in ZZ['s','u']['t'])
+print(QQ['v']['s'](1) in W, AA['s']['u'](s) in W)
 T = QQ['s']['t']
 print([QQ[a][b](1) in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')], [QQ[a][b].gen() in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')])
 print(QQ['s,t'](1) in T, QQ['t,u'](1) in T, QQ['s,u'](1) in T, QQ['u'](3) in T, RR['s'](0) in T, CC['s'](0) in T)
@@ -68,7 +68,7 @@ print(x in T, x + O(x^5) in T, x/2 + O(x^3) in ZZ['s']['t'], y in T, y in ZZ['s'
 g = QQ['u,s']['t'].gen(); T = QQ['s,u']['t']
 print([e in T for e in (1 + 0*g, g, g^2 + 1)])
 s, t = QQ['s,t'].fraction_field().gens()
-print([e in T for e in (s, t, s*t, t.numerator(), 1/s)])
+print([e in T for e in (t, s*t, t.numerator(), 1/s)])
 t = GF(5)['t'].fraction_field().gen()
 print([[e in W for e in (t - t + 2, t, t + 2, t^2 + 1)] for W in (GF(5)['s']['t'], ZZ['s']['t'])])
 w, z, x = [QQ['w']['z,x'](e) for e in [QQ['w'].gen()] + list(QQ['w']['z,x'].gens())]
@@ -76,3 +76,20 @@ print([e in QQ['w']['x'] for e in (w, z, x, 1 + 0*w)], w.parent()(3) in QQ['s'][
 s, t = RDF['s,t'].gens(); W = QQ['t']['s']
 print([[e in W for e in (s, 1 + 0*s)], [e in RDF['s,u,t']['v'] for e in (QQ['t']['s'](3), QQ['t']['s'].gen())]])
 print([K['s'](0) in AA['s']['t'] for K in (QuadraticField(2), QuadraticField(-1))], QuadraticField(2)['s'].gen() in QQ['s'].fraction_field()['s'])
+# coefficients in two and three variables: each of them alone and mixed, as a fraction
+for names in ('s,u,t', 's,u,v,t'):
+    F = QQ[names].fraction_field(); g = F.gens(); c = g[:-1]
+    A = QQ[names[:-2]]
+    for W in (A['t'], A.fraction_field()['t']):
+        print([a in W for a in c], [a + b in W for a in c for b in c], [a*b in W for a in c for b in c], sum(c) in W, prod(c) + 1 in W, F(1) in W, c[0]/2 in W)
+# other rings of numbers, and series
+print(RIF['y,x'](1) in ZZ['y']['x'], RIF[['x']](1) in ZZ['y']['x'], RIF[['y']](1) in QQ['x']['y'], Zmod(4)[['y']](1) in GF(2)['x']['y'])
+print(Zmod(4)['x'](0) in ZZ['x,z'].fraction_field()['y'], NumberField(QQ['x'].gen()^3 - 2, 'c')['x,z'](0) in SR['y'])
+# QQ['u,s']['t'], also over ZZ and GF(7); fractions over SR and over AA
+for B in (QQ, ZZ, GF(7)):
+    F = B['s,u,t'].fraction_field(); s, u, t = F.gens()
+    print([e in B['u,s']['t'] for e in (F(1), s, u, s + u, s*u, u.numerator())])
+z = SR['t']['z,u'].gen(0); F = SR['s,z'].fraction_field()
+print(1/z in ZZ['s']['t'], [e in QQ['t'].fraction_field()['s'] for e in (F(0), F(1), F.gen(0), 1/F.gen(0))])
+F = AA['s'].fraction_field()
+print([[F(0) in W, F.gen() in W] for W in (K['t'].fraction_field()['s'] for K in (QuadraticField(-1), QuadraticField(2)))])

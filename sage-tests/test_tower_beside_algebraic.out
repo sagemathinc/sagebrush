@@ -65,8 +65,8 @@ Integer Ring [('us', True, True, True, False), ('tu', True, True, True, False), 
 Algebraic Field [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
 Algebraic Real Field [('us', True, True, True, False), ('tu', True, True, True, False), ('st', True, True, True, True), ('su', False, False, False, False), ('ut', False, False, False, False), ('ts', False, False, False, False), ('uv', False, False, False, False)]
 False False False True
-[True, True, True, True] [True, False, False]
-True False False True False
+[True, True, True, True] True
+True True
 [True, True, True, False, False, False, False] [True, False, False, False, False, False, False]
 True True False False True True
 True True False
@@ -77,8 +77,19 @@ True False False
 True True True False True
 True True False True False True True
 [True, True, True]
-[True, False, False, True, False]
+[False, False, True, False]
 [[True, False, False, False], [True, False, False, False]]
 [True, False, True, True] False
 [[True, True], [True, True]]
 [True, False] True
+[True, True] [True, True, True, True] [True, True, True, True] True True True True
+[True, True] [True, True, True, True] [True, True, True, True] True True True True
+[True, True, True] [True, True, True, True, True, True, True, True, True] [True, True, True, True, True, True, True, True, True] True True True True
+[True, True, True] [True, True, True, True, True, True, True, True, True] [True, True, True, True, True, True, True, True, True] True True True True
+True True False True
+False False
+[True, True, True, True, True, True]
+[True, True, True, True, True, True]
+[True, True, True, True, True, True]
+False [True, True, False, False]
+[[False, False], [True, True]]

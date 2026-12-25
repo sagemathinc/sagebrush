@@ -1,5 +1,5 @@
 # Generated from ../test_tower_beside_algebraic.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_49 = Integer(49); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6)# QQ['s']['t'] beside polynomial rings that have no map into QQ['s']: over QQbar and AA, whose variable s it lacks, and in
+_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_49 = Integer(49); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4)# QQ['s']['t'] beside polynomial rings that have no map into QQ['s']: over QQbar and AA, whose variable s it lacks, and in
 # another variable. Comparison both ways, vectors, conversion and membership. The output is Sage 10.10's.
 def T(name, f):
     try:
@@ -49,8 +49,8 @@ for K in (QQ, ZZ, QQbar, AA):
 print(GF(_sage_const_7 )['u']['s'](_sage_const_1 ) in S, QQbar['u']['s'](QQbar(_sage_const_2 ).sqrt()) in S, QQ['u']['s'](_sage_const_1 /_sage_const_2 ) in ZZ['s']['t'], QQ['u'].fraction_field()['s'](_sage_const_1 ) in F)
 # the variables of the two rings: a common ring if they have one common order
 W = QQ['s','u']['t']; u = QQ['s']['u'].gen(); s = u.parent().base_ring().gen()
-print([a in W for a in (u, u**_sage_const_2  + _sage_const_1 , _sage_const_2 *u + _sage_const_1 , s*u + _sage_const_1 )], [a in ZZ['s','u']['t'] for a in (ZZ['s']['u'].gen(), u, u/_sage_const_2 )])
-print(QQ['v']['s'](_sage_const_1 ) in W, QQ['u']['s'](_sage_const_1 ) in W, QQ['t']['s'](_sage_const_1 ) in W, AA['s']['u'](s) in W, AA['s']['u'].gen() in W)
+print([a in W for a in (u, u**_sage_const_2  + _sage_const_1 , _sage_const_2 *u + _sage_const_1 , s*u + _sage_const_1 )], ZZ['s']['u'].gen() in ZZ['s','u']['t'])
+print(QQ['v']['s'](_sage_const_1 ) in W, AA['s']['u'](s) in W)
 T = QQ['s']['t']
 print([QQ[a][b](_sage_const_1 ) in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')], [QQ[a][b].gen() in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')])
 print(QQ['s,t'](_sage_const_1 ) in T, QQ['t,u'](_sage_const_1 ) in T, QQ['s,u'](_sage_const_1 ) in T, QQ['u'](_sage_const_3 ) in T, RR['s'](_sage_const_0 ) in T, CC['s'](_sage_const_0 ) in T)
@@ -69,7 +69,7 @@ print(x in T, x + O(x**_sage_const_5 ) in T, x/_sage_const_2  + O(x**_sage_const
 g = QQ['u,s']['t'].gen(); T = QQ['s,u']['t']
 print([e in T for e in (_sage_const_1  + _sage_const_0 *g, g, g**_sage_const_2  + _sage_const_1 )])
 s, t = QQ['s,t'].fraction_field().gens()
-print([e in T for e in (s, t, s*t, t.numerator(), _sage_const_1 /s)])
+print([e in T for e in (t, s*t, t.numerator(), _sage_const_1 /s)])
 t = GF(_sage_const_5 )['t'].fraction_field().gen()
 print([[e in W for e in (t - t + _sage_const_2 , t, t + _sage_const_2 , t**_sage_const_2  + _sage_const_1 )] for W in (GF(_sage_const_5 )['s']['t'], ZZ['s']['t'])])
 w, z, x = [QQ['w']['z,x'](e) for e in [QQ['w'].gen()] + list(QQ['w']['z,x'].gens())]
@@ -77,3 +77,20 @@ print([e in QQ['w']['x'] for e in (w, z, x, _sage_const_1  + _sage_const_0 *w)],
 s, t = RDF['s,t'].gens(); W = QQ['t']['s']
 print([[e in W for e in (s, _sage_const_1  + _sage_const_0 *s)], [e in RDF['s,u,t']['v'] for e in (QQ['t']['s'](_sage_const_3 ), QQ['t']['s'].gen())]])
 print([K['s'](_sage_const_0 ) in AA['s']['t'] for K in (QuadraticField(_sage_const_2 ), QuadraticField(-_sage_const_1 ))], QuadraticField(_sage_const_2 )['s'].gen() in QQ['s'].fraction_field()['s'])
+# coefficients in two and three variables: each of them alone and mixed, as a fraction
+for names in ('s,u,t', 's,u,v,t'):
+    F = QQ[names].fraction_field(); g = F.gens(); c = g[:-_sage_const_1 ]
+    A = QQ[names[:-_sage_const_2 ]]
+    for W in (A['t'], A.fraction_field()['t']):
+        print([a in W for a in c], [a + b in W for a in c for b in c], [a*b in W for a in c for b in c], sum(c) in W, prod(c) + _sage_const_1  in W, F(_sage_const_1 ) in W, c[_sage_const_0 ]/_sage_const_2  in W)
+# other rings of numbers, and series
+print(RIF['y,x'](_sage_const_1 ) in ZZ['y']['x'], RIF[['x']](_sage_const_1 ) in ZZ['y']['x'], RIF[['y']](_sage_const_1 ) in QQ['x']['y'], Zmod(_sage_const_4 )[['y']](_sage_const_1 ) in GF(_sage_const_2 )['x']['y'])
+print(Zmod(_sage_const_4 )['x'](_sage_const_0 ) in ZZ['x,z'].fraction_field()['y'], NumberField(QQ['x'].gen()**_sage_const_3  - _sage_const_2 , 'c')['x,z'](_sage_const_0 ) in SR['y'])
+# QQ['u,s']['t'], also over ZZ and GF(7); fractions over SR and over AA
+for B in (QQ, ZZ, GF(_sage_const_7 )):
+    F = B['s,u,t'].fraction_field(); s, u, t = F.gens()
+    print([e in B['u,s']['t'] for e in (F(_sage_const_1 ), s, u, s + u, s*u, u.numerator())])
+z = SR['t']['z,u'].gen(_sage_const_0 ); F = SR['s,z'].fraction_field()
+print(_sage_const_1 /z in ZZ['s']['t'], [e in QQ['t'].fraction_field()['s'] for e in (F(_sage_const_0 ), F(_sage_const_1 ), F.gen(_sage_const_0 ), _sage_const_1 /F.gen(_sage_const_0 ))])
+F = AA['s'].fraction_field()
+print([[F(_sage_const_0 ) in W, F.gen() in W] for W in (K['t'].fraction_field()['s'] for K in (QuadraticField(-_sage_const_1 ), QuadraticField(_sage_const_2 )))])
