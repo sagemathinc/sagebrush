@@ -147,6 +147,29 @@ export async function liveLease(meta: IDBObjectStore): Promise<Lease | undefined
   const cur = await readOnce<Lease>(meta, "sync:current");
   return cur && !cur.off ? cur : undefined;
 }
+/** A large move's view stopped, or a page of the log not applied: nothing of it was done. */
+export class ReplayHalted extends Error {}
+/** Whether sync was turned off here (or is another namespace's now) and something was changed here after what `ns` has looked
+ * at.  Such a change isn't known to sync: it is noted only while a lease is live. */
+export async function changedOff(tx: IDBTransaction, ns: string): Promise<boolean> {
+  const meta = tx.objectStore("meta"), cur = (await req(meta.get("sync:current"))) as Partial<Lease> | undefined;
+  if (!cur || (cur.ns === ns && !cur.off)) return false;
+  const scanned = ((await req(meta.get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
+  return new Promise<boolean>((ok, no) => {
+    const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
+    c.onerror = () => no(c.error);
+    c.onsuccess = () => {
+      if (!c.result) return ok(false);
+      if ((c.result.value as { origin?: string }).origin !== "server") return ok(true);
+      c.result.continue();
+    };
+  });
+}
+/** Asked in every transaction that applies what `ns` had read to the files here (with meta and ops), before it changes
+ * anything: what was changed here since sync was turned off stays as it is. */
+export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
+  if (await changedOff(tx, ns)) throw new ReplayHalted("sync was turned off here, and something was changed since");
+}
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
 export const epochOf = async (meta: IDBObjectStore) => (await readOnce<number>(meta, "sync:epoch")) ?? 0;
 

@@ -7324,9 +7324,12 @@ async function keysOverPlainCut() {
 // applied in steps): applied before this browser starts over, so nothing of it is live again.
 const keysOverPlainTrash = () => trashReadBefore(false);
 const keysOverPlainTrashOff = () => trashReadBefore(true);
+// …and changed between any two of the steps: the text is here after, whole, wherever the file is then
+const keysOverPlainTrashPass = () => trashReadBefore(true, "pass"), keysOverPlainTrashClose = () => trashReadBefore(true, "close"), keysOverPlainTrashValidate = () => trashReadBefore(true, "validate"),
+  keysOverPlainTrashSweep = () => trashReadBefore(true, "sweep"), keysOverPlainTrashPlace = () => trashReadBefore(true, "place");
 // (`off`: sync was then turned off here, and a file of the folder changed, which sync has not looked at: it stays as it is)
-async function trashReadBefore(off) {
-  const what = "keys over plain, a deletion read before" + (off ? ", and sync turned off" : ""), was = { ...W.D11 };
+async function trashReadBefore(off, phase) {
+  const what = "keys over plain, a deletion read before" + (off ? ", and sync turned off" : "") + (phase ? `, before its step "${phase}"` : ""), was = { ...W.D11 };
   await account();
   W.configureD11({ ...W.D11, chunk: 10, page: 10, planPage: 100, validatePage: 10 });
   try {
@@ -7348,10 +7351,27 @@ async function trashReadBefore(off) {
     const live = () => b.list("/", { recursive: true }).then((l) => l.filter((e) => e.path === "/big" || e.path.startsWith("/big/")).length);
     const before = await live();
     await metaPutRaw(b.ws, W.PROTO_KEY, W.PROTO_UNSEALED);
+    // (the move's steps may still be going on here: refused, as a person is, until they are done)
+    const free = async (f, n = 100) => { for (;;) try { return await f(); } catch (e) { if (e?.code !== "busy" || !n--) throw e; await sleep(100); } };
+    if (phase) {
+      let at = null;
+      const turnOff = async () => {
+        W.REPLAY.before = null;
+        await metaPutRaw(b.ws, "sync:current", { ...(await metaGet(b.ws, "sync:current")), off: true });
+        const e = (await b.list("/", { recursive: true })).find((x) => x.path.endsWith("/3.txt") && !x.path.startsWith("/Trash/"));
+        // (in Trash already, or refused while the move is being planned: another file, then)
+        if (e) try { await b.write(e.path, "mine, since"); at = e.path; return; } catch (err) { if (err?.code !== "busy") throw err; }
+        await b.create("/other.txt", { content: "mine, since" });
+        at = "/other.txt";
+      };
+      W.REPLAY.before = async (p) => { if (p === phase) await turnOff(); };
+      await clearedBy(b);
+      const now = await filesHere(b);
+      check(at !== null && (phase !== "pass" || at === "/big/3.txt") && now[at] === "mine, since", `${what}: what was changed since is where it was: ` + J([at, now[at], await live()]));
+      return;
+    }
     if (off) {
       await metaPutRaw(b.ws, "sync:current", { ...(await metaGet(b.ws, "sync:current")), off: true });
-      // (the move's steps may still be going on here: refused, as a person is, until they are done)
-      const free = async (f, n = 100) => { for (;;) try { return await f(); } catch (e) { if (e?.code !== "busy" || !n--) throw e; await sleep(100); } };
       await free(() => b.write("/big/3.txt", "mine, since"));
       await free(() => b.create("/big/new.txt", { content: "new, since" }));
     }
@@ -7363,6 +7383,7 @@ async function trashReadBefore(off) {
     }
     check(before === 26 && !d.old && (await live()) === 0, `${what}: applied before the start over: in Trash, none of it live: ` + J([before, await live(), d]));
   } finally {
+    W.REPLAY.before = null;
     W.setConfirmedCut(null);
     W.configureD11(was);
   }
@@ -11876,7 +11897,7 @@ const CASES = {
   t14Figures,
   largeRenamedTwice,
   sealedDocFrames,
-  keysOverPlain, keysOverPlainTwo, keysOverPlainCut, keysOverPlainTrash, keysOverPlainTrashOff,
+  keysOverPlain, keysOverPlainTwo, keysOverPlainCut, keysOverPlainTrash, keysOverPlainTrashOff, keysOverPlainTrashPass, keysOverPlainTrashClose, keysOverPlainTrashValidate, keysOverPlainTrashSweep, keysOverPlainTrashPlace,
   keysOverPlainRefused, keysOverPlainLarge, keysOverPlain413, keysOverPlainUnsent, keysOverPlainEmpty, keysOverPlainTabs, awayFirst, awaySecond, keysOverPlainNoCopy, keysOverPlainOlder, stoppedEverywhere, closedBefore, closedAfter, closedMiddle,
   closedLast, closedAgain,
   docsUnderSealedHalt,
