@@ -51,3 +51,18 @@ A = [1e-310 1; 5e-311 2];
 As = single([4 3; 6 3]);
 [L, U, P] = lu(As); show(L); show(U); show(class(P));
 [L, U] = lu(As); show(L); show(class(lu(As)));
+% Square roots and logarithms of matrices with a double negative eigenvalue,
+% which rounding splits into a pair about the branch cut: all their angles
+% are pi, so the traces are 2i, 2i and 1 more, and 2 pi i.
+warning('off', 'all');
+V = [1 2 0; 3 1 1; 0 1 4];
+C = {[2 4; -9 -10], [2 4 1; -9 -10 2; 0 0 9], V*diag([-4 -4 9])/V, ...
+     [2 4; -9 -10]*exp(1e-3i), [2 4; -9 -10]*exp(-1e-3i), ...
+     [-1 1e-6; -1e-6 -1]};
+q = @(z) round(z * 1e4) / 1e4 + 0;
+for k = 1:numel(C)
+  A = C{k}; X = sqrtm(A); L = logm(A); F = funm(A, @log);
+  show([norm(X*X - A) norm(expm(L) - A) norm(F - L)] < 1e-5 * norm(A));
+  show([q(real(trace(X))) q(imag(trace(X))) q(real(trace(L))) q(imag(trace(L)))]);
+end
+warning('on', 'all');

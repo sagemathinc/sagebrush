@@ -76,6 +76,8 @@ logical 1x1 true
 logical 1x1 true
 logical 1x1 true
 logical 1x1 true
+logical 1x2 [true true]
+logical 1x2 [true true]
 logical 1x1 true
 single 1x1 1
 single 1x1 1000000

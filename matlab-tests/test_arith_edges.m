@@ -72,6 +72,7 @@ A = [2 4; -9 -10]; N = A + 4*eye(2);
 show(norm(A^0.25 - (1+1i)*(eye(2) - N/16)) < 1e-12); show(norm(A^0.5 - 1i*[0.5 -1; 2.25 3.5]) < 1e-12);
 show(norm(A^1i - (-4)^1i*(eye(2) - 1i*N/4)) < 1e-12); show(norm(A^-1.5 * A^1.5 - eye(2)) < 1e-12);
 H = [-2 1+1i; 1-1i -2]; show(abs(norm(H^1i) - exp(-pi)) < 1e-14); show(norm(H^0.5 - 1i*sqrtm(-H)) < 1e-12);
+B = [1 1 0; 0 1 1; 1 0 1]; B = B*[-4 1 0; 0 -4 1; 0 0 -4]/B; X = sqrtm(B); L = logm(B); show([norm(X*X - B) norm(expm(L) - B)] < 1e-5); show(abs([trace(X) - 6i, trace(L) - log(64) - 3i*pi]) < 1e-4);
 X = [1 2i; 3 1]; D = [-1-1e-5i 2]; show(norm((X*diag(D)/X)^0.3 - X*diag(D.^0.3)/X) < 1e-10);
 % single ranges of one element; ranges that end just before or after a step
 show(single(1):single(0.5):single(1+2^-22)); show(single(1000000):single(1.5):single(1000001.375)); show(1:0.5:1+2^-52);

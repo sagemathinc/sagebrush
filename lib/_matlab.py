@@ -1730,11 +1730,11 @@ def _eig_basis(A):
 
 
 def _cut_turn(A, w, V, W):
-    """(w, t) for A^p's branch cut, the negative real axis: rounding moves an eigenvalue by about eps |inv(V)| |A| |V| (on
-    its diagonal), so that a negative one may come out just under the axis, and a double one at -4 as a pair about it,
-    whose logarithms are 2 pi i apart. Those that can't be told from negative ones have the angle pi, as negative
-    numbers do: w with them on the axis, and the angle t to turn the cut by so that it passes under all of them (0
-    where none is under it). A triangular A's eigenvalues are its diagonal, as given"""
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding moves an eigenvalue by
+    about eps |inv(V)| |A| |V| (on its diagonal), so that a negative one may come out just under the axis, and a double
+    one at -4 as a pair about it, whose logarithms are 2 pi i apart. Those that can't be told from negative ones have
+    the angle pi, as negative numbers do: w with them on the axis, and the angle t to turn the cut by so that it passes
+    under all of them (0 where none is under it). A triangular A's eigenvalues are its diagonal, as given"""
     import _matlab_matfun as mn
     w = np.array(w, dtype=np.complex128)
     n = w.shape[0]
@@ -1764,7 +1764,7 @@ def _cut_turn(A, w, V, W):
     if not turned:
         return w, 0.0
     if near >= rest:
-        raise _err("The power of a matrix with eigenvalues this near the negative real axis is not supported in Sagebrush.")
+        raise _err("Powers and logarithms of a matrix with eigenvalues this near the negative real axis are not supported in Sagebrush.")
     return w, near + min((rest - near) / 2, 0.1)
 
 
@@ -1792,21 +1792,12 @@ def _frac_power(A, p):
     singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
     if singular and (r != 0.5 or k < 0):
         raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
-    w, V = np.linalg.eig(A)
-    W = _held(_solve, V, np.eye(V.shape[0]))[0] if _lu_factors(V) is not None else None
-    _, t = _cut_turn(A, w, V, W)
-    # (B = exp(-i t) A: its principal logarithm is log(A) - i t)
-    B = A * _cmath.exp(-1j * t) if t else A
     if r == 0.5:
-        S, residual = mn.sqrtm(2, _unmat(B))
+        S, residual = mn.sqrtm(2, _unmat(A))
         R = _mat(S)
         ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * sv[0]
-        if t:
-            R = R * _cmath.exp(0.5j * t)
     else:
-        L, ok, _ = mn._logm(B)
-        if t:
-            L = L + 1j * t * np.eye(A.shape[0])
+        L, ok, _ = mn._logm(A)
         R = _mat(expm_(_unmat(r * L)))
         ok = ok and np.all(np.isfinite(R))
     if not ok:
