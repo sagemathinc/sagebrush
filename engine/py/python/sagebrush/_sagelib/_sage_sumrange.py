@@ -16,12 +16,9 @@ import operator as _op
 from fractions import Fraction as _Fraction
 
 import sage_all as _sa
-from _sage_expr import _expr
-from sage_all import CDF, QQ, RDF, ZZ, RealField, RealIntervalField
+from _sage_expr import _expr as SR
+from sage_all import CDF, QQ, RDF, ZZ, RealField, RealIntervalField, oo, parent
 
-SR = _expr
-oo = _sa.oo
-parent = _sa.parent
 MAX_POINTS = 10000            # [106]
 CLOSED_POINTS = 1000          # past them a sure closed form is quicker
 MAX_BITS = 10**7              # one number [107]
@@ -120,7 +117,7 @@ def _rational(e):
 
 def _is_float(p):
     """Is the number p from _number a float, real or complex, of any precision?"""
-    return p is not None and not isinstance(p, bool) and _expr(p)._s[:1] in "fdgmwh"
+    return p is not None and not isinstance(p, bool) and SR(p)._s[:1] in "fdgmwh"
 
 
 def _exact_real(x):
