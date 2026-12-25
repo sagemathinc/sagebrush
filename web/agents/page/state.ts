@@ -76,9 +76,11 @@ export type HostAgents = {
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */
-  running(): { id: string; title: string; agent: string; host: string }[];
+  running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, tried again */
   retry(id: string, turn: string): Promise<void>;
+  /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
+  dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */

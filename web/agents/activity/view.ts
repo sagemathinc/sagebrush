@@ -16,7 +16,7 @@ import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
-export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
+export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
 /** A notebook with an interpreter started. `chat`: the one it's open beside. */
 export type Notebook = { key: string; title: string; running: boolean; chat?: string };
 export type ViewOptions = {

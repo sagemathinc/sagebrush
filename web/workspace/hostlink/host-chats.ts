@@ -20,7 +20,8 @@
 // - The thread is drawn as the page draws its own: a steer the agent took shows inside its turn, where it went in; a
 //   message Stop dropped (the host's "dropped" receipt) is shown as not sent; a steer that ran as its own turn, or
 //   whose turn ended, is settled; each turn names the agent the host says ran it; a turn the host never finished (it
-//   stopped while the turn ran) ends when the next one starts.
+//   stopped while the turn ran) ends when the next one starts, or as the host's list says so (`cut`). A turn that was cut
+//   off says who by; the last one, not by the person, can still be stopped (dontGoOn).
 // - An agent's questions to the person (ask_person) are the host's: which are open is what its list says (in short;
 //   questions() has them whole), and one closes only by its own answer or by being dismissed. A host from before each
 //   question had an id says only the last one's words (`asking`), which the person's next message answers.
@@ -47,7 +48,9 @@ export type ChatSummary = {
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
-  running?: boolean; queued?: number; last?: number;
+  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number;
+  /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
+  cut?: { turn: string; by: string; why?: string };
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
 export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; codex: { models: ModelChoice[] } };
@@ -154,7 +157,7 @@ export class HostChats {
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = p.chats as ChatSummary[]; this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = p.chats as ChatSummary[]; for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -180,6 +183,7 @@ export class HostChats {
     this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
+    for (const k of this.convs.keys()) this.endCut(k);
     this.on.list?.();
     return null;
   }
@@ -299,6 +303,7 @@ export class HostChats {
           }
         } while (c.again);
       } finally { c.loading = null; }
+      this.endCut(conversation);
       this.on.change?.(conversation);
       this.settle(conversation, whole);
     })();
@@ -571,6 +576,22 @@ export class HostChats {
   async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.client.call("chat.retry", { conversation, turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
   async interrupt(conversation: string, turn?: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation, ...(turn ? { turn } : {}) }); return r.result ? null : why(r); }
+  /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person. */
+  mayGoOn(conversation: string, turn: Turn): boolean { const c = this.chats.find((x) => x.id === conversation); return !!c?.cut && !c.running && c.cut.turn === turn.turn_id && c.cut.by !== "person" && turn.cut?.by !== "person"; }
+  /** The person's Stop for such a turn: null once the host has it, else why not. */
+  async dontGoOn(conversation: string, turn: string): Promise<string | null> {
+    const r = await this.client.call("chat.interrupt", { conversation, turn });
+    if (!r.result) return why(r);
+    // (false: it's an older one's by now, or stopped already, from another browser say)
+    return (r.result as { interrupted?: unknown }).interrupted === true || this.cutBy(conversation, turn) === "person" ? null : "a later turn has begun. Stop ends that one";
+  }
+  private cutBy(conversation: string, turn: string) { return this.convs.get(conversation)?.thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn)?.cut?.by; }
+  /** The last turn, with no end in the host's log, which has been read to where the list is: the host was killed in it. */
+  private endCut(conversation: string) {
+    const c = this.convs.get(conversation), s = this.chats.find((x) => x.id === conversation), id = s?.cut?.by === "nobody" && !s.running && s.last === c?.last ? s.cut.turn : null;
+    const turn = id && c!.thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === id && !x.outcome);
+    if (turn) { unfinished(turn, s!.updated); this.on.change?.(conversation); }
+  }
 
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
    *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
@@ -679,6 +700,8 @@ export class HostChats {
         if (typeof p.id === "string" && QUESTION_ID_RE.test(p.id)) (t.asked ??= {})[p.id] = { text: inShort({ text: p.text, ...(typeof p.title === "string" ? { title: p.title } : {}) }), ...(typeof p.turn_id === "string" ? { turn: p.turn_id } : {}) };
         else c.asking = p.text;
         break;
+      // (the person's Stop, which may come when its turn is over)
+      case "chat.stop": { const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id); if (turn) turn.cut = { by: "person" }; break; }
       case "turn.event": {
         const ev = p.event as Record<string, unknown> | undefined;
         if (!ev || typeof ev.type !== "string" || typeof p.turn_id !== "string") break;
@@ -697,6 +720,8 @@ export class HostChats {
           turn.agent = (kind && AGENT_NAMES[kind]) || "the host's agent";
         }
         if (ev.type === "turn_finished") {
+          const end = ev.ended as { by?: unknown; why?: unknown } | undefined;
+          if (turn && turn.outcome !== "completed" && turn.cut?.by !== "person" && (end?.by === "person" || end?.by === "host" || end?.by === "program")) turn.cut = { by: end.by, ...(typeof end.why === "string" ? { why: end.why } : {}) };
           for (const x of t.entries) {
             if (x.kind !== "user") continue;
             // (a steer still without its receipt when the turn ended is no longer said to be on its way)
@@ -731,7 +756,7 @@ function dropped(u: UserEntry) {
 }
 /** A turn the host's log never finished: ended, with why. */
 function unfinished(turn: Turn, time: number) {
-  turn.outcome = "error"; turn.state = "error"; turn.finished = time;
+  turn.outcome = "error"; turn.state = "error"; turn.finished = time; turn.cut ??= { by: "nobody" };
   turn.error ??= { code: "unfinished", message: "This turn didn't finish: the host stopped while it ran." };
   for (const tool of Object.values(turn.tools)) if (tool.status === "running") tool.status = "unknown";
 }

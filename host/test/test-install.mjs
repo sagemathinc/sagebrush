@@ -489,6 +489,18 @@ for (const how of ["stopped", "killed", "an update now"]) {
   H.stop();
 }
 {
+  // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
+  fresh(); R.limit = 1_000_000; let H = start("i11"), at = null;
+  const a = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "stopped in time" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m2", text: "behind it" });
+  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  H.chats.interrupt(a.id); await idle(H, a.id); H.stop();
+  fresh(); H = start("i11-2"); await sleep(1500);
+  const last = turnEvents(H, a.id).at(-1);
+  ok(!!at && !H.chats.isRunning(a.id) && given().length === n && last.outcome === "interrupted" && last.ended?.by === "person", "Stop while it waits, the host killed just after: the next start doesn't take it up, and its end says who", [!!at, H.chats.isRunning(a.id), since(n), last]);
+  H.stop();
+}
+{
   // (an install that ends with nobody waiting for it)
   fresh(); R.limit = 1_000_000; const told = [];
   const H = start("i10"), a = H.chats.create("codex"), say = H.transport.notify;

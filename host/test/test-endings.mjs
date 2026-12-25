@@ -115,14 +115,29 @@ for (const agent of ["claude", "codex"]) {
       process.kill(pids.get(agent), "SIGTERM");
       await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 5000, 2);
       const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2;
-      await until(() => heardLate(agent), 8000); const late = heardLate(agent); await idle();
+      const hears = () => heardLate(agent) || PERSON.test(given(agent).at(-1)); await until(hears, 8000); const late = hears(); await idle();
       const end = ends().at(-1);
       t = await next("another", { from: "helper" });
       ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn cut off and ${from ? "another agent's" : "the person's queued"} message begun: that turn isn't ended, and the Stop stands`, [had, on, end, t]);
-      if (!from) ok(late, `${agent}: …and the turn that was told to go on hears of the Stop`);
+      if (!from) ok(late, `${agent}: …and that turn hears of the Stop, in its message or after it`);
       await next("thanks");
     }
   }
+  { // (…pressed as the next turn begins, before its agent is given anything)
+    const T = await running(); C.send(id, { id: `m${++n}`, text: "a quick one", from: "helper" });
+    const k = given(agent).length; let had = null, early = 0;
+    heard = (e) => { if (e.params.event?.type === "turn_started" && e.params.turn_id !== T && had === null) { had = 0; setTimeout(() => { early = given(agent).length; had = C.interrupt(id, T); }, 0); } };
+    process.kill(pids.get(agent), "SIGTERM"); await until(() => had !== null && had !== 0, 8000, 2); await until(() => given(agent).length > k && !C.isRunning(id), 15_000); heard = () => {};
+    const l = given(agent).slice(k), first = l.find((x) => x.includes("a quick one"));
+    ok(had === true && (HELD("your last turn")(first) || agent === "claude" && l.includes(LATE_STOP)) && (agent === "claude" || early === k), `${agent}: Stop, just before the next turn's agent is given its message: the message says so`, [had, early === k, l]);
+    await next("thanks"); }
+  { // (its turn completed, and what waited has begun as they pressed)
+    const T = await running(); C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
+    await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2);
+    const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2; await idle();
+    const end = ends().at(-1); t = await woken("it's six");
+    ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn just completed and another agent's message begun: it counts for that turn, the new one goes on, and it stands`, [had, on, end, t]);
+    await next("thanks"); }
   { // (an old turn's id)
     const T = await running(); process.kill(pids.get(agent), "SIGTERM"); await idle(); await next("go on");
     const T2 = await running(), k = evs().length, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2;
@@ -298,6 +313,36 @@ for (const agent of ["claude", "codex"]) {
   ok(x.line("codex", false).includes("hasn't written since"), "the person's message taken back while the turn waited: their Stop still stands", x.line("codex", false));
   msg("f", "host", "t6"); msg("g", "person"); rec("g", "started", "t7"); run("t6"); run("t7");
   ok(x.line("codex", false) === "", "a queued message of theirs whose turn began after its receipt: they wrote");
+}
+
+// ---- a command into a turn that's running
+{
+  const x = new Endings(), msg = (id, text, more) => x.apply({ method: "chat.message", params: { id, author: "person", text, ...more } }), ev = (turn_id, event) => x.apply({ method: "turn.event", params: { turn_id, agent: "claude", event } });
+  const rec = (id, state, turn_id) => x.apply({ method: "chat.receipt", params: { id, state, turn_id } });
+  const run = (t, mid = () => {}, end = {}) => { ev(t, { type: "turn_started" }); ev(t, { type: "tool_call_started" }); mid(); ev(t, { type: "turn_finished", outcome: "completed", ...end }); };
+  const stopped = (t) => run(t, () => x.apply({ method: "chat.stop", params: { turn_id: t, agent: "claude" } }), { outcome: "interrupted" });
+  stopped("t1"); msg("a", "please resume", { turn_id: "t2" }); run("t2", () => { msg("b", "/compact", { command: true }); rec("b", "delivered", "t2"); });
+  ok(x.line("claude", false) === "", "the person wrote, then sent /compact into that turn: their Stop is over", x.line("claude", false));
+  stopped("t3"); msg("c", "/compact", { command: true, turn_id: "t4" }); run("t4");
+  ok(x.line("claude", false).includes("your last turn, and hasn't written since"), "…a turn that is a command: it still stands, and isn't said to have been heard", x.line("claude", false));
+}
+
+// ---- what the person is offered: the last turn, cut off, that nobody has stopped
+{
+  const x = new Endings(), ev = (turn_id, event) => x.apply({ method: "turn.event", params: { turn_id, agent: "claude", event } }), J = JSON.stringify;
+  const run = (t, end) => { ev(t, { type: "turn_started" }); ev(t, { type: "tool_call_started" }); if (end) ev(t, { type: "turn_finished", ...end }); };
+  run("t1", { outcome: "completed" });
+  ok(x.cut() === null, "a turn that completed isn't listed as cut off", x.cut());
+  run("t2", { outcome: "error", ended: { by: "program", why: "signal" } });
+  ok(J(x.cut()) === J({ turn: "t2", by: "program", why: "signal" }), "one cut off is, with who by", x.cut());
+  x.apply({ method: "chat.stop", params: { turn_id: "t2", agent: "claude" } });
+  ok(J(x.cut()) === J({ turn: "t2", by: "person" }) && x.line("claude", false).includes("the person stopped your last turn"), "…the person's Stop for it after that: by the person", x.cut());
+  run("t3");
+  ok(x.cut() === null, "none while a turn runs", x.cut());
+  x.over();
+  ok(J(x.cut()) === J({ turn: "t3", by: "nobody" }), "one the host was killed in, read again: by nobody", x.cut());
+  run("t4", { outcome: "error" });
+  ok(x.cut() === null, "one that failed with its program still there: not cut off", x.cut());
 }
 
 // ---- the log of a host from before this: a turn that says it was interrupted, not by whom

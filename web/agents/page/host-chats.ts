@@ -10,7 +10,7 @@ import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
-import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
@@ -210,7 +210,7 @@ export async function openHostChats(id: string) {
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine };
+    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine, dontGoOn: (x: Turn) => (l!.chats.mayGoOn(c.id, x) ? async () => { const no = (await ensure()) ? await l!.chats.dontGoOn(c.id, x.turn_id) : null; if (no) toast(`Not stopped: ${no}.`, 4000); draw(); } : null) };
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
