@@ -3,17 +3,21 @@
 // line, with its outcome. One reading of the log's events for both ways a search finds them: the scan of whole
 // conversations (xchat.ts) and the index (chats/search-index.ts), which gives it a text's own events alone.
 import type { LogEvent } from "../chats/log.ts";
+import { INVISIBLE } from "../checks/checks.ts";
 import { scrubCredentials } from "../secrets.ts";
 
-/** `shown`: the text with every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
+/** `shown`: the text as it's read, every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
 export type Text = { seq: number; t: number; who: string; text: string; shown?: string; id?: string };
 /** who a tool call's line is by */
 export const TOOL = "the agent's tool";
 export type Texts = { last: number; texts: Text[]; partial: Map<string, { x: Text | null; rev: number }>; chars: number };
 export const noTexts = (): Texts => ({ last: 0, texts: [], partial: new Map(), chars: 0 });
 
-/** What a search looks in: the text with anything shaped like a credential replaced, whole. */
-export const shownOf = (x: Text): string => (x.shown ??= scrubCredentials(x.text));
+/** Every kind of line break a "\n", invisible characters dropped. */
+export const visible = (s: string) => s.replace(/\r\n?|[\u0085\u2028\u2029\v\f]/g, "\n").replace(INVISIBLE, "");
+
+/** What a search looks in: the text as it's read (xchat.ts cleanText), with anything shaped like a credential replaced, whole. */
+export const shownOf = (x: Text): string => (x.shown ??= scrubCredentials(visible(x.text)));
 
 /** Whether an event says that a message was taken back: it's no longer in the conversation. */
 export const takenBack = (e: LogEvent) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "withdrawn" && typeof e.params.id === "string";

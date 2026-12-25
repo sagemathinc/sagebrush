@@ -123,7 +123,7 @@ export const approvalsOf = (c: ChatSummary): ShortApproval[] => (Array.isArray(c
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
 /** A question's first line, with its title, in short. */
 export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${unmarked(q.title)}: ` : ""}${unmarked(q.text.trim().split("\n")[0])}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
-const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
+export const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
   && !!e.params && typeof e.params === "object" && typeof e.params.conversation === "string" && CHAT_ID_RE.test(e.params.conversation);
 
 /** Why a call didn't give a result, in words. */
@@ -210,13 +210,22 @@ export class HostChats {
     if (!c || c.last) return;
     const mine = c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id));
     c.thread.entries = [...k.thread.entries, ...mine];
-    c.thread.artifacts = k.thread.artifacts; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
+    // (a file opened beside it meanwhile stays)
+    const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
+    c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
     c.last = k.last; c.turnSeq = k.turnSeq;
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
   kept(conversation: string): KeptChat | null {
     const c = this.convs.get(conversation);
     return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
+  }
+  /** The last event in a conversation opened here (0: none yet). */
+  lastOf(conversation: string): number { return this.convs.get(conversation)?.last ?? 0; }
+  /** The person's messages on their way to it. */
+  sending(conversation: string): UserEntry[] {
+    const c = this.convs.get(conversation);
+    return c?.sending?.size ? c.thread.entries.filter((x): x is UserEntry => x.kind === "user" && c.sending!.has(x.id)) : [];
   }
   /** One is let go: it was removed on the host. */
   close(conversation: string) { this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
@@ -621,6 +630,13 @@ export class HostChats {
 
   async models(): Promise<Models | null> { const r = await this.client.call("chat.models", {}); return (r.result as Models | undefined) ?? null; }
 
+  /** Events put into a thread that isn't one of its conversations (foldEvents). */
+  fold(thread: Thread, events: readonly LogEvent[]): Thread {
+    const c: Conv = { thread, last: 0, turnSeq: 0, loading: null };
+    for (const e of events) this.ingest(c, e);
+    return thread;
+  }
+
   // ---- one event into the conversation's thread
   private ingest(c: Conv, e: LogEvent) {
     c.last = e.seq;
@@ -724,6 +740,30 @@ export function wokenBy(text: string): string {
   }
   return !said.length ? "Woken by its computer" : `Woken by ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
+/** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
+ *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,
+ *  unless the log ends there too (`end`). */
+export function foldEvents(conversation: string, title: string, agent: AgentKind, events: readonly LogEvent[], end: boolean): Thread {
+  const h = new HostChats({ call: async () => ({}) });
+  h.chats = [{ id: conversation, title, agent, created: 0, updated: 0 }];
+  const t = h.fold(newThread(conversation, title), events);
+  // (one whose start isn't here: how long it took isn't known)
+  const begun = new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
+  for (const e of t.entries) if (e.kind === "turn" && e.finished && !begun.has(e.turn_id)) e.started = e.finished;
+  if (!end) for (const e of t.entries) {
+    if (e.kind === "user") {
+      if (e.mode === "queued" || (e.mode === "steer" && e.receipt === "queued")) { e.mode = "sent"; delete e.receipt; delete e.receipt_reason; }
+      else if (e.mode === "steer" && (!e.receipt || e.receipt === "steering")) e.settled = true;
+      continue;
+    }
+    if (e.outcome) continue;
+    e.outcome = "completed"; e.state = "completed";
+    delete e.live;
+    for (const tool of Object.values(e.tools)) if (tool.status === "running") tool.status = "unknown";
+  }
+  return t;
+}
+
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
 function dropped(u: UserEntry) {
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
