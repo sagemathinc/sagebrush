@@ -316,6 +316,14 @@ try {
   H2.transport.sessions.remove(keyOf(devB), keyOf(dev));
   await dev2.client.call("global.give", { records: [await me.sign("note", nid(90), note({ description: "Said after it was removed", confirmed: true, created: t }))] });
   ok(H2.memory.get(nid(77)).provenance === "confirmed" && H2.memory.get(nid(90)).claims, "the browser is removed from dev: what it had said stays, what it says after waits for the person");
+  // memory.import
+  const im = (await c1.call("memory.import", { notes: [{ kind: "decision", scope: "host", description: "From a file", body: "b", triggers: ["tuesday"] }, { kind: "decision", scope: "host", description: "From a file", body: "b" }, { kind: "nope", scope: "host", description: "x", body: "" }, { kind: "fact", scope: "global", description: "A fact for all", body: "", confirmed: true, pinned: true }] })).result;
+  ok(im?.made.length === 2 && im.same === 1 && im.refused.length === 1 && im.refused[0].at === 2, "memory.import: two made, one already there, one refused", im);
+  const im1 = im.made.map((id) => H1.memory.get(id));
+  ok(im1.every((n) => n.provenance !== "confirmed" && !n.pinned && n.imported && n.author.by === "agent"), "…never confirmed or pinned, whatever the file says", im1);
+  ok((await c1.call("memory.import", { notes: Array(201).fill({}) })).error, "…at most 200 a call");
+  const undo = await c1.call("memory.undo", { entry: im.entry });
+  ok(im.made.every((id) => H1.memory.get(id).archived), "…and undone as one", undo.error);
 } catch (e) { ok(false, `the hosts' part: ${e.stack}`); }
 await H1.stop?.(); await H2.stop?.();
 done();

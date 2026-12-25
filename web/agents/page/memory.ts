@@ -4,13 +4,14 @@
 // way to it: on that row, beside the computer's name in the chat list, and on its page's button.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
-import { openMemory, waiting } from "../memory/data";
+import { type Memory, openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { GLOBAL, heldHere, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onOurs, openLink } from "./host-live";
+import { openUploads } from "./memory-uploads";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
 import { uiNext } from "./ui-flag";
@@ -19,7 +20,8 @@ type Mod = typeof import("../memory/view");
 type View = import("../memory/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 
-const memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: strangers, foot: ownCode });
+const uploads = openUploads(() => memory, () => view?.changed());
+const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: () => [...strangers(), ...uploads()], foot: ownCode });
 /** how many notes wait on each computer (counted as they change: the chat list asks at each word of an answer) */
 let counts = new Map<string, number>(), begun = false;
 function changed() {

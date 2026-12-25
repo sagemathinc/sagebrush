@@ -1,0 +1,53 @@
+// Many notes at once, for the person: a file of theirs uploaded (memory.import), and those that wait for them confirmed
+// (memory.confirm), however many there are: asked in parts the channel takes and a host does without holding anything up.
+// Only what the person presses in the page calls these; that a file's marks are their word is a choice of theirs, off
+// until they make it.
+import { markedIn } from "../../../host/src/memory/read";
+import type { Asks } from "../window/computers";
+
+/** notes in one call, and their characters (the verbs take 200; the channel, 16 MiB) */
+export const PART = 200, PART_CHARS = 1_000_000, NOTE_CHARS = 200_000;
+/** How many notes of a file are marked in it as confirmed (a brief: approved), for the words beside the choice. */
+export const marked = (notes: unknown[]) => notes.filter((x) => !!x && typeof x === "object" && !Array.isArray(x) && markedIn(x as Record<string, unknown>)).length;
+function* parts<T>(l: T[]): Generator<{ from: number; part: T[] }> {
+  for (let i = 0; i < l.length; ) {
+    const from = i, part: T[] = [];
+    for (let n = 0; i < l.length && part.length < PART; i++) { const k = JSON.stringify(l[i] ?? null).length; if (part.length && n + k > PART_CHARS) break; n += k; part.push(l[i]); }
+    yield { from, part };
+  }
+}
+const FIELDS = ["kind", "scope", "description", "body", "triggers", "name", "private"];
+export type Imported = { made: number; same: number; confirmed: number; refused: { at: number; why: string }[]; /** those with a key the host knows, masked */ masked?: number; /** undoes it all */ entry?: string; /** it stopped before the end: why. The same file again goes on, as what's there is skipped */ stopped?: string };
+/** Upload notes. confirmed: the person chose, by their own press, that the file's marks are their word here. */
+export async function importAll(ask: Asks, notes: unknown[], o: { confirmed?: boolean; /** where they go, whatever the file says */ scope?: string; progress?: (done: number, of: number) => void } = {}): Promise<Imported> {
+  const out: Imported = { made: 0, same: 0, confirmed: 0, refused: [] };
+  // (only what the verb takes: a file has a note's other fields too, its id say)
+  const l = notes.map((x) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+    const i = x as Record<string, unknown>, n: Record<string, unknown> = Object.fromEntries(FIELDS.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]));
+    if (markedIn(i)) n.confirmed = true;
+    if (o.scope !== undefined) n.scope = o.scope;
+    // (never one that takes a call for itself: refused, as any too long is)
+    return JSON.stringify(n).length > NOTE_CHARS ? null : n;
+  });
+  for (const { from, part } of parts(l)) {
+    const r = await ask<{ made: string[]; same: number; confirmed?: number; refused: { at: number; why: string }[]; masked?: number; entry?: string }>("memory.import", { notes: part, ...(o.confirmed === true ? { confirmed: true } : {}), ...(out.entry ? { entry: out.entry } : {}) }, 120_000);
+    if ("no" in r) { out.stopped = r.no; break; }
+    out.made += r.ok.made.length; out.same += r.ok.same; out.confirmed += r.ok.confirmed ?? 0; out.entry ??= r.ok.entry;
+    if (r.ok.masked) out.masked = (out.masked ?? 0) + r.ok.masked;
+    for (const x of r.ok.refused) out.refused.push({ at: from + x.at, why: x.why });
+    o.progress?.(from + part.length, l.length);
+  }
+  return out;
+}
+/** Confirm notes that wait (a brief: approve), each as the person was shown it. */
+export async function confirmAll(ask: Asks, notes: { id: string; version: number }[], progress?: (done: number, of: number) => void): Promise<{ confirmed: number; refused: number; stopped?: string }> {
+  const out: { confirmed: number; refused: number; stopped?: string } = { confirmed: 0, refused: 0 };
+  for (const { from, part } of parts(notes.map(({ id, version }) => ({ id, version })))) {
+    const r = await ask<{ confirmed: string[]; refused: unknown[] }>("memory.confirm", { notes: part }, 120_000);
+    if ("no" in r) { out.stopped = r.no; break; }
+    out.confirmed += r.ok.confirmed.length; out.refused += r.ok.refused.length;
+    progress?.(from + part.length, notes.length);
+  }
+  return out;
+}

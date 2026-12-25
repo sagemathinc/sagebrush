@@ -12,11 +12,28 @@
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry, warn?}
+//   memory.import {notes: [{kind, scope?, description, body?, triggers?, name?, private?, confirmed?}],
+//                  confirmed?, entry?}
+//                                               -> {made: [ids], same, confirmed, refused: [{at, why}], masked?, entry?}
+//                                                                     (from a file: at most 200 notes at a time; a larger
+//                                                                      one in several calls, each with the entry the first
+//                                                                      gave, which undoes it all. confirmed: true, only by
+//                                                                      the person's own press as they upload: a decision or
+//                                                                      profile note the file marks confirmed, and a brief
+//                                                                      it marks so, is their word here; without it none
+//                                                                      is, whatever the file says, and none is ever
+//                                                                      pinned. private: true stays so, and is refused in
+//                                                                      the global scope. same: how many were there already;
+//                                                                      confirmed: how many are the person's word by this;
+//                                                                      masked: how many had a key the host knows)
+//   memory.confirm {notes: [{id, version}]}     -> {confirmed: [ids], refused: [{at, why}]}
+//                                                                     (at most 200 at a time; a brief: approved; each as the
+//                                                                      person was shown it)
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
-import { ID_RE, type Memory } from "../memory/store.ts";
-import { obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { breather, ID_RE, IMPORT_MAX, type LogEntry, type Memory, type R } from "../memory/store.ts";
+import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
 const idOf = (o: Record<string, unknown>, k = "id") => {
   const id = str(o, k, { max: 40 });
@@ -46,6 +63,8 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
   return v;
 };
 
+/** The paired device that calls, from its channel: what is the person's own word needs one. */
+const deviceOf = (ctx: CallContext | undefined) => { const p = ctx?.peer, c = ctx?.conn; if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only the person does that, on a device paired with this host"); };
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
 /** signed: why the person's change to that note isn't made through this host (global/memory.ts), or undefined */
@@ -99,7 +118,38 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
   t.register({
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
-    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: async (p) => { const r: R<{ entry: LogEntry; warn?: string }> = mem.isImport(p.entry) ? await mem.undoImport(p.entry) : mem.undo(p.entry); return r.ok ? { entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+  });
+  t.register({
+    name: "memory.import",
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["notes", "confirmed", "entry"]);
+      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+      return { notes: o.notes as unknown[], confirmed: bool(o, "confirmed") === true, entry: o.entry === undefined ? undefined : str(o, "entry", { max: 40 }) };
+    },
+    // (that a file's marks are the person's word only they say, on a device of theirs)
+    handler: (p, ctx) => { if (p.confirmed) deviceOf(ctx); return mem.importNotes(p.notes, { confirmed: p.confirmed, ...(p.entry === undefined ? {} : { entry: p.entry }) }); },
+  });
+  t.register({
+    name: "memory.confirm",
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["notes"]);
+      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+      return (o.notes as unknown[]).map((x) => { const n = obj(x); only(n, [], ["id", "version"]); return { id: idOf(n), version: int0(n, "version", 0, Number.MAX_SAFE_INTEGER) }; });
+    },
+    handler: async (l, ctx) => {
+      deviceOf(ctx);
+      const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather();
+      const one = ({ id, version }: { id: string; version: number }, at: number) => {
+        try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
+        const r = mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" });
+        if (r.ok) confirmed.push(id); else no.push({ at, why: r.why });
+      };
+      for (const [at, x] of l.entries()) { one(x, at); await breath(); }
+      return { confirmed, refused: no };
+    },
   });
   t.register({
     name: "memory.changes",

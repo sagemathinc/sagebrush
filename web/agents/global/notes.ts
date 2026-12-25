@@ -7,6 +7,7 @@ import { fingerprintOf, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type
 import { agentOf, currentOf, dataOf, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
+import { openUpload } from "./upload";
 
 /** (current ones: how many versions there are in all is the copy's limit) */
 export const NOTES_MAX = 6000;
@@ -75,8 +76,8 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     return tried(() => sign(next));
   });
 
-  type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; by: "person" };
-  /** What the person changed in notes' words, from the versions there are: oldest first. */
+  type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; by: "person"; undone?: number };
+  /** What the person changed in notes' words, from the versions there are, and the files they uploaded: oldest first. */
   function changes(): Entry[] {
     const out: Entry[] = [];
     for (const id of all().keys()) {
@@ -88,19 +89,23 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
         before = k;
       }
     }
+    out.push(...upload.uploads());
     return out.sort((a, b) => a.at - b.at);
   }
   const undo = (id: unknown) => guarded<{ entry: { id: string } }>(async () => {
     const e = changes().find((x) => x.id === id);
     if (!e) return no("there's no such change");
+    if (e.action === "import") return upload.undo(e.changes.map((c) => c.after!), e.id);
     const n = all().get(e.changes[0].id)!, { before, after } = e.changes[0];
     if (currentOf(copy.of(n.id))!.id !== e.id && (n.description !== after!.description || n.body !== after!.body)) return no("the note changed since; undoing would overwrite that");
     const r = await tried(() => sign({ ...n, description: before!.description, body: before!.body }));
     return r.ok === false ? r : { ok: true, entry: { id: currentOf(copy.of(n.id))!.id } };
   });
+  const upload = openUpload(copy, { all, noteAt, authorOf }, now);
   return {
     ...reader, all, get: (id: string) => all().get(id), write, edit, change,
     changes, undo,
+    importNotes: upload.importNotes, confirmAll: upload.confirmAll, uploadedHere: upload.uploadedHere,
   };
 }
 export type Notes = ReturnType<typeof openNotes>;

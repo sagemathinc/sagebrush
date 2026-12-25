@@ -4,7 +4,8 @@
 // all: Remember on their own message keeps it for every agent, and it's there after a reload. Then both hosts are paired:
 // what the page has is on both, as theirs; what an agent on one writes the other has; one host's word that they confirmed
 // something isn't enough elsewhere, their own click is. The Board lists a thread once, and what they post is an
-// instruction on both. Another browser of theirs is asked about. A sign-out leaves nothing of it on the page.
+// instruction on both. Another browser of theirs is asked about. Uploaded notes that wait
+// are confirmed at once. A sign-out leaves nothing of it on the page.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-global.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -179,17 +180,30 @@ try {
   ok("G-vouched", await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Ask before a force push"))) && await seen(`!document.querySelector("dialog.win .mem-browser")`), "one press, and it's the person's here and on both hosts", await text(D));
   await closeMem();
 
+  // ================= notes uploaded, confirmed at once
+  await H1.memory.importNotes(Array.from({ length: 230 }, (_, i) => ({ kind: "decision", description: `Rule ${i}`, provenance: "confirmed" })));
+  const held = () => H1.memory.all().filter((n) => /^Rule \d/.test(n.description) && n.provenance === "confirmed").length;
+  await openMem();
+  ok("G-uploads", await seen(`/200 uploaded notes wait for you to confirm/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "uploaded notes that wait: one line for all of them", (await text(D)).slice(0, 600));
+  await sleep(300); await mouse(key("uploads ask"));
+  ok("G-uploads-ask", await seen(`/Agents will take all 200 as your word/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "…what it means is said first");
+  await ev(`(document.querySelector(${JSON.stringify(key("uploads yes"))}).click(), true)`); await sleep(500);
+  ok("G-uploads-script", held() === 0, "…a script's click confirms none");
+  await mouse(key("uploads yes"));
+  ok("G-uploads-yes", await soon(() => held() === 200) && await seen(`!document.querySelector("dialog.win .mem-uploads")`), "…the person's confirms them all", [held(), (await text(D)).slice(0, 400)]);
+  await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
+
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
-  await openMem(); await until(`/Fridays/.test(document.querySelector("dialog.win .win-body").innerText)`);
+  await openMem(); await until(`/Rule 1/.test(document.querySelector("dialog.win .win-body").innerText)`);
   const again = await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(); }); new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget 1-1");
     const win = () => document.querySelector("dialog.win"), a = () => new Promise((r) => setTimeout(r, 5));
     for (let i = 0; i < 600 && win(); i++) await a();
     const closed = !win(); document.querySelector("#side-memory").click();
-    let shown = ""; for (const t = Date.now(); Date.now() - t < 1500; await a()) if (/Releases need|Fridays|zebra|heron/.test(win()?.innerText ?? "")) shown ||= win().innerText;
+    let shown = ""; for (const t = Date.now(); Date.now() - t < 1500; await a()) if (/Releases need|Fridays|zebra|heron|Rule 1/.test(win()?.innerText ?? "")) shown ||= win().innerText;
     return { closed, open: !!win()?.open, shown }; })()`);
   ok("G-out-again", again.closed && again.open && !again.shown, "signed out in another tab: the Memory window closes, and opened again at once it has nothing of it", again);
-  ok("G-out", await seen(`!/Releases need|Fridays|zebra/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
+  ok("G-out", await seen(`!/Releases need|Fridays|zebra|Rule 1/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
   await sleep(2500);
   ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
   await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector("#side-board").click(), true)`); await seen(`/Nothing on the board yet/.test(document.querySelector("#board-page").innerText)`, 5000);

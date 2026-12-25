@@ -185,6 +185,16 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     ok(ed.ok && /approve it again/.test(ed.warn) && !M.brief("run-text", S).ok, "…its text changed by an edit: not given until it's approved again", ed);
   }
   {
+    // (notes from a file)
+    const { M, learn } = kit("later-file");
+    M.write({ kind: "fact", description: `Kept ${K}`, body: "x" }, P);
+    learn();
+    const r = await M.importNotes([{ kind: "fact", description: `One ${K}`, body: K }, { kind: "fact", description: "Two" }, { kind: "brief", name: `run-${K}`, description: "Three" }, { kind: "fact", description: `Kept ${K}`, body: "x" }, { kind: "fact", description: "y".repeat(196) + K }]);
+    ok(r.made.length === 3 && r.masked === 2 && r.same === 1 && r.refused.length === 1 && NAMED.test(r.refused[0].why) && M.get(r.made[0]).body === "[key]" && M.get(r.made[2]).description.endsWith("y[key"), "notes from a file: masked and counted, one with a key in its name refused, one kept before its key was known still the same", r);
+    await M.undoImport(r.entry);
+    ok(M.get(r.made[0]).archived && M.changes().every((e) => !JSON.stringify(e).includes(K)), "…undone as one");
+  }
+  {
     // (a name is checked as it's kept)
     const M = open(join(home, "later-16"), { known: () => ["abcdefghijklmnop", "SampleXY"] });
     const long = M.write({ kind: "brief", name: "run-ABCDEFGHIJKLMNOP", description: "x" }, A), mixed = M.write({ kind: "brief", name: "run-SampleXY", description: "x" }, A), r = M.write({ kind: "brief", name: "run", description: "x" }, A);
@@ -503,6 +513,29 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
   mkdirSync(join(dir, "changes.json"), { recursive: true });
   const e2 = M3.edit(v2.id, { body: "edited again" });
   ok(!e2.ok && M3.get(v2.id).body === "" && dec(readFileSync(join(dir, "notes", `${v2.id}.md`), "utf8")).body === "", "the change log can't be written: the edit is refused and its note put back, on disk too", e2);
+}
+
+// ================= notes from a file, undone a little at a time
+{
+  const dir = join(home, "up"), M = open(dir), file = (name, n) => Array.from({ length: n }, (_, i) => ({ kind: "fact", description: `${name} ${i}`, body: "x" })), out = () => M.all().filter((n) => n.archived).length;
+  const { entry } = await M.importNotes(file("One", 60)), kept = M.all()[7];
+  M.edit(kept.id, { body: "mine now" });
+  ok(!M.undo(entry).ok && out() === 0, "an upload isn't undone as an edit is");
+  // (its last part comes, and it's undone a second time, while it's being undone)
+  const [u, twice, more] = await Promise.all([M.undoImport(entry), M.undoImport(entry), M.importNotes(file("Two", 5), { entry })]);
+  ok(u.ok && !twice.ok && /being undone/.test(twice.why) && more.entry === entry && out() === 64 && !M.get(kept.id).archived, "all of it is put away, with what came meanwhile, but for what was changed since", [u.why, twice, more, out()]);
+  ok(M.changes().find((e) => e.id === entry).undone && !(await M.undoImport(entry)).ok && !M.undo(u.entry.id).ok, "…once");
+  // (its files can't be written from the 20th note on)
+  const l = await M.importNotes(file("Three", 50));
+  let n = 0;
+  M.onChange(() => { if (++n === 20) chmodSync(join(dir, "notes"), 0o500); });
+  const half = await M.undoImport(l.entry), mid = out();
+  chmodSync(join(dir, "notes"), 0o700);
+  ok(!half.ok && /^20 of its notes are put away/.test(half.why) && mid === 84 && !M.changes().find((e) => e.id === l.entry).undone, "it can't go on: how far it came is said, and it isn't marked undone", half);
+  ok((await M.undoImport(l.entry)).ok && out() === 114 && open(dir).changes().find((e) => e.id === l.entry).undone, "…and undone again, it goes on to the end", out());
+  // (two uploads of the same file at once)
+  const both = await Promise.all([M.importNotes(file("Four", 80)), M.importNotes(file("Four", 80))]);
+  ok(both[0].made.length === 80 && both[1].same === 80 && !both[1].made.length, "the same file twice at once: each note is kept once", both.map((x) => [x.made.length, x.same]));
 }
 
 done();

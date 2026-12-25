@@ -42,6 +42,8 @@ Anything else that claims to be the person's **waits**: agents are told it isn't
 
 **After a sign-out** a browser has a new key. What it signed before comes back from the hosts, and waits for one press, as another browser's would.
 
+**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them.
+
 Only the person's later version replaces one of theirs, whatever number another record has.
 
 **A removed device.** What a host took from it before stays, as board posts do. Nothing it signs later is taken. The person can put a note away, or withdraw a post, from any browser.

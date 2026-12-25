@@ -46,7 +46,7 @@ export type Note = {
 export type Who = { by: "person" } | { by: "agent"; conversation: string; handle?: string };
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
 /** One entry of the change log: each note before and after, so it can be undone exactly. */
-export type LogEntry = { id: string; at: number; action: "edit" | "undo" | "garden"; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener"; key?: string;
+export type LogEntry = { id: string; at: number; action: "edit" | "undo" | "garden" | "import"; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener"; key?: string;
   /** a known key was in it: masked in its texts, or in a name of a note before the change too (which can't be put back) */
   masked?: "text" | "name" };
 
@@ -57,6 +57,15 @@ export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
 /** why there's no private note for every host */
 export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its host";
+/** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
+ *  approved. It means nothing by itself: only the person says, as they upload the file, that its marks hold here. */
+export function markedIn(x: Record<string, unknown>): boolean {
+  return x.kind === "brief" ? x.confirmed === true || !!x.approved : OWN_WORD(String(x.kind)) && (x.confirmed === true || x.provenance === "confirmed");
+}
+/** What one is told apart by among the notes there are: its kind, scope and line. */
+export const lineKey = (n: { kind: string; scope: string; description: string }) => `${n.kind}\n${n.scope}\n${n.description.toLowerCase()}`;
+/** notes in one import */
+export const IMPORT_MAX = 200;
 /** The text whose hash is a brief's fingerprint. */
 export const fingerprintOf = (n: { description: string; body: string }) => `${n.description}\n${n.body}`;
 /** the standing part's budgets: the person's profile notes, and their decisions and pinned notes */

@@ -1,7 +1,7 @@
 // The memory of the person's computers (host/src/memory/store.ts), as the Agents page has it: each computer's notes, read
 // in pages a moment after the page starts, for the count of those that wait for the person (page/memory.ts), and kept as
 // they change (memory.note) while the page is open; its window (view.ts) shows them. Nothing of it is kept in this browser.
-import { asker, type Computers, NO_METHOD } from "../window/computers";
+import { asker, askers, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
 import type { Check } from "../../../host/src/checks/checks";
 
@@ -64,7 +64,7 @@ export const waiting = (h: Host) => [...h.notes.values()].filter((n) => waits(h,
  *  since, and for all of them once it opens (sync). */
 export function openMemory(o: Computers & { changed: () => void; shown: () => boolean; /** a note another place in the list shows (one for every host, which the page has too) */ hide?: (n: Note) => boolean; /** more for the top of the list */ extra?: () => HTMLElement[]; /** and for its foot */ foot?: () => HTMLElement[] }) {
   type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note>; /** those another place shows */ hid: Map<string, Note>; /** the last reading came to its end; it was of those changed since only */ read?: boolean; part?: boolean; /** all of them, once the reading under way is over */ whole?: Promise<void> };
-  const all = new Map<string, Mine>(), call = asker(o);
+  const all = new Map<string, Mine>(), call = asker(o), asks = askers(o, call);
   // (many notes changed at once are drawn together. A note hidden is no more in its computer's list, and kept aside: it
   //  counts among those there, when only what changed since is read, and comes back if it's hidden no more)
   let due: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +163,6 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
     }
     o.changed();
   }
-  return { extra: () => o.extra?.() ?? [], foot: () => o.foot?.() ?? [], sync, load, log, took, call, all: () => [...all.values()].map((m) => m.h), get: (id: string) => all.get(id)?.h, stop: () => { for (const m of all.values()) m.off(); all.clear(); } };
+  return { extra: () => o.extra?.() ?? [], foot: () => o.foot?.() ?? [], sync, load, log, took, call, asks, all: () => [...all.values()].map((m) => m.h), get: (id: string) => all.get(id)?.h, stop: () => { for (const m of all.values()) m.off(); all.clear(); } };
 }
 export type Memory = ReturnType<typeof openMemory>;

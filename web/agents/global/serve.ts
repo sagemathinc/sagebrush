@@ -18,6 +18,8 @@ export function openServe(notes: Notes, board?: Board) {
       case "memory.write": return done(await notes.write(p));
       case "memory.edit": return done(await notes.edit(p));
       case "memory.change": return done(await notes.change(p));
+      case "memory.import": return Array.isArray(p.notes) ? { result: await notes.importNotes(p.notes, { confirmed: p.confirmed === true, ...(typeof p.entry === "string" ? { entry: p.entry } : {}) }) } : { error: { code: -32602, message: "notes is a list" } };
+      case "memory.confirm": return Array.isArray(p.notes) ? { result: await notes.confirmAll(p.notes) } : { error: { code: -32602, message: "notes is a list" } };
       case "memory.changes": { const l = notes.changes(), max = p.max ?? 200; return { result: { entries: l.slice(-max), more: l.length > max } }; }
       case "memory.undo": return done(await notes.undo(p.entry));
       case "messages.list": return { result: { agents: [] } };

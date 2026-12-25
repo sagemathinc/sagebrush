@@ -89,23 +89,33 @@ export async function openCopy(o: CopyOptions) {
     if (add.length) tell(got.took);
     return got;
   }
-  /** Inside a turn: a new record, by the person (signed) or an agent of this page. */
-  async function make(kind: Rec["kind"], of: string, data: object, by: "person" | Omit<Said, "host" | "name">): Promise<Kept> {
-    const person = by === "person", l = about.get(of) ?? [];
-    const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: Math.max(now(), ...(person ? l.filter((k) => k.person).map((k) => k.rec.at + 1) : [])), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
-    if (person) rec.sig = await key.sign(textOf(rec));
-    const c = check(rec, now()), no = c.ok ? full(rec, undefined) : { why: (c as { why: string }).why };
-    if (no) throw new Error(no.why);
+  type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
+  /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
+   *  given back as why. (Each about something else: none is numbered by another of them.) */
+  async function makeAll(list: Make[]): Promise<(Kept | { why: string })[]> {
+    const out: (Row | { why: string })[] = [], rows1: Row[] = [];
+    for (const { kind, of, data, by } of list) {
+      const person = by === "person", l = about.get(of) ?? [];
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: Math.max(now(), ...(person ? l.filter((k) => k.person).map((k) => k.rec.at + 1) : [])), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
+      if (person) rec.sig = await key.sign(textOf(rec));
+      const c = check(rec, now()), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
+      if (no) { out.push({ why: no.why }); continue; }
+      const r: Row = { id: idOf(rec), rec, got: now() };
+      rows1.push(r); out.push(r);
+    }
     if (over) throw new Error("signed out");
-    const r: Row = { id: idOf(rec), rec, got: now() };
-    await o.db.put([r]);
-    hold(r); settle(); tell([r.id]);
-    return all.get(r.id)!;
+    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); tell(rows1.map((r) => r.id)); }
+    return out.map((r) => ("why" in r ? r : all.get(r.id)!));
+  }
+  async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
+    const [r] = await makeAll([{ kind, of, data, by }]);
+    if ("why" in r) throw new Error(r.why);
+    return r;
   }
   return {
     me, key: key.key, code: codeOf(key.key),
     get rev() { return rev; },
-    turn, make,
+    turn, make, makeAll,
     /** Records from a host (its id). */
     add: (list: unknown[], from: string) => turn(() => take(list, from)),
     all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
