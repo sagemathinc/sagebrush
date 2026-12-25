@@ -1043,6 +1043,14 @@ class Line2D:
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
 
+    def set_transform(self, t):
+        """What the line's coordinates are: its Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's (the
+        data limits stay)."""
+        ax = getattr(self._prim, "_drawn_in", None)
+        if ax is None or self._prim.kind == "axline":
+            raise NotImplementedError("Line2D.set_transform: only of a line plot drew, in Sagebrush's matplotlib")
+        ax._moved([self._prim], t)
+
     def get_drawstyle(self):
         """'default', or 'steps-pre', 'steps-mid' or 'steps-post' ('steps' as given), as matplotlib's"""
         where = getattr(self._prim, "_step_where", None)
@@ -1211,6 +1219,13 @@ class _LineCollection:
     def set_clip_on(self, b):
         for p in self._prims:
             p.options["clip"] = bool(b)
+
+    def set_transform(self, t):
+        """What the segments' coordinates are: an Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's."""
+        ax = getattr(self._prims[0], "_drawn_in", None)
+        if ax is not None:
+            ax._moved(self._prims, t)
+        self._given_transform = {"transform": t}
 
     def set_zorder(self, z):
         # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None the Artist class's 0)
@@ -3825,14 +3840,6 @@ class Axes:
         return any(b is not None and b[i] is not None for ax in self._group(a) for b in (
             q.bbox() for q in ax._lim_prims() if not q.options.get("nolimits")))
 
-    def _off_data(self, t):
-        """whether the transform t given an artist has nothing of this Axes' data coordinates: None (the pixels), an
-        identity, Axes fractions, another Axes' data (unless it is the same transform now, as twins' not yet read:
-        matplotlib compares the two)"""
-        from matplotlib.transforms import CompositeGenericTransform, IdentityTransform
-        return t is None or getattr(t, "_axes_fraction", False) or isinstance(t, IdentityTransform) \
-            or isinstance(t, CompositeGenericTransform) and (t._inverse or t._ax is not self and not self._same_data(t._ax))
-
     def _same_data(self, ax):
         """whether ax's data coordinates are where this Axes' are: its box and views as last made (never on a log axis,
         whose transforms matplotlib doesn't find equal)"""
@@ -3841,14 +3848,47 @@ class Axes:
             and self._shown("x") == ax._shown("x") and self._shown("y") == ax._shown("y") \
             and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds)
 
-    def _add(self, p, scalex=True, scaley=True, request=True, kw={}):
+    def _place(self, t):
+        """How an artist given the transform t is placed (the option place of _graphics._Placed.of): None, by this Axes'
+        data coordinates, or what its x and its y are; a transform Sagebrush can't draw by refused by name."""
+        from matplotlib.transforms import _parts
+        parts = _parts(t)
+        if parts is not None:
+            place, ax, fig = parts
+            mine = ax is None or ax is self or ("data" not in place or self._same_data(ax)) and (
+                "axes" not in place or ax.figure is self.figure
+                and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds))
+            if mine and (fig is None or fig is self.figure):
+                # (a pixel of the figure's, in the drawing's 100 an inch)
+                return None if place == ("data", "data") else tuple(100.0 / self.figure.dpi if c == "pixels" else c for c in place)
+        raise NotImplementedError("transform=: Sagebrush's matplotlib draws by the transData, transAxes, get_xaxis_transform() and "
+                                  "get_yaxis_transform() of the artist's own Axes, its figure's transFigure, IdentityTransform "
+                                  "and blended_transform_factory of these, not by %s"
+                                  % (type(t).__name__ if parts is None else "another Axes' or figure's"))
+
+    def _add(self, p, scalex=True, scaley=True, request=True, kw={}, blended=True):
         """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that
-        isn't the data's); request: autoscaling asked for on the axes scalex and scaley (not for add_patch, texts and
-        tables, as matplotlib's)"""
+        isn't the data's; if that is so for one of its x and y only, the other's are, unless blended is False);
+        request: autoscaling asked for on the axes scalex and scaley (not for add_patch, texts and tables, as
+        matplotlib's)"""
+        place = self._place(kw["transform"]) if "transform" in kw else None
         self._prims.append(p)
+        p._drawn_in = self
+        if place is not None:
+            p.options["place"] = place
         if p.kind in ("text", "arrow", "table"):
             return p
-        if "transform" in kw and self._off_data(kw["transform"]):
+        if place is not None:
+            box = p.bbox() if blended and "data" in place else None
+            if box is not None:
+                # (the values it has on its data axis: its ends, and the positive ones a log axis reads)
+                i = place.index("data")
+                ends = [v for v in box[2 * i:2 * i + 2] if v is not None]
+                values = [[], []]
+                values[i] = ends + list(Panel()._log_values([p], [box], True, True, True)[i])
+                lim = _DataLim(*values)
+                self._new_data(lim)
+                self.__dict__.setdefault("_datalims", []).append(lim)
             p.options["nolimits"] = True
             if request:
                 self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
@@ -3864,6 +3904,14 @@ class Axes:
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
         return "_child%d" % (len(self._prims) - self._lcx)
+
+    def _moved(self, prims, t):
+        """the primitives prims, drawn already, placed by the transform t (an artist's set_transform): the data limits
+        stay as they are, as matplotlib's"""
+        place = self._place(t)
+        self._lim_prims(True)
+        for p in prims:
+            p.options["place"] = place
 
     # ------------------------------------------------------------ sharing
     def _group(self, a):
@@ -4550,7 +4598,7 @@ class Axes:
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         from matplotlib._live import _PathCollection, _recolors
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        art = _PathCollection(self._add(_zed(p, kw), kw=kw), value_array, *(mapped_by or (None, None)))
+        art = _PathCollection(self._add(_zed(p, kw), kw=kw, blended=False), value_array, *(mapped_by or (None, None)))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -5064,18 +5112,16 @@ class Axes:
         return p
 
     def add_artist(self, a):
-        """A matplotlib.text.Text drawn in this Axes, as ax.text draws one (its coordinates transData or transAxes,
+        """A matplotlib.text.Text drawn in this Axes, as ax.text draws one (its coordinates those of its transform,
         its box, rotation, zorder, clipping), and drawn again as it is when the figure is (its draw(), which a subclass
         may use to place it then, as networkx's edge labels do); returns it."""
         from matplotlib.text import Text
         if not isinstance(a, Text):
             raise NotImplementedError("add_artist: Sagebrush's matplotlib adds a Text, not a %s" % type(a).__name__)
         t = a._transform
-        if t is not None and t is not self.transData and not getattr(t, "_axes_fraction", False):
-            raise NotImplementedError("add_artist: a text in coordinates other than transData or transAxes is not in Sagebrush yet")
-        kw = {"bbox": a._bbox, "clip_on": a._clip_on, "zorder": a._zorder}
+        kw = {"bbox": a._bbox, "clip_on": a._clip_on, "zorder": a._zorder, **({} if t is None else {"transform": t})}
         art = self.text(a._x, a._y, a.get_text(), fontsize=a._size, color=a._color, ha=a._ha, va=a._va, rotation=a._rotation,
-                        transform=t if t is not self.transData else None, weight=a._weight, **kw)
+                        weight=a._weight, **kw)
         a._prim, a.axes = art._prim, self
         a._prim.options["alpha"] = None if a._alpha is None else float(a._alpha)
         a._prim.options["hidden"] = not a._visible or not a.get_text()
@@ -5104,11 +5150,14 @@ class Axes:
         if autolim:
             self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
         n, prims = collection._n, collection._prims
+        kw = collection.__dict__.get("_given_transform", {})
+        place = self._place(kw["transform"]) if kw else None
         for p in prims[:n]:
             if autolim:
-                self._add(p)
+                self._add(p, kw=kw)
             else:
                 p.options["nolimits"] = True  # (drawn, not in the data limits)
+                p.options["place"], p._drawn_in = place, self
                 self._prims.append(p)
         self._prims += prims[n:]
         self._lcx += len(prims) - 1
@@ -5626,6 +5675,9 @@ class Axes:
         return self._axline(x, True, ymin, ymax, kw)
 
     def _axline(self, v, vertical, lo, hi, kw):
+        if "transform" in kw:
+            name = "axvline" if vertical else "axhline"
+            raise ValueError("'transform' is not allowed as a keyword argument; %s generates its own transform." % name)
         o = _line_props(kw)
         # (matplotlib's: rcParams lines.color C0 and lines.linewidth, not the
         # color cycle)
@@ -5714,7 +5766,7 @@ class Axes:
             elif k not in _LC_INERT:
                 raise NotImplementedError("%s(): %s not supported by sagebrush's matplotlib" % (name, k))
         for p in prims[:n]:
-            self._add(p)
+            self._add(p, kw=lc.__dict__.get("_given_transform", {}))
         self._prims += prims[n:]
         self._lcx += len(prims) - 1
         return lc
@@ -5733,10 +5785,8 @@ class Axes:
         color, rotation, transform = kw.get("color", kw.get("c")), kw.get("rotation"), kw.get("transform")
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
-        coords = "axes fraction" if transform is not None and getattr(transform, "_axes_fraction", False) else None
-        if transform is not None and getattr(transform, "_ax", self) is not self or type(transform).__name__ == "IdentityTransform":
-            raise NotImplementedError("text(transform=): only this Axes' own transData and transAxes are supported by "
-                                      "sagebrush's matplotlib")
+        place = self._place(transform) if "transform" in kw else None
+        coords = "axes fraction" if place == ("axes", "axes") else None
         # (the short name wins where both are given, as matplotlib's Text sets it last)
         color = kw["c"] if kw.get("c") is not None else color
         if color is None:
@@ -5760,7 +5810,8 @@ class Axes:
                        rotation=rot, no_bbox=True,
                        multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later, **_text_look(kw),
+                       coords=coords, place=None if coords else place, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       **_text_look(kw),
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
                        no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
 
@@ -5769,6 +5820,30 @@ class Axes:
         t = _AxesFraction()
         t._ax = self  # (whose fractions they are)
         return t
+
+    def get_xaxis_transform(self, which="grid"):
+        """The transform of what is at an x of the data and at a y in fractions of the Axes' height (a span or a label
+        along the x axis), as matplotlib's.
+
+        EXAMPLES::
+
+            sage: import matplotlib.pyplot as plt
+            sage: fig, ax = plt.subplots()
+            sage: line, = ax.plot([3, 4], [0.5, 0.5], transform=ax.get_xaxis_transform())
+            sage: [round(float(v), 2) for v in ax.get_xlim()]
+            [2.95, 4.05]
+        """
+        return self._axis_transform(which, ("data", "axes"))
+
+    def get_yaxis_transform(self, which="grid"):
+        """The transform of what is at a y of the data and at an x in fractions of the Axes' width, as matplotlib's."""
+        return self._axis_transform(which, ("axes", "data"))
+
+    def _axis_transform(self, which, place):
+        if which not in ("grid", "tick1", "tick2"):
+            raise ValueError("unknown value for which: %r" % (which,))
+        from matplotlib.transforms import _Blended
+        return _Blended(place, ax=self)
 
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
@@ -5867,7 +5942,7 @@ class Axes:
             w = _pie_wedge_class()((cx, cy), radius, d1, d2, label=label,
                                    facecolor=self._color(None, True) if colors is None else next(colors), clip_on=False)
             w._set_props(wedgeprops or {}, "Wedge", what="pie(wedgeprops=...)")
-            w._prim = self._add(_patch_prim(w, w._face_default), request=False)
+            w._prim = self._add(_patch_prim(w, w._face_default), request=False, kw=w.__dict__.get("_given_transform", {}))
             w._prim._patch, w.axes = w, self
             w.set_label(w._label)
             if shadow:
@@ -6560,10 +6635,11 @@ class Axes:
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
                          request=False)
+        place_by = prim.options["place"] = self._place(kw["transform"]) if "transform" in kw else None
 
         def lower(a, lo, hi):
             # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
-            if self._opts.get(a + "scale") != "log" or hi <= 0:
+            if self._opts.get(a + "scale") != "log" or hi <= 0 or place_by is not None and place_by[a == "y"] != "data":
                 return lo, False
             if lo <= 0:
                 lo = min(self._xlim() if a == "x" else self._ylim())
@@ -6984,6 +7060,16 @@ class Axes:
         if isinstance(prop, dict) and "weight" in prop:
             from matplotlib.text import _font_weight
             prop = {**prop, "weight": _font_weight(prop["weight"])}
+        if kw.get("bbox_transform") is not None:
+            # (bbox_to_anchor's own coordinates, the Axes' fractions or a figure's legend's the figure's, drop out)
+            own = "axes" if self.__dict__.get("_legend_figure") is None else "figure"
+            try:
+                if self._place(kw["bbox_transform"]) == (own, own):
+                    del kw["bbox_transform"]
+            except NotImplementedError:
+                pass  # (refused by its name below)
+        elif "bbox_transform" in kw:
+            del kw["bbox_transform"]
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
         # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
@@ -8504,6 +8590,12 @@ class Figure:
         over.__dict__["_figure_legends"] = self.legends
         self.legends.append(leg)
         return leg
+
+    @property
+    def transFigure(self):
+        """The transform of what is placed in fractions of the figure, from its lower left corner, as matplotlib's."""
+        from matplotlib.transforms import _FigureFraction
+        return _FigureFraction(("figure", "figure"), fig=self)
 
     def suptitle(self, s, **kw):
         """The figure's title, a Text: its size and weight those given, else rcParams' figure.titlesize and

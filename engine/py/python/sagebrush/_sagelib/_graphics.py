@@ -2137,6 +2137,38 @@ class _Placed:
         # (y up, then flipped, as matplotlib's transAxes and its SVG: a fraction lands exactly where data there does)
         return (self.left + (1 - fx if mx else fx) * self.w, self.top + fy * self.h if my else self.top + self.h - fy * self.h)
 
+    def of(self, p):
+        """The placing the primitive p is drawn with: this one, or, with its option place (what its x and its y are:
+        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or a number, the pixels one of
+        its units is, from the figure's lower left corner), one whose axes read those (matplotlib's transform=)."""
+        place = p.options.get("place")
+        if place is None:
+            return self
+        import copy
+        q = copy.copy(self)
+        for i, c in enumerate(place):
+            if c == "data":
+                continue
+            # (the value at the box's left (its bottom), and at its right (its top), as frac and _anchor place them)
+            size = self.fig[i]
+            near, wide = (self.left, self.w) if i == 0 else (size - self.top - self.h, self.h)
+            if c == "axes":
+                lo, hi = (1.0, 0.0) if self.mirror[i] else (0.0, 1.0)
+            else:
+                unit = float(size) if c == "figure" else c
+                lo, hi = near / unit, (near + wide) / unit
+            if i == 0:
+                q.xlo = q._x0 = lo
+                q.xhi = q._x1 = hi
+                q.xlog = False
+            else:
+                q.ylo = q._y0 = lo
+                q.yhi = q._y1 = hi
+                q.ylog = False
+            if q._warp is not None and q._warp[0] == "xy"[i]:
+                q._warp = None
+        return q
+
     @staticmethod
     def _t(v, log):
         if not log:
@@ -3732,7 +3764,7 @@ class Panel:
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")
         if not z_mode:
-            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+            out += [p.svg(P.of(p)) for p in self.primitives if p.options.get("under")]
         grid = ""
         gl = o.get("gridlines")
         if o.get("grid") and gl is not None and not gl.get("plain"):
@@ -3765,7 +3797,7 @@ class Panel:
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
         def body(p):
-            b = p.svg(P)
+            b = p.svg(P.of(p))
             if p.options.get("no_layout") and b:
                 # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
@@ -4070,9 +4102,11 @@ class Panel:
         # converts once, not per line; nxt marks a point whose next is the same line's)
         allx, ally, nxt = [], [], []
         vx, sa = [], False
+        panel_place = P
         for p in self.primitives:
             if p.options.get("hidden"):
                 continue
+            P = panel_place.of(p)  # (in its own coordinates: matplotlib's transform=)
             if isinstance(p, Text):
                 # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
                 # of a point outside the axes, which it doesn't draw)
@@ -4121,7 +4155,7 @@ class Panel:
                     x0, y0, x1, y1 = min(x0, arrow[0]), min(y0, arrow[1]), max(x1, arrow[2]), max(y1, arrow[3])
                 boxes.append((x0, y0, x1, y1))
                 continue
-            if isinstance(p, (Line, Points)) and np is not None:
+            if isinstance(p, (Line, Points)) and np is not None and P is panel_place:
                 # (the points zip(xs, ys) pairs, as the scalar loop's: the shorter list's length)
                 n = min(len(p.xs), len(p.ys))
                 allx += p.xs[:n]
@@ -4173,6 +4207,8 @@ class Panel:
                     q = P.map(P.xlo, p.value, clamp=False)
                     if q is not None:
                         segs.append(((P.frac(f0, 0)[0], q[1]), (P.frac(f1, 0)[0], q[1])))
+
+        P = panel_place
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)

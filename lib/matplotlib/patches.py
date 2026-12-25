@@ -122,8 +122,6 @@ class Patch:
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._zorder, self._visible, self._clip_on = zorder, bool(visible), True
-        if "transform" in kw:
-            self._given_transform = {"transform": kw["transform"]}  # (one not the data's: not in the data limits)
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -178,9 +176,6 @@ class Patch:
             f = getattr(self, "set_" + n, None)
             if f is not None:
                 f(v)
-            elif n == "transform":
-                if getattr(v, "_axes_fraction", False):
-                    _not_drawn(what or "%s(...)" % name, k)
             elif n in _PATCH_LATER:
                 if v is not None:
                     _not_drawn(what or "%s(...)" % name, k)
@@ -287,6 +282,16 @@ class Patch:
     def _drawn(self):
         # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
         return getattr(self, "_prim", None)
+
+    def set_transform(self, t):
+        """What the patch's coordinates are: its Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's;
+        one not the data's keeps the patch out of the data limits when it is added, and one set later leaves them."""
+        if getattr(self, "_bar", None) is not None:
+            raise NotImplementedError("Rectangle.set_transform: not of a bar, in Sagebrush's matplotlib")
+        pr = getattr(self, "_prim", None)
+        if pr is not None and self.axes is not None:
+            self.axes._moved([pr], t)
+        self._given_transform = {"transform": t}
 
     def _restyle(self):
         # (the shape drawn restyled from the patch as it is now, as add_patch styles it: a face or edge reset to None
@@ -765,6 +770,11 @@ class FancyArrow(Polygon):
     def get_path(self):
         return self._path
 
+    def set_transform(self, t):
+        super().set_transform(t)
+        from matplotlib.transforms import IdentityTransform
+        self._transform = IdentityTransform() if t is None else t
+
     def get_transform(self):
         # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's: the transData of the
         # Axes it was added to, kept after it is detached; never added, one IdentityTransform, the same each time)
@@ -1000,7 +1010,7 @@ for _n, _c, _d in (("-", "Curve", _CURVE), ("<-", "CurveA", _CURVE), ("->", "Cur
 # (Patch properties a FancyArrowPatch takes that change nothing drawn here)
 _FAP_INERT = {"agg_filter", "animated", "antialiased", "aa", "capstyle", "joinstyle", "gid", "in_layout", "mouseover",
               "path_effects", "picker", "rasterized", "sketch_params", "snap", "url"}
-_FAP_KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "hatch"}
+_FAP_KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "hatch", "transform"}
 
 
 class FancyArrowPatch(Patch):
@@ -1187,7 +1197,7 @@ class FancyArrowPatch(Patch):
         t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
         t.options["hidden"] = not self._visible
         self._legend_options(t.options)
-        self._prim = ax._add(t)
+        self._prim = ax._add(t, kw=self.__dict__.get("_given_transform", {}))
         self._prim._patch = self  # (in Axes.patches, as matplotlib's)
         return self
 

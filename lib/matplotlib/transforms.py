@@ -88,6 +88,74 @@ class IdentityTransform:
         return "IdentityTransform()"
 
 
+class _Placing:
+    """A transform by what it reads x and y as (_place): "data" (the data coordinates of the Axes _ax), "axes" (fractions
+    of its box) or "figure" (fractions of the figure _fig)."""
+
+    _ax = _fig = None
+
+    def __init__(self, place, ax=None, fig=None):
+        self._place, self._ax, self._fig = place, ax, fig
+
+
+class _FigureFraction(_Placing):
+    """Figure.transFigure: fractions of the figure, from its lower left corner."""
+
+
+class _Blended(_Placing):
+    """x by one transform and y by another: what Axes.get_xaxis_transform, Axes.get_yaxis_transform and
+    blended_transform_factory return."""
+
+
+# (matplotlib's class names; its constructors, which take other arguments, are not here)
+_FigureFraction.__name__ = _FigureFraction.__qualname__ = "BboxTransformTo"
+_Blended.__name__ = _Blended.__qualname__ = "BlendedGenericTransform"
+
+
+def _parts(t):
+    # (what t reads x and y as (_Placing's names, or "pixels"), and the Axes and the figure it is of; None: a transform
+    # with no such name here)
+    if t is None or isinstance(t, IdentityTransform):
+        return ("pixels", "pixels"), None, None
+    if isinstance(t, _Placing):
+        return t._place, t._ax, t._fig
+    if getattr(t, "_axes_fraction", False):
+        return ("axes", "axes"), getattr(t, "_ax", None), None
+    if isinstance(t, CompositeGenericTransform) and not t._inverse and t._ax is not None:
+        return ("data", "data"), t._ax, None
+    return None
+
+
+def blended_transform_factory(x_transform, y_transform):
+    """The transform that places x by x_transform and y by y_transform, each an Axes' transData or transAxes, a
+    figure's transFigure, one of these blended, or the IdentityTransform (pixels).
+
+    EXAMPLES::
+
+        sage: import matplotlib.pyplot as plt
+        sage: from matplotlib.transforms import blended_transform_factory
+        sage: fig, ax = plt.subplots()
+        sage: t = blended_transform_factory(ax.transData, ax.transAxes)
+        sage: line, = ax.plot([3, 4], [0, 1], transform=t)
+        sage: [round(float(v), 2) for v in ax.get_xlim()]
+        [2.95, 4.05]
+    """
+    parts = []
+    for i, t in enumerate((x_transform, y_transform)):
+        p = _parts(t) if t is not None else None
+        if p is None:
+            raise NotImplementedError("blended_transform_factory: a transform other than transData, transAxes, transFigure "
+                                      "and IdentityTransform is not in Sagebrush yet")
+        parts.append((p[0][i],) + p[1:])
+    (px, ax, fx), (py, ay, fy) = parts
+    # (the Axes read for data or for its box; one of two different ones is not placed here)
+    ax, ay = ax if px in ("data", "axes") else None, ay if py in ("data", "axes") else None
+    fx, fy = fx if px == "figure" else None, fy if py == "figure" else None
+    if ax is not None and ay is not None and ax is not ay or fx is not None and fy is not None and fx is not fy:
+        raise NotImplementedError("blended_transform_factory: two different Axes (or figures) are not in Sagebrush yet")
+    return _Blended((px, py), ax if ax is not None else ay, fx if fx is not None else fy)
+
+
 class CompositeGenericTransform:
     """An Axes' transData, data coordinates to the display's (pixels from the figure's lower left corner at the
     figure's dpi), as matplotlib's for linear axes: the Axes' box and its limits as they are now;

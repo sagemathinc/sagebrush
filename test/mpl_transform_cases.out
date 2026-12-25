@@ -1,0 +1,117 @@
+plot, data | 0.185 0.515 0.29 0.51 | 95 134 80 108
+plot, axes | -0.055 0.055 -0.055 0.055 | 174 332 237 320
+plot, x data | 0.185 0.515 -0.055 0.055 | 95 134 237 320
+plot, y data | -0.055 0.055 0.29 0.51 | 175 331 81 107
+plot, figure | -0.055 0.055 -0.055 0.055 | 123 324 235 340
+markers, data | 0.472 0.528 0.472 0.528 | 122 138 96 112
+markers, axes | -0.055 0.055 -0.055 0.055 | 320 336 234 250
+markers, x data | 0.472 0.528 -0.055 0.055 | 122 138 234 250
+markers, y data | -0.055 0.055 0.472 0.528 | 320 336 96 112
+markers, figure | -0.055 0.055 -0.055 0.055 | 312 328 232 248
+scatter, data | 0.185 0.515 0.29 0.51 | 90 140 75 114
+scatter, axes | -0.055 0.055 -0.055 0.055 | 169 338 232 326
+scatter, x data | -0.055 0.055 -0.055 0.055 | 90 140 232 326
+scatter, y data | -0.055 0.055 -0.055 0.055 | 169 338 75 114
+scatter, figure | -0.055 0.055 -0.055 0.055 | 118 330 230 346
+step, data | 0.185 0.515 0.29 0.51 | 96 133 81 107
+step, axes | -0.055 0.055 -0.055 0.055 | 175 331 238 319
+step, x data | 0.185 0.515 -0.055 0.055 | 96 133 238 319
+step, y data | -0.055 0.055 0.29 0.51 | 175 331 81 107
+step, figure | -0.055 0.055 -0.055 0.055 | 124 323 236 339
+loglog, data | 0.191 0.523 0.292 0.513 | 163 288 261 321
+loglog, axes | 0.891 11.2 0.891 11.2 | 174 332 237 320
+loglog, x data | 0.191 0.523 0.891 11.2 | 163 288 237 321
+loglog, y data | 0.891 11.2 0.292 0.513 | 174 332 261 321
+loglog, figure | 0.891 11.2 0.891 11.2 | 123 324 235 340
+errorbar, data | 0.185 0.515 0.18 0.62 | 95 134 76 112
+errorbar, axes | -0.055 0.055 -0.055 0.055 | 174 332 205 352
+errorbar, x data | 0.185 0.515 -0.055 0.055 | 95 134 205 352
+errorbar, y data | -0.055 0.055 0.18 0.62 | 175 331 76 112
+errorbar, figure | -0.055 0.055 -0.055 0.055 | 123 324 192 383
+fill_between, data | 0.185 0.515 -0.025 0.525 | 100 130 59 104
+fill_between, axes | -0.055 0.055 -0.055 0.055 | 179 328 243 426
+fill_between, x data | 0.185 0.515 -0.055 0.055 | 100 130 243 426
+fill_between, y data | -0.055 0.055 -0.025 0.525 | 179 328 59 104
+fill_between, figure | -0.055 0.055 -0.055 0.055 | 128 320 240 426
+fill, data | 0.185 0.515 0.185 0.515 | 101 128 77 102
+fill, axes | -0.055 0.055 -0.055 0.055 | 181 327 243 352
+fill, x data | 0.185 0.515 -0.055 0.055 | 100 128 246 351
+fill, y data | -0.055 0.055 0.185 0.515 | 183 327 76 103
+fill, figure | -0.055 0.055 -0.055 0.055 | 129 319 240 383
+bar, data | 0.29 0.51 0 0.525 | 110 129 59 103
+bar, axes | -0.055 0.055 -0.055 0.055 | 229 327 242 426
+bar, x data | 0.29 0.51 -0.055 0.055 | 110 129 242 426
+bar, y data | -0.055 0.055 0 0.525 | 229 327 59 103
+bar, figure | -0.055 0.055 -0.055 0.055 | 192 319 240 426
+hlines, data | 0.18 0.62 0.378 0.422 | 100 139 91 98
+hlines, axes | -0.055 0.055 -0.055 0.055 | 179 377 275 282
+hlines, x data | 0.18 0.62 -0.055 0.055 | 100 139 275 282
+hlines, y data | -0.055 0.055 0.378 0.422 | 179 377 91 98
+hlines, figure | -0.055 0.055 -0.055 0.055 | 128 383 284 291
+vlines, data | 0.378 0.422 0.18 0.62 | 116 123 76 112
+vlines, axes | -0.055 0.055 -0.055 0.055 | 274 281 205 352
+vlines, x data | 0.378 0.422 -0.055 0.055 | 116 123 205 352
+vlines, y data | -0.055 0.055 0.18 0.62 | 274 281 76 112
+vlines, figure | -0.055 0.055 -0.055 0.055 | 252 259 192 383
+Rectangle, data | 0 1 0 1 | 100 130 85 104
+Rectangle, axes | 0 1 0 1 | 179 328 242 316
+Rectangle, x data | 0 1 0 1 | 100 130 242 316
+Rectangle, y data | 0 1 0 1 | 179 328 85 104
+Rectangle, figure | 0 1 0 1 | 128 320 240 336
+Circle, data | 0 1 0 1 | 119 139 94 113
+Circle, axes | 0 1 0 1 | 278 377 205 279
+Circle, x data | 0 1 0 1 | 119 139 205 279
+Circle, y data | 0 1 0 1 | 278 377 94 113
+Circle, figure | 0 1 0 1 | 256 383 192 287
+text, data | 0 1 0 1 | 130 173 94 103
+text, axes | 0 1 0 1 | 329 372 233 241
+text, x data | 0 1 0 1 | 130 173 233 241
+text, y data | 0 1 0 1 | 329 372 94 103
+text, figure | 0 1 0 1 | 321 364 230 239
+collection, data | 0.185 0.515 0.29 0.51 | 98 130 82 106
+collection, axes | -0.055 0.055 -0.055 0.055 | 178 328 239 319
+collection, x data | 0.185 0.515 -0.055 0.055 | 96 132 241 316
+collection, y data | -0.055 0.055 0.29 0.51 | 179 327 81 107
+collection, figure | -0.055 0.055 -0.055 0.055 | 127 320 237 338
+contourf, data | 0.2 0.5 0.3 0.5 | 99 129 85 103
+contourf, axes | 0.2 0.5 0.3 0.5 | 179 327 242 316
+contourf, x data | 0.2 0.5 0.3 0.5 | 99 129 242 316
+contourf, y data | 0.2 0.5 0.3 0.5 | 179 327 85 103
+contourf, figure | 0.2 0.5 0.3 0.5 | 128 319 240 335
+line.set_transform, data | 0.185 0.515 0.29 0.51 | 95 134 80 108
+line.set_transform, axes | 0.185 0.515 0.29 0.51 | 174 332 237 320
+line.set_transform, x data | 0.185 0.515 0.29 0.51 | 95 134 237 320
+line.set_transform, y data | 0.185 0.515 0.29 0.51 | 175 331 81 107
+line.set_transform, figure | 0.185 0.515 0.29 0.51 | 123 324 235 340
+patch.set_transform, data | 0 1 0 1 | 100 130 85 104
+patch.set_transform, axes | 0 1 0 1 | 179 328 242 316
+patch.set_transform, x data | 0 1 0 1 | 100 130 242 316
+patch.set_transform, y data | 0 1 0 1 | 179 328 85 104
+patch.set_transform, figure | 0 1 0 1 | 128 320 240 336
+text.set_transform, data | 0 1 0 1 | 130 173 94 103
+text.set_transform, axes | 0 1 0 1 | 329 372 233 241
+text.set_transform, x data | 0 1 0 1 | 130 173 233 241
+text.set_transform, y data | 0 1 0 1 | 329 372 94 103
+text.set_transform, figure | 0 1 0 1 | 321 364 230 239
+pixels, plot | -0.055 0.055 -0.055 0.055 | 95 304 275 384
+pixels, IdentityTransform | -0.055 0.055 -0.055 0.055 | 95 304 275 384
+pixels, scatter | -0.055 0.055 -0.055 0.055 | 90 310 270 390
+pixels, text | 0 1 0 1 | 101 144 370 379
+pixels, Rectangle | 0 1 0 1 | 100 200 330 380
+pixels, bar | -0.055 0.055 -0.055 0.055 | 81 124 380 426
+data x, figure y | 0.185 0.515 -0.055 0.055 | 95 133 235 340
+axes x, figure y | 0 1 0 1 | 180 223 230 239
+axes x, pixel y | -0.055 0.055 -0.055 0.055 | 174 332 275 384
+data x, data y | 0.185 0.515 0.29 0.51 | 95 134 80 108
+set before it is added | 0 1 0 1 | 179 328 242 316
+a twin's, the first Axes' | -0.055 0.055 0 1 | 174 332 237 320
+a log x axis, x data | 1.91 5.23 -0.055 0.055 | 455 575 238 321
+a log x axis, y data | 0.891 11.2 0 0.525 | 229 327 59 103
+a log x axis, contourf | 0.2 0.5 0.3 0.5 | 179 327 242 316
+after data | 0.8 5.2 2.7 9.3 | 471 575 238 321
+after cla | 3.95 5.05 2.7 9.3 | 471 575 238 321
+a NaN | 3.95 5.05 -0.055 0.055 | 471 575 238 321
+arrow | 0 1 0 1 | 175 380 312 319
+legend, best, clear of a line across the top | 2 2.1 1.89 2.11 | 92 288 241 407
+which | ValueError unknown value for which: 'foo'
+axvline | ValueError 'transform' is not allowed as a keyword argument; axvline generates its own transform.

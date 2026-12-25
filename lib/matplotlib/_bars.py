@@ -18,10 +18,10 @@ def _not_drawn(what, name, level=4):
 
 # (a patch's properties bar and barh take that change nothing drawn here, and those matplotlib draws and this doesn't)
 _BAR_SILENT = {"animated", "antialiased", "capstyle", "figure", "gid", "in_layout", "joinstyle", "mouseover", "picker",
-               "rasterized", "snap", "url"}
+               "rasterized", "snap", "url", "transform"}  # (transform: read by Axes._add)
 
 _BAR_UNDRAWN = {"agg_filter", "clip_box", "clip_on", "clip_path", "hatch", "hatch_linewidth", "hatchcolor",
-                "path_effects", "sketch_params", "transform"}
+                "path_effects", "sketch_params"}
 
 _BAR_ALIASES = {"aa": "antialiased", "ec": "edgecolor", "fc": "facecolor", "ls": "linestyle", "lw": "linewidth"}
 
