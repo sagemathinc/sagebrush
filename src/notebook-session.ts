@@ -644,8 +644,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const optionalHint = ty.$mro.includes(R.T.ModuleNotFoundError) ? optionalPackageHint(exc.name, "load it in this notebook's package set") : null;
       if (optionalHint !== null) text += optionalHint;
       else if (ty.$mro.includes(R.T.ModuleNotFoundError) && typeof exc.name === "string" && exc.name !== "" && !moduleNames().includes(exc.name)) {
-        text += `Sagebrush runs Python in this page, compiled to JavaScript: it includes numpy, parts of scipy, a subset of matplotlib.pyplot, ipywidgets and a subset of the standard library, and packages cannot be installed. '${exc.name}' is not included (yet).\n`;
+        text += `Sagebrush runs a Python of its own, compiled to JavaScript: it includes numpy, parts of scipy, a subset of matplotlib.pyplot, ipywidgets and a subset of the standard library, and packages cannot be installed. '${exc.name}' is not included (yet).\n`;
       }
+      // (input() where nobody can be asked for a line, as on a host: said, since the end of the input is no news of it)
+      if (!opts.stdin && mode === "cell" && ty === R.T.EOFError && /\binput\s*\(/.test(src)) text += "input() can't ask for a line here: give the value in the cell instead.\n";
       // (whole names only: xʹ2 is not the start of xʹ20)
       for (const [n, w] of scopedNames) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}\\p{Mn}_])`, "gu"), w);
       // (said as the run's error: its type's name, as ipykernel's ename, and its str(), its evalue; the traceback is
