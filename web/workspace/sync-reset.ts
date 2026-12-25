@@ -28,11 +28,13 @@
 import type { Workspace } from "./api";
 import { inTx, req } from "./db";
 import { PROTO, PROTO_KEY, SYNC_ONLY_STORES } from "./sync-old";
-import type { Entry } from "./api";
+import type { Entry, Op } from "./api";
 import { MADE_FROM } from "./sync-adopt";
 import { genKey, genPrefix } from "./sync-confirmed";
+import type { OutboxRecord } from "./sync-outbox";
+import type { JournalRecord } from "./sync-view";
 import { MAPS, RW, queueKey, type ERecord } from "./sync-rewrite";
-import { PINS, RELEASE_COST, RELEASE_STORES, afterReleases, liveLease, newEpoch, release, scheduleClean, syncOffIf, type OffWhy, type Pending, type Pin } from "./sync-pins";
+import { PINS, RELEASE_COST, RELEASE_STORES, afterReleases, liveLease, newEpoch, pendingOf, release, sameAgain, scheduleClean, stateOf, syncOffIf, type OffWhy, type Pending, type Pin } from "./sync-pins";
 
 /** Why sync can't be turned on in this browser: its sync data is from an older version (a reset clears it), or
  * couldn't be read (reload; no reset offered). */
@@ -74,20 +76,51 @@ async function dropPlan(tx: IDBTransaction) {
   st.delete(IDBKeyRange.bound(`${MAPS}${r.rid}/`, `${MAPS}${r.rid}0`, false, true));
   st.delete(queueKey(r.rid));
 }
-/** What each data file edited here since it was last as the server had it was made from, by namespace `ns`'s index: said
- * to the next first sync (sync-adopt.ts MADE_FROM), which else could only keep both texts.  Never guessed from the versions
- * kept here: a text that was here once may be another device's newest.  One known from a start over before that isn't
- * finished stays known. */
-async function madeFrom(tx: IDBTransaction, ns: string): Promise<Record<string, string>> {
-  const meta = tx.objectStore("meta"), out = { ...((await req(meta.get(MADE_FROM))) as Record<string, string> | undefined) };
+/** What each data file edited here and not known to be with the server was made from, for namespace `ns`: said to the next
+ * first sync (sync-adopt.ts MADE_FROM), which else could only keep both texts.  Followed back from its bytes, edit by edit,
+ * each naming the bytes it replaced: the edits not looked at yet (in this browser's log, noted or not), what never went up
+ * (held, or one that stays here), what waits in the outbox, and an undrained journal's record.  Never taken from the
+ * index, which is ahead of an edit that still waits as soon as another device's version has been read, nor guessed from the
+ * versions kept here: a text that was here once may be another device's newest.  Where the way back ends at once, nothing is
+ * said, and both are kept.  One known from a start over before that isn't finished stays known. */
+async function madeFrom(tx: IDBTransaction, ns: string): Promise<Record<string, string[]>> {
+  const meta = tx.objectStore("meta"), out = { ...((await req(meta.get(MADE_FROM))) as Record<string, string[]> | undefined) };
   const gp = genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
   const rows = (await req(tx.objectStore("syncIndex").getAll(IDBKeyRange.bound([gp], [gp, []])))) as { id: string; kind?: string; sha256?: string; gone?: true }[];
   const there = new Map(rows.filter((r) => r.kind === "file" && !r.gone && r.sha256).map((r) => [r.id, r.sha256!]));
+  const edited = new Map<string, string>();
   if (there.size) for (const e of (await req(tx.objectStore("entries").getAll())) as Entry[]) {
     const was = e.kind === "file" && e.ident && !e.remote && e.sha256 ? there.get(e.ident) : undefined;
     if (was === undefined) continue;
-    if (was === e.sha256) delete out[e.ident!];
-    else out[e.ident!] = was;
+    delete out[e.ident!];
+    if (was !== e.sha256) edited.set(e.ident!, e.sha256!);
+  }
+  if (!edited.size) return out;
+  type Edit = { op: string; kind: string; sha256?: string; base?: string };
+  const newest = new Map<string, Edit[]>(), add = (id: string | undefined, o: Edit) => {
+    if (id && edited.has(id) && o.kind === "file" && o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt") && !sameAgain(o)) newest.set(id, [...(newest.get(id) ?? []), o]);
+  };
+  const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
+  const ops = scanned === undefined ? [] : ((await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(scanned, true)))) as Op[]);
+  for (const o of ops.reverse()) if (o.origin !== "server") add(o.after?.id ?? o.fid, o);
+  for (const id of edited.keys()) {
+    const u = stateOf(await pendingOf(tx, id), ns).unsent;
+    if (u) add(id, { op: "write", kind: "file", ...u });
+  }
+  const recs = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as OutboxRecord[];
+  for (const r of recs.reverse()) add(r.id, r.op);
+  const journal = (await req(meta.get(`sync:${ns}:journal`))) as string | undefined;
+  for (const [id, sha] of edited) {
+    let cur: string | undefined = sha;
+    const back: string[] = [];
+    for (const o of newest.get(id) ?? []) if (cur && o.sha256 === cur) {
+      cur = o.base;
+      if (cur) back.unshift(cur);
+    }
+    const j = cur && journal ? ((await req(tx.objectStore("adoptJournal").get([journal, id]))) as JournalRecord | undefined) : undefined;
+    if (j && !j.gone && j.sha256 === cur && j.bases) back.unshift(...j.bases);
+    const from = back.filter((b, i) => b !== sha && back.lastIndexOf(b) === i);
+    if (from.length) out[id] = from;
   }
   return out;
 }
@@ -123,7 +156,7 @@ export async function resetSyncHere(w: Workspace, why?: OffWhy, only?: string[])
     await releaseLeftovers(w);
     // (4) the link forgotten and the marker written, in one transaction, once nothing is left to release (else (3)
     // again: nothing pins without a live lease, so this ends)
-    const done = await inTx(w.ws, ["meta", "entries", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
+    const done = await inTx(w.ws, ["meta", "entries", "ops", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta");
       if (((await req(tx.objectStore("pins").count())) as number) > 0 || ((await req(meta.count(IDBKeyRange.bound(ORPHAN, ORPHAN + "\uffff")))) as number) > 0) return false;
       // (what fences must never go back (a lease taken before, a lifecycle, a dseq, a rebuild's or the ledger's
@@ -158,7 +191,7 @@ async function forget(w: Workspace, only: string[], why?: OffWhy): Promise<void>
     await releaseLeftovers(w);
   }
   SYNC_RESET_HOOK.fault?.("forget-before");
-  await inTx(w.ws, ["meta", "entries", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
+  await inTx(w.ws, ["meta", "entries", "ops", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta"), now = (await req(meta.get("sync:current"))) as { ns: string; off?: boolean } | undefined;
     if (now && only.includes(now.ns)) {
       await dropPlan(tx);

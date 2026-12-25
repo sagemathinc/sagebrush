@@ -113,22 +113,24 @@ export async function syncedAs(w: Workspace, keys: (account: string) => Promise<
     } else if (/^(sealed:|addr:)/.test(what)) sealed.add(ns);
     else if (/^(scanned|cursor|dseq|adopt|journal|outbox)$/.test(what)) {
       const v = (await req(meta.get(k))) as Record<string, unknown> | undefined;
-      if (!(what === "journal" ? typeof v === "string" : what === "adopt" ? typeof v?.step === "string" : what === "outbox" ? nat(v?.count) : nat(v))) throw new SchemaError(`meta: ${what}`);
+      if (!(what === "journal" ? typeof v === "string" : what === "adopt" ? ADOPT_STEPS.has(v?.step as string) : what === "outbox" ? nat(v?.count) : nat(v))) throw new SchemaError(`meta: ${what}`);
       // (a number alone is what a start over keeps)
       if (what !== "dseq") used.add(ns);
     }
   }
   for (const ns of used) {
-    if (sealed.has(ns) || (await req(meta.get(`sync:${ns}:cursor`)))) continue;
+    if (sealed.has(ns)) continue;
+    // (what waits to be sent is looked at whatever has been read: it says what the files here were made from)
     const recs = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as { op?: unknown; accepted?: unknown }[];
-    if (!recs.every((r) => !!r.op && typeof r.op === "object" && (r.accepted === undefined || nat(r.accepted)))) throw new SchemaError("outbox: a record");
-    if (!recs.some((r) => r.accepted !== undefined)) begun.add(ns);
+    if (!recs.every((r) => typeof (r.op as { op?: unknown } | undefined)?.op === "string" && (r.accepted === undefined || nat(r.accepted)))) throw new SchemaError("outbox: a record");
+    if (!(await req(meta.get(`sync:${ns}:cursor`))) && !recs.some((r) => r.accepted !== undefined)) begun.add(ns);
   }
   for (const ns of begun) if (await keys(ns.split(":")[0])) sealed.add(ns);
   return { readable: [...used].filter((ns) => !sealed.has(ns)), sealed: [...sealed] };
 }
 // (a namespace, as sync-outbox.ts checkNs has it; and a meta key of one's, or of one of its index generations: what it is)
 const NS = /^[0-9a-f]{16,64}:[0-9]{1,15}:[0-9a-f]{16}$/;
+const ADOPT_STEPS = new Set(["walk", "close", "replay"]);
 const OF_NS = /^sync:([0-9a-f]{16,64}:[0-9]{1,15}:[0-9a-f]{16})(?:#\d+)?:(.+)$/;
 
 // (a database opened as it is, never made: null if there is none; an upgrade asked for is aborted, which is what
