@@ -1775,7 +1775,7 @@ def _same_residue(q, t):
         for i in range(d):
             c[i - d] = c[i - d] - e / m[d] * m[i] if m[d] != 1 else c[i - d] - e * m[i]
     n = max(len(c), len(r))
-    return all(bool(u == v) for u, v in zip(c + [0] * (n - len(c)), r + [0] * (n - len(r))))
+    return all(_same_number(u, v) for u, v in zip(c + [0] * (n - len(c)), r + [0] * (n - len(r))))
 
 
 def _coefficient_class(B):
@@ -1848,7 +1848,7 @@ def _series_beside(X, Y):
 def _unnamed(R, entries):
     """Whether the entries, over R = SR here, are over another ring in Sage that sagebrush doesn't name: that of the
     series or residue t in vector([t, 1])."""
-    return R is _sa().SR and any(type(e).__name__ in ("Series", "QuotientElement") for e in entries)
+    return R is _sa().SR and any(type(e).__name__ in ("Series", "QuotientElement", "QuotientRingElement") for e in entries)
 
 
 def _series_equal(R, S, us, vs):
@@ -1884,6 +1884,9 @@ def _series_equal(R, S, us, vs):
         over = _num_pushout(over, more[0])
     if _num_kind(over) and not {_coefficient_class(B) for B in bases} <= {"ZZ", "QQ", "num"}:
         over = None if any(B is _sa().SR for B in bases) else _complexified(over)
+    # (Laurent series over intervals are equal where the intervals overlap, power series where they are surely equal)
+    overlap = any(getattr(Z, "_laurent", False) for Z in (R, S)) and _sa().SR not in bases and next(
+        (B for B in bases if type(B).__name__ == "RealIntervalField_"), None)
     for u, v in zip(us, vs):
         if meet == "symbols":
             t, w = (_terms(u), v) if X is R else (_terms(v), u)
@@ -1904,6 +1907,11 @@ def _series_equal(R, S, us, vs):
             if prec and sum(i for _, i in k) >= min(prec):
                 continue
             c, d = (next(iter(_terms(e[k]).values()), 0) if k in e and _nf_ring(B) else e.get(k, 0) for e, B in zip((a, b), bases))
+            if overlap:
+                c, d = overlap(c), overlap(d)
+                if c._lo > d._hi or d._lo > c._hi:
+                    return False
+                continue
             if over is not None:
                 c, d = over(c), over(d)
             if type(c).__name__ == "RealIntervalElement":
@@ -1987,8 +1995,20 @@ def _same_terms(u, v):
     for q, t in ((u, b), (v, a)):
         if type(q).__name__ == "QuotientElement" and any(t) and type(u) is not type(v):
             return _same_residue(q, t)
+    return a.keys() == b.keys() and all(_same_number(c, b[k]) for k, c in a.items())
+
+
+def _same_number(c, d):
+    """Whether the coefficients c and d are equal, one of RDF beside an exact one after rounding it."""
+    if isinstance(d, float):
+        c, d = d, c
+    if isinstance(c, float) and not isinstance(d, float):
+        try:
+            d = type(c)(_sa().RDF(d))
+        except (TypeError, ValueError):
+            return False
     # (the interval first: it takes the other number)
-    return a.keys() == b.keys() and all(bool(b[k] == c if type(b[k]).__name__ == "RealIntervalElement" else c == b[k]) for k, c in a.items())
+    return bool(d == c if type(d).__name__ == "RealIntervalElement" else c == d)
 
 
 def _compare_over(R, S):

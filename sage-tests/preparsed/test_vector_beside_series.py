@@ -1,5 +1,5 @@
 # Generated from ../test_vector_beside_series.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_100 = Integer(100); _sage_const_3p14159265358979323846 = RealNumber('3.14159265358979323846'); _sage_const_3p15 = RealNumber('3.15'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_30 = Integer(30); _sage_const_0p2 = RealNumber('0.2')# (vectors over series beside other vectors, both ways round: #23518's review)
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_100 = Integer(100); _sage_const_3p14159265358979323846 = RealNumber('3.14159265358979323846'); _sage_const_3p15 = RealNumber('3.15'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_30 = Integer(30); _sage_const_0p2 = RealNumber('0.2'); _sage_const_7 = Integer(7)# (vectors over series beside other vectors, both ways round: #23518's review)
 def rows(u, v):
     return ''.join(str(b)[_sage_const_0 ] for b in (u == v, v == u, u != v, v != u))
 
@@ -31,3 +31,9 @@ s = S['QQ'].gen()
 print([rows(vector([s + O(s**k), _sage_const_1 ]), vector(RR['t'], [RR['t'].gen() + RR['t'].gen()**_sage_const_2 , _sage_const_1 ])) for k in (_sage_const_2 , _sage_const_3 )])
 for a, b in ((_sage_const_3p14159265358979323846 , _sage_const_3p15 ), (_sage_const_3 , _sage_const_3p14159265358979323846 ), (_sage_const_1 /_sage_const_3 , _sage_const_0p5 ), (RealField(_sage_const_100 )(_sage_const_1 /_sage_const_3 ), _sage_const_1 ), (_sage_const_0p1 , RealField(_sage_const_30 )(_sage_const_0p2 ))):
     print(RIF(a, b).endpoints(), RIF(a) == RIF(a), a in RIF(a, b))
+
+# (intervals beside Laurent series: equal where they overlap)
+for F in (RIF, RealIntervalField(_sage_const_100 )):
+    L, P = LaurentSeriesRing(QQ, 't'), PowerSeriesRing(QQ, 't')
+    print([(vector(F, [a, _sage_const_2 ]) == vector(L, [b, _sage_const_2 ]), vector(L, [b, _sage_const_2 ]) == vector(F, [a, _sage_const_2 ]), vector(F, [a, _sage_const_2 ]) == vector(P, [b, _sage_const_2 ])) for a, b in ((_sage_const_1 /_sage_const_3 , _sage_const_1 /_sage_const_3 ), (_sage_const_1 /_sage_const_2 , _sage_const_1 /_sage_const_2 ), (F(_sage_const_1 , _sage_const_2 ), _sage_const_1 ), (F(_sage_const_1 , _sage_const_2 ), _sage_const_3 ), (_sage_const_1 /_sage_const_3 , _sage_const_1 /_sage_const_7 ))])
+print(vector(LaurentSeriesRing(RIF, 't'), [_sage_const_1 /_sage_const_3 , _sage_const_1 ]) == vector(QQ, [_sage_const_1 /_sage_const_3 , _sage_const_1 ]), vector(QQbar, [_sage_const_1 /_sage_const_3 , _sage_const_1 ]) == vector(LaurentSeriesRing(RIF, 't'), [_sage_const_1 /_sage_const_3 , _sage_const_1 ]))

@@ -51,3 +51,12 @@ for R in (QQ['x'], QQ['x,y'], Frac(QQ['x']), QQ['x'].quotient(x^2 + 1), QQ['x'][
 var('w')
 for F in (RIF, RealIntervalField(100)):
     print([vector(F, [1, 2]) == vector(SR, e) for e in (['w^2/2', '3'], ['w', '2'], [1, 2])], vector(SR, ['w', 2]) == vector(F, [1, 2]))
+
+# (residues in several variables without a named ring; rounding beside RDF)
+for F in (QQ, GF(5), ZZ):
+    A = F['x,y']; u, v = A.gens(); Q = A.quotient([u^2 + 1, v^2 - u]); g, h = Q.gen(0), Q.gen(1)
+    print(vector([g, 1]) == vector(Q, [g, 1]), vector(Q, [g, 1]) == vector([g, 1]), vector([h^2, 1]) == vector(Q, [g, 1]), vector([g, 1]) == vector([g, 2]))
+A.<x> = QQ[]; Q = A.quotient(x^3 - 2); g = Q.gen()
+for F in (RDF, CDF):
+    X = F['x'].gen()
+    print(vector(F, [1/3, 2]) == vector(Q, [1/3, 2]), vector(Q, [1/3, 2]) == vector(F, [1/7, 2]), vector(Q, [g^4/3 + g/7, 1]) == vector(F['x'], [X^4/3 + X/7, 1]))

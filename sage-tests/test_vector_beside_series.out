@@ -65,3 +65,6 @@ TTFF TTFF
 (0.333333333333333, 0.500000000000000) False True
 (0.333333333333333, 1.00000000000000) False True
 (0.100000000000000, 0.199999999953434) True True
+[(True, True, False), (True, True, True), (True, True, False), (False, False, False), (False, False, False)]
+[(True, True, False), (True, True, True), (True, True, False), (False, False, False), (False, False, False)]
+True True

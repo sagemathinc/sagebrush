@@ -1,5 +1,5 @@
 # Generated from ../test_residues_beside_polynomials.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_1e400 = RealNumber('1e400'); _sage_const_1en400 = RealNumber('1e-400'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_1en3 = RealNumber('1e-3')# (vectors over residues and over polynomials; a decimal in an interval; numbers in strings: #23518's review)
+_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_1e400 = RealNumber('1e400'); _sage_const_1en400 = RealNumber('1e-400'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_1en3 = RealNumber('1e-3'); _sage_const_4 = Integer(4)# (vectors over residues and over polynomials; a decimal in an interval; numbers in strings: #23518's review)
 for S in (QQ, ZZ):
     P = PolynomialRing(S, 'x'); Q = P.quotient(P.gen()**_sage_const_2  + _sage_const_1 ); q = Q.gen()
     for B in (RDF, CDF, CC, RR, QQbar, QuadraticField(_sage_const_2 , 'a'), Zp(_sage_const_5 ), QQ, ZZ):
@@ -52,3 +52,12 @@ for R in (QQ['x'], QQ['x,y'], Frac(QQ['x']), QQ['x'].quotient(x**_sage_const_2  
 var('w')
 for F in (RIF, RealIntervalField(_sage_const_100 )):
     print([vector(F, [_sage_const_1 , _sage_const_2 ]) == vector(SR, e) for e in (['w^2/2', '3'], ['w', '2'], [_sage_const_1 , _sage_const_2 ])], vector(SR, ['w', _sage_const_2 ]) == vector(F, [_sage_const_1 , _sage_const_2 ]))
+
+# (residues in several variables without a named ring; rounding beside RDF)
+for F in (QQ, GF(_sage_const_5 ), ZZ):
+    A = F['x,y']; u, v = A.gens(); Q = A.quotient([u**_sage_const_2  + _sage_const_1 , v**_sage_const_2  - u]); g, h = Q.gen(_sage_const_0 ), Q.gen(_sage_const_1 )
+    print(vector([g, _sage_const_1 ]) == vector(Q, [g, _sage_const_1 ]), vector(Q, [g, _sage_const_1 ]) == vector([g, _sage_const_1 ]), vector([h**_sage_const_2 , _sage_const_1 ]) == vector(Q, [g, _sage_const_1 ]), vector([g, _sage_const_1 ]) == vector([g, _sage_const_2 ]))
+A = QQ['x']; (x,) = A._first_ngens(1); Q = A.quotient(x**_sage_const_3  - _sage_const_2 ); g = Q.gen()
+for F in (RDF, CDF):
+    X = F['x'].gen()
+    print(vector(F, [_sage_const_1 /_sage_const_3 , _sage_const_2 ]) == vector(Q, [_sage_const_1 /_sage_const_3 , _sage_const_2 ]), vector(Q, [_sage_const_1 /_sage_const_3 , _sage_const_2 ]) == vector(F, [_sage_const_1 /_sage_const_7 , _sage_const_2 ]), vector(Q, [g**_sage_const_4 /_sage_const_3  + g/_sage_const_7 , _sage_const_1 ]) == vector(F['x'], [X**_sage_const_4 /_sage_const_3  + X/_sage_const_7 , _sage_const_1 ]))

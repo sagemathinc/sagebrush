@@ -30,3 +30,9 @@ s = S['QQ'].gen()
 print([rows(vector([s + O(s^k), 1]), vector(RR['t'], [RR['t'].gen() + RR['t'].gen()^2, 1])) for k in (2, 3)])
 for a, b in ((3.14159265358979323846, 3.15), (3, 3.14159265358979323846), (1/3, 0.5), (RealField(100)(1/3), 1), (0.1, RealField(30)(0.2))):
     print(RIF(a, b).endpoints(), RIF(a) == RIF(a), a in RIF(a, b))
+
+# (intervals beside Laurent series: equal where they overlap)
+for F in (RIF, RealIntervalField(100)):
+    L, P = LaurentSeriesRing(QQ, 't'), PowerSeriesRing(QQ, 't')
+    print([(vector(F, [a, 2]) == vector(L, [b, 2]), vector(L, [b, 2]) == vector(F, [a, 2]), vector(F, [a, 2]) == vector(P, [b, 2])) for a, b in ((1/3, 1/3), (1/2, 1/2), (F(1, 2), 1), (F(1, 2), 3), (1/3, 1/7))])
+print(vector(LaurentSeriesRing(RIF, 't'), [1/3, 1]) == vector(QQ, [1/3, 1]), vector(QQbar, [1/3, 1]) == vector(LaurentSeriesRing(RIF, 't'), [1/3, 1]))
