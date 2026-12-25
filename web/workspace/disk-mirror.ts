@@ -276,10 +276,12 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
   return { known, alias, skipped, files, bytes, ms: Math.round(now() - t0) };
 }
 
-type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null> };
+type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null>; gone?: number };
 type Task = Write | { k: "mkdir"; path: string } | { k: "move"; from: string; to: string } | { k: "remove"; path: string } | { k: "pull"; path: "" };
 const touches = (t: Task, p: string) => (t.k === "move" ? within(t.from, p) || within(p, t.from) || within(t.to, p) || within(p, t.to) : !!t.path && (within(t.path, p) || within(p, t.path)));
 const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
+/** How often a write whose file isn't in the workspace is tried again (8 s in all) before it is left out. */
+const GONE_TRIES = 3;
 const isMissing = (e: unknown) => (e as any)?.code === "missing";
 /** An error no retry can fix: disk.rs refusing a path (disk_fs.rs components, which the escaping should make
  * unreachable), or a name no disk name could be found for. */
@@ -299,6 +301,9 @@ export type MirrorEvents = {
   /** a task that can never succeed (disk.rs refusing its path, which the escaping should make unreachable): left
    * out, said, and the tasks after it go on */
   skipped?: (path: string, e: unknown) => void;
+  /** the writes left out because their file isn't in the workspace (`left`: each path, and why) changed: one more, or
+   * one of them saved since */
+  gone?: (left: ReadonlyMap<string, unknown>) => void;
   /** a name the disk can't keep even escaped, given a shortened disk name (`disk`, kept as its alias) */
   named?: (path: string, disk: string) => void;
   /** how many tasks wait (coalesced: a file's writes one task) */
@@ -371,6 +376,8 @@ export class DiskMirror {
   private quiet = new Map<string, number>();
   /** the last failure: [file, error], while there is one */
   failing: [string, unknown] | null = null;
+  /** the writes left out because their file wasn't in the workspace any more (on.gone), and why */
+  readonly left = new Map<string, unknown>();
   /** what it knows, kept for the launch's next page (diskWorkspace: idbState), the latest of it: resolves once it is,
    * rejects if that failed (keepAll waits for it) */
   persist: () => Promise<void> = async () => {};
@@ -553,6 +560,7 @@ export class DiskMirror {
         try {
           await this.run(t);
           this.q.shift();
+          if (t.k === "write" && this.left.delete(t.path)) this.on.gone?.(this.left);
           this.tries = 0;
           if (this.failing) { this.failing = null; this.on.error?.("", null); }
         } catch (e) {
@@ -565,6 +573,16 @@ export class DiskMirror {
             this.tries = 0;
             if (this.failing) { this.failing = null; this.on.error?.("", null); }
             this.on.skipped?.((t.k === "move" ? t.to : t.path) || "a notebook", e);
+            continue;
+          }
+          // (a file that isn't in the workspace any more, and no task waiting that says where it went: tried again a
+          // few times, then left out, said, so it never keeps every later save from the disk)
+          if (t.k === "write" && e instanceof CaptureError && isMissing(e.cause) && (t.gone = (t.gone ?? 0) + 1) > GONE_TRIES) {
+            this.q.shift();
+            this.tries = 0;
+            if (this.failing) { this.failing = null; this.on.error?.("", null); }
+            this.left.set(t.path || "a notebook", e);
+            this.on.gone?.(this.left);
             continue;
           }
           this.failing = [t.k === "move" ? t.from : t.path || "a notebook", e];
@@ -781,7 +799,7 @@ export function diskBanner(doc: Document = document) {
     }));
     el!.style.display = lines.size ? "block" : "none";
   };
-  return { set(kind: "error" | "conflict" | "report" | "settings" | "skipped" | "named", text: string | null) { if (text) lines.set(kind, text); else lines.delete(kind); draw(); }, el };
+  return { set(kind: "error" | "conflict" | "report" | "settings" | "skipped" | "gone" | "named", text: string | null) { if (text) lines.set(kind, text); else lines.delete(kind); draw(); }, el };
 }
 
 /** "Saving…" at the window's lower right while changes wait for the disk. */
@@ -858,6 +876,7 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
     conflict: (p, kept) => banner.set("conflict", p === kept ? `${p} was changed by another program, so Sagebrush didn't change it.` : `${p} was changed by another program, so it wasn't written over: Sagebrush's version is ${kept}.`),
     error: (p, e) => banner.set("error", e === null ? null : `Couldn't save ${p} to disk: ${(e as any)?.message ?? e}. Trying again…`),
     skipped: (p, e) => banner.set("skipped", `Couldn't save ${p} to disk, and won't try again: ${(e as any)?.message ?? e}. It's kept here for this launch only: rename it to keep it.`),
+    gone: (left) => banner.set("gone", left.size ? `Not on disk: the last change of ${[...left].slice(0, 3).map(([p, e]) => `${p} (${(e as any)?.message ?? e})`).join(", ")}${left.size > 3 ? ", …" : ""}. Other files are saved as usual.` : null),
     named: (p, d) => banner.set("named", `${p}: that name is too long for the disk, so its file there is named ${d}.`),
     pending: saving,
   }, undefined, redirect, alias);
@@ -887,7 +906,7 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
  * settings, the file permissions, then every change on disk.  What isn't, and why (`not`: [] if all is kept), and how many unsaved items
  * that is (`count`: each change still waiting for the disk, and the editor's save, the settings or the file permissions if not done). */
 export async function keepAll(m: DiskMirror | null, flushEditor: (() => Promise<unknown>) | undefined, ms: number): Promise<{ not: string[]; count: number }> {
-  const end = Date.now() + ms, left = () => Math.max(0, end - Date.now()), not: string[] = [];
+  const end = Date.now() + ms, left = () => Math.max(0, end - Date.now()), not: string[] = [], goneBefore = new Map(m?.left);
   const step = async (what: string, f: () => unknown) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -900,7 +919,10 @@ export async function keepAll(m: DiskMirror | null, flushEditor: (() => Promise<
   // (the file permissions, kept in grants.json: web/workspace/grants-file.ts keepGrants's flush)
   await step("the file permissions", () => (window as any).__sbGrantsFlush?.());
   let count = not.length;
-  if (m && !(await m.drain(left()))) {
+  const drained = !m || (await m.drain(left()));
+  // (a change left out while this waited: said here, once, since the banner goes with the page)
+  for (const [p, e] of m?.left ?? []) if (goneBefore.get(p) !== e) { not.push(`${p}: ${(e as any)?.message ?? e}`); count++; }
+  if (m && !drained) {
     not.push(`${m.pending} change${m.pending === 1 ? "" : "s"} to files${m.failing ? `: ${(m.failing[1] as any)?.message ?? m.failing[1]}` : ""}`);
     count += m.pending;
   } else if (m) {

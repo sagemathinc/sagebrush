@@ -81,6 +81,13 @@ function memDisk() {
 const NB = (src) => ({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null, id: "c1" }] });
 const nbSource = (text) => JSON.parse(text).cells.map((c) => (Array.isArray(c.source) ? c.source.join("") : c.source)).join("\n");
 const text = (disk, p) => (disk.files.has(p) ? dec(disk.files.get(p).bytes) : undefined);
+// (a drain given 5 s is one that must finish: one that gives up is a failure of its own, with what it waited for)
+const drainOf = W.DiskMirror.prototype.drain;
+W.DiskMirror.prototype.drain = async function (ms) {
+  const done = await drainOf.call(this, ms);
+  if (!done && ms === 5000) results.push([false, `a drain gave up after 5 s: ${this.pending} waiting, failing ${JSON.stringify(this.failing && [this.failing[0], String(this.failing[1]?.message ?? this.failing[1])])}`]);
+  return done;
+};
 const mirror = (ws, disk, known = new Map(), on = {}) => new W.DiskMirror(ws, disk, known, on, fast).start();
 
 export async function run() {
@@ -187,6 +194,77 @@ async function cases() {
     await m3.drain(5000);
     check(nbSource(text(disk, "/n/first.ipynb")) === "MINE" && said.length === 1, "an edit outside keeping size and time: seen (by its SHA-256), not written over");
     m3.close();
+  }
+
+  // ---- 4b. another workspace's changes on the same channel: not this mirror's; the same workspace's (another page's) are
+  {
+    const name = "ws-disk-same-" + Math.random().toString(36).slice(2, 8), open = () => W.Workspace.open({ name, mainName: name + "-main" });
+    const mine = await open(), disk = memDisk(), said = [], m = mirror(mine, disk, new Map(), { error: (p) => said.push(p), skipped: (p) => said.push(p), conflict: (p) => said.push(p) });
+    await mine.create("/both.txt", { content: enc("mine") });
+    const other = await launch(), page2 = await open();
+    // (a listener made after them all, so it hears each message after they did: nothing waits for a fixed time)
+    const last = new BroadcastChannel("sagebrush-workspace");
+    const heard = (path) => new Promise((r) => { last.addEventListener("message", function f(ev) { if (ev.data?.ops?.some((o) => o.path === path)) { last.removeEventListener("message", f); r(); } }); });
+    let h = heard("/theirs.txt");
+    await other.create("/theirs.txt", { content: enc("theirs") });
+    await h;
+    await other.create("/both.txt", { content: enc("theirs") });
+    h = heard("/both.txt");
+    await other.remove("/both.txt");
+    await h;
+    await mine.write("/both.txt", enc("mine again"));
+    await m.drain(5000);
+    check(said.length === 0, "another workspace's new file: no task of this mirror's, nothing failing or said " + JSON.stringify(said));
+    check(text(disk, "/both.txt") === "mine again" && disk.files.size === 1, "another workspace's file made and removed at the same path: this one's stays, and its next save is on disk " + JSON.stringify([...disk.files.keys()]));
+    h = heard("/page2.txt");
+    await page2.create("/page2.txt", { content: enc("from another page") });
+    await h;
+    await m.drain(5000);
+    check(text(disk, "/page2.txt") === "from another page", "(the control) the same workspace changed by another page: on disk");
+    // (a page of the version before, which doesn't say its workspace: heard as before)
+    const raw = new BroadcastChannel("sagebrush-workspace");
+    disk.files.delete("/page2.txt");
+    m.known.delete("/page2.txt");
+    h = heard("/page2.txt");
+    raw.postMessage({ from: "old", ops: [{ op: "write", path: "/page2.txt", kind: "file" }] });
+    await h;
+    await m.drain(5000);
+    check(text(disk, "/page2.txt") === "from another page", "(the control) a page that doesn't name its workspace: heard");
+    raw.close(); last.close(); m.close();
+  }
+
+  // ---- 4c. a write whose file isn't in the workspace any more: left out and said, the saves after it on disk
+  for (const back of [false, true]) {
+    const ws = await launch(), disk = memDisk(), left = [], failed = [];
+    await ws.create("/gone.txt", { content: enc("here") });
+    let away = back ? 3 : Infinity, reads = 0, hold = null;
+    // (`back`: not there for the first reads, as while a move is told, then there)
+    const seen = new Proxy(ws, { get: (o, k) => (k === "read" ? async (p) => { if (p === "/gone.txt") { reads++; if (away-- > 0) throw Object.assign(new Error("/gone.txt isn't in this workspace"), { code: "missing" }); } return o.read(p); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+    const m = new W.DiskMirror(seen, disk, new Map(), { gone: (l) => left.push([...l].map(([p, e]) => [p, e.message])), error: (p, e) => failed.push(e === null ? null : p) }, async (ms) => { await hold; await fast(ms); }).start();
+    await ws.write("/gone.txt", enc("here again"));
+    await ws.create("/after.txt", { content: enc("after") });
+    await m.drain(5000);
+    check(text(disk, "/after.txt") === "after" && m.failing === null && failed.at(-1) === null, `${back ? "(the control) a file away for a moment" : "a file gone"}: the save after it on disk, no failure left`);
+    if (back) check(text(disk, "/gone.txt") === "here again" && left.length === 0, "(the control) a file away for a moment: written once it is there, nothing left out");
+    else check(!disk.files.has("/gone.txt") && left.length === 1 && left[0].length === 1 && left[0][0][0] === "/gone.txt" && reads === 4, "a file gone: tried again three times, then left out and said, once " + JSON.stringify([left, reads]));
+    if (!back) {
+      // (left out while a quit or a page left waits: named there, once; and no longer named once it is saved)
+      // (the retries held until the quit waits, so the file is always left out during it)
+      let go;
+      hold = new Promise((r) => (go = r));
+      away = Infinity;
+      await ws.write("/gone.txt", enc("and again"));
+      const quitting = W.keepAll(m, undefined, 5000);
+      go();
+      const quit = await quitting, again = await W.keepAll(m, undefined, 5000);
+      check(quit.count === 1 && quit.not.length === 1 && quit.not[0].startsWith("/gone.txt: "), "a file gone while a quit waits: the quit names it " + JSON.stringify(quit));
+      check(again.count === 0 && again.not.length === 0, "...and the next try goes through " + JSON.stringify(again));
+      away = 0;
+      await ws.write("/gone.txt", enc("back"));
+      await m.drain(5000);
+      check(text(disk, "/gone.txt") === "back" && m.left.size === 0 && left.at(-1).length === 0, "a file gone, there again and saved: on disk, and no longer named");
+    }
+    m.close();
   }
 
   // ---- 5. order: a write still waiting (an IPC call in flight), then a create and a rename: the file is there

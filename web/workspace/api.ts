@@ -867,6 +867,9 @@ export class Workspace {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => {
         if (ev.data?.from === this.tab) return;
+        // (another workspace's, by its database's name: its paths aren't this one's.  A page from before the name was
+        // sent says none, and is heard)
+        if (typeof ev.data?.db === "string" && ev.data.db !== this.ws.name) return;
         if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(typeof ev.data.installed === "string" ? { installed: ev.data.installed } : {}), ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
         if (ev.data?.quarantine) this.adoptQuarantine(ev.data.quarantine);
         // (reset in another tab: this page's workspace is no longer the workspace; reload, as after an upgrade)
@@ -998,7 +1001,7 @@ export class Workspace {
       const id = identity ?? (w ? { workspace: w.workspace, generation: w.generation } : { workspace: hex(8), generation: 1 });
       await this.setIdentity(id, state);
       this.durability = state;
-      this.channel?.postMessage({ from: this.tab, quarantine: state });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, quarantine: state });
       return;
     }
     await this.setIdentity(identity ?? { workspace: hex(8), generation: best(reads).witness?.generation ?? 1 }, null);
@@ -1152,7 +1155,7 @@ export class Workspace {
       await this.writeWitnesses(after, true, { local: true });
       RESET_HOOK.afterFirstCommit?.();
       await this.writeWitnesses(after, true, { opfs: true });
-      this.channel?.postMessage({ from: this.tab, reset: id });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, reset: id });
       this.watchHidden();
       this.durabilityChanged();
       return id;
@@ -4859,7 +4862,7 @@ export class Workspace {
     if (!c.ops.length && !c.renamed?.length && !c.installed) return;
     // (this page's own commits, during a call that collects: each local op's seq, once, before the call returns)
     if (broadcast && this.sink) for (const o of c.ops) if (o.origin !== "server" && o.seq !== undefined) this.sink.push(o.seq);
-    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
+    if (broadcast) try { this.channel?.postMessage({ from: this.tab, db: this.ws.name, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
     for (const f of this.subs) try { f(c); } catch (e) { console.warn("workspace watcher:", e); }
   }
 }
