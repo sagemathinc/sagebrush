@@ -161,7 +161,7 @@
   .host-ver-more { margin-top: 2px; overflow-wrap: anywhere; } .host-ver details { margin-top: 4px; } .host-ver summary { cursor: pointer; color: var(--muted); } .host-ver details p { margin: 6px 0; }
   .arts-item .host-ver { margin-top: 3px; }
   dialog.host-page-dlg .row, dialog.host-chat-dlg .row, dialog.sb-hosts-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } dialog.host-page-dlg .row { justify-content: flex-start; }
-  dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button, dialog.sb-hosts-dlg :is(.row, menu) button, dialog.sb-hosts-dlg .sb-copy { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button, dialog.sb-hosts-dlg :is(.row, menu, .sb-host-acts) button, dialog.sb-hosts-dlg .sb-copy { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
   dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary, dialog.sb-hosts-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
@@ -381,7 +381,10 @@
   @media (max-width: 480px) { .att-actions.three { flex-direction: column; align-items: stretch; } .att-actions.three .att-deny { margin: 8px 0 0; } }
   .att-actions button, .composer button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
   button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-  /* (a dialog's main button: one colour in all of them) */
+  /* (a dialog's main button: one colour in all of them; and one shade behind them) */
+  body .sbacct-dlg .sbacct-foot button:last-child, body .sbacct-side a.sbacct-in, body .mic-ask button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  body dialog:modal::backdrop { background: rgba(20,20,15,.3); }
+  body dialog.arts-dlg { color: var(--ink); border-radius: 12px; }
   body dialog button.primary, body dialog:is(.host-page-dlg, .host-chat-dlg, .sb-hosts-dlg, .sb-drive-dlg) .row button.primary, body dialog.sbacct-dlg .sbacct-foot button { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .att-state { font-size: 13px; color: var(--muted); margin-top: 6px; }
 
@@ -1289,7 +1292,7 @@
             <!-- (C1, as CoCalc's: each way to send with its key and what it does; the one the arrow button does first, marked) -->
             <button id="send-primary" role="menuitem" class="cur"><b id="send-primary-t">Send</b> <kbd>Shift+Enter</kbd><span class="d" id="send-primary-d">Ask the agent.</span></button>
             <button id="send-now" role="menuitem" hidden><b id="send-now-t">Send now</b> <kbd>Alt+Enter</kbd><span class="d" id="send-now-d">Stop the running turn and send this now.</span></button>
-            <button id="note" role="menuitem"><b>Note</b> <kbd>Ctrl+Enter</kbd><span class="d">Not sent now: a note in the chat, which you can send to the agent later.</span></button>
+            <button id="note" role="menuitem"><b>Note</b> <kbd>Ctrl+Enter</kbd><span class="d">Kept in the chat, not sent. You can send it later.</span></button>
             <span id="keys" hidden>send</span>
           </div>
         </div>

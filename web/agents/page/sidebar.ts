@@ -28,7 +28,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); fn(); }; menu.append(b); };
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); if (uiNext()) rowBtn.focus({ preventScroll: true }); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) item("Agent and model…", () => hostAgents?.settings(t.id));

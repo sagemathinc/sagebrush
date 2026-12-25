@@ -15,7 +15,7 @@ export const DICTATION_COPY = {
   start: "Dictate",
   stop: "Stop dictating and add the words to the message",
   title: "Dictate: speak, then click again to add your words to the message",
-  ask: "Dictation sends your voice to your browser's speech service (Google's, in Chrome) to turn it into text.",
+  ask: "Dictation sends your voice to your browser's speech service (Google's, in Chrome).",
   turnOn: "Turn on",
   notNow: "Not now",
   listening: "Listening (your browser's speech service)…",
@@ -67,9 +67,18 @@ export function mountDictation(h: DictationHost) {
   btn.setAttribute("aria-pressed", "false");
   // (asked next to the mic, before anything is heard: where the voice goes, Turn on or Not now)
   const ask = el("span", { id: "mic-ask", className: "mic-ask", hidden: true });
-  const on = el("button", { type: "button", textContent: DICTATION_COPY.turnOn });
+  const on = el("button", { type: "button", className: "primary", textContent: DICTATION_COPY.turnOn });
   const not = el("button", { type: "button", textContent: DICTATION_COPY.notNow });
   ask.append(el("span", { textContent: DICTATION_COPY.ask }), " ", on, " ", not);
+  /** Asked, or put away: with Escape too (which then stops no turn), or by going on to something else. */
+  const asked = (shown: boolean, back = !shown) => {
+    ask.hidden = !shown;
+    if (shown) ask.setAttribute("role", "dialog"); else ask.removeAttribute("role");
+    if (back) btn.focus();
+  };
+  ask.setAttribute("aria-label", DICTATION_COPY.start);
+  document.addEventListener("keydown", (e) => { if (ask.hidden || e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); asked(false); }, true);
+  document.addEventListener("pointerdown", (e) => { if (!ask.hidden && !ask.contains(e.target as Node) && !btn.contains(e.target as Node)) asked(false, false); }, true);
   // (while listening: what is heard so far, and Discard and Turn off; mounted once, so the keyboard stays on them)
   const status = el("span", { id: "mic-status", className: "mic-status", hidden: true });
   status.setAttribute("role", "status");
@@ -178,11 +187,11 @@ export function mountDictation(h: DictationHost) {
   btn.onclick = () => {
     if (rec) return finish();
     if (isOn()) return start();
-    ask.hidden = !ask.hidden; // (asked; a second click on the mic puts the question away)
+    asked(ask.hidden); // (a second click on the mic puts the question away)
     if (!ask.hidden) setTimeout(() => on.focus(), 0); // (after the click's own handling, which may move focus)
   };
-  on.onclick = () => { setOn(true); ask.hidden = true; btn.focus(); start(); };
-  not.onclick = () => { ask.hidden = true; btn.focus(); };
+  on.onclick = () => { setOn(true); asked(false); start(); };
+  not.onclick = () => asked(false);
   off.onclick = () => { finish(); setOn(false); btn.focus(); };
   discard.onclick = () => { drop(); btn.focus(); };
   // (never in the background: a hidden tab stops listening)

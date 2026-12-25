@@ -47,7 +47,7 @@ try {
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));
-  ok(/Each browser is paired by itself/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
   ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
@@ -81,7 +81,7 @@ try {
     const T = await B.tab();
     await T.navigate(link());
     let named = true;
-    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired with it already/.test(${text(DLG)})`, 5000); } catch { named = false; }
+    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired already/.test(${text(DLG)})`, 5000); } catch { named = false; }
     ok(named, "…also where the link opens a new tab", await T.ev(text(DLG)));
     await B.send("Target.closeTarget", { targetId: T.targetId });
   }
