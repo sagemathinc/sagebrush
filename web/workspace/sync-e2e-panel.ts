@@ -63,7 +63,7 @@ export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption ke
 export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
-export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use: a browser can't be removed from the account here yet.";
+export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, choose Remove beside its name, in a browser that has your files.";
 export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
 export const COMPARE_HERE = "Type these digits in your other device:";
 export const COMPARE_THERE = "Type the six digits that the new browser shows:";
@@ -99,7 +99,7 @@ const addedLine = (name: string) => `Added ${name}. It syncs your encrypted file
 export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
 /** "Don't add it" chosen for a device that was added after all (an earlier Finish whose answer was lost), and when that
  * can't be told. */
-export const TOO_LATE_LINE = "This browser was already added to your account, so nothing changed. A browser can't be removed from the account here yet.";
+export const TOO_LATE_LINE = "This browser was already added to your account. If you don't want it, choose Remove beside its name in the list.";
 export const CLI_TOO_LATE_LINE = "This device was already added. If you don't want it, choose Remove beside its name in the list.";
 export const UNTOLD_LINE = "Couldn't check whether the device was already added, so nothing changed. Try again when you're online.";
 /** Adding a command-line device: what to do with its code, and what to compare. */
@@ -115,12 +115,27 @@ const cliAdded = (name: string) => `Added the command-line device “${name}”.
 export const DEVICE_LIST = "Your account's other devices. Remove one you've lost or don't use any more:";
 export const deviceRemoveConfirm = (name: string, added = "") => `Remove the device “${name}”${added && `, added ${added}`}?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on it stay there. To use it again, set it up again from another device or with your recovery code.`;
 export const cliRemoveConfirm = (name: string, added = "") => `Remove the command-line device “${name}”${added && `, added ${added}`}?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on that computer stay there. To use it again, add it with a new code.`;
+/** When each device was added, in words that tell apart those of the same name and kind: to the minute; to the second where
+ * two would read the same; and then with the start of its id, or all of it. */
+export function addedWords(l: { device: { id: string; name: string; kind: string }; at?: number | null }[]): string[] {
+  const at = (x: (typeof l)[number], timeStyle: "short" | "medium") => (x.at ? new Date(x.at).toLocaleString([], { dateStyle: "medium", timeStyle }) : "");
+  const id = (x: (typeof l)[number], n?: number) => `${at(x, "medium") || "at an unknown time"} (device ${x.device.id.slice(0, n)})`;
+  let words = l.map((x) => at(x, "short"));
+  // (as a page shows a name: runs of spaces as one)
+  const as = (i: number) => JSON.stringify([l[i].device.name.replace(/\s+/g, " ").trim(), l[i].device.kind === "cli", words[i]]);
+  for (const more of [(x: (typeof l)[number]) => at(x, "medium"), (x: (typeof l)[number]) => id(x, 8), (x: (typeof l)[number]) => id(x)]) {
+    const all = l.map((_, i) => as(i));
+    words = words.map((w, i) => (all.indexOf(all[i]) === all.lastIndexOf(all[i]) ? w : more(l[i])));
+  }
+  return words;
+}
 /** The recovery code typed into a new browser, and replaced. */
 export const RECOVER_INTRO = "Enter your recovery code. It sets up this browser without another device, and your files come back here. You then get a new recovery code: the one you enter stops working.";
 export const RECOVER_WRONG = "That recovery code doesn't open this account. Check it, and that you're signed in to the right account. If you replaced it since, only the newest one works.";
 export const RECOVER_SIGN_IN = "To use your recovery code, first confirm that it's you by signing in again (this opens a new tab). Then choose Use your recovery code again.";
 export const RECOVER_UNFINISHED = "Removing a device wasn't finished, so your recovery code can't be used yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed, and your code still works.";
 export const RECOVER_DONE = "This browser is set up. If you lost a device, remove it from the list here.";
+export const RECOVER_UNSAVED = "This browser is set up, but you didn't say that you saved its new recovery code, and the one you entered doesn't work any more. If you didn't save it, choose Replace recovery code to get another. If you lost a device, remove it from the list here.";
 export const RECOVER_BEFORE = "This browser is set up: an earlier try had gone through after all. Its new recovery code was never shown, and the one you entered may not work any more. Choose Replace recovery code to get one that does.";
 export const REPLACE_CONFIRM = "Replace your recovery code?\n\nYou get a new code, shown once. The one you have works until you've saved the new one, and then stops working.";
 export const REPLACE_LEFT = "Your recovery code wasn't replaced: the one you have still works.";
@@ -313,11 +328,13 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   }
 
   /** The recovery code shown, the device confirmed only if the person said they saved it (a dialog closed any other way
-   * leaves it unconfirmed, and the section says so), then sync turned on, unless the section went meanwhile. */
-  async function finish(hash: string, code: string, confirm: () => Promise<void>) {
+   * leaves it unconfirmed, and the section says so), then sync turned on, unless the section went meanwhile. Whether they
+   * said so. */
+  async function finish(hash: string, code: string, confirm: () => Promise<void>): Promise<boolean> {
     working = true;
+    let saved = false;
     try {
-      if (await showRecoveryCode(deps.modalHost ?? document.body, code)) await confirm();
+      if ((saved = await showRecoveryCode(deps.modalHost ?? document.body, code))) await confirm();
       // (sync turned on as asked, even if the panel closed while the dialog was open, else its next open would say
       // encryption is on with sync off; but only for the account it was turned on for, never one signed in meanwhile)
       if ((await deps.hash()) === hash) await deps.enable(hash);
@@ -326,6 +343,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       working = false;
     }
     await refresh();
+    return saved;
   }
 
   const modal = () => deps.modalHost ?? document.body;
@@ -442,7 +460,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     const label = [...(typed.trim() || "This browser")].slice(0, LABEL_MAX).join("");
     working = true;
     const stop = new AbortController();
-    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, done = false, before = false, outcome: string | null = null;
+    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, done = false, before = false, saved = false, outcome: string | null = null;
     try {
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
@@ -477,7 +495,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
           deps.reconcile();
           working = false;
           await refresh();
-        } else await finish(hash, made.recoveryCode, made.confirm);
+        } else saved = await finish(hash, made.recoveryCode, made.confirm);
       }
     } catch (e) {
       if (wantsSignIn(e)) signIn = true; else if (!done) outcome = recoverWords(e); else outcome = failWords(e);
@@ -488,7 +506,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (!done || outcome) await refresh();
     if (signIn) into.append(line(RECOVER_SIGN_IN, "note warn"), h("p", {}, reauth()));
     else if (outcome) fail(outcome);
-    else if (done) into.append(before ? line(RECOVER_BEFORE, "note warn") : line(RECOVER_DONE));
+    else if (done) into.append(before ? line(RECOVER_BEFORE, "note warn") : saved ? line(RECOVER_DONE) : line(RECOVER_UNSAVED, "note warn"));
   }
 
   /** "Replace recovery code…", and what is left of one begun before: the old code works until the new one is saved and in
@@ -511,6 +529,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
       const rc = (replacing = k.recoveryCode()), half = await rc.status();
+      // (the panel closed while that was read: nothing more is asked)
+      if (disposed) return;
       const same = async () => !disposed && (await deps.hash()) === hash;
       if (half) {
         begun = true;
@@ -885,9 +905,10 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         out.push(adds, h("p", {}, btn(half ? "Finish replacing recovery code…" : "Replace recovery code…", () => void replaceCode())));
         // (the site is asked whether it offers this while the rest is shown)
         void forCli.cliAccount?.().then((id) => { if (id && mine === gen && !disposed) adds.append(" ", btn("Add a command-line device…", () => void addCli())); }, () => {});
-        if (others.length) out.push(line(DEVICE_LIST), h("ul", {}, ...others.map(({ device: c, at }) => {
+        const added = addedWords(others);
+        if (others.length) out.push(line(DEVICE_LIST), h("ul", {}, ...others.map(({ device: c }, i) => {
           // (when each was added, in the list and the confirm: two can have the same name)
-          const cli = c.kind === "cli", when = at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "", words = (cli ? cliRemoveConfirm : deviceRemoveConfirm)(c.name, when);
+          const cli = c.kind === "cli", when = added[i], words = (cli ? cliRemoveConfirm : deviceRemoveConfirm)(c.name, when);
           const li = h("li", {}, `${c.name}${cli ? " (command line)" : ""}${when ? `, added ${when}` : ""} `, btn("Remove…", () => void removeOther(c.id, c.name, words)));
           li.style.overflowWrap = "anywhere";
           return li;
