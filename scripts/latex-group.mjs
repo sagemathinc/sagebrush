@@ -164,7 +164,9 @@ export const LATEX_LAZY_CAPS = {
   //  head merged with master 54f4079c with bun 1.4.4: 72,384 / 24,724, + 64; was 71,996 / 24,576)
   // (72,715 / 24,876: Dec 24 2026, a page kept by the browser as another opens: its pairing let go of as it's left and
   //  taken again as it's shown (agent-pair.ts, agent-ui.ts). Measured on master bb263dc0 with it: 72,651 / 24,812, + 64)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72715, gzip: 24876 },
+  // (72,894 / 24,943: Dec 25 2026, a host's pairing link pasted into the agent's field is said as that (agent-ui.ts):
+  //  72,830 / 24,879 measured on a fresh build merged with master 36ea7e8b, + 64; was 72,715 / 24,876)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72894, gzip: 24943 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -315,9 +317,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 24 2026: 9,515 B / 4,201 B (Node v26's zlib,
+  //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 9579, gzip: 4265 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 12680, gzip: 5542 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
@@ -357,9 +359,9 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
-  // (22,210 / 9,175: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 22,146 / 9,111
+  // (21,861 / 9,063: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 21,797 / 8,999
   //  measured, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 22210, gzip: 9175 },
+  BIB: { label: "the LaTeX .bib chunk", raw: 21861, gzip: 9063 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)

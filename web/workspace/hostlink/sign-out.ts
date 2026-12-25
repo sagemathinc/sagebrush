@@ -64,6 +64,9 @@ export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
  *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
+/** What each host's own window last showed (agents/page/host-facts.ts), by host: the browsers it's paired with, its
+ *  version. */
+export const HOST_FACTS = "sb-host-facts-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
@@ -100,7 +103,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
+  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
   const fresh = (v: any) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); };
   edit(HOST_DRAFT, fresh, () => sessionStorage);
   edit(HOST_NEW, fresh);

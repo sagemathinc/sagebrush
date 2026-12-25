@@ -23,13 +23,15 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv, copyRecord } from "./agents/turn.ts";
+import { installs } from "./agents/prepare.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
+import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { ChatIndex } from "./chats/search-index.ts";
-import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
@@ -154,14 +156,10 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs });
-  // (never a program the host didn't check: none found means the pinned one is installed, and the turn says so)
-  const bin = (k: AgentKind) => () => {
-    const f = programs.find(k);
-    if (f) return f.bin;
-    void programs.install(k).catch((e) => log(`[agents] ${agentName(k)} wasn't installed: ${(e as Error).message}`));
-    throw new Error(`${agentName(k)} isn't installed here (or the one on the PATH is older than ${MIN_VERSION[k]}): the host is installing its pinned version now; send again in a minute`);
-  };
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => transport?.notify("accounts.changed", {}) });
+  // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
+  //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
+  const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
@@ -208,7 +206,10 @@ export function startHost(o: HostOptions) {
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name), reach: (p) => underWork(work, p, [hostDir]) !== null });
-  const standingText = systemText({ place: placeOf(o.name), home, work, found: PROGRAMS.filter((n) => !!Bun.which(n)) });
+  const found = PROGRAMS.filter((n) => !!Bun.which(n)), standingText = systemText({ place: placeOf(o.name), home, work, found });
+  // (an agent the person holds back works in a folder that isn't the home folder, nor holds the host's own files)
+  const folders = agentFolders({ work: o.work, home, hidden: () => [hostDir, join(homedir(), ".sagebrush-host-private"), ...accounts.accounts().map((a) => a.configDir), process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((x): x is string => !!x) });
+  const standingFor = (chat: string) => { const held = chats!.heldIn(chat); return held === null ? standingText : systemText({ place: placeOf(o.name), home, work: held, found, held: true }); };
   // (an open model has file tools of its own, which take plain paths, and its provider needn't hear what's on this computer)
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
@@ -263,9 +264,10 @@ export function startHost(o: HostOptions) {
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
-      dir: chatsDir,
+      dir: chatsDir, folders,
+      prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
@@ -273,8 +275,8 @@ export function startHost(o: HostOptions) {
         onCompact: compacted, onProcess: running.onProcess,
       },
       codex: {
-        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"),
-        overrides: [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingText)}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
+        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
+        overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
         kept: (chat) => {
@@ -404,6 +406,8 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  // (before anything can reach them: the turns that waited for their program when the host last stopped)
+  c.resume();
   const garden = makeGardener({ mem: memory, checker, log });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
@@ -411,7 +415,7 @@ export function startHost(o: HostOptions) {
     transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
   };
 }
 
