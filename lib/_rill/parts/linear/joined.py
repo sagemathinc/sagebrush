@@ -1,6 +1,6 @@
 """linear: solve(), chol2inv(), det(), determinant(), diag(), diag<- and eigen(), as Rill calls them.  The arguments a
 function evaluates itself, when it reads them, are its late ones (BASIS.md, O1)."""
-from ...adapt import DOTS, Closure, Function, RError, on_lists
+from ...adapt import DOTS, Closure, Function, RError, on_lists, whole_na
 
 
 def _no_logarithm(call, plan):
@@ -14,8 +14,8 @@ JOINED = {
     "chol2inv": Function(Closure("x", "size", "LINPACK", required=("x",)), late=("size", "LINPACK")),
     "det": Function(Closure("x", DOTS, required=("x",)), late=(), check=_no_logarithm),
     "determinant": Function(Closure("x", "logarithm", DOTS, required=("x",)), late=("logarithm",)),
-    "diag": Function(Closure("x", "nrow", "ncol", "names")),
-    "diag<-": Function(Closure("x", "value", required=("x", "value"))),
+    "diag": Function(Closure("x", "nrow", "ncol", "names"), late=("nrow", "ncol", "names")),
+    "diag<-": Function(Closure("x", "value", required=("x", "value")), late=("value",)),
     "eigen": Function(Closure("x", "symmetric", "only.values", "EISPACK", required=("x",)),
                       late=("symmetric", "only.values", "EISPACK")),
 }
@@ -23,8 +23,9 @@ JOINED = {
 
 def load(name):
     from . import linear
-    return on_lists({"solve": linear.solve, "chol2inv": linear.chol2inv, "det": linear.det, "determinant": linear.determinant,
+    found = on_lists({"solve": linear.solve, "chol2inv": linear.chol2inv, "det": linear.det, "determinant": linear.determinant,
                      "diag": linear.diag, "diag<-": linear.set_diag, "eigen": linear.eigen}[name])
+    return found if name.startswith("diag") else whole_na(found)
 
 
 def helper(name):

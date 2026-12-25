@@ -15,8 +15,8 @@ from . import mem
 from .args import DOTS, Closure, Primitive, match
 from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Literal, _Promise, force_arg)
 from .mem import reserve
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
-                     RVector, SpecialFrame, Sym, sym)
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, PartNA, RBuiltin, RClosure, REnv,
+                     RList, RVector, SpecialFrame, Sym, sym)
 
 INF = math.inf
 EMPTY = MISSING
@@ -346,6 +346,30 @@ def on_lists(function):
             return function(sess, call, args)
         with reserve(*copies[0], *copies[1:]):
             return function(sess, call, [(name, listed(v)) for name, v in args])
+    return run
+
+
+def whole(value):
+    """A complex vector with each number that has NA in one part as NA: for a part that computes with them and knows
+    NA only as None.  Any other value as it is."""
+    if not _half_missing(value):
+        return value
+    with reserve(len(value.data), value.type):
+        return RVector(value.type, [None if type(z) is PartNA else z for z in value.data], value.attrs)
+
+
+def _half_missing(value):
+    return isinstance(value, RVector) and value.type == "complex" and any(type(z) is PartNA for z in value.data)
+
+
+def whole_na(function):
+    """function with its arguments whole(), under a reservation for the copies."""
+    def run(sess, call, args):
+        held = [(len(v.data), v.type) for _, v in args if _half_missing(v)]
+        if not held:
+            return function(sess, call, args)
+        with reserve(*held[0], *held[1:]):
+            return function(sess, call, [(name, whole(v)) for name, v in args])
     return run
 
 

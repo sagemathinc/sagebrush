@@ -2466,7 +2466,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default"), "qr": ("qr", "qr.default"), "kappa": ("kappa", "kappa.default"),
+           "chol": ("chol", "chol.default"),
            "pretty": ("pretty", "pretty.default"),
            "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),

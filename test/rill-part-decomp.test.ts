@@ -175,3 +175,154 @@ test("§8.5: the measured peak of each function stays within its reservation", {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /within the reservation/);
 });
+
+// (what R 4.5.3 prints: arguments that write their names, and random ones after set.seed(1), in the order of the help
+// page and reversed)
+const IN_ORDER: [string, string][] = [
+  [`set.seed(1); qr(x = matrix(rnorm(9), 3), tol = runif(1) / 1e7, LAPACK = runif(1) > 1)$rank`,
+    `[1] 3
+`],
+  [`set.seed(1); qr(LAPACK = runif(1) > 1, tol = runif(1) / 1e7, x = matrix(rnorm(9), 3))$rank`,
+    `[1] 3
+`],
+  [`set.seed(1); qr.coef(qr = qr(matrix(rnorm(9), 3)), y = rnorm(3))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); qr.coef(y = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); qr.resid(qr = qr(matrix(rnorm(9), 3)), y = rnorm(3))`,
+    `[1] 0 0 0
+`],
+  [`set.seed(1); qr.resid(y = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `[1] 0 0 0
+`],
+  [`set.seed(1); qr.qy(qr = qr(matrix(rnorm(9), 3)), y = rnorm(3))`,
+    `[1] -1.06072886  0.01257647  1.18550336
+`],
+  [`set.seed(1); qr.qy(y = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `[1] -1.06072886  0.01257647  1.18550336
+`],
+  [`set.seed(1); qr.qty(qr = qr(matrix(rnorm(9), 3)), y = rnorm(3))`,
+    `[1] 0.1350210 0.1529933 1.5776833
+`],
+  [`set.seed(1); qr.qty(y = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `[1] 0.1350210 0.1529933 1.5776833
+`],
+  [`set.seed(1); qr.fitted(qr = qr(matrix(rnorm(9), 3)), y = rnorm(3), k = 2 + (runif(1) > 0.5))`,
+    `[1]  0.6908849  0.2781823 -0.8564181
+`],
+  [`set.seed(1); qr.fitted(k = 2 + (runif(1) > 0.5), y = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `[1]  0.6908849  0.2781823 -0.8564181
+`],
+  [`set.seed(1); qr.Q(qr = qr(matrix(rnorm(9), 3)), Dvec = rnorm(3))`,
+    `            [,1]       [,2]        [,3]
+[1,]  0.18041497 -1.2157959 -0.02534795
+[2,] -0.05288819 -0.3100700  0.37553470
+[3,]  0.24065607  0.8433144  0.10153286
+`],
+  [`set.seed(1); qr.Q(Dvec = rnorm(3), qr = qr(matrix(rnorm(9), 3)))`,
+    `            [,1]       [,2]        [,3]
+[1,]  0.18041497 -1.2157959 -0.02534795
+[2,] -0.05288819 -0.3100700  0.37553470
+[3,]  0.24065607  0.8433144  0.10153286
+`],
+  [`set.seed(1); qr.R(qr = qr(matrix(rnorm(6), 3)), complete = runif(1) > 0.5)`,
+    `         [,1]       [,2]
+[1,] 1.060398 -0.2388263
+[2,] 0.000000 -1.8082109
+[3,] 0.000000  0.0000000
+`],
+  [`set.seed(1); qr.R(complete = runif(1) > 0.5, qr = qr(matrix(rnorm(6), 3)))`,
+    `         [,1]       [,2]
+[1,] 1.060398 -0.2388263
+[2,] 0.000000 -1.8082109
+[3,] 0.000000  0.0000000
+`],
+  [`set.seed(1); qr.X(qr = qr(matrix(rnorm(6), 3)), complete = runif(1) > 0.5)`,
+    `           [,1]       [,2]        [,3]
+[1,] -0.6264538  1.5952808 -0.06502088
+[2,]  0.1836433  0.3295078  0.96329669
+[3,] -0.8356286 -0.8204684  0.26044535
+`],
+  [`set.seed(1); qr.X(complete = runif(1) > 0.5, qr = qr(matrix(rnorm(6), 3)))`,
+    `           [,1]       [,2]        [,3]
+[1,] -0.6264538  1.5952808 -0.06502088
+[2,]  0.1836433  0.3295078  0.96329669
+[3,] -0.8356286 -0.8204684  0.26044535
+`],
+  [`set.seed(1); qr.solve(a = matrix(rnorm(9), 3), b = rnorm(3), tol = runif(1) / 1e9)`,
+    `[1] -0.3102622  0.7687231 -1.3480951
+`],
+  [`set.seed(1); qr.solve(tol = runif(1) / 1e9, b = rnorm(3), a = matrix(rnorm(9), 3))`,
+    `[1] -0.3102622  0.7687231 -1.3480951
+`],
+  [`set.seed(1); solve.qr(a = qr(matrix(rnorm(9), 3)), b = rnorm(3))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); solve.qr(b = rnorm(3), a = qr(matrix(rnorm(9), 3)))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); svd(x = matrix(rnorm(9), 3), nu = 2 + (runif(1) > 0.5), nv = 2 + (runif(1) > 0.5))$d`,
+    `[1] 1.8772193 1.2609057 0.6719435
+`],
+  [`set.seed(1); svd(nv = 2 + (runif(1) > 0.5), nu = 2 + (runif(1) > 0.5), x = matrix(rnorm(9), 3))$d`,
+    `[1] 1.8772193 1.2609057 0.6719435
+`],
+  [`set.seed(1); La.svd(x = matrix(rnorm(9), 3), nu = 2 + (runif(1) > 0.5), nv = 2 + (runif(1) > 0.5))$d`,
+    `[1] 1.8772193 1.2609057 0.6719435
+`],
+  [`set.seed(1); La.svd(nv = 2 + (runif(1) > 0.5), nu = 2 + (runif(1) > 0.5), x = matrix(rnorm(9), 3))$d`,
+    `[1] 1.8772193 1.2609057 0.6719435
+`],
+  [`set.seed(1); chol(x = crossprod(matrix(rnorm(9), 3)), pivot = runif(1) > 0.5, tol = -runif(1))[1, 1]`,
+    `[1] 1.060398
+`],
+  [`set.seed(1); chol(tol = -runif(1), pivot = runif(1) > 0.5, x = crossprod(matrix(rnorm(9), 3)))[1, 1]`,
+    `[1] 1.060398
+`],
+  [`set.seed(1); backsolve(r = matrix(rnorm(9), 3), x = rnorm(3), transpose = runif(1) > 0.5, upper.tri = runif(1) > 0.5)`,
+    `[1] 0.4874875 4.3163090 7.5351464
+`],
+  [`set.seed(1); backsolve(upper.tri = runif(1) > 0.5, transpose = runif(1) > 0.5, x = rnorm(3), r = matrix(rnorm(9), 3))`,
+    `[1] 0.4874875 4.3163090 7.5351464
+`],
+  [`set.seed(1); forwardsolve(l = matrix(rnorm(9), 3), x = rnorm(3), transpose = runif(1) > 0.5, upper.tri = runif(1) > 0.5)`,
+    `[1] 0.4874875 4.3163090 7.5351464
+`],
+  [`set.seed(1); forwardsolve(upper.tri = runif(1) > 0.5, transpose = runif(1) > 0.5, x = rnorm(3), l = matrix(rnorm(9), 3))`,
+    `[1] 0.4874875 4.3163090 7.5351464
+`],
+  [`set.seed(1); norm(x = matrix(rnorm(9), 3), type = if (runif(1) > 0.5) 'O' else 'I')`,
+    `[1] 4.60565
+`],
+  [`set.seed(1); norm(type = if (runif(1) > 0.5) 'O' else 'I', x = matrix(rnorm(9), 3))`,
+    `[1] 4.60565
+`],
+  [`set.seed(1); rcond(x = matrix(rnorm(9), 3), norm = if (runif(1) > 0.5) 'O' else 'I')`,
+    `[1] 0.01477904
+`],
+  [`set.seed(1); rcond(norm = if (runif(1) > 0.5) 'O' else 'I', x = matrix(rnorm(9), 3))`,
+    `[1] 0.01477904
+`],
+  [`set.seed(1); kappa(z = matrix(rnorm(9), 3), exact = runif(1) < 1, norm = if (runif(1) < 1) '2' else 'O')`,
+    `[1] 2.793716
+`],
+  [`set.seed(1); kappa(norm = if (runif(1) < 1) '2' else 'O', exact = runif(1) < 1, z = matrix(rnorm(9), 3))`,
+    `[1] 2.793716
+`],
+];
+
+test("the order in which arguments are evaluated is R's", { timeout: 120000 }, () => {
+  const r = rill(IN_ORDER.map(([code]) => `${code}\ncat("\\n----\\n")`).join("\n"));
+  assert.equal(r.stderr, "");
+  const printed = r.stdout.split("\n----\n").map((s) => s.replace(/ +$/gm, "").trim());
+  IN_ORDER.forEach(([code, want], i) => assert.equal(printed[i], want.trim(), code));
+});
+
+test("a complex number with NA in one part counts as NA", { timeout: 120000 }, () => {
+  const r = rill(`x <- matrix(c(1i, complex(real = NA, imaginary = 1), 3, 4), 2); norm(x); norm(x, "F")\n`);
+  assert.deepEqual([r.stdout, r.stderr], [`[1] NA
+[1] NA
+`, ""]);
+});

@@ -260,3 +260,185 @@ test("§8.5: the measured peak of each function stays within its reservation", {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /within the reservation/);
 });
+
+// (what R 4.5.3 prints: arguments that write their names, and random ones after set.seed(1), in the order of the help
+// page and reversed)
+const IN_ORDER: [string, string][] = [
+  [`set.seed(1); matrix(data = rnorm(6), nrow = 2 + (runif(1) > 0.5), byrow = runif(1) > 0.5)`,
+    `           [,1]       [,2]
+[1,] -0.6264538  1.5952808
+[2,]  0.1836433  0.3295078
+[3,] -0.8356286 -0.8204684
+`],
+  [`set.seed(1); matrix(byrow = runif(1) > 0.5, nrow = 2 + (runif(1) > 0.5), data = rnorm(6))`,
+    `           [,1]       [,2]
+[1,] -0.6264538  1.5952808
+[2,]  0.1836433  0.3295078
+[3,] -0.8356286 -0.8204684
+`],
+  [`set.seed(1); crossprod(x = matrix(rnorm(9), 3), y = matrix(rnorm(9), 3))`,
+    `           [,1]       [,2]       [,3]
+[1,]  0.1431761 -0.9575608 -0.7635209
+[2,] -0.3088906 -2.6437842 -0.8514043
+[3,]  1.1917947 -1.2902641  0.5095877
+`],
+  [`set.seed(1); crossprod(y = matrix(rnorm(9), 3), x = matrix(rnorm(9), 3))`,
+    `           [,1]       [,2]       [,3]
+[1,]  0.1431761 -0.9575608 -0.7635209
+[2,] -0.3088906 -2.6437842 -0.8514043
+[3,]  1.1917947 -1.2902641  0.5095877
+`],
+  [`set.seed(1); tcrossprod(x = matrix(rnorm(9), 3), y = matrix(rnorm(9), 3))`,
+    `           [,1]       [,2]       [,3]
+[1,] -0.8216434 -4.4880209  2.0104151
+[2,] -0.2939617 -0.4640860  1.1391232
+[3,]  0.7390276  0.5444816 -0.7052911
+`],
+  [`set.seed(1); tcrossprod(y = matrix(rnorm(9), 3), x = matrix(rnorm(9), 3))`,
+    `           [,1]       [,2]       [,3]
+[1,] -0.8216434 -4.4880209  2.0104151
+[2,] -0.2939617 -0.4640860  1.1391232
+[3,]  0.7390276  0.5444816 -0.7052911
+`],
+  [`set.seed(1); \`%*%\`(matrix(rnorm(9), 3), matrix(rnorm(9), 3))`,
+    `           [,1]        [,2]      [,3]
+[1,]  2.7930481 -2.59556567 0.4623740
+[2,]  0.7298920 -0.01328322 0.6832710
+[3,] -0.7607129  2.98393189 0.5942747
+`],
+  [`set.seed(1); \`%x%\`(X = rnorm(2), Y = rnorm(2))`,
+    `[1]  0.5234827 -0.9993697 -0.1534576  0.2929627
+`],
+  [`set.seed(1); \`%x%\`(Y = rnorm(2), X = rnorm(2))`,
+    `[1]  0.5234827 -0.9993697 -0.1534576  0.2929627
+`],
+  [`set.seed(1); kronecker(X = rnorm(2), Y = rnorm(2), make.dimnames = runif(1) > 0.5)`,
+    `[1]  0.5234827 -0.9993697 -0.1534576  0.2929627
+`],
+  [`set.seed(1); kronecker(make.dimnames = runif(1) > 0.5, Y = rnorm(2), X = rnorm(2))`,
+    `[1]  0.5234827 -0.9993697 -0.1534576  0.2929627
+`],
+  [`set.seed(1); rowSums(x = matrix(rnorm(9), 3), na.rm = runif(1) > 0.5, dims = 1 + 0 * runif(1))`,
+    `[1]  1.456256  1.251476 -1.080316
+`],
+  [`set.seed(1); rowSums(dims = 1 + 0 * runif(1), na.rm = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `[1]  1.456256  1.251476 -1.080316
+`],
+  [`set.seed(1); colSums(x = matrix(rnorm(9), 3), na.rm = runif(1) > 0.5, dims = 1 + 0 * runif(1))`,
+    `[1] -1.278439  1.104320  1.801535
+`],
+  [`set.seed(1); colSums(dims = 1 + 0 * runif(1), na.rm = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `[1] -1.278439  1.104320  1.801535
+`],
+  [`set.seed(1); rowMeans(x = matrix(rnorm(9), 3), na.rm = runif(1) > 0.5, dims = 1 + 0 * runif(1))`,
+    `[1]  0.4854187  0.4171586 -0.3601052
+`],
+  [`set.seed(1); rowMeans(dims = 1 + 0 * runif(1), na.rm = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `[1]  0.4854187  0.4171586 -0.3601052
+`],
+  [`set.seed(1); colMeans(x = matrix(rnorm(9), 3), na.rm = runif(1) > 0.5, dims = 1 + 0 * runif(1))`,
+    `[1] -0.4261464  0.3681067  0.6005117
+`],
+  [`set.seed(1); colMeans(dims = 1 + 0 * runif(1), na.rm = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `[1] -0.4261464  0.3681067  0.6005117
+`],
+  [`set.seed(1); lower.tri(x = matrix(rnorm(9), 3), diag = runif(1) > 0.5)`,
+    `      [,1]  [,2]  [,3]
+[1,] FALSE FALSE FALSE
+[2,]  TRUE FALSE FALSE
+[3,]  TRUE  TRUE FALSE
+`],
+  [`set.seed(1); lower.tri(diag = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `      [,1]  [,2]  [,3]
+[1,] FALSE FALSE FALSE
+[2,]  TRUE FALSE FALSE
+[3,]  TRUE  TRUE FALSE
+`],
+  [`set.seed(1); upper.tri(x = matrix(rnorm(9), 3), diag = runif(1) > 0.5)`,
+    `      [,1]  [,2]  [,3]
+[1,] FALSE  TRUE  TRUE
+[2,] FALSE FALSE  TRUE
+[3,] FALSE FALSE FALSE
+`],
+  [`set.seed(1); upper.tri(diag = runif(1) > 0.5, x = matrix(rnorm(9), 3))`,
+    `      [,1]  [,2]  [,3]
+[1,] FALSE  TRUE  TRUE
+[2,] FALSE FALSE  TRUE
+[3,] FALSE FALSE FALSE
+`],
+  [`set.seed(1); row(x = matrix(rnorm(6), 2 + (runif(1) > 0.5)), as.factor = runif(1) > 0.5)`,
+    `     [,1] [,2] [,3]
+[1,]    1    1    1
+[2,]    2    2    2
+`],
+  [`set.seed(1); row(as.factor = runif(1) > 0.5, x = matrix(rnorm(6), 2 + (runif(1) > 0.5)))`,
+    `     [,1] [,2] [,3]
+[1,]    1    1    1
+[2,]    2    2    2
+`],
+  [`set.seed(1); col(x = matrix(rnorm(6), 2 + (runif(1) > 0.5)), as.factor = runif(1) > 0.5)`,
+    `     [,1] [,2] [,3]
+[1,]    1    2    3
+[2,]    1    2    3
+`],
+  [`set.seed(1); col(as.factor = runif(1) > 0.5, x = matrix(rnorm(6), 2 + (runif(1) > 0.5)))`,
+    `     [,1] [,2] [,3]
+[1,]    1    2    3
+[2,]    1    2    3
+`],
+  [`set.seed(1); slice.index(x = matrix(rnorm(6), 2 + (runif(1) > 0.5)), MARGIN = 1 + (runif(1) > 0.5))`,
+    `     [,1] [,2]
+[1,]    1    1
+[2,]    2    2
+[3,]    3    3
+`],
+  [`set.seed(1); slice.index(MARGIN = 1 + (runif(1) > 0.5), x = matrix(rnorm(6), 2 + (runif(1) > 0.5)))`,
+    `     [,1] [,2]
+[1,]    1    1
+[2,]    2    2
+[3,]    3    3
+`],
+];
+
+test("the order in which arguments are evaluated is R's", { timeout: 120000 }, () => {
+  const r = rill(IN_ORDER.map(([code]) => `${code}\ncat("\\n----\\n")`).join("\n"));
+  assert.equal(r.stderr, "");
+  const printed = r.stdout.split("\n----\n").map((s) => s.replace(/ +$/gm, "").trim());
+  IN_ORDER.forEach(([code, want], i) => assert.equal(printed[i], want.trim(), code));
+});
+
+// (as R 4.5.3 prints them)
+test("kronecker() keeps names and values paired, also through do.call()", { timeout: 120000 }, () => {
+  const r = rill(`x <- c(1.234, 5.678, 9.1011); y <- c(20.5, 3.25, 1); m <- matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3)
+kronecker(Y = c(1, 10), 1:2, '-')
+kronecker(FUN = '-', 1:2, c(1, 10))
+do.call(kronecker, list(Y = c(1, 10), 1:2, '-'))
+do.call('kronecker', list(FUN = 'paste', 1:2, c('a', 'b'), sep = '-'))
+`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout.replace(/ +$/gm, ""), `[1]  0 -9  1 -8
+[1]  0 -9  1 -8
+[1]  0 -9  1 -8
+[1] "1-a" "1-b" "2-a" "2-b"
+`);
+});
+
+// (as R 4.5.3 prints them)
+test("a complex number with NA in one part is NA in products and sums, and is kept by t()", { timeout: 120000 }, () => {
+  const r = rill(`x <- matrix(c(1i, complex(real = NA, imaginary = 1), 3, 4+1i), 2)
+rowSums(x); colMeans(x); c(1, 2) %*% x; x %x% 1i; Im(t(x)); colSums(x, na.rm = TRUE)
+`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, `[1] 3+1i   NA
+[1]       NA 3.5+0.5i
+     [,1]  [,2]
+[1,]   NA 11+2i
+      [,1]  [,2]
+[1,] -1+0i  0+3i
+[2,]    NA -1+4i
+     [,1] [,2]
+[1,]    1    1
+[2,]    0    1
+[1] 0+1i 7+1i
+`);
+});

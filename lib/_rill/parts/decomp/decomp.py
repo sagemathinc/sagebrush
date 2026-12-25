@@ -6,7 +6,8 @@ import math
 import re
 
 from ...adapt import (NULL, NotSupported, RError, RList, RVector, attr, chr_, dbl, force, has_class, int_, is_df,
-                      is_factor, lgl, listed, reserve, to_strings)
+                      is_factor, lgl, listed, reserve, to_strings,
+                      whole)
 from . import core
 
 NAN = math.nan
@@ -62,7 +63,7 @@ class Ask:
         if isinstance(v, RVector) and not isinstance(v.data, list):
             with reserve(len(v.data), v.type):
                 v = listed(v)
-        self.given[k] = v = listed(v)
+        self.given[k] = v = whole(listed(v))
         return v
 
     def read(self, *names):

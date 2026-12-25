@@ -95,3 +95,134 @@ test("§8.5: the measured peak of each function stays within its reservation", {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /within the reservation/);
 });
+
+// (what R 4.5.3 prints: arguments that write their names, and random ones after set.seed(1), in the order of the help
+// page and reversed)
+const IN_ORDER: [string, string][] = [
+  [`invisible(solve(a = { cat("a "); matrix(c(4,1,2,1,5,3,2,3,6),3) }, b = { cat("b "); 1:3 }, tol = { cat("tol "); 0 }))`,
+    `a b tol`],
+  [`invisible(solve(tol = { cat("tol "); 0 }, b = { cat("b "); 1:3 }, a = { cat("a "); matrix(c(4,1,2,1,5,3,2,3,6),3) }))`,
+    `a b tol`],
+  [`invisible(\`chol2inv\`(x = { cat("x "); chol(matrix(c(4,1,2,1,5,3,2,3,6),3)) }, size = { cat("size "); 2 }))`,
+    `x size`],
+  [`invisible(\`chol2inv\`(size = { cat("size "); 2 }, x = { cat("x "); chol(matrix(c(4,1,2,1,5,3,2,3,6),3)) }))`,
+    `x size`],
+  [`invisible(det(x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }))`,
+    `x`],
+  [`invisible(determinant(x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }, logarithm = { cat("logarithm "); FALSE }))`,
+    `x logarithm`],
+  [`invisible(determinant(logarithm = { cat("logarithm "); FALSE }, x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }))`,
+    `x logarithm`],
+  [`invisible(diag(x = { cat("x "); 5 }, nrow = { cat("nrow "); 2 }, ncol = { cat("ncol "); 3 }))`,
+    `x nrow ncol`],
+  [`invisible(diag(ncol = { cat("ncol "); 3 }, nrow = { cat("nrow "); 2 }, x = { cat("x "); 5 }))`,
+    `x nrow ncol`],
+  [`invisible(diag(x = { cat("x "); c(a = 5, b = 6) }, names = { cat("names "); FALSE }))`,
+    `x`],
+  [`invisible(diag(names = { cat("names "); FALSE }, x = { cat("x "); c(a = 5, b = 6) }))`,
+    `x`],
+  [`invisible(\`diag<-\`(x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }, value = { cat("value "); 1:3 }))`,
+    `x value`],
+  [`invisible(\`diag<-\`(value = { cat("value "); 1:3 }, x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }))`,
+    `x value`],
+  [`invisible(eigen(x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }, symmetric = { cat("symmetric "); TRUE }, only.values = { cat("only.values "); TRUE }))`,
+    `x symmetric only.values`],
+  [`invisible(eigen(only.values = { cat("only.values "); TRUE }, symmetric = { cat("symmetric "); TRUE }, x = { cat("x "); matrix(c(4,1,2,1,5,3,2,3,6),3) }))`,
+    `x symmetric only.values`],
+  [`diag(names = { cat("names "); FALSE }, x = { cat("x "); matrix(1:4, 2, dimnames = list(c('a', 'b'), c('a', 'b'))) })`,
+    `x names [1] 1 4
+`],
+  [`diag(ncol = { cat("ncol "); 2 }, nrow = { cat("nrow "); 1 })`,
+    `nrow ncol      [,1] [,2]
+[1,]    1    0
+`],
+  [`diag(names = stop('never'), 1:2)`,
+    `     [,1] [,2]
+[1,]    1    0
+[2,]    0    2
+`],
+  [`diag(names = stop('never'), nrow = 2)`,
+    `     [,1] [,2]
+[1,]    1    0
+[2,]    0    1
+`],
+  [`tryCatch(\`diag<-\`(value = stop('never'), 1:3), error = function(e) cat('error\\n'))`,
+    `error
+`],
+  [`set.seed(1); solve(a = matrix(rnorm(9), 3), b = rnorm(3))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); solve(b = rnorm(3), a = matrix(rnorm(9), 3))`,
+    `[1]  1.1566199 -0.3183784  1.9019868
+`],
+  [`set.seed(1); \`chol2inv\`(x = matrix(rnorm(9), 3), size = 2 + (runif(1) > 0.5))`,
+    `         [,1]      [,2]
+[1,] 62.27433 23.453991
+[2,] 23.45399  9.210192
+`],
+  [`set.seed(1); \`chol2inv\`(size = 2 + (runif(1) > 0.5), x = matrix(rnorm(9), 3))`,
+    `         [,1]      [,2]
+[1,] 62.27433 23.453991
+[2,] 23.45399  9.210192
+`],
+  [`set.seed(1); as.numeric(determinant(x = matrix(rnorm(9), 3), logarithm = runif(1) > 0.5)$modulus)`,
+    `[1] 1.590488
+`],
+  [`set.seed(1); as.numeric(determinant(logarithm = runif(1) > 0.5, x = matrix(rnorm(9), 3))$modulus)`,
+    `[1] 1.590488
+`],
+  [`set.seed(1); diag(x = rnorm(1), nrow = 2 + (runif(1) > 0.5), ncol = 2 + (runif(1) > 0.5))`,
+    `           [,1]       [,2]       [,3]
+[1,] -0.6264538  0.0000000  0.0000000
+[2,]  0.0000000 -0.6264538  0.0000000
+[3,]  0.0000000  0.0000000 -0.6264538
+`],
+  [`set.seed(1); diag(ncol = 2 + (runif(1) > 0.5), nrow = 2 + (runif(1) > 0.5), x = rnorm(1))`,
+    `           [,1]       [,2]       [,3]
+[1,] -0.6264538  0.0000000  0.0000000
+[2,]  0.0000000 -0.6264538  0.0000000
+[3,]  0.0000000  0.0000000 -0.6264538
+`],
+  [`set.seed(1); diag(x = c(a = rnorm(1), b = 6), names = runif(1) > 0.5)`,
+    `           [,1] [,2]
+[1,] -0.6264538    0
+[2,]  0.0000000    6
+`],
+  [`set.seed(1); diag(names = runif(1) > 0.5, x = c(a = rnorm(1), b = 6))`,
+    `           [,1] [,2]
+[1,] -0.6264538    0
+[2,]  0.0000000    6
+`],
+  [`set.seed(1); \`diag<-\`(x = matrix(rnorm(9), 3), value = rnorm(3))`,
+    `           [,1]       [,2]      [,3]
+[1,] -0.3053884  1.5952808 0.4874291
+[2,]  0.1836433  1.5117812 0.7383247
+[3,] -0.8356286 -0.8204684 0.3898432
+`],
+  [`set.seed(1); \`diag<-\`(value = rnorm(3), x = matrix(rnorm(9), 3))`,
+    `           [,1]       [,2]      [,3]
+[1,] -0.3053884  1.5952808 0.4874291
+[2,]  0.1836433  1.5117812 0.7383247
+[3,] -0.8356286 -0.8204684 0.3898432
+`],
+  [`set.seed(1); eigen(x = crossprod(matrix(rnorm(9), 3)), symmetric = runif(1) > 0.5, only.values = runif(1) > 0.5)$values`,
+    `[1] 3.5239523 1.5898832 0.4515081
+`],
+  [`set.seed(1); eigen(only.values = runif(1) > 0.5, symmetric = runif(1) > 0.5, x = crossprod(matrix(rnorm(9), 3)))$values`,
+    `[1] 3.5239523 1.5898832 0.4515081
+`],
+];
+
+test("the order in which arguments are evaluated is R's", { timeout: 120000 }, () => {
+  const r = rill(IN_ORDER.map(([code]) => `${code}\ncat("\\n----\\n")`).join("\n"));
+  assert.equal(r.stderr, "");
+  const printed = r.stdout.split("\n----\n").map((s) => s.replace(/ +$/gm, "").trim());
+  IN_ORDER.forEach(([code, want], i) => assert.equal(printed[i], want.trim(), code));
+});
+
+test("a complex number with NA in one part counts as NA", { timeout: 120000 }, () => {
+  const r = rill(`z <- complex(real = NA, imaginary = 1); solve(diag(2) + 0i, c(z, 1)); solve(matrix(c(1i, z, 3, 4), 2), 1:2)\n`);
+  assert.deepEqual([r.stdout, r.stderr], [`[1] NA NA
+[1] NA NA
+`, ""]);
+});
