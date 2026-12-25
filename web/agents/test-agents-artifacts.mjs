@@ -2313,22 +2313,25 @@ try {
     await sleep(1500);
     const copy = await call("workspace.read", { path: "/notes/f (copy).py" }).then((r) => r.content.text, (e) => "no copy: " + e.message);
     ok(r2.content.text === "a = 2\n" && /changed or replaced elsewhere/.test(said) && kept === "a = 1\n# mine\n# more\n" && copy === kept, "a change made since is never written over: the person's text stays, and is kept as a copy when the pane closes", { file: r2.content.text, said, kept, copy });
-    // (ART-C3 r3) another file put at the path, at the same revision: the old pane's write is refused (the file's identity)
+    // (ART-C3 r3) another file put at the path, at the same revision: the old pane's write is refused (the file's identity),
+    // and the agent is given another number for it than it had for the first (workspace/given.ts)
     const R = "/notes/r.py";
     await call("workspace.create", { path: R, content: { text: "old\n" } });
     await artifactTurn(R);
     await editHere();
     await until(`!!document.querySelector('${PANE} textarea.code-edit') && document.querySelector('${PANE} .saved').textContent === 'Saved'`);
-    const revOld = (await call("workspace.read", { path: R })).rev;
+    const stored = async () => { const [fid, rev] = (await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").versions([${JSON.stringify(R)}]).then((v) => v[0].version)`)).split(":"); return { fid, rev }; };
+    const was = await stored(), revOld = (await call("workspace.read", { path: R })).rev;
     await call("workspace.rename", { from: R, to: "/notes/r-old.py" });
     await call("workspace.create", { path: R, content: { text: "new\n" } });
-    const revNew = (await call("workspace.read", { path: R })).rev;
+    const now = await stored(), revNew = (await call("workspace.read", { path: R })).rev;
     await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
     await send("Input.insertText", { text: "# mine\n" });
     await sleep(1500);
     const atR = (await call("workspace.read", { path: R })).content.text;
     const saidR = await savedText();
-    ok(revOld === revNew && atR === "new\n" && /replaced|changed/.test(saidR), "another file at the path, at the same revision: the old pane's write is refused, the new file unchanged", { revOld, revNew, atR, saidR });
+    ok(was.rev === now.rev && was.fid !== now.fid && atR === "new\n" && /replaced|changed/.test(saidR), "another file at the path, at the same revision: the old pane's write is refused, the new file unchanged", { was, now, atR, saidR });
+    ok(revOld !== revNew, "…and the agent is given another number for it", { revOld, revNew });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 12000).catch(() => {});
 

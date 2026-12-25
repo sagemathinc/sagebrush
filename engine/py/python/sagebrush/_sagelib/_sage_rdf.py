@@ -823,6 +823,16 @@ class ComplexDoubleField_(_ParentMethods):
         """
         return ComplexDoubleElement(0.0, 1.0)
 
+    def __contains__(self, x):
+        """Whether x is a complex number.
+
+        EXAMPLES::
+
+            sage: 1 in CDF, 1/2 in CDF, CDF(1, 2) in CDF, QQ['t'](5) in CDF, QQ['t'].0 in CDF, '1' in CDF
+            (True, True, True, True, False, False)
+        """
+        return _member(self, x)
+
     def __eq__(self, o):
         return isinstance(o, ComplexDoubleField_)
 
@@ -1135,6 +1145,11 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("MPolynomial", "MFraction"):
+            from _sage_mpoly import _equals_double
+            return _equals_double(o, self)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):

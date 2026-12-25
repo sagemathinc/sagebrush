@@ -1327,7 +1327,8 @@ class Rational(_Fraction):
             return _rational_power(self, e)
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
+        # (to a symbolic power too: before Python 3.14 Fraction calls it with float(self))
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, _sage_ff_mod().IntegerMod)):
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -3982,49 +3983,48 @@ def sigma(n, k=1):
         (56, 130, 4)
         sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
         (13891399238731734720, 41040, 210)
-
-    A negative power's sum is exact (Sage has none)::
-
-        sage: sigma(6, -1), sigma(4, -2)  # sagebrush only
-        (2, 21/16)
+        sage: sigma(6, -1)  # sagebrush only (Sage: AttributeError)
+        2
+        sage: try:  # sagebrush only (Sage: AttributeError)
+        ....:     sigma(6, -10^12)
+        ....: except MemoryError:
+        ....:     print("refused")
+        refused
+        sage: sigma(2.5)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
-    n = _zz_arg(n)
-    # (an integer n != 0 and an integer k >= 0, the package's Integer and
-    # bool included: the product over n's prime powers p^e of
+    # (n and k are integers, or numbers equal to one, as Sage: sigma(7.9) was
+    # sigma(7).  For k >= 0 the product over n's prime powers p^e of
     # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
     # has 41040 divisors.  Each factor is t + (t - 1)/(q - 1) with t = q^e, so
     # nothing larger than the result is formed: q^(e+1) could pass the integer
-    # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
-    # k raises as Sage does.  Any other input takes the sum as before)
+    # limit where the result doesn't, sigma(2, 2^29).  n == 0 raises as Sage
+    # does)
     _refuse_decimal(n)
-    if _inexact_number(n):
-        n = ZZ(n)  # (an integer or a TypeError, as Sage)
-    if isinstance(n, (int, float)) and isinstance(k, int):
-        try:
-            m = int(n)
-        except (ValueError, OverflowError):
-            m = None
-        if m is not None and m == n:
-            if m == 0:
-                # (Sage factors n: its error, not divisors' "n must be nonzero")
-                raise ArithmeticError("factorization of 0 is not defined")
-            if k >= 0:
-                r = 1
-                for p, e in factor(abs(m)):
-                    if k == 0:
-                        r *= e + 1
-                    else:
-                        q = p ** k
-                        t = q ** e
-                        r *= t + (t - 1) // (q - 1)
-                return r
-            # (the sum over the complementary divisors, |n|/d for d)
-            return _q(_Fraction(sigma(m, -k), abs(m) ** -k))
-    q = n._rational_() if type(n).__name__ == "NumberFieldElement" and n._is_rational() else n
-    if isinstance(q, _Fraction) and type(n) is not _Fraction and q.denominator != 1:
-        # (divisors are those of the numerator, as in Sage, which refuses sigma)
-        raise TypeError("no conversion of this rational to integer")
-    return sum(d ** k for d in divisors(n))
+    m = _zz_arg(ZZ(n) if _inexact_number(n) else n)
+    try:
+        k = _zz_arg(k)
+    except (TypeError, ValueError):
+        # (a rational or real exponent: the sum itself, sigma(12, 1/2), where Sage raises)
+        return sum(d ** k for d in divisors(abs(m)))
+    if m == 0:
+        # (Sage factors n: its error, not divisors' "n must be nonzero")
+        raise ArithmeticError("factorization of 0 is not defined")
+    if k < 0:
+        # (the sum over d of (n/d)^k: exact, where Sage raises an AttributeError)
+        from _sage_nt_more import _sigma_reciprocal
+        return _sigma_reciprocal(abs(m), -k)
+    r = 1
+    for p, e in factor(abs(m)):
+        if k == 0:
+            r *= e + 1
+        else:
+            q = p ** k
+            t = q ** e
+            r *= t + (t - 1) // (q - 1)
+    return r
 
 
 def euler_phi(n):
@@ -4034,6 +4034,10 @@ def euler_phi(n):
 
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
+        sage: euler_phi(7/2)  # sagebrush only (Sage: PariError)
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
     """
     if _inexact_number(n):
         # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
