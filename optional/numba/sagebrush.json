@@ -23,7 +23,7 @@
   "private_prefix": "_nb_",
   "distribution": "numba",
   "files": {
-    "py/numba/__init__.py": "c904825e5f50d04488e7d28719bcdb5057e723b65f1be312adf9f60f2298f211",
+    "py/numba/__init__.py": "e6ca3433702ea1e3600dac1d003d7dde8981d665322fe85f9dafd0398af9d9e7",
     "py/numba/config.py": "e8a22a7c9cd6a88548a1438ce6f9235bfe24f96848c093fb4908268fe6dafe34",
     "py/numba/core/__init__.py": "9f7c46ad30bd4bb3cd869964b549626e79e63eea8c5c37905caddbb8db86ed61",
     "py/numba/core/errors.py": "dae95a451757cc27b72a1a21909eee49092f287c6d5b63b78263ea26d9887c2b",

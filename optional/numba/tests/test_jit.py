@@ -41,3 +41,20 @@ def wave(n):
 for options in ({}, {"fastmath": False}, {"fastmath": True}, {"fastmath": {"afn"}}, {"fastmath": {"nnan"}}):
     f = njit(**options)(wave)
     print(abs(f(5000) - wave(5000)) < 1e-12 * wave(5000), "fastmath=True" in numba._sagebrush_report(show=False).split("wave:")[-1])
+
+
+# what numba takes for fastmath, and what it does not
+for value in ({"afn": False}, {"fast": False, "nnan": True}, {"afn": True}, {"typo"}, {"typo": False}, "fast", None, frozenset({"afn"})):
+    try:
+        f = njit(fastmath=value)(wave)
+        f(5000)
+        print("fastmath=True" in numba._sagebrush_report(show=False).split("wave:")[-1])
+    except ValueError as e:
+        print(e)
+import os
+os.environ["NUMBA_DISABLE_JIT"] = "1"
+print(njit(fastmath=True)(wave) is wave, njit(fastmath={"afn"})(wave) is wave)
+del os.environ["NUMBA_DISABLE_JIT"]
+numba.jit_module(fastmath=True)
+wave(5000)
+print("fastmath=True" in numba._sagebrush_report(show=False).split("wave:")[-1])

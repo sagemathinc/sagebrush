@@ -15,63 +15,63 @@
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 134,
+    "line": 145,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 135,
+    "line": 146,
     "construct": "reference",
     "target": "_njit.dispatcher",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 138,
+    "line": 150,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 138,
+    "line": 150,
     "construct": "reference",
     "target": "_njit.fastmath",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 148,
+    "line": 160,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 148,
+    "line": 160,
     "construct": "reference",
     "target": "_njit.report",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 170,
+    "line": 182,
     "construct": "reference",
     "target": "_njit.jit_module",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 180,
+    "line": 192,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 182,
+    "line": 194,
     "construct": "reference",
     "target": "_njit.register_range",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."

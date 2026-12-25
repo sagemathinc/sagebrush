@@ -1252,6 +1252,38 @@ print("can differ from Python's" in _njit.report(), "can differ" in _njit.report
   assert.equal(out, "[] True\n[]\nTrue False\n");
 });
 
+test("fastmath turned on or off for a function also changes the compiled ones that call it", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import math, _njit
+@_njit.dispatcher
+def inner(x):
+    a = 0.0
+    for i in range(2): a = math.cos(x)
+    return a
+@_njit.dispatcher
+def outer(x):
+    a = 0.0
+    for i in range(2): a = inner(x)
+    return a
+xs = [k / 997 for k in range(1, 997)]
+exact = [math.cos(x) for x in xs]
+for on in (False, True, False):
+    _njit.fastmath(inner, on)
+    print([outer(x) for x in xs] == exact, [outer(x) for x in xs] == [inner(x) for x in xs])
+print(_njit.stats(outer)[0] > 5000)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "True True\nFalse True\nTrue True\nTrue\n");
+});
+
+test("the example of the page on @njit is compiled, in Python and as the page says for Sage", () => {
+  const page = readFileSync(join(__dirname, "..", "..", "web", "docs", "njit.md"), "utf8");
+  const code = /```python\n(from numba[^]*?)```/.exec(page)![1].replace("from numba import njit\n", "import _njit; njit = _njit.dispatcher\n") + "print(_njit.stats(energy))\n";
+  assert.match(page, /write `s = float\(0\)` for `s = 0\.0`/);
+  const run = (code: string, ...mode: string[]) => execFileSync(process.execPath, [CLI, ...mode, "-c", code], { encoding: "utf8", timeout: 60000 });
+  assert.equal(run(code), "(1, 0, 0)\n");
+  assert.equal(run(code.replace("s = 0.0", "s = float(0)"), "--sage"), "(1, 0, 0)\n");
+});
+
 test("an np.int64 beside a Python int that is no int64: // and % raise as unmarked", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np, _njit

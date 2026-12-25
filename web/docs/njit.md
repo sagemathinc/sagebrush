@@ -5,7 +5,7 @@ Python loops over numbers are slow, here and everywhere. If you write `@njit` ab
 
 ## How to use it {#use}
 
-In a Python or Sage notebook:
+In a Python notebook:
 
 ```python
 from numba import njit
@@ -24,6 +24,8 @@ energy(np.random.rand(1000), np.random.rand(1000))
 ```
 
 The first call compiles the function for the types of its arguments. That takes some milliseconds. The later calls are fast: this function runs about 19 times faster than without the mark. Only functions you mark are compiled.
+
+In a Sage notebook, write `s = float(0)` for `s = 0.0`: there `0.0` is one of Sage's own real numbers, which are not compiled.
 
 `numba` here is Sagebrush's own small version of the package, with the same decorators, so a program written for numba runs unchanged. There is one thread: `prange` is `range`.
 
@@ -75,7 +77,7 @@ Marking doesn't help where NumPy already does the work: a single `a.sum()` or `a
 
 ## Is the result the same? {#same}
 
-Yes. If a compiled call meets something it can't answer exactly, such as an index out of range or a division by zero, everything it did is undone and Python runs the call instead. Errors and warnings are then Python's own. One small exception: two equal numbers that Python returns as the same object can be two objects.
+Yes. If a compiled call meets something it can't answer exactly, such as an index out of range or a division by zero, everything it did is undone and Python runs the call instead. Errors and warnings are then the ones you get without `@njit`. One small exception: two equal numbers that Python returns as the same object can be two objects.
 
 ## fastmath: speed for the last digits {#fastmath}
 

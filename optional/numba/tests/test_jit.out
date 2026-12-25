@@ -16,3 +16,13 @@ True False
 True True
 True True
 True False
+False
+False
+True
+Unrecognized fastmath flags: {'typo'}
+Unrecognized fastmath flags: {'typo'}
+Expected fastmath option(s) to be either a bool, dict or set
+Expected fastmath option(s) to be either a bool, dict or set
+Expected fastmath option(s) to be either a bool, dict or set
+True True
+True

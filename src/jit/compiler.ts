@@ -151,8 +151,9 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return all && all.map(x => given.has(x) ? x : none(x));
       },
       callee(f, ts) {
-        const e = jitOf(f)!, wrong = e.wrong;
-        guards.push(() => e.wrong === wrong);
+        const e = jitOf(f)!, { wrong, fast: fastmath } = e;
+        // (_njit.fastmath may be called in between)
+        guards.push(() => e.wrong === wrong && e.fast === fastmath);
         if (wrong) return refuse(`it calls ${e.py.__name__}, whose compiled form gave another result than Python`);
         const s = specialize(e, ts);
         guards.push(...s.guards);

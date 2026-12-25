@@ -147,12 +147,15 @@ function report() {
   return [...lines, ...problems].join("\n");
 }
 newBuiltinModule("_njit", m => {
-  m.jit_module = Obj.builtin(() => {
+  m.jit_module = Obj.builtin((fastmath: any = false) => {
     if (disabled()) return null;
     const ns: Obj.PyDict = Obj.getattr(sysExtras._getframe(1), "f_globals");
     for (const [name, f] of [...ns.$m]) {
-      if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f))
-        Obj.dictSet(ns, name, dispatcher(f));
+      if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f)) {
+        const made = dispatcher(f);
+        if (truth(fastmath)) dispatchers.get(made)!.fast = true;
+        Obj.dictSet(ns, name, made);
+      }
     }
     return null;
   }, "jit_module");

@@ -135,7 +135,7 @@ call itself runs as ordinary Python; it is compiled only into the compiled funct
 Off by default. With it a compiled function calls the browser's `exp`, `log`, `sin`, `cos`, `tan`, their inverses, the
 hyperbolic functions and `**` instead of Sagebrush's own, whose results are those of ordinary Python. The browser's can
 differ in the last digits. A small difference can grow where terms cancel, and it can turn a comparison the other way.
-Errors and warnings stay Python's. Sums are not reordered.
+Errors and warnings are those of the unmarked function. Sums are not reordered.
 
 Milliseconds for 20,000 rounds of a loop, the same machine:
 
