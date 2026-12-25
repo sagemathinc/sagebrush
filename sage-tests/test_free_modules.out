@@ -310,3 +310,6 @@ zero vector () (0, 0) [] Integer Ring
 zero vector (2, 0) (1, 0) False True None
 zero vector () (0, 0) [] Integer Ring
 zero vector (2, 0) (1, 0) False True None
+True True True True True True True True True
+1 1 1
+False True True False

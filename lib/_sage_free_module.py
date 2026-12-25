@@ -2,7 +2,7 @@
 
 from fractions import Fraction as _F
 from _sage_matrix import (
-    Matrix, Vector, _BasisVector, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
+    Matrix, Vector, _BasisVector, _EigenSpace, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
     _allocation_allowance, _bounded_list, _bounded_rows, _dim, _ffmat,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim,
 )
@@ -217,15 +217,30 @@ class FreeModule_:
 
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
+            sage: v = zero_matrix(QQ, 2).right_kernel().basis()[0]; v.base_ring(), v[0]//3
+            (Rational Field, 1/3)
         """
         return _ffmat()._Basis(self.gens(), self)
 
-    def _element(self, row):
-        v = Vector(_norm(t) for t in row)
-        v._ring, v._space = self._base, self
+    def _over_base(self, entries):
+        v = Vector(entries)
+        v._ring = self._base
         return v
 
-    def __call__(self, x):
+    def __call__(self, x=0):
+        """The vector with entries x, which must be in the space.
+
+        EXAMPLES::
+
+            sage: V = matrix(QQ, [[1, 0]]).right_kernel(); V([0, 2]), V(0), V.gen(0)
+            ((0, 2), (0, 0), (0, 1))
+            sage: V([1, 2])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 2] is not in free module
+            sage: V = matrix(SR, [[1, 2]]).right_kernel(); v = V([2, -1]); v, v.base_ring(), (v + v).parent() == V
+            ((2, -1), Symbolic Ring, True)
+        """
         if isinstance(x, int) and x == 0:
             _admit_plain_vector(self._degree)
             x = [0] * self._degree
@@ -233,10 +248,18 @@ class FreeModule_:
         if hasattr(x, "__len__") and len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         _admit_plain_vector(self._degree)
-        v = self._element(self._base(t) for t in _bounded_list(x, self._degree))
-        if v not in self:
-            raise TypeError("element %s is not in free module" % list(v))
+        symbolic = self._base is _sa().SR
+        x = [_sa().SR(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
+        if len(x) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        if not (self._contains_symbolic(x) if symbolic else x in self):
+            raise TypeError("element %r is not in free module" % (x,))
+        v = self._over_base(x)
+        v._space = self
         return v
+
+    def zero(self):
+        return _ffmat()._frozen(self(0))
 
     def gens(self):
         """The generators as a tuple of immutable vectors."""
@@ -282,10 +305,20 @@ class FreeModule_:
             sage: V = matrix(QQ, 2, 3, [[1, 2, 3], [2, 4, 6]]).right_kernel()
             sage: V.coordinate_vector([1, 4, -3])
             (1, 4)
+            sage: identity_matrix(QQ, 2).right_kernel().coordinate_vector(vector(QQ, [1, 0]))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: vector is not in free module
         """
         v = _module_entries(v)
         if not self._basis:
-            return Vector([])
+            # (converted to QQ first: '0' and None are 0, and a symbol is a TypeError)
+            v = [0] * self._degree if isinstance(v, int) and v == 0 else _bounded_list(v, self._degree)
+            if len(v) != self._degree:
+                raise TypeError("entries must be a list of length %d" % self._degree)
+            if any(_sa().QQ(0 if x is None else x) != 0 for x in v):
+                raise ArithmeticError("vector is not in free module")
+            return self._over_base([])
         m = Matrix(_sa().QQ, self._basis)
         try:
             return m.solve_left(Vector(_norm(x) for x in _bounded_list(v, self._degree)))
@@ -299,6 +332,29 @@ class FreeModule_:
         """The i-th generator, also written V.i."""
         from operator import index
         return _generator(self, index(i))
+
+    def _contains_symbolic(self, v):
+        """Whether the vector with the entries v is in this subspace over SR.
+
+        EXAMPLES::
+
+            sage: V = matrix(SR, [[1, x], [2, 2*x]]).right_kernel(); v = V.basis()[0]
+            sage: v in V, vector(SR, [1, x]) in V, (v/x).parent() == V, vector(SR, [-2*x, 2]) in V
+            (True, False, True, True)
+        """
+        SR = _sa().SR
+        try:
+            v = [SR(x) for x in v]
+        except (TypeError, ValueError):
+            return False
+        # (a basis vector with a 1 where the others have 0, as a reduced basis has: its coefficient is v's entry)
+        B, pivots = self._basis, []
+        for i, b in enumerate(B):
+            p = next((j for j in range(self._degree) if b[j] == 1 and all(c[j] == 0 for k, c in enumerate(B) if k != i)), None)
+            if p is None:
+                return Matrix(SR, [list(b) for b in B] + [v], self._degree).rank() == len(B)
+            pivots.append(p)
+        return all(bool(v[j] - sum((v[p] * SR(b[j]) for p, b in zip(pivots, B)), SR(0)) == 0) for j in range(self._degree))
 
     def subspace(self, gens):
         """The subspace spanned by gens (over QQ).
@@ -324,9 +380,16 @@ class FreeModule_:
         return self.subspace(gens)
 
     def __eq__(self, other):
-        if isinstance(other, _BasedModule):
+        if isinstance(other, (_BasedModule, _EigenSpace)):
             return other == self
         return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
+
+    def __hash__(self):
+        if self._base is _sa().QQ and len(self._basis) == self._degree:
+            return hash(("QQ^n", self._degree))  # (equal to the ambient space)
+        if self._base is _sa().ZZ and len(self._basis) == self._degree:
+            return hash(("ZZ^n", self._degree))
+        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._basis or ())))
 
     def __contains__(self, v):
         if isinstance(v, dict):
@@ -346,7 +409,21 @@ class FreeModule_:
                 return True
             except ValueError:
                 return False
-        if self._base in (_sa().ZZ, _sa().QQ) and isinstance(v, Vector) and v.base_ring() is _sa().SR:
+        if self._base is _sa().SR:
+            if isinstance(v, int):
+                return v == 0
+            if not (isinstance(v, Vector) or _is_ffvector(v)) or len(v) != self._degree:
+                return False  # (no list)
+            # (where the parents have a coercion between them, as Sage: over SR, a vector of a subspace over QQ, and
+            # into the whole space any vector of characteristic 0; not vector(ZZ, [2, -1]) into a proper subspace)
+            R = v.base_ring()
+            if R is not self._base and (hasattr(R, "characteristic") and R.characteristic()
+                                        or getattr(v, "_space", None) is None and len(self._basis) != self._degree):
+                return False
+            return self._contains_symbolic(v)
+        if isinstance(v, Vector) and v.base_ring() is _sa().SR:
+            if not self._basis:
+                return len(v) == self._degree and all(bool(x == 0) for x in v)
             if not _symbolic_conversion(self, v):
                 return False
             v = _symbolic_entries(v)
@@ -379,6 +456,12 @@ def FreeModule(base, rank, **kwds):
 
         sage: FreeModule(ZZ, 2).gens()
         ((1, 0), (0, 1))
+
+    Equal spaces have equal hashes, whichever way they were made::
+
+        sage: K = matrix(QQ, [[1, 2]]).right_kernel(); U = (QQ^2).span_of_basis([[4, -2]]); Z = FreeModule(ZZ, 2)
+        sage: U == K, len({U, K}), len({Z, vector([1, 2]).parent(), Z.span([[1, 0], [0, 1]])})
+        (True, 1, 1)
     """
     if not kwds:
         if base is _sa().ZZ:
@@ -637,6 +720,8 @@ class _BasedModule:
         return self.basis_matrix().row_space()._basis if self._user_basis and self._basis else self._basis
 
     def __eq__(self, other):
+        if isinstance(other, _EigenSpace):
+            return other == self
         if not isinstance(other, (_BasedModule, FreeModule_)) or self._base is not other._base or self._degree != other._degree:
             return False
         if self is other:
@@ -652,6 +737,12 @@ class _BasedModule:
             return basis is None or (len(basis) == self._degree and all(
                 x == int(i == j) for i, r in enumerate(basis) for j, x in enumerate(r)))
         return self._echelon_basis() == rows
+
+    def __hash__(self):
+        # (as an equal space of FreeModule_, an ambient one too)
+        if self.dimension() == self._degree:
+            return hash(("ZZ^n" if self._base is _sa().ZZ else "QQ^n", self._degree))
+        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._echelon_basis())))
 
 
 def _symbolic_conversion(target, v):
@@ -824,6 +915,9 @@ class VectorSpace_QQ(FreeModule_):
             return False
 
     def __eq__(self, o):
+        if isinstance(o, _EigenSpace):
+            return o == self
+        # (a subspace of full dimension is the space itself)
         return (isinstance(o, (_BasedSpace, FreeModule_)) and o._base is self._base
                 and o._degree == self._degree and o.dimension() == self._degree)
 
@@ -848,6 +942,9 @@ class _AmbientZZ(FreeModule_):
         # a 10^6 x 10^6 identity)
         n, _ = _shape(self._degree, self._degree)
         return [[int(i == j) for j in range(n)] for i in range(n)]
+
+    def __hash__(self):
+        return hash(("ZZ^n", self._degree))
 
     def __repr__(self):
         return "Ambient free module of rank %d over the principal ideal domain Integer Ring" % self._degree

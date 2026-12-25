@@ -336,3 +336,10 @@ for M in (FreeModule(ZZ,2), VectorSpace(QQ,2), FreeModule(ZZ,3).submodule([[1,2,
             B = matrix(v, **kw)
             print("zero vector", kw, B.dimensions(), B.list(), B.base_ring())
         print("zero vector", matrix([v, v]).dimensions(), matrix(QQ, [v]).dimensions(), bool(v), v == 0, block_matrix([[A],[A]], subdivide=False).dimensions() if n else None)
+# equal spaces have equal hashes, whichever way they were made; a symbolic vector and the zero subspace
+A = matrix(QQ, [[1, 2], [2, 4]]); K = A.right_kernel(); E = A.eigenspaces_right()[1][1]; U = (QQ^2).span_of_basis([[4, -2]])
+W = (QQ^2).span_of_basis([[1, 1], [1, -1]]); Z = FreeModule(ZZ, 2); L = Z.span([[1, 0], [0, 1]]); P = vector([1, 2]).parent()
+print(U == K, K == U, U == E, E == U, W == QQ^2, QQ^2 == W, L == Z, Z == P, Z.span([[2, -1]]) == matrix(ZZ, [[1, 2]]).right_kernel())
+print(len({A.right_kernel(), (QQ^2).subspace([[2, -1]])}), len({Z, FreeModule(ZZ, 2)}), len({Z.span([[2, 0]]), Z.span([[2, 0], [4, 0]])}))
+O = (QQ^2).subspace([]); x = SR.var("x")
+print(vector([x, 1]) in O, vector(SR, [0, 0]) in O, vector([x - x, 0]) in O, vector(SR, [0, 0, 0]) in O)

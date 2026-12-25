@@ -606,6 +606,7 @@ class Vector(_FixedLength):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
+    # the subspace it was made in, a basis vector of a kernel; see parent()
     _space = None
 
     def __init__(self, entries=()):
@@ -738,11 +739,7 @@ class Vector(_FixedLength):
     def _linear(self, entries, *others):
         # A linear combination in a shared subspace stays in it. An
         # ambient operand or a change of base ring loses that parent.
-        w = _over_qq(Vector(entries), self, *others)
-        if self._space is not None and w.base_ring() is self.base_ring():
-            if all(isinstance(t, (int, _F)) or getattr(t, "_space", None) is self._space for t in others):
-                w._space = self._space
-        return w
+        return _over_qq(Vector(entries), self, *others)  # (_in_space)
 
     # (as in Sage a new vector)
     def __isub__(self, other):
@@ -955,9 +952,7 @@ class Vector(_FixedLength):
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
             w._ring = _sa().SR if _sr_operand(self) else _sa().QQ
-            if self._ring is _sa().QQ:
-                w._space = self._space
-            return w
+            return _in_space(w, (self, other))
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
@@ -1120,7 +1115,9 @@ class Vector(_FixedLength):
         a, b = self, other
         if not (len(a) == len(b) and len(a) in (3, 7)):
             raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(a), len(b)))
-        return _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
+        r = _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
+        r._space = None  # (not in the subspace that holds self and other)
+        return r
 
     def base_ring(self):
         """ZZ, QQ or QQbar, from the entries.
@@ -1158,6 +1155,13 @@ class Vector(_FixedLength):
             Ambient free module of rank 3 over the principal ideal domain Integer Ring
             sage: vector(QQ, [1, 2, 3]).parent()
             Vector space of dimension 3 over Rational Field
+
+        A basis vector of a subspace, its multiples and their sums are in the
+        subspace::
+
+            sage: V = matrix(QQ, [[1, 0]]).right_kernel(); v = V.basis()[0]
+            sage: v.parent() is V, (v/2 - 3*v).parent() == V, (v + vector(QQ, [1, 1])).parent() == V
+            (True, True, False)
         """
         if self._space is not None:
             return self._space
@@ -1402,7 +1406,7 @@ def _over_qq(r, *operands):
         return r  # (over the ring where the operands met, _over_one)
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
-        return r
+        return _in_space(r, operands)
     if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
         r._ring = operands[0]._ring
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
@@ -1413,7 +1417,7 @@ def _over_qq(r, *operands):
         if E is not None and E is not sa.ZZ and E is not sa.QQ:
             r._ring = E
     if r._ring is not None:
-        return r
+        return _in_space(r, operands)
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
@@ -1421,6 +1425,22 @@ def _over_qq(r, *operands):
     elif all(o._ring is sa.ZZ if isinstance(o, Vector) else isinstance(o, int) for o in operands) and all(isinstance(x, int) for x in list.__iter__(r)):
         # (known, not told by the entries: an assigned 1/2 is refused)
         r._ring = sa.ZZ
+    return _in_space(r, operands)
+
+
+def _in_space(r, operands):
+    """r, marked as in the subspace of its operands when they are vectors of
+    one subspace and numbers, and r is over the subspace's ring."""
+    space = None
+    for o in operands:
+        if isinstance(o, Vector):
+            if o._space is None or space is not None and space != o._space:
+                return r
+            space = o._space
+        elif not isinstance(o, (int, _F)) and type(o).__name__ != "Expression":
+            return r
+    if space is not None and r.base_ring() is space.base_ring():
+        r._space = space
     return r
 
 
@@ -2967,8 +2987,11 @@ class Matrix:
                 v._ring = _sa().SR
                 return v
             if v._ring is not None:
-                return _over_qq(v, self, other)
-            return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
+                v = _over_qq(v, self, other)
+            else:
+                v = _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
+            v._space = None  # (not in the subspace that holds other)
+            return v
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
@@ -4156,7 +4179,7 @@ class Matrix:
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
                 if not extend:
                     lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, k.basis(), e))
+                out.append((lam, _EigenSpace("Rational Field", n, k.basis()).basis(), e))
             elif not extend:
                 continue  # (only the eigenvalues in the base ring)
             else:
@@ -4628,9 +4651,8 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
-        if self._base_name == "Rational Field":
-            return _sage_ffmat._Basis([self._element(r) for r in self._basis], self)
-        return _sage_ffmat._Basis(self._basis, self)
+        vs = [self._element(r) if self._over_qq() else r for r in self._basis]
+        return _sage_ffmat._Basis([_sage_ffmat._frozen(v) for v in vs], self)
 
     def _element(self, row):
         from _sage_free_module import VectorSpace_QQ
@@ -4638,16 +4660,80 @@ class _EigenSpace:
         v._space = self
         return v
 
-    def __call__(self, x):
-        if self._base_name != "Rational Field":
-            raise NotImplementedError("coercion into this eigenspace is not implemented")
+    def gens(self):
+        return tuple(self.basis())
+
+    def gen(self, i=0):
+        B = self.basis()
+        if not 0 <= i < len(B):
+            raise ValueError("Generator %s not defined." % i)
+        return B[i]
+
+    def _over_qq(self):
+        return str(self._base_name) == "Rational Field"
+
+    def _module(self):
+        if not self._over_qq():
+            raise NotImplementedError("this method of an eigenspace over %s is not available in sagebrush yet" % (self._base_name,))
         from _sage_free_module import FreeModule_
-        space = FreeModule_(_sa().QQ, self._degree, [list(r) for r in self._basis])
-        v = space(x)
+        return FreeModule_(_sa().QQ, self._degree, [[_norm(x) for x in list.__iter__(v)] for v in self._basis])
+
+    def __contains__(self, v):
+        return v in self._module()
+
+    def __call__(self, x=0):
+        v = self._module()(x)
         v._space = self
         return v
 
-    gens = basis
+    def __eq__(self, other):
+        """Whether the two spaces have the same vectors, whatever their bases.
+
+        EXAMPLES::
+
+            sage: A = matrix(QQ, [[1, 2], [2, 4]]); E = A.eigenspaces_right()[0][1]; K = A.right_kernel()
+            sage: E == K, K == E, hash(E) == hash(K), E == A.eigenspaces_right()[1][1]
+            (True, True, True, False)
+        """
+        if self is other:
+            return True
+        if isinstance(other, _EigenSpace):
+            return self._over_qq() and other._over_qq() and self._span() == other._span()
+        from _sage_free_module import FreeModule_, _BasedModule
+        return self._over_qq() and isinstance(other, (FreeModule_, _BasedModule)) and self._span() == other
+
+    def _span(self):
+        # (the same space with its echelon basis, as a kernel has it)
+        return self._module().span([list(v) for v in self._basis])
+
+    def coordinate_vector(self, v):
+        """The coordinates of v in the basis.
+
+        EXAMPLES::
+
+            sage: A = matrix(QQ, [[1, 2], [2, 4]]); v = A.eigenvectors_right()[0][1][0]
+            sage: v.parent().coordinate_vector(-3*v)
+            (-3)
+        """
+        return self._module().coordinate_vector(v)
+
+    def subspace(self, gens):
+        """The subspace spanned by gens (over QQ).
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 0], [0, 2]]).eigenspaces_right()[0][1]
+            sage: E.subspace([[2, 4]]) == E.span([[1, 2]]), E.span([[1, 2]]).dimension()
+            (True, 1)
+        """
+        return self._module().subspace(gens)
+
+    span = subspace
+
+    def __hash__(self):
+        if self._over_qq():
+            return hash(self._span())  # (equal to a kernel, or to the whole space)
+        return hash((str(self._base_name), self._degree, len(self._basis)))
 
     def dimension(self):
         """The dimension.
@@ -4681,7 +4767,7 @@ class _EigenSpace:
             sage: E.basis()[0] + VectorSpace(QQ, 2).gen(1)
             (1, 1)
         """
-        return _sa().QQ if self._base_name == "Rational Field" else self._basis[0].base_ring()
+        return _sa().QQ if self._over_qq() else self._basis[0].base_ring()
 
     def basis_matrix(self):
         """The matrix whose rows are the basis.
