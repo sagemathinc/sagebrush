@@ -153,6 +153,9 @@ await w.start();
     ends.push(await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code))));
     sizes.push(x.rows().length);
   }
+  // (opened only: it's given no log to go on with)
+  new ChatIndex({ dir: x.idx, ids: () => [...x.logs.keys()], get: () => null, log: (t) => x.said.push(t) }).stop();
+  const opened = x.rows().length;
   await x.start(); await x.quiet();
   x.I.stop();
   const after = x.rows();
@@ -161,9 +164,22 @@ await w.start();
   await y.start(); await y.quiet();
   y.I.stop();
   ok(ends.every((e) => e === "SIGKILL") && sizes[0] > 0 && sizes.every((n, i) => n >= (sizes[i - 1] ?? 0) && n < after.length), `killed ${ends.length} times on its way: what was in stays in`, { ends, sizes, all: after.length });
+  ok(opened === sizes.at(-1) && !x.said.length, "…and is there as it's opened again, before anything is read anew", { opened, sizes, said: x.said });
   ok(JSON.stringify(after) === JSON.stringify(y.rows()), "…then all of it is, each text once, as in one made at once", { after: after.length, fresh: y.rows().length });
   await y.start();
   ok((await y.find("Question 7:")).hits.length > 10 && !y.said.length, "opened again with nothing new: as it was", y.said);
+
+  // ---- killed with texts taken out and not yet put in again: a turn that goes on in the next part of the log
+  const big = world((d) => synthChat(d, { id: A, title: "long", turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }));
+  const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, "2"], { stdio: ["ignore", "inherit", "inherit"] });
+  const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
+  const torn = new Database(join(big.idx, "index.db"), { readonly: true }), stale = torn.query("SELECT count(*) AS n FROM units WHERE stale = 1").get().n;
+  torn.close();
+  await big.start(); await big.quiet(); big.I.stop();
+  const z = world(() => {});
+  z.logs = big.logs;
+  await z.start(); await z.quiet(); z.I.stop();
+  ok(end === "SIGKILL" && stale > 0 && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), "killed with texts that were to be written again: they are, as in one made at once", { end, stale, rows: big.rows().length, fresh: z.rows().length });
 
   // ---- damaged
   y.I.stop();
