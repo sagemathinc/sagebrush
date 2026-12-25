@@ -312,12 +312,14 @@ try {
     ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
   // (changed in another browser while its editor is open here: said, both texts shown, nothing saved until one is chosen;
   //  the same with a host that doesn't know `seen` yet)
+  // (the two choices come once the thread has been read again, a moment after the sentence)
+  const refused = async () => (await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000)) && (await has(mine, /Keep theirs/, 5000)) && has(mine, /Keep mine/, 5000);
   for (const old of [false, true]) {
     const id = old ? "B-edit-both-older" : "B-edit-both", post = (await read(rank))[0].id, theirs = `Theirs${old ? " again" : ""}: leave the archive folder alone.`, own = `Mine${old ? " again" : ""}: @builder has the empty matrix.`, T = mine + " textarea";
     if (old) before["board.edit"] = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
     await press("Edit", mine); await type(T, own);
     await verb(c1, "board.edit", { post, text: theirs }); await press("Save", mine);
-    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    const said = await refused(), t = await text(mine);
     ok(id, said && t.includes(theirs) && (await val(T)) === own && (await read(rank))[0].text === theirs, "a Save over words changed elsewhere since: it says so, shows the other text, keeps what was typed, and the other text still stands on the host", [said, t, await val(T), (await read(rank))[0]]);
     await press("Keep mine", mine); await sleep(100);
     ok(`${id}-twice`, (await read(rank))[0].text === theirs && (await val(T)) === own, "...the second click of a double click chooses nothing", (await read(rank))[0].text);
@@ -326,7 +328,7 @@ try {
     // (and again, theirs with another date, which stays when only the words are replaced)
     const until = new Date(new Date().getFullYear() + 1, 5, 1, 23, 59, 59).getTime();
     await press("Edit", mine); await type(T, own); await verb(c1, "board.edit", { post, text: `${theirs} Always.`, until }); await press("Save", mine);
-    await has(mine, /Not saved/, 5000); await sleep(700); await press("Keep mine", mine); await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000);
+    await refused(); await sleep(700); await press("Keep mine", mine); await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000);
     const x = (await read(rank))[0];
     ok(`${id}-mine`, x.text === own && x.until === until, "...Keep mine: the person's words replace it, and the date set elsewhere stays", x);
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
@@ -348,7 +350,7 @@ try {
     // (and it's further back in its thread than one answer goes)
     before["board.thread"] = (raw) => { raw.max = 1; };
     await press("Save", mine);
-    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    const said = await refused(), t = await text(mine);
     delete before["board.thread"];
     const x = await first();
     ok(id, said && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both and saves neither`, [said, t, await val(T1), x]);
