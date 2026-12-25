@@ -34,12 +34,13 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
-  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
+  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string }
   | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
-  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number }
+  //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string }
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
   //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
@@ -79,6 +80,8 @@ export interface UserEntry {
   //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; absent, it isn't known whether it went)
   unsent?: true;
   unsent_why?: "full" | "over" | "disconnected" | "run";
+  /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
+  doubt?: true;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a
    *  log); or `here`: whoever answers this chat in the page. It goes to no other by itself; absent (a message kept from
    *  before), it isn't known, and it goes to none */
@@ -145,6 +148,8 @@ export interface Artifact {
   seq?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  /** a file of a host's, by its whole path there, till the page has put it in its place (page/host-agents.ts) */
+  file?: string;
   // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
   location?: string;
 }
@@ -160,7 +165,7 @@ export type Part =
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
   | { kind: "steer"; id: string }
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
-  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number };
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true };
 
 export interface Turn {
   kind: "turn";
@@ -483,9 +488,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const existing = thread.artifacts.find((a) => a.id === e.id);
       // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
       //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}) };
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}) };
       // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
       const personOpened = !!existing && !existing.turn_id;
+      // (a host's, written again: said as its host names it, so put in its place anew (page/host-agents.ts))
+      if (existing && e.id.startsWith("host:")) delete existing.location;
       if (existing) Object.assign(existing, value);
       if (personOpened && !turn.parts.some((p) => p.kind === "artifact" && p.id === e.id)) turn.parts.push({ kind: "artifact", id: e.id });
       if (!existing) {
@@ -510,7 +517,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;
@@ -566,6 +573,12 @@ export function withTurnMeta(was: TurnMeta | undefined, e: { subject?: unknown; 
   if (typeof e.subject === "string") { const s = turnSubject(e.subject); if (s) m.subject = s; else delete m.subject; }
   if (typeof e.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(e.priority)) m.priority = e.priority as TurnPriority;
   return m.subject || m.priority ? m : undefined;
+}
+
+/** Where a turn is that waits for its agent's program to be installed: still waiting ("load"), or not installed ("failed"). */
+export function installOf(turn: Turn): "load" | "failed" | null {
+  const p = turn.parts.find((x) => x.kind === "prep");
+  return p?.kind === "prep" && p.program && p.state !== "ready" ? (p.state === "failed" ? "failed" : "load") : null;
 }
 
 const lastTurn = (thread: Thread, whose: "agent" | "page") => thread.entries.findLast((e): e is Turn => e.kind === "turn" && !!e.here === (whose === "page"));

@@ -125,7 +125,7 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && !!h.skipped;
-    if ("failed" in h) { L.down = L.away ?? h.failed; L.refused = !!h.refused; again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; again(L); return; }
     c2 = h.client;
     L.client = h.client; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = false; clearTimeout(L.timer);
     each(L.state);
@@ -134,6 +134,17 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
   await L.opening;
   if (!first && !quiet && !L.client && L.skipped) return openLink(record, L);
   return !!L.client;
+}
+
+/** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
+ *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
+export function whyAway(name: string, down = ""): string {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "this device is offline";
+  if (/this device was removed|isn't paired|not paired/.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
+  if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
+  if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
+  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
+  return down;
 }
 
 const BEAT_MS = 5000, TICK_MS = 2000, STEADY_MS = 30_000;
@@ -229,11 +240,17 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
 }
 
+/** Calls on the link's connection, whichever it is now. */
+export const callerOf = (L: HostLink) => ({
+  call: (m: string, p?: unknown, ms?: number): Promise<Reply> => (L.client ? L.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: L.down ?? "not connected" }, unsent: true })),
+  get dated() { return !!L.client?.dated; },
+});
+
 /** The link as a Files location needs it (host-location.ts). */
 export function hostConn(record: HostRecord): HostConn {
   const L = linkOf(record);
   return {
-    call: (m, p, ms): Promise<Reply> => (L.client ? L.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: L.down ?? "not connected" } })),
+    call: callerOf(L).call,
     online: () => !!L.client,
     // (this link only: one dropped (the host forgotten) is never opened again from here)
     // (asked for by the page's own parts, over and over: never one that refused this browser, but for a try the person

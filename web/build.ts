@@ -59,6 +59,7 @@ const LATEX_BUNDLES = [
   ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"],
   ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
   ["bib.ts", "sagebrush-latex-bib.js"],
+  ["engine/boxes.mjs", "sagebrush-latex-boxes.js"],
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
@@ -334,7 +335,7 @@ const result = await Bun.build(<any>{
   ],
 });
 for (const f of Object.keys(result.metafile.inputs)) {
-  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+  if (/(^|\/)jit\/(?!(?:dispatch|state|auto|watch)\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
 }
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
@@ -557,7 +558,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; boxes.mjs for framed and tcolorbox; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
@@ -1092,9 +1093,10 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (where "Add a host" installs a host from; not set: the page says hosts can't be added from it)
   const { hostReleasesFrom } = await import("./workspace/hostlink/install-line.ts");
   // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
-  //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
+  //  (agents.js with the placeholder, index.html, chats-early.js, first-paint.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
+  let agentsNamed = "";
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
@@ -1104,9 +1106,15 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     const js = join(DIST, "agents", "agents.js"), text = readFileSync(js, "utf8");
     if (!text.includes(PAGE_BUILD_TOKEN)) throw new Error("agents.js: the page's build id placeholder isn't in it (agents/page/page-version.ts)");
     const h = new Bun.CryptoHasher("sha256");
-    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8")]) h.update(part);
+    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8"), readFileSync(join(here, "agents", "first-paint.js"), "utf8")]) h.update(part);
     const pageBuild = h.digest("hex").slice(0, PAGE_BUILD_TOKEN.length);
     writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild));
+    // (the file the page asks for: the same script by its build's name, which a browser keeps for good (_headers), so a
+    //  reload of the page asks for no script at all. A name of its own, not a ?h= of agents.js: a page of another build
+    //  never gets this one's script by its own name, it's not found)
+    agentsNamed = `agents-${pageBuild}.js`;
+    for (const f of readdirSync(join(DIST, "agents"))) if (/^agents-[0-9a-f]+\.js$/.test(f)) rmSync(join(DIST, "agents", f));
+    copyFileSync(js, join(DIST, "agents", agentsNamed));
     writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
@@ -1122,6 +1130,15 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
   for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
+  {
+    const page = join(DIST, "agents", "index.html");
+    writeFileSync(page, readFileSync(page, "utf8").replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
+      const js = readFileSync(join(here, "agents", `${f}.js`), "utf8");
+      if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
+      return `<script>\n${js}</script>`;
+    }).replaceAll('"/agents/agents.js"', `"/agents/${agentsNamed}"`));
+  }
   // (the reviewed sagebrush-agent tarball the help box points to: not committed; placed in web/agents by the publisher)
   for (const f of readdirSync(join(here, "agents"))) if (/^sagebrush-agent-\d+\.\d+\.\d+\.tgz$/.test(f)) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the person's Autonomous fleet, read only: /agents/fleet/, a page and a script of its own, so none of the fleet
@@ -1146,7 +1163,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

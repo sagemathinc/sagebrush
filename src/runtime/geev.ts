@@ -7,6 +7,8 @@
 //
 // Matrices are by columns and indices start at 1, as in LAPACK: a(i, j) is a[ao + i + j * ld], ao = its offset - 1 - ld.
 
+import { pollInterrupt } from "./ops";
+
 type F = Float64Array;
 
 const SAFMIN = 2 ** -1022, ULP = 2 ** -52;
@@ -193,6 +195,7 @@ function larfRight(m: number, nc: number, v: F, vo: number, tau: number, a: F, o
 function gehd2(n: number, ilo: number, ihi: number, a: F, lda: number, tau: F, w: F): void {
   const ao = -1 - lda;
   for (let i = ilo; i < ihi; i++) {
+    pollInterrupt();
     const v = ao + i + 1 + i * lda;
     a[v] = larfg(ihi - i, a[v], a, v + 1);
     const t = TAU;
@@ -355,6 +358,7 @@ function lahqr(wantt: boolean, n: number, ilo: number, ihi: number, h: F, ldh: n
   for (let i = ihi; i >= ilo;) {
     let l = ilo, found = false;
     for (let its = 0; its <= itmax; its++) {
+      pollInterrupt();
       let k = i;
       for (; k > l; k--) {
         const kk = o + k + k * ldh, sub = abs(h[kk - ldh]); // (h(k, k), h(k, k - 1))
@@ -1066,6 +1070,7 @@ function laqr0(wantt: boolean, n: number, ilo: number, ihi: number, h: F, ldh: n
     wi[ro + i] = q[7];
   };
   for (let it = 30 * Math.max(10, nh0); it > 0; it--) {
+    pollInterrupt();
     if (kbot < ilo) return 0;
     let ktop = kbot;
     while (ktop > ilo && at(ktop, ktop - 1) !== 0) ktop--;
@@ -1373,8 +1378,9 @@ function trevc(n: number, t: F, z: F): void {
 
 // kernels/geev's dgeev: the eigenvalues d + i e, and with `vectors` the eigenvectors (z's columns, before their
 // normalization), of the balanced matrix h (n x n by columns, destroyed), whose rows and columns outside lo..hi (from
-// 1) are already triangular; null if the QR algorithm did not converge
-export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean): { d: F; e: F; z: F | null } | null {
+// 1) are already triangular; null if the QR algorithm did not converge. "schur" stops at the Schur form, as dgees: it is
+// left in h, and z has the Schur vectors.
+export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean | "schur"): { d: F; e: F; z: F | null } | null {
   const d = new Float64Array(n), e = new Float64Array(n), tau = new Float64Array(n), w = new Float64Array(n);
   gehd2(n, lo, hi, h, n, tau, w);
   let z: F | null = null;
@@ -1382,6 +1388,7 @@ export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean):
     z = new Float64Array(n * n);
     for (let i = 0; i < n; i++) z[i + i * n] = 1;
     for (let i = hi - 1; i >= lo; i--) {
+      pollInterrupt();
       larfLeft(hi - i, hi - i, h, i + (i - 1) * n, tau[i - 1], z, i + i * n, n);
     }
   }
@@ -1391,16 +1398,18 @@ export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean):
   }
   if (lo !== hi) {
     let info = 1, kbot = hi;
-    if (n <= NMIN) kbot = info = lahqr(vectors, n, lo, hi, h, n, d, e, 0, lo, hi, z, n);
-    if (info !== 0 && n >= NL) info = laqr0(vectors, n, lo, kbot, h, n, d, e, 0, lo, hi, z, n, true);
+    if (n <= NMIN) kbot = info = lahqr(!!vectors, n, lo, hi, h, n, d, e, 0, lo, hi, z, n);
+    if (info !== 0 && n >= NL) info = laqr0(!!vectors, n, lo, kbot, h, n, d, e, 0, lo, hi, z, n, true);
     else if (info !== 0) {
       const l = new Float64Array(NL * NL);
       for (let j = 0; j < n; j++) l.set(h.subarray(j * n, j * n + n), j * NL);
-      info = laqr0(vectors, NL, lo, kbot, l, NL, d, e, 0, lo, hi, z, n, true);
+      info = laqr0(!!vectors, NL, lo, kbot, l, NL, d, e, 0, lo, hi, z, n, true);
       for (let j = 0; j < n; j++) h.set(l.subarray(j * NL, j * NL + n), j * n);
     }
     if (info !== 0) return null;
   }
-  if (z) trevc(n, h, z);
+  if (vectors === "schur") {
+    for (let j = 1; j <= n; j++) for (let i = j + 2; i <= n; i++) h[i - 1 + (j - 1) * n] = 0;
+  } else if (z) trevc(n, h, z);
   return { d, e, z };
 }

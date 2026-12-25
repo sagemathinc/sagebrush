@@ -80,7 +80,7 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ok(S({ status: "no updates (not installed from a release)", url: false }).hand && S({ service: false }).hand && S({ installed: false, ready: "0.1.4" }).ready === undefined, "a host that can't replace itself is updated by hand");
   // (the updater's own words for each failure, host/src/release/upgrade.ts)
   const words = [["the manifest expired 2026-01-01T00:00:00Z (an old release replayed, or updates frozen)", /past its date/], ["the manifest's signature doesn't match an accepted release key", /isn't signed/], ["the key statement isn't signed by the recovery key", /isn't signed/], ["this host has no release key built in", /isn't signed/],
-    ["the manifest is for the dev channel, not this host's stable", /another channel/], ["0.1.4 has no build for darwin-x64", /no program for that computer/], ["0.1.4 is already here (bin/current or bin/previous) with other bytes than the release's: not replaced", /number of one/],
+    ["the manifest is for the dev channel, not this host's stable", /another channel/], ["0.1.4 has no build for darwin-x64", /no program for that kind of machine/], ["0.1.4 is already here (bin/current or bin/previous) with other bytes than the release's: not replaced", /number of one/],
     ["ENOSPC: no space left on device, write", /disk is full/], ["sagebrush-host-linux-x64's sha256 is aaaa…, not the manifest's bbbb…", /threw it away/], ["manifest.json: HTTP 404", /couldn't download/], ["the download stalled", /couldn't download/], ["Unable to connect. Is the computer able to access the url?", /couldn't download/], ["the manifest isn't JSON", /failed/]].filter(([w, re]) => !re.test(troubleWords(w)));
   ok(words.length === 0, "each of the updater's failures in plain words", words);
   ok([null, 5, "x", [], {}, { version: 3 }, { version: "1" }, { version: "0.1.3\n" }].every((x) => readStatus(x) === null) && readStatus({ version: "0.1.3", draining: { to: "x" }, note: "x", turns: -1 }).draining === undefined, "what isn't a host's status isn't read as one");
@@ -129,6 +129,15 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   const mine = pageRelays([], ["dev.sagebrush.example"], dev);
   ok(JSON.stringify(mine) === '["wss://dev.sagebrush.example"]' && allowedRelay(site.relay, mine), "on a host named for it, the page's own origin is an allowed relay (wss://<host>/relay)", mine);
   ok(pageRelays(["wss://r.example"], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" }).join() === "wss://r.example" && !allowedRelay("wss://sagebrush.example/relay", pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" })), "on any other host, only the named origins (production's page doesn't use its own)");
+  {
+    // (the two sites one build serves: each page allows its own origin's relay, never the other's)
+    const { DEFAULT_RELAY_SELF_HOSTS, relaySelfHostsFrom } = await import("../../csp-policy.mts");
+    const names = relaySelfHostsFrom(DEFAULT_RELAY_SELF_HOSTS), at = (h) => ({ protocol: "https:", host: h, hostname: h });
+    const [d, p] = ["dev.sagebrush.space", "sagebrush.space"].map((h) => ({ h, allowed: pageRelays([], names, at(h)) }));
+    ok(names.length === 2 && d.allowed.join() === "wss://dev.sagebrush.space" && p.allowed.join() === "wss://sagebrush.space", "one build serves DEV and production: each page allows the relay on its own origin alone", { d, p });
+    ok(allowedRelay("wss://sagebrush.space/relay", p.allowed, at(p.h)) && !allowedRelay("wss://dev.sagebrush.space/relay", p.allowed, at(p.h)) && !allowedRelay("wss://sagebrush.space/relay", d.allowed, at(d.h)), "…production's page never uses DEV's relay, nor DEV's page production's");
+    ok(["www.sagebrush.space", "sagebrush.space.example", "linux-dev.sagebrush.space"].every((h) => pageRelays([], names, at(h)).length === 0), "…and a page on any other host allows none");
+  }
   ok(pageRelays([], ["dev.sagebrush.example"], { ...dev, protocol: "http:" }).length === 0 && pageRelays([], ["dev.sagebrush.example"], undefined).length === 0, "…and not over http:, nor with no location");
   ok(JSON.stringify(pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "dev.sagebrush.example:8443", hostname: "dev.sagebrush.example" })) === '["wss://dev.sagebrush.example:8443"]', "…its own origin exactly, port and all");
   // (Codex #21808 r1: a link's relay that the URL parser would resolve to another base, or that has an empty query or
@@ -243,6 +252,17 @@ const rec = hostRecords(storage)[0];
   // (forgotten while the browser is being asked how it stands with this device: the page's own try dials nothing)
   const gave = new AbortController(), gone = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, signal: gave.signal, loopback: async () => { gave.abort(); return "granted"; }, quiet: true });
   ok("failed" in gone && !ways.length, "a host forgotten while the page's own try is on its way: nothing is dialed", { ways, gone });
+  // (only a no is a no: a host that couldn't answer just now, or a relay that couldn't check, may the next time)
+  const saying = (...rs) => async () => ({ client: { call: async () => rs.length > 1 ? rs.shift() : rs[0], close() {} } });
+  const two = { ...rec, port: H.loopbackPort }, says = async (code) => { let ways = 0; const r = await openHost(two, { ...opts, connect: async (a, o) => ("port" in a.way ? (ways++, connectHost(a, o)) : (ways++, saying({ error: { code, message: "no" } })())) }); r.client?.close(); return [ways, !!r.client]; };
+  const full = await says(-32603), not = await says(-32003);
+  ok(full.join() === "2,true" && not.join() === "1,false", "an error that isn't a no: the host's other way in is tried; its no is a no", { full, not });
+  // (let go at the host only when the host says so: a relay's own "not admitted" isn't that)
+  const letGo = async (reason) => { let n = 0; return (await forgetHost(rec, { ...opts, storage: memStorage(), connect: async () => ({ client: { call: async () => (n++ ? { closed: { code: 4403, reason } } : { result: {} }), close() {} } }) })).removedAtHost; };
+  ok(await letGo("this device was removed") === true && !(await Promise.all(["not admitted: sign in", "no device was removed", "another device was removed"].map(letGo))).some(Boolean), "forgetting a host: it let this browser go only if it's the host that says so");
+  const code = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, st0 = memStorage();
+  const late = await pairFromLink(code, { ...opts, storage: st0, connect: saying({ timeout: true }) });
+  ok(!late.ok && /may have this browser now\. Open the same link again to finish/.test(late.message) && !/refused/.test(late.message), "a pairing that got no answer: not said to be refused", late.message);
   const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
   ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
   if ("client" in loop) loop.client.close();

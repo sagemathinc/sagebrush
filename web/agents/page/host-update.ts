@@ -1,5 +1,5 @@
 // A host's version and its updates on the page. New versions download by themselves there, signed and checked; one is
-// installed only when the person says so, here or on that computer (host/src/release/admin.ts: host.status, host.check,
+// installed only when the person says so, here or on that host (host/src/release/admin.ts: host.status, host.check,
 // host.upgrade). Shown quietly: a line on the host's own page and in "Your hosts", and a small word on its heading in the
 // chat list when one is ready. Never a popup.
 // - An update waits for the running turns ("when idle"), or stops them ("now"). While it waits the host takes no new
@@ -9,7 +9,7 @@
 //   (host-agents.ts once).
 // - What came of it is what the host says when it's back: the new version, or the one before, with why.
 // - An update begun elsewhere (another tab, that computer's own command line) is shown the same: the host tells every page.
-import { compare, losses, plain, readStatus, turnsWords, versionOf, versionWords, type HostStatus } from "../../workspace/hostlink/host-update";
+import { compare, count, losses, plain, readStatus, turnsWords, versionOf, versionWords, type HostStatus } from "../../workspace/hostlink/host-update";
 import { installLine, shellWord } from "../../workspace/hostlink/install-line";
 import { commandLine, RELEASE } from "./host-install";
 import { openLink, type HostLink } from "./host-live";
@@ -68,8 +68,9 @@ function follow(link: HostLink) {
     const s = readStatus(x), g = going;
     status = s; kind = s ? "" : "odd";
     if (s?.draining) {
+      // (what came of a button pressed while it waits stays: only the wait's own change ends it)
+      if (g?.step !== "draining" || g.now !== s.draining.now) said = "";
       going = { from: s.version, ...s.draining, step: "draining" };
-      said = "";
       pollSoon();
     } else if (g && g.step !== "asked") {
       going = null;
@@ -118,7 +119,7 @@ function follow(link: HostLink) {
   onState();
 
   const turnsThere = () => status?.turns ?? (going?.step === "draining" ? going.waiting : link.busy?.());
-  async function call(params: { when?: "idle" | "now"; version?: string; cancel?: true }) {
+  async function call(params: { when?: "idle" | "now"; version?: string; turns?: number; rollback?: true; cancel?: true }) {
     const c = link.client;
     if (!c) return;
     // (its program is checked once more before it says yes)
@@ -126,6 +127,16 @@ function follow(link: HostLink) {
     if (r.closed || link.client !== c) return;
     if (a.ok === true) return a;
     if (going?.step === "asked") going = null;
+    // (another turn began there since it was last asked how it is: nothing was stopped, and the person decides again, on
+    //  the count in its answer. Told before it's asked for the rest, which may never come: a message held back goes now)
+    const n = count(a.more);
+    if (n) {
+      if (status) status = { ...status, turns: n };
+      if (going?.step === "draining") going = { ...going, waiting: n };
+      tell();
+      void ask(1);
+      return "more" as const;
+    }
     said = r.timeout ? "The host hasn't answered yet." : `${params.cancel ? "Not cancelled" : "Not updated"}: ${plain(a.error ?? r.error?.message) || "the host didn't say why"}.`.replace(/\.\.$/, ".");
     tell();
     // (why it said no may be in how it is now: what was ready isn't any more, say)
@@ -166,17 +177,22 @@ function follow(link: HostLink) {
       said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed ? "" : "The host didn't answer.";
       tell();
     },
-    /** `to`: the version the person was shown. The host takes no other one for it. */
-    async update(now: boolean, to: string) {
+    /** `to`: the version the person was shown, and `turns` how many running ones "now" was said to stop: the host takes no
+     *  other version for it, and stops no more. False: more run by then, so nothing was begun. */
+    async update(now: boolean, to: string, turns?: number): Promise<boolean> {
       if (!going) {
-        if (status?.ready !== to || !link.client) return;
+        if (status?.ready !== to || !link.client) return true;
         said = "";
         going = { from: status.version, to, now, waiting: turnsThere() ?? 0, paused: true, step: "asked" };
         tell();
       }
-      const a = await call({ when: now ? "now" : "idle", version: to });
+      // (one going back to an older version is told so: the host turns neither into the other)
+      const back = going.step === "draining" && compare(going.to, going.from) < 0;
+      const a = await call({ when: now ? "now" : "idle", version: to, ...(back ? { rollback: true as const } : {}), ...(now && turns !== undefined ? { turns } : {}) });
+      if (a === "more") return false;
       // (the host's own word of it, host.status, has mostly come first)
       if (a && going?.step === "asked") { going = { ...going, to: versionOf(a.to) ?? going.to, paused: now || !a.notebooks, step: "draining" }; tell(); }
+      return true;
     },
     async cancel() { cancelled = true; if (!(await call({ cancel: true }))) cancelled = false; },
   };
@@ -190,14 +206,16 @@ type Hand = { stop?: true | "maybe"; add?: true; dir?: string };
 /** Whether a restart now would cut more short than it would have as the person read it. */
 const more = (now: There, had: There, idle: boolean) => now.terminals > had.terminals || (!idle && (now.notebooks > had.notebooks || (now.turns ?? 0) > (had.turns ?? 0)));
 /** The line about a host's version, with what can be done about it: drawn anew as that changes, for as long as it's in
- *  dialog `d`. */
-export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
+ *  dialog `d`. `brief` is told its first words each time (a host's own window has a line of its own for them); there, how
+ *  it's updated by hand is open, as the person came to read it. */
+export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text: string) => void): HTMLElement {
   const u = updatesOf(link), box = Object.assign(document.createElement("div"), { className: "host-ver" });
   const text = Object.assign(document.createElement("span"), { className: "host-ver-text" }), acts = Object.assign(document.createElement("span"), { className: "host-ver-acts" });
   const under = Object.assign(document.createElement("div"), { className: "host-ver-more muted" }), hand = document.createElement("details");
   text.setAttribute("role", "status");
   box.append(text, " ", acts, under, hand);
   box.tabIndex = -1;
+  hand.open = !!brief;
   let asking = false, choosing = false, changed = false, shown = "", by = "", seen = false, look = 0;
 
   function now(): { text: string; detail?: string; words?: string; asks?: true; acts: Button[]; hand?: Hand } {
@@ -206,11 +224,13 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
       choosing = false;
       const c = compare(g.to, g.from), doing = c > 0 ? "Updating to" : c < 0 ? "Going back to" : "Restarting";
       const what = c === 0 ? doing : `${doing} ${g.to}`;
-      if (g.step === "late") return { text: "It hasn't come back yet", detail: "This page keeps trying to reach it. If it stays away, look at it on that computer.", acts: [] };
+      if (g.step === "late") return { text: "It hasn't come back yet", detail: "This page keeps trying to reach it. If it stays away, look at it there.", acts: [] };
       if (g.step === "away") return { text: link.away === "connecting again" ? "Connecting again…" : "Restarting…", detail: "This page connects to it again by itself.", acts: [] };
+      // (said of a button pressed meanwhile: it has changed there, or the host didn't answer)
+      const tail = [u.said, changed ? CHANGED : ""].filter(Boolean).map((x) => ` ${x}`).join("");
       const had = u.there, cost = losses(had), stop: Button[] = on ? [{ label: `Now (${cost?.now ?? "stops what runs"})`, act: () => begin(g.to, had, true) }, { label: "Cancel", act: () => u.cancel() }] : [];
-      if (g.step === "draining" && !g.now && !g.paused) return { text: `${what} once its notebooks are closed`, detail: `${losses({ notebooks: had.notebooks })?.there ?? "A notebook with variables"} there: restarting would lose them. It waits a day at most, and takes messages meanwhile.${changed ? ` ${CHANGED}` : ""}`, acts: stop };
-      if (g.step === "draining" && !g.now && g.waiting) return { text: `${what} once ${turnsWords(g.waiting)} ${g.waiting === 1 ? "ends" : "end"}`, detail: `It takes no new messages until then.${changed ? ` ${CHANGED}` : ""}`, acts: stop };
+      if (g.step === "draining" && !g.now && !g.paused) return { text: `${what} once its notebooks are closed`, detail: `${losses({ notebooks: had.notebooks })?.there ?? "A notebook with variables"} there: restarting would lose them. It waits a day at most, and takes messages meanwhile.${tail}`, acts: stop };
+      if (g.step === "draining" && !g.now && g.waiting) return { text: `${what} once ${turnsWords(g.waiting)} ${g.waiting === 1 ? "ends" : "end"}`, detail: `It takes no new messages until then.${tail}`, acts: stop };
       return { text: `${what}…`, acts: [] };
     }
     if (u.kind === "old") return { text: "Too old to be updated from here", acts: [], hand: { stop: "maybe" } };
@@ -228,7 +248,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
     choosing = false;
     return {
       text: w.text, detail: [u.said, changed ? CHANGED : "", w.detail].filter(Boolean).join(" "), words: w.words,
-      ...(w.hand ? { hand: { ...(s.service && s.installed ? {} : { stop: true as const, add: true as const }), ...(s.dir ? { dir: s.dir } : {}) } } : {}),
+      ...(w.hand ? { hand: { ...(s.service && s.installed ? {} : { stop: true as const }), ...(s.installed ? {} : { add: true as const }), ...(s.dir ? { dir: s.dir } : {}) } } : {}),
       acts: !on ? [] : to ? [{ label: "Update", act: () => begin(to) }] : w.check ? [{ label: "Check now", act: () => u.check() }] : [],
     };
   }
@@ -249,7 +269,8 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
     const n = u.there;
     if (had ? more(n, had, !atOnce) : n.turns === undefined || losses(n)) { changed = !!had; choosing = !u.going; draw(); if (!had) acts.querySelector("button")?.focus(); return; }
     choosing = false;
-    await u.update(atOnce, to);
+    // (as many as the button said, also where fewer run by now: another begun meanwhile is no more than was agreed to)
+    if (!(await u.update(atOnce, to, had?.turns ?? n.turns))) { changed = true; choosing = !u.going; }
   }
   function off() { u.told.delete(draw); clearTimeout(look); }
   function draw() {
@@ -261,6 +282,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
     if (m.asks) look = window.setTimeout(() => { if (!asking) void u.ask(1, SURE_MS); }, POLL_MS);
     if (key === shown) return;
     shown = key;
+    brief?.(m.text);
     const at = acts.contains(document.activeElement) ? document.activeElement!.textContent : null;
     box.hidden = !m.text;
     box.classList.toggle("asks", !!m.asks);
@@ -285,8 +307,8 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
   function byHand(h: Hand): HTMLElement[] {
     const say = (t: string) => Object.assign(document.createElement("p"), { className: "muted small", textContent: t }), run = h.stop === true ? "Stop it where it runs, then run" : "Run";
     const maybe = h.stop === "maybe" ? [say("If it was started by hand there, stop it first. If its folder isn't ~/.sagebrush-host, add --dir and that folder.")] : [], keeps = "It keeps its chats, and this browser stays paired.";
-    if (!RELEASE) return [say(`${run} the host's installer (install.sh) again on that computer, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
-    return [say(`${run} this in a terminal on that computer. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
+    if (!RELEASE) return [say(`${run} the host's installer (install.sh) again on that host, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
+    return [say(`${run} this in a terminal on that host. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
   }
   d.addEventListener("close", off);
   if (d.isConnected) { u.told.add(draw); draw(); }

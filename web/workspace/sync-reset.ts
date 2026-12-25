@@ -104,8 +104,9 @@ export async function resetSyncHere(w: Workspace): Promise<void> {
  * the one after it); the lifecycle epoch, moved on (every owner's lifecycle before it fenced); and, for the lease's
  * namespace and those queued for their ledgers' deletion (at most OBSOLETE.max), the dseq allocator (a dseq is never
  * reused in its namespace, so a re-enable of the same namespace sends after what the server has from this device),
- * the rebuild's counter, the sender's intent revision and the ledger's revision.  A few gets, bounded. */
-export const KEPT_COUNTERS = ["dseq", "rebuildN", "intentRev", "ledgerRev"] as const;
+ * the rebuild's counter, the last generation a rebuild took (what an ended connection still does for one of before
+ * never meets another of the same number), the sender's intent revision and the ledger's revision.  A few gets, bounded. */
+export const KEPT_COUNTERS = ["dseq", "rebuildN", "genNext", "intentRev", "ledgerRev"] as const;
 async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
   const out: [string, unknown][] = [];
   const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown } | undefined;

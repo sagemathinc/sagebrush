@@ -578,11 +578,11 @@ function offlineSerial(f) {
 // files checked in this worker's lifetime (in memory, never stored, §4)
 const offlineVerified = new Set();
 
-// the catalog, its caps checked again here (§3; web/offline-inventory.mts OFFLINE_CAPS: 600 files, 72 MiB stored, 16 MiB an entry;
+// the catalog, its caps checked again here (§3; web/offline-inventory.mts OFFLINE_CAPS: 600 files, 80 MiB stored, 16 MiB an entry;
 // the 64 MiB above is the separate buffering budget, unchanged)
 const lazyKey = new Map(LAZY.map((p) => [new URL(p, scope).pathname, new URL(p, scope).href]));
 const lazyPaths = [...lazyKey.keys()];
-const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 72 * MiB;
+const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 80 * MiB;
 
 // the probe (§16): a cached same-origin body read with this script's own buffer, once, before any ingestion
 let probed;

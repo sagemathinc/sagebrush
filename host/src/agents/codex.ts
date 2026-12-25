@@ -8,11 +8,15 @@
 // interrupt); a thread Codex can't resume for any other reason (a busy database, a provider or folder not found) stays
 // the conversation's, and the turn says why; only a thread Codex says it no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
-import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
-import { toolOutcome, toolWords } from "./tools.ts";
+import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
+import { heldFolder } from "./folder.ts";
+import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
+import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
+import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -29,18 +33,26 @@ export function isLimitError(err: any): boolean {
   return /usage limit|rate limit|too many requests|\b429\b/i.test(String(err.message ?? err));
 }
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
+type ModeOpts = ReturnType<typeof codexModeOpts>;
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
 type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): void };
 type Proc = {
-  p: Subprocess<"pipe", "pipe", "pipe">; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
+  p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** it has answered anything yet; it stopped before that, for want of room for its processes */
+  said: boolean; noRoom: boolean;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
    *  read once its thread is known, then emptied */
   lives: (() => boolean)[];
+  /** its mode (another one: another process, the same thread), what it asked the person and waits for, and the changes
+   *  of files it said it would make, by item: what an approval of them is for */
+  mode: string; cwd: string; asks: Asks; changes: Map<string, string>;
+  /** the request that waits for each such item, with the changes the person is shown */
+  shown: Map<string, { ask: string; changes: string }>;
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -63,7 +75,11 @@ export function findRollout(home: string, thread: string): string | null {
 }
 
 export type CodexOptions = {
+  /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
+   *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
   cwd: string;
+  heldIn?: (chat: string) => string;
+  temps?: () => { slashTmp: boolean; tmpdir: boolean };
   /** the program (programs.ts find()), and folders for its PATH (its helpers, rg among them) */
   bin: () => string;
   pathDirs?: () => string[];
@@ -79,8 +95,15 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (turn/start's model and effort) */
-  opts?: (chat: string) => { model?: string; effort?: string };
+  /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number, runs: boolean) => void;
+  /** the conversation's chosen model and thinking level (turn/start's model and effort), and its sandbox and approval
+   *  policy (modes.ts; none: full access, never asking) */
+  opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
+  /** what it asks before doing it, in a mode that asks (without this, all of it is refused), and -c overrides of any mode
+   *  but the default: the host's own tools it needn't ask about */
+  approve?: Approve;
+  quiet?: string[];
 };
 
 export class CodexDriver {
@@ -97,7 +120,7 @@ export class CodexDriver {
   running(chat: string) { return this.procs.has(chat); }
   /** The process ends; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
-    me.dead = true; this.all.delete(me);
+    me.dead = true; this.all.delete(me); me.asks.end();
     const h = me.turn; me.turn = null;
     try { me.p.kill(9); } catch {}
     h?.end("error", "Codex stopped.");
@@ -110,6 +133,8 @@ export class CodexDriver {
     this.procs.delete(chat);
     if (me.turn || me.claims > 0) me.stale = true; else this.kill(me);
   }
+  /** Every conversation's process on this sign-in ends, as drop() does. */
+  dropAccount(id: string) { for (const [chat, me] of [...this.procs]) if (me.account.id === id) this.drop(chat); }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
   stopAll() {
@@ -122,18 +147,28 @@ export class CodexDriver {
 
   /** The conversation's process for `account`. `live`: whether the turn asking still wants it (a turn that ended while
    *  the process started doesn't, so a dropped process starting for it never records a thread). */
-  private async ensure(chat: string, account: Account, live: () => boolean = () => true): Promise<Proc> {
-    const have = this.procs.get(chat);
-    if (have && !have.dead && have.account.id === account.id) {
+  private async ensure(chat: string, account: Account, live: () => boolean = () => true, tries = 0, since = Date.now()): Promise<Proc> {
+    // (a machine with no room for another process just now has some later: the turn starts late)
+    const later = async (e: unknown) => {
+      const wanted = () => live() && !this.stopped;
+      if (!wanted() || Date.now() - since > BUSY_FOR_MS) throw e;
+      await Bun.sleep(busyWait(tries));
+      if (!wanted()) throw e;
+      return this.ensure(chat, account, live, tries + 1, since);
+    };
+    const have = this.procs.get(chat), mode = this.o.opts?.(chat).mode;
+    // (one this host doesn't know throws: nothing starts)
+    const may: ModeOpts = codexModeOpts(mode), cwd = mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
+    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "") && have.cwd === cwd) {
       have.claims++;
       // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
       //  dropped meanwhile, as long as some turn that asked for it still runs)
       if (have.thread === null) have.lives.push(live);
-      try { await have.ready; } catch (e) { have.claims--; throw e; }
+      try { await have.ready; } catch (e) { have.claims--; if (have.noRoom) return later(e); throw e; }
       return have;
     }
     if (have) this.drop(chat);
-    const home = codexHome(account), cwd = this.o.cwd;
+    const home = codexHome(account);
     // (the conversation's thread when this process started: if another process records one meanwhile, this one is
     //  stale and never records over it)
     const atSpawn = this.o.thread(chat);
@@ -143,7 +178,7 @@ export class CodexDriver {
     const k = this.o.kept?.(chat);
     if (k && existsSync(k.file) && !k.rel.split(/[\\/]/).includes("..")) {
       const to = join(home, k.rel);
-      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyFileSync(k.file, to); }
+      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyRecord(k.file, to); }
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
@@ -151,22 +186,32 @@ export class CodexDriver {
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
-    const p = spawn([this.o.bin(), ...overrides, "app-server"], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
+    let p!: Proc["p"], place: Place | undefined;
+    try { place = placeFor([this.o.bin(), ...overrides, ...codexModeArgs(mode, this.o.temps?.()), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
+    catch (e) { place?.over(); if (isBusy(e)) return later(e); throw e; }
+    const its = place;
+    void p.exited.then(() => its.over());
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
+      mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
         me.wait.set(rid, resolve);
-        try { send({ jsonrpc: "2.0", id: rid, method, params }); } catch (e: any) { me.wait.delete(rid); resolve({ error: { message: String(e?.message ?? e) } }); }
+        try { send({ jsonrpc: "2.0", id: rid, method, params }); } catch (e: any) {
+          // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
+          setTimeout(() => { if (me.wait.delete(rid)) resolve({ error: { message: String(e?.message ?? e) } }); }, me.said ? 0 : GONE_MS);
+        }
       }),
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
+    this.o.onProcess?.(p.pid, true);
+    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     this.procs.set(chat, me);
     this.all.add(me);
-    (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
+    const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
       let buf = "";
@@ -176,10 +221,15 @@ export class CodexDriver {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           let m: Msg; try { m = JSON.parse(line); } catch { continue; }
+          me.said = true;
           if (m.id !== undefined && !m.method && me.wait.has(m.id as number)) { me.wait.get(m.id as number)!(m); me.wait.delete(m.id as number); continue; }
-          // (a request from Codex (an approval): none is expected with approvals off; answered no, so nothing waits)
-          if (m.id !== undefined && m.method) { try { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported here" } }); } catch {} continue; }
+          if (m.id !== undefined && m.method) { this.asked(me, m, (x) => { if (!me.dead) try { send({ jsonrpc: "2.0", id: m.id, ...x }); } catch {} }); continue; }
           if (me.dead) continue;
+          if (m.method === "serverRequest/resolved") { me.asks.cancel(String(m.params?.requestId)); continue; }
+          // (as it last said them: they can still grow after it named them first)
+          const it = m.method === "item/started" && m.params?.item?.type === "fileChange" ? m.params.item : m.method === "item/fileChange/patchUpdated" ? { id: m.params?.itemId, changes: m.params?.changes } : null;
+          if (it) { const c = codexChanges(it.changes); if (c) me.changes.set(String(it.id), c); else me.changes.delete(String(it.id)); this.changed(me, String(it.id)); }
+          else if (m.method === "item/completed") { me.changes.delete(String(m.params?.item?.id)); me.shown.delete(String(m.params?.item?.id)); }
           if (m.method === "account/rateLimits/updated") safely(() => this.rateLimits(account.id, m.params?.rateLimits ?? m.params));
           try { me.turn?.onNote(m); } catch {}
         }
@@ -187,17 +237,26 @@ export class CodexDriver {
       const killed = me.dead;
       me.dead = true;
       this.all.delete(me);
+      me.asks.end();
       if (this.procs.get(chat) === me) this.procs.delete(chat);
-      for (const r of me.wait.values()) r({ error: { message: "Codex stopped." } });
-      me.wait.clear();
       const h = me.turn; me.turn = null;
-      if (!killed) h?.end("error", tailOf(me.errTail, "Codex stopped."));
+      // (why, for what waits for its answers too: it may be ended as it starts)
+      let why = "";
+      if (!killed) {
+        const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
+        await Promise.race([errDone, Bun.sleep(500)]);
+        if (over && p.signalCode === "SIGKILL" && its.outOfMemory()) why = noMemory("Codex");
+        else me.noRoom = !me.said && (isBusy(me.errTail) || its.noRoom());
+      }
+      for (const r of me.wait.values()) r({ error: { message: why || "Codex stopped." } });
+      me.wait.clear();
+      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
       if (init.error) throw new Error(String(init.error.message));
       me.note("initialized");
-      const opts = { cwd, approvalPolicy: "never", sandbox: "danger-full-access" };
+      const opts = { cwd, ...may };
       const known = this.o.thread(chat);
       let r: Msg | null = known && THREAD_RE.test(known) ? await me.req("thread/resume", { threadId: known, ...opts, excludeTurns: true }) : null;
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
@@ -207,6 +266,9 @@ export class CodexDriver {
       if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
+      // (as this computer's Codex settings, or its administrator's, have it: never run with more than was chosen)
+      const no = codexDiffers(mode, r.result);
+      if (no) throw new Error(`Codex doesn't keep to what this conversation may do: ${no}. Nothing was run`);
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
@@ -219,8 +281,23 @@ export class CodexDriver {
       if (this.procs.get(chat) === me || (wanted && this.o.thread(chat) === atSpawn)) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
     })();
     try { await me.ready; }
-    catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); throw e; }
+    catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); if (me.noRoom) return later(e); throw e; }
     return me;
+  }
+
+  /** Codex asks before it does something (a mode that asks): the person decides, and it waits. Anything else it asks, or
+   *  with no turn running, is answered no, so nothing waits. */
+  private asked(me: Proc, m: Msg, send: (x: { result: unknown } | { error: unknown }) => void) {
+    const item = String(m.params?.itemId), changes = me.changes.get(item) ?? null, q = codexApproval(m.method!, m.params, changes);
+    if (!q) return send({ error: { code: -32601, message: "not supported here" } });
+    if (changes !== null && m.method === "item/fileChange/requestApproval") me.shown.set(item, { ask: String(m.id), changes });
+    me.asks.ask(String(m.id), me.turn ? q.a : null, (r) => send({ result: q.reply(r) }));
+  }
+
+  /** An item's changes were said again: the person was shown others, so their yes wouldn't be to these. */
+  private changed(me: Proc, item: string) {
+    const s = me.shown.get(item);
+    if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
   /** Codex's rate limits (primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
@@ -278,11 +355,11 @@ export class CodexDriver {
       calls.set(id, { at: Date.now(), tool, on, input });
       emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
     };
-    const toolFinished = (id: string, ok: boolean, output: string) => {
+    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = [c.on, toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
-      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line.slice(0, 200), ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+      const line = callRow(c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
+      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
     const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);
@@ -296,7 +373,7 @@ export class CodexDriver {
     // (this turn lets go of its process: a dropped one ends now)
     const letGo = () => {
       const me = mine;
-      if (me?.turn === hooks) me.turn = null;
+      if (me?.turn === hooks) { me.turn = null; me.asks.refuse(); }
       if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
     const finish = (status: string, err?: string, limit = false) => {
@@ -348,7 +425,7 @@ export class CodexDriver {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
             const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
-            toolFinished(it.id, ok, String(out ?? ""));
+            toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
         } else if (m.method === "thread/tokenUsage/updated" && pr.tokenUsage?.last) {
           usedAny = true;
@@ -428,6 +505,7 @@ export class CodexDriver {
           if (codexTurn && !me.stale && !me.dead) {
             hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
               .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); });
+            me.asks.refuse();
           } else endIt();
         }
         end("interrupted");

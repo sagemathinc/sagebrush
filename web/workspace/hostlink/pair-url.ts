@@ -74,7 +74,7 @@ export async function siteServesRelay(loc: { origin: string }, ask: typeof fetch
 }
 
 /** The relays this page allows: the origins its build names, and its own origin as wss: when the page is served over
- *  https: from one of `selfHosts` (the build's SAGEBRUSH_RELAY_SELF_HOSTS, csp-policy.mts: DEV's host, where the site
+ *  https: from one of `selfHosts` (the build's SAGEBRUSH_RELAY_SELF_HOSTS, csp-policy.mts: DEV's host and production's, where the site
  *  Worker serves the hosted relay under /relay). */
 export function pageRelays(named: readonly string[], selfHosts: readonly string[], loc?: { protocol: string; host: string; hostname: string }): readonly string[] {
   if (!loc || loc.protocol !== "https:" || !selfHosts.includes(loc.hostname.toLowerCase())) return named;

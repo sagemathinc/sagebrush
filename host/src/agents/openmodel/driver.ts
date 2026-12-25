@@ -272,7 +272,7 @@ export class OpenModelDriver {
           },
           onStep: (s) => {
             const c = calls.get(s);
-            if (c && s.result) emit({ type: "tool_call_finished", call: c.id, status: s.result.isError ? "error" : "ok", summary: this.scrub(s.result.text.split("\n")[0]).slice(0, 200), ...toolBody(this.scrub(JSON.stringify(s.args ?? {})), this.scrub(s.result.text)), duration_ms: Date.now() - c.at });
+            if (c && s.result) emit({ type: "tool_call_finished", call: c.id, status: s.result.isError ? "error" : "ok", summary: s.result.why ?? this.scrub(s.result.text.split("\n")[0]).slice(0, 200), ...toolBody(this.scrub(JSON.stringify(s.args ?? {})), this.scrub(s.result.text)), duration_ms: Date.now() - c.at });
             else if (s.tool === "final" && s.args?.answer && !streamed.has(msgId(s.turn))) say(msgId(s.turn), String(s.args.answer));
           },
         });

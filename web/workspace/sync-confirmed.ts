@@ -341,7 +341,7 @@ export async function applyOps(
   w: Workspace,
   ns: string,
   ops: SyncOp[],
-  opts: { prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
+  opts: { after?: number; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
 ): Promise<Applied> {
   const stores = [...new Set(["syncIndex", META, ...(opts.stores ?? [])])];
   let at = 0, pages = 0, carry = 0, cursor = 0;
@@ -357,6 +357,9 @@ export async function applyOps(
       const prefix = opts.prefix ?? genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
       const ck = opts.cursorAt ?? cursorKey(ns);
       cursor = ((await req(meta.get(ck))) as number | undefined) ?? 0;
+      // (what these ops go on from isn't here: a rebuild has put its own index, which ends earlier, in the place of the one
+      // they were read for.  Nothing is written: the cursor would pass over what comes between for good)
+      if (cursor < (at ? ops[at - 1].seq : opts.after ?? 0) || (opts.still && !(await opts.still(meta)))) throw new Error("this page of the log is for another index");
       // (D5: only the suffix past the durable cursor is reduced; anything at or below it is an echo's only)
       while (at < ops.length && ops[at].seq <= cursor) at++;
       const rec = (await req(meta.get(crecordKey(prefix)))) as CRecord | undefined;
@@ -432,7 +435,7 @@ export async function applyOps(
  * rows, the cursor and the view's difference on the entries, in one transaction; then the changes told, and the
  * contents of entries forgotten dropped (after their transaction, as emptying Trash does).
  */
-export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], hooks: { onLarge?: (tx: IDBTransaction, large: LargeApplied) => Promise<void>; afterLarge?: (gen: string) => Promise<void>; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> } = {}): Promise<Applied & { listed: [string, ListedWhy][] }> {
+export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], hooks: { after?: number; onLarge?: (tx: IDBTransaction, large: LargeApplied) => Promise<void>; afterLarge?: (gen: string) => Promise<void>; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> } = {}): Promise<Applied & { listed: [string, ListedWhy][] }> {
   const cap = await capNow();
   return (async () => {
     const told: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [], renamed: SyncRenamed[] = [];
@@ -479,6 +482,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     let r: Applied;
     try {
       r = await applyOps(w, ns, ops, {
+        after: hooks.after,
         stores: VIEW_STORES,
         // (each page holding the workspace's lock: an ordinary change's hold, refused while quarantined or after a
         // reset elsewhere, the durability witness brought up to its commit; never across a large move's own pages)
@@ -757,13 +761,14 @@ async function noteAgain(tx: IDBTransaction, ns: string, ids: string[]) {
 /** What pull has verified (e2e PR 5c, sync-seal.ts PullState), kept with the cursor. */
 export const sealedPullKey = (ns: string) => `sync:${ns}:sealedPull`;
 
-export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
+export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; after?: number; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
   const { runReplay, startReplay, startForget, comingKey } = await import("./sync-replay.ts");
   const { rewriting } = await import("./sync-rewrite.ts");
   for (let tries = 0; ; tries++) {
     try {
       await runReplay(w, page.ns);
       await applyConfirmed(w, page.ns, page.ops, {
+        after: page.after,
         sealed: page.sealed,
         docKeys: page.docKeys,
         onLarge: async (tx, large) => {

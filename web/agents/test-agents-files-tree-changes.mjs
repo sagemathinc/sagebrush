@@ -349,6 +349,35 @@ try {
     ok("SF-copy-kind", (await soon(`${REG}.versions(['/Plan (copy).board.json']).then((v) => !('missing' in v[0]))`)) && !(await names()).some((p) => /Plan\.board \(/.test(p)), "a whiteboard's copy: Plan (copy).board.json, a whiteboard", (await names()).filter((p) => /Plan/.test(p)));
   });
 
+  // ---- a whiteboard on another place is only looked at: none is made there, and one moved there says so
+  await part("SF-board-there", async () => {
+    const items = async (at) => { await ev(`(${placeRow(at)}.querySelector('.ft-plus').click(), true)`); const v = await ev(`({ items: [...document.querySelectorAll('.ft-menu button')].map((b) => b.firstElementChild.textContent), title: ${placeRow(at)}.querySelector('.ft-plus').title })`); await ev(`(document.querySelector('.ft-menu')?.remove(), true)`); return v; };
+    const there = await items(M), here = await items("browser");
+    ok("SF-board-there-menu", !there.items.includes("New whiteboard") && !/whiteboard/.test(there.title) && there.items.includes("New notebook") && here.items.includes("New whiteboard") && /whiteboard/.test(here.title), "New whiteboard only where it can be drawn on", { there, here });
+    await ev(`${REG}.create('/Sketch.board.json', new TextEncoder().encode(JSON.stringify({ format: 'sagebrush-board', version: 1, title: 'Sketch', nodes: [], edges: [] }))).then(() => true)`);
+    await rowSoon("/Sketch.board.json");
+    await focused(row("/Sketch.board.json")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+    ok("SF-board-there-moved", await soon(`/^Moved 1 file.*The whiteboard can only be looked at there, not drawn on/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said that it can only be looked at", await toastText());
+    await make("/plain.txt", "p"); await rowSoon("/plain.txt");
+    await focused(row("/plain.txt")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+    ok("SF-board-there-plain", await soon(`/^Moved 1 file(?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "…any other file: not a word more", await toastText());
+    // (in a folder, copied or moved: what's in it counts, not what it's called)
+    const files = async (dir, all) => { await ev(`${REG}.mkdir(${JSON.stringify(dir)}).then(() => true)`); for (const [n, t] of all) await make(`${dir}/${n}`, t); await rowSoon(dir); };
+    const over = async (dir, how) => { await focused(row(dir)); await press(...how); await focused(placeRow(M)); await press(...PASTE); };
+    const board = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Map", nodes: [], edges: [] }), SAID = (verb, more) => soon(`/^${verb} [12] files?${more}/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`);
+    await files("/Notes", [["Map.board.json", board], ["notes.txt", "n"]]);
+    await over("/Notes", COPY);
+    ok("SF-board-there-folder", await SAID("Copied", ".*The whiteboard can only be looked at there, not drawn on"), "a folder with a whiteboard in it copied there: said as well", await toastText());
+    await files("/Moved", [["Map.board.json", board], ["notes.txt", "n"]]);
+    await over("/Moved", CUT);
+    ok("SF-board-there-folder-moved", await SAID("Moved", ".*The whiteboard can only be looked at there, not drawn on"), "…and moved", await toastText());
+    for (const [name, how, verb] of [["/Folder.board.json", COPY, "Copied"], ["/Other.board.json", CUT, "Moved"]]) {
+      await files(name, [["notes.txt", "n"]]);
+      await over(name, how);
+      ok(`SF-board-there-name-${verb}`, await SAID(verb, "(?!.*[Ww]hiteboard)"), `a folder only called as one, ${verb.toLowerCase()}: not a word of it`, await toastText());
+    }
+  });
+
   // ---- New with a name that's taken: said, and asked again; the next name is made
   await part("SF-new-taken", async () => {
     await make("/taken.txt", "mine");

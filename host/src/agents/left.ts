@@ -1,0 +1,123 @@
+// What this host's agents run now (Claude Code, Codex, an open model's command, a scheduled script, and every command
+// under them), on disk, so that a host that was killed outright ends what it left at its next start: an agent left
+// running still writes the conversation's session, and what its commands do nobody sees. The list is looked over every
+// second or so, so a command is known also when what started it is gone by then. What had left its agent before the host
+// was killed (a server started to stay) isn't in it, and stays.
+// A process is known by its id and when it started, so no other program that was given the same id is ever ended.
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startedAt, statOf } from "../kernels/started.ts";
+
+type Run = { pid: number; started: string };
+/** `by`: the host process they belong to. */
+type Kept = { by: Run; runs: Run[] };
+const isRun = (x: any): x is Run => Number.isSafeInteger(x?.pid) && x.pid > 1 && typeof x.started === "string" && !!x.started;
+
+/** Whether the host that wrote a list still runs; while a process has its number, a host whose start isn't known, in the
+ *  list or now, counts as running. */
+function runsStill(by: any): boolean {
+  if (!Number.isSafeInteger(by?.pid) || by.pid <= 1) return false;
+  const at = startedAt(by.pid);
+  if (at !== null) return !by.started || at === by.started;
+  if (process.platform === "linux") return false; // (it has ended: one that only waits to be collected too)
+  try { process.kill(by.pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+}
+
+/** Every process now (none that has ended and only waits to be collected), with what's right under each. */
+type Table = { started: Map<number, string>; under: Map<number, number[]> };
+function table(): Table {
+  const started = new Map<number, string>(), under = new Map<number, number[]>();
+  const add = (pid: number, parent: number, at: string) => { started.set(pid, at); const u = under.get(parent); if (u) u.push(pid); else under.set(parent, [pid]); };
+  if (process.platform === "linux") {
+    for (const n of readdirSync("/proc")) if (/^\d+$/.test(n)) { const s = statOf(Number(n)); if (s) add(Number(n), s.parent, s.started); }
+  } else {
+    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,stat=,lstart="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10_000, maxBuffer: 16 << 20 });
+    for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(l); if (m && !m[3].startsWith("Z")) add(Number(m[1]), Number(m[2]), m[4]); }
+  }
+  return { started, under };
+}
+/** `pid` and every process under it. */
+function family(t: Table, pid: number): Set<number> {
+  const all = new Set([pid]);
+  for (const p of all) for (const u of t.under.get(p) ?? []) all.add(u);
+  return all;
+}
+
+/** How often the list is looked over while anything runs: at least this long between, and never more than a fiftieth of
+ *  the time (a computer with very many processes). */
+const LOOK_MS = 1000, LOOK_SHARE = 50;
+const LIST = /^(\d{1,10})-[0-9a-f]{8}\.json(\.part)?$/;
+
+/** Keeps this host's list in the folder `dir`, a file for each host process, so none writes over another's. `endLeft`:
+ *  what a killed host left there is ended (once, before anything runs). `onProcess`: a program of its own started, or
+ *  ended. */
+export function runningPrograms(dir: string, log: (s: string) => void = () => {}) {
+  const me: Run = { pid: process.pid, started: startedAt(process.pid) ?? "" }, file = join(dir, `${me.pid}-${randomBytes(4).toString("hex")}.json`);
+  const runs = new Map<number, string>();
+  // (what the last look found under each: written again with whatever starts or ends before the next one)
+  let found = new Map<number, Map<number, string>>();
+  let written = "", said = "", timer: ReturnType<typeof setTimeout> | undefined;
+  /** The list as it is now, written if it's another than the last one that was (one that couldn't be is tried again at
+   *  the next look; not flushed to the disk: what a power cut loses, it ended too). */
+  const save = (t?: Table) => {
+    if (t) { found = new Map(); for (const [pid, at] of runs) if (t.started.get(pid) === at) found.set(pid, new Map([...family(t, pid)].map((p) => [p, t.started.get(p)!]))); }
+    const all = new Map<number, string>();
+    for (const [pid, at] of runs) { for (const [p, s] of found.get(pid) ?? []) all.set(p, s); all.set(pid, at); }
+    me.started ||= startedAt(me.pid) ?? "";
+    const text = JSON.stringify({ by: me, runs: [...all].map(([pid, started]) => ({ pid, started })) } satisfies Kept);
+    if (text === written) return;
+    try {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (runs.size) { writeFileSync(`${file}.part`, text, { mode: 0o600 }); renameSync(`${file}.part`, file); } else rmSync(file, { force: true });
+      written = text; said = "";
+    } catch (e) { const why = (e as Error).message; if (why !== said) log(`[agents] the list of running programs wasn't written, and is tried again: ${why}`); said = why; }
+  };
+  const look = () => {
+    timer = undefined;
+    const from = performance.now();
+    try { save(runs.size ? table() : undefined); } catch (e) { log(`[agents] the running programs weren't looked over: ${(e as Error).message}`); }
+    if (runs.size || said) again(Math.max(LOOK_MS, (performance.now() - from) * LOOK_SHARE));
+  };
+  const again = (ms: number) => { timer ??= setTimeout(look, ms); (timer as { unref?: () => void }).unref?.(); };
+
+  /** What `kept` lists that still runs, and what's under it: never this host itself, nor what it has started (an agent
+   *  that was left may be what started it). */
+  const left = (kept: Kept, t: Table) => {
+    const mine = family(t, process.pid), out = new Set<number>();
+    for (const r of kept.runs) if (isRun(r) && t.started.get(r.pid) === r.started) for (const p of family(t, r.pid)) if (!mine.has(p)) out.add(p);
+    return out;
+  };
+  return {
+    endLeft() {
+      let names: string[];
+      try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") log(`[agents] what a killed host left running couldn't be looked up: ${(e as Error).message}`); return; }
+      for (const n of names) {
+        const m = LIST.exec(n), f = join(dir, n);
+        if (!m) continue;
+        if (m[2]) { if (startedAt(Number(m[1])) === null) try { rmSync(f, { force: true }); } catch {} continue; }
+        let text: string, k: Kept;
+        // (one that can't be read is left for the next start)
+        try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what a host left running couldn't be read; it's kept: ${(e as Error).message}`); continue; }
+        try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what a host left running wasn't one; it's removed"); try { rmSync(f, { force: true }); } catch {} continue; }
+        // (another host running on this folder: they're its own)
+        if (runsStill(k.by)) continue;
+        try {
+          // (held first, till nothing new is found under them: one that's starting another can't slip through)
+          const all = new Set<number>(), sig = (p: number, s: NodeJS.Signals) => { try { process.kill(p, s); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; } };
+          for (let i = 0; i < 20; i++) { const more = [...left(k, table())].filter((p) => !all.has(p)); if (!more.length) break; for (const p of more) { all.add(p); sig(p, "SIGSTOP"); } }
+          const ended = [...all].map((p) => sig(p, "SIGKILL"));
+          if (ended.length) log(`[agents] ended ${ended.length} process${ended.length === 1 ? "" : "es"} left from before the host was killed`);
+          if (ended.every(Boolean)) rmSync(f, { force: true }); else log("[agents] …but not all of them could be; tried again at the next start");
+        } catch (e) { log(`[agents] what a killed host left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); }
+      }
+    },
+    onProcess(pid: number | undefined, on: boolean) {
+      if (!pid) return;
+      found.delete(pid);
+      if (on) { const at = startedAt(pid); if (!at) return; runs.set(pid, at); } else if (!runs.delete(pid)) return;
+      save(); again(on ? LOOK_MS / 4 : LOOK_MS);
+    },
+  };
+}

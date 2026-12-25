@@ -57,7 +57,7 @@ let draftTimer = 0;
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
  *  in the last week. */
-function onHosts(): (id: string) => boolean {
+export function onHosts(): (id: string) => boolean {
   let ids: Set<string> | null = null;
   const kept = () => { const s = new Set<string>(); try { for (const l of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (Array.isArray(l)) for (const c of l) s.add(c?.id); } catch {} return s; };
   return (id) => !!hostAgents?.has(id) || (isNewHostChat(id) && Date.now() - parseInt(id.split("-")[1], 36) < 7 * 86_400_000) || (ids ??= kept()).has(id);
@@ -121,7 +121,7 @@ export function flushDrafts() {
   }
   const there = onHosts();
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
-  if (stored) l = l.filter((e) => ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
+  if (stored) l = l.filter((e) => !e.chat || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
   // (the composer's chat keeps its drafts; the others' longest go first, then by id, so the same ones always go)
   const others = [...Object.keys(d).map((id) => ({ id, n: d[id].length, go: () => { if (typed.has(id) && !draftsPending.has(id) && had.get(id) === d[id]) draftsPending.set(id, d[id]); delete d[id]; } })),
     ...l.map((e) => ({ id: e.chat, n: e.text.length, go: () => { l = l.filter((x) => x !== e); } }))]
@@ -170,12 +170,12 @@ export function draftChanged(value: string, byPage: boolean) {
  *  the hosts were of as this page came up, for that account alone (HOST_EARLY). */
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
-type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
+type Early = { /** "": typed for a new chat, before there was one */ chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
 const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
 const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (): Early[] => {
   // (this browser's own chats' words wait as long as their drafts do)
-  try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && (!ofHost(e.chat) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
+  try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
 const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HOST_EARLY, JSON.stringify(l)); else localStorage.removeItem(HOST_EARLY); } catch {} };
@@ -250,6 +250,36 @@ async function take(id: string, words = "") {
   const was = draftOf === id ? editor.value : draftsPending.get(id) ?? kept(id), ends = !!words.trim() && `\n\n${was}`.endsWith(`\n\n${words}`);
   const texts = mine.map((e) => e.text);
   drafted(id, ends ? below(below(was.slice(0, was.length - words.length).replace(/\n\n$/, ""), texts), [words]) : below(was, texts), was, mine);
+}
+/** Words typed in a chat's box before this page was there (first-paint.js), begun on the draft it had then (`from`): as if
+ *  they had been typed in this page, so a newer draft another tab has saved since stays, with these beside it. */
+export function typedBefore(id: string, words: string, from: string) {
+  const own = !ofHost(id) && !waits(id), its = own ? taken.get(id) ?? [] : [];
+  // (closed pages' words put in its box since)
+  const all = below(words, its.map((e) => e.text));
+  if (draftOf === id && editor.value !== all) editor.value = all;
+  if (own) had.set(id, from);
+  putDraft(id, all);
+}
+/** Words typed for a new chat before the page was there: kept under no chat till it's made (its place may be asked). */
+export function forNew(words: string) {
+  hold();
+  writeEarly([...readEarly().filter((e) => !own(e, "")), { chat: "", page, of: ownerNow() ?? of, at: Date.now(), text: words }]);
+}
+/** …and now it's the chat shown. */
+export function newDraft(id: string, words: string) {
+  const was = draftOf === id ? editor.value : draftsPending.get(id) ?? kept(id);
+  drafted(id, below(was, [words]), was, readEarly().filter((e) => own(e, "")));
+  doneApart();
+}
+/** Those of a page left before it was there: in the chat shown, if nothing was said or written in it yet. */
+export async function takeNew(id: string) {
+  const its = (e: Early) => !e.chat && ours(e);
+  if (!readEarly().some(its)) return;
+  const free = await left();
+  if (draftOf !== id || waits(id) || editor.value.trim() || current().entries.length) return;
+  const mine = readEarly().filter((e) => its(e) && e.page !== page && free(e)).sort((a, b) => a.at - b.at);
+  if (mine.length) drafted(id, below("", mine.map((e) => e.text)), "", mine);
 }
 /** The same for every other chat that's known here (`known`) and isn't the one being written in. */
 export function earlyDrafts(known: (id: string) => boolean) {

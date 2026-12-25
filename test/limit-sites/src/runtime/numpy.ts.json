@@ -269,16 +269,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"
- },
- "src/runtime/numpy.ts :: cutArray :: if (shape.length >= OBJ_MAXDIMS) { #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
- },
  "src/runtime/numpy.ts :: discover :: if (depth + s.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -343,7 +333,7 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "An integer address cannot identify managed storage."
-  },
+ },
  "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -369,15 +359,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
  },
- "src/runtime/numpy.ts :: hasStr :: const hasStr = (x: any, depth = 0): boolean => depth < MAX_DIMS && isSeq(x) && !strLike(x) && Array.isArray(x) && x.some((v) => strLike(v) || hasStr(v, depth + 1)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which nested data is read, as NumPy's discovery stops there; NumPy's semantics, not a Sagebrush limit"
- },
  "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "Exact overlap for these inputs needs a more general stride intersection test."
+ },
+ "src/runtime/numpy.ts :: holdsMatrix :: if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: how deep the search of nested lists for a numpy.matrix goes, MAX_DIMS as in discover, past which building the array raises NumPy's own ValueError"
  },
  "src/runtime/numpy.ts :: holdsObjArray :: if (!isSeq(x) || strLike(x) || anyArray(x) || path.length >= MAX_DIMS || path.includes(x)) return false; #0": {
   "class": "none",
@@ -604,11 +594,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: readSeqs :: if (!isSeq(x) || x instanceof Ty.PyRange || x instanceof Ty.PyBigRange || depth >= MAX_DIMS || protocolSeq(x)) return x; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which nested data is read, as NumPy's discovery stops there; NumPy's semantics, not a Sagebrush limit"
- },
  "src/runtime/numpy.ts :: refuse :: if (objBackend.denseLimit !== null && n > objBackend.denseLimit) refuse(); #0": {
   "class": "none",
   "owner": "python",
@@ -719,31 +704,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "The dtype conversion passes on errors for a flat iterator, an unknown name or an unsupported dtype."
- },
- "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
  "src/runtime/numpy.ts :: ssize :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -758,31 +718,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "NumPy's NPY_MAXDIMS bound on array rank, including range shapes and string discovery, is part of the reference semantics."
- },
- "src/runtime/numpy.ts :: ssize :: if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null; #0": {
-  "class": "none",
-  "owner": "Python runtime",
-  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit"
- },
- "src/runtime/numpy.ts :: ssize :: printopts.threshold = Number(threshold); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
- },
- "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
- },
- "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
- },
- "src/runtime/numpy.ts :: ssize :: return strSort(s, axis === null ? 0 : normAxis(intNum(axis), s.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "normAxis normalizes the argsort axis."
  },
  "src/runtime/numpy.ts :: str :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
@@ -829,11 +764,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
- },
  "src/runtime/numpy.ts :: tooLarge :: const tooLarge = () => raise(T.RuntimeError, \"Float formatting result too large\"); #0": {
   "class": "3",
   "owner": "NumPy shim",
@@ -864,11 +794,6 @@
   "owner": "NumPy shim",
   "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
  },
- "src/runtime/numpy.ts :: viaArrayProtocol :: if (path.length >= MAX_DIMS) nestedTooDeep(); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
- },
  "src/runtime/numpy.ts :: walk :: if (d + v.ndim > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -893,5 +818,225 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
+ },
+ "src/runtime/numpy.ts :: nativeOrSelf :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
+ },
+ "src/runtime/numpy.ts :: keepWide :: if (!Obj.isinstance(refusal, T.NotImplementedError)) throw refusal; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
+ },
+ "src/runtime/numpy.ts :: swappedStorage :: raise(T.NotImplementedError, \"ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Native int64 and uint64 arrays hold doubles, so their integer bytes aren't there to be shared."
+ },
+ "src/runtime/numpy.ts :: pick :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on, not read as float64; keyed afresh as pick"
+ },
+ "src/runtime/numpy.ts :: pick :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: printopts.threshold = Number(threshold); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return strSort(s, axis === null ? 0 : normAxis(intNum(axis), s.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "normAxis normalizes the argsort axis.; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: fail :: if (!isO(a)) value = readData(value, MAX_DIMS, a.dt); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the same for a value assigned through .flat"
+ },
+ "src/runtime/numpy.ts :: conv :: const conv = (): StrArray => src ?? (src = strOperand(readData(unflat(value), MAX_DIMS, a.dt))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the same for a value assigned through .flat"
+ },
+ "src/runtime/numpy.ts :: fromLists :: if (Obj.isinstance(e, T.NotImplementedError)) checkRagged(x); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a dtype without support here for data of a shape NumPy refuses: the shape's error first, as NumPy's"
+ },
+ "src/runtime/numpy.ts :: fromLists :: return fromPy(checkRagged(x, MAX_DIMS, dt), dtype, copyKw, strOK); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: sequences of classes of their own read once, in at most NumPy's 64 dimensions"
+ },
+ "src/runtime/numpy.ts :: holds :: if (depth >= MAX_DIMS) return false; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the scan stops at NumPy's 64 dimensions, past which its reading refuses the data"
+ },
+ "src/runtime/numpy.ts :: readData :: function readData(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): any { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64"
+ },
+ "src/runtime/numpy.ts :: readData :: return holdsSeqs(x) ? checkRagged(x, limit, dt) : x; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64"
+ },
+ "src/runtime/numpy.ts :: ssize :: fn(\"read_within\", (x: any, limit: number) => ((conversion = ++conversions), checkRagged(x, limit))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: np.array's ndmax=, the dimensions the caller asked for"
+ },
+ "src/runtime/numpy.ts :: askedArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar to the walk for the shape, as is an object whose __array__ raises AttributeError"
+ },
+ "src/runtime/numpy.ts :: checkRagged :: let rank = limit, ended = false, ragged = false; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: checkRagged :: function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): any { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: conj :: fn(\"_object_array\", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions np.array's ndmax= allows, NumPy's own argument"
+ },
+ "src/runtime/numpy.ts :: construct :: checkRagged(obj, MAX_DIMS, dt instanceof StrDType && !dt.n ? null : dt); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: conv :: const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(wholeMask(a.shape, single) ? OBJ_MAXDIMS : shape.length))))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions a value is read to, the target's or NumPy's 64"
+ },
+ "src/runtime/numpy.ts :: conv :: if (!view) value = readData(value, MAX_DIMS, a.dt); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: sequences of classes of their own read once, in at most NumPy's 64 dimensions"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (discovered && some(nested)) tooDeep(limit); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (discovered) tooDeep(limit); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, past the target's or past NumPy's 64, refused or left whole as NumPy does"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length === 0) limit = OBJ_MAXDIMS; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length >= limit) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length >= limit) { #1": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, past the target's or past NumPy's 64, refused or left whole as NumPy does"
+ },
+ "src/runtime/numpy.ts :: dtypeFor :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a dtype not supported here gives way to the error NumPy raises first for the data's shape; what is no dtype is refused at once"
+ },
+ "src/runtime/numpy.ts :: objFromPy :: function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = OBJ_MAXDIMS): ObjArray { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !(ways.indexOf(way) >= 2 && Obj.isinstance(e, T.AttributeError))) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: an object whose own __array__ isn't supported here is asked another way, and then raises its own refusal"
+ },
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar, and an __array__ raising AttributeError is none, as NumPy's"
+ },
+ "src/runtime/numpy.ts :: pastDouble :: if (typeof v === \"bigint\" && !Number.isFinite(Number(v))) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a Python int past a double's range into a float or complex dtype, float()'s own OverflowError; Python's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: raggedAgain :: checkRagged(x, MAX_DIMS, dt); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: raggedAgain :: if (!Obj.isinstance(e2, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a dtype not supported here gives way to the error NumPy raises first for the data's shape; what is no dtype is refused at once"
+ },
+ "src/runtime/numpy.ts :: tooDeep :: function tooDeep(limit = OBJ_MAXDIMS): never { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${limit}.`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: walk :: if (ragged && rank === limit) tooDeep(limit); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  }
 }

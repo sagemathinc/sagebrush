@@ -10,6 +10,7 @@
 //   exists, versions        versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
+//   download                readInParts, walk (place-download.ts)
 //   trashList               list(trashDir), each put back by restore
 //   address                 address.ts's addressOf
 //
@@ -23,6 +24,7 @@
 import { addressOf } from "./address";
 import type { ChangeBy, FileLocation, LocationEntry } from "./locations";
 import type { Entry, PlaceIO, TrashItem } from "./files-tree";
+import { download } from "./place-download";
 
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parentOf = (p: string) => p.slice(0, Math.max(1, p.lastIndexOf("/")));
@@ -75,6 +77,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return { bytes: r.bytes, etag: r.sha256 };
     },
     ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
+    ...(loc.readInParts && loc.walk ? { download: (path: string, folder: boolean, x) => download(loc, path, folder, x) } : {}),
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {
