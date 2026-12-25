@@ -175,7 +175,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     if (x && !x.bad) return this.css(x, ctx, abs);
     if (x && !x.reg) this.problem("command", x.bad);
     // (half of a length that isn't known isn't half a point; a known one's share, less something not read, is kept)
-    return /^\s*[-+]?(?:[\d.]+|\\numexpr[-\d\s]+\\relax)\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
+    return /^\s*[-+]?[\d.]+\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
   };
   // (a line's share: of the box the text is in, whose width is boxw, or pctw for a box that isn't the line (\makebox's);
   //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt, or a slide's text)
