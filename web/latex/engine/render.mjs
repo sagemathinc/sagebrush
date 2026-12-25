@@ -2606,7 +2606,7 @@ Renderer.prototype.inBox = function (ctx, w) { return Object.assign(this.innerCt
 //  cssDim knows, said; a written amount it can't read stays as before)
 Renderer.prototype.unknownLength = function (a, css) {
   if (css) return;
-  const m = /^\s*[-+]?\s*(?:[0-9.]+\s*)?\\([A-Za-z@]+)\s*$/.exec(typeof a === "string" ? a : this.str(a));
+  const m = /^[-+\s]*(?:[0-9.]+\s*|\\numexpr[-\s\d]+\\relax\s*)?\\([A-Za-z@]+)\s*(?:(?:\\relax|plus|minus)[^]*)?$/i.exec(typeof a === "string" ? a : this.str(a));
   if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
 };
 Renderer.prototype.charCode = function (s) {

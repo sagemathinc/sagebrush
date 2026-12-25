@@ -76,34 +76,9 @@ for _c in [chr(_k) for _k in range(1, 128)] + list(_LETTER) + list(_EXPANDS) + l
             _table[ord(_c)] = _x
 
 
-# a key's bytes, measured with tracemalloc (CPython 3.14), the key with its dict entry or sort slot: an empty string's
-# about 125 (within its element's 136, as its tuples are shared), a non-empty one's at most 216 + 16 for each character
-# (231 for 1 character, 295 for 5, 535 for 20, 3,394 for 200, 20,000 keys in a dict or a sort); and while the
-# longest is built, the tuples being grown from their generators, 9 bytes for each of its characters (24.6 to 24.9 bytes
-# per character in all measured for single keys of 600,000 to 10,400,000 characters; 40.3 to 40.5 for two keys of
-# 4,200,000 to 5,200,000, whose builds don't overlap)
-KEY_BYTES_NONEMPTY = 216
-KEY_BYTES_PER_CHAR = 16
-KEY_BUILD_PER_CHAR = 9
-ELEMENT_BYTES = 136
 # the keying's own working set beyond the keys, whatever their number: the key function's frames and generators and
 # the sort's list of keys' header (measured 0.3 to 1.7 KB a call: rank, sort and order of one string to two keys)
 KEY_CALL_BYTES = 2048
-
-
-def key_bytes(*vectors):
-    """The bytes the keys of these strings (None for NA) take beyond their elements, at their peak: the keys are
-    built one at a time, element by element (and for several key vectors, each element's key of each vector in
-    turn), and while one is built the keys before it are kept and it holds its build bytes besides, so the peak is
-    the largest of those moments, or all the keys at the end.  Computed in running scalars."""
-    kept = peak = 0
-    for row in zip(*vectors):
-        for s in row:
-            if s:
-                key = KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
-                peak = max(peak, kept + key + KEY_BUILD_PER_CHAR * len(s))
-                kept += key
-    return max(peak, kept)
 
 
 def key(s):

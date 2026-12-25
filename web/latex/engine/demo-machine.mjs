@@ -956,6 +956,7 @@ export class Machine extends CoreMachine {
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
   // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
   //  read, the renderer's)
+  numExpr() { this.inNum = (this.inNum ?? 0) + 1; try { return super.numExpr(); } finally { this.inNum--; } }
   scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)

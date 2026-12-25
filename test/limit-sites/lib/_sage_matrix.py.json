@@ -615,6 +615,11 @@
   "owner": "Sage kernel",
   "reason": "An algebraic number that SR doesn't take stays an entry as it is."
  },
+ "lib/_sage_matrix.py :: _vector_inputs :: raise NotImplementedError(\"infinite set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "An infinite family cannot supply the entries of a finite vector."
+ },
  "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "Sage kernel",

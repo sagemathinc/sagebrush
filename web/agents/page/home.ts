@@ -181,7 +181,20 @@ const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ?
 let behind = ""; // (the place the board was opened over)
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
 let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
+let placeWas = "", moves = 0, brought: string[] = [];
+/** How often another place was gone to (a chat, Home, the board, a task's view), so that what comes late doesn't take
+ *  the person from where they went. A chat the page itself brings isn't counted (nor the one left for it, drawn on the way). */
+export function placeMoves() {
+  const task = delegateUi?.showing() ?? null, key = boardPlace.on ? "board" : task !== null ? `task:${task}` : placeKey();
+  if (key !== placeWas) { placeWas = key; if (!brought.includes(key)) moves++; }
+  return moves;
+}
+export async function bringChat(id: string, show: (id: string) => Promise<void>) {
+  brought = [`chat:${id}`, `chat:${state.current}`];
+  try { await show(id); placeMoves(); } finally { brought = []; }
+}
 export function syncPlaceUrl(settled = false) {
+  placeMoves();
   // (a document that is over loads afresh where the address says: it no longer moves it)
   if (!placeReady || over || popping || going) return;
   if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;

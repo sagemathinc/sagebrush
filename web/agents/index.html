@@ -47,6 +47,7 @@
   nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
   nav.side #side-files .fh > b { display: none; } /* (the section is headed Files already) */
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .thread .tname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .thread:hover { background: #e8e5db; }
   .thread.on { background: #e2ded2; font-weight: 550; }
   #threads .trow { display: flex; align-items: center; border-radius: 7px; }
@@ -623,6 +624,13 @@
   #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
   #toast button { pointer-events: auto; }
+  /* (where closed files' text is: names as they are, each space of them, whole on a phone too) */
+  #kept-said { position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 24px)); max-height: 40vh; overflow: auto; box-sizing: border-box; background: var(--ink); color: #fff; padding: 6px 34px 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #kept-said[hidden] { display: none; }
+  #kept-said .kept-line { padding: 2px 0; }
+  #kept-said .kept-line span { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #kept-said .toast-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: inherit; opacity: .7; cursor: pointer; font-size: 12px; }
+  #kept-said .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 
   /* (closed, it's out of the window, and hidden once it has slid there: nothing in it takes the keyboard or is read out.
      So what shows in it on hover says inherit, never visible; only a dialog opened from it is seen on its own) */

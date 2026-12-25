@@ -61,6 +61,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_nt_more.py :: _residue_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_nt_more.py :: _sigma_reciprocal :: if bits // 8 > limit: #0": {
   "class": "2",
   "disposition": {
@@ -95,5 +100,9 @@
   "class": "none",
   "owner": "sage",
   "reason": "a type Sage refuses with TypeError too; not a limit"
+ },
+ "lib/_sage_nt_more.py :: residue_gcd :: raise NotImplementedError(\"the gcd of polynomials over %r is available only where the leading coefficients are units\" % (R.base_ring(),)) from None #0": {
+  "class": "coverage",
+  "owner": "number theory"
  }
 }
