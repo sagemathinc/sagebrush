@@ -5,7 +5,7 @@
 // the person's own press; a new chat's choice made before its first message runs; a host from before modes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-may.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +39,7 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 const at = {};
 const call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw, this); return r ?? call0.call(this, name, raw, ctx); };
-const H = startHost({ ...hostOpts, port: 0 });
+let H = startHost({ ...hostOpts, port: 0 });
 
 let H2 = null;
 let code = 1;
@@ -296,6 +296,7 @@ try {
   ok("HM-open", (await menu()) === null && (await ev(`window.picked`)) === 1, "an open model's chat has none here: + attaches at once");
 
   // ---- a new chat: chosen before its first message
+  H.models.add({ provider: "endpoint", base: "http://127.0.0.1:9/v1", model: "small-7b" });
   await go(`${origin}/agents/?speed=20&chat=${A}`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   const before = H.chats.list().length;
   await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`);
@@ -303,8 +304,11 @@ try {
   await pick("default"); await shut();
   // (another agent for it, before it's made: held back there too; and back again, as it was)
   const agent = async (v) => { await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return true; })()`); await sleep(200); await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000); };
+  // (by way of one that has no modes)
+  await agent("open"); const lo = await ev(text("#who"));
+  ok("HM-new-open", /Open model/.test(lo), "an open model for it, which has no modes", lo);
   await agent("codex"); const lx = await menu(); await press("#attach-add");
-  ok("HM-new-agent", lx?.[1] === "What it may do… | Workspace write, approvals on request", "its agent changed: one of the new agent's that asks, never everything", lx);
+  ok("HM-new-agent", lx?.[1] === "What it may do… | Workspace write, approvals on request", "its agent changed, and again: one of the new agent's that asks, never everything", lx);
   await agent("claude"); await sheet(); await pick("default"); await shut();
   await sheet(); await folder("~/proj"); await shut();
   await type("ask touch fresh"); await enter();
@@ -316,6 +320,74 @@ try {
   await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`); await until(`document.querySelector("#threads .thread.on")?.textContent.includes("New chat")`);
   const next = await menu(); await press("#attach-add");
   ok("HM-new-own", next?.[1] === "What it may do… | Bypass permissions" && await ev(`!/"(mode|folder)"/.test(localStorage.getItem("sb-host-chat-choice-v1") ?? "")`), "the choice was that chat's: the next new one has its agent's default", next);
+
+  // (one whose first message goes to an open model: the mode chosen before is kept there for the agents after it)
+  const fresh = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`); await until(`document.querySelector("#threads .thread.on")?.textContent.includes("New chat")`); };
+  await sheet(); await pick("plan"); await folder("~/proj"); await shut();
+  await agent("open"); await type("by way of an open model"); await enter();
+  const V = await until(`!document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`, 15000).then(() => ev(`document.querySelector("#threads .thread.on").dataset.thread`));
+  await idle(V); const kept = H.chats.get(V).meta;
+  await agent("codex"); const vx = modeOf(V); await agent("claude");
+  ok("HM-new-open-kept", kept.agent === "open" && !kept.mode && kept.folder === realpathSync(join(home, "proj")) && vx === "workspace-write/on-request" && modeOf(V) === "plan", "a new chat begun on an open model: another agent after it asks, and the one the mode was chosen for has it again", [kept, vx, modeOf(V)]);
+  await fresh(); await agent("open"); await type("nothing chosen"); await enter();
+  const V2 = await until(`!document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`, 15000).then(() => ev(`document.querySelector("#threads .thread.on").dataset.thread`));
+  await idle(V2); await agent("claude");
+  ok("HM-new-open-none", V2 !== V && H.chats.get(V2).meta.agent === "claude" && !modeOf(V2), "…and one with nothing chosen has its agent's default, as ever", H.chats.get(V2).meta);
+
+  // (its message sent: the chat made for it, and how its last program was started)
+  const onHost = () => until(`!document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`, 15000).then(() => ev(`document.querySelector("#threads .thread.on").dataset.thread`));
+  const ran = () => { const t = readFileSync(join(home, "stub.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x.method === "thread/start").at(-1)?.params; return t && `${t.sandbox}/${t.approvalPolicy}`; };
+  const none = () => ev(`document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`);
+  const sendBox = async () => { await type(""); await enter(); };
+  // (what the host offers comes late: another agent chosen before it's known, the message sent before it, and after it)
+  for (const [when, after] of [["before", false], ["after", true]]) {
+    await fresh(); await agent("claude"); await sheet(); await pick("default"); await shut(); await agent("open"); await type(`late ${when}`); await sleep(600);
+    const free = hold("chat.list");
+    await go(await ev("location.href")); await until(`/late ${when}/.test(document.querySelector("#editor .mb")?.innerText ?? "")`, 10000);
+    await agent("codex"); const early = await ev(text("#who")), chats = H.chats.list().length;
+    if (!after) { await sendBox(); await sleep(400); }
+    const waited = H.chats.list().length === chats && (await none());
+    free(); delete at["chat.list"];
+    let shown = null;
+    if (after) { await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await until(`!!document.querySelector('#threads .thread[data-thread="${A}"]')`, 10000); await sleep(500); shown = await menu(); await press("#attach-add"); await sendBox(); }
+    const id = await onHost(); await until(`/late ${when}/.test(${text("#thread")})`, 8000).catch(() => {}); await idle(id);
+    ok(`HM-new-late-${when}`, /Codex/.test(early) && waited && modeOf(id) === "workspace-write/on-request" && ran() === "workspace-write/on-request" && (!after || shown?.[1] === "What it may do… | Workspace write, approvals on request"), `an open model, then Codex chosen before the host has said what it offers, sent ${when} it: its first turn asks${after ? ", and + says so" : ""}`, [early, waited, modeOf(id), ran(), shown]);
+  }
+  // (each answer on the way lost in turn, and the message sent again: it goes once all of it is in place)
+  await fresh(); await agent("claude"); await sheet(); await pick("plan"); await folder("~/proj"); await shut(); await agent("open"); await type("lost on the way");
+  const early = [], had = H.chats.list().length;
+  for (const [verb, nth] of [["chat.create", 1], ["chat.set", 1], ["chat.set", 2]]) {
+    let k = 0;
+    at[verb] = async (p, table) => { if (++k !== nth) return; await call0.call(table, verb, p, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); return { error: { code: -32000, message: "the answer was lost" } }; };
+    await sendBox(); await until(`/Not sent: the answer was lost/.test(document.body.innerText) && document.querySelector("#editor .mb").innerText.trim() === "lost on the way"`, 10000);
+    early.push(H.chats.list().length - had, H.chats.list().reduce((n, c) => n + (c.title === "lost on the way" ? sentTo(c.id) : 0), 0));
+    delete at[verb]; await until(`!/Not sent: the answer was lost/.test(document.body.innerText)`, 10000);
+  }
+  await sendBox(); const Z = await onHost(); await idle(Z);
+  { const m = H.chats.get(Z).meta; await agent("codex"); const x = modeOf(Z); await agent("claude"); ok("HM-new-open-again", early.join() === "1,0,1,0,1,0" && sentTo(Z) === 1 && m.agent === "open" && x === "workspace-write/on-request" && modeOf(Z) === "plan", "an answer lost as it's made, and sent again: one chat, no message before its mode is kept there; Codex asks after it, and Claude Code has its own again", [early, m, x, modeOf(Z)]); }
+  // (the picker for a model opened and closed, then its tab closed: another tab has the chat as it was left)
+  await fresh(); await agent("claude"); await sheet(); await pick("plan"); await shut();
+  await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "open"; s.dispatchEvent(new Event("change")); return true; })()`);
+  await until(`[...document.querySelectorAll("dialog.host-chat-dlg button")].some((b) => /^Add another/.test(b.textContent) && !b.disabled)`, 8000);
+  await ev(`([...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => /^Add another/.test(b.textContent)).click(), true)`); await until(`!document.querySelector("dialog.host-chat-dlg") && !!document.querySelector(".om-dlg")`, 8000);
+  await ev(`(document.querySelector(".om-dlg").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000);
+  await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000);
+  await type("from a closed tab"); await sleep(600);
+  await send("Page.navigate", { url: `${origin}/favicon.ico` }); await sleep(500); await ev(`(sessionStorage.clear(), true)`);
+  await go(`${origin}/agents/?speed=20`); await until(`[...document.querySelectorAll("#threads .thread")].some((t) => t.dataset.thread.startsWith("host-"))`, 15000); await ev(`([...document.querySelectorAll("#threads .thread")].find((t) => t.dataset.thread.startsWith("host-")).click(), true)`);
+  await until(`/from a closed tab/.test(document.querySelector("#editor .mb")?.innerText ?? "")`, 8000);
+  { const w = await ev(text("#who")); await agent("codex"); const x = await menu(); await press("#attach-add"); await agent("open"); await agent("claude"); const c = await menu(); await press("#attach-add"); await agent("open");
+    await sendBox(); const id = await onHost(); await idle(id); await agent("codex");
+    ok("HM-new-open-tab", /Open model/.test(w) && x?.[1] === "What it may do… | Workspace write, approvals on request" && c?.[1] === "What it may do… | Manual" && modeOf(id) === "workspace-write/on-request", "the picker closed, the tab closed: in another tab the chat still asks, before its first message and after it", [w, x, c, modeOf(id)]); }
+  // (the host starts anew between the chat made and its mode)
+  await fresh(); await agent("claude"); await sheet(); await pick("plan"); await shut(); await agent("open"); await type("over a restart");
+  { const port = H.transport.loopbackPort; let down = false;
+    at["chat.set"] = () => { if (down) return; down = true; H.stop(); return { error: { code: -32000, message: "stopping" } }; };
+    await sendBox(); await until(`document.querySelector("#editor .mb").innerText.trim() === "over a restart" && !document.querySelector("#threads .thost .conn.on")`, 15000);
+    delete at["chat.set"]; H = startHost({ ...hostOpts, port }); const c0 = H.chats.list().find((c) => c.title === "over a restart");
+    await sleep(500); await sendBox(); const id = await onHost(); await idle(id); const m = H.chats.get(id).meta;
+    await agent("claude");
+    ok("HM-new-open-restart", c0?.id === id && !c0.mode && sentTo(id) === 1 && m.agent === "open" && modeOf(id) === "plan", "the host starts anew between the chat made and its mode: sent again, the same chat, its mode kept", [c0, m, modeOf(id)]); }
 
   // ---- a host from before modes: nothing is offered; and one that takes no notice of the choice isn't believed
   at["chat.set"] = (p, table) => { const { mode: _, ...rest } = p; return call0.call(table, "chat.set", rest, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); };
