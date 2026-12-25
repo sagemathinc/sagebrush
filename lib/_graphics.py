@@ -4323,7 +4323,15 @@ class Panel:
             # (a text's width: measured as matplotlib's renderer measures DejaVu Sans where the panel can (pyplot's),
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
-            return (meas(t, size, True) if bold else meas(t, size))[0] if meas is not None else len(t) * 0.6 * size
+            return te(t, size, bold)[0] if meas is not None else len(t) * 0.6 * size
+
+        def te(t, size, bold=False):
+            return meas(t, size, True) if bold else meas(t, size)  # ((width, ascent, height))
+        # (pyplot's: matplotlib's own layout, in its font size's pixels em: a handle 2 em wide and 0.7 em high, 0.8 em
+        # to its text, 0.5 em between rows and 0.4 em around them; the others' legends: rows of 18, a text of 11)
+        em = 10 * k * 100 / 72 if meas is not None else None
+        ts, tt = (em, 10 * kt * 100 / 72) if em is not None else (11 * k, 11 * kt)  # (the entries' and title's sizes)
+        hx, hw, tx = (0.4 * em, 2 * em, 3.2 * em) if em is not None else (7 * k, 22 * k, 35 * k)
         # (legend(ncols=n): the entries in n columns, filled top to bottom and then left to right, the first
         # len % n columns one entry longer, as matplotlib's; each column as wide as its widest entry, columnspacing
         # (2 font sizes) between them)
@@ -4332,10 +4340,11 @@ class Panel:
         col_x, col_row, cols_w, at = [], [], [], 0
         # (columnspacing, 2 font sizes from one column's text to the next column's handle, as matplotlib's: less the
         # 5 an entry leaves after its text and the 7 before its handle)
-        gap = (2 * 10 * 100 / 72 - 12) * k
+        gap = (2 * 10 * 100 / 72 - 12) * k if em is None else 2 * em
         for c in range(ncols):
             n = per + (1 if c < extra else 0)
-            cols_w.append(max((tw(s, 11, lw[at + j] if at + j < len(lw) else False) + 40) * k for j, (_, s) in enumerate(items[at:at + n])))
+            cols_w.append(max((tw(s, 11, lw[at + j] if at + j < len(lw) else False) + 40) * k if em is None else
+                              tw(s, em, lw[at + j] if at + j < len(lw) else False) + 2.8 * em for j, (_, s) in enumerate(items[at:at + n])))
             at += n
         x, at = 0.0, 0
         for c in range(ncols):
@@ -4346,6 +4355,26 @@ class Panel:
             at += n
         w = max([sum(cols_w) + gap * (ncols - 1)] + ([tw(str(title), 11 * kt, title_bold) + 16] if title else []))
         h = (per + (1 if extra else 0)) * 18 * k + 8 * k + th
+        indent = 0
+        if em is not None:
+            # (each row as high as its handle or its text, whose line is never less than the font's; the columns' first
+            # rows on one baseline; a text of several lines centered on its handle's height)
+            w = max([sum(cols_w) + gap * (ncols - 1)] + ([tw(str(title), tt, title_bold)] if title else [])) + 0.8 * em
+            _, a1, h1 = te("lp", em)
+            indent = (w - 0.8 * em - sum(cols_w) - gap * (ncols - 1)) / 2  # (the entries centered under a wide title)
+            boxes = []
+            for i, (_, s) in enumerate(items):
+                s = mk.plain(s) if mk else str(s)
+                _, a, t = te(s, em, i < len(lw) and lw[i])
+                down = t - a if "\n" not in s else 0.5 * t - 0.5 * (a1 - (h1 - a1))
+                boxes.append((max(0.7 * em, t - down), max(0.0, down), t - down - a))
+            _, ta, t = te(str(title), tt, title_bold) if title else (0, 0, 0)
+            first = 0.4 * em + (t + 0.5 * em if title else 0.0) + max(b[0] for b, r in zip(boxes, col_row) if r == 0)
+            base, at, title_y = [], 0, 0.4 * em + ta
+            for i, r in enumerate(col_row):
+                at = first if r == 0 else at + boxes[i - 1][1] + 0.5 * em + boxes[i][0]
+                base.append(at)  # (each row's baseline, from the legend's top)
+            h = max(at + b[1] for at, b in zip(base, boxes)) + 0.4 * em
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
@@ -4377,7 +4406,7 @@ class Panel:
             # and centred in the directions its loc doesn't name: "center right" is halfway up, "upper center"
             # halfway across; outside the axes as well, where bbox_to_anchor or a negative box puts it; 'best'
             # scored the same way)
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k if anchor is not None else 8 * k)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k if anchor is not None or em is not None else 8 * k)
 
             def place(loc):
                 fx = 0 if "left" in loc else 1 if "right" in loc else 0.5
@@ -4391,15 +4420,22 @@ class Panel:
         if o.get("legend_frame", True):
             out[0] += '<rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
                 _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))
+        # (matplotlib's texts by their baselines, the others by their middles)
+        middle = ' dominant-baseline="middle"' if em is None else ""
         if title:
-            out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
-                _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), _BOLD if title_bold else "",
-                mk.svg(str(title), 11 * kt) if mk else _rich(str(title), title_bold)))
+            out.append('<text x="%s" y="%s" text-anchor="middle"%s font-size="%s"%s>%s</text>' % (
+                _fmt(lx + w / 2), _fmt(ly + (13 * kt if em is None else title_y)), middle, _fmt(tt), _BOLD if title_bold else "",
+                mk.svg(str(title), tt) if mk else _rich(str(title), title_bold)))
         lx0 = lx
         for i, (p, s) in enumerate(items):
             bold = i < len(lw) and lw[i]
-            lx, i = lx0 + col_x[i], col_row[i]  # (its column and its row in it)
-            cy = ly + 13 * k + th + i * 18 * k
+            if em is not None:
+                # (the middle of its handle, where a scatter's marker is, and its text's first baseline)
+                cy, py, ty = (ly + base[i] - v for v in (0.35 * em, 0.2625 * em, boxes[i][2]))
+            lx, i = lx0 + indent + col_x[i], col_row[i]  # (its column and its row in it)
+            if em is None:
+                cy = py = ty = ly + 13 * k + th + i * 18 * k
+            mid = lx + hx + hw / 2
             if p.options.get("color_resolver") is not None:
                 p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
@@ -4417,23 +4453,33 @@ class Panel:
                     ba = float(bc[3])
                 if ba is not None:
                     stroke += ' stroke-opacity="%s"' % _fmt(ba)
+                eh, ev = (7 * k, 5 * k) if em is None else (0.5 * em, 0.5 * em)
                 if bx:
-                    out.append('<path d="M%s %sh%s" %s/>' % (_fmt(lx + 11 * k), _fmt(cy), _fmt(14 * k), stroke))
+                    out.append('<path d="M%s %sh%s" %s/>' % (_fmt(mid - eh), _fmt(cy), _fmt(2 * eh), stroke))
                 if by:
-                    out.append('<path d="M%s %sv%s" %s/>' % (_fmt(lx + 18 * k), _fmt(cy - 5 * k), _fmt(10 * k), stroke))
+                    out.append('<path d="M%s %sv%s" %s/>' % (_fmt(mid), _fmt(cy - ev), _fmt(2 * ev), stroke))
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, and an errorbar's bars, no other swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
-                out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)),
+                out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s%s/>' % (
+                    _fmt(lx + hx), _fmt(cy), _fmt(hw), c, _fmt(p.options.get("thickness", 1.5)),
                     (' stroke-dasharray="%s"' % dash + (' stroke-dashoffset="%s"' % _fmt(p.options["dash_offset"])
                                                         if p.options.get("dash_offset") else "")) if dash else "",
-                    ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
+                    ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else "",
+                    # (matplotlib's solid lines end half their width past their ends, lines.solid_capstyle)
+                    ' stroke-linecap="square"' if em is not None and not dash else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
-                    out.append(_swatch_marker(p, p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5)))
+                    out.append(_swatch_marker(p, p.options["marker"], mid, cy, p.options.get("markersize", 3.5)))
             elif p.kind == "points":
-                out.append(_swatch_marker(p, p.options.get("marker", "o"), lx + 18 * k, cy, p.options.get("swatch_size", 3.5)))
+                r = p.options.get("swatch_size", 3.5)
+                if em is not None and "swatch_size" not in p.options:
+                    # (the points' own size: of several, that of the mean of the largest and smallest area, as
+                    # matplotlib's; a line's markers without the line in the middle of the handle)
+                    rs = [v for v in p.options.get("sizes") or [p.options.get("size", 3.5)] if v is not None and 0 <= v < 1e5] or [0]
+                    r = math.sqrt((max(rs) ** 2 + min(rs) ** 2) / 2)
+                    py = cy if getattr(p, "_z_line", None) is not None else py
+                out.append(_swatch_marker(p, p.options.get("marker", "o"), mid, py, r))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
@@ -4443,13 +4489,17 @@ class Panel:
                     # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
+                    _fmt(lx + hx), _fmt(cy - 5 * k if em is None else cy - 0.35 * em), _fmt(hw), _fmt(10 * k if em is None else 0.7 * em), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")
                      + _dash_attrs(p.options, p.options.get("dash") or DASHES.get(p.options.get("linestyle"))
                                    if p.kind == "polygon" else None)) if ec else ""))
-            out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
-                _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), _BOLD if bold else "", mk.svg(s, 11 * k) if mk else _rich(s, bold)))
+            lines = [s] if em is None or mk or "\n" not in str(s) else str(s).split("\n")
+            step = te(str(s), em, bold)[2] / len(lines) if len(lines) > 1 else 0
+            for j, line in enumerate(lines):
+                out.append('<text x="%s" y="%s"%s font-size="%s"%s>%s</text>' % (
+                    _fmt(lx + tx), _fmt(ty + j * step), middle, _fmt(ts), _BOLD if bold else "",
+                    mk.svg(line, ts) if mk else _rich(line, bold)))
         out.append("</g>")
         return "".join(out)
 
