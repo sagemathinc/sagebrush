@@ -1173,6 +1173,8 @@ function copied(a: NDArray, dt: DType): NDArray {
 
 // A view inherits its source's read-only and warn-on-write flags.
 const warnOnWrite = new WeakSet<object>();
+/** A store into it warns first (np.broadcast_arrays' results). */
+export const warnsOnWrite = (a: NDArray): boolean => warnOnWrite.has(a);
 function viewOf(v: NDArray, a: NDArray): NDArray {
   v.ro = a.ro;
   v.fixedRO = a.fixedRO;
@@ -2864,6 +2866,9 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    unaligned: (a: NDArray): boolean => isUnaligned(a),
+    // (np.errstate's 'print': the message goes out where the operation is done)
+    prints: (): boolean => printing,
     scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
     // (a ufunc of one float64, as its scalar path computes it)
@@ -5449,6 +5454,7 @@ const UN_BIG: Record<string, (a: bigint) => bigint> = { negative: (a) => -a, pos
 
 // Scalar operators may signal overflow even where the corresponding ufunc wraps silently.
 const scalarModes = { divide: "warn", over: "warn", under: "ignore", invalid: "warn" };
+let printing = false; // (whether one of them is "print")
 const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
 function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   const mode = scalarModes[flag], kind = scalarStatusText[flag];
@@ -10968,6 +10974,7 @@ newBuiltinModule("_numpy", (m) => {
     scalarModes.divide = String(divide);
     scalarModes.over = String(over);
     scalarModes.under = String(under);
+    printing = Object.values(scalarModes).includes("print");
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
@@ -12972,17 +12979,25 @@ newBuiltinModule("_numpy", (m) => {
     // Keep its iterator layout when the mask does not expand its shape.
     if (ufunc && rt === D.complex64 && x === y && x instanceof NDArray &&
         x.ndim === shape.length && shape.every((n, i) => n === x.shape[i])) return x;
+    // (np.where's result is in its operands' order in memory, as NumPy's iterator makes it: a later sum adds in it)
+    const nd = shape.length, order = ufunc || nd < 2 || shape.includes(0) ? null :
+      iterAxisOrder(nd, [bstrides(C, shape), bstrides(X.arr, shape), bstrides(Y.arr, shape)]).reverse();
+    const pick = (v: number[]) => (order ? order.map((d) => v[d]) : v);
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
-    const out = empty(shape, rt);
+    const out = empty(pick(shape), rt);
     if (ufunc && !shape.length && rt === D.complex64) computed64.add(out);
     if (ufunc && !shape.length) computed0d.add(out);
     const w = rt.cplx ? 2 : 1;
     // (float32 by its bits, as assign's)
     const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);
-    loop3(shape, bstrides(C, shape), C.offset, bstrides(xa, shape), xa.offset, bstrides(ya, shape), ya.offset, (pc, px, py, k) => {
+    loop3(pick(shape), pick(bstrides(C, shape)), C.offset, pick(bstrides(xa, shape)), xa.offset, pick(bstrides(ya, shape)), ya.offset, (pc, px, py, k) => {
       const src = C.data[pc] !== 0 ? xd : yd, p = C.data[pc] !== 0 ? px : py;
       for (let j = 0; j < w; j++) od[w * k + j] = src[w * p + j];
     });
+    if (order) {
+      const st = out.strides.slice();
+      order.forEach((d, k) => { out.shape[d] = shape[d]; out.strides[d] = st[k]; });
+    }
     return out;
   });
   fn("sort", (a: any, axis: any = -1, stable: any = false) => {
