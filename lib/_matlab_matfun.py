@@ -147,6 +147,10 @@ def _schur(A):
     without a deflation), by Givens rotations"""
     n = A.shape[0]
     H = np.array(A, dtype=np.complex128)
+    # (very large or small entries, whose squares are out of range, scaled exactly first)
+    far = _m._extreme(H, -300, 300)
+    if far:
+        H = _m._scale2(H, far)
     Q = np.eye(n, dtype=np.complex128)
     for k in range(n - 2):
         x = np.array(H[k + 1:, k])
@@ -199,7 +203,7 @@ def _schur(A):
             _rot_rows(H, k, c, s, k)
             _rot_cols(H, k, c, s, min(k + 2, hi) + 1)
             _rot_cols(Q, k, c, s)
-    return Q, np.triu(H)
+    return Q, np.triu(_m._scale2(H, -far) if far else H)
 
 
 def _swap(T, Q, k):
@@ -734,15 +738,6 @@ def _unperm(F, p):
     return np.array(np.array(F[q])[:, q])
 
 
-def _off_cut(A, w, exact=None):
-    """(w, t) for the branch cut of log and sqrt (_cut_turn) where rounding left an eigenvalue in the third
-    quadrant, else (w, 0): a double one at -4 comes out as a pair about the axis, whose square roots are 2i and -2i. exact: eig's eigenvalues, if known"""
-    w = np.asarray(w, dtype=np.complex128)
-    if not np.any((np.real(w) < 0) & (np.imag(w) < 0)):
-        return w, 0.0
-    return _cut_turn(A, w, np.linalg.eig(A)[0] if exact is None else exact)
-
-
 def _finish_real(F, A, real):
     """F as the result for A: real when A is real and f(A) is real in exact arithmetic (real), F's imaginary
     parts then rounding errors"""
@@ -771,7 +766,7 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
         w = np.asarray(w).astype(np.complex128)
         V = np.asarray(V).astype(np.complex128)
         if cut and np.all(np.isfinite(w)):
-            w, _t = _off_cut(A, w, w)
+            w, _t = _cut_turn(A, w)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
     if not cplx and cut and _neg_real(w):
@@ -804,7 +799,7 @@ def sqrtm(nargout, x):
         lam = np.array(np.diag(T))
         singular = bool(np.any(lam == 0))
         # (T turned by the angle t, so that no eigenvalue is at the cut; its root turned back by t / 2)
-        w, t = _off_cut(A, lam)
+        w, t = _cut_turn(A, lam)
         if t:
             lam = w
             T = T * _cmath.exp(-1j * t)
@@ -938,7 +933,7 @@ def _logm(A):
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
     singular = np.any(lam == 0)
-    w, t = _off_cut(A, lam)
+    w, t = _cut_turn(A, lam)
     if t:
         # (log(A) = log(exp(-i t) A) + i t, with no eigenvalue at the cut)
         lam = w
@@ -1126,43 +1121,52 @@ def _evened(A):
     return A
 
 
-def _from_axis(B, z):
-    """whether rounding may have moved the eigenvalue z of B (_evened) there from the real axis. A number is an eigenvalue
-    of a matrix within e of B where B - x I's least singular value is at most e, however sensitive the eigenvalue: so for
-    z's real part, and halfway to it (else the real part is only another eigenvalue: -1 for the pair -1+-0.05i beside
-    a -1). e is 2 n eps |B|; what eig moves stays under half that"""
+def _from_axis(B, z, cond):
+    """whether rounding may have moved the eigenvalue z of B (_evened, its size near 1) there from the real axis. A number
+    is an eigenvalue of a matrix within e of B where B - x I's least singular value is at most e, however sensitive the
+    eigenvalue: so for z's real part, and halfway to it (else the real part is only another eigenvalue: -1 for the pair
+    -1+-0.05i beside a -1). e is 2 n eps |B|; what eig moves stays under half that.
+    Beside a double -1 all numbers near it are that close, also those between it and an independent pair -1+-1e-7i: so
+    not if z is further from the axis than 4 n eps |B| cond, cond its condition number |inv(V)(k, :)| |V(:, k)| (None:
+    not known), a bound eig's moves, those of defective eigenvalues too, stay under a quarter of"""
     n = B.shape[0]
-    e = 2 * n * 2.220446049250313e-16 * float(np.sqrt(np.sum(np.abs(B) ** 2)))
-    return all(_m._svals(B - x * np.eye(n))[-1] <= e for x in (z.real, complex(z.real, z.imag / 2)))
+    size = n * 2.220446049250313e-16 * _norm2v(B.reshape(-1))
+    if cond is not None and abs(z.imag) > 4 * size * cond:
+        return False
+    return all(_m._svals(B - x * np.eye(n))[-1] <= 2 * size for x in (z.real, complex(z.real, z.imag / 2)))
 
 
-def _cut_turn(A, w, exact=None):
-    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding may leave a negative
-    eigenvalue just under the axis, and a double one at -4 as a pair about it, whose logarithms are 2 pi i apart. Those
-    that can't be told from negative ones have the angle pi, as negative numbers do: w with them on the axis, and the
-    angle t to turn the cut by so that it passes under all of them (0 where none is under it). That is decided for
-    eig's eigenvalues: the ones nearest to w's, given as exact where w are the less accurate ones of the Schur form,
-    computed without balancing. A triangular A's eigenvalues are its diagonal, as given"""
+def _cut_turn(A, w):
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis, where one of A's computed
+    eigenvalues w is in the third quadrant (else (w, 0)): rounding may leave a negative eigenvalue just under the axis,
+    and a double one at -4 as a pair about it, whose square roots are 2i and -2i and whose logarithms are 2 pi i apart.
+    Those that can't be told from negative ones have the angle pi, as negative numbers do: w with them on the axis, and
+    the angle t to turn the cut by so that it passes under all of them (0 where none is under it). Each is judged as the
+    nearest of the eigenvalues eig gives here, with their vectors, whatever computed w (the Schur form's are less
+    accurate). A triangular A's eigenvalues are its diagonal, as given"""
     w = np.array(w, dtype=np.complex128)
-    if _tri_perm(A) is not None:
+    if not np.any((w.real < 0) & (w.imag < 0)) or _tri_perm(A) is not None:
         return w, 0.0
-    exact = w if exact is None else exact
-    B = None
+    # (A near size 1, exactly: no square below overflows or vanishes)
+    down = -_math.frexp(max(float(np.max(np.abs(A.real))), float(np.max(np.abs(A.imag)))))[1]
+    B = _evened(_m._scale2(A, down))
+    v, V = np.linalg.eig(B)
+    W = _m._held(_m._solve, V, np.eye(V.shape[0]))[0] if _m._lu_factors(V) is not None else None
+    if W is not None and not np.all(np.isfinite(W)):
+        W = None
     known = {}
     near = 0.0
     rest = _math.pi
     turned = False
     for k in range(w.shape[0]):
         z = complex(w[k])
-        e = complex(exact[int(np.argmin(np.abs(exact - z)))])
+        at = complex(_math.ldexp(z.real, down), _math.ldexp(z.imag, down))
+        i = int(np.argmin(np.abs(v - at)))
+        e = complex(v[i])
         if e.real < 0 and abs(e.imag) <= 0.1 * abs(e):
-            if e.imag != 0 and e not in known:
-                if B is None:
-                    B = _evened(A)
-                known[e] = _from_axis(B, e)
-                if A.dtype.kind != "c":
-                    known[e.conjugate()] = known[e]
-            if e.imag == 0 or known[e]:
+            if e.imag != 0 and i not in known:
+                known[i] = _from_axis(B, e, None if W is None else _norm2v(W[i]) * _norm2v(V[:, i]))
+            if e.imag == 0 or known[i]:
                 w[k] = -abs(z)
                 if z.imag < 0:
                     near = max(near, _cmath.phase(z) + _math.pi)
@@ -1175,6 +1179,10 @@ def _cut_turn(A, w, exact=None):
     if near >= rest:
         raise _err("Powers and logarithms of a matrix with eigenvalues this near the negative real axis are not supported in Sagebrush.")
     return w, near + min((rest - near) / 2, 0.1)
+
+
+def _norm2v(x):
+    return float(np.sqrt(np.sum(np.abs(x) ** 2)))
 
 
 def _frac_power(A, p):

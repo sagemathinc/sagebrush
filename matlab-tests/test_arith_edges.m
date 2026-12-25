@@ -105,3 +105,9 @@ r = 1 + 1/128; C = {[0 0 -r; 1 0 -(1+2*r); 0 1 -(2+r)], [-1-24i 24; 24-2i 1+24i]
 warning('off', 'all');
 for k = 1:3, A = C{k}; P = {A^0.5, sqrtm(A), logm(A)}; show([norm(P{1}^2 - A) norm(P{2}^2 - A) norm(expm(P{3}) - A)] < 1e-9 * norm(A)); show(round(1e4 * [imag(trace(P{1})) imag(trace(P{2})) imag(trace(P{3}))])); end
 warning('on', 'all');
+% a pair -1+-1e-7i of its own beside a double -1, and eigenvalues near the cut in matrices of very large and very small
+% entries: the traces of the root, the power and the logarithm (its real part has the scale)
+C = {blkdiag([-1 1; 0 -1], [-1 1e-7; -1e-7 -1]), 1e200*[-1 .05; -.05 -1], 1e-200*[-1-24i 24; 24-2i 1+24i], 1e-200*[2 4; -9 -10]}; s = [1 1e100 1e-100 1e-100];
+warning('off', 'all');
+for k = 1:4, A = C{k}; t = [trace(sqrtm(A))/s(k) trace(A^0.5)/s(k)]; show(round(1e4 * [real(t) imag(t) imag(trace(logm(A)))]) + 0); end
+warning('on', 'all');
