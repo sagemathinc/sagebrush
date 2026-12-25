@@ -293,7 +293,8 @@ const later = new Set<string>();
 export async function left(): Promise<(e: { page: string; at: number; on?: number }) => boolean> {
   let open: Set<string> | null = null;
   try { if (locks()) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
-  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : before.has(e.page) || (e.on ?? e.at) < Date.now() - OPEN_MS);
+  // (the page this tab showed before may still have its lock for a moment, as this one asks)
+  return (e) => e.page === page || before.has(e.page) || (open ? !open.has(LOCK + e.page) : (e.on ?? e.at) < Date.now() - OPEN_MS);
 }
 /** `all` with these below it, each once (another tab may have put them there already). */
 function below(all: string, texts: string[]): string {
