@@ -2050,6 +2050,55 @@ try {
     const b = ts.find((x) => x.engine);
     ok(fp.engineWasm?.timeout_minutes === 18 && b && b.minutes === 40 + 18, `a partial train's building shard counts the build: 40 + 18 (+ 20 margin at exec) (${b?.minutes})`);
   }
+  {
+    // (#24002: a job split into parts after its median was recorded: the parts share the whole's weight, where each
+    //  weighed all of it and the split looked like twice the work)
+    const splits = { m: { since: "2026-12-24", timeout_minutes: 40, whole: 100, parts: { a: 60, b: 45 } } };
+    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true } = {}) =>
+      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
+        .map((s) => `${s.jobs}:${s.weight}`).join(" ");
+    const is = (got, want, what) => ok(got === want, `${what} (${got})`);
+    is(pw(), "m.0:12 m.1+:9", "a job split since its median: each part weighs its share, in the matrix's order");
+    is(pw({ units: false }), "m:21", "... and the job kept whole, their sum");
+    is(pw({ rec: 30 }), "m.0:24 m.1+:18", "... a share of the raised timeout when the split's own timeout is above the recorded one");
+    is(pw({ timeout: 44 }), "m.0:44 m.1+:44", "... all of it for each part once the timeout is raised past the split's");
+    is(pw({ last: "2026-12-24T03:00:00Z" }), "m.0:20 m.1+:20", "... and with medians recorded since the split");
+    is(pw({ last: null }), "m.0:20 m.1+:20", "... or with no window recorded");
+    is(pw({ runs: 3 }), "m.0:20 m.1:20 m.2+:20", "... and with a part added");
+    is(pw({ name: "constructor" }), "constructor.0:20 constructor.1+:20", "... and another job's name, even one every object has, is no split");
+    // (the table is ci.yml's: the same parts in the same order, under a timeout ci.yml has)
+    const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+    const jobText = (n) => wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0] ?? "";
+    for (const [n, x] of Object.entries(C.SPLITS)) {
+      const line = jobText(n).match(/^ {8}part: \[(.*)\]$/m)?.[1] ?? "";
+      const parts = [...line.matchAll(/"([^"]*)"|([^\s,"][^,"]*)/g)].map((m) => m[1] ?? m[2]);
+      const t = Number(jobText(n).match(/^ {4}timeout-minutes: (\d+)/m)?.[1]);
+      ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
+      const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
+      ok(sum >= x.whole && sum < 1.1 * x.whole, `... which add up to the whole and one more setup (${sum} of ${x.whole} s)`);
+    }
+  }
+  {
+    // (#24083: a job newer than the medians weighs its estimate until the next refresh, never by a row in durations.json)
+    const estimates = { m: { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 3 } };
+    const pw = ({ runs = 1, timeout = 20, last = "2026-12-13T12:35:57Z", minutes = {}, name = "m" } = {}) =>
+      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, 1, { estimates, durations: { minutes, ...(last ? { window: { last } } : {}) } })[0].weight;
+    const is = (got, want, what) => ok(got === want, `${what} (${got})`);
+    is(pw(), 3, "a job newer than the medians: its estimate");
+    is(pw({ minutes: { m: 7 } }), 7, "... its own median once there is one");
+    is(pw({ last: "2026-12-25T03:00:00Z" }), 20, "... its timeout after a refresh that didn't measure it: the estimate has ended");
+    is(pw({ last: null }), 20, "... and with no window recorded");
+    is(pw({ timeout: 25 }), 25, "... and with its timeout raised past the estimate's");
+    is(pw({ timeout: 2 }), 2, "... never more than its timeout");
+    is(pw({ runs: 2 }), 40, "... and with runs added");
+    is(pw({ name: "constructor" }), 20, "... and another job's name, even one every object has, has no estimate");
+    const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+    for (const [n, x] of Object.entries(C.ESTIMATES)) {
+      const t = Number(wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0]?.match(/^ {4}timeout-minutes: (\d+)/m)?.[1]);
+      ok(t === x.timeout_minutes && x.minutes > 0 && x.minutes < t && /^\d{4}-\d{2}-\d{2}$/.test(x.since), `ESTIMATES.${n} has ci.yml's timeout (${t})`);
+      ok(!Object.hasOwn(C.DURATIONS.minutes, n) || C.DURATIONS.window.last >= x.since, `... and no row in durations.json, which GitHub's runs alone write`);
+    }
+  }
   const one = C.planShards(plan, 1, { units: true, engineBuild: true, durations });
   ok(one.length === 1 && !one[0].engine, "one shard: no build split (engine-wasm's own job rebuilds, as before)");
   const old = C.planShards(plan, 4, { durations });
@@ -2109,8 +2158,8 @@ try {
     ok(bad.length === 0, `the ${tier} plan at 2 to 16 shards: planned, each unit once, engine-wasm never with a build${bad.length ? ` (fails at ${bad.join(",")})` : ""}`);
   }
   ok(Object.keys(C.DURATIONS.minutes ?? {}).length > 0 && C.DURATIONS.window?.runs >= 40, `durations.json is GitHub's (scripts/pretest-durations.mjs), over ${C.DURATIONS.window?.runs} runs`);
-  const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name]))).map((j) => j.name);
-  ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median (weighed by timeout): ${missing.join(" ") || "none"}`);
+  const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name])) && C.estimated(j) === null).map((j) => j.name);
+  ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median or an estimate that holds (weighed by timeout): ${missing.join(" ") || "none"}`);
 
   // (the worker's side: units as ci-local's job#i, report entries back under their units)
   ok(W.onlyItems(["a", "b.2", "b.3+"]).join() === "a,b#2,b#3+", "units are ci-local's job#i and job#i+");

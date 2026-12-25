@@ -3,11 +3,12 @@ import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { RUNNER, connBar, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
+import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
 import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
@@ -37,7 +38,11 @@ export function renderHeader() {
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
-  if (on) {
+  // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
+  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  if (waits) {
+    // (as it is)
+  } else if (on) {
     whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : on.state === "wait" ? `on ${on.host}: connecting…` : `on ${on.host}: not connected`);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
@@ -58,8 +63,9 @@ export function renderHeader() {
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
-  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
-  placeholderTo?.(`Message ${agentName()}…`);
+  const words = waits ? firstPlaceholder() : `Message ${agentName()}…`;
+  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
+  placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#attach-add").title = $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";

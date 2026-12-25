@@ -7,12 +7,13 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
-import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
+import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -186,18 +187,43 @@ function askToPair(link: Pairing) {
   const drop = () => { if (!d.open && !sent) return; dropped = true; sent = false; stop.abort(); d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
   // (the hosts of somebody who used this browser before are forgotten as the page learns who is signed in now: this link
   //  is that person's own, and Pair waits for it. Asked as the link is shown, so it's known whose link this is)
-  void knowOwner().then(name);
+  // (a link through this site's own relay, which lets in only who is signed in here: said, with the way to sign in, as the
+  //  link is shown and again if Pair is pressed all the same. In a tab of its own, as this link is in no address bar any
+  //  more, and never in the address the sign-in returns to.
+  //  Not for one that couldn't pair signed in either: Pair says why)
+  const ours = !!link.relay && link.relay === ownRelay(location) && !hostLinkAuth.token;
+  const signedOut = (whose: Whose) => whose === "out" && ours && !cantPair(link);
+  let advice = false;
+  const saySignIn = () => {
+    const a = Object.assign(document.createElement("a"), { href: signInUrl(location.pathname + location.search), target: "_blank", rel: "noopener", textContent: "Sign in" });
+    msg.replaceChildren("You're not signed in here, and this host is reached through this site. ", a, " (it opens a new tab), then come back to this one to pair.");
+    advice = true;
+  };
+  // (asked anew for such a link, as the page may have been open for long, and as the person comes back from signing in)
+  const ask = () => void knowOwner(ours).then((whose) => {
+    name();
+    if (!d.open || yes.disabled) return;
+    if (signedOut(whose)) { if (!msg.textContent) saySignIn(); }
+    else if (advice && whose === "in") { advice = false; msg.textContent = ""; yes.textContent = "Pair"; }
+  });
+  ask();
+  const again = () => { if (advice && !yes.disabled && document.visibilityState === "visible") ask(); };
+  addEventListener("focus", again); document.addEventListener("visibilitychange", again);
+  d.addEventListener("close", () => { if (!d.isConnected || dropped) { removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); } });
   const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
   yes.onclick = async () => {
-    yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
+    yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = ""; advice = false;
     let r: Awaited<ReturnType<typeof pairFromLink>>;
     let relays: readonly string[] | null = null;
     // (another tab said who is signed in while the site was asked for its relays, and the link is still this person's:
     //  asked again whose it is, a few times)
     for (let i = 0; i < 3 && !relays; i++) {
-      const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
+      const whose = await knowOwner(true);
+      if (dropped || stop.signal.aborted) return;
+      if (signedOut(whose)) { saySignIn(); yes.disabled = false; yes.textContent = "Try again"; return; }
+      const settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
       if (dropped || stop.signal.aborted) return;
       if (!settled) break;
       // (as in Forget: stopped, or signed out, meanwhile, and nothing is begun after)

@@ -5,7 +5,7 @@
 //
 // Until the install slice (P3), this is behind the "Agent hosts (preview)" switch, as the Hosts list is: it opens from
 // a host's row there, as a window of its own. Folding the host's chats into the page's chat list is a later step.
-import { AGENT_NAMES, HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, HostChats, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
@@ -14,7 +14,7 @@ import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
-import { linkOf, openLink, type HostLink, whyAway } from "./host-live";
+import { callerOf, linkOf, openLink, type HostLink, whyAway } from "./host-live";
 import { updatesOf } from "./host-update";
 
 // (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
@@ -23,6 +23,18 @@ type Live = { record: HostRecord; link: HostLink; readonly client: HostClient | 
 const live = new Map<string, Live>();
 /** the person's unsent text per conversation (host id, conversation id), kept while the page is open */
 const drafts = new Map<string, string>();
+
+/** the messages given back to a conversation's box, at its start, in the order they were sent; and the boxes changed so
+ *  that the window hasn't shown yet */
+const given = new Map<string, string[]>(), changed = new Set<string>();
+function givenBack(k: string, f: (l: string[]) => string[]) {
+  const have = drafts.get(k)?.trim() ?? "", was = given.get(k) ?? [], start = was.join("\n\n");
+  // (they're there as they were; else it's words of the person's own now)
+  const as = was.length > 0 && (have === start || have.startsWith(`${start}\n\n`)), l = f(as ? was : []), rest = as ? have.slice(start.length).trim() : have;
+  if (l.length === (as ? was : []).length) return;
+  given.set(k, l); changed.add(k);
+  drafts.set(k, [...l, rest].filter(Boolean).join("\n\n"));
+}
 
 /** the windows shown now, and the ones opened from them, each with its host */
 const windows = new Map<HTMLDialogElement, HostRecord>();
@@ -35,7 +47,7 @@ function windowOf(d: HTMLDialogElement, host: HostRecord) {
  *  once it's looked at). */
 function forgotten(id?: string) {
   for (const h of [...live.keys()]) if (id === undefined || h === id) live.delete(h);
-  for (const k of [...drafts.keys()]) if (id === undefined || k.startsWith(`${id}:`)) drafts.delete(k);
+  for (const k of [...drafts.keys()]) if (id === undefined || k.startsWith(`${id}:`)) { drafts.delete(k); given.delete(k); changed.delete(k); }
   let shown = "";
   for (const [d, h] of [...windows]) if (id === undefined || h.id === id) { shown = h.name; windows.delete(d); d.close(); d.remove(); }
   if (shown) toast(id === undefined ? "Sign out was chosen in this browser, so its hosts' chats were closed." : `${shown} was forgotten in this browser, so its chats were closed.`, 5000);
@@ -48,7 +60,7 @@ function catchUp(L: Live, link: HostLink): Promise<void> {
   if (L.catching) return L.catching;
   if (!link.client || L.gen === link.gen) return Promise.resolve();
   L.gen = link.gen;
-  L.catching = (async () => { await L.chats.resume(); L.models ??= await L.chats.models(); })().finally(() => {
+  L.catching = (async () => { await L.chats.resume(); if (!L.models?.codex.models.length) L.models = (await L.chats.models()) ?? L.models; })().finally(() => {
     L.catching = null;
     // (opened again while this one ran: caught up again)
     if (link.client && L.gen !== link.gen) void catchUp(L, link);
@@ -64,9 +76,16 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
   // (the host forgotten and paired again in this page: its link is a new one, and so are its chats)
   if (l && l.link !== link) { live.delete(record.id); l = undefined; }
   if (!l) {
-    const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
+    const proxy = callerOf(link);
     const L: Live = { record, link, get client() { return link.client; }, get down() { return link.down; }, chats: null as unknown as HostChats, models: null, redraw, gen: 0, catching: null };
-    L.chats = new HostChats(proxy, { list: () => L.redraw(), change: () => L.redraw() });
+    L.chats = new HostChats(proxy, {
+      list: () => L.redraw(), change: () => L.redraw(),
+      back: (c, words) => { givenBack(`${record.id}:${c}`, (l) => [...l, words]); L.redraw(); },
+      landed: (c, words) => { givenBack(`${record.id}:${c}`, (l) => l.filter((_, i) => i !== l.indexOf(words))); L.redraw(); },
+      unsent: () => toast(`Your message never reached ${record.name}: it's back in its chat's box.`, 8000),
+      begun: () => toast(toldWords(record.name, "begun"), 8000),
+      old: () => toast(toldWords(record.name, "old"), 8000),
+    });
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
@@ -116,7 +135,9 @@ export async function openHostChats(id: string) {
   /** the messages on their way (the conversation's id, the text) */
   const sending = new Set<string>();
   let queued = false;
-  const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
+  /** Words given back to the box shown, or gone from it: there before the next key. */
+  const box = () => { if (shown && changed.delete(draftKey(shown))) text.value = drafts.get(draftKey(shown)) ?? ""; };
+  const redraw = () => { if (closed) return; box(); if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
   /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
   const ensure = async (): Promise<boolean> => {
     if (gone()) return false;
@@ -130,6 +151,7 @@ export async function openHostChats(id: string) {
   const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
   function draw() {
     if (!l) return;
+    box();
     const problem = shown ? l.chats.problem(shown) : undefined;
     state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
     state.classList.toggle("hc-down", !l.client);
@@ -190,7 +212,7 @@ export async function openHostChats(id: string) {
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md) : turnNode(t, e, hooks))));
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
@@ -225,7 +247,19 @@ export async function openHostChats(id: string) {
     if (!(await ensure())) return;
     await l!.chats.open(id);
     draw();
+    // (its Codex was slow to say its models: asked again)
+    if (summary()?.agent === "codex" && !l!.models?.codex.models.length) void l!.chats.models().then((m) => { if (m && l) { l.models = m; draw(); } }, () => {});
   }
+  /** A message without an answer: taken back (its words in the box again), or sent again. */
+  function doubtOf(e: UserEntry) {
+    const L = l!, conv = shown!, name = record!.name;
+    return {
+      host: name,
+      back: () => void L.chats.takeBack(conv, e.id).then((r) => { if (r) toast(toldWords(name, r.was), 6000); }),
+      ...(L.client ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
+    };
+  }
+
   /** An artifact of the conversation, opened from its card: a document's text, a file's code, or where a notebook is. */
   function openArtifact(t: Thread, aid: string) {
     const a = t.artifacts.find((x) => x.id === aid);
@@ -263,12 +297,12 @@ export async function openHostChats(id: string) {
     const on = `${conv}:${msg}`;
     if (sending.has(on)) return;
     sending.add(on);
-    const running = !q<HTMLElement>(".hc-stop").hidden;
+    const running = !q<HTMLElement>(".hc-stop").hidden, turn = running && steer.checked ? l!.chats.turnIn(conv) : undefined;
     // (a message that isn't to go into the running turn waits for the next one, and closes no question)
     const asked = running && !steer.checked ? undefined : l!.chats.waiting(conv)[0];
     const r = await (async () => {
       if (!(await ensure())) return null;
-      if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked });
+      if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked, turn });
       const id = l!.chats.idFor(conv, msg), a = await l!.chats.answer(conv, asked.id, msg, id);
       if ("failed" in a) { l!.chats.unanswered(conv, msg, id); return a; }
       return a.state === "closed" ? { failed: "that question was answered or dismissed meanwhile" } : a;

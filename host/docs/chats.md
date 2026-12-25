@@ -35,13 +35,29 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran. Then,
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
 Every event carries its conversation's id.
+
+## A message that was held up, and one taken back
+
+A connection can freeze with a message in it (a laptop asleep, a network gone) and deliver it much later, when the
+person has long been told that it got no answer and has done something else. Two things keep that from doing harm:
+- **Too late is not done.** The host gives its own time with `hello` and `ping` (`beat`), and a client's call says until
+  when, in that time, it may be begun (`by`). One that comes later is refused (`-32005`, `data.reason: "late"`) and
+  nothing of it is done. The two computers' clocks are never compared, and a sleep of the host or a clock set by hand
+  makes a call late, never early (`src/beat.ts`). A client that sends no `by` is served as before. A client whose `beat`
+  is over ten minutes old asks for a new one first: the two clocks drift apart. One limit: a virtual machine that is
+  paused from outside stops both of the host's clocks, so the host can't tell, and a call that lay in its connection
+  meanwhile is taken as if no time had passed.
+- **`chat.cancel {conversation, id}`** takes a message back: `withdrawn`, and it never runs, whether it was waiting or
+  hasn't come yet; or `started`, when it has begun already. A withdrawn message that comes after all, however much
+  later, is answered `withdrawn`, also after the host was started again: a `dropped` receipt with the reason `withdrawn`
+  is in the log for each, whether or not its message ever came, and tells the person's other pages not to send it again.
 
 ## Messages and turns
 
@@ -58,7 +74,8 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   steer the turn can take now is recorded (`dispatching`) before the agent is given it (one it can't take is queued
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
-  finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
+  finds no outcome after it reports it `possibly_delivered` and doesn't run it again. A steer may name the turn it's for
+  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
   Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
@@ -77,13 +94,46 @@ one agent: a conversation switched to another has that one's own as they were la
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.
 
+## Searching
+
+`chat.search` finds text in every conversation, however long, through an index (`src/chats/search-index.ts`) in
+`search/index.db`, a SQLite file beside the chats folder.
+
+- **The logs are the only truth.** The index can be deleted at any time: the host makes it again from the logs. It does
+  so by itself when the file is damaged or is another version's.
+- **The index only finds.** It says which messages and tool calls may match. Each of those is then read from the log as
+  the page reads it (or as an agent's `chat_read` does, for its `chat_search`), and that text decides: what matches, how
+  often, and the snippet. So a message said anew, a call tried again or one still running is found as it is now, and a
+  message that was taken back isn't found.
+  `host/test/test-chat-search-same.mjs` compares the two on random conversations.
+- **What's in it:** all of what the page shows as text: the messages, the person's and the agents', and each tool call's
+  line and body, however long. The index holds the redacted text: anything shaped like a credential is in it as `[key]`.
+  Messages and tool calls are searched apart, so a long run of commands doesn't crowd out what was said.
+- **Any part of a word, a path or an identifier is found,** in any case and any script. The index is by three letters
+  (FTS5's trigrams). A query is never read as a search language. One of one or two characters reads the texts
+  themselves, the newest first. A search takes at most 1.5 s, and one that ends before it has seen everything says so
+  (`more`).
+- **It's kept as events are logged,** and after a start it catches up from where it was, the latest conversations first,
+  in slices of about 10 ms, so the host goes on meanwhile. A search then says how far it is (`reading`).
+- **A conversation whose log is damaged** is left out from the damage on, and named (`unread`); the others are searched.
+- **A removed conversation** is found no more from that moment, and its texts are deleted from the file after.
+- **On a disk with less than 256 MB free** the index doesn't grow: searching says why it can't, and the logs go on.
+
+One conversation of 47,000 events and 200 others (68 MB of logs): the index is made in 8 s and is 109 MB; a search takes
+1 to 25 ms, one with 2,000 hits in the long conversation 0.15 s, and one of two letters that are nowhere 0.3 s
+(`bun host/test/bench-search.mjs`).
+
+The agents' `chat_search` ([memory.md](memory.md)) goes through the same index, one search at a time for each
+conversation. While the index is still being made it reads the conversations instead, in short steps.
+
 ## The verbs
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
-chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
+chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
@@ -101,6 +151,13 @@ refuses, with `BAD_PARAMS` and nothing changed, one naming no Claude line: only 
 `opusplan`, `opus[1m]`, `sonnet[1m]`, or an exact Claude ID of a line), never one with a line's name somewhere in it
 (`sonneteer`). A model chosen after Claude Code's own `/model` switched a conversation's running process restarts it on the
 same session, so the next turn runs the model chosen. A Codex or open model's conversation's model is as chosen.
+
+`chat.search`'s hits are `{conversation, seq, t, entry, kind, field, key?, piece?, n, more?, snippet?}`: the event (`seq`) that
+began it, and the text's place in the chat as the page has it (the message or turn, `entry`; `text`, a tool call's `summary` or its
+`body`, `field`; the message's or call's id, `key`; of a message the person steered into, which part, `piece`), how many matches it holds, and a snippet of plain text with its
+first match's place. The newest first, messages before tool calls; at most 300, and of one conversation 20 messages and 5
+tool calls (`cut` names the conversations with more). With `conversation`: that one's only, in its order, without
+snippets, at most 2,000. A newer search on the same connection ends the last one.
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;

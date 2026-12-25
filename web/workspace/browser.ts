@@ -213,14 +213,14 @@ const STYLE = `
 .sbfiles .frow .si { color: #5d645f; font-size: 11.5px; }
 .sbfiles .fsync { font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbfiles .frow .more { visibility: hidden; }
-.sbfiles .frow:hover .more, .sbfiles .frow:focus-within .more, .sbfiles .frow.cur .more { visibility: visible; }
+.sbfiles .frow:hover .more, .sbfiles .frow:focus-within .more, .sbfiles .frow.cur .more { visibility: inherit; }
 .sbfiles .frow input { flex: 1; font: inherit; padding: 1px 4px; border: 1px solid #4a6b49; border-radius: 4px; min-width: 0; }
 .sbfiles .frow .extnote { flex: none; font-size: 11.5px; color: #8a5a00; }
 /* (B2: a row's checkbox, at its left: shown on the row pointed at or focused, and on every row while any is selected) */
 /* (a span with role=checkbox, not an <input>: a row's one input stays its name typed in place) */
 .sbfiles .frow .sel { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid #8a8f8b; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; color: #fff; cursor: pointer; visibility: hidden; }
 .sbfiles .frow .sel[aria-checked=true] { background: #4a6b49; border-color: #4a6b49; }
-.sbfiles .frow:hover .sel, .sbfiles .frow:focus-within .sel, .sbfiles.selecting .frow .sel { visibility: visible; }
+.sbfiles .frow:hover .sel, .sbfiles .frow:focus-within .sel, .sbfiles.selecting .frow .sel { visibility: inherit; }
 .sbfiles .frow.picked { background: #e6eedf; }
 .sbfiles .fsel { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 0 0 4px; font-size: 12.5px; color: #5d645f; background: var(--sbf-bg, #f6f5f0); }
 .sbfiles .fsel[hidden] { display: flex; visibility: hidden; }

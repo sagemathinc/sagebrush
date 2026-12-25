@@ -381,7 +381,7 @@ export async function run() {
         const next = (await ob.status()).nextDseq, p = await S.stage(v.w, ns, next);
         if (typeof p !== "object") throw new Error("stage: " + p);
         await S.applyOps(v.w, ns, log, { prefix: S.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
-        await S.logDone(v.w, ns);
+        await S.logDone(v.w, ns, (await S.passOf(v.w, ns)).gen);
         while (!(await S.captureStep(v.w, ns)));
         const d = await S.rebuildDone(v.w, ns);
         if (d !== "committed") throw new Error("rebuild: " + d);

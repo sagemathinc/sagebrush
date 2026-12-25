@@ -3,6 +3,7 @@
 // open. Nothing of it is kept in this browser.
 import { asker, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
+import type { Check } from "../../../host/src/checks/checks";
 
 export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
@@ -10,6 +11,8 @@ export type Note = {
   provenance: "confirmed" | "relayed" | "agent"; replaces?: string; superseded_by?: string;
   pinned?: boolean; archived?: boolean; private?: boolean; triggers?: string[]; name?: string;
   approved?: { fingerprint: string; at: number }; to?: string; from?: string; pr?: { repo: string; number: number }; untrusted?: true;
+  /** what its computer looks up for whoever is shown it: what these say is given to agents with the note */
+  checks?: Check[];
   /** (this page's own look at it, not the computer's word) a brief approved in the words it has now */
   asApproved?: boolean;
 };
@@ -33,6 +36,12 @@ export function replaced(h: Host, n: Note): boolean {
   if (n.kind !== "brief" || !n.name) return !!n.superseded_by;
   const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && a.created >= x.created ? a : x), undefined);
   return now !== n && (!!n.superseded_by || (!!now && approvedNow(n)));
+}
+/** What its computer looks up for a note: its task's pull request first (unless one of its own checks is that), then its
+ *  own (host/src/memory/store.ts, checksOf). */
+export function checksOf(n: Note): Check[] {
+  const own = n.checks ?? [], pr = n.pr;
+  return pr && !own.some((c) => c.kind === "gh-pr" && c.repo === pr.repo && c.number === pr.number) ? [{ kind: "gh-pr", ...pr }, ...own] : own;
 }
 /** Kept, and not replaced or put away. */
 export const current = (h: Host, n: Note) => !n.archived && !replaced(h, n);

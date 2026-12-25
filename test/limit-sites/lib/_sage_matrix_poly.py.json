@@ -53,5 +53,15 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
+ },
+ "lib/_sage_matrix_poly.py :: _series_ring :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "entries that meet in no ring of power series have none: the vector is as before, nothing is refused"
+ },
+ "lib/_sage_matrix_poly.py :: _space_elements :: raise NotImplementedError(\"the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Only the ring and the dimension of VectorSpace over a field of fractions are supported; its vectors come from vector(field, entries)."
  }
 }
