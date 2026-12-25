@@ -188,6 +188,19 @@ try {
   // ---- deleted there; then the host forgotten: its section gone
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (a link to a chat this browser hasn't heard of, the host connected but slow to send its list: waited for, and no word
+  //  that the host isn't connected; it's held here for 11 s from the moment it's connected)
+  await ev(`(["sb-host-chat-lists-v1"].forEach((k) => localStorage.removeItem(k)), true)`);
+  const slow = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let from = 0; const held = []; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => {
+    if (e.late) return; if (!from && document.querySelector("#threads .thost .conn.on")) { from = Date.now(); setTimeout(() => { for (const [w, x] of held.splice(0)) w.dispatchEvent(x); }, 11000); }
+    if (!from || Date.now() - from >= 11000) return; e.stopImmediatePropagation(); held.push([this, Object.assign(new MessageEvent("message", { data: e.data }), { late: true })]); }); } }; })()` })).identifier;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  const told0 = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`, heard = [];
+  for (let i = 0; i < 60 && !(await ev(`/hello host/.test(${log})`)); i++) { heard.push(await ev(told0)); await sleep(250); }
+  ok("HC-link-slow", heard.length > 30 && !heard.some((x) => /isn't/.test(x)) && await seen(`/hello host/.test(${log}) && !/isn't here/.test(${told0})`, 8000), "a link to a chat of a host that is slow to say what it has: waited for, and shown", { n: heard.length, heard: [...new Set(heard)], log: await ev(log) });
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   await more("Delete");
   await sleep(300);
   await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`);
@@ -196,6 +209,12 @@ try {
   const told = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   ok("HC-link-gone", await seen(`/isn't on any host this browser is paired with/.test(${told})`, 9000), "a link to the deleted chat: said that it isn't there", await ev(told));
+  // (one this browser still lists, deleted from elsewhere while the page was away)
+  await click("#threads .thost .tnew-host"); await say("short lived"); await until(turns(1), 20000); await sleep(500);
+  const gone = await ev(`document.querySelector("#threads .thread.on").dataset.thread`), goneId = new URLSearchParams(await ev("location.search")).get("chat");
+  await send("Page.navigate", { url: "about:blank" }); await sleep(300); H.chats.remove(goneId);
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${goneId}`);
+  ok("HC-link-gone-there", await seen(`/isn't on its host any more: it was deleted there/.test(${told})`, 9000), "a link to a chat deleted from elsewhere: said that it was", [gone, goneId, await ev(told)]);
   await go(`${origin}/agents/?speed=20&ui=next&chat=nosuch99`);
   ok("HC-link-none", await seen(`/isn't in this browser/.test(${told})`, 5000), "a link to a chat of another browser: said too", await ev(told));
   await click("#threads .thost .thost-name");
@@ -217,6 +236,11 @@ try {
   const before = dials.filter((u) => u.startsWith(own)).length;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   ok("HC-link-away", await seen(`/may be on a host that isn't connected now: by relay/.test(${told})`, 14000), "…and with its host not connected: which one that is", await ev(told));
+  // (…also when this browser's own files are slow to open, so the page is up only later)
+  const lock = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const L = navigator.locks, was = L.request.bind(L), until = Date.now() + 12000; L.request = async (...a) => { const left = until - Date.now(); if (left > 0) await new Promise((r) => setTimeout(r, left)); return was(...a); }; })()` })).identifier;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-late", await seen(`/may be on a host that isn't connected now: by relay/.test(${told})`, 25000), "…said too when the page took longer to come up", await ev(told));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: lock });
   answerMe = { relay: "self" };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
   await go(`${origin}/agents/?speed=20&ui=next`);

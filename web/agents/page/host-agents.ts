@@ -16,7 +16,7 @@ import { AGENT_NAMES, HostChats, inShort, questionsOf, type AgentKind, type Chat
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
-import { esc, toast } from "./dom";
+import { $, esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
@@ -172,7 +172,7 @@ function settle(words = true) {
   for (const x of held) if (nowId(x.id) === was) told.add(x.at);
   if (fileMode && !left) return;
   if (left && words) unsentWords(left);
-  else toast("That chat is no longer in this browser.", 5000);
+  else toast(live.size && words ? "That chat isn't on its host any more: it was deleted there, or its host was forgotten here." : "That chat is no longer in this browser.", 5000);
 }
 /** messages on their way as their chat went, whose words were shown already; and those from before a sign-out: said
  *  nothing more of */
@@ -269,18 +269,25 @@ function goWanted() {
   if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
 }
 /** the same chat, until it's shown or the person is told why it isn't: a link to it is never let go of without a word */
-let sought = "";
-function saySought(late = false) {
+let sought = "", soughtLate = false, soughtSaid = "";
+function saySought() {
   if (!sought || !up) return;
-  if (session.chat(sought)) { sought = ""; return; }
-  const away = [...live.values()].filter((l) => !l.listed || !l.link.client).map((l) => l.record.name);
-  if (away.length && !late) return;
-  sought = "";
-  toast(!live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
+  if (session.chat(sought)) {
+    // (it came after all: nothing more of that it isn't here)
+    if (soughtSaid && $("#toast").textContent === soughtSaid) $("#toast").hidden = true;
+    sought = soughtSaid = "";
+    return;
+  }
+  if (soughtSaid) return;
+  // (a host that is connected and hasn't sent its list yet is only slow: waited for)
+  const hosts = [...live.values()], away = hosts.filter((l) => !l.link.client).map((l) => l.record.name);
+  if (hosts.some((l) => l.link.client && !l.listed) || (away.length && !soughtLate)) return;
+  soughtSaid = !live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
     : away.length ? `The chat this link names isn't here. It may be on a host that isn't connected now: ${away.join(", ")}.`
-    : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.", 10_000);
+    : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.";
+  toast(soughtSaid, 10_000);
 }
-const seek = (id: string) => { sought = id; setTimeout(() => saySought(true), 10_000); };
+const seek = (id: string) => { sought = id; soughtSaid = ""; soughtLate = false; setTimeout(() => { if (sought !== id) return; soughtLate = true; saySought(); }, 10_000); };
 /** The page opened at a chat of a host, and it isn't known yet whose the hosts are: that chat, blank, stays the one shown
  *  (never another's place, for what's typed is its), nothing is sent from it, and the words wait in its box. */
 let opening: Thread | null = null;
@@ -972,7 +979,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
-    wanted = null; sought = ""; setOpening(null);
+    wanted = null; sought = soughtSaid = ""; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
     settle(false);
