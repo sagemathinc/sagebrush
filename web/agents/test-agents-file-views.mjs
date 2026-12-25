@@ -446,6 +446,15 @@ try {
   await until(`(${file}).then((t) => /My/.test(t))`, 5000).catch(() => {});
   ok("FV-md-browser", own.read && /Edit/.test(own.edit ?? "") && (await ev(file)) === "# My Own\n\nWords.\n", "This browser's Markdown file: read, ✎ Edit, and written in, as any other place's", { own, file: await ev(file) });
 
+  // (a file's head at a phone's width: one line, its buttons at the right whatever it is, all in sight)
+  await size(390, 800); await sleep(200);
+  for (const n of ["words.md", "notes.ipynb", "code.py"]) {
+    await ev(`(document.body.classList.remove("nav-open"), true)`); await press(row(n)); await until(`${shown}?.querySelector('.place-name')?.textContent === ${JSON.stringify(n)}`, 5000).catch(() => {}); await sleep(300);
+    const head = await ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), c = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth).at(-1).getBoundingClientRect(); return { copy: h.querySelector('.place-copy').offsetWidth, h: r.height, right: innerWidth - c.right, name: h.querySelector('.place-name').getBoundingClientRect().width, over: h.scrollWidth - h.clientWidth, w: r.width }; })()`);
+    ok("FV-head-phone", head.w > 300 && head.h < 40 && head.copy > 0 && head.copy < 40 && head.right >= 0 && head.right < 24 && head.name > 40 && head.over <= 0, `${n} at a phone's width: its head is one line, its buttons at the right`, head);
+  }
+  await size(1440);
+
   // (a touch screen: the plain editor, a block at a time, its line being written all there to read)
   await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }).catch(() => {});
   await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);

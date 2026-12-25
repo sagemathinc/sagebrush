@@ -944,11 +944,12 @@
   /* ==== the next UI's file views beside the chat and in Home (page landing N4: page/place-views.ts, page/location-file.ts,
      page/tabs.ts, notebook-chrome.ts), as the prototype's ==== */
   /* (a file's head: its name, its place and folder, how it is, Copy address) */
-  .place-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; } .place-head .place-where { color: var(--muted); font-size: 12.5px; }
+  .place-head { display: flex; align-items: baseline; gap: 6px; } .place-head .place-where { color: var(--muted); font-size: 12.5px; }
   .place-head .place-name { color: var(--ink); }
-  /* (one line, a long folder cut short; a narrow screen takes two) */
-  @media (min-width: 701px) { .place-head { flex-wrap: nowrap; } .place-head > * { flex: none; } .place-head > :is(.place-name, .place-where) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-    .place-head > .place-where { flex: 0 99 auto; } .place-head > .place-name { flex: 0 1 auto; min-width: 4em; } .place-head > .saved { flex: 0 9 auto; min-width: 4em; } }
+  /* (one line, a long folder cut short; on a phone Copy address is its sign alone) */
+  .place-head > * { flex: none; } .place-head > :is(.place-name, .place-where) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .place-head > .place-where { flex: 0 99 auto; } .place-head > .place-name { flex: 0 1 auto; min-width: 4em; } .place-head > .saved { flex: 0 9 auto; min-width: 4em; } .place-head > .saved:empty { min-width: 0; }
+  @media (max-width: 700px) { .place-head > .place-copy { font-size: 0; } .place-head > .place-copy::before { content: "\29C9"; font-size: 13px; } }
   /* (a text: its head stays as it's scrolled, View and Edit and how it is always at hand) */
   .pane-host:not([hidden]):has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) { display: flex; flex-direction: column; overflow: hidden; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .place-head { flex: none; padding-bottom: 6px; }
