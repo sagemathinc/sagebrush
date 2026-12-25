@@ -450,6 +450,7 @@ async function control(body) {
       ref.controls.setChain(body.account, ch ? { account: ch.account, head: ch.head, generation: ch.generation, signers: new Map(ch.signers.map(([id, raw]) => [id, unb(raw)])) } : null);
       return { ok: true };
     }
+    case "takePlain": ref.controls.takePlain(body.on); return { ok: true };
     case "sealedCap": ref.controls.setSealedCap(body.n); return { ok: true };
     case "refuseSealed": ref.controls.refuseSealed(body.dseq, body.code); return { ok: true };
     case "sealedRefs": return { refs: ref.controls.refs(body.account, body.address) };
