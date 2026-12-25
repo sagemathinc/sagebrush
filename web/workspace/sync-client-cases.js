@@ -11161,8 +11161,9 @@ async function sealedRefusedSaid() {
     W.CLIENT.maxPut = 1000;
     for (let i = 0; i < 101; i++) await wa.create(`/m${i}.bin`, { content: bytes(1500, i) });
     check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 101, 20_000), `${t}: every one counted: ` + J(a.status));
+    // (one message at a time: on a busy machine a hundred took over 30 s)
     for (let i = 1; i < 101; i++) await wa.write(`/m${i}.bin`, bytes(20, i));
-    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1 && (await paths()) === "/m0.bin", 30_000), `${t}: the hundred others smaller now: the first still counted: ` + J([a.status, await paths()]));
+    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1 && (await paths()) === "/m0.bin", 90_000), `${t}: the hundred others smaller now: the first still counted: ` + J([a.status, await paths()]));
   } finally {
     await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
     Object.assign(W.CLIENT, keep);
