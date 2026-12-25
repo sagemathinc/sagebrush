@@ -3,8 +3,12 @@
 // /api/sync/v1/e2e/{chain,wrapper,keyring,enroll} as web/sync/server.ts does.  Each entry accepted becomes the chain the
 // reference server checks sealed ops against; the first marks what the account synced in the clear (reference-server.ts).
 import { Database } from "bun:sqlite";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { SyncError } from "../sync-protocol/protocol.ts";
-import { E2EStore, e2eAccount } from "../sync/e2e-chain.ts";
+
+// (the server's own module, loaded by its path and in tests only, as test-sync-e2e-start.mjs does: no page has it)
+const { E2EStore, e2eAccount } = await import(join(dirname(fileURLToPath(import.meta.url)), "..", "sync", "e2e-chain.ts"));
 
 const STATUS = { conflict: 409, forbidden: 403, deleting: 409, readonly: 409, invalid: 400, limit: 413, rate: 429, busy: 503, missing: 404 };
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
