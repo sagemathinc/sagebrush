@@ -257,4 +257,22 @@ for (let i = 0; i < 12; i++) await locked(${J(join(d, "host"))}, async () => {
   ok(all.every((x) => x.code === 0) && fs.readdirSync(state).join() === "install.lock", "8 processes at once, 96 times over a lock left behind (its number, or empty): one at a time, and the one held stays in its place", all.map((x) => x.err.slice(-300)));
   ok(empty === 0, "…and a new lock is never seen empty", empty);
 }
+// ---- a host that's slow to start, on a busy machine, is waited for; one that keeps ending isn't
+if (process.platform === "linux") {
+  const fs = await import("node:fs"), d = tempHome(), path = process.env.PATH, pid = join(d, "pid");
+  fs.writeFileSync(join(d, "systemctl"), `#!/bin/sh\ncat ${JSON.stringify(pid)}\n`, { mode: 0o755 });
+  process.env.PATH = `${d}:${path}`;
+  const s = { name: "sb-slow", file: "", log: "", dir: d };
+  fs.writeFileSync(pid, "4242");
+  let over = false;
+  const slow = svc.waitUp(d, undefined, 900, s).then((r) => { over = true; return r; });
+  await new Promise((r) => setTimeout(r, 4000));
+  ok(!over, "its one process still starting after its time: waited for");
+  fs.writeFileSync(pid, "0");
+  ok((await slow) === null, "…till it ends");
+  let n = 0; const t0 = Date.now(), crash = setInterval(() => fs.writeFileSync(pid, String(++n)), 200);
+  ok((await svc.waitUp(d, undefined, 900, s)) === null && Date.now() - t0 < 3500, "a host that keeps ending and being started again: its time, and no more", Date.now() - t0);
+  clearInterval(crash);
+  process.env.PATH = path;
+}
 done();

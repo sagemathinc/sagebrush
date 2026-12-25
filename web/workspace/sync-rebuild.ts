@@ -179,9 +179,14 @@ export async function stageEchoes(w: Workspace, ns: string, p: Pass, echoes: { d
 }
 
 /** The log read to its end: on to `capture`. */
-export async function logDone(w: Workspace, ns: string) {
-  await setPass(w, ns, (p) => ({ ...p, phase: "capture", at: { step: "records", dseq: 0 } }));
+export async function logDone(w: Workspace, ns: string, gen: number) {
+  await setPass(w, ns, (p) => (p.gen === gen && p.phase === "log" ? { ...p, phase: "capture", at: { step: "records", dseq: 0 } } : p));
 }
+/** Whether pass `gen` still reads the log, asked in the transaction that keeps a page of it (never into a later pass's cursor). */
+export const readsLog = (ns: string, gen: number) => async (meta: IDBObjectStore): Promise<boolean> => {
+  const p = (await req(meta.get(passKey(ns)))) as Pass | undefined;
+  return p?.gen === gen && p.phase === "log";
+};
 
 async function setPass(w: Workspace, ns: string, f: (p: Pass) => Pass) {
   await inTx(w.ws, META, "readwrite", async (tx) => {

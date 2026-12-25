@@ -22,7 +22,7 @@ export function rememberNumpy(m: any, path: string | null) {
   const prefix = random ? "np.random" : "np";
   known.set(m, prefix);
   const names = random ? "randint random random_sample rand randn seed normal standard_normal uniform exponential standard_exponential" :
-    "float64 int64 bool_ median sum mean copy sort empty zeros ones empty_like zeros_like ones_like full arange linspace eye identity array " +
+    "float64 int64 bool_ float32 int32 median sum mean copy sort empty zeros ones empty_like zeros_like ones_like full arange linspace eye identity array " +
     "max min amax amin argmax argmin any all prod std var ravel where maximum minimum dot abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
     "tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 exp2 cbrt";
   NUMPY[prefix] = names.split(" ");
