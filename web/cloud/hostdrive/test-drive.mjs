@@ -189,6 +189,13 @@ let state;
   // (a folder's name that has come to lead among a home folder's settings)
   const hm = join(root, "hm"); put(hm, ".ssh/id", "KEY"); symlinkSync(join(hm, ".ssh"), join(root, "leads"));
   ok((await saveIn(await store.volume(), join(root, "leads"), { rules: { homes: [hm] } })).error?.code === "gone", "a folder that leads into a home folder's settings by now: not saved");
+  // (a folder that becomes a link to the home folder once the files were looked for)
+  const M = join(root, "machine"), me = join(M, "me"), mv = await store.volume(), ms = await volumeStore(mv, "rw"), first = ms.get.bind(ms);
+  put(me, ".netrc", "KEY"); put(M, "x/.netrc", "mine"); put(M, "y.txt", "y");
+  let swapped = false;
+  ms.get = (k) => { if (k === "HEAD" && !swapped) { swapped = true; rmSync(join(M, "x"), { recursive: true }); symlinkSync(me, join(M, "x")); } return first(k); };
+  const mr = await saveIn(mv, M, { store: ms, rules: { homes: [me] } }), mc = (await copyOf(mv)).files;
+  ok(swapped && !mr.error && Object.keys(mc).join() === "y.txt", "a folder that became a link to the home folder meanwhile: nothing of its settings is read through it", [mr.error?.message, Object.keys(mc)]);
   // (it's the folder's only file: that isn't an empty folder)
   const only = join(root, "only"), ov = await store.volume(), os = join(root, "os");
   put(only, "log", "small"); await saveIn(ov, only, { state: os }); truncateSync(join(only, "log"), (64 << 20) + 1); old(join(only, "log"));
