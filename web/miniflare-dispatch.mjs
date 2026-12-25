@@ -67,18 +67,38 @@ process.on("exit", () => {
 // after it was made, without a word.  When the machine stalls that long just between undici's connect and its send, the
 // request goes to a closed connection, and the test died of "other side closed" (LTI's, job 160092831995).  To a request it
 // has read workerd always answers, with a 500 if the Worker throws; if workerd itself is gone, the second send fails too.
-// So nothing is done twice, and no crash is hidden.  (The bytes written don't tell: they went into the closed connection.)  Any other failure, and one before the 15 s are over, is thrown as it is.
+// So nothing is done twice, and no crash is hidden.  (The bytes written don't tell: they went into the closed connection.
+// A Miniflare given new options during a request of over 15 s would carry that request out twice; no test does it.)
+//
+// Only a request that is all here is sent again, from a copy made before the first send, as the caller may reuse or use up
+// what it gave: a url, a method, headers in an object, a text or a form (null: any other request, whose failure is thrown
+// as it is).  And only one whose redirects aren't followed: the connection that failed may be a redirect's, after a POST
+// that was carried out (Codex, #24435).
 const UNREAD_MS = 15000;
-const sendable = (url, body) => (typeof url === "string" || url instanceof URL) && (body == null || typeof body === "string" || ArrayBuffer.isView(body) || body instanceof ArrayBuffer || body instanceof URLSearchParams);
+const plain = (o) => typeof o === "object" && o !== null && Object.getPrototypeOf(o) === Object.prototype && !(Symbol.iterator in o);
+function copyOf(url, init) {
+  if (!(typeof url === "string" || url instanceof URL) || !plain(init) || !["manual", "error"].includes(init.redirect)) return null;
+  const { method, redirect, headers, body, ...more } = init, copy = { redirect };
+  if (Object.keys(more).length) return null;
+  if (typeof method === "string") copy.method = method;
+  else if (method !== undefined) return null;
+  if (headers instanceof Headers) copy.headers = new Headers(headers);
+  else if (plain(headers) && Object.values(headers).every((v) => typeof v === "string")) copy.headers = { ...headers };
+  else if (headers !== undefined) return null;
+  if (typeof body === "string") copy.body = body;
+  else if (body instanceof URLSearchParams) copy.body = new URLSearchParams(body);
+  else if (body != null) return null;
+  return [String(url), copy];
+}
 async function send(m, url, init) {
-  const from = performance.now();
+  const from = performance.now(), copy = copyOf(url, init);
   try {
     return await m.dispatchFetch(url, init);
   } catch (e) {
     const ms = performance.now() - from, c = e?.cause;
-    if (c?.code !== "UND_ERR_SOCKET" || c.message !== "other side closed" || c.socket?.bytesRead !== 0 || ms < UNREAD_MS || !sendable(url, init?.body)) throw e;
-    console.error(`dispatch: a new connection was closed before its request was read (${Math.round(ms / 1000)} s after the call, ${c.socket.bytesWritten} bytes written): sent once more`);
-    return m.dispatchFetch(url, init);
+    if (!copy || c?.code !== "UND_ERR_SOCKET" || c.message !== "other side closed" || c.socket?.bytesRead !== 0 || ms < UNREAD_MS) throw e;
+    console.error(`dispatch: a new connection was closed without an answer (its request unread, or workerd gone), ${Math.round(ms / 1000)} s after the call, ${c.socket.bytesWritten} bytes written: sent once more`);
+    return m.dispatchFetch(...copy);
   }
 }
 
