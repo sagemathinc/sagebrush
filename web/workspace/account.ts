@@ -447,7 +447,8 @@ async function everywhere(account: string, at: { parent: HTMLElement; returnFocu
   if (!at.parent.isConnected) return;
   // (asked about edits and My files' changes first, as Sign out asks: before anything is signed out, devices too; not
   //  once the dialog is closed, which stops it)
-  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t) })) && (await go()));
+  // (nor is Sign out's own question about My files asked in it: that one deletes this browser's copies, and this may stay)
+  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
   const dlg: HTMLDialogElement = m.openSignOutEverywhere({ account, leave: guarded, forget: forgetHere, signedOut: async () => { await forgetHere(); location.reload(); }, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
   // (found signed out already: the dialog says so and the page isn't loaded again by it; it is once the dialog closes, if
   //  it has that account's files open)
