@@ -139,7 +139,7 @@ try {
 } finally {
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.log(`test-latex-app: ${fails.length} of ${checks} FAILED`);

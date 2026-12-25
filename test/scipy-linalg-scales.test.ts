@@ -187,3 +187,19 @@ for a in ([[np.inf, 1], [1, 0]], [[1e200, 1, 0], [1, np.nan, 1], [0, 1, 2]]):
 print(eig(np.zeros((0, 0), complex))[1].dtype, expm(np.zeros((0, 3, 3), complex)).dtype, expm(np.zeros((0, 3, 3), "F")).dtype)
 `), "True\nLinAlgError\nTrue\nLinAlgError\nTrue\ncomplex128 complex128 complex64\n");
 });
+
+test("complex matrices of very large or small entries: eigh, eig with left vectors, and a rotation's expm", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import eig, eigh, eigvalsh, expm
+H = np.array([[2, 1j, .5], [-1j, 3, 1+1j], [.5, 1-1j, 4]])
+C = np.array([[1+2j, 2, 0], [3, 4j, 1], [1j, 2, 5]])
+w = eigvalsh(H)
+for s in (1e200, 1e-200):
+    x, v = eigh(H * s)
+    print(np.abs(x / s - w).max() < 1e-14, np.abs(H @ v - v * (x / s)).max() < 1e-13, eigh(H * s, subset_by_index=[1, 1])[0].shape)
+    x, vl, vr = eig(C * s, left=True)
+    print(np.abs(C @ vr - vr * (x / s)).max() < 1e-13, np.abs(vl.conj().T @ C - (x / s)[:, None] * vl.conj().T).max() < 1e-13)
+print(np.abs(expm(1j * H) @ expm(-1j * H) - np.eye(3)).max() < 1e-14)
+`), "True True (1,)\nTrue True\nTrue True (1,)\nTrue True\nTrue\n");
+});

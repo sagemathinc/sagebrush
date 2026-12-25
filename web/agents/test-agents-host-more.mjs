@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=52 runner=bun chrome
+// ci: web-hosts.1 order=57 runner=bun chrome
 // The person's hosts under Agents (page/host-agents.ts), what a second look at them found, in headless Chromium against
 // the assembled host (host/src/main.ts) with stand-ins for its agents: a model the host refuses; the settings opened
 // before the host has said what it offers; the host's own page kept current; the sections' order; a new chat pinned, or
@@ -7,7 +7,7 @@
 // host paired again in the same page; Forget in the classic UI.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-more.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +100,9 @@ try {
   const type = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); };
   const empty = async () => { await box(); await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); };
   const inBox = text("#editor"), chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
-  const pick = async (id) => { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
+  // (its row waited for: a host just paired again says it's connected before its chats are listed, and click() on a row
+  //  that isn't there does nothing)
+  const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
   const newThere = async () => { await click(`#threads .thost[data-key="host:${ID}"] .tnew-host`); await until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`, 5000); await sleep(80); };
   const shownId = () => ev(`document.querySelector("#threads .thread.on")?.dataset.thread`);
   const said = (id) => (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
@@ -124,6 +126,45 @@ try {
   await say("the first chat");
   const A = await made();
 
+  // ---- a chat there has no notes: none is offered; a message too long to be sent: said, and a file of it instead
+  await click("#send-mode");
+  ok("HM-no-note", await ev(`document.querySelector("#send-primary").checkVisibility() && !document.querySelector("#note").checkVisibility()`), "the send menu offers no note in a chat there", await ev(text("#send-menu")));
+  await click("#send-mode");
+  const long = `start ${"word ".repeat(14_000)}end`, toastSays = text("#toast");
+  await say(long);
+  ok("HM-too-long", await seen(`/This message has 70,009 characters; at most 64,000 can be sent\\./.test(${toastSays})`, 5000) && said(A).length === 1 && /start/.test(await ev(`document.querySelector("#editor textarea")?.value ?? ${inBox}`)), "a message too long: how long it is and may be is said, and it stays in its box", { toast: await ev(toastSays), said: said(A).length });
+  await click("#toast .toast-act");
+  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  await empty();
+  // (blanks at its end: the same)
+  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md$/;
+  await say(blanks); await seen(`/64,004 characters/.test(${toastSays})`, 5000); await click("#toast .toast-act");
+  ok("HM-too-long-blanks", await seen(`${fileLine}.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message (2).md"), "utf8") === blanks, "…also one that ends in blanks, all of it", (await ev(inBox)).slice(0, 200));
+  await empty();
+  // (its chat still being made as it's said, and made by the press)
+  {
+    await newThere();
+    let made1 = () => {}; const held = new Promise((r) => { made1 = r; });
+    at["chat.create"] = async () => { await held; };
+    await say("a short first one"); await sleep(200);
+    await say("word ".repeat(12_800) + "x"); await seen(`/64,001 characters/.test(${toastSays})`, 5000);
+    made1(); delete at["chat.create"];
+    await until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`, 15000);
+    await click("#toast .toast-act");
+    ok("HM-too-long-made", await seen(`${fileLine}.test(${inBox}.trim())`, 10000), "a new chat made on its host before the press: the file is attached to it", { box: (await ev(inBox)).slice(0, 200), toast: await ev(toastSays) });
+    await empty();
+  }
+  // (a new chat with nothing else in it, left while the file is written: it stays, with the file's line)
+  {
+    await newThere();
+    const L = await shownId();
+    await say("word ".repeat(12_800) + "y"); await seen(`/64,001 characters/.test(${toastSays})`, 5000);
+    await slow(1500); await click("#toast .toast-act"); await sleep(100); await empty(); await pick(A); await slow(0);
+    ok("HM-too-long-left", await seen(`/message/.test(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${JSON.stringify(L)}] ?? "")`, 12000) && (await ev(onPage)).includes(L), "a new chat left while its message becomes a file: it's still in the list, the file's line in its box", { on: await ev(onPage), d: (await drafts())[L] });
+    if ((await ev(onPage)).includes(L)) { await pick(L); await empty(); }
+    await pick(A);
+  }
+
   // ---- a model the host refuses: the message never runs with another
   await newThere();
   const N = await shownId();
@@ -132,11 +173,11 @@ try {
   const model = await ev(`(() => { const s = ${select("Model")}; s.value = s.options[1].value; s.dispatchEvent(new Event("change")); return s.value; })()`);
   await done();
   at["chat.set"] = () => ({ error: { code: -32000, message: "not that model now" } });
-  const n0 = H.chats.list().length;
+  const n0 = H.chats.list().length, had0 = new Set(H.chats.list().map((c) => c.id));
   await say("only with that model");
   ok("HM-refused-back", await seen(`/only with that model/.test(${inBox}) && !/only with that model/.test(${log})`, 8000), "a model the host refuses for a new chat: the message is back in its box", { box: await ev(inBox), log: await ev(log) });
   await sleep(300);
-  const madeThere = H.chats.list().filter((c) => c.id !== A).map((c) => c.id);
+  const madeThere = H.chats.list().filter((c) => !had0.has(c.id)).map((c) => c.id);
   ok("HM-refused-not-run", madeThere.every((c) => !said(c).length) && (await shownId()) === N && !(await ev(onPage)).some((c) => madeThere.includes(c)), "…it didn't run, and the chat is still the one new chat in the list", { said: madeThere.map(said), list: await ev(onPage) });
   delete at["chat.set"];
   await box(); await enter();
@@ -272,6 +313,30 @@ try {
   await pick(A); await newThere();
   ok("HM-named", (await shownId()) !== R && (await ev(onPage)).includes(R) && /Kept for later/.test(await ev(side)), "a new chat the person named: + starts another, and the named one stays", { shown: await shownId(), R, side: await ev(side) });
 
+  // ---- the keyboard alone, from a chat's ⋯: its settings closed, though the list was drawn anew meanwhile, and Delete
+  {
+    const press = async (key, vk = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38 }[key]) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}) }); await sleep(120); };
+    // (where the keyboard is: a chat's row, else the element's id, label or name)
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("#threads .trow")?.querySelector(".thread")?.dataset.thread ?? (e.id || e.getAttribute("aria-label") || e.tagName); })()`);
+    // (a chat's ⋯ opened with Enter, gone down to `label`, Enter)
+    const keyed = async (id, label) => {
+      await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").focus(), true)`);
+      await press("Enter");
+      for (let i = 0; i < 12 && (await ev(`document.activeElement.textContent`)) !== label; i++) await press("ArrowDown");
+      await press("Enter");
+    };
+    await keyed(W, "Agent and model…");
+    await until(`!!${dlg}`, 5000);
+    await there("chat.set", { conversation: W, title: "Named meanwhile" });
+    await until(`/Named meanwhile/.test(${side})`, 5000);
+    await press("Escape");
+    ok("HM-key-settings", !(await ev(`!!${dlg}`)) && (await on()) === W, "a chat's settings closed with Escape: the focus on its row again", { W, on: await on() });
+    const l = await ev(onPage), next = l[l.indexOf(T) + 1] ?? l[l.indexOf(T) - 1];
+    await keyed(T, "Delete");
+    await until(`!${onPage}.includes("${T}")`, 8000); await sleep(200);
+    ok("HM-key-delete", (await on()) === next, "…deleted: on the next chat's row", { T, next, on: await on(), l });
+  }
+
   // ---- where a new chat runs, asked though its button isn't on the screen
   const where = `document.querySelector("dialog.new-where[open]")`, shownWhole = `(() => { const r = ${where}?.getBoundingClientRect(); return !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 100; })()`;
   await pick(A);
@@ -321,7 +386,11 @@ try {
   await type("words of a removed chat"); await sleep(500);
   const there0 = /words of a removed chat/.test(JSON.stringify(await drafts()));
   await pick(A);
+  // (typed there before the page knew who is signed in, in a page closed since; and another account's)
+  await ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify(["", "somebody-else"].map((of, i) => ({ chat: ${JSON.stringify(E.id)}, page: "closed" + i, of, at: Date.now(), text: "early words " + i })))), true)`);
   await there("chat.remove", { conversation: E.id });
+  ok("HM-removed-early", await seen(`!/early words 0/.test(localStorage.getItem("sb-host-early-v1") ?? "") && !/early words/.test(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "")`, 5000) && /early words 1/.test(await ev(`localStorage.getItem("sb-host-early-v1") ?? ""`)), "a chat removed from elsewhere: nor are the words typed there early; another account's are left to it", await ev(`localStorage.getItem("sb-host-early-v1")`));
+  await ev(`(localStorage.removeItem("sb-host-early-v1"), true)`);
   ok("HM-removed-words", there0 && await seen(`!localStorage.getItem("sagebrush-agents-drafts-v1")?.includes("words of a removed chat") && !(${onPage}).includes("${E.id}")`, 5000), "a chat removed from elsewhere: its words aren't left in this browser", { there0, drafts: await drafts() });
 
   // ---- a file of this browser beside a chat there: this browser's, also after another message, another chat, a reload

@@ -1,0 +1,259 @@
+plt.xticks(rotation=45) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(rotation=45) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(rotation=45) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks(rotation=45) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.xticks(rotation=45) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks(rotation=45) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.yticks(rotation=45) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.yticks(rotation=45) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.yticks(rotation=45) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.yticks(rotation=45) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.yticks(rotation=45) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.yticks(rotation=45) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks(fontsize=8) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(fontsize=8) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(fontsize=8) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks(fontsize=8) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.xticks(fontsize=8) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks(fontsize=8) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.yticks(color="r") | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.yticks(color="r") | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.yticks(color="r") | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.yticks(color="r") | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.yticks(color="r") | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.yticks(color="r") | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks(minor=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(minor=True) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks(minor=True) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks(minor=True) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.xticks(minor=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks(minor=True) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks([1,20]) | a.plot(x,y) | a.autoscale(False) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20]) | a.plot(x,y) | sv(f) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20]) | pass | a.autoscale(False) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20]) | pass | sv(f) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20]) | a.bar(x,y) | a.autoscale(False) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([1,20]) | a.bar(x,y) | sv(f) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([1,20],["a","b"]) | a.plot(x,y) | a.autoscale(False) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20],["a","b"]) | a.plot(x,y) | sv(f) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20],["a","b"]) | pass | a.autoscale(False) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20],["a","b"]) | pass | sv(f) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20],["a","b"]) | a.bar(x,y) | a.autoscale(False) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([1,20],["a","b"]) | a.bar(x,y) | sv(f) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | a.plot(x,y) | a.autoscale(False) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | a.plot(x,y) | sv(f) ['1', '20', '1.9', '48.1'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | pass | a.autoscale(False) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | pass | sv(f) ['0', '20', '0', '1'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | a.bar(x,y) | a.autoscale(False) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([1,20],["a","b"],rotation=30) | a.bar(x,y) | sv(f) ['1', '20', '0', '48.3'] linear linear
+plt.xticks([]) | a.plot(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks([]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks([]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks([]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.xticks([]) | a.bar(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks([]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.yticks([],[]) | a.plot(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.yticks([],[]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.yticks([],[]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.yticks([],[]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.yticks([],[]) | a.bar(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.yticks([],[]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+plt.xticks() | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+plt.xticks() | pass | sv(f) ['0', '1', '0', '1'] linear linear
+plt.xticks() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+plt.xticks() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticklabels(["a","b"]) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticklabels(["a","b"]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticklabels(["a","b"]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_xticklabels(["a","b"]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set_xticklabels(["a","b"]) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticklabels(["a","b"]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_yticklabels(["a","b"]) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_yticklabels(["a","b"]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_yticklabels(["a","b"]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_yticklabels(["a","b"]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set_yticklabels(["a","b"]) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_yticklabels(["a","b"]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set(xticklabels=["a","b"]) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set(xticklabels=["a","b"]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set(xticklabels=["a","b"]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set(xticklabels=["a","b"]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set(xticklabels=["a","b"]) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set(xticklabels=["a","b"]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticklabels(["a","b"],minor=True) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | pass | a.autoscale(False) ['0', '5', '0', '1'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | pass | sv(f) ['0', '5', '0', '1'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticks([5]);a.set_xticklabels(["a"]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | pass | a.autoscale(False) ['0', '5', '0', '1'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | pass | sv(f) ['0', '5', '0', '1'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticks([5],minor=True);a.set_xticklabels(["a"],minor=True) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | a.plot(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | a.bar(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_xticks([]);a.set_xticklabels([]) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | pass | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | pass | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s);plt.tight_layout() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | pass | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+s=a.scatter(x,y,c=y);plt.colorbar(s) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | pass | sv(f) ['0', '1', '0', '1'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+a.set_position([.1,.1,.5,.5]);plt.tight_layout() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | pass | sv(f) ['0', '1', '0', '1'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+f.add_axes([.1,.1,.2,.2]);plt.tight_layout() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | pass | sv(f) ['0', '1', '0', '1'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+f.add_axes([.1,.1,.2,.2]).plot(x,y);f.tight_layout() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+f.tight_layout() | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.tight_layout() | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.tight_layout() | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+f.tight_layout() | pass | sv(f) ['0', '1', '0', '1'] linear linear
+f.tight_layout() | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+f.tight_layout() | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | a.plot(x,y) | sv(f) ['1.5', '12.5', '1.9', '48.1'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | pass | sv(f) ['0', '1', '0', '1'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '0', '48.3'] linear linear
+f.tight_layout(rect=(0,0,1,.9)) | a.bar(x,y) | sv(f) ['1.06', '12.94', '0', '48.3'] linear linear
+a.hist(y,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist(y,log=True) | a.plot(x,y) | sv(f) ['-0.2', '48.2', '0.8258', '55.71'] linear log
+a.hist(y,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist(y,log=True) | pass | sv(f) ['1.9', '48.1', '0.07943', '12.59'] linear log
+a.hist(y,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist(y,log=True) | a.bar(x,y) | sv(f) ['-0.62', '48.22', '0.8258', '55.71'] linear log
+a.bar(x,y,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.bar(x,y,log=True) | a.plot(x,y) | sv(f) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.bar(x,y,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.bar(x,y,log=True) | pass | sv(f) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.bar(x,y,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.bar(x,y,log=True) | a.bar(x,y) | sv(f) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.barh(x,y,log=True) | a.plot(x,y) | a.autoscale(False) ['1.829', '13.12', '1.9', '48.1'] log linear
+a.barh(x,y,log=True) | a.plot(x,y) | sv(f) ['1.71', '53.81', '-0.62', '48.22'] log linear
+a.barh(x,y,log=True) | pass | a.autoscale(False) ['0.8913', '11.22', '0', '1'] log linear
+a.barh(x,y,log=True) | pass | sv(f) ['3.54', '51.97', '1.06', '12.94'] log linear
+a.barh(x,y,log=True) | a.bar(x,y) | a.autoscale(False) ['1.444', '13.74', '0', '48.3'] log linear
+a.barh(x,y,log=True) | a.bar(x,y) | sv(f) ['1.353', '54.41', '0', '48.3'] log linear
+a.hist([1,1,1,2,9],bins=4,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True) | a.plot(x,y) | sv(f) ['0.45', '12.55', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True) | pass | sv(f) ['0.6', '9.4', '0.933', '4.287'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True) | a.bar(x,y) | sv(f) ['0.43', '12.97', '0.8258', '55.71'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | a.plot(x,y) | sv(f) ['0.66', '12.54', '0.8258', '55.71'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | pass | sv(f) ['0.82', '9.18', '0.933', '4.287'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist([[1,1,1,2,9],[3,4]],bins=4,log=True) | a.bar(x,y) | sv(f) ['0.64', '12.96', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | a.plot(x,y) | sv(f) ['0.45', '12.55', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | pass | sv(f) ['0.6', '9.4', '0.933', '4.287'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="step") | a.bar(x,y) | sv(f) ['0.43', '12.97', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | a.plot(x,y) | sv(f) ['0.45', '12.55', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | pass | sv(f) ['0.6', '9.4', '0.933', '4.287'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,log=True,histtype="stepfilled") | a.bar(x,y) | sv(f) ['0.43', '12.97', '0.8258', '55.71'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | a.plot(x,y) | sv(f) ['0.45', '12.55', '0.0736', '62.5'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | pass | sv(f) ['0.6', '9.4', '0.0933', '0.4287'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.hist([1,1,1,2,9],bins=4,density=True,log=True) | a.bar(x,y) | sv(f) ['0.43', '12.97', '0.0736', '62.5'] linear log
+a.hist([1,1,1,2,9],bins=4,log=False) | a.plot(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.hist([1,1,1,2,9],bins=4,log=False) | a.plot(x,y) | sv(f) ['0.45', '12.55', '0', '48.3'] linear linear
+a.hist([1,1,1,2,9],bins=4,log=False) | pass | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.hist([1,1,1,2,9],bins=4,log=False) | pass | sv(f) ['0.6', '9.4', '0', '4.2'] linear linear
+a.hist([1,1,1,2,9],bins=4,log=False) | a.bar(x,y) | a.autoscale(False) ['0', '1', '0', '1'] linear linear
+a.hist([1,1,1,2,9],bins=4,log=False) | a.bar(x,y) | sv(f) ['0.43', '12.97', '0', '48.3'] linear linear
+a.bar(x,y,bottom=2,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.bar(x,y,bottom=2,log=True) | a.plot(x,y) | sv(f) ['1.06', '12.94', '2', '56.27'] linear log
+a.bar(x,y,bottom=2,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.bar(x,y,bottom=2,log=True) | pass | sv(f) ['1.06', '12.94', '2', '56.27'] linear log
+a.bar(x,y,bottom=2,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.bar(x,y,bottom=2,log=True) | a.bar(x,y) | sv(f) ['1.06', '12.94', '2', '56.27'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | a.plot(x,y) | sv(f) ['-0.6756', '15.56', '0.7794', '187.3'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | pass | sv(f) ['-0.6756', '15.56', '0.7794', '187.3'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+plt.hist(np.exp(np.random.RandomState(0).randn(500)),bins=30,log=True) | a.bar(x,y) | sv(f) ['-0.6756', '15.56', '0.7794', '187.3'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | a.plot(x,y) | a.autoscale(False) ['1.5', '12.5', '3.54', '51.97'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | a.plot(x,y) | sv(f) ['0.45', '12.55', '0.8258', '55.71'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | pass | a.autoscale(False) ['0', '1', '0.8913', '11.22'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | pass | sv(f) ['0.6', '9.4', '0.933', '4.287'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | a.bar(x,y) | a.autoscale(False) ['1.06', '12.94', '3.54', '51.97'] linear log
+a.set_yscale("log");a.hist([1,1,1,2,9],bins=4) | a.bar(x,y) | sv(f) ['0.43', '12.97', '0.8258', '55.71'] linear log
+clear, bar | a.autoscale(False) ['1.06', '12.94', '0', '144.9']
+clear, bar | pass ['1.06', '12.94', '0', '144.9']
+clear, bar | a.plot([1, 30], [2, 900]) ['-0.45', '31.45', '0', '945']
+plot more | a.autoscale(False) ['1.5', '12.5', '-2.7', '144.7']
+plot more | pass ['1.5', '12.5', '-2.7', '144.7']
+plot more | a.plot([1, 30], [2, 900]) ['-0.45', '31.45', '-42.9', '944.9']
+set_data | a.autoscale(False) ['1.5', '12.5', '1.9', '48.1']
+set_data | pass ['1.5', '12.5', '1.9', '48.1']
+set_data | a.plot([1, 30], [2, 900]) ['-0.45', '31.45', '-42.9', '944.9']
+set_xlim | a.autoscale(False) ['0', '22', '1.9', '48.1']
+set_xlim | pass ['0', '22', '1.9', '48.1']
+set_xlim | a.plot([1, 30], [2, 900]) ['0', '22', '-42.9', '944.9']
+cla, scatter | a.autoscale(False) ['1.5', '12.5', '5.7', '144.3']
+cla, scatter | pass ['1.5', '12.5', '5.7', '144.3']
+cla, scatter | a.plot([1, 30], [2, 900]) ['-0.45', '31.45', '-42.9', '944.9']
+artists ['1.5', '12.5', '-2.7', '144.7']
+shared, tight_layout() ['0', '1', '1.9', '48.1'] ['1.5', '12.5', '1.9', '48.1']
+barh, tick_label a.autoscale(False) ['0', '48.3', '1.06', '12.94'] ['a', 'b'] [2.0, 12.0]
+barh, tick_label a.autoscale(False) ['0', '48.3', '1.06', '12.94'] ['one', 'one'] [2.0, 12.0]
+barh, tick_label pass ['0', '48.3', '1.06', '12.94'] ['a', 'b'] [2.0, 12.0]
+barh, tick_label pass ['0', '48.3', '1.06', '12.94'] ['one', 'one'] [2.0, 12.0]
+3-D ['0.9271', '2.073', '2.927', '4.073']
+3-D ['0.9271', '2.073', '2.927', '4.073']
+add_axes, tight_layout() ['0', '1', '0', '1']
+set_position, tight_layout() ['1.5', '12.5', '1.9', '48.1']
+gridspec, set_position, tight_layout() ['1.5', '12.5', '1.9', '48.1'] ['1.46', '26.54', '0', '94.5']
+add_axes, twinx, tight_layout() ['0', '1', '0', '1'] ['0', '1', '0', '1']
+colorbar vertical | pass | ['0', '1', '0', '1'] ['0', '1', '-1', '3'] ['0', '1', '-1', '3'] ['0', '1', '4.5', '5.5'] ['0', '1', '0', '1']
+colorbar vertical | bar.invert_yaxis(); bar.invert_xaxis() | ['1', '0', '1', '0'] ['0', '1', '3', '-1'] ['0', '1', '3', '-1'] ['0', '1', '5.5', '4.5'] ['0', '1', '1', '0']
+colorbar vertical | bar.set_ylim(.2, .8) | ['0', '1', '0.2', '0.8'] ['0', '1', '-1', '3'] ['0', '1', '-1', '3'] ['0', '1', '4.5', '5.5'] ['0', '1', '0', '1']
+colorbar vertical | bar.set_xlim(.2, .8) | ['0.2', '0.8', '0', '1'] ['0', '1', '-1', '3'] ['0', '1', '-1', '3'] ['0', '1', '4.5', '5.5'] ['0', '1', '0', '1']
+colorbar vertical | f.tight_layout() | ['0', '1', '0', '1'] ['0', '1', '-1', '3'] ['0', '1', '-1', '3'] ['0', '1', '4.5', '5.5'] ['0', '1', '0', '1']
+colorbar horizontal | pass | ['0', '1', '0', '1'] ['-1', '3', '0', '1'] ['-1', '3', '0', '1'] ['4.5', '5.5', '0', '1'] ['0', '1', '0', '1']
+colorbar horizontal | bar.invert_yaxis(); bar.invert_xaxis() | ['1', '0', '1', '0'] ['3', '-1', '0', '1'] ['3', '-1', '0', '1'] ['5.5', '4.5', '0', '1'] ['1', '0', '0', '1']
+colorbar horizontal | bar.set_ylim(.2, .8) | ['0', '1', '0.2', '0.8'] ['-1', '3', '0', '1'] ['-1', '3', '0', '1'] ['4.5', '5.5', '0', '1'] ['0', '1', '0', '1']
+colorbar horizontal | bar.set_xlim(.2, .8) | ['0.2', '0.8', '0', '1'] ['-1', '3', '0', '1'] ['-1', '3', '0', '1'] ['4.5', '5.5', '0', '1'] ['0', '1', '0', '1']
+colorbar horizontal | f.tight_layout() | ['0', '1', '0', '1'] ['-1', '3', '0', '1'] ['-1', '3', '0', '1'] ['4.5', '5.5', '0', '1'] ['0', '1', '0', '1']

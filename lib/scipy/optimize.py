@@ -3,7 +3,8 @@ Newton-CG, trust-ncg, trust-exact with tridiagonal Hessians), fmin_l_bfgs_b,
 minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
 bracketing root finders brentq, brenth, bisect and ridder, plus
-linear_sum_assignment for dense cost matrices.  (Under CPython,
+linear_sum_assignment for dense cost matrices.  Dense root and
+least_squares are in _minpack.py and _lsq.py.  (Under CPython,
 use SciPy itself.)
 
 The algorithms are SciPy 1.18's scipy/optimize (BSD 3-Clause, see NOTICE.md),
@@ -12,8 +13,8 @@ _optimize.py, _linesearch.py, _dcsrch.py, _differentiable_functions.py's
 ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
 (with its bounds handling) and minimize_scalar, _constraints.py's Bounds, and
 L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
-_lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
-finders are written from the literature (Brent 1973, Ridders 1979) and
+_lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The bracketing
+root finders are written from the literature (Brent 1973, Ridders 1979) and
 matched to SciPy 1.18.1's behaviour; brentq's, brenth's and
 ridder's steps follow its scipy/optimize/Zeros.  The
 assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
@@ -40,7 +41,8 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
-           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults", "linear_sum_assignment"]
+           "root", "least_squares", "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults",
+           "linear_sum_assignment"]
 
 
 def _unsupported(what):
@@ -192,6 +194,13 @@ class sps:
         return False
 
 
+def _floating(x):
+    # (SciPy's xp_promote(..., force_floating=True): the Rosenbrock derivatives of integers are float64, with no
+    # integer overflow and nothing truncated)
+    x = np.asarray(x)
+    return x if x.dtype.kind in "fc" else x.astype(float)
+
+
 def rosen(x):
     x = np.asarray(x)
     r = np.sum(100.0 * (x[1:] - x[:-1] ** 2.0) ** 2.0 + (1 - x[:-1]) ** 2.0, axis=0)
@@ -199,7 +208,7 @@ def rosen(x):
 
 
 def rosen_der(x):
-    x = np.asarray(x)
+    x = _floating(x)
     xm = x[1:-1]
     xm_m1 = x[:-2]
     xm_p1 = x[2:]
@@ -211,7 +220,7 @@ def rosen_der(x):
 
 
 def rosen_hess(x):
-    x = np.atleast_1d(x)
+    x = np.atleast_1d(_floating(x))
     _admit(max(8, x.dtype.itemsize) * 4 * len(x) * len(x), "rosen_hess")
     H = np.diag(-400 * x[:-1], 1) - np.diag(400 * x[:-1], -1)
     diagonal = np.zeros(len(x), dtype=x.dtype)
@@ -223,7 +232,8 @@ def rosen_hess(x):
 
 
 def rosen_hess_prod(x, p):
-    x = np.atleast_1d(x)
+    x = np.atleast_1d(_floating(x))
+    p = np.asarray(p, dtype=x.dtype)
     Hp = np.zeros(len(x), dtype=x.dtype)
     Hp[0] = (1200 * x[0] ** 2 - 400 * x[1] + 2) * p[0] - 400 * x[0] * p[1]
     Hp[1:-1] = (-400 * x[:-2] * p[:-2] + (202 + 1200 * x[1:-1] ** 2 - 400 * x[2:]) * p[1:-1] - 400 * x[1:-1] * p[2:])
@@ -487,7 +497,7 @@ class MemoizeJac:
 
 
 
-_epsilon = sqrt(np.finfo(float).eps)
+_epsilon = np.sqrt(np.finfo(float).eps)  # (np.float64, as SciPy's: a Python float takes the steps of a float32 x0 in float32)
 
 
 
@@ -5409,6 +5419,26 @@ def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     g, a, b, xtol, rtol, maxiter, n, full, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "ridder", full_output, full, disp)
+
+
+def root(fun, x0, args=(), method='hybr', jac=None, tol=None, callback=None, options=None):
+    """Find a vector root using MINPACK's hybrid or Levenberg-Marquardt method."""
+    from scipy._minpack import root as solve
+    return solve(fun, x0, args, method, jac, tol, callback, options)
+
+
+def least_squares(
+        fun, x0, jac='2-point', bounds=(-np.inf, np.inf), method='trf',
+        ftol=1e-8, xtol=1e-8, gtol=1e-8, x_scale=None, loss='linear',
+        f_scale=1.0, diff_step=None, tr_solver=None, tr_options=None,
+        jac_sparsity=None, max_nfev=None, verbose=0, args=(), kwargs=None,
+        callback=None, workers=None
+):
+    """Minimize a sum of squared residuals with LM or trust-region reflection."""
+    from scipy._lsq import least_squares as solve
+    return solve(fun, x0, jac, bounds, method, ftol, xtol, gtol, x_scale, loss, f_scale,
+                 diff_step, tr_solver, tr_options, jac_sparsity, max_nfev, verbose,
+                 args, kwargs, callback, workers)
 
 
 _NO_ARRAY_METHOD = object()

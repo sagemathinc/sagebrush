@@ -166,17 +166,54 @@ export function mountSideToggle() {
   }
   // (the next UI: Home's own corner button, for the top bar's, which Home hides: one click shows the chat list, also where
   //  it is the narrow window's overlay)
-  if (homeSide) homeSide.onclick = () => {
+  const { classList: is } = document.body, nav = $("nav.side"), small = matchMedia("(max-width: 900px)");
+  /** the list is an overlay here; and it's on the page */
+  const overlay = () => small.matches || is.contains("side-collapsed"), shown = () => !hidden() && (!overlay() || is.contains("nav-open"));
+  let from: HTMLElement | null = null; // (where the keyboard was as it opened the overlay)
+  const show = (byKey: boolean) => {
+    const was = document.activeElement;
     if (hidden()) set(false);
-    if (matchMedia("(max-width: 900px)").matches || document.body.classList.contains("side-collapsed")) document.body.classList.add("nav-open");
+    if (!overlay()) return;
+    is.add("nav-open");
+    if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
+  if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);
   try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
-  $("#sidetoggle").onclick = () => { if (document.body.classList.contains("nav-open")) document.body.classList.remove("nav-open"); else set(true); };
-  $("#menu").onclick = () => { if (hidden()) set(false); else document.body.classList.toggle("nav-open"); };
+  const shut = () => { if (is.contains("nav-open")) is.remove("nav-open"); else set(true); };
+  $("#sidetoggle").onclick = shut;
+  $("#menu").onclick = (e) => { if (shown()) shut(); else show(e.detail === 0); };
+  // (closed, by whatever closes it, a narrower window too, with the keyboard in it: nothing in it takes the keyboard from
+  //  then on, and that goes back to where it opened the list from, or to the button that opens it; under a file that
+  //  covers the page, to that file's own)
+  let had = false, put: Element | null = null, sliding = 0;
+  nav.addEventListener("focusin", () => { had = true; });
+  nav.addEventListener("focusout", () => { if (shown()) had = false; });
+  const inSight = (e: HTMLElement) => {
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height) return false;
+    const top = document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2).find((x) => !nav.contains(x));
+    return !!top && (e.contains(top) || top.contains(e) && top.id !== "artifacts");
+  };
+  const back = () => {
+    if (shown()) { nav.inert = false; put = null; had = nav.contains(document.activeElement); return; }
+    const on = document.activeElement;
+    if (!(had && (on === document.body || nav.contains(on))) && !(put && on === put && !inSight(put as HTMLElement))) return;
+    had = false;
+    put = [from, ...document.querySelectorAll<HTMLElement>(".sb-side-toggle, #artifacts :is(button, a[href], textarea, [tabindex='0'])")].find((e) => !!e && e.isConnected && !nav.contains(e) && inSight(e)) ?? null;
+    from = null;
+    (put as HTMLElement | null)?.focus();
+    // (while it slides out; then it's hidden. Not a dialog of its own that's open)
+    if (nav.querySelector("dialog[open]")) return;
+    nav.inert = true;
+    clearTimeout(sliding);
+    sliding = window.setTimeout(() => { nav.inert = false; }, 300);
+  };
+  new MutationObserver(back).observe(document.body, { attributeFilter: ["class"] });
+  small.addEventListener("change", back);
   addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
     if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;
     ev.preventDefault();
-    set(!hidden());
+    if (shown()) shut(); else show(true);
   });
 }
