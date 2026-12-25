@@ -257,14 +257,15 @@ try {
   await remove(lap, tablet);
   const cutOff = await cloud(cA2, tTablet, "GET", `volumes/${vid}/head`);
   ok(cutOff.status === 403 && cutOff.code === "removed", `and removed with sync off, no longer: ${cutOff.status} ${cutOff.code}`);
-  // (another account at this object, and an account with no chain: nothing)
+  // (another account at this object, and an account with no chain)
   const accounts = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), account = accounts.get(accounts.idFromName("acct:" + hashOf(A)));
   ok((await account.e2eChain({ account: B, from: 0 })).error?.code === "forbidden" && (await account.cloudProof({ account: B, device: lap.id, challenge: t1.challenge, sig: "A".repeat(86) })).error?.code === "forbidden", "with sync off, another account's id at this account's object: refused");
   const genB = (await req(cB, "GET", "/api/sync/v1/status")).generation;
   await req(cB, "POST", "/api/sync/v1/delete", { json: { confirm: "delete", generation: genB } });
   let stB;
   for (let i = 0; i < 100 && (stB = (await req(cB, "GET", "/api/sync/v1/status")).state) !== "off"; i++) await new Promise((r) => setTimeout(r, 100));
-  ok(stB === "off" && (await req(cB, "GET", "/api/sync/v1/e2e/chain?from=0")).status === 403 && "token" in (await ask(cB)), "an account with no chain, sync off: no chain is begun or read, and its session is the device");
+  const none = await req(cB, "GET", "/api/sync/v1/e2e/chain?from=0");
+  ok(stB === "off" && none.status === 200 && none.entries.length === 0 && "token" in (await ask(cB)), `an account with no chain, sync off: it is told that there is none (it may begin one, for its cloud volumes: test-my-files-chain.mjs), and its session is the device: ${none.status}`);
 } finally {
   await h.stop();
 }
