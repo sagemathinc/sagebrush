@@ -26,9 +26,9 @@ its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`)
   only on a network the host is on itself. Never loopback, link-local, multicast or broadcast addresses, and never a name.
   Some networks (a university's, say) use public addresses inside: those count as public here, so a paired browser can have
   the host send its checks to a machine there, too. `--direct off` is the way to rule that out.
-- **How many**: 6 offers a minute from a device and 20 in all; 8 connections of a device and 32 in all.
 - **Where the browser sends its**: the page gives it the host's addresses by the same rule. It isn't told the networks its
   device is on, so any private address may be one of them.
+- **How many**: 6 offers a minute from a device and 20 in all; 8 connections of a device and 32 in all.
 - **What listens**: nothing, until an offer is taken. A connection that isn't up in 10 seconds is closed, and so is an
   attempt whose relay connection closes. Removing a device ends its connections and attempts at once.
 - **What runs**: the WebRTC library ([werift](https://github.com/shinyoshiaki/werift-webrtc), MIT) reads what anybody on
@@ -41,7 +41,7 @@ its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`)
 
 | value | what |
 |---|---|
-| `on` | the default. Both sides ask a STUN server (`stun.cloudflare.com:3478`) which address they are seen from, so that they can meet across two home or office networks. It learns those two addresses and that they asked, nothing else |
+| `on` | the default. Both sides ask Cloudflare's public STUN server (`stun.cloudflare.com:3478`) which address they are seen from, so that they can meet across two home or office networks: both at each try, and Chrome about every 10 seconds for as long as the direct connection lasts. It learns those two addresses and when they asked, nothing else. Neither the page nor the host asks anybody first |
 | `local` | no server is asked: only over a network both are on |
 | `off` | none are taken |
 
