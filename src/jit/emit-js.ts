@@ -571,7 +571,7 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
 /** A compiled call that a check undoes, to compare it with the interpreter's (auto.ts). */
 export interface Held {
   ms: number;
-  /** It stored nothing, drew no random number and used no array: it can be run again. */
+  /** It used no array from outside the call, returned none and drew no random number: it can be run again. */
   readonly pure: boolean;
   undo(): void;
   /** After the interpreter's call: how its result, its stores or its random numbers differ from the compiled call's. */

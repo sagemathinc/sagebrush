@@ -267,6 +267,36 @@ C.initParser().then(() => {
   assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
 });
 
+test("calls that a check makes to time them are not counted", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  try {
+    const m = C.execModule(`
+import numpy as np
+def tiny(n):
+    s = 0
+    for i in range(n): s += i
+    return s
+def local(n):
+    a = np.zeros(n)
+    for i in range(n): a[i] = i
+    return float(a[n - 1])
+`, "<auto counts>", "auto_counts");
+    for (const f of [m.tiny, m.local]) {
+      const h = f.$hot;
+      let most = 0;
+      for (let i = 0; i < 100_000; i++) {
+        const had = h.d.jit;
+        f(3);
+        most = Math.max(most, h.d.jit - had);
+      }
+      assert.ok(h.checks > 1, `${h.checks} checks`);
+      assert.equal(most, 1);
+    }
+  } finally { auto.on = false; }
+});
+
 test("the checks change nothing: the same random numbers after a seed, and the same arrays, with the switch on", () => {
   // (many short calls: each check of one that draws nothing repeats it, src/jit/auto.ts)
   const out = both(`

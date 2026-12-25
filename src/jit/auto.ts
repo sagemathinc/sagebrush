@@ -79,6 +79,8 @@ export class Hot {
   /** The compiled calls after the first check and their time; halved when a check of a typical call has said something. */
   private calls = 0;
   private spent = 0;
+  /** A check runs compiled calls to time them. */
+  private timing = false;
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
   private again: Dispatcher["repeat"];
   private ratio = ASSUMED;
@@ -111,6 +113,7 @@ export class Hot {
     ready = true;
     const t0 = performance.now(), check = tuning.check === Infinity ? Infinity : this.saved * tuning.check, kept: { held: Held | null } = { held: null };
     const r = jit.tryCall(d, args, make => {
+      if (this.timing) return;
       const t = performance.now() - t0;
       // (a check costs the interpreter's time and the compiled call's)
       // (not the first: it compiled, and may have loaded the compiler)
@@ -190,16 +193,19 @@ export class Hot {
    * times as long as when it is in use. So both are run again, each several times in a row.
    */
   private bothTimes(args: any[]): { python: number; compiled: number } | null {
-    const begin = performance.now(), jit = compiler()!;
+    const begin = performance.now(), { d } = this, { jit, python: runs, bigints } = d;
     let python: ReturnType<typeof timed>;
     plain.on = true;
     try { python = timed(() => this.f(...args)); } finally { plain.on = false; this.on = true; }
-    // (the whole of a compiled call: also what giving its result back takes)
-    let ok = true;
-    const compiled = python === null ? null : timed(() => {
-      if (!jit.tryCall(this.d, args)) ok = false;
-      this.d.repeat = undefined;
-    });
+    // (the whole of a compiled call, as a caller makes it: with the look in front of it)
+    let compiled: ReturnType<typeof timed> = null, calls = 0;
+    this.timing = true;
+    try { if (python) compiled = timed(() => { calls++; this.f(...args); }); } finally { this.timing = false; }
+    const ok = d.jit - jit === calls;
+    // (nobody has seen these results: they are not counted)
+    d.jit = jit;
+    d.python = runs;
+    d.bigints = bigints;
     // (it counts as part of the check: the next one is that much later. The calls' own time does, not what a busy
     //  machine did in between)
     this.saved = -(python && compiled ? python.all + compiled.all : performance.now() - begin) / CHECK;
