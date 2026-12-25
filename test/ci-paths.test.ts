@@ -450,8 +450,9 @@ test("track pushes have master integration parity, including after a superseded 
     const track = run("refs/heads/track/math", files);
     for (const key of ["full", "engine_full", "web_runner", "wasm_build", "docs_only", "long"])
       assert.equal(track[key], master[key], `${files.trim()}: ${key}`);
-    // (the one difference: on a track an engine source moves the shipped bytes, so it is a size input there)
-    assert.equal(track.size_inputs, files.startsWith("engine/") ? "true" : master.size_inputs, `${files.trim()}: size_inputs`);
+    // (an engine source moves the measured bytes on both)
+    assert.equal(master.size_inputs, String(files.startsWith("engine/")), `${files.trim()}: size_inputs`);
+    assert.equal(track.size_inputs, master.size_inputs, `${files.trim()}: size_inputs`);
     assert.equal(track.full, "true", files.trim());
     assert.equal(track.engine_full, "true", files.trim());
     assert.equal(track.long, "false", files.trim());
@@ -730,7 +731,7 @@ test("examples: ci-paths finds the corpus beside it in a checkout whose path has
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
   // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs; ci-paths.mjs imports node-test-shards.mjs)
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "changed-suites.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -959,7 +960,7 @@ test("wasm_build: a pull request into a track always builds the modules; a track
   assert.equal(classify(["README.md"], "", { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }).wasm_build, "false");
 });
 
-test("size_inputs: on a track an engine source is a gate input (the engine ships as built); elsewhere it is not", () => {
+test("size_inputs: an engine source is a gate input, on a track and on master", () => {
   // (a track's pull request with only an engine change was once measured as docs-only: no base record, an empty gate)
   const size = (files: string[], env: Record<string, string>) => classify(files, "", env).size_inputs;
   const intoTrack = { GITHUB_BASE_REF: "track/math", GITHUB_HEAD_REF: "r6" };
@@ -967,10 +968,14 @@ test("size_inputs: on a track an engine source is a gate input (the engine ships
     assert.equal(size([f], intoTrack), "true", f);
   assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }), "true");
   for (const f of ["README.md", "bench/core/run.py", "lib/sagebrush/linalg.py"]) assert.equal(size([f], intoTrack), "false", f);
-  // (on master, and on a track's pull into master, an engine source moves no shipped bytes until its pin does)
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x" }), "false");
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "track/math" }), "false");
-  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }), "false");
+  // (on master too, for a pull request, a train and a track's pull: size-totals measures the modules the run built.  A
+  // train of one engine file skipped it and was rebuilt 19 times for want of its totals: #23336, Dec 24 2026)
+  for (const head of ["x", "batch/x", "track/math"]) for (const light of ["", "true"])
+    for (const f of ["engine/bigint/src/dashu_impl.rs", "wasm/pins.json", "engine/Cargo.lock", "scripts/build-engine.mjs"])
+      assert.equal(size([f], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: head, CI_PR_LIGHT: light, CI_PR_FAST_FILE: ".github/pr-ci-fast" }), "true", `${f} ${head} ${light}`);
+  // (the CPython package's own Python is in no module)
+  for (const f of ["engine/py/python/sagebrush/_x.py", "engine/py/test_audit.py"])
+    assert.equal(size([f], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x" }), "false", f);
 });
 
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
@@ -1266,13 +1271,22 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
   // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython", "engine_smoke"];
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "node_tests_shards", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
   assert.notEqual(on.examples_ids, "[]");
   assert.notEqual(on.web_groups, "[]");
+  // (a Rust change keeps the engine's Rust jobs under light, test-only ones included; nothing else does)
+  assert.equal(on.engine_smoke, "true");
+  for (const f of ["engine/ap/tests/stop.rs", "engine/ap/src/lib.rs", "engine/ap/Cargo.toml", "Cargo.lock", "engine/Cargo.lock"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.engine_smoke, o.engine_full], ["true", classify([f]).engine_smoke, "false"], f);
+    assert.equal(o.engine_smoke, "true", f);
+  }
+  for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).engine_smoke, "false", f);
   // (#5267's case: an engine/py/ test alone keeps engine-cpython; #5449's: a src/ change alone keeps its examples)
   assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "true");
   // (engine-clippy has its own flag: engine-cpython's selection off light, never under light)
@@ -1331,7 +1345,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
 });
 
-test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shard 1 of 5; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
+test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shards 1 and 2 of 8; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
   const sw = (v: string) => { const f = join(dir, `pr-ci-fast-${Buffer.from(v).toString("hex")}`); writeFileSync(f, v); return f; };
   const FAST = { CI_PR_FAST_FILE: sw("true\n"), GITHUB_BASE_REF: "master" };
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "engine/py/test_remote_fd.py", "web/latex/split.ts", "web/sync/sync-client.ts"];
@@ -1340,23 +1354,34 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
-  for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
-  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census], ["true", off.wasm_build, "true", "true"]);
-  // (shard 1, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
+  // (and engine_smoke: files has a Rust source)
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.engine_smoke], ["true", off.wasm_build, "true", "true", "true"]);
+  // (a Rust change keeps the engine's Rust jobs under fast, and under light and fast together, as an ordinary pull request
+  // into master runs; test-only changes included; nothing else does)
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }]) {
+    for (const f of ["engine/ap/tests/stop.rs", "engine/ap/src/lib.rs", "engine/ap/Cargo.toml", "engine/Cargo.lock"]) {
+      const o = classify([f], "", env);
+      assert.deepEqual([o.pr_fast, o.engine_smoke, o.engine_full], ["true", "true", "false"], f);
+    }
+    for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
+      assert.deepEqual([classify([f], "", env).pr_fast, classify([f], "", env).engine_smoke], ["true", "false"], f);
+  }
+  // (shards 1 and 2, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
   //  parity check's shard, #18511; the exact shards per mapped path are pinned in node-test-shards.test.ts)
   const onShards = JSON.parse(on.node_tests_shards);
-  assert.ok(onShards.includes(1) && onShards.length < 5, on.node_tests_shards);
-  assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  assert.ok(onShards.includes(1) && onShards.includes(2) && onShards.length < 8, on.node_tests_shards);
+  assert.equal(off.node_tests_shards, "[1,2,3,4,5,6,7,8]");
   // (a change touching R runs every shard: R's tests, the conf-r-001 module-hash test among them, are spread over all
-  // five, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
+  // of them, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
   for (const f of ["lib/_rill/frames.py", "lib/_rill/sub/x.py", "rill-tests/access/test_1.R", "test/conformance/r/conf-r-001/runtime-profile.json", "test/rill-conformance-001.test.ts", "test/rill.test.ts", "test/rill-corpus-run.ts", "test/precompile-rill-docstrings.test.ts", "src/rill.ts", "scripts/rill-gates.mjs", "scripts/rill-gates.json", "catalog/rill/base.json"]) {
     for (const set of [[f], ["src/compile.ts", f]]) {
       const o = classify(set, "", FAST);
-      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5]"], set.join());
+      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5,6,7,8]"], set.join());
     }
   }
   for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
-    assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5]", f);
+    assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5,6,7,8]", f);
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
   for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
@@ -1404,7 +1429,7 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
     const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
     assert.deepEqual(o, classify(files, "", { GITHUB_EVENT_NAME: event, GITHUB_REF: ref }), event);
-    assert.equal(o.node_tests_shards, "[1,2,3,4,5]", event);
+    assert.equal(o.node_tests_shards, "[1,2,3,4,5,6,7,8]", event);
   }
   // (the checked-in switch is well formed, and ci.yml names it)
   const root = join(__dirname, "..", "..");
@@ -1412,7 +1437,7 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
   assert.match(yml, /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
   assert.match(yml, /\n        shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.node_tests_shards\) \}\}\n/);
-  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/5 -- /);
+  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/8 -- /);
   // (the aggregate reports ci-fast under fast, ci otherwise: a fast run never satisfies master's required ci)
   assert.match(yml, /\n      pr_fast: \$\{\{ steps\.paths\.outputs\.pr_fast \}\}\n/);
   const ciJob = yml.split("\n  ci:\n")[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
@@ -1485,11 +1510,11 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
   assert.equal(m.mapped, true);
   assert.deepEqual(m.rules, ["matlab", "numpy"]);
-  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
-  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "web-artifacts", "web-browser"]);
+  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
+  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-browser"]);
   // (a changed WebKit suite keeps webkit (Codex on #10082))
   assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
   assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
@@ -1497,7 +1522,7 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");

@@ -9,6 +9,7 @@ import types
 import numpy as np
 
 import _matlab as M
+import _matlab_random
 import _matlab_sparse as sp
 
 GUARD = 100 << 20  # a measured host that allows 100 MB for one array
@@ -70,7 +71,7 @@ assert attempt(lambda: M.zeros_(float(2 ** 20), 1.0), "np.full") == "reached"  #
 ok("zeros and ones: refused before the allocator past the host's allowance (nomem; SizeLimitExceeded at 5 GB+)")
 
 assert attempt(lambda: M.eye_(float(2 ** 12)), "np.eye") == "MATLAB:nomem"  # 3 x 128 MB
-assert attempt(lambda: M.rand_(float(2 ** 23), 1.0), "_rng") == "MATLAB:nomem"
+assert attempt(lambda: _matlab_random.rand_(float(2 ** 23), 1.0), "_rng") == "MATLAB:nomem"
 assert attempt(lambda: M.blanks_(float(2 ** 26)), "Char") == "MATLAB:nomem"
 assert attempt(lambda: M.cell_(float(2 ** 20), 1.0), "_empty_double") == "MATLAB:nomem"  # 1M cells at 512 B
 assert attempt(lambda: M.eye_(10.0), "np.eye") == "reached"

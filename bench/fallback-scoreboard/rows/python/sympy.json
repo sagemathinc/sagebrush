@@ -1,0 +1,10 @@
+[
+  {"id": "solve", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.solve(x**2-4, x)"], "compare": "exact-text"},
+  {"id": "integral", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.integrate(sp.sin(x), x)"], "compare": "exact-text"},
+  {"id": "definite", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.integrate(x**2, (x, 0, 1))"], "compare": "exact-text"},
+  {"id": "latex", "code": ["import sympy as sp\nx = sp.Symbol('x')\nprint(sp.latex(sp.sqrt(x) / 3))"], "compare": "exact-text"},
+  {"id": "factor", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.factor(x**3 - 1)"], "compare": "exact-text"},
+  {"id": "derivative", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.diff(sp.exp(x**2), x)"], "compare": "exact-text"},
+  {"id": "matrix", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.Matrix([[1, 2], [3, 4]]).inv()"], "compare": "exact-text"},
+  {"id": "limit", "code": ["import sympy as sp\nx = sp.Symbol('x')\nsp.limit(sp.sin(x)/x, x, 0)"], "compare": "exact-text"}
+]

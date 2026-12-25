@@ -14,6 +14,8 @@ export interface Claims {
   e: number;
   /** the store key's id it was minted under */
   k?: string;
+  /** the volume's epoch it was minted in (none: 0): a token from before the volume's current epoch writes nothing */
+  n?: number;
   h?: string;
   r?: string;
   b?: string;
@@ -73,6 +75,7 @@ function encodeClaims(c: Claims): string {
   // (a fixed key order, defaults left out: the same claims always encode the same)
   const o: Record<string, unknown> = { v: c.v, m: c.m, e: c.e };
   if (c.k) o.k = c.k;
+  if (c.n) o.n = c.n;
   if (c.h) o.h = c.h;
   if (c.r) o.r = c.r;
   if (c.b && c.b !== DEFAULT_BUCKET) o.b = c.b;

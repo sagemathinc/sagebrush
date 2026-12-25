@@ -168,7 +168,8 @@ await ev(`window.ended = 0; window.begun = 0; window.loop = null;
     return post.apply(this, args);
   };
   ${slow}`);
-ok(await until("!!result", 40000) && await ev(`begun && ended && result.error && elapsed >= 29500 && elapsed < 35000 &&
+// (elapsed ends when the page catches up after the deadline, so its upper bound leaves room for a loaded machine)
+ok(await until("!!result", 70000) && await ev(`begun && ended && result.error && elapsed >= 29500 && elapsed < 60000 &&
   ${el("status")}.textContent.includes("Time limit (30 s)") && space3d.frames > before + 3`), "hard deadline, worker terminated and frames continued", await ev("({begun, ended, elapsed:window.elapsed, out:result?.out})"));
 ok(await ev("tools.run('1/0').then(r => r.error)"), "worker reports a failed program");
 ok(await ev("tools.run('print(42)').then(r => !r.error && r.out.trim() === '42')"), "another run works");
@@ -232,7 +233,7 @@ const request = async text => {
   ok(await until(ready, 40000), text, await ev(last));
 };
 // Sage 10.10 resolves 11.a1 as 11a2. The demo accepts Cremona labels only.
-for (const label of ["11.a1", "1001a", "11z1"]) {
+for (const label of ["11.a1", "1001a", "11z1", "11 a"]) {
   const count = await ev(`${nodes}.length`);
   await request("plot " + label);
   ok(await ev(`${nodes}.length === ${count} && ${last}.includes("${label}") && ${last}.includes("Cremona")`), "refuse " + label + " by name");

@@ -369,6 +369,22 @@ Complex Double Field from RR, RF100, RF30, RDF, CC, CF100, CF30, CDF, RIF, RIF10
 RR.coerce(RealField(100)(1)), CC.coerce(RDF(2)), CDF.coerce(RR(3)) (1.00000000000000, 2.00000000000000, 3.0)
 RealField(100).coerce(RR(1)) !TypeError
 RR.coerce(CC(1)) !TypeError
+-- rings in variables, series, fraction fields and the symbolic ring into floating-point fields
+Real Field with 53 bits of precision from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+Real Field with 100 bits of precision from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+Real Double Field from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+Complex Field with 53 bits of precision from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+Complex Field with 100 bits of precision from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+Complex Double Field from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
+RR.coerce(QQ['x'](3)) !TypeError
+CC.coerce(SR(2)) !TypeError
+Real Field with 53 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Real Field with 100 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Real Double Field from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Field with 53 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Field with 100 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Double Field from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+CC.coerce(Frac(QQ[x,y])(3)) !TypeError
 -- coerce between floating-point fields: values rounded to nearest whatever the source's rounding mode, and past the doubles' range
 RR.coerce of 0.1 rounded down and up at 100 bits (as floats) (0.1, 0.1)
 CC.coerce of 0.1 rounded down and up at 100 bits (real parts as floats) (0.1, 0.1)

@@ -23,6 +23,12 @@ export type ConnInfo = {
   readonly paired: boolean;
   /** hello only: the connection is now this device's, at this protocol version */
   pair(kind: ClientKind, protocol: number): void;
+  /** this connection's own id (stable for its life, never reused): what a verb keeps per connection is keyed by it */
+  id?: string;
+  /** a notification to this connection only (false: it couldn't go: too large, or the connection is gone) */
+  notify?(method: string, params: unknown): boolean;
+  /** `f` runs once when this connection closes (at once if it already has): what a verb keeps per connection ends */
+  onClose?(f: () => void): void;
 };
 
 /** Who is calling and over what: filled in by the transport (P1); verbs read it, never trust params for it. */

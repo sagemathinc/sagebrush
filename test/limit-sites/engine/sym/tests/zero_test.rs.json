@@ -1,0 +1,7 @@
+{
+ "engine/sym/tests/zero_test.rs :: budget_gives_unknown :: fn budget_gives_unknown() { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A test of the work budget's answer."
+ }
+}

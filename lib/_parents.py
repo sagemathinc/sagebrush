@@ -44,6 +44,7 @@ EXAMPLES::
 """
 
 import operator as _op
+from fractions import Fraction as _Fraction
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -187,6 +188,175 @@ def parent_of(x):
         except TypeError:
             pass
     return T
+
+
+def _in_one_parent(a, b):
+    """a and b in one parent where one's coerces into the other's: 1/10 and
+    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
+    P, Q = parent_of(a), parent_of(b)
+    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
+        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
+        # the two values' own comparison decides then)
+        try:
+            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
+                return Q(a), b
+            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
+                return a, P(b)
+        except (TypeError, ValueError, NotImplementedError):
+            pass
+    return a, b
+
+
+def _same_value(a, b):
+    """Whether two values or units of factorizations are equal."""
+    try:
+        a, b = _in_one_parent(a, b)
+        return bool(a == b)
+    except NotImplementedError:
+        # (a number field, or polynomials over one, with real numbers: no
+        # common parent yet.  A rational number is compared as one)
+        QQ = _ZZ[0].fraction_field()
+        try:
+            return bool((a if isinstance(a, float) else QQ(a)) == (b if isinstance(b, float) else QQ(b)))
+        except (TypeError, ValueError):
+            pass
+        raise
+
+
+class FactorizationOrder:
+    """Sage's comparison of two factorizations, for the classes that are
+    lists of (factor, exponent) pairs with a unit and value(): by the values,
+    then by the units, then by the lists.  What isn't such a factorization,
+    a list too, is never equal to one and has no order with one.
+
+    EXAMPLES::
+
+        sage: factor(12) == factor(12), factor(12) == list(factor(12)), factor(12.0) == factor(12)
+        (True, False, False)
+        sage: factor(7) < factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
+        (True, [1, 2.50000000000000, 3.00000000000000])
+        sage: factor(12) < [(13, 1)]
+        Traceback (most recent call last):
+        ...
+        TypeError: '<' not supported between instances of 'Factorization' and 'list'
+    """
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if not issubclass(type(other), FactorizationOrder):
+            # (not NotImplemented for a list: its own comparison would answer)
+            return False if issubclass(type(other), list) else NotImplemented
+        # (all three must agree; the values, the most work, last)
+        if not list.__eq__(self, other):
+            return False
+        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    __hash__ = None
+
+    def _ordered(self, other, op, sign):
+        if not issubclass(type(other), FactorizationOrder):
+            raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+                sign, type(self).__name__, type(other).__name__))
+        a, b = self.value(), other.value()
+        if _same_value(a, b):
+            a, b = self.unit(), other.unit()
+            if _same_value(a, b):
+                return op(list(self), list(other))
+        a, b = _in_one_parent(a, b)
+        try:
+            return op(a, b)
+        except (AttributeError, NotImplementedError):
+            pass  # (values without an order here, such as polynomials over a number field)
+        raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+            sign, type(a).__name__, type(b).__name__))
+
+    def __lt__(self, other):
+        return self._ordered(other, _op.lt, "<")
+
+    def __le__(self, other):
+        return self._ordered(other, _op.le, "<=")
+
+    def __gt__(self, other):
+        return self._ordered(other, _op.gt, ">")
+
+    def __ge__(self, other):
+        return self._ordered(other, _op.ge, ">=")
+
+
+# an order's operator, as it is written
+SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
+
+
+def is_exact_number(x):
+    """Whether x is an integer or a rational number, which every ring of characteristic 0 (an integer: every
+    ring) takes by coercion."""
+    return issubclass(type(x), (int, _Fraction))
+
+
+def order_methods():
+    """__lt__, __le__, __gt__ and __ge__ of a class that answers all four in _order(other, op)."""
+    return (lambda self, other: self._order(other, _op.lt), lambda self, other: self._order(other, _op.le),
+            lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
+
+
+def coefficient_index(i):
+    """i as the exponent of a coefficient: an integer, or what stands for one (4/2, an element of Zmod(n)), as in
+    Sage.  Anything else is a TypeError: a polynomial, which can be compared with 0 too, is no exponent.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]; f = t^2 + 3*t; f[1], f[4/2], f[-1], f[5]
+        (3, 1, 0, 0)
+        sage: f[t]
+        Traceback (most recent call last):
+        ...
+        TypeError: 'Polynomial' object cannot be interpreted as an integer
+    """
+    if type(i).__name__ == "Expression":
+        from sage_all import ZZ
+        return int(ZZ(i))
+    return i if issubclass(type(i), int) else _op.index(i)
+
+
+def polynomial_order(a, b, op):
+    """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
+    them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the
+    first coefficients that differ decide, from the leading one down.
+
+    EXAMPLES::
+
+        sage: import operator; from _parents import polynomial_order
+        sage: polynomial_order([5, 1], [0, 0, 1], operator.lt), polynomial_order([], [-1], operator.lt)
+        (True, False)
+    """
+    if len(a) <= 1 and len(b) <= 1:
+        return bool(op(a[0] if a else 0, b[0] if b else 0))
+    if len(a) != len(b):
+        return op(len(a), len(b))
+    strict, weak = (_op.lt, _op.le) if op in (_op.lt, _op.le) else (_op.gt, _op.ge)
+    for x, y in zip(reversed(a), reversed(b)):
+        if x == y:
+            continue
+        if strict(x, y):
+            return True
+        if not weak(x, y):
+            return False
+    return op is weak
+
+
+def complex_order(a, b, op):
+    """op of two complex numbers given as (real part, imaginary part): the real parts decide, then the
+    imaginary parts, as in Sage.  A NaN that is reached is neither smaller, equal nor larger."""
+    for x, y in zip(a, b):
+        if x != x or y != y:
+            return False
+        if x != y:
+            return bool(op(x, y))
+    return op in (_op.le, _op.ge)
 
 
 class SetPythonType:
@@ -700,6 +870,10 @@ class ParentMethods:
                 real = (n is not None and n <= 2) or (n is None and "I" not in str(emb))
             if real is not None:
                 return real or self._real_or_complex_() == "complex"
+            # a ring in variables (polynomials, series, rational functions) or the symbolic
+            # ring: its elements are not numbers, so it goes into no floating-point field
+            if str(S) == "Symbolic Ring" or _in_variables_(S):
+                return False
         if isinstance(S, Parent):
             # QQ: into a field of characteristic 0 (a ring that isn't a field took it through its base)
             return self.is_field() and self.characteristic() == 0
@@ -746,6 +920,34 @@ def _all_names_(P):
 
 def _variable_names_(P):
     return P._variable_names_() if isinstance(P, ParentMethods) else ()
+
+
+def _in_variables_(P):
+    """Whether P is a ring in variables: a polynomial, series, Laurent series or fraction ring,
+    by its parent defaults or, for a family not yet on them, by the names it gives itself (a
+    field with a named algebraic generator was decided before this is asked)."""
+    if isinstance(P, ParentMethods) and P._variable_names_():
+        return True
+    # a fraction field is in its ring's variables (the multivariate one names none itself)
+    f = getattr(P, "ring", None)
+    if callable(f):
+        try:
+            R = f()
+            if R is not P and _in_variables_(R):
+                return True
+        except Exception:
+            pass
+    if isinstance(P, ParentMethods):
+        return False
+    for m in ("variable_names", "variable_name"):
+        f = getattr(P, m, None)
+        if callable(f):
+            try:
+                if f():
+                    return True
+            except Exception:
+                pass
+    return False
 
 
 def _base_chain_(P):

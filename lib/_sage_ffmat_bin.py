@@ -298,7 +298,15 @@ class _EchReply:
         self.at = 0
 
     def take(self, n):
-        """The next n bytes (the header and the small payloads)."""
+        """The next n bytes. A contiguous piece needs no gather."""
+        if self.pieces and self.at + n <= len(self.pieces[0]):
+            b = self.pieces[0]
+            start = self.at
+            self.at += n
+            if self.at == len(b):
+                self.pieces.pop(0)
+                self.at = 0
+            return memoryview(b)[start:start + n].tobytes()
         out = []
         while n:
             if not self.pieces:
@@ -313,21 +321,22 @@ class _EchReply:
                 self.at = 0
         return b"".join(out)
 
-    def runs(self, n):
-        """n words, as memoryviews ('Q') of at most a piece each."""
+    def runs(self, n, size=8):
+        """n items of size bytes (whole words), as memoryviews ('Q') of at
+        most a piece each, none split between two."""
         while n:
             if not self.pieces:
                 raise RuntimeError("Sagebrush engine: a truncated nmod_echelon reply")
             b = self.pieces[0]
-            avail = (len(b) - self.at) // 8
+            avail = (len(b) - self.at) // size
             if avail == 0:
-                # (a word across two pieces)
-                yield memoryview(self.take(8)).cast("Q")
+                # (an item across two pieces)
+                yield memoryview(self.take(size)).cast("Q")
                 n -= 1
                 continue
             k = min(n, avail)
-            yield memoryview(b)[self.at:self.at + 8 * k].cast("Q")
-            self.at += 8 * k
+            yield memoryview(b)[self.at:self.at + size * k].cast("Q")
+            self.at += size * k
             n -= k
             if self.at == len(b):
                 self.pieces.pop(0)
@@ -361,7 +370,11 @@ def _ech_bin_call(rowsrc, base, r, c, p, want_rows):
     failure RuntimeError, a domain failure ValueError; a Stop is
     KeyboardInterrupt, never retried."""
     import array
-    if isinstance(rowsrc, array.array):
+    if isinstance(rowsrc, _fm._BitRows):
+        pieces = [_gf2_head(b"gf2_echelon", c), rowsrc.head]
+        pieces.extend(rowsrc.pieces)
+        pieces.append(_ff._sbw1_u641(array.array("Q", (3 if want_rows else 0,))))
+    elif isinstance(rowsrc, array.array):
         pieces = _ech_pack_words(rowsrc, r, c, p, 3 if want_rows else 0)
     else:
         pieces = _ech_pack(rowsrc, r, c, p, 3 if want_rows else 0)
@@ -534,6 +547,13 @@ def _mul_engine_reservation(r, k, c, p):
     r c) + 8 (r + k + c) + 64 words, at most the fixed allowance (the bound
     engine/web's bin_ops tests check against the plan's own extra words over
     a grid of shapes), the reply and the slack."""
+    if p == 2:
+        # gf2_mat::product_words plus unpacking for the SBW1 reply.
+        stride = (c + 63) // 64
+        packed = r * ((k + 63) // 64) + (k + r) * stride
+        bits = min(8, max(1, 3 * (k.bit_length() - 1) // 4))
+        tables = (4 << bits) * min(16, stride) if min(r, k) >= 64 else 0
+        return 8 * (packed + tables + r * c) + _mul_reply_len(r, c) + _ECH_ENGINE_SLACK
     b64 = _mul_batch64(p)
     classical = r * c + (k * c if k > b64 else c)
     n0 = 384 if b64 > 0 else 64
@@ -605,11 +625,16 @@ def _mul_bin_route(base, r, k, c):
     None for another field, an engine without the entry point or a product
     below the threshold (the loop, under its own admission).  A request past
     the frame cap raises the fixed limit's memory error (_frame_refuse), and
-    a proved memory non-fit the memory error (never the loop)."""
+    a proved memory non-fit the memory error (never the loop).
+
+    Over Z/n past 2^63: n when nmod_mat_mul_wide takes it (_mul_wide_route),
+    else None."""
     if not _fm._MUL_BIN_ENABLED or not isinstance(base, _ff.IntegerModRing_) or min(r, k, c) < 1:
         return None
     if r * k * c < _fm._MUL_BIN_MIN:
         return None
+    if base._n >> 63:
+        return _mul_wide_route(base, r, k, c)
     p = _ff._engine_prime(base)
     if not p or not _ff._SBW1_LE:
         return None
@@ -640,6 +665,12 @@ def _mul_fill(pieces, buf, rowsrc, r, c):
     import array
     import itertools
     per = _ECH_PIECE // 8
+    if isinstance(rowsrc, array.array):
+        if len(rowsrc) != r * c:
+            raise RuntimeError("Sagebrush: a packed matrix without %d entries" % (r * c))
+        for i in range(0, r * c, per):
+            pieces.append(rowsrc[i:i + per].tobytes())
+        return buf
     rows = 0
     for row in rowsrc:
         if type(row) is list and len(row) == c and c <= per - len(buf):
@@ -673,20 +704,62 @@ def _mul_fill(pieces, buf, rowsrc, r, c):
     return buf
 
 
+def _mat_head(rows, cols):
+    n = rows * cols
+    return _ff._struct.pack("<I4sII4sQ", 24 + 8 * n, b"MAT1", rows, cols, b"U641", n)
+
+
+def _gf2_head(op, c):
+    return _ff._struct.pack("<4sI%dsII4sQQ" % len(op), b"SBW1", len(op), op, 3, 20, b"U641", 1, c)
+
+
+def _gf2_read(rd, base, r, c):
+    stride = (c + 63) // 64
+    n = 8 * r * stride
+    # Validate the single-result count, payload length, tag and word count
+    # in one read, including when the header straddles a piece boundary.
+    if rd.take(20) != _ff._struct.pack("<II4sQ", 1, 12 + n, b"U641", r * stride):
+        raise RuntimeError("Sagebrush engine: a malformed packed GF(2) reply")
+    pieces = [rd.take(min(n - i, _ECH_PIECE)) for i in range(0, n, _ECH_PIECE)]
+    rd.done()
+    return _fm._BitRows(base, pieces, _mat_head(r, stride), stride * 8, _ECH_PIECE)
+
+
+def _gf2_bits(M, base, r, c, shape):
+    """M's bit rows, within the existing word-frame admission. Kept on M
+    until its mutable rows are handed out (M._held); from then on they are
+    packed again for each product."""
+    w = M._w
+    if isinstance(w, _fm._BitRows):
+        return w
+    bits = M._bits
+    if bits and not M._held:
+        return bits
+    import array
+    pieces = [b"SBW1" + (12).to_bytes(4, "little") + b"gf2_mat_pack" + (1).to_bytes(4, "little"), _mat_head(r, c)]
+    buf = _mul_fill(pieces, [], M._rows_ if w is None else w, r, c)
+    if buf:
+        pieces.append(array.array("Q", buf).tobytes())
+    rd = _mul_request(pieces, base, *shape, 2)
+    if rd is None:
+        return None
+    del pieces
+    bits = _gf2_read(rd, base, r, c)
+    if not M._held:
+        M._bits = bits
+    return bits
+
+
 def _mul_pack(arows, brows, r, k, c, p):
     """The request's pieces: the header and A's argument header, A's words,
     B's argument header, B's words; no piece longer than _ECH_PIECE."""
     import array
-
-    def mat_head(rows, cols):
-        return b"".join([(24 + 8 * rows * cols).to_bytes(4, "little"), b"MAT1", rows.to_bytes(4, "little"),
-                         cols.to_bytes(4, "little"), b"U641", (rows * cols).to_bytes(8, "little")])
     pieces = [b"".join([b"SBW1", (12).to_bytes(4, "little"), b"nmod_mat_mul", (3).to_bytes(4, "little"),
-                        _ff._sbw1_u641(array.array("Q", (p,))), mat_head(r, k)])]
+                        _ff._sbw1_u641(array.array("Q", (p,))), _mat_head(r, k)])]
     buf = _mul_fill(pieces, [], arows, r, k)
     if buf:
         pieces.append(array.array("Q", buf).tobytes())
-    pieces.append(mat_head(k, c))
+    pieces.append(_mat_head(k, c))
     buf = _mul_fill(pieces, [], brows, k, c)
     if buf:
         pieces.append(array.array("Q", buf).tobytes())
@@ -697,28 +770,66 @@ def _mul_pack(arows, brows, r, k, c, p):
 
 
 def _mul_bin_call(arows, brows, base, r, k, c, p):
-    """The product's rows (lists of elements over base) by the binary
-    nmod_mat_mul, or None when the engine predates the op (the loop).  The
+    """The product's rows (packed words for p = 2, else lists of elements over
+    base) by the binary nmod_mat_mul (nmod_mat_mul_wide for p past 2^63), or
+    None when the engine predates the op (the loop).  The
     engine's refusals map by code, as the echelon's: its reservation
     refused (Cap) is the memory error, a domain failure ValueError, a
     protocol or invariant failure RuntimeError; a Stop is
     KeyboardInterrupt, never retried."""
-    pieces = _mul_pack(arows, brows, r, k, c, p)
+    if p == 2:
+        shape = (r, k, c)
+        a = _gf2_bits(arows, base, r, k, shape)
+        b = a if brows is arows else _gf2_bits(brows, base, k, c, shape) if a else None
+        if b:
+            pieces = [_gf2_head(b"gf2_mat_mul", c), a.head]
+            pieces.extend(a.pieces)
+            pieces.append(b.head)
+            pieces.extend(b.pieces)
+            rd = _mul_request(pieces, base, r, k, c, p)
+            if rd is not None:
+                return _gf2_read(rd, base, r, c)
+        # An older engine still understands the original word frames.
+        def words(M):
+            w = M._w
+            return M._rows if w is None or isinstance(w, _fm._BitRows) else w
+        arows, brows = words(arows), words(brows)
+    wide = _words_of(p) if p >> 63 else 0
+    pieces = _wide_pack(arows, brows, r, k, c, p, wide) if wide else _mul_pack(arows, brows, r, k, c, p)
+    rd = _mul_request(pieces, base, r, k, c, p, wide)
+    if rd is None:
+        return None
+    if int.from_bytes(rd.take(4), "little") != 1 or rd.u641() != r * c * (wide or 1):
+        raise RuntimeError("Sagebrush engine: a malformed %s reply" % _mul_op(wide))
+    if p == 2:
+        return _ech_words(rd, r, c)
+    return _wide_rows(rd, base, r, c, wide) if wide > 1 else _mul_rows(rd, base, r, c)
+
+
+def _mul_op(wide):
+    return "nmod_mat_mul_wide" if wide else "nmod_mat_mul"
+
+
+def _mul_request(pieces, base, r, k, c, p, wide=0):
+    """The reader of the engine's reply to the request, whose pieces are
+    freed before the reply is read (the list, the caller's own, is left
+    empty); None when the engine predates the op."""
+    op = _mul_op(wide)
     from _sagebrush_lib._engine import call_bin
     try:
         reply = call_bin(pieces)
     except TypeError:
         return None
-    del pieces
+    del pieces[:]
     if reply is None:
         return None
     if not isinstance(reply, list):
-        raise RuntimeError("Sagebrush engine: an nmod_mat_mul reply that is not in pieces")
+        raise RuntimeError("Sagebrush engine: an %s reply that is not in pieces" % op)
     rd = _EchReply(reply)
     del reply
     head = rd.take(6)
     if head[:4] != b"SBW1":
-        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
+        raise RuntimeError("Sagebrush engine: a malformed %s reply" % op)
     if head[4:] == b"er":
         code = int.from_bytes(rd.take(2), "little")
         rd.take(8)
@@ -728,14 +839,12 @@ def _mul_bin_call(arows, brows, base, r, k, c, p):
         if code == 7:
             import _memguard
             raise _memguard.memory_guard("The product of a %d x %d and a %d x %d matrix over %r" % (r, k, k, c, base),
-                                         _mul_engine_reservation(r, k, c, p), 0, "one matrix",
+                                         _wide_engine_reservation(r, k, c, p) if wide else _mul_engine_reservation(r, k, c, p), 0, "one matrix",
                                          unmeasured="the engine's memory ledger refused its reservation")
-        raise (ValueError if code == 6 else RuntimeError)("Sagebrush engine: nmod_mat_mul: %s" % text)
-    if head[4:] != b"ok" or int.from_bytes(rd.take(4), "little") != 1:
-        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
-    if rd.u641() != r * c:
-        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
-    return _mul_rows(rd, base, r, c)
+        raise (ValueError if code == 6 else RuntimeError)("Sagebrush engine: %s: %s" % (op, text))
+    if head[4:] != b"ok":
+        raise RuntimeError("Sagebrush engine: a malformed %s reply" % op)
+    return rd
 
 
 def _mul_rows(rd, base, r, c):
@@ -758,4 +867,225 @@ def _mul_rows(rd, base, r, c):
     rd.done()
     if len(out) != r or row:
         raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
+    return out
+
+
+# ---- the wide product (engine/web bin_ops/mat_mul_wide.rs
+# nmod_mat_mul_wide): the same transport for Z/n, n past 2^63 and prime or
+# not, each entry the words of n, low first.  Where this route doesn't fit
+# (n's size, the frame, the host's memory) the loop stays, under its own
+# admission: it took every such product before the route was there, so the
+# route refuses nothing.
+
+# the largest modulus, in words (WIDE_MAX_WORDS)
+_WIDE_MAX_WORDS = 64
+# whether an entry past two words is packed through ints of its words: half
+# the time of to_bytes in pyjs, several times it in CPython
+_WIDE_BY_WORDS = _sys.implementation.name == "pyjs"
+
+
+def _words_of(n):
+    return (n.bit_length() + 63) // 64
+
+
+def _wide_request_len(r, k, c, w):
+    """The request's bytes (bin_ops/mat_mul_wide.rs mat_mul_wide_request_len)."""
+    return 101 + 8 * w * (1 + r * k + k * c)
+
+
+def _wide_pays(r, k, c, w):
+    """Whether the route is faster than the loop at this shape, for n of w
+    words: at least _sage_ffmat._MUL_BIN_MIN multiply-adds, and the loop's
+    r k c of them above the route's own cost in sixteenths of one: its
+    packing and the residues of the factors' entries, the entries of the
+    result, and the primes with their constants.  Fitted to pyjs, where the
+    margin is the smaller, over 16 shapes from 64 to 4096 multiply-adds,
+    thin and square, at 1 to 64 words (engine/arith's
+    examples/wide_mat_bench.rs has the kernel's times alone)."""
+    work = r * k * c
+    return work >= _fm._MUL_BIN_MIN and 16 * work >= w * (r * k + k * c) + (w + 6) * r * c + (200 + 2 * w) * w
+
+
+def _wide_engine_reservation(r, k, c, n):
+    """An upper bound for the engine's reservation
+    (bin_ops/mat_mul_wide.rs mat_mul_wide_reservation), from n's bits: its
+    primes are below start and above half of it, so each gives at least
+    log2(start) - 2 of the bits their product needs; the terms are
+    nmod_mat/wide.rs wide_peak_bytes'.  (Held to the engine's own by its
+    test the_hosts_bound_on_the_reservation_holds.)"""
+    bits, w = n.bit_length(), _words_of(n)
+    start = min(1 << 29, _isqrt(((1 << 64) - 1) // k) + 1)
+    primes = (2 * bits + k.bit_length() + 1) // (start.bit_length() - 2) + 1
+    extra = 2 * (r * k + k * c + r * c) + 8 * (r + k + c) + 64
+    extra = min(_MUL_FAST_ALLOWANCE // 8, extra) if min(r, k, c) >= 384 else 0
+    consts = primes * (96 + 8 * w) + 64 * w + 256
+    product = 8 * ((w + 1) * (r * k + k * c) + r * c + c + extra)
+    result = 8 * w * r * c
+    return max(consts + 4 * primes * r * c + max(product, result), 2 * result + 26) + _ECH_ENGINE_SLACK
+
+
+def _wide_need(r, k, c, n, out, python_only=False):
+    """The host's peak for one wide product whose result takes out bytes,
+    plus the fixed slack: _mul_need's phases, with entries of w words.  An
+    entry is packed through ints of its words or a bytes object of its own
+    (_wide_fill); the reply's ints are the result's (in out)."""
+    w, e = _words_of(n), r * k + k * c
+    hdr = _ECH_HDR
+    q, rp = _wide_request_len(r, k, c, w), _mul_reply_len(r, c * w)
+    pyjs = _sys.implementation.name == "pyjs"
+    engine = 0 if pyjs or python_only else _wide_engine_reservation(r, k, c, n)
+    copies = 0 if python_only else _ECH_BINDING_COPIES
+    reply_copies = 0 if python_only else _ECH_REPLY_COPIES
+    req = _ech_pieces_cost(q, _ECH_PIECE)
+    rep = _ech_pieces_cost(rp, _ECH_REPLY_PIECE)
+    # (what one entry's packing makes besides the piece: its ints and the
+    # array's words, or its bytes object, and the list slots)
+    entry = w * (_ECH_INT_COST + 8 + 8) if w <= 2 or _WIDE_BY_WORDS else _ECH_BYTES_COST + 8 * w + 8
+    run = entry * min(max(r * k, k * c), _ECH_PIECE // (8 * w)) + 3 * hdr
+    rows = (2 * r + k) * (hdr + 8)
+    # (pyjs, as _mul_need: the packer's arrays and row headers may be
+    # resident until V8 collects.  The ints an entry past two words is
+    # packed through go with the young generation, 16 MiB of them at most;
+    # those of one or two words don't show in the peaks measured, one shape
+    # a process, by test/ffmat_mul_bin.py's widemem)
+    late = 0
+    if pyjs and not python_only:
+        late = 8 * w * e + hdr * (r + k) + (min(w * _ECH_INT_COST * e, 16 << 20) if w > 2 else 0)
+    phases = (
+        req + _ECH_PIECE + hdr + run + rows + late,
+        req + copies * q + engine + late,
+        req + reply_copies * rp + rep + late,
+        rep + run + rows + 4 * hdr + out + late,
+    )
+    return max(phases) + _ECH_SLACK
+
+
+def _mul_wide_route(base, r, k, c):
+    """n when nmod_mat_mul_wide takes the product of an r x k and a k x c
+    matrix over base = Z/n, n past 2^63: at most _WIDE_MAX_WORDS words,
+    a shape where the route is the faster (_wide_pays), the request within
+    the frame, the host's need (_wide_need) within its budget and the op in
+    the engine (_wide_op).  Else None (the loop, which has its own
+    admission)."""
+    n = base._n
+    w = _words_of(n)
+    if w > _WIDE_MAX_WORDS or not _wide_pays(r, k, c, w):
+        return None
+    if max(r, k * w, c * w) >= 1 << 32 or _wide_request_len(r, k, c, w) > _ech_frame_cap():
+        return None
+    if _wide_need(r, k, c, n, _ech_out_cost(base, r, c)) > _ech_bound():
+        return None
+    return n if _wide_op() else None
+
+
+_WIDE_OP = None
+
+
+def _wide_op():
+    """Whether the engine has nmod_mat_mul_wide, asked once, by a 1 x 1
+    product modulo 2^64: with one that predates it the products are the
+    loop's from the start, and Magma mode admits the loop's work before it
+    runs (_magma._ffmat_op)."""
+    global _WIDE_OP
+    if _WIDE_OP is None:
+        n = 1 << 64
+        _WIDE_OP = _mul_request(_wide_pack([[1]], [[1]], 1, 1, 1, n, 2), "Z/2^64", 1, 1, 1, n, 2) is not None
+    return _WIDE_OP
+
+
+def _wide_fill(pieces, rowsrc, r, c, w):
+    """r rows of c entries, w >= 2 words each, as pieces of whole entries,
+    at most _ECH_PIECE bytes each."""
+    import array
+    size = 8 * w
+    per = _ECH_PIECE // size
+    low = (1 << 64) - 1
+    buf = []
+    room = per
+    rows = 0
+
+    def flush():
+        pieces.append(array.array("Q", buf).tobytes() if words else b"".join(buf))
+        del buf[:]
+    words = _WIDE_BY_WORDS or w == 2
+    for row in rowsrc:
+        if len(row) != c:
+            raise RuntimeError("Sagebrush: a matrix row without %d entries" % c)
+        at = 0
+        while at < c:
+            part = row if not at and c <= room else row[at:at + room]
+            if w == 2:
+                for x in part:
+                    x = int(x)
+                    buf.append(x & low)
+                    buf.append(x >> 64)
+            elif words:
+                for x in part:
+                    x = int(x)
+                    for _ in range(w):
+                        buf.append(x & low)
+                        x >>= 64
+            else:
+                for x in part:
+                    buf.append(int(x).to_bytes(size, "little"))
+            at += len(part)
+            room -= len(part)
+            if not room:
+                flush()
+                room = per
+        rows += 1
+    if rows != r:
+        raise RuntimeError("Sagebrush: a matrix without %d rows" % r)
+    if buf:
+        flush()
+
+
+def _wide_pack(arows, brows, r, k, c, n, w):
+    """The request's pieces, none longer than _ECH_PIECE (_mul_pack's, with
+    n and every entry as w words)."""
+    def mat_head(rows, cols):
+        return b"".join([(24 + 8 * rows * cols * w).to_bytes(4, "little"), b"MAT1", rows.to_bytes(4, "little"),
+                         (cols * w).to_bytes(4, "little"), b"U641", (rows * cols * w).to_bytes(8, "little")])
+    import array
+    pieces = [b"".join([b"SBW1", (17).to_bytes(4, "little"), b"nmod_mat_mul_wide", (3).to_bytes(4, "little"),
+                        (12 + 8 * w).to_bytes(4, "little"), b"U641", w.to_bytes(8, "little"), n.to_bytes(8 * w, "little"),
+                        mat_head(r, k)])]
+
+    def fill(rowsrc, rows, cols):
+        if w > 1:
+            _wide_fill(pieces, rowsrc, rows, cols, w)
+            return
+        buf = _mul_fill(pieces, [], rowsrc, rows, cols)
+        if buf:
+            pieces.append(array.array("Q", buf).tobytes())
+    fill(arows, r, k)
+    pieces.append(mat_head(k, c))
+    fill(brows, k, c)
+    if sum(len(b) for b in pieces) != _wide_request_len(r, k, c, w):
+        raise RuntimeError("Sagebrush: an nmod_mat_mul_wide request of the wrong length")
+    return pieces
+
+
+def _wide_rows(rd, base, r, c, w):
+    """The product's r rows of c elements over base from the reply, w >= 2
+    words each (_mul_rows)."""
+    elt = _ff._elt
+    size = 8 * w
+    out = []
+    row = []
+    for v in rd.runs(r * c, size):
+        if w == 2:
+            it = iter(v)
+            vals = (lo | hi << 64 for lo, hi in zip(it, it))
+        else:
+            b = v.cast("B")
+            vals = (int.from_bytes(b[i:i + size], "little") for i in range(0, len(b), size))
+        for x in vals:
+            row.append(elt(base, x))
+            if len(row) == c:
+                out.append(row)
+                row = []
+    rd.done()
+    if len(out) != r or row:
+        raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul_wide reply")
     return out

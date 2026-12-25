@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "4-descent on elliptic curves over Q: the engine's local power classes and unit groups modulo prime-ideal powers (nf_local_classes), and the Python 4-descent (lib/_sage_ec_four.py) with Magma's FourDescent. The engine grew from the 9378617 pinned bytes to 9432182 (pinned toolchain) before the review's fixes; the entry allows for those (provisional until CI's size table). The CLI entry is provisional until CI's size table. Both include 64 bytes of slack.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 56000,
+    "cli/pyjs.cjs": 125000
+  }
+}

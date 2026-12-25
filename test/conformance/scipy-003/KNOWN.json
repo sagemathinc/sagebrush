@@ -219,14 +219,43 @@
   "SP1180-O3-full-output-004": {
     "owner": "numeric",
     "backlog": "CONF-ODE003-K06",
-    "reason": "Empty full_output grid raises a different ValueError diagnostic (reference negative dimensions; target empty-time refusal).",
+    "reason": "Deliberate (scipy#13281): an empty time grid with full_output returns the empty solution and empty diagnostics, as without full_output, where SciPy raises ValueError (negative dimensions).",
     "observed": {
-      "error": {
-        "class": "ValueError",
-        "message": "odeint: t must contain at least one time",
-        "phase": "expression"
-      },
       "id": "SP1180-O3-full-output-004",
+      "value": {
+        "info_keys": [
+          "hu",
+          "imxer",
+          "leniw",
+          "lenrw",
+          "message",
+          "mused",
+          "nfe",
+          "nje",
+          "nqu",
+          "nst",
+          "tcur",
+          "tolsf",
+          "tsw"
+        ],
+        "kind": "full-output",
+        "message": {
+          "kind": "str",
+          "value": "Nothing was done; the integration time was 0."
+        },
+        "solution": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            0,
+            1
+          ],
+          "values": {
+            "items": [],
+            "kind": "list"
+          }
+        }
+      },
       "warnings": []
     }
   },

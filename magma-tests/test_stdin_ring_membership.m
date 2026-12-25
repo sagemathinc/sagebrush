@@ -1,0 +1,24 @@
+// in for the integers, the rationals, real fields, ranges and rational function fields; subsets as universes (#2924, #3031, #3439)
+1.0 in Integers();
+GF(3)!2 in Integers();
+GF(4).1 in Integers(); GF(4)!1 in Integers();
+Integers(6)!2 in Integers();
+P<x>:=PolynomialRing(Integers()); x in Integers(); P!2 in Integers();
+P<x>:=PolynomialRing(Rationals()); x in Integers(); P!2 in Integers(); P!2 in Rationals(); P!(1/2) in Rationals(); x in Rationals();
+K<a>:=NumberField(PolynomialRing(Rationals())![-2,0,1]); a in Integers(); K!2 in Integers(); K!2 in Rationals(); a in Rationals();
+1 in RealField(10); 1/2 in RealField(10); 1.5 in RealField(10);
+1.0 notin Integers(); 1.5 notin Integers();
+Pi(RealField()) in Integers(); 1e40 in Integers();
+GF(3)!1 in {1,2}; GF(3)!1 in [1,2]; 4 in {GF(3)!1};
+GF(5)!2 in [1..3]; GF(5)!0 in [1..5];
+Integers(6)!2 in [1..3];
+F<t>:=FunctionField(Rationals()); #{t, t, F!1}; {t, t^2/t}; 
+F<t>:=FunctionField(Rationals()); S := {@ 1, F!1, t, 1/2 @}; S; Type(S[1]); Universe(S) eq F;
+F<t>:=FunctionField(Rationals()); G<u>:=FunctionField(Integers()); (G!1) in F; u in F; t in G; (F!1) in G; F!(1/2) in G;
+P<x>:=PolynomialRing(Rationals()); F<t>:=FunctionField(Rationals()); x in F; t in P; F!1 in P;
+G<u>:=FunctionField(Integers()); F<t>:=FunctionField(Rationals()); s := {u, t}; #s; Universe(s) eq F;
+F<t>:=FunctionField(GF(5)); S := {t, F!6, 1}; #S;
+1000000000 in [1..1000000000];
+Index([1..1000000000], 1000000000); Position([1..10 by 3], 7); Index([1..10], 11);
+[1..1000000000] eq [1..1000000000]; [1..3] eq [1,2,3]; [1..3] eq [1..4]; [1..1000000000] ne [1..5];
+#[1..1000000000]; Max([1..1000000000]); Min([1..1000000000]); [1..1000000000][5];

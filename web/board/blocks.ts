@@ -18,6 +18,7 @@
 
 import { highlightMarkdown } from "../notebook/highlight.js";
 import css from "./blocks.css" with { type: "text" };
+import type { Places } from "../workspace/text-place";
 
 // (its stylesheet, once a page, first: the page's own rules win)
 function addStyle() {
@@ -98,6 +99,9 @@ export function joinBlocks(bs: Block[]): string {
   return bs.map((b, i) => b.src + (i < bs.length - 1 ? b.sep : "")).join("");
 }
 
+// how much of a text is after its last line that isn't blank
+const ends = (t: string) => { let i = t.length; while (i && "\n\t ".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? 0 : t.length - j; };
+
 // a block's marker: "# ", "- ", "1. ", "> " (null if it has none)
 function marker(src: string): string | null {
   const m = /^ {0,3}#{1,6}[ \t]*/.exec(src) ?? ITEM.exec(src) ?? /^ {0,3}>[ \t]?/.exec(src);
@@ -128,12 +132,15 @@ export interface BlockEditorOptions {
   highlight?: (src: string) => string;
   placeholder?: string;
   /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
-   *  where space between parts of a message is wanted while writing it (William, Dec 15) */
+   *  where space between parts of a message is wanted while writing it (William, Dec 15). The line breaks its text ends
+   *  with stay too: what comes next goes on a new line. */
   keepEmpty?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
   onKey?: (e: KeyboardEvent) => boolean;
+  /** a key that split, joined or unmarked a block, so changed the text with no input event: the text before and after */
+  onBlockKey?: (e: KeyboardEvent, from: string, to: string) => void;
   /** Tab/Shift+Tab indent/outdent the touched lines (a notebook text cell). */
   tabIndents?: boolean;
   /** ↑ on the first line of the first block, ↓ on the last of the last: true if the host moved on (to another cell) */
@@ -192,7 +199,13 @@ export class BlockEditor {
   set value(v: string) {
     this.active = -1;
     this.blocks = splitOne(v);
+    this.keepEnd(this.blocks, v);
     this.renderAll();
+  }
+  // the line breaks at a text's end, kept in its last block (keepEmpty)
+  private keepEnd(blocks: Block[], text: string) {
+    const last = blocks.at(-1), end = /(?:\n[ \t]*)+$/.exec(text)?.[0];
+    if (this.o.keepEmpty && end && last?.src.trim() && !last.src.endsWith(end)) last.src += end;
   }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
@@ -207,6 +220,73 @@ export class BlockEditor {
     return this.offset;
   }
 
+  /** Its text changed elsewhere (`v`: all of it), told to nobody: the block being written stays, with its focus, and its
+   *  caret at the same words, whatever changed around it or in it.  `to`: where a place in the text as it was is in `v`. */
+  follow(v: string, to: Places) {
+    if (this.active < 0) { this.value = v; return; }
+    const ta = this.ta, from = this.fieldOffset, was = ta.value;
+    let s = to.near(from), z = Math.max(s, to.near(from + was.length));
+    const caret = to.range(from + ta.selectionStart, from + ta.selectionEnd);
+    // (the word it's in went to another block: that one is written in)
+    if (caret[0] < s || caret[1] > z) {
+      let k = /^(?:[ \t]*\n)*/.exec(v)![0].length;
+      for (const b of splitBlocks(v)) {
+        const e = k + b.src.length;
+        if (caret[0] <= e) { s = k; z = Math.max(e, caret[1]); break; }
+        k = e + b.sep.length;
+      }
+    }
+    // (whole lines; all of it taken out there: an empty block where it was)
+    if (z > s || (s > 0 && v[s - 1] !== "\n")) {
+      s = s && v.lastIndexOf("\n", s - 1) + 1;
+      z = v.indexOf("\n", z);
+      if (z < 0) z = v.length;
+      // (blank lines at its ends, where it had none, are between the blocks)
+      const now = v.slice(s, z), blank = now.trim() ? [/^(?:[ \t]*\n)*/.exec(now)![0].length, ends(now)] : [0, 0];
+      if (!ends(was)) z -= blank[1];
+      if (!/^[ \t]*\n/.test(was)) s += blank[0];
+    }
+    const src = v.slice(s, z), up = v.slice(0, s), down = v.slice(z);
+    const above = splitBlocks(up), below = splitBlocks(down);
+    // (an empty one has a blank line on both sides, so that what is typed in it is a block of its own)
+    const apart = (sep: string) => (src.trim() || /\n[ \t]*\n/.test(sep) ? sep : "\n\n");
+    const gap = [up.slice(/^(?:[ \t]*\n)*/.exec(up)![0].length + joinBlocks(above).length), /^(?:[ \t]*\n)*/.exec(down)![0]];
+    if (above.length) above[above.length - 1].sep = apart(gap[0]);
+    const own: Block = { src, sep: below.length ? apart(gap[1]) : "" };
+    this.came = true;
+    // (left empty, it goes, and the text is the one that came: what's between the two around it then)
+    this.hole = src.trim() ? null : { own, sep: above.length && below.length ? gap[0] + src + gap[1] : "" };
+    // (a block that says what one said is that one, as it's drawn; the box never leaves the page, which would end its focus)
+    const drawn = new Map<string, HTMLElement[]>();
+    this.blocks.forEach((b, i) => { if (i !== this.active) drawn.set(b.src, [...(drawn.get(b.src) ?? []), this.views[i]]); });
+    this.active = above.length;
+    this.offset = undefined;
+    this.blocks = [...above, own, ...below];
+    const view = (b: Block) => drawn.get(b.src)?.shift() ?? this.view(b), before = above.map(view), after = below.map(view);
+    for (const x of [...this.el.children]) if (x !== this.box) x.remove();
+    this.box.before(...before);
+    this.box.after(...after);
+    this.views = [...before, this.box, ...after];
+    ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
+    if (src === was) return;
+    // (a selection that isn't all in this block is none)
+    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
+    ta.value = src;
+    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
+    this.paint();
+  }
+
+  /** An empty block made where the one being written was taken out elsewhere, and the space there without it. */
+  private hole: { own: Block; sep: string } | null = null;
+  private came = false; // its text came from elsewhere, and nothing was typed in it since
+  private closeHole() {
+    const h = this.hole, i = h ? this.blocks.indexOf(h.own) : -1;
+    this.hole = null;
+    if (!h || i < 1 || h.own.src.trim()) return;
+    this.blocks[i - 1].sep = h.sep;
+    h.own.sep = h.sep;
+  }
+
   /** Write in it: at the start, the end, or the block at a point of the page (the caret there). */
   focus(at: "start" | "end" | { x: number; y: number } = "end") {
     if (at === "start") return this.activate(0, 0);
@@ -215,6 +295,12 @@ export class BlockEditor {
     let i = this.views.findIndex((v) => v.getBoundingClientRect().bottom >= at.y);
     if (i < 0) i = this.views.length - 1;
     this.activate(i, at);
+  }
+  /** Write in it, the caret at a place of the whole Markdown source. */
+  focusAt(k: number) {
+    let i = 0, from = 0;
+    for (; i < this.blocks.length - 1 && k > from + this.blocks[i].src.length; i++) from += this.blocks[i].src.length + this.blocks[i].sep.length;
+    this.activate(i, Math.max(0, k - from));
   }
 
   // ---- showing
@@ -269,8 +355,17 @@ export class BlockEditor {
     const i = this.active;
     if (i < 0) return keep;
     this.active = -1;
+    if (!this.o.keepEmpty) this.closeHole();
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
+    // (nothing typed since a change elsewhere: the text is that one, the blank lines at this block's ends too)
+    if (parts.length && this.came) {
+      const lead = /^(?:[ \t]*\n)*/.exec(b.src)![0];
+      if (b.sep) parts[parts.length - 1].sep = b.src.slice(lead.length + joinBlocks(parts).length) + b.sep;
+      if (i) this.blocks[i - 1].sep += lead;
+    }
+    this.came = false;
+    if (!b.sep) this.keepEnd(parts, b.src);
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
     this.blocks.splice(i, 1, ...now);
@@ -291,6 +386,7 @@ export class BlockEditor {
 
   private input() {
     this.blocks[this.active].src = this.ta.value;
+    this.came = false;
     this.paint();
     this.o.onChange?.(this.value);
   }
@@ -326,14 +422,12 @@ export class BlockEditor {
         } else ta.setSelectionRange(a, a + next.length);
       }
     } else if (e.key === "Enter" && !e.shiftKey && none && s === n && this.closed()) {
-      e.preventDefault();
-      this.split();
+      this.blockKey(e, () => this.split());
     } else if (e.key === "Backspace" && none && s === 0) {
-      if (i > 0) { e.preventDefault(); this.join(i - 1); }
-      else if (marker(ta.value)) { e.preventDefault(); ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); }
+      if (i > 0) this.blockKey(e, () => this.join(i - 1));
+      else if (marker(ta.value)) this.blockKey(e, () => { ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); });
     } else if (e.key === "Delete" && none && s === n && i < this.blocks.length - 1) {
-      e.preventDefault();
-      this.join(i);
+      this.blockKey(e, () => this.join(i));
     } else if (e.key === "ArrowLeft" && !e.shiftKey && none && s === 0 && i > 0) go(i - 1, Infinity);
     else if (e.key === "ArrowRight" && !e.shiftKey && none && s === n && i < this.blocks.length - 1) go(i + 1, 0);
     else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && none) {
@@ -349,6 +443,13 @@ export class BlockEditor {
       const t = this.caretRect(up ? this.ta.value.length : 0);
       if (t) { const k = this.caretAt(x, t.top + t.height / 2); if (k !== null) this.ta.setSelectionRange(k, k); }
     }
+  }
+
+  private blockKey(e: KeyboardEvent, change: () => void) {
+    e.preventDefault();
+    const from = this.value;
+    change();
+    this.o.onBlockKey?.(e, from, this.value);
   }
 
   // whether Enter at the end ends the block (fenced code and display math: only once closed)
@@ -367,6 +468,7 @@ export class BlockEditor {
 
   // Enter at the end: the next block (the next list item; an empty item ends the list)
   private split() {
+    this.hole = null;
     const i = this.active, b = this.blocks[i];
     if (kindOf(b.src) === "item" && b.src.trim() === marker(b.src)!.trim()) {
       this.ta.value = "";
@@ -392,6 +494,7 @@ export class BlockEditor {
   // Block j+1 joined to block j, the caret where they meet: written in block j.
   // (Into fenced code or display math nothing is joined: the caret only goes there.)
   private join(j: number) {
+    this.closeHole();
     this.blocks[this.active].src = this.ta.value;
     const a = this.blocks[j], b = this.blocks[j + 1];
     const into = kindOf(a.src);

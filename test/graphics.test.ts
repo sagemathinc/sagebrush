@@ -287,7 +287,7 @@ print(g._svg() == g._svg())
   assert.match(readFileSync(join(dir, "a.svg"), "utf8"), /^<svg [^>]*aria-label="3D plot: surface z = sin\(x\*y\)/);
   const html = readFileSync(join(dir, "a.html"), "utf8");
   assert.match(html, /^<!DOCTYPE html>/);
-  assert.match(html, /SagebrushViewer3d\.mount\(document\.getElementById\("sb3d-/);
+  assert.match(html, /<script type="application\/json" class="sb3d-scene">\{"version":1,/);
 });
 
 test("3D: Platonic solids, translate, rotate and scale", () => {

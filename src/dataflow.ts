@@ -36,12 +36,52 @@ const enum Scope {
   Annotation,
 }
 
-// (ours) the statements a class's body surely runs to the end once begun: what they bind is bound
-const SIMPLE = new Set(["Assign", "AugAssign", "AnnAssign", "Import", "ImportFrom", "FunctionDef", "AsyncFunctionDef", "ClassDef", "TypeAlias", "Expr", "Pass", "Delete", "Global", "Nonlocal"]);
+// (ours) whether a class's body has bound a name where the visit is: surely, maybe (it depends on the run), or not
+type Bound = boolean | "maybe";
+const joinBound = (a: Bound, b: Bound): Bound => (a === b ? a : "maybe");
 
-interface Arm {
-  hide?: Set<string>;
-  run: () => void;
+// (ours) what a part of a class's body does to its names, for those it binds or unbinds: each one's state at the
+// part's end, and `seen`, the join of all its states from the part's start on (an exception may leave the part
+// anywhere); `dead`: its end is never reached (it raises, breaks, continues)
+interface Part {
+  end: Map<string, Bound>;
+  seen: Map<string, Bound>;
+  dead: boolean;
+}
+const NOTHING: Part = { end: new Map(), seen: new Map(), dead: false };
+
+// (ours) arms of which at most one runs, tried in turn, each from the state the tests before it leave (a match's cases,
+// a try's handlers): each name's state after them.  Linear in the names they change: a name is joined with the state the
+// arms before left it in only when an arm or a test changes it.
+class Arms {
+  live = 0;
+  private at = new Map<string, { arms: number; to: Bound | null }>();
+  constructor(private b: Block) {}
+  // the arms so far that left n alone have it as it is now
+  private settle(n: string): { arms: number; to: Bound | null } {
+    let e = this.at.get(n);
+    if (!e) this.at.set(n, (e = { arms: 0, to: null }));
+    if (this.live > e.arms) {
+      const now = this.b.bound.get(n) ?? false;
+      e.to = e.to === null ? now : joinBound(e.to, now);
+      e.arms = this.live;
+    }
+    return e;
+  }
+  changes(names: Iterable<string>): void {
+    for (const n of names) this.settle(n);
+  }
+  add(end: Map<string, Bound>): void {
+    for (const [n, to] of end) {
+      const e = this.settle(n);
+      e.to = e.to === null ? to : joinBound(e.to, to);
+      e.arms++;
+    }
+    this.live++;
+  }
+  end(): Map<string, Bound> {
+    return new Map([...this.at.keys()].map((n) => [n, this.settle(n).to ?? this.b.bound.get(n) ?? false]));
+  }
 }
 
 class Block {
@@ -68,18 +108,20 @@ class Block {
   // definitions once the part, or the comprehension, is done
   cond: Set<string>[] = [];
   possible: string[] = [];
-  // (ours, a class's) names it may not have bound: bound in a compound
-  // statement or by a `:=` (`condDepth` > 0 while visiting those), not by a simple
-  // statement of its body; and the names its `del`s unbind while `dels` is set
-  maybe = new Set<string>();
-  condDepth = 0;
-  dels: Set<string> | null = null;
+  // (ours, a class's) the names its body has surely or maybe bound where the visit is (absent: not bound), as CPython
+  // finds them in its namespace, else in the module's; `log`: those the innermost open Part changed, with the state
+  // each had at its start and the join of those since; `dead`: this point is never reached
+  bound = new Map<string, Bound>();
+  log: Map<string, { was: Bound; seen: Bound }> | null = null;
+  dead = false;
   // (ours) a function's or lambda's own names, bound anywhere in its body: Python makes them local for all of it, so
   // no read of them there is a global's, even one before the binding (functionLocals)
   locals = new Set<string>();
   // (ours) a class body's own names, bound anywhere in it (functionLocals): read there, CPython looks such a name up
   // in the class, then the module, never in the functions around it (classLookup)
   binds = new Set<string>();
+  // (ours) those of them it deletes anywhere: an annotation, evaluated when asked for, may find such a name gone
+  unbinds = new Set<string>();
   constructor(public scope: Scope = Scope.Module) {}
 }
 
@@ -91,14 +133,17 @@ interface RefData {
   global?: boolean;
   // (ours: and x read after it, in that function)
   read?: boolean;
+  // (ours: read in the body of a class that binds it too: the class's or the module's, never a function's around it)
+  past?: boolean;
 }
 
 /**
  * (ours) The names a function's (or lambda's) body binds in its own scope, as CPython's compiler decides: assigned,
  * augmented, deleted, imported, caught (`except E as x`), matched or defined there, or bound by a `:=` in a
  * comprehension in it; not those it declares `global` or `nonlocal`, nor those only the scopes inside it bind.
+ * `dels`: gets those it deletes (`del x`, the end of `except E as x`).
  */
-function functionLocals(body: unknown[]): Set<string> {
+function functionLocals(body: unknown[], dels?: Set<string>): Set<string> {
   const bound = new Set<string>();
   const declared = new Set<string>();
   const walk = (n: any, inComp: boolean): void => {
@@ -111,6 +156,7 @@ function functionLocals(body: unknown[]): Set<string> {
         return;
       case "Name":
         if (!inComp && (n.ctx?._type === "Store" || n.ctx?._type === "Del")) bound.add(n.id);
+        if (n.ctx?._type === "Del") dels?.add(n.id);
         return;
       case "NamedExpr":
         if (n.target?._type === "Name") bound.add(n.target.id);
@@ -134,7 +180,10 @@ function functionLocals(body: unknown[]): Set<string> {
         // (an annotation alone binds only a simple name: `x: int`, not `(x): int`; it is never evaluated here)
         return walk(n.value || n.simple ? [n.target, n.value] : [], inComp);
       case "ExceptHandler":
-        if (n.name != null) bound.add(n.name);
+        if (n.name != null) {
+          bound.add(n.name);
+          dels?.add(n.name);
+        }
         break;
       case "Import":
       case "ImportFrom":
@@ -266,17 +315,25 @@ class Visitor {
   refs = new Map<string, RefData[]>();
   /** the output names read and not bound (OUTPUT_NAMES): the interpreter's */
   outputReads = new Set<string>();
+  /** the output names that a call of the tree binds (ours: privateVars) */
+  injected: Map<Node, string[]> | null = null;
   constructor(public id: string, public strict = false) {}
 
   mangle(name: string, ignoreScope = false): string {
-    return isLocal(name) && (this.blocks.length === 1 || ignoreScope) ? `_${this.id}${name}` : name;
+    if (!isLocal(name)) return name;
+    // (ours: and a name bound in a function or a class that declares it `global`: the cell's, as the declaration is)
+    return this.blocks.length === 1 || ignoreScope || this.declares(this.blocks[this.blocks.length - 1], name) ? `_${this.id}${name}` : name;
+  }
+  // whether block `b` declares `name`, as written, `global` (ours: a private one too, which its statement has renamed)
+  declares(b: Block, name: string): boolean {
+    return b.globalNames.has(name) || (!this.strict && isLocal(name) && b.globalNames.has(`_${this.id}${name}`));
   }
   // (ours) the index of the class block whose body reads `name` here, when that body binds it anywhere (Block.binds),
-  // else -1: the blocks between it and the module are not seen
+  // else -1: the blocks between it and the module are not seen (an annotation scope in the class, `type A = x`, sees it)
   classLookup(name: string): number {
     if (this.strict) return -1;
     let i = this.blocks.length - 1;
-    while (i > 0 && this.blocks[i].outside) i--;
+    while (i > 0 && (this.blocks[i].outside || this.blocks[i].scope === Scope.Annotation)) i--;
     return i > 0 && this.blocks[i].scope === Scope.Class && this.blocks[i].binds.has(name) ? i : -1;
   }
   isDefined(name: string): boolean {
@@ -290,7 +347,9 @@ class Visitor {
     for (let i = this.blocks.length - 1; i >= 0; i--) {
       if (i > 0 && i < c) continue;
       const b = this.blocks[i];
-      if (b.defs.has(name) && !b.lazyDefs.has(name) && !(skipClasses && b.scope === Scope.Class && !b.typeParams.has(name))) return true;
+      // (a class's only when surely bound: maybe bound, the read may be the module's, #17023)
+      // (nor in an annotation, when the class may delete it before that is asked for)
+      if (b.scope === Scope.Class ? (skipClasses ? b.typeParams.has(name) : b.bound.get(name) === true && !(this.annotation && b.unbinds.has(name))) : b.defs.has(name) && !b.lazyDefs.has(name)) return true;
       // (ours: a function's own name, even before it is bound; and, in a function inside a class, `__class__`, the
       // class itself, as CPython has it)
       if (!b.outside && b.locals.has(name)) return true;
@@ -347,12 +406,13 @@ class Visitor {
     while (!this.strict && i > 0 && this.blocks[i].outside) i--;
     const block = this.blocks[i];
     const found = list.find((r) => r.block === block);
+    const past = this.classLookup(name) > 0;
     if (found) {
       found.read = true;
       if (deleted) found.deleted = true;
       // (ours: a read after `global x` there is a read all the same, not only the statement's)
       if (!global && !this.strict) delete found.global;
-    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
+    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}), ...(past ? { past } : {}) });
   }
   removeRef(name: string, block: Block, unread = false): void {
     // (ours: only the reads that run later, from a function's body; a class
@@ -364,7 +424,7 @@ class Visitor {
     // (unread: only a `global x` declaration's that no read followed, for a
     // possible definition)
     const deferred = (r: RefData) => (unread ? !!r.global && !r.read : this.strict || block !== this.blocks[0] || !!r.global);
-    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)));
+    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && !r.past && deferred(r)));
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
   }
@@ -373,9 +433,8 @@ class Visitor {
     // (a lazy definition marks the name lazy unless a sure one came before;
     // a sure one clears it)
     const sure = block.defs.has(name) && !block.lazyDefs.has(name);
-    if (!block.condDepth) block.maybe.delete(name);
-    else if (!block.defs.has(name)) block.maybe.add(name);
     block.defs.add(name);
+    if (block.scope === Scope.Class) this.setBound(block, name, true);
     if (lazy && !sure) block.lazyDefs.add(name);
     else if (!lazy) block.lazyDefs.delete(name);
     let ks = block.kinds.get(name);
@@ -398,6 +457,8 @@ class Visitor {
     const f = (this as any)["visit_" + node._type];
     if (f) f.call(this, node);
     else this.genericVisit(node);
+    // (a Sage call binding `_` or `_3`: the cell's own from here on: privateVars)
+    for (const n of this.injected?.get(node) ?? []) this.blocks[0].defs.add(this.mangle(n, true));
   }
   // Python's ast.NodeVisitor.generic_visit: every child, in field order
   children(node: Node): void {
@@ -408,25 +469,25 @@ class Visitor {
       else this.visit(v);
     }
   }
+  // a definition's fields as they are visited (ours: its decorators first, as Python evaluates them)
+  evaluated(node: Node): string[] {
+    const keys = Object.keys(node);
+    return !this.strict && node.decorator_list ? ["decorator_list", ...keys.filter((k) => k !== "decorator_list")] : keys;
+  }
   genericVisit(node: Node): void {
     const t = node._type;
     // (the same order as marimo's: what differs is only what isDefined sees)
     if (t === "ClassDef" || t === "Lambda") {
       const b = new Block(t === "ClassDef" ? Scope.Class : Scope.Function);
       if (!this.strict && t === "Lambda") b.locals = functionLocals([node.body]);
-      if (!this.strict && t === "ClassDef") b.binds = functionLocals(node.body);
+      if (!this.strict && t === "ClassDef") b.binds = functionLocals(node.body, b.unbinds);
       this.blocks.push(b);
       for (const p of node.type_params ?? []) this.visit(p);
       b.typeParams = new Set(b.defs);
-      for (const key of Object.keys(node)) {
+      for (const key of this.evaluated(node)) {
         if (key === "_type" || key === "type_params") continue;
         if (key === "body") {
-          for (const x of Array.isArray(node.body) ? node.body : [node.body]) {
-            const simple = t === "Lambda" || SIMPLE.has(x._type);
-            if (!simple) b.condDepth++;
-            this.visit(x);
-            if (!simple) b.condDepth--;
-          }
+          for (const x of Array.isArray(node.body) ? node.body : [node.body]) this.visit(x);
         } else this.outside([node[key]]);
       }
       this.blocks.pop();
@@ -435,9 +496,10 @@ class Visitor {
       if (!this.strict) b.locals = functionLocals(node.body);
       this.blocks.push(b);
       for (const p of node.type_params ?? []) this.visit(p);
-      for (const key of Object.keys(node)) {
+      for (const key of this.evaluated(node)) {
         if (key === "_type") continue;
         if (key === "body") for (const x of node.body) this.visit(x);
+        else if (key === "returns") this.outside([{ _type: "Returns", value: node.returns }]);
         else this.outside([node[key]]);
       }
       this.blocks.pop();
@@ -457,25 +519,17 @@ class Visitor {
       if (!this.strict) this.visit(node.value);
       this.popComprehension();
     } else if (t === "Try" || t === "TryStar") {
-      // (a handler may run after any part of the body: what the body deletes
-      // anywhere is unbound there; `except*`'s handlers may all run, in turn)
-      const deleted = this.logDels(() => {
-        for (const s of node.body) this.visit(s);
-      });
-      const handler = (h: Node) => {
-        this.obscured.push({ name: h.name ?? null, block: this.blocks[this.blocks.length - 1] });
-        this.visit(h);
-        this.obscured.pop();
-      };
-      const handlers: Arm[] = t === "Try" ? node.handlers.map((h: Node) => ({ hide: deleted, run: () => handler(h) })) : [{ hide: deleted, run: () => node.handlers.forEach(handler) }];
-      this.arms(node.handlers.length ? [...handlers, { run: () => node.orelse.forEach((s: Node) => this.visit(s)) }] : [{ run: () => node.orelse.forEach((s: Node) => this.visit(s)) }]);
-      for (const s of node.finalbody) this.visit(s);
+      this.visitTry(node);
     } else if (t === "If") {
       this.visit(node.test);
-      this.arms([node.body, node.orelse].map((arm: Node[]) => ({ run: () => arm.forEach((s) => this.visit(s)) })));
-    } else if (t === "Match") {
+      this.branches([node.body, node.orelse].map((arm: Node[]) => () => arm.forEach((s) => this.visit(s))));
+    } else if (t === "Match" && this.classBody()) {
       this.visit(node.subject);
-      this.arms(node.cases.map((c: Node) => ({ run: () => this.visit(c) })));
+      this.visitCases(this.classBody()!, node.cases);
+    } else if ((t === "For" || t === "AsyncFor" || t === "While") && this.classBody()) {
+      this.visitLoop(this.classBody()!, node);
+    } else if ((t === "With" || t === "AsyncWith") && this.classBody()) {
+      this.visitWith(this.classBody()!, node);
     } else if (t === "TypeAlias") {
       this.visit(node.name);
       this.blocks.push(new Block(Scope.Annotation));
@@ -485,48 +539,226 @@ class Visitor {
     } else this.children(node);
   }
 
-  // (ours) the class whose body is being visited, if any (not strict)
+  // (ours) the class whose body evaluates what is being visited, if any: its own statements, and the defaults,
+  // decorators and bases of what they define (not strict)
   classBody(): Block | null {
-    const b = this.blocks[this.blocks.length - 1];
-    return !this.strict && b.scope === Scope.Class && !b.outside ? b : null;
+    if (this.strict) return null;
+    let i = this.blocks.length - 1;
+    while (i > 0 && this.blocks[i].outside) i--;
+    return this.blocks[i].scope === Scope.Class ? this.blocks[i] : null;
   }
-  // (ours) in a class's body, the names `run`'s `del`s unbind
-  logDels(run: () => void): Set<string> {
-    const b = this.classBody();
+  setBound(b: Block, name: string, to: Bound, seen: Bound = to): void {
+    const was = b.bound.get(name) ?? false;
+    const e = b.log?.get(name);
+    if (e) e.seen = joinBound(e.seen, seen);
+    else b.log?.set(name, { was, seen: joinBound(was, seen) });
+    if (to === false) b.bound.delete(name);
+    else b.bound.set(name, to);
+  }
+  load(b: Block | null, states: Map<string, Bound>): void {
+    if (b) for (const [n, to] of states) this.setBound(b, n, to);
+  }
+  // visit a part of class `b`'s body, and leave its names as they were before it: what it did is in the Part.  Only
+  // the names it changes cost anything, so a body of many ifs stays linear.  (No class: just the visit.)
+  part(b: Block | null, run: () => void): Part {
     if (!b) {
       run();
-      return new Set();
+      return NOTHING;
     }
-    const outer = b.dels;
-    const mine = (b.dels = new Set());
+    const { log: outer, dead: was } = b;
+    const log: NonNullable<Block["log"]> = (b.log = new Map());
+    b.dead = false;
     run();
-    b.dels = outer;
-    for (const n of mine) outer?.add(n);
-    return mine;
-  }
-  // (ours) the arms of an if, a match, or a try's handlers and else, of which
-  // at most one runs: a class body's `del x` of a name it surely bound leaves
-  // x the class's in the others, and after them all x may be the global's
-  // (issue #5482); an arm's `hide` are unbound in it only
-  arms(arms: Arm[]): void {
-    const b = this.classBody();
-    const gone = new Set<string>();
-    for (const arm of arms) {
-      if (!b) {
-        arm.run();
-        continue;
-      }
-      const hidden = [...(arm.hide ?? [])].filter((n) => b.defs.delete(n));
-      const deleted = this.logDels(arm.run);
-      // (as before this statement after it: the body that completes binds them, PR #10110's review)
-      for (const n of hidden) b.defs.add(n);
-      for (const n of deleted) {
-        if (b.defs.has(n)) continue;
-        gone.add(n);
-        if (!b.maybe.has(n)) b.defs.add(n);
-      }
+    const p: Part = { end: new Map(), seen: new Map(), dead: b.dead };
+    for (const [n, e] of log) {
+      p.end.set(n, b.bound.get(n) ?? false);
+      p.seen.set(n, e.seen);
+      if (e.was === false) b.bound.delete(n);
+      else b.bound.set(n, e.was);
     }
-    if (b) for (const n of gone) b.defs.delete(n);
+    b.log = outer;
+    b.dead = was;
+    return p;
+  }
+  // one of `parts`, all from here, has run
+  meet(b: Block | null, parts: Part[]): void {
+    if (!b) return;
+    const live = parts.filter((p) => !p.dead);
+    for (const n of new Set(parts.flatMap((p) => [...p.end.keys()]))) {
+      const was = b.bound.get(n) ?? false;
+      const at = (ps: Part[], m: "end" | "seen") => ps.map((p) => p[m].get(n) ?? was).reduce(joinBound);
+      this.setBound(b, n, live.length ? at(live, "end") : was, at(parts, "seen"));
+    }
+    if (!live.length) b.dead = true;
+  }
+  branches(arms: (() => void)[]): void {
+    const b = this.classBody();
+    this.meet(b, arms.map((run) => this.part(b, run)));
+  }
+  visitTry(node: Node): void {
+    const b = this.classBody();
+    const all = (list: Node[]) => list.forEach((s) => this.visit(s));
+    const whole = this.part(b, () => {
+      const body = this.part(b, () => all(node.body));
+      const handler = (h: Node) => {
+        // (ours: a private one is the cell's at its top level, or where declared `global`: renamed, as its reads are)
+        const own = h.name != null && !this.declares(this.blocks[this.blocks.length - 1], h.name);
+        if (h.name != null && !this.strict) h.name = this.mangle(h.name);
+        // (a class's x is followed as its other names are: bound here, deleted at the handler's end)
+        if (b) {
+          if (own) this.setBound(b, h.name, true);
+          all(h.body);
+          if (own) this.setBound(b, h.name, false);
+          return;
+        }
+        this.obscured.push({ name: h.name ?? null, block: this.blocks[this.blocks.length - 1] });
+        this.visit(h);
+        this.obscured.pop();
+      };
+      // (a handler may run after any part of the body)
+      const handlers = !node.handlers.length ? [] : [this.part(b, () => {
+        if (!b) return node.handlers.forEach(handler);
+        this.load(b, body.seen);
+        if (node._type === "Try") {
+          // (each handler's type is evaluated after the ones before it; none matches: the exception goes on)
+          this.oneOf(b, (arm, head) => {
+            for (const h of node.handlers) {
+              head(() => this.visit(h.type), true);
+              arm(() => handler(h));
+            }
+          });
+        } else for (const h of node.handlers) {
+          // (`except*`'s may all run, in turn, each also after one before it that raised, from anywhere in it)
+          const p = this.part(b, () => {
+            this.visit(h.type);
+            handler(h);
+          });
+          for (const [n, seen] of p.seen) this.setBound(b, n, joinBound(b.bound.get(n) ?? false, seen), seen);
+        }
+      })];
+      const orelse = this.part(b, () => {
+        // (its states on the way are seen by what is around the try, whatever the handlers)
+        this.load(b, body.seen);
+        this.load(b, body.end);
+        all(node.orelse);
+        if (b && body.dead) b.dead = true;
+      });
+      this.meet(b, [...handlers, orelse]);
+    });
+    // (the finally also runs while an exception propagates, from anywhere; after it, what it didn't change is as the
+    // rest left it)
+    let last = NOTHING;
+    const final = this.part(b, () => {
+      this.load(b, whole.seen);
+      last = this.part(b, () => all(node.finalbody));
+    });
+    if (!b) return;
+    this.meet(b, [{ ...whole, seen: final.seen }]);
+    for (const [n, to] of last.end) this.setBound(b, n, to, last.seen.get(n));
+    if (last.dead) b.dead = true;
+  }
+  // one arm at most of those `run` makes is run: `head` a test that comes before the arms after it (`sure`: evaluated
+  // whole, else maybe in part), `arm` what runs from there and then leaves
+  oneOf(b: Block, run: (arm: (f: () => void) => void, head: (f: () => void, sure: boolean) => Part) => void): void {
+    const arms = new Arms(b), seen = new Map<string, Bound>();
+    run((f) => {
+      const p = this.part(b, f);
+      for (const [n, to] of p.seen) seen.set(n, seen.has(n) ? joinBound(seen.get(n)!, to) : to);
+      if (!p.dead) arms.add(p.end);
+    }, (f, sure) => {
+      const p = this.part(b, f);
+      arms.changes(p.end.keys());
+      if (sure) for (const [n, to] of p.end) this.setBound(b, n, to, p.seen.get(n));
+      else this.meet(b, [NOTHING, p]);
+      return p;
+    });
+    for (const [n, to] of arms.end()) this.setBound(b, n, to);
+    for (const [n, to] of seen) this.setBound(b, n, b.bound.get(n) ?? false, to);
+    if (!arms.live) b.dead = true;
+  }
+  visitCases(b: Block, cases: Node[]): void {
+    this.oneOf(b, (arm, head) => {
+      for (const c of cases) {
+        // (a pattern that matches binds its names, whether its guard is then true or not)
+        const any = c.pattern._type === "MatchAs" && c.pattern.pattern == null;
+        const test = () => {
+          this.visitPattern(c.pattern);
+          this.visit(c.guard);
+        };
+        const matched = this.part(b, test);
+        arm(() => {
+          this.load(b, matched.end);
+          c.body.forEach((s: Node) => this.visit(s));
+        });
+        if (any && !c.guard) return;
+        head(() => { for (const [n, to] of matched.end) this.setBound(b, n, to, matched.seen.get(n)); }, any);
+      }
+      arm(() => {});
+    });
+  }
+  // (ours: a pattern's values are looked up before it binds any of its names)
+  captures: (() => void)[] | null = null;
+  visitPattern(node: Node): void {
+    const outer = this.captures, mine: (() => void)[] = (this.captures = []);
+    this.visit(node);
+    this.captures = outer;
+    for (const f of mine) f();
+  }
+  capture(f: () => void): void {
+    if (this.captures) this.captures.push(f);
+    else f();
+  }
+  visit_match_case(node: Node): void {
+    if (this.strict) return this.children(node);
+    this.visitPattern(node.pattern);
+    this.visit(node.guard);
+    for (const s of node.body) this.visit(s);
+  }
+  // (a loop's body may run after itself, from any `continue`, or not at all; after it, a `break` may come from anywhere)
+  visitLoop(b: Block, node: Node): void {
+    if (node._type !== "While") this.visit(node.iter);
+    const dels = new Set<string>();
+    for (const n of functionLocals([node.target, node.test, node.body], dels)) if (!b.bound.has(n) || dels.has(n)) this.setBound(b, n, "maybe");
+    if (node._type === "While") this.visit(node.test);
+    const body = this.part(b, () => {
+      this.visit(node.target);
+      for (const s of node.body) this.visit(s);
+    });
+    this.load(b, body.seen);
+    this.meet(b, [NOTHING, this.part(b, () => node.orelse.forEach((s: Node) => this.visit(s)))]);
+  }
+  // (a context manager may suppress an exception from anywhere in the body, or in the items after it)
+  visitWith(b: Block, node: Node): void {
+    const [first, ...rest] = node.items;
+    this.visit(first.context_expr);
+    const sure = first.optional_vars?._type === "Name";
+    if (sure) this.visit(first.optional_vars);
+    const body = this.part(b, () => {
+      if (!sure) this.visit(first.optional_vars);
+      for (const x of [...rest, ...node.body]) this.visit(x);
+    });
+    this.load(b, body.seen);
+  }
+  // (what comes after one of these in its block never runs)
+  leaves(node: Node): void {
+    this.children(node);
+    const b = this.classBody();
+    if (b) b.dead = true;
+  }
+  visit_Raise(node: Node): void {
+    this.leaves(node);
+  }
+  visit_Break(node: Node): void {
+    this.leaves(node);
+  }
+  visit_Continue(node: Node): void {
+    this.leaves(node);
+  }
+  // (the message is evaluated only when the assertion fails)
+  visit_Assert(node: Node): void {
+    this.visit(node.test);
+    const b = this.classBody();
+    this.meet(b, [NOTHING, { ...this.part(b, () => this.visit(node.msg)), dead: true }]);
   }
 
   // A function's or class's signature, then all of it (marimo's
@@ -534,7 +766,8 @@ class Visitor {
   // renames `_`-locals).
   visitDefinition(node: Node): void {
     const mock = { ...clone(node), body: [] };
-    this.genericVisit(mock);
+    // (its `:=`s run once: what they bind in a class's body is noted by the visit below)
+    this.part(this.classBody(), () => this.genericVisit(mock));
     if ((node._type === "FunctionDef" || node._type === "AsyncFunctionDef") && this.blocks[this.blocks.length - 1].scope !== Scope.Class) {
       this.blocks[this.blocks.length - 1].defs.add(node.name);
     }
@@ -553,14 +786,25 @@ class Visitor {
   visit_AsyncFunctionDef(node: Node): void {
     this.visit_FunctionDef(node);
   }
+  // (ours: an annotation runs when asked for)
+  annotation = false;
+  annotated(node: Node): void {
+    const was = this.annotation;
+    this.annotation = true;
+    this.visit(node);
+    this.annotation = was;
+  }
+  visit_Returns(node: Node): void {
+    this.annotated(node.value);
+  }
   visit_arg(node: Node): void {
     node.arg = this.mangle(node.arg);
     this.define(node.arg, "variable");
-    if (node.annotation) this.visit(node.annotation);
+    if (node.annotation) this.annotated(node.annotation);
   }
   visit_arguments(node: Node): void {
-    for (const v of node.kw_defaults) if (v) this.visit(v);
-    for (const v of node.defaults) if (v) this.visit(v);
+    // (ours: the positional ones' first, as Python evaluates them)
+    for (const v of this.strict ? [...node.kw_defaults, ...node.defaults] : [...node.defaults, ...node.kw_defaults]) if (v) this.visit(v);
     for (const a of node.posonlyargs) this.visit(a);
     for (const a of node.args) this.visit(a);
     for (const a of node.kwonlyargs) this.visit(a);
@@ -572,13 +816,27 @@ class Visitor {
     for (const t of node.targets) this.visit(t);
   }
   visit_AugAssign(node: Node): void {
-    this.visit(node.value);
-    // (ours: `x += 1` reads x first, as Python does; marimo counts only the
+    if (this.strict) {
+      this.visit(node.value);
+      return this.visit(node.target);
+    }
+    // (ours: `x += 1` reads x first, as Python does, before its right side is evaluated; marimo counts only the
     // definition, so a cell redefining x this way would not depend on the
     // cell it reads x from)
     const t = node.target;
-    if (!this.strict && t._type === "Name" && !this.isObscured(t.id) && !isLocal(t.id) && !this.isDefined(t.id)) this.addRef(t.id, false);
-    this.visit(node.target);
+    if (t._type !== "Name") {
+      this.visit(t);
+      return this.visit(node.value);
+    }
+    const read = { ...t, ctx: { _type: "Load" } };
+    if (!isLocal(t.id)) this.visit(read);
+    else if (this.classBody()) {
+      // (a class's private name: the cell's, when the class hasn't bound it)
+      this.visit(read);
+      if (read.alt !== undefined) t.alt = read.alt;
+    }
+    this.visit(node.value);
+    this.visit(t);
   }
   visit_AnnAssign(node: Node): void {
     if (node.value) this.visit(node.value);
@@ -586,7 +844,7 @@ class Visitor {
     // (ours: the annotation is evaluated only for a simple name at a module's
     // or a class's top level, when asked for (a reference all the same);
     // never in a function, nor for any other target: REACT-3A97-1)
-    if (this.strict || (node.simple && t._type === "Name" && this.blocks[this.blocks.length - 1].scope !== Scope.Function)) this.visit(node.annotation);
+    if (this.strict || (node.simple && t._type === "Name" && this.blocks[this.blocks.length - 1].scope !== Scope.Function)) this.annotated(node.annotation);
     // (ours: an annotation alone binds nothing: `(x): int` nowhere, and
     // `x: int` only makes x a function's local, as CPython does; one of an
     // attribute or an item evaluates the object and the index, REACT-44C5-1)
@@ -621,9 +879,11 @@ class Visitor {
     this.visit(node.value);
     if (this.blocks[this.blocks.length - 1].scope === Scope.Comprehension && node.target._type === "Name") {
       for (let i = this.blocks.length - 1; i >= 0; i--) {
-        if (this.blocks[i].scope !== Scope.Comprehension) {
+        // (ours: in a default, a decorator or a base, the scope around what it is of)
+        if (this.blocks[i].scope !== Scope.Comprehension && (this.strict || !this.blocks[i].outside)) {
           // (ours: `global x` in that function: the module's x, defined when it is called)
-          if (!this.strict && i > 0 && this.blocks[i].globalNames.has(node.target.id)) {
+          if (!this.strict && i > 0 && this.declares(this.blocks[i], node.target.id)) {
+            node.target.id = this.mangle(node.target.id, true);
             this.imported.set(node.target.id, null);
             this.defineIn(node.target.id, "variable", 0, true);
             break;
@@ -648,11 +908,7 @@ class Visitor {
         }
       }
     } else {
-      // (ours: a `:=` may not run, in a class's body only maybe binding; in a
-      // method's default, the class's)
-      for (const b of this.blocks) b.condDepth++;
       this.visit(node.target);
-      for (const b of this.blocks) b.condDepth--;
     }
   }
   // (ours: the end of a comprehension, whose element may never run)
@@ -677,12 +933,12 @@ class Visitor {
     const flat = (n: Node): Node[] => (n._type === "BoolOp" && n.op?._type === node.op?._type ? n.values.flatMap(flat) : [n]);
     const values = node.values.flatMap(flat);
     this.visit(values[0]);
-    this.maybe(values.slice(1));
+    this.branches([() => {}, () => this.maybe(values.slice(1))]);
   }
   visit_IfExp(node: Node): void {
     this.visit(node.test);
-    const body = this.maybe([node.body]);
-    const orelse = this.maybe([node.orelse]);
+    let body = new Set<string>(), orelse = body;
+    this.branches([() => (body = this.maybe([node.body])), () => (orelse = this.maybe([node.orelse]))]);
     // (what both branches define binds after it)
     const b = this.blocks[this.blocks.length - 1];
     for (const n of body) {
@@ -709,17 +965,18 @@ class Visitor {
   visit_Compare(node: Node): void {
     this.visit(node.left);
     this.visit(node.comparators[0]);
-    this.maybe(node.comparators.slice(1));
+    this.branches([() => {}, () => this.maybe(node.comparators.slice(1))]);
   }
   visit_Name(node: Node): void {
     if (this.isObscured(node.id)) return;
     const ctx = node.ctx?._type;
+    const cls = this.classBody();
     // (ours: a `:=` in what is evaluated outside a block, a default or a
     // base, binds in the scope around it)
     let at = this.blocks.length - 1;
     while (!this.strict && ctx === "Store" && at > 0 && this.blocks[at].outside) at--;
     // (`global x` there: the module's)
-    if (at > 0 && at < this.blocks.length - 1 && this.blocks[at].globalNames.has(node.id)) at = 0;
+    if (at > 0 && at < this.blocks.length - 1 && this.declares(this.blocks[at], node.id)) at = 0;
     if (ctx === "Store" && at < this.blocks.length - 1) {
       node.id = this.mangle(node.id, at === 0);
       if (at === 0) this.imported.set(node.id, null);
@@ -736,16 +993,12 @@ class Visitor {
       // (`___`, not private by marimo's rule: an output name, the interpreter's, never a reference)
       if (node.id === "___") this.outputReads.add(node.id);
       else this.addRef(node.id, false);
-    } else if (ctx === "Del" && !this.isDefined(node.id) && !isLocal(node.id)) {
+    } else if (ctx === "Del" && cls && !this.declares(cls, node.id)) {
       // (ours: a class body's `del x` unbinds only the class's x, or raises
-      // NameError: never the module's)
-      const c = this.classBody();
-      if (!c || c.globalNames.has(node.id)) this.addRef(node.id, true);
-    } else if (!this.strict && ctx === "Del" && this.blocks[this.blocks.length - 1].scope === Scope.Class && !this.blocks[this.blocks.length - 1].outside) {
-      // (ours: in a class body, `del x` of the class's x: later reads of x
-      // are the global's again)
-      const b = this.blocks[this.blocks.length - 1];
-      if (b.defs.delete(node.id)) b.dels?.add(node.id);
+      // NameError, never the module's: later reads of x are the module's)
+      this.setBound(cls, node.id, false);
+    } else if (ctx === "Del" && !this.isDefined(node.id) && !isLocal(node.id)) {
+      this.addRef(node.id, true);
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);
@@ -754,8 +1007,19 @@ class Visitor {
         if (i > 0 && i < c) continue;
         const b = this.blocks[i];
         if (i === 0) {
-          if (b.defs.has(mangled) || (!b.defs.has(node.id) && !isOutputName(node.id))) node.id = mangled;
-          else if (ctx === "Load" && !b.defs.has(node.id) && OUTPUT_NAMES.includes(node.id)) this.outputReads.add(node.id);
+          if (b.defs.has(mangled) || (!b.defs.has(node.id) && !isOutputName(node.id))) {
+            // (ours: read in the body of a class that binds it too: the class's, else the cell's, as the run has it:
+            // the compiler's A.Name)
+            if (c > 0) node.alt = mangled;
+            else node.id = mangled;
+          } else if (ctx === "Load" && !b.defs.has(node.id) && OUTPUT_NAMES.includes(node.id)) this.outputReads.add(node.id);
+        } else if (this.strict ? false : !b.outside && (b.scope !== Scope.Class || b === cls) && this.declares(b, node.id)) {
+          // (ours: declared `global` there: the cell's, whatever the functions around it bind)
+          node.id = mangled;
+          break;
+        } else if (!this.strict && b.scope === Scope.Class) {
+          // (ours: a class's names are seen only from its own body, an output name's read as one only when not surely bound)
+          if (i === c ? isOutputName(node.id) && b.bound.get(node.id) === true && !this.annotation : b.typeParams.has(node.id)) break;
         } else if (b.defs.has(node.id) || (!b.outside && b.locals.has(node.id))) break;
       }
     }
@@ -800,23 +1064,29 @@ class Visitor {
   }
   visit_MatchAs(node: Node): void {
     if (node.name != null) {
-      node.name = this.mangle(node.name);
-      this.define(node.name, "variable");
+      this.capture(() => {
+        node.name = this.mangle(node.name);
+        this.define(node.name, "variable");
+      });
     }
     if (node.pattern) this.visit(node.pattern);
   }
   visit_MatchMapping(node: Node): void {
     if (node.rest != null) {
-      node.rest = this.mangle(node.rest);
-      this.define(node.rest, "variable");
+      this.capture(() => {
+        node.rest = this.mangle(node.rest);
+        this.define(node.rest, "variable");
+      });
     }
     for (const k of node.keys) this.visit(k);
     for (const p of node.patterns) this.visit(p);
   }
   visit_MatchStar(node: Node): void {
     if (node.name != null) {
-      node.name = this.mangle(node.name);
-      this.define(node.name, "variable");
+      this.capture(() => {
+        node.name = this.mangle(node.name);
+        this.define(node.name, "variable");
+      });
     }
   }
   visit_TypeVar(node: Node): void {
@@ -1078,8 +1348,8 @@ function mutated(tree: Node): Set<string> {
  */
 export function mangleLocals(tree: any, id: string, opts: { sage?: boolean } = {}): void {
   try {
-    if (opts.sage) privateVars(tree);
     const v = new Visitor("cell_" + id);
+    if (opts.sage) v.injected = privateVars(tree, id);
     v.visit(tree);
   } catch (e) {
     if (!(e instanceof ImportStarError)) throw e;
@@ -1091,39 +1361,44 @@ export const localPrefix = (id: string) => `_cell_${id}_`;
 // a Python identifier (of any script)
 const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 
-// A Sage cell's top-level `var('_x ...')` naming private names: it would set
-// the global _x, shared by every cell; as `_x, ... = SR.var('_x ...')` (which
-// sets no global) it binds the cell's own _x, renamed as the cell's other
-// private names are.  In place, in pyparse's tree.
-function privateVars(tree: Node): void {
-  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten)
-  let shadowed = false;
-  tree.body = tree.body.flatMap((st: any) => {
-    const was = shadowed;
-    if (topBinds(st).has("var")) shadowed = true;
-    // (the call alone, or its value assigned: the private names bound too, as the cell's own)
-    const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-    if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
-    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
-    const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
-    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
-    const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
-    const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
-    const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
-    const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
-    // (one string: SR.var('a b') gives a tuple for several names; keywords
-    // such as domain= kept)
-    const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    const value = { ...call, func, args: [arg] };
-    // (annotated: the names bound first, then the annotated target from them, its annotation kept)
-    if (st._type === "AnnAssign") {
-      const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
-      const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
-      return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
+// A Sage cell's calls of var() and function() that may name private names, `var('_x y')`: they would set the global _x,
+// shared by every cell.  Each is made as `__import__("_sage_expr")._cell_func("_cell_<id>", var)('_x y')`, which binds the
+// cell's own _x instead, when the call returns, as Sage binds it: so an assignment's targets, evaluated after its value,
+// can read it, and win over it.  Whether `var` is Sage's there is seen as it runs: one bound by any cell is called as it
+// is.  In place, in pyparse's tree.  Returns the output names (`_`, `__`, `_3`) bound by each call that surely runs, a
+// top-level statement's value: read after it they are the cell's own, else the interpreter's (so a call elsewhere naming
+// only these is left as written).
+function privateVars(tree: Node, id: string): Map<Node, string[]> {
+  const bound = new Map<Node, string[]>();
+  // (its names as written; null if some are only known as it runs)
+  const named = (args: any[]): string[] | null => {
+    const out: string[] = [];
+    for (const a of args) {
+      if (a._type === "Constant") { if (typeof a.value === "string") out.push(...a.value.split(/[\s,]+/).filter(Boolean)); }
+      else if (a._type === "List" || a._type === "Tuple") { const some = named(a.elts); if (!some) return null; out.push(...some); }
+      else return null;
     }
-    const targets = st._type === "Assign" ? [...st.targets, target] : [target];
-    return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
-  });
+    return out;
+  };
+  const sure = new Set<Node>();
+  for (const st of tree.body) if (st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign") sure.add(st.value);
+  const walk = (node: any): void => {
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    if (!node || typeof node !== "object" || typeof node._type !== "string") return;
+    for (const key of Object.keys(node)) if (key !== "_type") walk(node[key]);
+    if (node._type !== "Call" || node.func._type !== "Name" || (node.func.id !== "var" && node.func.id !== "function")) return;
+    const names = named([...node.args, ...node.keywords.filter((k: any) => k.arg === null || k.arg === "name").map((k: any) => k.value)]);
+    if (names && !names.some((n) => isLocal(n) && (sure.has(node) || !isOutputName(n)))) return;
+    const { lineno, col_offset, end_lineno, end_col_offset } = node.func;
+    const pos = { lineno, col_offset, end_lineno, end_col_offset }, ctx = { _type: "Load" };
+    const str = (value: string) => ({ _type: "Constant", value, kind: null, ...pos });
+    const lib = { _type: "Call", func: { _type: "Name", id: "__import__", ctx, ...pos }, args: [str("_sage_expr")], keywords: [], ...pos };
+    node.func = { _type: "Call", func: { _type: "Attribute", value: lib, attr: "_cell_func", ctx, ...pos }, args: [str("_cell_" + id), node.func], keywords: [], ...pos };
+    const outputs = (names ?? []).filter((n) => isLocal(n) && isOutputName(n));
+    if (outputs.length && sure.has(node)) bound.set(node, outputs);
+  };
+  walk(tree.body);
+  return bound;
 }
 
 // Whether a statement reads the name n (a Name loaded) before the call `call` in it returns, in Python's order of
@@ -1146,24 +1421,6 @@ function readBefore(st: Node, n: string, call: Node): boolean {
     return r !== undefined ? r : e === call ? false : undefined;
   };
   return walk(st) === true;
-}
-
-// The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
-// or function, from the statement that binds it on.
-function topBinds(st: Node): Set<string> {
-  const out = new Set<string>();
-  const target = (t: Node): void => {
-    if (!t) return;
-    if (t._type === "Name") out.add(t.id);
-    else if (t._type === "Tuple" || t._type === "List") t.elts.forEach(target);
-    else if (t._type === "Starred") target(t.value);
-  };
-  if (st._type === "Assign") st.targets.forEach(target);
-  else if ((st._type === "AnnAssign" && st.value) || st._type === "AugAssign") target(st.target);
-  else if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "ClassDef") out.add(st.name);
-  else if (st._type === "Import" || st._type === "ImportFrom") for (const a of st.names) out.add(a.asname ?? a.name.split(".")[0]);
-  else if (st._type === "For" || st._type === "AsyncFor") target(st.target);
-  return out;
 }
 
 // A Sage cell's module-level statements in the order they run (#5466): a compound statement (if, for, while, try,

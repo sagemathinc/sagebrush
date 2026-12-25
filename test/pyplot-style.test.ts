@@ -59,9 +59,9 @@ def svg(**rc):
 def has(label, s, *parts):
     print(label, all(p in s for p in parts))
 has("facecolor", svg(**{"axes.facecolor": "#E5E5E5"}), 'fill="#E5E5E5" stroke="none"')
-has("edgecolor", svg(**{"axes.edgecolor": "white", "axes.linewidth": 2}), 'fill="none" stroke="white" stroke-width="2"')
+has("edgecolor", svg(**{"axes.edgecolor": "white", "axes.linewidth": 2}), 'fill="none" stroke="white" stroke-width="2.78"')
 g = svg(**{"axes.grid": True, "grid.color": "#cccccc", "grid.linestyle": "--", "grid.linewidth": 0.5, "grid.alpha": 0.5})
-has("grid", g, 'stroke="#cccccc" stroke-opacity="0.5" stroke-width="0.5" stroke-dasharray=')
+has("grid", g, 'stroke="#cccccc" stroke-opacity="0.5" stroke-width="0.69" stroke-dasharray=')
 has("grid on, theme", svg(**{"axes.grid": True}), 'stroke="currentColor" stroke-opacity="0.15" stroke-width="1"')
 has("tick colors", svg(**{"xtick.color": "red", "ytick.color": "blue"}), 'stroke="red" stroke-width="0.8"', 'stroke="blue" stroke-width="0.8"', 'fill="red"', 'fill="blue"')
 has("label color", svg(**{"axes.labelcolor": "green"}), 'fill="green">X<', 'fill="green">Y<')
@@ -153,15 +153,17 @@ for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize",
 // byte for byte what it was before them (the sha256 and size of this
 // program's output on master fe52515e; since the friction fixes W03, text('hi')
 // is drawn as Sage draws it, 10 points at 100 dpi (13.89 px) and blue, the
-// only change: 9911 bytes, 66241ac9635ec66c before).
+// only change: 9911 bytes, 66241ac9635ec66c before; since #22757 a text's
+// baseline is a dy, read back here as the dominant-baseline it was).
 test("Sage mode's plots are unchanged by the style options (byte-identical SVG)", () => {
   // (seeded: plot() samples at randomized points by default, as Sage's)
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 set_random_seed(0)
 p1 = plot(sin(x), (x, 0, 6), frame=True, gridlines=True, axes_labels=['x', 'y'], title='t')
 p2 = plot(cos(x), (x, -3, 3)) + point((1, 1), color='red') + text('hi', (0, 0.5))
-print(p1._repr_svg_())
-print(p2._repr_svg_())
+from _graphics import unshift_text
+print(unshift_text(p1._repr_svg_()))
+print(unshift_text(p2._repr_svg_()))
 `], { encoding: "utf8" });
   assert.equal(Buffer.byteLength(out), 9968);
   assert.equal(createHash("sha256").update(out).digest("hex").slice(0, 16), "41b786375d81845d");

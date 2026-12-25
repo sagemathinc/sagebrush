@@ -25,8 +25,11 @@ def _bytes_like(b, flags=0):
     BytesIO's 8), or CPython's TypeError; a view that isn't C-contiguous
     (memoryview(b)[::2]) is CPython's BufferError, as its Py_buffer argument
     refuses it.  A method named tobytes is no buffer (CORR-50F-1)."""
+    if type(b) is bytes:
+        return b
     if isinstance(b, (bytes, bytearray)):
-        return bytes(b)
+        # (its contents, through memoryview: bytes(b) is what a subclass's __bytes__ gives)
+        return bytes(memoryview(b))
     # (a subclass of these with __buffer__ is an exporter, as CPython's)
     if (isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None) and _special(b, "__buffer__") is _MISSING:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
@@ -483,8 +486,15 @@ class StringIO(TextIOBase):
         v = self._value()
         nl = self._readnl
         if nl == "":
-            i = v.find("\n", self._pos)
-            j = v.find("\r", self._pos, None if i < 0 else i)
+            # (looked for a stretch at a time: a text with only one of the two would be read to its end for each line)
+            a, w = self._pos, 256
+            while True:
+                i = v.find("\n", a, a + w)
+                j = v.find("\r", a, a + w if i < 0 else i)
+                a += w
+                if i >= 0 or j >= 0 or a >= len(v):
+                    break
+                w *= 2
             if j >= 0:
                 i = j + 1 if v.startswith("\n", j + 1) else j
             end = len(v) if i < 0 else i + 1
