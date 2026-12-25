@@ -289,6 +289,9 @@ function failed(e) { status(`Couldn't start: ${e?.message ?? e}`, null, "couldn'
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
 let refreshing = false;
+/** Whose Linux this is (the account in the site's pass, which the session checked), from the first pass on: its disk, with
+ *  the agents' sign-ins on it, and its chats' sessions are never another account's in this browser. */
+let whose = null;
 async function relayToken() {
   const r = await fetch(APP + "/api/relay/token", { method: "POST", credentials: "include" });
   if (r.status === 401) throw new Error(`Sign in on ${APP} first, then try again.`);
@@ -303,11 +306,15 @@ async function relayToken() {
   if (!RELAY || to?.origin !== RELAY || to.search || to.hash || typeof t.token !== "string" || !/^[\w.-]+$/.test(t.token)) throw new Error("The site named a relay this page doesn't know. Reload the page.");
   const session = await fetch("/linux/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass }) });
   if (!session.ok) throw new Error(`Linux session: HTTP ${session.status}.`);
+  const of = String(pass).split(".")[0];
+  if (of !== (whose ??= of)) throw new Error(OTHER);
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (err.message === OFF ? turnedOff() : say(err.message))), 5 * 60 * 1000); }
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (ENDS.has(err.message) ? turnedOff(err.message) : say(err.message))), 5 * 60 * 1000); }
   return { relay: to.href, token: t.token };
 }
 const OFF = "Claude and Codex in the browser are turned off for this account.";
+const OTHER = "Another account is signed in here now. Reload the page.";
+const ENDS = new Set([OFF, OTHER]);
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
 // (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
@@ -329,14 +336,14 @@ function answerDials() {
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
     if (!m.ask) return;
     try { ch.postMessage({ to: m.ask, ...await dialWith() }); }
-    catch (e) { if (e?.message === OFF) turnedOff(); else net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
+    catch (e) { if (ENDS.has(e?.message)) turnedOff(e.message); else net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
   };
 }
-/** The site or the relay says this account may not: said, and the turns under way end now, not after the agent's retries. */
-function turnedOff() {
-  net(OFF);
-  status(OFF, null, "turned off");
-  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", OFF);
+/** The site or the relay says this account may not, or another one is signed in: said, and the turns under way end now, not after the agent's retries. */
+function turnedOff(why = OFF) {
+  net(why);
+  status(why, null, "turned off");
+  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", why);
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -393,12 +400,13 @@ function terminalStyles() {
     document.head.append(css);
   });
 }
-// (the disk: one tab at a time holds it, by a Web Lock kept for the page's life; another tab gets a copy in memory)
-const DISK_LOCK = "sagebrush-linux-agents-disk";
+// (the disk, one for each account: one tab at a time holds it, by a Web Lock kept for the page's life; another tab gets a
+//  copy in memory)
+const diskName = async () => `sb-agents-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(whose)))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 let held;
-function holdDisk() {
+function holdDisk(name) {
   return (held ??= new Promise((resolve) => {
-    navigator.locks.request(DISK_LOCK, { ifAvailable: true }, (lock) => { resolve(!!lock); return lock ? new Promise(() => {}) : undefined; });
+    navigator.locks.request(`sagebrush-linux-disk:${name}`, { ifAvailable: true }, (lock) => { resolve(!!lock); return lock ? new Promise(() => {}) : undefined; });
   }));
 }
 
@@ -435,13 +443,13 @@ function bootLinux() {
     xt.onData((d) => void pty?.write(d));
     xt.onResize(({ cols, rows }) => pty?.resize(cols, rows));
     status("Starting Linux…", 0.08, "starting Linux");
-    const mine = await holdDisk();
+    const disk = await diskName(), mine = await holdDisk(disk);
     navigator.storage?.persist?.().catch(() => {});
     let vm;
     try {
       vm = await withRelaySocket(() => uk.createKernel({
         worker: true, distro: DEBIAN, memoryMiB: 2048, gpu: false, gl: false,
-        disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: "sb-agents" }],
+        disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: disk }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
     } catch (err) {
@@ -529,9 +537,9 @@ function ensureAgent(id, t) {
 }
 
 // ---- each chat's agent session here (Claude Code's session id; Codex's thread), on this origin: the page keeps the
-// chat's agent, model and thinking level, and sends them with each turn
-function chatOf(id) { try { return (okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}")) || {}; } catch { return {}; } }
-function putChat(id, c) { try { if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify(c)); } catch {} }
+// chat's agent, model and thinking level, and sends them with each turn (`of`: whose, for a session is on its account's disk)
+function chatOf(id) { try { const c = okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}"); return c && c.of === whose ? c : {}; } catch { return {}; } }
+function putChat(id, c) { try { if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify({ ...c, of: whose })); } catch {} }
 /** The chat's agent forgets: a new session (Claude) or thread (Codex) at its next turn; its processes here end. */
 // (each chat's clears so far: a turn sent before the latest one keeps its own process, which the chat never gets back,
 //  so the next turn starts a new session or thread)

@@ -16,7 +16,8 @@
 //   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
 //   - the guest's network, against a stand-in relay: each connection asks the site for a token of its own and hands it over
 //     as a WebSocket subprotocol, never in an address; made again while the relay restarts; an account turned off, by the
-//     site or by the relay, ends its turns with those words; the same as production serves it (./src/prod.ts, its settings);
+//     site or by the relay, ends its turns with those words, and so does another account signed in meanwhile; the same as production serves it (./src/prod.ts, its settings);
+//   - two accounts in one browser: each its own disk, and no chat goes on in the other's session;
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
@@ -200,9 +201,9 @@ const ISO = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedde
 const order = [];
 const html = (body, headers = ISO) => new Response(`<!doctype html><html><body>${body}</body></html>`, { headers: { "content-type": "text/html", ...headers } });
 let APP = "", LINUX = "", OTHER = "";
-const pass = () => {
+const pass = (account = "acct_1") => {
   const exp = Math.floor(Date.now() / 1000) + 600;
-  return `acct_1.${exp}.${createHmac("sha256", KEY).update(`linux-pass-v1|acct_1|${exp}`).digest("base64url")}`;
+  return `${account}.${exp}.${createHmac("sha256", KEY).update(`linux-pass-v1|${account}|${exp}`).digest("base64url")}`;
 };
 // (the stand-in Agents page: it holds the frame as linux-frame.ts does, and records what reaches it)
 const HARNESS = (linux) => `<script>
@@ -420,7 +421,7 @@ try {
   ok(a[a.indexOf("--disallowedTools") + 1] === "WebFetch" && a[a.indexOf("--disallowedTools") + 2]?.startsWith("--"), "WebFetch is off, and only that: it fetches from this Linux, where the relay refuses it", a);
   ok(/reaches only your own service; every other address is refused/.test(told) && !/PyPI/.test(told), "its instructions say what this Linux reaches: its own service only");
   const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
-  ok(JSON.stringify(opts.net?.backend) === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && opts.gpu === false && opts.gl === false && opts.disks?.[0]?.name === "sb-agents", "the kernel: its one network address a placeholder, with no token in it (it prints its address in the console); no GPU, its own disk", opts);
+  ok(JSON.stringify(opts.net?.backend) === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && opts.gpu === false && opts.gl === false && /^sb-agents-[0-9a-f]{16}$/.test(opts.disks?.[0]?.name), "the kernel: its one network address a placeholder, with no token in it (it prints its address in the console); no GPU, its own disk", opts);
   ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
   ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
 
@@ -748,6 +749,27 @@ try {
     site.answer = answer;
     await refresh(N.X);
     ok(kept && live === 1 && await until(() => finished(93, "error"), 3000) && JSON.stringify(await outcome(93)).includes(OFF) && (await N.line()) === OFF && await evalIn(N.X, "__fake.live") === 0, `${what} at the refresh: the running turn ends, its process too, and the network line says why (a 500 there: it goes on)`, [kept, live, await outcome(93), await N.line()]);
+    site.answer = (t) => t;
+  }
+  // ---- one browser, two accounts, one after the other: each its own disk (the agents' sign-ins are on it) and sessions
+  {
+    const OTHER_IN = "Another account is signed in here now. Reload the page.", as = (account) => { site.answer = (t) => ({ ...t, pass: pass(account) }); };
+    const has = async (X) => { const args = JSON.parse(await evalIn(X, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)")), i = args.findIndex((x) => x === "--session-id" || x === "--resume"); return { disk: await evalIn(X, "__fake.opts.disks[0].name"), how: args[i], session: args[i + 1] }; };
+    N = await started(95);
+    await until(() => steerOn(95));
+    const one = await has(N.X);
+    as("acct_2"); relay.got.length = 0;
+    k = await N.dial();
+    ok(await N.saw(k, "closed") && relay.got.length === 0 && await until(() => finished(95, "error"), 3000) && JSON.stringify(await outcome(95)).includes(OTHER_IN) && (await N.line()) === OTHER_IN, "another account signed in while Linux runs: nothing is connected for it here, the running turn ends, and it says why", [await outcome(95), await N.line()]);
+    N = await started(96);
+    await until(() => steerOn(96));
+    const two = await has(N.X);
+    ok(two.disk !== one.disk && two.how === "--session-id" && two.session !== one.session, "that account's own page: another disk, and the same chat in a session of its own", { one, two });
+    as("acct_1");
+    N = await started(97);
+    await until(() => steerOn(97));
+    const back = await has(N.X);
+    ok(back.disk === one.disk && back.how === "--session-id", "the first account again: its own disk as it was, and not the other's session", { one, back });
     site.answer = (t) => t;
   }
   // (Codex, a steer it refused waiting for the turn's end)
