@@ -11,15 +11,15 @@
 //     words and whether it holds come from there.
 //   - A claim is one agent's at a time: the host runs one call at a time, so of two asking together one gets it. It
 //     lapses CLAIM_MS after its agent's last word in the thread, or when that conversation is removed.
-//   - Nothing that looks like a credential is kept (secrets.ts), and a conversation that posts too much is stopped, and
-//     told so.
+//   - Nothing that looks like a credential is kept (secrets.ts); a known key of 8 to 15 characters is masked in a title or
+//     a text, and refused in a name. A conversation that posts too much is stopped, and told so.
 // Kept in <host>/board/threads/<id>.json (a versioned state file per thread, written before memory changes), each with the
 // host's MAC: a file changed outside the host is shown as such and takes no more posts. What each conversation was already
 // told of is in <host>/board/told.json.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { hasCredential } from "../secrets.ts";
+import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 
@@ -105,7 +105,7 @@ export type BoardOptions = {
   kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean; /** in the person's own words, not the proposal's */ other: boolean } | undefined;
   /** whether a handle is an agent's that a post in this scope reaches */
   reaches?: (handle: string, scope: string) => boolean;
-  /** the host's own secrets: a post carrying one is refused */
+  /** the host's own secrets: a post carrying one is refused; one shorter than 16 characters is masked in it */
   known?: () => readonly string[];
   /** a conversation stopped for posting too much: the person is told, in it */
   alert?: (conversation: string, text: string) => void;
@@ -160,13 +160,36 @@ export function openBoard(o: BoardOptions) {
   const marks = new Map<string, Map<string, string>>();
   const listeners: ((id: string) => void)[] = [];
 
-  /** Write a thread's file, then keep it. */
-  function save(t: Thread) {
+  const known = () => o.known?.() ?? [];
+  /** What's given for a post, with every short key the host knows replaced by [key]. (One that's refused for a credential
+   *  in it stays as it is.) */
+  const mask = (s: string) => { const kn = known(); return hasCredential(s, kn) ? s : scrubCredentials(s, kn); };
+  /** A thread, masked; the very same if there's nothing to mask. */
+  function masked(t: Thread, kn: readonly string[]): Thread {
+    const m = { ...t, title: scrubCredentials(t.title, kn), posts: t.posts.map((p) => { const text = scrubCredentials(p.text, kn); return text === p.text ? p : { ...p, text }; }) };
+    return m.title === t.title && m.posts.every((p, i) => p === t.posts[i]) ? t : m;
+  }
+  const learned = new Set<string>();
+  /** A key the host learned since: masked in all there is here before any of it is read or written (`fresh`, at the end);
+   *  in a file, as that is next written. */
+  function learn() {
+    const kn = known().filter((k) => k.length >= 8 && !learned.has(k));
+    if (!kn.length) return;
+    for (const t of threads.values()) threads.set(t.id, masked(t, kn));
+    o.person?.mask((s) => scrubCredentials(s, kn));
+    for (const k of kn) learned.add(k);
+  }
+
+  /** Write a thread's file, masked, then keep it. */
+  function save(asked: Thread): Thread {
+    const t = masked(asked, known());
     writeState(join(dir, `${t.id}.json`), THREAD_STATE, { thread: t, mac: macOf(t) });
     threads.set(t.id, t);
     for (const p of t.posts.slice(-1)) seq = Math.max(seq, p.n);
     for (const f of listeners) { try { f(t.id); } catch (e) { log(`[board] a listener failed: ${(e as Error).message}`); } }
+    return t;
   }
+  const NAMED = "a group or a handle it names has a key this host knows in it";
   const convOf = (b: By) => (isPerson(b) ? undefined : b.conversation);
   /** The person's post a thread names, if there is one: its own thread's, never another's id written into a file. */
   const theirs = (t: Thread, p: Post): PersonPost | undefined => { const x = isPerson(p.by) ? o.person?.get(p.id) : undefined; return x?.thread === t.id ? x : undefined; };
@@ -210,6 +233,7 @@ export function openBoard(o: BoardOptions) {
     if (hasCredential(`${title ?? ""}\n${text}`, o.known?.() ?? [])) { log(`[board] refused: ${who.conversation} posted what looks like a credential`); return "it contains what looks like a credential, which every agent here would read"; }
     return tooMany(who);
   }
+  const said = (hit: boolean) => (hit ? { warn: MASKED } : {});
   /** Why this conversation can't write to the board now, or null. */
   function tooMany(who: Author): string | null {
     const t = now(), mine = (postsBy.get(who.conversation) ?? []).filter((x) => x > t - 3_600_000);
@@ -240,15 +264,18 @@ export function openBoard(o: BoardOptions) {
     return true;
   }
   /** Start a thread. `like`: open threads whose titles say nearly the same. */
-  function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; like: Thread[] }> {
+  function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; like: Thread[]; warn?: string }> {
     const scope = input.scope ?? "host", kind = kindOf(input.kind);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (scope === "global") return no("the board reaches this computer only, for now: scope is host, or group:<tag>");
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
     if (!scopes.has(scope)) return no(`you aren't in ${scope} (the person gives a conversation its tags)`);
-    const title = typeof input.title === "string" ? line(input.title) : input.title;
-    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === input.text && again(t, who, t.posts[0].text, kind)) : undefined;
-    if (before) return { ok: true, thread: before, like: [] };
+    if (inName(scope, known())) return no(NAMED);
+    // (masked first, so the same one sent again is known by what was kept of it)
+    const asked = typeof input.title === "string" ? line(input.title) : input.title, title = typeof asked === "string" ? mask(asked) : asked;
+    const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(title !== asked || text !== input.text);
+    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === text && again(t, who, t.posts[0].text, kind)) : undefined;
+    if (before) return { ok: true, thread: before, like: [], ...warn };
     const why = refusal(who, input.text, input.title);
     if (why) return no(why);
     const mine = words(title as string);
@@ -260,28 +287,28 @@ export function openBoard(o: BoardOptions) {
     const twin = like.find((t) => t.title.toLowerCase() === (title as string).toLowerCase());
     if (twin) return no(`there's an open thread with this title, ${twin.id}: read it (board_read) and reply there`);
     if (!room()) return no(full);
-    const p = make(who, kind, input.text as string);
+    const p = make(who, kind, text as string);
     const t: Thread = { id: newId("t"), title: title as string, scope, created: p.at, updated: p.at, posts: [p] };
-    save(t);
+    const kept = save(t);
     counted(who);
-    return { ok: true, thread: t, like };
+    return { ok: true, thread: kept, like, ...warn };
   }
 
-  function reply(id: unknown, input: { text?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; post: Post }> {
+  function reply(id: unknown, input: { text?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; post: Post; warn?: string }> {
     const t = seen(id, scopes), kind = kindOf(input.kind);
     if (!t) return noThread(id);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (t.untrusted) return no(changed);
-    const before = typeof input.text === "string" ? again(t, who, input.text, kind) : undefined;
-    if (before) return { ok: true, thread: t, post: before };
+    const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(text !== input.text);
+    const before = typeof text === "string" ? again(t, who, text, kind) : undefined;
+    if (before) return { ok: true, thread: t, post: before, ...warn };
     const why = refusal(who, input.text);
     if (why) return no(why);
     // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
-    const p = make(who, kind, input.text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] };
-    save(next);
+    const p = make(who, kind, text as string), kept = save({ ...t, updated: p.at, posts: [...t.posts, p] });
     counted(who);
-    return { ok: true, thread: next, post: p };
+    return { ok: true, thread: kept, post: p, ...warn };
   }
 
   /** Take a thread's task (or renew one's claim, or give it back): one agent at a time. */
@@ -308,7 +335,7 @@ export function openBoard(o: BoardOptions) {
   }
 
   /** End a thread, with its result as the last post: by the agent that has it, or the one that started it. */
-  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>): R<{ thread: Thread }> {
+  function done(id: unknown, text: unknown, who: Author, scopes: Set<string>): R<{ thread: Thread; warn?: string }> {
     const t = seen(id, scopes);
     if (!t) return noThread(id);
     if (t.untrusted) return no(changed);
@@ -317,10 +344,9 @@ export function openBoard(o: BoardOptions) {
     if (c ? c.by.conversation !== who.conversation : convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = refusal(who, text);
     if (why) return no(why);
-    const p = make(who, "note", text as string), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } };
-    save(next);
+    const result = mask(text as string), p = make(who, "note", result), kept = save({ ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } });
     counted(who);
-    return { ok: true, thread: next };
+    return { ok: true, thread: kept, ...said(result !== text) };
   }
 
   /** The threads in `scopes` (all of them for the person), the latest first. */
@@ -486,20 +512,21 @@ export function openBoard(o: BoardOptions) {
 
   // ---- the person's posts (person.ts): only for the verbs, with the calling device
   /** Why the words, names or date of one can't be, or null. */
-  function badPerson(i: { text?: unknown; title?: unknown; to?: unknown; until?: unknown }): string | null {
+  function badPerson(i: { text?: unknown; title?: unknown; scope?: unknown; to?: unknown; until?: unknown }): string | null {
     if (i.text !== undefined) {
       if (typeof i.text !== "string" || !i.text.trim()) return "a post needs a text";
       if (i.text.length > TEXT_MAX) return `a post is at most ${TEXT_MAX.toLocaleString("en-US")} characters`;
     }
     if (i.title !== undefined && (typeof i.title !== "string" || !line(i.title) || line(i.title).length > TITLE_MAX)) return `a thread needs a title of at most ${TITLE_MAX} characters`;
     if (hasCredential(`${i.title ?? ""}\n${i.text ?? ""}`, o.known?.() ?? [])) return "it contains what looks like a credential, which every agent here would read";
+    if (inName([i.scope, i.to], known())) return NAMED;
     if (i.to !== undefined && !(Array.isArray(i.to) && i.to.length <= 50 && i.to.every((h) => typeof h === "string" && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(h)))) return "to: the agents' handles, at most 50";
     if (i.until !== undefined && i.until !== null && !(Number.isSafeInteger(i.until) && (i.until as number) > now())) return "until: a time to come";
     return null;
   }
   const none = "this host keeps no posts of the person's";
   /** A post of the person's: a new thread, or a reply in one there is (whose scope it then has). */
-  function personPost(i: { thread?: string; title?: string; scope?: string; text: string; to?: string[]; until?: number }, by: Device): R<{ thread: Thread; post: PersonPost }> {
+  function personPost(i: { thread?: string; title?: string; scope?: string; text: string; to?: string[]; until?: number }, by: Device): R<{ thread: Thread; post: PersonPost; warn?: string }> {
     if (!o.person) return no(none);
     const t = i.thread === undefined ? undefined : threads.get(i.thread);
     if (i.thread !== undefined) {
@@ -514,12 +541,13 @@ export function openBoard(o: BoardOptions) {
     if (why) return no(why);
     const lone = i.to?.find((h) => o.reaches && !o.reaches(h, scope));
     if (lone) return no(`there's no agent @${lone}${scope === "host" ? "" : ` in ${scope}`}`);
+    const asked = t ? undefined : line(i.title!), title = t?.title ?? mask(asked!), text = mask(i.text), warn = said((!t && title !== asked) || text !== i.text);
     // (a call sent again as its answer was lost: the one there is)
-    const twin = o.person.all().find((x) => x.text === i.text && x.device === by?.device && !x.ended && !x.doubt && recent(x.at) && x.until === i.until && JSON.stringify(x.to) === JSON.stringify(i.to ?? []) && (t ? x.thread === t.id : x.title === line(i.title!) && x.scope === scope));
-    if (twin && threads.has(twin.thread)) return { ok: true, thread: threads.get(twin.thread)!, post: twin };
+    const twin = o.person.all().find((x) => x.text === text && x.device === by?.device && !x.ended && !x.doubt && recent(x.at) && x.until === i.until && JSON.stringify(x.to) === JSON.stringify(i.to ?? []) && (t ? x.thread === t.id : x.title === title && x.scope === scope));
+    if (twin && threads.has(twin.thread)) return { ok: true, thread: threads.get(twin.thread)!, post: twin, ...warn };
     if (!t && !room()) return no(full);
-    const id = t?.id ?? newId("t"), title = t?.title ?? line(i.title!);
-    const r = o.person.add({ thread: id, title, scope, to: i.to ?? [], n: seq + 1, text: i.text, until: i.until }, by);
+    const id = t?.id ?? newId("t");
+    const r = o.person.add({ thread: id, title, scope, to: i.to ?? [], n: seq + 1, text, until: i.until }, by);
     if (!r.ok) return r;
     const p: Post = { id: r.post.id, n: r.post.n, at: r.post.at, by: { person: true }, kind: "note", text: "" };
     // (it's the person's word on it now: a done thread is open again)
@@ -527,16 +555,17 @@ export function openBoard(o: BoardOptions) {
     const next: Thread = { ...rest, updated: p.at, posts: [...rest.posts, p] };
     // (if this can't be written, the post stands all the same, and the next start puts it in its thread)
     try { save(next); } catch (e) { log(`[board] ${id}: ${(e as Error).message}`); threads.set(id, next); seq = Math.max(seq, p.n); }
-    return { ok: true, thread: next, post: r.post };
+    return { ok: true, thread: threads.get(id)!, post: r.post, ...warn };
   }
   const told1 = (id: string) => { for (const f of listeners) { try { f(id); } catch {} } };
-  function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost }> {
+  function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
     const x = o.person?.get(id), lone = x && what.to?.find((h) => o.reaches && !o.reaches(h, x.scope));
     const why = !o.person ? none : lone ? `there's no agent @${lone}${x.scope === "host" ? "" : ` in ${x.scope}`}` : badPerson(what);
     if (why) return no(why);
-    const r = o.person!.change(id, what, by);
-    if (r.ok) told1(r.post.thread);
-    return r;
+    const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, text === undefined ? what : { ...what, text }, by);
+    if (!r.ok) return r;
+    told1(r.post.thread);
+    return { ...r, ...said(text !== what.text) };
   }
   /** `again`: one marked as ended holds again (else its end stays, and is vouched for). */
   function personKeep(id: string, by: Device, again = false): R<{ post: PersonPost }> { const r = o.person ? o.person.keep(id, by, again) : no(none); if (r.ok) told1(r.post.thread); return r; }
@@ -557,8 +586,7 @@ export function openBoard(o: BoardOptions) {
     const r = o.person.end(is ? o.person.all().filter((x) => x.thread === id).map((x) => x.id) : [], "done", by);
     if (!r.ok) return r;
     const { done: _d, claim: _c, ...rest } = t, next: Thread = is ? { ...rest, updated: now(), done: { by: { person: true }, at: now() } } : { ...rest, updated: now() };
-    save(next);
-    return { ok: true, thread: next };
+    return { ok: true, thread: save(next) };
   }
 
   // ---- proposals: rules agents suggest, for the person to keep or drop
@@ -576,8 +604,7 @@ export function openBoard(o: BoardOptions) {
     const r = proposal(id);
     if (!r.ok) return r;
     const post: Post = { ...r.post, decided: { how, at: now(), device: by.device, ...(note ? { note } : {}) } }, next = { ...r.thread, posts: r.thread.posts.map((p) => (p.id === id ? post : p)) };
-    save(next);
-    return { ok: true, thread: next, post };
+    return { ok: true, thread: save(next), post };
   }
 
   /** A conversation was removed: its posts stay, its claims end. */
@@ -593,5 +620,7 @@ export function openBoard(o: BoardOptions) {
     keepTold();
   }
 
-  return { post, reply, claim, done, list, search, head, render, hasRead, forTurn, startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost, personChange, personKeep, personWithdraw, personDone, person: o.person, isFor, proposals, proposal, decide, stateOf, claimOf, waiting, get: (id: string) => threads.get(id), see: seen, onChange: (f: (id: string) => void) => { listeners.push(f); } };
+  /** What reads or writes posts here, once a key learned since is masked in them. */
+  const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
+  return { post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
 }

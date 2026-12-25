@@ -176,6 +176,8 @@ export function openPerson(o: PersonOptions) {
       if (n) save(next);
       return { ok: true, n };
     },
+    /** Their words with what's masked in them (store.ts learn); in the file, as it's next written. */
+    mask(f: (s: string) => string) { posts = new Map([...posts].map(([id, p]) => [id, { ...p, title: f(p.title), text: f(p.text) }])); },
     get: (id: string) => posts.get(id),
     all: () => [...posts.values()],
     holds,

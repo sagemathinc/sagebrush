@@ -277,10 +277,11 @@ try {
     await press("Keep it after all", card);
     ok("B-own-again", await has(card, /exact fractions[^]*You kept this/, 5000) && H.memory.standing(new Set(["global", "host"])).includes("exact fractions"), "…and it does", await text(card)); }
 
-  // ---- changed, woken, withdrawn, done
+  // ---- changed, woken, withdrawn, done (a short key the computer knows is in the new words: masked, and said)
+  H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "short", key: "Thanks-a-lot" });
   await click(row(rank)); await has(MAIN, /Fix the failing/, 5000);
   const mine = `${P}.instr`;
-  await press("Edit", mine); await type(`${mine} textarea`, "The test for the rank of an empty matrix fails. @builder has it: the others leave the matrix code alone.");
+  await press("Edit", mine); await type(`${mine} textarea`, "The test for the rank of an empty matrix fails. @builder has it: the others leave the matrix code alone. Thanks-a-lot");
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(rank)); await has(MAIN, /Change your instruction/, 5000);
   ok("B-edit-draft", /others leave the matrix code alone/.test(await val(mine + " textarea")), "an edit that isn't saved stays while another thread is shown", await text(mine));
   await ev(`(document.querySelector(${JSON.stringify(mine + " textarea")}).mark = 1)`);
@@ -292,6 +293,7 @@ try {
   await ev(`(document.querySelector(${JSON.stringify(mine + " textarea")})?.focus(), true)`); await send("Input.insertText", { text: "LOST" });
   ok("B-edit-saving", await ev(`(() => { const t = document.querySelector(${JSON.stringify(mine + " textarea")}); return t?.readOnly === true && !/LOST/.test(t.value); })()`), "while it's being saved, its box takes no more words, so none are lost", await text(mine)); await lag(0);
   ok("B-edit", await has(mine, /the others leave the matrix code alone[^]*changed just now/, 5000) && (await read(rank))[0].version === 2 && /until /.test(await text(mine)) === !!(await read(rank))[0].until, "Edit: changed, and its date stays as it was", [await text(mine), (await read(rank))[0]]);
+  ok("B-edit-key", await has("#toast", /^Changed\..* A key this host knows was in it: \[key\] is in its place\.\s*✕?$/, 5000) && (await read(rank))[0].text.endsWith("alone. [key]"), "…a known key in it masked, and said", [await text("#toast"), (await read(rank))[0].text]);
   // (the thread left while a change is being saved, and opened again before it is: nothing to type in until it's done)
   { const now1 = "The test for the rank of an empty matrix fails. @builder has it: the others leave the matrix code alone, please.";
     await press("Edit", mine); await type(`${mine} textarea`, now1);
