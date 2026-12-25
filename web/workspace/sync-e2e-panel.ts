@@ -127,6 +127,10 @@ export const REPLACE_LEFT = "Your recovery code wasn't replaced: the one you hav
 export const REPLACE_HALF = "Your new recovery code isn't in use yet, so the old one still works. To finish, enter the new one.";
 export const REPLACE_SIGN_IN = "Your new recovery code isn't in use yet: first confirm that it's you by signing in again (this opens a new tab). Then choose Finish replacing recovery code and enter the new code.";
 export const REPLACE_UNSURE = "Your new recovery code couldn't be put in use, or it isn't known whether it was. Keep both codes, check your connection, and finish replacing it here.";
+/** Given up or finished in another tab meanwhile, and the code at hand isn't the one in use. */
+export const REPLACE_NOT_USED = "That new recovery code isn't in use, and won't be: in another tab, the old one was kept, or another new one was made. The one you had still works, unless you replaced it there.";
+export const REPLACE_ENDED = "Your recovery code isn't being replaced here any more: another tab finished that, or kept the old one.";
+export const REPLACE_BEGUN = "The old recovery code can't be kept any more: the new one may already be in use. Keep both codes, and finish replacing it here.";
 export const REPLACE_NOT_NEW = "That isn't the new recovery code.";
 export const REPLACE_DONE = "Your new recovery code is in use. The old one doesn't work any more.";
 const UNCERTAIN_LINE = "The new device's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.";
@@ -493,7 +497,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (working) return;
     working = true;
     const stop = new AbortController();
-    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, begun = false, replacing: { status(): Promise<unknown> } | null = null, outcome: { text: string; cls: string } | null = null;
+    let d: ReturnType<typeof stepDialog> | null = null, signIn = false, begun = false, replacing: { status(): Promise<unknown>; finish(code: string): Promise<string[]> } | null = null, outcome: { text: string; cls: string } | null = null;
+    // (the code shown or typed, until it's known what became of it)
+    let atHand = "";
+    // (what came of keeping the old one: it can be too late for that)
+    const keptOld = async (rc: { drop(): Promise<"dropped" | "used" | "begun" | "none"> }) => {
+      const was = await rc.drop();
+      outcome = was === "dropped" ? { text: REPLACE_LEFT, cls: "note" } : was === "used" ? { text: REPLACE_DONE, cls: "note warn" } : was === "begun" ? { text: REPLACE_BEGUN, cls: "note warn" } : { text: REPLACE_ENDED, cls: "note" };
+    };
     try {
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
@@ -508,11 +519,12 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         for (let said = ""; ; ) {
           const code = await typedCode(d, stop, { intro: REPLACE_HALF, label: "New recovery code", yes: "Finish", said, ...(half.has.length ? {} : { more: { label: "Keep the old one", run: () => { keep = true; } } }) });
           if (code === null) {
-            if (keep && (await rc.drop())) outcome = { text: REPLACE_LEFT, cls: "note" };
+            if (keep) await keptOld(rc);
             break;
           }
           d.show(line("Putting it in use…"));
           if (!(await same())) break;
+          atHand = code;
           try { await rc.finish(code); } catch (e) {
             if (!["other_code", "recovery_failed"].includes((e as { code?: string })?.code ?? "")) throw e;
             said = REPLACE_NOT_NEW;
@@ -525,20 +537,28 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         const code = await rc.begin();
         if ((await same()) && (await showRecoveryCode(modal(), code)) && (await same())) {
           begun = true;
+          atHand = code;
           await rc.finish(code);
           outcome = { text: REPLACE_DONE, cls: "note" };
         } else {
           // (never saved: it isn't put in use, and the old one goes on)
-          await rc.drop();
-          outcome = { text: REPLACE_LEFT, cls: "note" };
+          await keptOld(rc);
         }
       }
     } catch (e) {
-      // (its answer may only have been lost: the account's keys, read again, say whether the new one is in use)
+      // (its answer may only have been lost: the account's keys, read again, say whether the new one is in use. With nothing
+      //  being replaced any more, this code is asked about by itself: another tab may have kept the old one)
+      const now = async () => {
+        if (!begun || !atHand || (await replacing!.status()) !== null) return "unsure";
+        return replacing!.finish(atHand).then(() => "used", (x) => { if ((x as { code?: string })?.code === "none") return "not"; throw x; });
+      };
+      const is = wantsSignIn(e) ? "unsure" : await now().catch(() => "unsure");
       if (wantsSignIn(e)) signIn = true;
-      else if (begun && (await replacing!.status().catch(() => undefined)) === null) outcome = { text: REPLACE_DONE, cls: "note" };
+      else if (is === "used") outcome = { text: REPLACE_DONE, cls: "note" };
+      else if (is === "not") outcome = { text: REPLACE_NOT_USED, cls: "note warn" };
       else outcome = { text: begun ? REPLACE_UNSURE : REPLACE_LEFT + " Check your connection and try again.", cls: "note error" };
     } finally {
+      atHand = "";
       d?.close();
       working = false;
     }

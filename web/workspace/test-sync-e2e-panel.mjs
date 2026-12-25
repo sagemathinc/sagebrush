@@ -917,6 +917,26 @@ try {
     ok(fin.wrong && fin.text.includes("is in use") && fin.buttons.includes("Replace recovery code…"), "finished with the new code (another is refused in the dialog): said, and nothing is left to finish", fin);
     ok((await look(old)) === "recovery_failed" && (await look(half.code)) === "looked", "then only the new one opens it");
 
+    // (another tab of this browser, meanwhile: it keeps the old code, or finishes with the new one. What the panel then says is so)
+    const tab = `(await K.DeviceKeys.load(e2eAccountOf(await accountHash(IDS.ENR)))).recoveryCode()`;
+    const gave = await P.ev(`(async () => { click("Replace recovery code…"); const code = await codeOf(), was = await ${tab}.drop(); saveAndClose(); await wait(() => idle() && text().includes(Panel.REPLACE_NOT_USED)); return { code, was, text: text(), buttons: buttons() }; })()`);
+    ok(gave.was === "dropped" && gave.text.includes("isn't in use, and won't be") && !gave.text.includes("Your new recovery code is in use") && (await look(gave.code)) === "recovery_failed" && (await look(half.code)) === "looked", "the change given up in another tab before the new code is said to be saved: it says that this one isn't in use, and the old one opens the account", gave);
+    const typing = await P.ev(`(async () => { await fetch("/__old/1"); click("Replace recovery code…"); const code = await codeOf(); saveAndClose(); await wait(() => idle() && text().includes(Panel.REPLACE_SIGN_IN)); await fetch("/__old/0"); await section().refresh();
+      click("Finish replacing recovery code…"); await wait(() => dlg()?.querySelector("textarea")); const was = await ${tab}.drop(); typeRecovery(code, "Finish"); await wait(() => idle() && text().includes(Panel.REPLACE_NOT_USED)); return { code, was, text: text() }; })()`);
+    ok(typing.was === "dropped" && typing.text.includes("isn't in use, and won't be") && !typing.text.includes("Your new recovery code is in use") && (await look(half.code)) === "looked", "…and given up while the dialog to finish is open: the same", typing);
+    const did = await P.ev(`(async () => { click("Replace recovery code…"); const code = await codeOf(), left = await ${tab}.finish(code); saveAndClose(); await wait(() => idle() && text().includes(Panel.REPLACE_DONE)); return { code, left, text: text() }; })()`);
+    ok(J(did.left) === "[]" && did.text.includes("Your new recovery code is in use") && (await look(did.code)) === "looked" && (await look(half.code)) === "recovery_failed", "finished with this code in another tab: it says that it's in use, as it is", did);
+    // (the request that puts it in use is lost, and comes to the server late: "Keep the old one" says what came of it)
+    const late = await P.ev(`(async () => { const real = window.fetch; window.lateReq = null;
+      window.fetch = (u, o) => { if (o?.method === "POST" && String(u?.url ?? u).includes("/e2e/")) { window.lateReq = () => real(u, o); return Promise.reject(new TypeError("Failed to fetch")); } return real(u, o); };
+      click("Replace recovery code…"); const code = await codeOf(); saveAndClose(); const unsure = await wait(() => idle() && text().includes(Panel.REPLACE_UNSURE)); window.fetch = real;
+      const keep = async (said, f) => { await section().refresh(); click("Finish replacing recovery code…"); await wait(() => dlg()?.querySelector("textarea")); await f?.(); click("Keep the old one"); await wait(() => idle() && text().includes(said)); return text(); };
+      const first = await keep(Panel.REPLACE_BEGUN); let status; const second = await keep(Panel.REPLACE_DONE, async () => { status = (await lateReq()).status; });
+      return { code, unsure, first, second, status, buttons: buttons() }; })()`);
+    ok(late.unsure && late.first.includes("can't be kept any more"), "the request lost, then Keep the old one: it says that it can't be kept any more, and to finish", late);
+    ok(late.second.includes("Your new recovery code is in use") && late.buttons.includes("Replace recovery code…") && (await look(late.code)) === "looked" && (await look(did.code)) === "recovery_failed", "…and the request in effect while the dialog is open: it says that the new one is in use", late);
+    half.code = late.code;
+
     // (the browser with no keys: Cancel changes nothing; an old sign-in is asked for; the old code is refused in the dialog)
     const n0 = await P.ev(`fetch("/api/sync/v1/e2e/chain?from=0").then((r) => r.json()).then((c) => c.entries.length)`);
     const open = `click("Use your recovery code…"); await wait(() => dlg()?.querySelector("textarea"));`;
