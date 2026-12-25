@@ -3,6 +3,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import { hooks } from "./hooks";
 import { chatStore, current, state } from "./session";
 import { over } from "./left";
+import { follow, mend, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
@@ -18,49 +19,9 @@ import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHos
 // none makes way for another.
 const DRAFTS = DRAFTS_KEY;
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
-// Two tabs that write within a few hundredths of a second: the later one writes the record as it had it, without what the
-// other has just put in, and is told of that a moment after. That change is made again then, in what's stored now: what came
-// of all that was told by then, but for what this tab changed too, and only while what's stored is what this tab wrote: each
-// text written ends in spaces and tabs of its own, so the same words put back by another tab aren't taken for that. A
-// change this tab had read before it wrote (a tab may read one before it's told of it) isn't lost: what it wrote is later.
-let wrote = 0, soon = 0;
-const RACE_MS = 5000, last = new Map<string, string | null>(), told = new Map<string, Map<string, [unknown, unknown]>>(), read = new Map<string, (string | null)[]>();
-const mark = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => (n & 1 ? " " : "\t")).join("");
-/** Written by this tab (null: taken out). */
-function writes(key: string, json: string | null) {
-  const text = json && json + mark();
-  wrote = Date.now();
-  // (what was told before is in what this was made from)
-  told.delete(key);
-  last.set(key, text);
-  read.set(key, [localStorage.getItem(key), ...(read.get(key) ?? [])].slice(0, 4));
-  if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
-}
-const itemsOf = (s: string | null): Map<string, unknown> => { try { const v = JSON.parse(s ?? "null"); return new Map(Array.isArray(v) ? v.map((x) => [JSON.stringify(x), x]) : v && typeof v === "object" ? Object.entries(v) : []); } catch { return new Map(); } };
-if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
-  if ((e.key !== DRAFTS && e.key !== HOST_EARLY) || over || Date.now() - wrote > RACE_MS) return;
-  const was = itemsOf(e.oldValue), now = itemsOf(e.newValue), all = told.get(e.key) ?? new Map<string, [unknown, unknown]>();
-  for (const k of new Set([...was.keys(), ...now.keys()])) if (all.has(k) || !alike(was.get(k), now.get(k))) all.set(k, [all.has(k) ? all.get(k)![0] : was.get(k), now.get(k)]);
-  told.set(e.key, all);
-  soon ||= window.setTimeout(putAgain, 60);
-});
-const alike = (a: unknown, b: unknown) => a === b || (!!a && !!b && typeof a === "object" && typeof b === "object");
-function putAgain() {
-  soon = 0;
-  for (const [key, all] of [...told]) {
-    told.delete(key);
-    if (over) return;
-    try {
-      const is = localStorage.getItem(key);
-      if (is !== last.get(key)) continue;
-      const now = itemsOf(is), was = (read.get(key) ?? []).map(itemsOf), had = (k: string, b: unknown) => (b === undefined ? was.slice(0, 1) : was).some((x) => alike(x.get(k), b));
-      const lost = [...all].filter(([k, [a, b]]) => !alike(a, b) && alike(now.get(k), a) && !had(k, b));
-      if (!lost.length) continue;
-      for (const [k, [, b]] of lost) if (b === undefined) now.delete(k); else now.set(k, b);
-      writes(key, key === HOST_EARLY && !now.size ? null : JSON.stringify(key === DRAFTS ? Object.fromEntries(now) : [...now.values()]));
-    } catch {}
-  }
-}
+// Two tabs that write in the same moment: page/kept-together.ts.
+// (a text said not to be kept may be since; and this page's words put back are an open page's)
+follow([DRAFTS, HOST_EARLY], () => { if (readEarly().some((e) => e.page === page)) hold(); if (unkept.size) sayWhich(); });
 const draftMax = () => (chatStore ? 512 : 64) * 1024;
 const draftsMax = () => (chatStore ? 1024 : 512) * 1024;
 export function readDrafts(): Record<string, string> {
@@ -154,6 +115,10 @@ export function flushDrafts() {
   draftTimer = 0;
   writeDrafts();
   listAgain();
+  sayWhich();
+}
+/** Which texts aren't kept, as things are now. */
+function sayWhich() {
   unkept.clear();
   const d = readDrafts(), l = readEarly();
   for (const [id, t] of draftsPending) if (t.trim() && !deleted(id) && !comesBack(id, t, d, l)) unkept.set(id, whyNot(off() ? "off" : refused.get(id) ?? "full", (!!d[id]?.trim() && d[id] === had.get(id)) || l.some((e) => own(e, id))));
@@ -163,6 +128,7 @@ function writeDrafts() {
   // (a document that is over writes none: a draft's write also puts back its chat where the stored chats lack it, one
   //  deleted since included)
   if (over || !draftsPending.size) return;
+  mend(DRAFTS); mend(HOST_EARLY);
   const d = readDrafts(), was = { ...d }, l0 = readEarly();
   let l = l0;
   const beside = new Set<string>();
@@ -244,7 +210,7 @@ function writeDrafts() {
     writeEarly(l);
   }
   try {
-    writes(DRAFTS, JSON.stringify(d));
+    writeKept(DRAFTS, JSON.stringify(d));
     // (this page's own beside it, and closed pages' in it, once the draft has them)
     let rest = readEarly();
     const n = rest.length;
@@ -280,7 +246,7 @@ const readEarly = (): Early[] => {
   try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
-const writeEarly = (l: Early[]) => { try { writes(HOST_EARLY, l.length ? JSON.stringify(l) : null); } catch {} };
+const writeEarly = (l: Early[]) => { try { writeKept(HOST_EARLY, JSON.stringify(l)); } catch {} };
 // (an account that never comes back: its old words go from the storage too)
 try { const n = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]")?.length, l = readEarly(); if (n !== l.length) writeEarly(l); } catch {}
 /** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
@@ -416,9 +382,9 @@ export function earlyDrafts(known: (id: string) => boolean) {
 }
 /** The answer is that somebody else is signed in now: whoever is at this page, still open, more likely typed its words
  *  than the account the hosts were of, so they're kept for neither. */
-export function dropOwnEarly() { early = ""; asks(); const l = readEarly(), rest = l.filter((e) => e.page !== page || !ofHost(e.chat)); if (rest.length < l.length) writeEarly(rest); doneApart(); }
+export function dropOwnEarly() { early = ""; asks(); mend(HOST_EARLY); const l = readEarly(), rest = l.filter((e) => e.page !== page || !ofHost(e.chat)); if (rest.length < l.length) writeEarly(rest); doneApart(); }
 /** A chat that's gone: nothing typed for it stays. */
-export function forgetEarly(...ids: string[]) { const l = readEarly(), rest = l.filter((e) => !(ids.includes(e.chat) && ours(e))); if (rest.length < l.length) writeEarly(rest); }
+export function forgetEarly(...ids: string[]) { mend(HOST_EARLY); const l = readEarly(), rest = l.filter((e) => !(ids.includes(e.chat) && ours(e))); if (rest.length < l.length) writeEarly(rest); }
 export function putDraft(id: string, text: string, now = false) {
   if (waits(id)) {
     early = text;

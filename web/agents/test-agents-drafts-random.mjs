@@ -109,8 +109,14 @@ async function run(seed) {
       const its = key(box(U)); // (…or writes what is kept once more, as a tab does after every change)
       if (rnd() < 0.5 || !its || !alive[at(U)].has(its) || JSON.parse(store.get("drafts") ?? "{}")[at(U)] !== box(U)) await step.type(U); else { log.push(`(${U.name} writes ${key(box(U)) || "nothing"} again)`); U.m.putDraft(at(U), box(U)); }
       await due(U, false);
+      // (…and the first goes on in a third chat, on what the second has stored, before either was told of anything)
+      const third = CHATS.find((c) => c !== at(T) && c !== at(U)), first = [at(T), key(box(T)), T.said];
+      if (rnd() < 0.5 && !tabs.some((o) => o.m.draftsPending.has(third) || (o !== T && at(o) === third))) {
+        log.push(`${T.name} shows ${third}`); T.state.current = third; T.m.showDraft(); await tick(); await step.type(T); await due(T, false);
+      }
       // (a busy tab reads what another wrote before it's told of it, now and then)
       for (let n = 0; tabs.some((o) => o.inbox.length || o.timers.size); n++) { if (n > 60) fail("the tabs write to each other for ever", T); for (const o of tabs) { if (rnd() < 0.5) await hear(o); await due(o, rnd() < 0.5); } }
+      if (at(T) !== first[0] && !first[2] && alive[first[0]].has(first[1]) && !isStored(first[0], first[1])) fail(`${first[1]}, typed in ${T.name} before it went on elsewhere, isn't kept`, T);
       for (const o of [T, U]) { const k = key(box(o)); if (!o.said && !isStored(at(o), k)) fail(`${k}, typed in ${o.name} as another tab wrote, isn't kept, and nothing says so`, o); }
     }
     // (a tab reads what another wrote before it's told of it, and sends or empties that: it's gone)

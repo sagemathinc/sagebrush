@@ -314,15 +314,17 @@ try {
   // ---- two tabs that wrote in the same moment: this one's write was without the other's, which it's told of only after
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await other("math", "sent there"); await go(URL_("gamma")); await sleep(1300);
-    const was = await ev(`localStorage.getItem("${DRAFTS}")`);
+    // (each list ends in marks of twelve blanks: its own, then those of the lists it was made from, page/kept-together.ts)
+    const marks = [" ".repeat(12), " " + "\t".repeat(11), " \n" + "\t".repeat(10)];
+    const was = (await ev(`localStorage.getItem("${DRAFTS}")`)).trimEnd() + marks[0]; await ev(`(localStorage.setItem("${DRAFTS}", ${JSON.stringify(was)}), true)`);
     await click("#editor .mb"); await type("words here"); await until(`/words here/.test(localStorage.getItem("${DRAFTS}") ?? "")`, 5000);
     await ev(`(() => { const say = (key, oldValue, newValue) => dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage }));
-      const d = JSON.parse(${JSON.stringify(was)}); delete d.math; d.alpha = "the other tab's words"; say("${DRAFTS}", ${JSON.stringify(was)}, JSON.stringify(d)); return true; })()`);
+      const d = JSON.parse(${JSON.stringify(was)}); delete d.math; d.alpha = "the other tab's words"; say("${DRAFTS}", ${JSON.stringify(was)}, JSON.stringify(d) + ${JSON.stringify(marks[1] + marks[0])}); return true; })()`);
     await sleep(400);
     const d = await drafts();
     ok("FT-both-wrote", JSON.stringify(Object.entries(d).sort()) === JSON.stringify([["alpha", "the other tab's words"], ["gamma", "words here"]]), "two tabs that wrote in the same moment: what the other put in and took out is so, beside the words typed here", d);
     // (a change this tab's write already had, or that another came after, is left as it is)
-    await ev(`dispatchEvent(new StorageEvent("storage", { key: "${DRAFTS}", oldValue: JSON.stringify({ gamma: "older" }), newValue: JSON.stringify({ gamma: "older still" }), storageArea: localStorage }))`); await sleep(400);
+    await ev(`dispatchEvent(new StorageEvent("storage", { key: "${DRAFTS}", oldValue: ${JSON.stringify(was)}, newValue: JSON.stringify({ ...JSON.parse(${JSON.stringify(was)}), gamma: "older still" }) + ${JSON.stringify(marks[2] + marks[0])}, storageArea: localStorage }))`); await sleep(400);
     ok("FT-both-same", (await drafts()).gamma === "words here", "…and one of the same chat isn't written over what's typed here", await drafts());
   }
   {
