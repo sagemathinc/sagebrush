@@ -516,9 +516,9 @@ export class Machine extends CoreMachine {
     if (!LINE_COUNTERS[name] || this.counterReg(name) >= 0 || !this.loaded("pkg", LINE_COUNTERS[name])) return false;
     if (!v) {
       this.pushList(this.readArgRaw().concat(this.csTok("relax")));
-      // (not a number the machine reads, \numexpr or this counter's own \value: the command shown, the numbers kept)
+      // (not a number the machine reads, a length or this counter's own \value: the command shown, the numbers kept)
       const t = this.nextX(); if (t !== null) this.back(t);
-      if (t !== null && isCs(t) && !/^(count|chardef)$/.test(this.mean(t)?.type) && this.mean(t)?.name !== "count") return true;
+      if (t !== null && isCs(t) && !/^(count|chardef)$/.test(this.mean(t)?.type) && !/^(count|numexpr)$/.test(this.mean(t)?.name)) return true;
       v = this.scanInt();
     }
     this.mark({ k: "ctr", name, v, add });
@@ -883,6 +883,7 @@ export class Machine extends CoreMachine {
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
   // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
   //  read, the renderer's)
+  numExpr() { this.inNum = (this.inNum ?? 0) + 1; try { return super.numExpr(); } finally { this.inNum--; } }
   scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)

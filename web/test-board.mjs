@@ -469,7 +469,9 @@ try {
     check(!(await docOf()).nodes.some((n) => n.title === "A new note"), "Revert did not restore the original");
     // (no saved board; its outputs' cache keeps a name beside it, page.ts)
     // (the workspace's own record of itself, design/workspace-durability.md A.1, isn't a board)
-    check(await ev("Object.keys(localStorage).every((k) => k.endsWith('#outputs') || k.startsWith('sagebrush-workspace-marker'))"), "Revert left the edits saved");
+    // (nor is who is signed in here, as the page's account control keeps it: workspace/signed-in.ts)
+    const left = await ev("Object.keys(localStorage).filter((k) => !(k.endsWith('#outputs') || k.startsWith('sagebrush-workspace-marker') || k.startsWith('sagebrush-signed-in')))");
+    check(left.length === 0, `Revert left the edits saved: ${left.join(", ")}`);
     // Tidy forgets positions
     await ev("window.sagebrush.board.edit((d) => { d.nodes[0].x = 5000; d.nodes[0].y = 5000; })");
     await ev("document.querySelector('[data-sbb=tidy]').click()");

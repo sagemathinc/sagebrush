@@ -3,9 +3,10 @@
 // (complete: false), so the caller waits rather than decides on part of it.
 //   const gh = makeGitHub({ token, fetch })
 //   await gh.get(path) -> data;  await gh.send(method, path, body) -> { status, data }
-//   await gh.list(path, key, { maxPages, stop }) -> { items, complete }
+//   await gh.list(path, key, { maxPages, stop, toEmpty }) -> { items, complete }
 // path: "/repos/..." with its query; key: the array's field in a paged answer (workflow_runs, jobs, ...), or null
-// for an answer that is itself an array; stop(item): read no further once it's true for an item (that item kept).
+// for an answer that is itself an array; stop(item): read no further once it's true for an item (that item kept);
+// toEmpty: the end is a page with nothing in it, not one shorter than 100 (GitHub may answer fewer before the end).
 // The token goes only into the Authorization header; nothing here prints it.
 export function makeGitHub({ token, fetch = globalThis.fetch, api = "https://api.github.com" }) {
   async function send(method, path, body) {
@@ -24,7 +25,7 @@ export function makeGitHub({ token, fetch = globalThis.fetch, api = "https://api
     if (status !== 200) throw new Error(`GET ${path.split("?")[0]}: ${status}${data?.message ? ` (${data.message})` : ""}`);
     return data;
   }
-  async function list(path, key, { maxPages = 10, stop } = {}) {
+  async function list(path, key, { maxPages = 10, stop, toEmpty = false } = {}) {
     const items = [];
     let total = null;
     for (let page = 1; page <= maxPages; page++) {
@@ -36,7 +37,7 @@ export function makeGitHub({ token, fetch = globalThis.fetch, api = "https://api
         items.push(x);
         if (stop?.(x)) return { items, complete: true };
       }
-      if (got.length < 100 || (total !== null && items.length >= total)) return { items, complete: total === null || items.length >= total };
+      if (toEmpty ? !got.length : got.length < 100 || (total !== null && items.length >= total)) return { items, complete: total === null || items.length >= total };
     }
     return { items, complete: false };
   }

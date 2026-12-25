@@ -21,7 +21,8 @@ export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  /** the chat shown, for its menus; null: another agent's is, so they go, and nothing the frame says brings them back */
+  showChat(chat: string | null): void;
   clear(chat: string): void;
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
@@ -309,7 +310,13 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     choose,
-    showChat: (id) => drawOptions(id),
+    showChat(id) {
+      if (id !== null) return drawOptions(id);
+      shownChat = null;
+      // (the line there may be an open model's own: only these menus are taken away)
+      const box = document.getElementById("agent-opts");
+      if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
+    },
     clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
     setPreamble(id, log) {
       const c = chatOf(id);

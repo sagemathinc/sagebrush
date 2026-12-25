@@ -462,8 +462,9 @@ export function readLife(w: Workspace): Promise<LifeMark> {
 }
 /** Why sync was turned off here, kept in the lease for the sidebar's line: "deleted" for this device's "Delete my
  * synced data"; "encrypted" once what was synced as it is was cleared here (sync-owner.ts clearUnsealed), until sync is
- * turned on again; "site": the site syncs nobody's files (a self-hosted one, since an update). */
-export type OffWhy = "deleted" | "encrypted" | "site";
+ * turned on again; "site": the site syncs nobody's files (a self-hosted one, since an update); "myfiles": these files are an
+ * account's My files now, whose own sync carries them. */
+export type OffWhy = "deleted" | "encrypted" | "site" | "myfiles";
 /** syncOff, and with `expect` only as a compare-and-set: if this browser's lifecycle is still the one the action saw,
  * in the same transaction; otherwise nothing is written (a late answer never turns off a newer lifecycle).  Returns
  * whether it applied (true too when sync was already off and that was expected). */

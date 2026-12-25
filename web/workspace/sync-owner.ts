@@ -37,6 +37,7 @@ import { detectOldSync, syncedAs, PROTO, PROTO_KEY, PROTO_UNSEALED, OLD_SYNC_REA
 import { BLOCKED_LINE, moveUnderWay, resetSyncHere, type SyncBlocked } from "./sync-reset";
 import { e2eStart, CONTENT_SEALED, NOT_HERE as NO_KEYS_HERE, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, isChain, type E2EStart } from "./sync-e2e";
 import { here as e2eHere, type Here } from "./e2e-here";
+import { readMyFiles, MY_FILES_REASON } from "./my-files-bind";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
 export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart>; e2eHere?: Here };
@@ -292,7 +293,10 @@ export class SyncOwner {
 
   /** A lifecycle change made here (after its durable write): every tab told, this one reconciled. */
   nudge(kind: LifeKind) {
-    try { this.lifeCh?.postMessage({ kind }); } catch {}
+    // (a page whose owner was never started, or is suspended, has no channel open: one for this message)
+    const ch = this.lifeCh ?? (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name) : null);
+    try { ch?.postMessage({ kind }); } catch {}
+    if (ch !== this.lifeCh) ch?.close();
     if (kind !== "on") this.limit = null;
     void this.reconcile();
   }
@@ -552,6 +556,20 @@ export class SyncOwner {
       this.own = { state: "off", used: true, ...(old.waits ? (old.waits.reason ? { reason: old.waits.reason } : {}) : { reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON }) };
       this.changed();
       if (old.waits?.retry) this.later();
+      return;
+    }
+    // (this browser's files are an account's My files copy (my-files-bind.ts): My files' own sync carries them, so this
+    //  one runs no client here, in any tab, whatever the lease says; one sync owns these files, never two. A record
+    //  that can't be read counts as bound: off, never both)
+    const mine = await readMyFiles(this.w).catch(() => "unreadable" as const);
+    if (mine !== null) {
+      if (this.client) await this.stopClient();
+      this.life = null;
+      this.limit = null;
+      this.holder = null;
+      this.clearRetry();
+      this.own = { state: "off", ...(d ? { used: true } : {}), reason: MY_FILES_REASON };
+      this.changed();
       return;
     }
     if (d) {

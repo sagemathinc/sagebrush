@@ -1,4 +1,4 @@
-// ci: web-sync.12 order=60 chrome env=SYNC_REQUIRE_CLAIM=1
+// ci: web-sync.12 order=130 chrome env=SYNC_REQUIRE_CLAIM=1
 // Sync client step 3 (design/sync-client.md §3, C1, L2, L3, L4) in headless Chromium against the sync service in
 // Miniflare: the sender lock, the account socket, hello/welcome/index/pull_index, ops and acks, lost acks,
 // refusals (the rebuild asked for, never done here), pace and backoff, blobs check and PUT.  The page is served by

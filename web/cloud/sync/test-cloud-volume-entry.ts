@@ -6,4 +6,5 @@ export { mockCore } from "../../workspace/cloud-core-mock.ts";
 export { CoreError } from "../../workspace/cloud-core.ts";
 export { mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } from "../../workspace/cloud-mount.ts";
 export { myFilesFiles } from "../../workspace/my-files-ws.ts";
+export { claimFor } from "../../workspace/my-files-bind.ts";
 export { Given } from "../../workspace/given.ts";
