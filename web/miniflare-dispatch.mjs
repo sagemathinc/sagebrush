@@ -63,11 +63,30 @@ process.on("exit", () => {
   }
 });
 
+// A request the runtime never read is sent once more.  workerd closes a new connection on which no request has come 15 s
+// after it was made, without a word.  When the machine stalls that long just between undici's connect and its send, the
+// request goes to a closed connection, and the test died of "other side closed" (LTI's, job 160092831995).  To a request it
+// has read workerd always answers, with a 500 if the Worker throws; if workerd itself is gone, the second send fails too.
+// So nothing is done twice, and no crash is hidden.  Any other failure, and one before the 15 s are over, is thrown as it is.
+const UNREAD_MS = 15000;
+const sendable = (url, body) => (typeof url === "string" || url instanceof URL) && (body == null || typeof body === "string" || ArrayBuffer.isView(body) || body instanceof ArrayBuffer || body instanceof URLSearchParams);
+async function send(m, url, init) {
+  const from = performance.now();
+  try {
+    return await m.dispatchFetch(url, init);
+  } catch (e) {
+    const ms = performance.now() - from, c = e?.cause;
+    if (c?.code !== "UND_ERR_SOCKET" || c.message !== "other side closed" || c.socket?.bytesRead !== 0 || ms < UNREAD_MS || !sendable(url, init?.body)) throw e;
+    console.error(`dispatch: a new connection was closed before its request was read (${Math.round(ms / 1000)} s after the call): sent once more`);
+    return m.dispatchFetch(url, init);
+  }
+}
+
 export const CONTENT_HOST = /^(?:files|tightfiles|openfiles|run|render|p-[a-z2-7]{26})\./i;
 
 /** `m.dispatchFetch(url, init)`, its body already read into a new Response. */
 export async function dispatch(m, url, init) {
-  const r = await m.dispatchFetch(url, init);
+  const r = await send(m, url, init);
   const host = new URL(typeof url === "string" || url instanceof URL ? url : url.url).hostname;
   const followed = (init?.redirect ?? (typeof url === "object" && !(url instanceof URL) ? url.redirect : undefined) ?? "follow") === "follow";
   if (!followed && CONTENT_HOST.test(host) && r.headers.has("set-cookie")) throw new Error(`a user-content host set a cookie: ${host} (sec2 U1)`);

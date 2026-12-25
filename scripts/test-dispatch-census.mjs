@@ -133,6 +133,39 @@ ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls di
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
 const fake = (r) => ({ dispatchFetch: async (url, init) => ((fake.last = { url, init }), r) });
+// (a request the runtime never read, by the failure undici gives and the time since the call: sent once more, or not)
+{
+  const real = performance.now, say = console.error;
+  const closed = (over = {}) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(over.message ?? "other side closed"), { code: over.code ?? "UND_ERR_SOCKET", socket: { bytesRead: over.bytesRead ?? 0 } }) });
+  const run = async (ms, fails, url = "http://x/a", init = { method: "POST", body: "b" }) => {
+    let now = 0, sent = 0;
+    const said = [], m = { dispatchFetch: async (u, i) => { if (u !== url || i !== init) throw new Error("another request"); now += ms; const e = fails[sent++]; if (e) throw e; return new Response("ok"); } };
+    performance.now = () => now;
+    console.error = (l) => said.push(l);
+    try {
+      const got = await dispatch(m, url, init).then((r) => r.text(), (e) => e);
+      return { got, sent, said: said.length };
+    } finally {
+      performance.now = real;
+      console.error = say;
+    }
+  };
+  const e = closed(), again = await run(15000, [e]);
+  ok(again.got === "ok" && again.sent === 2 && again.said === 1, "a new connection closed unread after 15 s: the request is sent once more, and that is said");
+  const second = closed(), twice = await run(15000, [e, second]);
+  ok(twice.got === second && twice.sent === 2, "…once: the second failure is thrown");
+  for (const [what, ms, err, url, init] of [
+    ["one before the 15 s are over", 14999, e],
+    ["one on a connection that had answered before", 15000, closed({ bytesRead: 1 })],
+    ["a refused connection", 15000, closed({ code: "ECONNREFUSED" })],
+    ["a socket error of another kind", 15000, closed({ message: "bad" })],
+    ["a Request, its body used", 15000, e, new Request("http://x/a", { method: "POST", body: "b" }), undefined],
+    ["a streamed body, used", 15000, e, "http://x/a", { method: "POST", body: new Response("b").body, duplex: "half" }],
+  ]) {
+    const r = url === undefined ? await run(ms, [err]) : await run(ms, [err], url, init);
+    ok(r.got === err && r.sent === 1 && r.said === 0, `not sent again, and thrown as it came: ${what}`);
+  }
+}
 for (const status of [204, 205, 304]) {
   const r = new Response(null, { status });
   const got = await dispatch(fake(r), "http://x/a", { method: "GET" }).catch((e) => e);
