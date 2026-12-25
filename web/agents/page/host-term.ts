@@ -97,6 +97,8 @@ class Session {
   private calls = 0;
   private hold: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
+  /** the person has just opened it, or pressed for it to be tried again */
+  private pressed: boolean;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private opening = false;
   /** an open went out; and its answer was lost: a shell may have started, and may be over by the next */
@@ -119,6 +121,7 @@ class Session {
   /** `back`: one of this tab's own from before a reload: joined while the host has it, also ended, for the last of its
    *  output; else opened anew, or, with `quiet`, just gone. */
   constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, private back?: string, private quiet?: () => void) {
+    this.pressed = !quiet;
     this.id = what.folder !== undefined || what.signIn ? back ?? `t${rid()}` : "main";
     if (!this.shell) keep((l) => [...l.filter((x) => x.id !== this.id), { host: record.id, id: this.id, name, what }]);
     const note = (m: string, p: unknown) => this.told(m, p as Record<string, unknown>), state = () => this.linkChanged();
@@ -173,14 +176,17 @@ class Session {
       this.endLost = true;
       this.lose("you had pressed End", typed);
     }
-    if (c) { this.client = c; void this.join(c); return; }
+    if (c) { this.client = c; this.pressed = false; void this.join(c); return; }
     if (this.link.dropped) { this.end(`${this.record.name} was forgotten in this browser.`, null); return; }
     this.away();
   }
   private away() {
     this.gone();
     clearTimeout(this.retry);
-    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
+    // (by itself it tries no way in that the browser would ask the person about: only as they open it)
+    const quiet = !this.pressed;
+    this.pressed = false;
+    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
     this.tries++;
   }
   private gone() { const waits = this.queue.length > 0; this.say(this.endLost ? `reconnecting… the shell may still be running${waits ? ", and what you typed goes to it then" : ""}` : waits ? "reconnecting… what you typed goes when it's back" : "reconnecting…", this.endLost); }

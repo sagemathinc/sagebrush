@@ -3,6 +3,7 @@
 // host: what the browser keeps from such a page, and that the page goes on by another way and never has the browser ask the
 // person about their device or network by itself.
 //   - the host's own port is left alone until the person has allowed this site apps on this device; then it's gone over to
+//   - an open terminal that connects again by itself leaves that port alone too
 //   - something else at that port is never taken for the host
 //   - a direct connection needs no permission today, also where the person has said no to the local network
 //   - where the browser asks for that too (Chromium has it, not turned on: PRIVATE below), it's asked once at most, the
@@ -59,6 +60,22 @@ await hostPage(PRIVATE ? "host-direct-public page (local networks asked about)" 
   // ---- nothing asked, nothing allowed
   ok("HP-direct", await by("direct"), "direct from a public page, and nothing had to be allowed", [how(), K.logs.slice(-3)]);
   ok("HP-unasked", (await state("loopback-network")) === "prompt" && (await state("local-network")) === "prompt" && !(await ev(`window.ports.length`)), "…the browser was never brought to ask, and the host's own port wasn't tried", [await state("loopback-network"), await state("local-network"), await ev(`window.ports`)]);
+
+  // ---- a terminal is open, and every way breaks: it comes back by itself, and the browser is still not brought to ask
+  await ev(`(document.querySelector(".ht-open").click(), true)`);
+  const T0 = `document.querySelector("#host-term")`, rows = `[...document.querySelectorAll("#host-term .ht-body:not([hidden]) .xterm-rows > div")].map((r) => r.textContent).join("").trim()`;
+  const shell = await seen(`!!${T0}?.querySelector(".ht-body:not([hidden]) textarea") && ${rows} !== ""`, 20000);
+  far.hold(true); far.cut(); process.kill(T.direct.pid, "SIGKILL");
+  // (typed: so the page asks after it at once, and gives it up when it has said nothing for ten seconds)
+  await ev(`(${T0}.querySelector(".ht-body:not([hidden]) textarea").focus(), true)`); await send("Input.insertText", { text: "x" });
+  const lost = await seen(`/reconnecting/.test(${T0}.innerText)`, 40000);
+  await sleep(6000);
+  const tried = await ev(`window.ports`);
+  far.hold(false); await again();
+  const up = await seen(`!/reconnecting/.test(${T0}.innerText)`, 40000);
+  ok("HP-term", shell && lost && !tried.length && up && !(await ev(`window.ports.length`)) && (await state("loopback-network")) === "prompt", "an open terminal connects again by itself, and the port the browser would ask about is left alone", { shell, lost, tried, up, now: await ev(`window.ports`) });
+  await again();
+  ok("HP-term-direct", await by("direct"), "(direct again)", how());
 
   // ---- the person said no to both
   await permit("loopback-network", "denied"); await permit("local-network", "denied");
