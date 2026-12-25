@@ -133,13 +133,8 @@ export default defineConfig({
               // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
               SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
               SYNC_URL_KEY: bindings.secret(),
-              // agents (web/cloud/design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
-              // SHARE_DEV "1" and GRANT_TAG_KEY, so unset means off); failed authentications per IP, 10 a minute (as
-              // core's test-agent.mjs), a namespace of its own; the grant tag key a secret set by hand, never in the
-              // deploy's secrets file: cf deploy inherits it, and refuses to deploy while it's unset.  Production binds
-              // none of it (test-no-probe-in-prod.mjs)
-              SYNC_AGENT: bindings.text("1"),
-              SYNC_AGENT_FAIL: bindings.rateLimit({ namespace: "4107", simple: { limit: 10, period: 60 } }),
+              // (nothing reads it any more. DEV's Worker still holds it, set by hand, and the deploy's read-back wants the
+              // Worker's secrets to be exactly the declared ones: it goes from here and from the Worker together)
               GRANT_TAG_KEY: bindings.secret(),
               // remotes (web/remote, b4a): the relay and the account's objects, and the per-IP limit before any D1
               // work, 60 a minute.  Production binds its own (below); test-no-probe-in-prod.mjs checks that DEV's
