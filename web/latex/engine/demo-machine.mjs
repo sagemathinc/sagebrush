@@ -42,7 +42,7 @@ export const revMode = (cls, opt) => {
   return { soc, auth, j, ay: j === "rmp" || (auth && !m.includes("author-numerical")) };
 };
 const natLoad = (m, num, els) => { m.setS("sb:natnum", num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
-const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
+const natLab = (m, g) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }), g);
 const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
 // source positions, for keeping the source and the preview in sync: each line of the main file that yields a token
 // marks its start offset ({k: "pos", at, ep}). ep is the pipeline's run (setPosEpoch): the incremental layer reuses
@@ -1278,10 +1278,11 @@ export class Machine extends CoreMachine {
     });
     // (those settings at a citation or a list, for its mark: [1 if its group is open, itself])
     const natNow = (m) => { const all = m.getS("sb:nst"), here = all && JSON.parse(m.getS("sb:nsl") || "[]"); return all && JSON.stringify(JSON.parse(all).map(([i, , x]) => [here.includes(i) ? 1 : 0, x])); };
-    // (elsarticle's \biboptions: more of natbib's own options, before the document and any of the others)
+    // (elsarticle's \biboptions: more of natbib's own options, before any of the others; in the document too the whole
+    //  document's, LaTeX's next run reading them at its start: the citations and the list's letters, not those before it)
     P.prim("sb@biboptions", function () {
       const x = this.toks2str(this.expanded(this.readArgShortRaw())).slice(0, 1000);
-      if (x.split(",").includes("authoryear") && !this.getS("sb:indoc") && !this.getS("sb:natset")) this.setS("sb:natnum", "", true);
+      if (x.split(",").includes("authoryear") && !this.getS("sb:natset")) { this.setS("sb:natnum", "", true); if (this.getS("sb:indoc")) natLab(this, true); }
       this.mark({ k: "natbib", opt: x, more: true });
     });
     const usePkg = (core) => function (t) {

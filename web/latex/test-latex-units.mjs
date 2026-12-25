@@ -3368,6 +3368,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const own = "\\def\\natexlab#1{(#1)}", seen = [[M, set("authoryear") + Z, K], [N, "{" + set("numbers") + Z + "}" + Z, X + K], [N, Z + bp("n") + Z, K + X], [M, "\\let\\sv\\natexlab" + set("authoryear") + "2001\\sv{z}", X], [M, "{" + set("authoryear") + Z + "}" + Z, K + X], [M, set("authoryear") + Z + set("numbers") + Z, K + X], [M, own + set("square") + Z, X], [M, own + sty("nosuch") + Z, "2001(z)"]];
       for (const [pre, body, want] of seen) { const got = one("{article}", pre, body).replace(/\\(setcitestyle(authoryear|numbers|square)|citestylenosuch|bibpunct\(\);n,,)/g, ""); if (got !== want) bad.push([pre, body, got, want]); }
       check("natexlab-a-macro-as-natbib-defines-it", bad.length === 0, bad);
+      // (elsarticle's \\biboptions in the document is the whole document's from LaTeX's second run on, given in a group too:
+      //  two papers of a year keep their letters)
+      const els = (cls, body) => new Engine().update("\\documentclass" + cls + "\n\\begin{document}\nQQ \\citep{a}. " + body + " \\citep{b}, " + Z + " /\n\\begin{thebibliography}{2}\n\\bibitem[Doe(2001\\natexlab{a})]{a} J.\n\\bibitem[Doe(2001\\natexlab{b})]{b} K.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").replace(/^.*?QQ | \/.*$/g, "");
+      const inDoc = [["{elsarticle}", "\\biboptions{authoryear}", "(Doe, 2001a). (Doe, 2001b), 2001z"], ["{elsarticle}", "{\\biboptions{authoryear}}", "(Doe, 2001a). (Doe, 2001b), 2001z"], ["{elsarticle}", "\\biboptions{round}", "(1). (2), 2001"], ["{elsarticle}", "\\setcitestyle{numbers}\\biboptions{authoryear}", "(Doe, 2001). (2), 2001"], ["[authoryear]{elsarticle}", "\\biboptions{numbers}", "(Doe, 2001a). (Doe, 2001b), 2001z"]];
+      const off = inDoc.map(([cls, body, want]) => [cls, body, els(cls, body).replace(/ (?=[,.])|(?<=\.) (?= )/g, ""), want]).filter(([, , got, want]) => got !== want);
+      check("biboptions-in-the-document-as-pdflatex", off.length === 0, off);
     }
     const none = new Engine().update("\\documentclass{article}\n\\begin{document}\nYear 2001{\\natexlab{a}}.\n\\end{document}\n", { cold: true });
     check("natexlab-undefined-without-natbib", none.problems.some((p) => p.name === "natexlab"), none.problems);
