@@ -739,7 +739,14 @@ def _group_built(kind, first, gens, pos, params):
             return _m._unsupported(kind, pos)
         if d <= 0 or first.n % d:
             return _m._unsupported(kind, pos)
-        K = GF(first.p, d)
+        # Magma's S is F itself for sub< F | n >, GF(p) for degree 1, and the
+        # Conway field for a proper subfield of a Conway field.  A step of a
+        # tower equals the tower's own field but has another generator, and
+        # sub< F | g > has the generator g: neither is modelled.
+        K = first if d == first.n else GF(first.p, d)
+        if d > 1 and (K is not first and first.tower_base is not None or not _int(gens[0]) and (
+                K is first or len(gens) > 1 or first._magma_coerce(Generator(K)) != gens[0])):
+            return _m._unsupported(kind, pos)
         return _multi([K, _MExtMap(K, first, rule=first._magma_coerce)])
     if kind == "sub":
         return _groups().sub(first, gens, pos)

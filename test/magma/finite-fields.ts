@@ -638,3 +638,40 @@ M![[a,a^2],[a,a^2]]; L![[1,a],[0,0],[0,0]]; K![1/2,1/7]; K![[1/2,1/7]]; K![["a",
     "Runtime error in '!': All sequences in sequence must have 3 elements for coercion into this matrix",
     entry(1), entry(1), entry(2), inRow(2), inRow(1), entry(1), inRow(1), inRow(1)]);
 });
+
+test("sub< F | ... > of a finite field: the subfields it knows, and no field chosen by its size alone (Magma 2.18-5)", () => {
+  // The answers are Magma's.
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; E := ext<F|2>; G<g> := GF(16);
+S,i := sub<F|2>; S eq F, i(S.1); S := sub<F|1>; S; S := sub<F|F!2>; S;
+S := sub<E|4>; S eq E; S := sub<E|1>; S;
+S := sub<G|g^5>; S eq GF(4), DefiningPolynomial(S); S := sub<G|2>; S eq GF(4); S := sub<G|4>; S eq G; S := sub<G|G!0,G!1>; S;
+`), `true w
+Finite field of size 3
+Finite field of size 3
+true
+Finite field of size 3
+true $.1^2 + $.1 + 1
+true
+true
+Finite field of size 2
+`);
+  // Magma's sub< E | 2 > equals F and has another generator, and sub< G | g + 1 > has the generator g + 1.
+  const refused = ["#sub<E|2>", "#sub<ext<E|2>|4>", "#sub<ext<F|3>|3>", "#sub<ext<GF(3)|x^4+x+2>|2>", "#sub<F|w+1>", "#sub<E|E!w>",
+    "#sub<G|g+1>", "#sub<G|g^10>", "#sub<G|g^5,g>"];
+  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; E := ext<F|2>; G<g> := GF(16);
+${refused.map((c) => c + ";\n").join("")}`);
+  assert.equal(out.match(/Runtime error: sub< \.\.\. > is not supported yet/g)?.length, refused.length, out);
+  assert.doesNotMatch(out, /^\d+$/m);
+});
+
+test("GF(9) doesn't stand for a tower's field of 9 elements in cat, join, nested sequences or hom", () => {
+  for (const [line, error] of [
+    ["[F|] cat [GF(9)|];", "Runtime error in 'cat': Incompatible sequences"],
+    ["{F|w} join {GF(9)|1};", "Runtime error in 'join'"],
+    ["[[F|],[GF(9)|]];", "Runtime error in [ ... ]"],
+    ["h := hom<GF(9)->F|w+1>;", "Runtime error"],
+  ]) {
+    const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>;\n${line}\n`);
+    assert.ok(out.includes(error), line + "\n" + out);
+  }
+});
