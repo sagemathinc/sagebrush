@@ -19,7 +19,7 @@ import { openFromSide, refreshSideFiles } from "./side";
 import { delegateTasks, delegateUi, hostAgents, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { hasUnsaved, locationArtifactId } from "./location-file";
+import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -139,8 +139,10 @@ export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?:
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
- *  another chat's click leaves it. `file`: this tab (or null: none) instead. */
+ *  another chat's click leaves it. `file`: this tab (or null: none, where to start) instead, a new history entry when
+ *  Home was shown already, so Back shows what was open. */
 export async function goHome(push = true, file?: string | null) {
+  if (push && fileMode && file !== undefined && file !== openArtifact) placePushed = "home:before";
   if (!fileMode) {
     if (delegateUi.showing() !== null) delegateUi.close();
     if (!(await mayLeaveThread())) return;
@@ -292,11 +294,33 @@ export function placeRender(a: Artifact | undefined) {
   // (Home with no file open: where to start (#home))
   document.body.classList.toggle("file-main", fileMode);
   document.body.classList.toggle("home-empty", fileMode && !a);
+  if (fileMode && !a) openTabs();
   // (Home's tab as it is now, none if its pane was closed; not before startPlace has chosen the first)
   if (fileMode && placeReady) { homeOpen = a?.id ?? null; saveHome(); }
   // (the chat's files changed with the pane, not only as the chat is drawn: its "☰ Artifacts (n)" follows them)
   artsTop(current());
   syncPlaceUrl();
+}
+
+/** Home with no file shown: the files still open there, one press away. */
+function openTabs() {
+  const p = $("#home-open"), files = FILES.artifacts;
+  p.hidden = !files.length;
+  p.replaceChildren("Open now: ", ...files.map((a) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: a.title, title: a.path ?? "", onclick: () => void goHome(true, a.id) });
+    b.toggleAttribute("data-at-host", atHost(a));
+    return b;
+  }));
+  p.toggleAttribute("data-at-host", files.every(atHost));
+}
+
+/** The hosts were forgotten: what still names their files is out of the page at once. The redraw that leaves them out may
+ *  wait (a press in the chat list holds it), and from here on nothing hides them (index.html, hosts-ask). */
+export function unnameHosts() {
+  for (const e of document.querySelectorAll("#home-open button[data-at-host], #artifacts .tab-wrap[data-at-host]")) e.remove();
+  const open = $("#home-open"), bar = $("#artifacts .pane-bar");
+  if (!open.querySelector("button")) open.hidden = true;
+  if (bar?.hasAttribute("data-at-host")) { bar.hidden = true; bar.replaceChildren(); }
 }
 
 // (a new document from Home: in this browser's files, at their top, under the next free name, opened at once in Home)
@@ -356,7 +380,8 @@ function artsTop(t: Thread) {
  *  Back and Forward, and the header's "☰ Artifacts (n)". */
 export function mountHome() {
   if (!uiNext()) return;
-  $("#brand").onclick = () => void goHome();
+  // (pressed with Home shown already: where to start, the file staying open)
+  $("#brand").onclick = () => void goHome(true, fileMode ? null : undefined);
   // (the chat's own ✕, shown while no pane is open beside the chat: back to Home, as the brand)
   $("#chat-close").onclick = () => void goHome();
   // (A10: what this chat has made or opened, always a click away once it has any, open in its pane or not: in the
