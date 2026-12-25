@@ -1329,8 +1329,9 @@ try {
     await ev(`(() => { window.__raced = 0; window.__sbTexCommentsWrite = async () => { if (window.__raced) return; window.__raced = 1;
       const w = ${W}, bytes = new TextEncoder().encode(${J(C.serialize(other.doc))}), was = await w.stat(${J(SIDE)});
       await w.remove(${J(SIDE)}); let e = await w.create(${J(SIDE)}, { content: bytes });
-      while ((e.rev ?? 0) < (was.rev ?? 0)) e = (await w.write(${J(SIDE)}, bytes, { base: e.rev ?? 0 })).entry;
-      window.__replaced = { rev: [was.rev, e.rev], other: was.fid !== e.fid }; }; return true; })()`);
+      const real = (e) => e.realRev ?? e.rev ?? 0; // (a second file at a revision already given has a number of its own)
+      while (real(e) < real(was)) e = (await w.write(${J(SIDE)}, bytes, { base: e.rev ?? 0 })).entry;
+      window.__replaced = { rev: [real(was), real(e)], other: was.fid !== e.fid }; }; return true; })()`);
     await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("definitions"); t.focus(); t.setSelectionRange(i, i + "definitions".length); return true; })()`);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", modifiers: 1 | 2, windowsVirtualKeyCode: 77 });
     await post("Written over another file?");
