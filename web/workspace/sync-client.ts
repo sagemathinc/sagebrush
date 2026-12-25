@@ -212,7 +212,7 @@ export type ClientOptions = {
    * page gives yet, and the sealing module itself (sync-seal.ts, the `kit`), passed in rather than imported, so a page
    * without end-to-end encryption carries none of its code. Another device's sealed ops halt the pull until they can
    * be verified (5c-2) */
-  e2e?: { keys: SealMod.OpKeys; kit: Pick<typeof SealMod, "sealOps" | "sopsItem" | "envHashOf" | "verifyRow" | "PULL_START" | "SealedHalt" | "sealFile" | "openFile" | "sealedSize"> };
+  e2e?: { keys: SealMod.OpKeys; kit: Pick<typeof SealMod, "sealOps" | "sopsItem" | "envHashOf" | "verifyRow" | "PULL_START" | "SealedHalt" | "sealFile" | "openFile" | "sealedSize">; docCek?: import("./doc-keys").DocCek };
 };
 
 const key = (ns: string, what: string) => `sync:${ns}:${what}`;
