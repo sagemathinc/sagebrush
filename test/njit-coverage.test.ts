@@ -1,5 +1,5 @@
 // The functions of bench/njit/coverage.py, unmarked and marked: the same results, the ones that compile still do, and
-// none is slower for being marked.
+// none is slower for being marked. The same without a mark, with the switch of design/jit-auto.md on.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -36,6 +36,17 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
     assert.equal(rows.length, 10, out);
     return rows.filter(([, , loop, plain, marked]) => !(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300))).map(r => r[1]);
   });
+});
+
+test("without a mark and with the switch on, no function is slower than with it off, and its result is the same", () => {
+  const out = measured(["bench/njit/auto_speed.py", "--check"], out => out.trim().split("\n").map(l => l.split(" "))
+    .filter(r => r[3] !== "fine").map(r => r[0]));
+  const rows = out.trim().split("\n").map(line => line.split(" "));
+  assert.equal(rows.length, 69, out);
+  assert.deepEqual(rows.filter(r => r[2] !== "same").map(r => r[0]), []);
+  // (what the source filter leaves out, or the compiler does not take)
+  assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), `mandel_complex calls_unmarked fib rmse gaussian where_mask list_append
+    comprehension list_total lookups objects longest text`.split(/\s+/));
 });
 
 test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {

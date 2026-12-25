@@ -1,0 +1,15 @@
+{
+ "baseline_sha256": "b0d463cb97ced28f8d3331c4a1dc3401cfd419d011ab37152227a11e498029e4",
+ "sites": 11075,
+ "registered": 7043,
+ "explained": 91,
+ "active_baseline": 4032,
+ "problems": {
+  "unregistered": [],
+  "stale": [],
+  "invalid": [],
+  "sweep": [],
+  "reappeared": [],
+  "legacy": []
+ }
+}

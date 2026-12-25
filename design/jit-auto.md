@@ -77,7 +77,7 @@ A function called once, with a loop that runs for minutes over plain ints, is no
 | **Ctrl-C** | Taken at every round of a loop, as now. What was stored into arrays until then stays, as now. The traceback names the function, but can name another line of the loop. |
 | **A global changed in between** | Seen at the next call: every number, function and array the code uses from outside is checked at each call. During a call nothing else runs that could change it, because compiled code calls only compiled code. |
 | **Monkeypatching** (`math.sqrt = my_sqrt`, `np.sum`, a helper) | The same check. The function is compiled again, at most 20 times, then stays with the interpreter. |
-| **`is` and `id()` on numbers** | **A difference.** Two equal numbers that the interpreter returns as one object can be two. For an `np.float64` NaN this could change `x in y`; the exact mode of section 5 rolls back there. |
+| **`is` and `id()` on numbers** | The same. A call whose result may hold an argument's number or tuple, or one object in two places, is undone, and the interpreter runs it (`src/jit/identity.ts`). |
 | **Profilers and `sys.settrace`** | A compiled function shows as one call without lines. While a trace or profile function is set, nothing should be compiled. (Not built yet.) |
 | **Memory** | The generated code: 2 kB for a typical function, 21 kB for the largest of the 58. A call that stores into its arguments keeps the old values until it can no longer fail: first a log of up to 65,536 single stores, and after that a copy of each array it stored into. The log is not given back when the copies are made, so the most is both together. The copies are counted against the memory limit as other work is; the log is bounded by its length. |
 | **Timing** | The first calls are slower than later ones. `%timeit` shows it as an outlier. |
@@ -93,7 +93,23 @@ A call can only be undone if *every* store was recorded. Marked functions skip t
 - *Which code runs twice?* Only code whose effects can all be undone. This holds for everything that compiles: a compiled function can store into arrays and draw random numbers, and both are recorded and rolled back. It cannot print, write a file, or change a list or an object, because such code is refused. The checked call runs compiled first, with its result and stores kept aside. Then it is undone, and the interpreter runs it. **The interpreter's result is the one returned.**
 - *What does it cost?* A checked call takes the interpreter's time plus the compiled time. Whether to check is decided *after* the compiled call has run, from the time that very call took and how much faster compiled calls of this function were at the last check (at first, 5 times is assumed). It is checked only if the cost expected from that is at most 1% of the time saved since the last check. So a call that happens to run 200 times longer than the earlier ones is not checked on the strength of the short ones. The 1% is kept as far as that ratio holds: if the function's speed-up depends strongly on its arguments, one check can cost more, and the next one uses the new ratio. A search that stops early at very different places, 300 calls: 35.8 s without, 1.08 s with, and the slowest call 112 ms, which was one check. For a function that became 20 times faster, one call in about 110 is checked. That one call is as slow as it was before. "In the background" therefore means now and then, not at the same time: there is one thread.
 - *Over the 58 functions:* 469 calls were checked. With compiling, the first calls and the checks all counted in, the average call in a third of a second of use was still at least 10 times faster for 35 functions.
-- *What if they differ?* The function goes back to the interpreter for good, in this session and for this version of its code. A plain report is kept on the person's machine: the function's source, the types of its arguments, and where the results differ. The report contains the two values that differ, and no other data. A line on the screen says that it exists and where. **Nothing is sent anywhere without the person's yes.**
+- *What if they differ?* The function goes back to the interpreter for good, in this session and for this version of its code. A plain report is kept on the person's machine: the function's source, the types of its arguments, and where the results differ. The report contains the two values that differ, and no other data. A line on the screen says that it exists and where. **Nothing is sent anywhere without the person's yes.** On a computer it is a file in the cache folder. In the browser it is in the browser's own storage (`web/jit-keep.ts`: the newest 20, each once), written when the cell has ended. No message to the page, no request and no Python can reach it there, because it holds the function's source, and a notebook from someone else must not read it. `_njit.report()` shows the reports of the running session. (A way for the person to see the kept ones in the browser is not built.)
+
+**At worst.** `bench/njit/auto_cost.py` runs programs chosen to be bad for it, each call timed with the switch off and on:
+
+| program | calls | off, ms | on, ms | checks | largest overrun of a call, ms | that call with the switch off, ms | calls more than 1.5 times as slow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| a gain of 25 times, the same call again and again | 1000 | 1799.3 | 90.0 | 11 | 0.089 | 2.807 | 0 |
+| no gain (integers past 2**53) | 400 | 244.8 | 251.8 | 0 | 1.819 | 1.122 | 14 |
+| small gain (1.0 to 1.5 times) | 600 | 25.4 | 24.2 | 7 | 2.191 | 0.363 | 2 |
+| a search: most calls end at once, one in 50 reads everything | 300 | 1046.1 | 33.0 | 7 | 1.734 | 0.109 | 6 |
+| stores into a large array, short work for each | 200 | 2046.7 | 1049.9 | 1 | 2.864 | 8.976 | 0 |
+| raises near the end, every time | 100 | 204.3 | 212.4 | 0 | 2.814 | 2.915 | 2 |
+| a warning near the end, every time | 100 | 138.7 | 146.7 | 0 | 2.528 | 2.156 | 7 |
+| many argument types, each compiled | 300 | 867.1 | 264.9 | 8 | 1.035 | 1.466 | 5 |
+| never compiled: lists | 3000 | 4.5 | 4.8 | 0 | 0.027 | 0.074 | 12 |
+
+(For each call the shortest of twelve runs. The machine was busy with other work, so the overruns are rather too large.) Five things cost time: loading the compiler (about 20 ms, once in a process, not counted here), compiling (a few milliseconds for each combination of argument types), a checked call (the interpreter's time, the compiled time and the undoing), a call that is undone (the compiled time until then, on top of the interpreter's; after eight such calls in a row only one in 2, 4, up to 1024 is tried), and the look in front of a function that never compiles (0.1 µs a call until it is left alone). The largest overrun of one call here was 3 ms. The programs that gain nothing, or never keep a compiled result, took up to 6% longer in all over their first 100 to 400 calls. The more often such a function is called, the less it is: the costs come at the start. A checked call can take twice as long as before only where compiled code gains nothing; for a gain of 25 times it is 4% more than before.
 
 A check cannot find an error in calls that are not checked. It limits how long an error stays unseen. It also relies on the undoing: if a compiled call stored something and did not record it, the interpreter would run on the changed array, and the comparison could miss it. That part is protected only by the tests before release. The checks before release remain the main protection.
 
@@ -116,15 +132,17 @@ How much it could give in ordinary programs, from a count of these objects: 2.0 
 1. The filter, the counter and the trigger, behind `SAGEBRUSH_AUTO_JIT=1`. Off by default. *(On the branch.)*
 2. The check now and then, with a test that puts a wrong result into the compiled code on purpose and sees it caught, reported and switched off. *(On the branch.)*
 3. The generated programs run through this path too. *(On the branch.)*
-4. The benchmark table of this note as a test: nothing slower beyond the noise.
-5. The browser, then the numbers again, and William's decision.
+4. The benchmark table of this note as a test: nothing slower beyond the noise. *(On the branch: `bench/njit/auto_speed.py`, run by `test/njit-coverage.test.ts`. The 63 functions and six of ordinary Python that never compile, each with the switch off and on, in turn in one process, so that a busy machine slows both; what looks more than 15% slower is measured up to six times longer, and four times over, before the test fails.)*
+5. The browser. *(On the branch: `web/test-jit-auto.mjs` runs the worker in Chromium with the switch off and on, puts a wrong result into the compiled code, and looks for the report in the browser's storage and in every message and request.)*
+6. Not built: nothing compiled while a trace or profile function is set (section 4); a page that shows the reports kept in the browser; a setting for a person to turn it on or off in a notebook.
+7. The numbers again, and William's decision.
 
 Independent of these: whole floats in local variables (section 6).
 
 ## 8. Questions for William
 
 1. Is it worth it for numeric functions only, given that typical scripts gain nothing?
-2. `is` and `id()` on numbers can differ. Numba behaves the same way. Is that acceptable without a marker?
+2. (Answered by the code: `is` and `id()` on numbers are as before, see section 4. A function marked with `@njit` promises equal numbers only.)
 3. Should a notebook say when it has compiled something? The proposal: no message, but `_njit.report()` lists it.
 
 ## How this was measured
