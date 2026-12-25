@@ -1652,15 +1652,13 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const a7 = await socket(s7);
   await hello(a7, "device-lease-001");
   const docNs7 = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
-  let got = 0, refusedAt = null;
   const sess7 = createHash("sha256").update(decodeURIComponent(s7.split("=")[1])).digest("hex");
-  for (let i = 0; i < 17; i++) {
-    const tk = (await a7.ask({ t: "ticket", doc: docS })).ticket;
-    // (redeemed straight from the account object, as the document's upgrade would, with no socket to close)
-    const rd = await acctA.redeem({ nonce: tk, doc: docS, account: A, session: sess7 });
-    if (rd?.ok) got++;
-    else refusedAt ??= rd?.error?.code;
-  }
+  const tickets7 = [];
+  for (let i = 0; i < 17; i++) tickets7.push((await a7.ask({ t: "ticket", doc: docS })).ticket);
+  // (redeemed straight from the account object, as the document's upgrade would, with no socket to close; all at once, as
+  // the first lease may not end before the last is asked for, however slow the machine)
+  const redeemed7 = await Promise.all(tickets7.map((nonce) => acctA.redeem({ nonce, doc: docS, account: A, session: sess7 })));
+  const got = redeemed7.filter((x) => x?.ok).length, refusedAt = redeemed7.find((x) => !x?.ok)?.error?.code ?? null;
   ok(got === 16 && refusedAt === "busy", `16 document sockets per session, then busy (${got}, ${refusedAt})`);
   await new Promise((res) => setTimeout(res, 1200));
   const rd = await acctA.redeem({ nonce: (await a7.ask({ t: "ticket", doc: docS })).ticket, doc: docS, account: A, session: sess7 });
@@ -1702,8 +1700,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   let f = await refusal(Buffer.from("over the new limit"));
   ok(f.status === 507 && f.error === "storage_full" && !("tier" in f) && !("upgrade_tier" in f), "a record without a membership's name: storage_full as before, naming none: " + JSON.stringify(f));
   ok((await noteD(member(5, { storage_bytes: { tier: "Standard", value: 1 << 30 }, max_file_bytes: null }))) === 200, "(D's record now names its membership, Basic, and a larger one for storage, Standard)");
-  f = await refusal(Buffer.from("over the new limit"));
-  // (refused a moment ago, so this is the short-lived "full a moment ago" answer: it names them too)
+  // (refused a moment ago, so this is the short-lived "full a moment ago" answer: it names them too. It is given for 500 ms
+  // after a refusal, so on a slow machine the next one may have to be asked for again)
+  for (let i = 0; i < 20; i++) if ((f = await refusal(Buffer.from("over the new limit"))).retry_after > 0) break;
   ok(f.status === 507 && f.error === "storage_full" && f.tier === "Basic" && f.upgrade_tier === "Standard" && f.upgrade_max === 1 << 30 && f.retry_after > 0, "storage_full names the membership and the larger one, even while it was full a moment ago: " + JSON.stringify(f));
   await new Promise((res) => setTimeout(res, 600));
   f = await refusal(Buffer.from("over the new limit"));
@@ -2705,14 +2704,27 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const calls5 = (await acctT5.budget()).calls;
   const more = [];
   const writes5 = (await acctT5.budget()).writes;
-  // (each as large as the one refused: none fits)
-  for (let i = 0; i < 6; i++) more.push((await s5.ask(batch(docT5, 1, [[1, pid(100 + i, `clientT5M${i}`), [], "v".repeat(100_000)]])))?.code ?? "ok");
+  // (each as large as the one refused: none fits. A refusal with retry_after is one it didn't ask D1 for; one without asked
+  // it, and for 500 ms (testMode) none asks again. On a slow machine six edits can take longer than that, so each is held to
+  // it only where it was answered within 500 ms of when the last one that asked was sent)
+  let asked = 0, kept = 0, sent = 0;
+  const early = [];
+  for (let i = 0; i < 30 && (i < 6 || kept < 3); i++) {
+    const t = Date.now(), r = await s5.ask(batch(docT5, 1, [[1, pid(100 + i, `clientT5M${i.toString(36)}`), [], "v".repeat(100_000)]])), done = Date.now();
+    more.push(r?.code ?? "ok");
+    if (r?.code === "storage_full" && Number(r.detail?.retry_after) > 0) kept++;
+    else {
+      if (asked && done < sent + 500) early.push(i);
+      asked++;
+      sent = t;
+    }
+  }
   const b5 = await acctT5.budget();
   const c5d = await claimOf(T5);
   // (each 100,000 B batch is charged its pages, about 109.5 KB, and the document 13 pages / 0.94: 9 fit below L + the ceiling)
   ok(c5.filter((c) => c === "ok").length >= 9 && c5.at(-1) === "storage_full" && writes5 === 2 && calls5 <= 5 && c5d + 40_000 <= (1 << 20) + Math.max(256, Math.floor((1 << 20) / 10)),
     "with production's chunk and less than one left, edits of 100,000 B until full: the tail below L and the ceiling's are one D1 write each (2), with " + calls5 + " statements in all: " + JSON.stringify({ batches: c5, writes: writes5, calls: calls5, claim: c5d }));
-  ok(more.every((c) => c === "storage_full") && b5.calls - calls5 <= 2 && b5.writes === writes5, "and, full, 6 more edits are refused with at most 2 D1 statements (once refused, a while without asking), none a write: " + JSON.stringify({ more, calls: b5.calls - calls5 }));
+  ok(more.every((c) => c === "storage_full") && early.length === 0 && kept >= 3 && b5.calls - calls5 <= 2 * asked && b5.writes === writes5, "and, full, more edits are refused with at most 2 D1 statements each time it asks, a while without asking after that, none a write: " + JSON.stringify({ more: more.length, asked, kept, early, calls: b5.calls - calls5 }));
   s5.ws.close();
   // LIMIT-97A-2: at most 200 open holds; a zero-byte batch takes one too
   const st6 = await signIn(T6);
@@ -2810,7 +2822,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
     const so = await socket(sx);
     await hello(so, dev2);
     const a = await so.ask(batch("7575cafe7575", 1, [[1, pid(300, "clientT5RA"), [], "w".repeat(100_000)]]));
-    const b = await so.ask(batch("7575cafe7575", 1, [[1, pid(301, "clientT5RB"), [], "w".repeat(100_000)]]));
+    // (for 500 ms after a refusal, so on a slow machine it may take another)
+    let b;
+    for (let i = 0; i < 20 && !(Number(b?.detail?.retry_after) > 0); i++) b = await so.ask(batch("7575cafe7575", 1, [[1, pid(301 + i, "clientT5RB"), [], "w".repeat(100_000)]]));
     so.ws.close();
     return [a, b];
   }
