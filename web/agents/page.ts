@@ -73,6 +73,7 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
+import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -80,7 +81,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -367,7 +368,12 @@ async function newInBrowser() {
   document.body.classList.remove("nav-open");
 }
 mountSideToggle();
-if (uiNext()) mountSideAccount(mayLeaveThread);
+if (uiNext()) {
+  // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
+  //  chat on the way, so it is gone back to)
+  let home: string | null | undefined;
+  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+}
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
@@ -412,6 +418,9 @@ try {
   // (no sessionStorage: no record)
 }
 renderHeader();
+// (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
+let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
@@ -436,7 +445,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -549,6 +558,11 @@ setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
 startPlace();
 mountLayout();
-renderAll();
-scrollToEnd(true);
-editor.focus();
+{
+  // (drawn already, and read since: left where it is)
+  const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  renderAll();
+  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+}
+if (!editor.field || document.activeElement !== editor.field) editor.focus();
+void firstDone(offered, () => { renderHeader(); renderComposer(); });

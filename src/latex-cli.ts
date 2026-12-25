@@ -20,6 +20,7 @@ import {
   setKatex,
   installBeamer,
   installExam,
+  installBoxes,
   installFigures,
   installTables,
   installLengths,
@@ -36,6 +37,7 @@ import {
 import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as examCode from "../web/latex/engine/exam.mjs";
+import * as boxesCode from "../web/latex/engine/boxes.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as tablesCode from "../web/latex/engine/tables.mjs";
 import * as lengthsCode from "../web/latex/engine/lengths.mjs";
@@ -66,6 +68,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 //  in the browser, here always)
 installBeamer(beamerCode);
 installExam(examCode);
+installBoxes(boxesCode);
 installFigures(figuresCode);
 installTables(tablesCode);
 installLengths(lengthsCode);

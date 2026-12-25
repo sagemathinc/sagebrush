@@ -42,7 +42,7 @@ import { copyPath } from "./copy-name";
 
 export type DocState =
   | { kind: "loading" }
-  | { kind: "gone"; why: string } // (no such file, or not text)
+  | { kind: "gone"; why: string; large?: true } // (no such file, or not text; or too large for its place to give whole)
   | { kind: "away"; why: string } // (couldn't be read: the location unreachable; Try again, or the next change)
   | { kind: "clean" } // (what's shown is what the file has)
   | { kind: "saving" }
@@ -142,7 +142,7 @@ export class LocationDoc {
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
   constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     this.opened = this.read();
   }
 
@@ -185,7 +185,8 @@ export class LocationDoc {
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
       if (missingErr(e)) { this.looked(null, asked); this.hear(); }
-      if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
+      if ((e as { code?: string })?.code === "too_large") this.tooLarge(msg(e), asked, chosen !== null, typed);
+      else if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }
       this.lookAgain();
@@ -274,6 +275,20 @@ export class LocationDoc {
     return true;
   }
 
+  /** The file is there, and too large to be given whole: said so, never as a place that can't be reached (each try would
+   *  answer the same); it's shown once it's smaller.  Text of the person's that isn't saved stays, and is asked about. */
+  private tooLarge(why: string, asked: number, chosen: boolean, typed: string) {
+    // (no write of ours is what's there, nor can one land on it)
+    this.looked("", asked);
+    this.hear();
+    this.theirs = null;
+    if (this.unsaved() && (!chosen || this.latest !== typed)) { this.set({ kind: "conflict", why: "changed" }); return; }
+    this.base = this.draft = this.form = this.goneVersion = this.failedChoice = null;
+    this.latest = this.saved = "";
+    this.done++;
+    this.set({ kind: "gone", why, large: true });
+  }
+
   /** One read of the file, bounded (opening it, or a file known to be slow, longer). */
   private async fetch(): ReturnType<FileLocation["read"]> {
     const t = Date.now();
@@ -314,7 +329,7 @@ export class LocationDoc {
     if (!this.alive || loc === this.loc) return Promise.resolve();
     this.off();
     this.loc = loc;
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     if (!this.base) { this.opened = this.read(); return this.opened.then(() => this.queue); }
     return this.line(async () => { await this.read(); }).then(() => this.queue);
   }

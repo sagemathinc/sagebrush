@@ -83,7 +83,7 @@ try {
     await seed(A, ["keep", "gone"]);
     await A.go(AGENTS, READY);
     const B = await newTab();
-    await B.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents.js*" }] });
+    await B.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
     await B.go(AGENTS);
     const read = await B.until(`window.__sbChatsEarlyValue?.some((r) => r.id === 'gone' && r.json)`, 10000);
     await A.ev(`(document.querySelector('#threads [data-thread="gone"]').closest('.trow').querySelector('.thread-more').click(), true)`);
