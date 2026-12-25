@@ -52,7 +52,7 @@ run() {
   echo "::group::$*"
   "$@" || failed="$failed [$*]"
   echo "::endgroup::"
-  stacks_print
+  stacks_print || true
 }
 if in_part node; then
   run node --test engine/node/test/abi.test.mjs dist/test/native-select.test.js
