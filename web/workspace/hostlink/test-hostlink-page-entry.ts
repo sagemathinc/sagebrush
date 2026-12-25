@@ -111,7 +111,7 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   async lateWrite(what: "key" | "chat", when: "write" | "open", ids: string[] = []) {
     const put = IDBObjectStore.prototype.put, open = indexedDB.open;
     let heard = 0;
-    const hear = () => { if (!heard++) (window as any).o.hear(); };
+    const hear = () => { if (!heard) { heard = 1; (window as any).o.hear(); } };
     if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); hear(); return r; } as typeof put;
     else indexedDB.open = function (this: IDBFactory, ...a: any[]) { const r = (open as any).apply(indexedDB, a); hear(); return r; } as typeof open;
     const cache = chatCache();
