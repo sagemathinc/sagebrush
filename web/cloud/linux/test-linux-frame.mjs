@@ -16,7 +16,7 @@
 //   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
 //   - the guest's network, against a stand-in relay: each connection asks the site for a token of its own and hands it over
 //     as a WebSocket subprotocol, never in an address; made again while the relay restarts; an account turned off, by the
-//     site or by the relay, ends its turns with those words;
+//     site or by the relay, ends its turns with those words; the same as production serves it (./src/prod.ts, its settings);
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
@@ -37,6 +37,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import worker from "./src/dev.ts";
+import production from "./src/prod.ts";
+import { DEPLOYMENTS } from "./deployments.ts";
 import { devtoolsPort } from "../../test-port.mjs";
 import { cleanPictures } from "../../workspace/message-pictures.ts";
 
@@ -251,6 +253,8 @@ const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
 // (localhost on two ports: two origins of one site, as dev.sagebrush.space and linux-dev.sagebrush.space are)
 APP = `http://localhost:${app.port}`;
 const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
+// (which deployment's Worker answers: DEV's, but where production's is tried)
+let serving = worker;
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
@@ -259,7 +263,7 @@ const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     order.push("asset");
     return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
   }
-  return worker.fetch(req, env);
+  return serving.fetch(req, env);
 } });
 LINUX = `http://localhost:${linux.port}`;
 // (the Worker as deployed for this app origin: the frame's frame-ancestors is exactly it)
@@ -726,10 +730,25 @@ try {
   site.answer = (t) => t;
   N = await started(96, "globalThis.__noWorker = true");
   ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.closed === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
-  // (DEV's relay as it is today: RELAY_BY_QUERY, and the package servers)
-  Object.assign(env, { RELAY_BY_QUERY: "1", RELAY_INSTALLS: "1" });
+  // (production's frame, whole: its Worker with the settings its deployment gives it, and the site's good answer)
+  const flags = (d) => ({ ...(d.relayByQuery ? { RELAY_BY_QUERY: "1" } : {}), ...(d.relayInstalls ? { RELAY_INSTALLS: "1" } : {}) });
+  serving = production;
+  Object.assign(env, flags(DEPLOYMENTS.prod));
+  ok((await fetch(LINUX + "/linux/")).status === 404 && (await fetch(LINUX + "/linux/frame")).status === 200, "production's Worker serves the frame now (it has no page of its own)");
   N = await started(97);
   await until(() => steerOn(97));
+  for (const nth of ["first", "next"]) {
+    relay.got.length = 0;
+    k = await N.dial();
+    const saw = await N.saw(k, "got"), token = `acct_1.${site.made}.sig`;
+    ok(saw && relay.got.length === 1 && relay.got[0].url === "/" && JSON.stringify(relay.got[0].offered) === JSON.stringify([V1, `t.${token}`]), `production, the ${nth} connection: the relay's bare address, the token only as a subprotocol`, [relay.got, token]);
+  }
+  ok(await evalIn(N.X, "JSON.stringify(__fake.opts.net.backend)") === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && !(await evalIn(N.X, `JSON.stringify([document.documentElement.outerHTML, location.href, __fake.opts, performance.getEntries().map((e) => e.name)])`)).includes(".sig"), "  ...the kernel's address holds no token, nor does any address or word of the page", await evalIn(N.X, "JSON.stringify(__fake.opts.net)"));
+  serving = worker;
+  // (DEV's relay as it is today: RELAY_BY_QUERY, and the package servers)
+  Object.assign(env, flags(DEPLOYMENTS.dev));
+  N = await started(98);
+  await until(() => steerOn(98));
   k = await N.dial();
   ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
   ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");

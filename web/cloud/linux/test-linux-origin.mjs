@@ -217,6 +217,35 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   ok(r.status === 401 && !r.headers.has("set-cookie"), "a pass signed with another deployment's key opens nothing");
 }
 
+// ---- without an exact relay (or app origin) in its settings, a deployment is closed: every route of it, in either Worker
+{
+  const d = DEPLOYMENTS.prod, dv = DEPLOYMENTS.dev, file = "/linux/assets/xterm-6.0.0/xterm.mjs", got = { cookie };
+  const routes = (site) => [
+    ["the frame", "/linux/frame"], ["the frame, HEAD", "/linux/frame", { method: "HEAD" }], ["its script", "/linux/frame.js"], ["its styles", "/linux/frame.css"],
+    ["a session for a valid pass", "/linux/session", { method: "POST", headers: { origin: site, "content-type": "application/json" }, body: JSON.stringify({ pass }) }],
+    ["a file", file, { headers: got }], ["a file, HEAD", file, { method: "HEAD", headers: got }], ["a range of it", file, { headers: { ...got, range: "bytes=0-9" } }],
+    ["the page", "/linux/"], ["the page's address without its slash", "/linux"], ["its script", "/linux/app.js"], ["its styles", "/linux/app.css"], ["an address that isn't there", "/linux/x"],
+  ];
+  const unset = Symbol("unset");
+  for (const [name, w, dep] of [["production", production, d], ["DEV", worker, dv]]) {
+    const good = { APP_ORIGIN: dep.app, RELAY_ORIGIN: dep.relay };
+    const ask = async (over) => {
+      const e = env({ ...good, ...over }), all = [];
+      for (const k of Object.keys(over)) if (over[k] === unset) delete e[k];
+      asked.length = 0;
+      for (const [what, path, init] of routes(dep.linux)) { const r = await w.fetch(new Request(dep.linux + path, init), e); all.push([what, r.status, r.headers.has("set-cookie"), r.headers.get("cache-control"), await r.text()]); }
+      return all;
+    };
+    const open = await ask({});
+    ok(open.slice(0, 8).map((a) => a[1]).join() === "200,200,200,200,204,200,200,206" && open[4][2] && asked.length > 0, `${name}, its settings right: the frame, a session, files (what is refused below)`, open.map((a) => a.slice(0, 3)));
+    for (const [what, over] of [["RELAY_ORIGIN unset", { RELAY_ORIGIN: unset }], ...["", "not an origin", `${dep.relay}/`, `${dep.relay} wss://evil.example`, "wss://*.sagebrush.space", dep.relay.replace("wss:", "https:")].map((v) => [`RELAY_ORIGIN ${JSON.stringify(v)}`, { RELAY_ORIGIN: v }]),
+      ["APP_ORIGIN unset", { APP_ORIGIN: unset }], ["APP_ORIGIN \"*\"", { APP_ORIGIN: "*" }]]) {
+      const shut = await ask(over);
+      ok(shut.every(([what, status, cookie, cache, body]) => status === 503 && !cookie && cache === "no-store" && body === (/HEAD/.test(what) ? "" : "unavailable\n")) && asked.length === 0, `${name}, ${what}: every route 503, no cookie, the bucket never read`, [shut.filter((a) => a[1] !== 503 || a[2]).map((a) => a.slice(0, 3)), asked]);
+    }
+  }
+}
+
 // ---- its script
 r = await request("/linux/app.js");
 const js = r ? await r.text() : "";

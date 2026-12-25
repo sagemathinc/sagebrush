@@ -1,6 +1,7 @@
 // What both deployments of the Linux origin serve: /linux/frame (the Agents page's frame) with its script and styles, the
 // session (the site's pass for a cookie), and the listed files, to that cookie only. ./prod.ts is this and nothing more;
-// ./dev.ts adds the standalone /linux/ page.
+// ./dev.ts adds the standalone /linux/ page. Without an exact app origin and an exact relay in the settings, all of it is
+// closed (503): no page, script, session or file.
 import { serveAsset, type AssetList, type R2Bucket } from "./assets.ts";
 import { FRAME_CLIENT } from "./frame-client.gen.ts";
 import { appOrigin, FRAME_CSS, frameHeaders, framePage, relayOrigin } from "./frame.ts";
@@ -20,17 +21,16 @@ export interface Env {
   RELAY_INSTALLS?: string;
 }
 /** Another page of a deployment's own, for a GET or HEAD: its answer, or null. */
-type More = (path: string, env: Env) => Response | null;
+type More = (path: string, relay: string) => Response | null;
 
 async function route(req: Request, env: Env, assets: AssetList, more: More): Promise<Response> {
+  const app = appOrigin(env.APP_ORIGIN), relay = relayOrigin(env.RELAY_ORIGIN);
+  if (!app || !relay) return plain(503, "unavailable\n");
   const path = new URL(req.url).pathname;
   if (path === "/linux/session") return session(req, env.LINUX_ASSET_HMAC);
   const head = req.method === "HEAD";
   if (!head && req.method !== "GET") return plain(405, "GET or HEAD only\n", { allow: "GET, HEAD" });
-  // (the frame: only with an exact app origin and an exact relay configured; closed without them)
   if (path === "/linux/frame") {
-    const app = appOrigin(env.APP_ORIGIN), relay = relayOrigin(env.RELAY_ORIGIN);
-    if (!app || !relay) return plain(503, "unavailable\n");
     return new Response(framePage(app, relay, { byQuery: env.RELAY_BY_QUERY === "1", installs: env.RELAY_INSTALLS === "1" }), { headers: { "content-type": "text/html; charset=utf-8", ...frameHeaders(app, relay) } });
   }
   if (path === "/linux/frame.js") return new Response(FRAME_CLIENT, { headers: { "content-type": "text/javascript; charset=utf-8" } });
@@ -42,7 +42,7 @@ async function route(req: Request, env: Env, assets: AssetList, more: More): Pro
       return serveAsset(req, env.LINUX_ASSETS, asset, head);
     }
   }
-  return more(path, env) ?? plain(404, "not found\n");
+  return more(path, relay) ?? plain(404, "not found\n");
 }
 
 /** A deployment's Worker: the frame's routes over `assets`, and `more`. */
