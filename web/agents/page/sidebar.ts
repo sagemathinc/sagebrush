@@ -134,8 +134,9 @@ export function listPlace(): () => void {
   return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
 }
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
-/** A chat of this browser's own whose agent asked for the person's Allow and still waits for it. */
-const asksHere = (t: Thread) => isRunning(t) && t.entries.some((e) => e.kind === "turn" && e.state === "running" && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+/** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
+ *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
+const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
 /** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
 export function sayTitle() {
   const was = document.documentElement.dataset.title ??= document.title;
@@ -145,8 +146,15 @@ export function sayTitle() {
 }
 /** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */
 let scrolledTo = "";
-/** (the list alone scrolled: scrollIntoView would move the page too, for a list that is off a narrow screen) */
-function bringUp(row: HTMLElement) {
+/** The shown chat's row in sight, once: opened by its address, from elsewhere, or found again after a reload. While the
+ *  list isn't on the page (folded, the side panel shut, a search over it), when it is there again. The list alone is
+ *  scrolled: scrollIntoView would move the page too, for a list that is off a narrow screen. */
+function bringUp() {
+  if (fileMode) { scrolledTo = ""; return; }
+  if (scrolledTo === state.current) return;
+  const row = $("#threads").querySelector<HTMLElement>(".thread.on");
+  if (!row?.getClientRects().length) return;
+  scrolledTo = state.current;
   for (let p = row.parentElement; p && p.tagName !== "NAV"; p = p.parentElement) {
     if (p.scrollHeight <= p.clientHeight || !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
     const r = row.getBoundingClientRect(), box = p.getBoundingClientRect();
@@ -228,12 +236,7 @@ export function renderSidebar() {
     // (in sight before, and moved in the list, as when it's pinned: still in sight)
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
   }
-  // (the shown chat's row in sight: opened by its address, from elsewhere, or found again after a reload)
-  if (fileMode) scrolledTo = "";
-  else if (scrolledTo !== state.current) {
-    const shown = list.querySelector<HTMLElement>(".thread.on");
-    if (shown) { scrolledTo = state.current; bringUp(shown); }
-  }
+  bringUp();
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
@@ -288,6 +291,7 @@ export function renderSidebar() {
   }
 }
 export function watchSidebarPress() {
+  new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
   //  gets its release (a right-click's menu dismissed, the button let go in another tab or window) holds nothing: only

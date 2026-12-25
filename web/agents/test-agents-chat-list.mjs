@@ -45,6 +45,22 @@ try {
   await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread !== ${JSON.stringify(id)}`);
   ok(await seen(P, `!!${mine}.querySelector('.twait')`), "…also from another chat");
 
+  // (in another tab of this browser too, which can't answer it but shows its card)
+  await sleep(1000); // (the chat is kept a moment after a change)
+  const Q = await B.tab();
+  await Q.navigate(url);
+  ok(await seen(Q, `!!${mine}?.querySelector('.twait')`), "…and in another tab");
+  await B.send("Target.closeTarget", { targetId: Q.targetId });
+  await P.send("Page.bringToFront");
+
+  // (the person goes to another chat before it asks)
+  await P.draft("Please fix the failing tests in src/stats.py");
+  await click(P, "#send");
+  await P.until(`document.querySelectorAll('#log .turn').length > 0`);
+  const early = await P.ev(`document.querySelector('#threads .thread.on').dataset.thread`), was = await P.ev(`!!document.querySelector('#log .att-actions')`);
+  await click(P, `#threads .thread[data-thread="${id}"]`);
+  ok(!was && await seen(P, `!!document.querySelector('#threads .thread[data-thread="${early}"] .twait')`, 15000), "one that comes to ask while another chat is shown is marked at once", was);
+
   // ---- a long name
   const cut = await P.ev(`(() => { const a = ${mine}, n = a.querySelector('.tname') ?? a, s = getComputedStyle(n), r = n.getBoundingClientRect(), b = a.getBoundingClientRect(); return { ellipsis: s.textOverflow, display: s.display, cut: n.scrollWidth > n.clientWidth, inside: r.right <= b.right + 1, text: a.textContent }; })()`);
   ok(cut.ellipsis === "ellipsis" && cut.display !== "flex" && cut.cut && cut.inside, "a name too long for the list ends in an ellipsis", cut);
@@ -73,6 +89,16 @@ try {
   await sleep(500);
   const at = await inSight(P);
   ok(at?.over > 100 && at.in && at.page.every((x) => x === 0), "its row is in sight, and only the list was scrolled", at);
+  // (opened while the list is folded away: in sight once it's there again)
+  const head = `document.querySelector('#side-agents .sec-h')`;
+  await scrollList(P, 0);
+  await click(P, "#brand"); await P.until(`document.body.classList.contains('file-main')`);
+  await P.ev(`(${head}.click(), true)`); await P.until(`!document.querySelector('#threads').getClientRects().length`);
+  await P.ev(`(history.back(), true)`); await P.until(`!document.body.classList.contains('file-main')`); await sleep(300);
+  await P.ev(`(${head}.click(), true)`);
+  await sleep(500);
+  const again = await inSight(P);
+  ok(again?.in && again.over > 100, "opened while the list was folded: in sight once it's unfolded", again);
   await scrollList(P, 0);
   await P.draft("What can you do?");
   await click(P, "#send");
