@@ -773,6 +773,51 @@ try {
     delete before["memory.list"]; await openMem();
   }
 
+  // ---- a file of notes uploaded
+  {
+    const up = async (x) => {
+      const path = join(home, "notes.json"); writeFileSync(path, typeof x === "string" ? x : JSON.stringify(x));
+      await send("Page.setInterceptFileChooserDialog", { enabled: true });
+      const asked = new Promise((r) => { sees = (m) => { if (m.method === "Page.fileChooserOpened") { sees = null; r(m.params.backendNodeId); } }; });
+      await press("upload"); await send("DOM.setFileInputFiles", { files: [path], backendNodeId: await asked });
+    };
+    const file = (...notes) => ({ format: "sagebrush-memory", version: 1, notes }), found = (d) => H.memory.all().filter((n) => n.description === d).at(-1);
+    await openMem();
+    const top = () => ev(`document.querySelector("dialog.win").getBoundingClientRect().top`), top0 = await top();
+    await up("{}"); ok("M-up-none", await said(/^notes\.json wasn't uploaded: it isn't a file of notes/), "a file of something else: said, and nothing is done", await body());
+    const notes = [
+      { on: "old box", id: "m-1", kind: "decision", scope: "host", description: "Ship on Mondays", body: "Always.", provenance: "confirmed" }, { kind: "decision", scope: "host", description: "An agent said so", body: "", provenance: "relayed" },
+      { kind: "lesson", scope: "group:beta", description: "For beta only", body: "b" }, { kind: "handoff", scope: "host", description: "Go on <b>here</b>", body: "x" },
+      { kind: "fact", scope: "host", description: "An old fact", body: "x", archived: true }, { kind: "fact", scope: "host", description: "A private fact", body: "x", private: true }];
+    await up(file(...notes));
+    const first = await has(D + ".win-body", /5 notes to upload[^]*1 replaced or hidden one is left out[^]*Keep the confirmed marks \(1\)/);
+    ok("M-up-asks", first && await value("upload to") === ID && !(await ev(`document.querySelector(${JSON.stringify(key("upload keep"))}).checked`)), "a file chosen: how many notes, which stay out, for whom; the confirmed marks aren't taken unless the person says so", await body());
+    ok("M-up-top", await top() === top0, "the window's top stays where it was, though there's less in it", [top0, await top()]);
+    await shot("memory-upload"); await wide();
+    await ev(`(document.querySelector(${JSON.stringify(key("upload go"))}).click(), true)`); await sleep(300);
+    ok("M-up-own", !found("Ship on Mondays"), "a script's press uploads nothing");
+    await press("upload go");
+    ok("M-up", await has(D + ".win-body", /Added 4 notes on lab box\.[^]*1 note wasn't added:[^]*Go on <b>here<\/b>: a handoff/) && found("Ship on Mondays").provenance === "relayed" && found("For beta only").scope === "group:beta" && !found("An old fact") && found("A private fact").private === true, "uploaded: what was added and what wasn't, and why; it waits to be confirmed", [await body(), found("Ship on Mondays")]);
+    await shot("memory-uploaded"); await wide();
+    await press("upload undo");
+    ok("M-up-undo", await has(D + ".win-body", /Taken back: the 4 notes/) && ["Ship on Mondays", "An agent said so", "For beta only"].every((d) => found(d).archived), "Undo takes it all back", await body());
+    await press("upload done");
+    // (with the marks kept; the same file twice)
+    await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await until(`!!document.querySelector(${JSON.stringify(key("upload keep"))})`); await mouse(key("upload keep"));
+    ok("M-up-keep", await seen(`document.querySelector(${JSON.stringify(key("upload keep"))}).checked`) && await press("upload go") && await has(D + ".win-body", /Added 2 notes on lab box, 1 confirmed\./) && found("Ship on Tuesdays").provenance === "confirmed" && found("An agent said so").provenance === "relayed", "the marks kept: those marked are the person's word at once, no other", await body());
+    await press("upload done"); await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await press("upload go");
+    ok("M-up-again", await has(D + ".win-body", /Added 0 notes on lab box\. 2 were there already\./), "the same file again: nothing twice", await body());
+    await press("upload done");
+    // (for every agent on every host, many)
+    await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x", ...(i ? {} : { private: true }) }))));
+    await until(`!!document.querySelector(${JSON.stringify(key("upload to"))})`); await choose("upload to", "global");
+    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its host is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
+    await press("upload go");
+    ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every host\./, 20000), "all of a long file, for every agent on every host", await body());
+    await press("upload undo"); await has(D + ".win-body", /Taken back/); await press("upload done");
+    ok("M-up-back", await seen(`!!document.querySelector("dialog.win .mem-tools")`), "and back at the list", await body());
+  }
+
   // ---- a computer that stops
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
   // (its link closed with a number and no words)

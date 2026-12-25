@@ -24,5 +24,5 @@ export function strangers(): HTMLElement[] {
 /** This browser's own code, for the person to compare in another. */
 export function ownCode(): HTMLElement[] {
   const p = globalNow();
-  return p ? [el("p", "mem-none mem-code", {}, `This browser's code: ${p.copy.code}`)] : [];
+  return p ? [el("p", "mem-none mem-code", {}, `This browser's code: ${p.copy.code}. If another browser of yours asks whether this one is yours, it shows the same code.`)] : [];
 }

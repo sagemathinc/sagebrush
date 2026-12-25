@@ -15,6 +15,7 @@ import type { Answer } from "../window/computers";
 import { approvedNow, checksOf, current, type Entry, EVERY, type Host, type Memory, type Note, replaced, waits } from "./data";
 import { tooLong } from "../../../host/src/memory/budget.ts";
 import css from "./memory.css" with { type: "text" };
+import { openUpload } from "./upload";
 import { Editor } from "../../mdedit/editor";
 import { fromHtml } from "../../mdedit/from-html";
 import editorCss from "../../mdedit/editor.css" with { type: "text" };
@@ -418,6 +419,7 @@ export function mountMemory(o: ViewOptions): View {
     const d = edits === "new" ? fresh() : undefined;
     // (which notes are being read isn't said over the words begun: a line that goes a moment later would move the button)
     if (d) return [...troubles(true), compose(d)];
+    if (upload.on()) return [...say, ...upload.body()];
     const find = el("input", "", { type: "search", placeholder: "Find a note", value: query, "aria-label": "Find a note", "data-key": "find" });
     find.oninput = () => { query = find.value; more = SHOWN; draw(); };
     const kinds = el("select", "", { "aria-label": "Kind", "data-key": "kind" }, el("option", "", { value: "" }, "Every kind"), ...KINDS.map(([v, , l]) => el("option", "", { value: v }, l)));
@@ -431,7 +433,7 @@ export function mountMemory(o: ViewOptions): View {
       el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and hidden")),
       el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
         ...begun.map((h) => button(`Draft: ${firstLine(fresh(h.id)!)}${hosts.length > 1 ? ` (${h.name})` : ""}`, `go ${h.id}`, () => begin(h.id))),
-        button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }),
+        button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }), button("Upload…", "upload", () => upload.choose(only), "btn", { title: "Notes from a file that Download made" }),
         button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
       ...say, ...memory.extra(),
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
@@ -448,6 +450,7 @@ export function mountMemory(o: ViewOptions): View {
     const now = memory.all().map((h) => h.id), gone = drawnHosts.filter((id) => !now.includes(id));
     for (const id of now) if (!drawnHosts.includes(id)) back(id);
     if (gone.length) said = "";
+    upload.left();
     // (the list was of that one alone, and with one left there's nothing to choose from)
     if (gone.includes(only)) only = "";
     for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k === `new ${id}` || k.startsWith(`${id}/`))) { m.delete(k); unkept.delete(k); }
@@ -469,9 +472,9 @@ export function mountMemory(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Memory",
-    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent),
+    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent), upload.sig(),
       memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
-    title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
+    title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : upload.on() ? ["Upload notes"] : ["Memory"]),
     body, said: () => said,
     drawn: (was) => {
       // (typed on while a new note was being kept: it's a change to that note now, and the caret goes along)
@@ -479,9 +482,10 @@ export function mountMemory(o: ViewOptions): View {
       if (m && edits === "note") { const e = win.find(`[data-key="${m[1]} ${CSS.escape(opened)}"]`); if (e && document.activeElement !== e) { e.focus({ preventScroll: true }); if (e instanceof HTMLInputElement) e.setSelectionRange(e.value.length, e.value.length); } }
       sweep();
     },
-    closed: () => { said = ""; sweep(); },
+    closed: () => { said = ""; upload.close(); sweep(); },
   });
   const draw = win.draw;
+  const upload = openUpload({ memory, draw, say: (words) => { said = words; }, button });
   /** What changed, asked of each computer once it's there (and once again after it was away). */
   function readLogs() { for (const h of memory.all()) if (!h.on) logged.delete(h.id); else if (h.has && !logged.has(h.id)) { logged.add(h.id); void memory.log(h.id); } }
   return {
@@ -489,11 +493,11 @@ export function mountMemory(o: ViewOptions): View {
     open(w) {
       only = w?.host ?? ""; log = false; said = ""; query = kind = ""; old = false; more = SHOWN; edits = "";
       memory.sync(true);
-      if (w?.fresh) start(w.fresh.host, w.fresh.text);
+      if (w?.fresh) { upload.close(); start(w.fresh.host, w.fresh.text); }
       win.open();
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();
     },
     changed() { left(); if (log) readLogs(); draw(); },
-    gone() { drafts.clear(); sweep(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
+    gone() { upload.gone(); drafts.clear(); sweep(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
   };
 }
