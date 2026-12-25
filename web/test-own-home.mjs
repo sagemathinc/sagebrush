@@ -2,7 +2,7 @@
 // web/own-home.mjs, the empty home of a suite that starts a host: a suite started by such a suite keeps that home and leaves
 // it there, however it is started, and a suite stopped in its first moments leaves none behind.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,13 +41,18 @@ for (const how of ["spawn", "spawnSync", "a shell", ...(globalThis.Bun ? ["Bun.s
 // stopped as soon as the home is there, before the suite itself has begun, both processes at once as Ctrl+C in a terminal does
 const homes = process.platform === "win32" ? tmpdir() : "/tmp";
 for (const sig of ["SIGTERM", "SIGINT"]) {
-  const { p, done } = run(["inner.mjs"]); let home = "";
-  for (const end = Date.now() + 10_000; !home && Date.now() < end; await new Promise((r) => setTimeout(r, 1))) for (const d of readdirSync(homes)) {
-    if (!d.startsWith("sb-home-")) continue;
-    try { if (readFileSync(join(homes, d, ".sb-test-first-process"), "utf8") === String(p.pid)) home = join(homes, d); } catch { /* another's, or taken */ }
+  // (the file that says whose home it is is there for a few milliseconds: missed on a busy machine, the suite is run again.
+  //  The folder is watched, not listed: it may have very many files)
+  let home = "", r;
+  for (let tries = 0; !home && tries < 20; tries++) {
+    const made = new Set(), w = watch(homes, (_, d) => { if (d?.startsWith("sb-home-")) made.add(d); });
+    const { p, done } = run(["inner.mjs"]); let ended = false; done.then(() => { ended = true; });
+    for (; !home && !ended; await new Promise((next) => setTimeout(next, 1))) for (const d of made) {
+      try { if (readFileSync(join(homes, d, ".sb-test-first-process"), "utf8") === String(p.pid)) { home = join(homes, d); break; } } catch { /* another's, or taken */ }
+    }
+    if (home) { if (process.platform === "win32") p.kill(sig); else process.kill(-p.pid, sig); }
+    r = await done; w.close();
   }
-  if (process.platform === "win32") p.kill(sig); else process.kill(-p.pid, sig);
-  const r = await done;
   check(`${sig} as soon as the home is there: the suite never ends as if it had passed, and no home is left`, home !== "" && r.code !== 0 && !r.out.includes("inner") && !existsSync(home), { home, r });
 }
 console.log(bad ? `${bad} FAILED` : "own-home: all ok");
