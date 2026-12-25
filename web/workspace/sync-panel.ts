@@ -33,7 +33,7 @@ import { signInUrl } from "../share-client/upload";
 import { syncConfirmDocs } from "./doc-sync-switch";
 import { e2eSection, TURN_ON_CONFIRM } from "./sync-e2e-panel";
 import { here as e2eHere } from "./e2e-here";
-import { NOT_HERE, SYNC_E2E_HOOK, type E2EChunk } from "./sync-e2e";
+import { DOWNGRADED, NOT_HERE, SYNC_E2E_HOOK, type E2EChunk } from "./sync-e2e";
 
 export const PANEL = {
   /** the server's delay, clamped to this range */
@@ -185,7 +185,7 @@ export type SectionHost = { say(text: string): void; fail(e: unknown): void; usa
 export const SYNC_LINE = "Sync your files and notebooks between your own devices. They're encrypted in this browser before they're sent, so the server can't read them.";
 /** Whether sync is set up for the account, as the panel last read its key chain: `none`, no keys yet; `here`, this
  * browser has keys for it; `elsewhere`, only other devices do; `unavailable`, the site has no encrypted sync. */
-type Setup = "asking" | "unavailable" | "none" | "here" | "elsewhere" | "unknown";
+type Setup = "asking" | "unavailable" | "none" | "here" | "elsewhere" | "withheld" | "unknown";
 // (while the account has no keys the encryption section has one button, the setup's, which this panel's own button
 // presses: not shown twice. What it says of a setup that failed is shown)
 let styled = false;
@@ -338,7 +338,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // owner's reason, this browser's use), not on every progress redraw; emptied while sync is unavailable)
     if (!st.available) e2e.clear();
     else e2e.update(JSON.stringify([last.verified ? last.account : null, st.state, owner.own.reason ?? null, usedHere]));
-    e2eBox.classList.toggle("setup", setup === "none");
+    e2eBox.classList.toggle("setup", setup === "none" || setup === "withheld");
     sec.replaceChildren();
     // (off the allowlist: nothing at all, unless this browser synced before: then what changed, and as whom)
     if (!st.available && st.reason === "not_allowlisted") {
@@ -388,6 +388,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
+      else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));
       else if (setup === "elsewhere") line(elsewhere, "storage#sync");
       else {
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
@@ -486,8 +487,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   async function setupOf(c: { status: number; entries?: unknown }, account: string | null): Promise<Setup> {
     if (c.status === 404) return "unavailable";
     if (c.status !== 200 || !Array.isArray(c.entries)) return "unknown";
-    if (c.entries.length === 0) return "none";
-    try { return account && (await e2eHere.sealed(account)) ? "here" : "elsewhere"; } catch { return "unknown"; }
+    // (no keys there, though this browser has some of the account's: nothing to set up, whatever the server says)
+    try {
+      const sealed = !!account && (await e2eHere.sealed(account));
+      return c.entries.length === 0 ? (sealed ? "withheld" : "none") : sealed ? "here" : "elsewhere";
+    } catch { return "unknown"; }
   }
   /** Turn on, for an account with no keys yet: the encryption section's own setup (its one button here), whose question
    * also says what will be uploaded; it then turns sync on (deps.enable). */
@@ -496,7 +500,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     enabling = true;
     agreed = false;
     try { uploads = await uploadWords(last.status); } finally { enabling = false; }
-    if (setup === "none" && !poll.closed) e2eBox.querySelector("button")?.click();
+    if (setup === "none" && !poll.closed) [...e2eBox.querySelectorAll("button")].find((b) => b.textContent === "Turn on encrypted sync…")?.click();
   }
   /** What turning sync on uploads, in words. */
   async function uploadWords(st: Status): Promise<string> {

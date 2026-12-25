@@ -51,7 +51,7 @@ for (const [what, srv, want] of [["the E2E routes off (404)", server(404, {}), {
 }
 
 // ---- E2E state for the account in this browser (genesis or a load wrote a device or a pin): the server saying there's no chain is a downgrade, never a setup, and the chunk isn't needed
-for (const [what, srv, reason] of [["the E2E routes off (404)", server(404, {}), S.NOT_HERE], ["an empty chain", server(200, { account: ACC, entries: [] }), S.DOWNGRADED]]) {
+for (const [what, srv, reason] of [["the E2E routes off (404)", server(404, {}), S.DOWNGRADED], ["an empty chain", server(200, { account: ACC, entries: [] }), S.DOWNGRADED]]) {
   const ch = chunk({ keys: {} });
   const r = await run(srv, ch, hereOf([H]));
   ok(r.kind === "blocked" && r.reason === reason && r.retry === false && ch.loads === 0, `this browser's device or pin for the account, and ${what}: no sync, with the reason, never set up again`, r);
