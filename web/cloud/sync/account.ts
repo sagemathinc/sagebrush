@@ -1040,11 +1040,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const d = (raw as { dseq?: unknown })?.dseq;
       return isNat(d) && d >= next;
     };
+    // (every stale_head answer says up to where this device's ops are decided (next_dseq), as the order error does: those
+    // before it were accepted or refused earlier, their answers perhaps lost, and are sent again as they were)
     const stale = (next: number, now: { hash: string; generation: string }) => {
       for (const raw of list) {
         const { head: h, chain_gen: g } = (raw ?? {}) as { head?: unknown; chain_gen?: unknown };
         if (fresh(raw, next) && ((isChainHead(h) && h !== now.hash) || (isChainGeneration(g) && g !== now.generation))) {
-          throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now });
+          throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now, next_dseq: next });
         }
       }
     };
@@ -1087,7 +1089,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
       const now = store.current();
       if (!now || now.hash !== head.hash || now.generation !== head.generation) {
-        throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: now });
+        throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: now, next_dseq: next });
       }
       if (next !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
       // (the log's cap, for the new ops only: a resend at a full log is still answered with its seq)

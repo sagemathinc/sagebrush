@@ -7242,6 +7242,45 @@ async function sealedStale() {
   await stop(c);
 }
 
+// Two changes, the first accepted with its answer lost (and the next connection's first index too, so both are sent again
+// before its echo), the second not decided, when the server asks for new ones to be sealed again: the first is sent as it
+// was and gets its seq, the second is sealed again after it, and another device reads both.
+async function sealedStaleAfterLost() {
+  const what = "sealed again after a lost answer";
+  const id = await account();
+  const f = await sealedFixture(id);
+  const other = await f.device();
+  await f.provider.chain(true); // (read after the other device was added: the first change goes under the head as it is)
+  const w = await fresh();
+  const c0 = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(w, c0)), what + ": synced");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { dropAcks: 1 } });
+  await w.mkdir("/one");
+  check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), what + ": the first accepted, its answer lost");
+  await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+  await w.mkdir("/two");
+  check(await until(async () => itemsOf(sealedSends(await ctl("log"))).some((o, _, l) => o.dseq === l[0].dseq + 1)), what + ": the second sent, not decided");
+  await stop(c0);
+  const kept = itemsOf(sealedSends(await ctl("log")));
+  check(kept.filter((o) => o.dseq === kept[0].dseq).every((o) => J(o) === J(kept[0])), what + ": the first sealed once");
+  await f.move();
+  await ctl("set", { set: { fakeOps: [], dropIndex: 1 } });
+  await ctl("log", { reset: true });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(w, c) || c.debug().halted !== undefined, 25_000) && c.debug().halted === undefined, what + ": settled: " + J({ status: c.status, halted: c.debug().halted }));
+  const sent = itemsOf(sealedSends(await ctl("log"))), one = sent.filter((o) => o.dseq === kept[0].dseq), two = sent.filter((o) => o.dseq === kept[0].dseq + 1);
+  check(one.length >= 2 && one.every((o) => J(o) === J(kept[0])), what + ": the accepted one sent again as it was, each time: " + J(one.map((o) => o.env === kept[0].env)));
+  const last = two.at(-1);
+  check(two.length >= 2 && last.env !== two[0].env && last.head === f.server.head && last.after === (await f.kit.envHashOf(kept[0].env)), what + ": the other sealed again under the head as it is, after the accepted one: " + J(two.map((o) => ({ head: o.head, after: o.after }))));
+  check((await outbox(w)) === 0, what + ": each decided once, nothing left");
+  const w2 = await fresh();
+  const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
+  check(await until(async () => !!(await w2.stat("/one")) && !!(await w2.stat("/two")) && settled(w2, c2), 15_000), what + ": another device reads both: " + J(c2.status));
+  await stop(c);
+  await stop(c2);
+}
+
 async function sealedBusy() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -9146,6 +9185,7 @@ const CASES = {
   sealedLostAck,
   sealedRefusal,
   sealedStale,
+  sealedStaleAfterLost,
   sealedBusy,
   sealedLogFull,
   sealedForeign,
