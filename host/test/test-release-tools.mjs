@@ -34,6 +34,8 @@ ok(/--keys/.test(throws(() => buildKeys({ active: "x", recovery: "" }))), "…bu
 {
   const src = readFileSync(new URL("../build.ts", import.meta.url), "utf8");
   const b = Bun.spawnSync(["bun", new URL("../build.ts", import.meta.url).pathname, "--channel", "stable", "--targets", "native", "--out", "/nonexistent"], { stdout: "pipe", stderr: "pipe" });
+  const eq = Bun.spawnSync(["bun", new URL("../build.ts", import.meta.url).pathname, "--channel=stable", "--targets", "native", "--out", "/nonexistent"], { stdout: "pipe", stderr: "pipe" });
+  ok(eq.exitCode !== 0 && /a build is for every channel/.test(eq.stderr.toString()), "…written --channel=stable too", eq.stderr.toString());
   ok(!/SB_CHANNEL/.test(src) && b.exitCode !== 0 && /a build is for every channel/.test(b.stderr.toString()), "no channel goes into a build: one asked for is refused", b.stderr.toString());
 }
 
@@ -151,12 +153,13 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   writeFileSync(k2File, K2.pem, { mode: 0o600 });
   let count = 0;
   /** A signed release's folder, as the workflow's first two jobs make it. */
-  const release = (version, { channel = "dev", key = keyFile, body = "", ks = keys, days = 45, now } = {}) => {
+  const release = (version, { channel = "dev", key = keyFile, body = "", ks = keys, tail = "", say = (m) => m, days = 45, now } = {}) => {
     const d = join(dir, `rel-${++count}`);
     mkdirSync(d);
     for (const p of PLATFORMS) writeFileSync(join(d, exeName(version, p)), `${p} of ${version}${body}\n`);
-    writeFileSync(join(d, "manifest.json"), JSON.stringify(unsignedManifest({ version, channel, validDays: days, now, files: Object.fromEntries(PLATFORMS.map((p) => [p, join(d, exeName(version, p))])) }), null, 1) + "\n");
-    writeFileSync(join(d, "install.sh"), installScript(ks));
+    const script = Buffer.from(installScript(ks) + tail);
+    writeFileSync(join(d, "install.sh"), script);
+    writeFileSync(join(d, "manifest.json"), JSON.stringify(say(unsignedManifest({ version, channel, validDays: days, now, script, files: Object.fromEntries(PLATFORMS.map((p) => [p, join(d, exeName(version, p))])) })), null, 1) + "\n");
     const r = sign(["manifest", d], key);
     if (r.code) throw new Error(r.out);
     return d;
@@ -300,9 +303,9 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   for (const channel of ["dev", "stable"]) for (const [was, given] of [[S2, statement(3, [A.raw], [], r2File)], [null, statement(3, [A.raw], [], r2File)], [S2, null], [null, null]]) {
     const b = bucket();
     // (stable takes what dev has)
-    if (channel === "stable") await go(release("0.1.2"), b, "0.1.2");
-    if (channel === "stable") for (const p of PLATFORMS) b.objects[at(exeName("0.1.1", p))] = Buffer.from(`${p} of 0.1.1\n`);
+    if (channel === "stable") await go(release("0.1.1"), b, "0.1.1");
     await go(release("0.1.1", { channel }), b, "0.1.1", { channel, statement: was });
+    if (channel === "stable") await go(release("0.1.2"), b, "0.1.2");
     await unwritten(`${channel}: a new recovery key, ${was ? "a" : "no"} statement there, ${given ? "one" : "none"} given`, release("0.1.2", { channel, ks: S }), "0.1.2", b.objects, /changing the recovery key has no path/, { channel, keys: S, statement: given });
     await go(release("0.1.2", { channel }), b, "0.1.2", { channel });
     ok(JSON.parse(b.objects[`host/${channel}/manifest.json`]).version === "0.1.2", "…and an ordinary release still goes there");
@@ -334,6 +337,12 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     const serve = (objects, asked = []) => async (url) => { const k = String(url).replace("https://releases.example/", ""); asked.push(k); return k in objects ? new Response(objects[k]) : new Response("no", { status: 404 }); };
     const take = (objects, version, o = {}) => { const out = join(dir, `take-${++count}`); return promote({ version, base: BASE, out, keys, fetcher: serve(objects), log: () => {}, ...o }).then((m) => ({ m, out })); };
     const signed = (d, key = keyFile) => { const r = sign(["manifest", d], key); if (r.code) throw new Error(r.out); return d; };
+    const ORDER = (version) => [...PLATFORMS.map((p) => exeName(version, p)), "keys.sig", "keys.json", "install.sh.sha256", "install.sh.sig", "install.sh", "manifest.sig", "manifest.json"];
+    /** `objects` with dev's publication of the folder `d`, stopped before it wrote `stop`. */
+    const into = (objects, d, version, stop, st = null) => {
+      for (const n of ORDER(version)) { if (n === stop) break; if (n.startsWith("keys.")) { if (st) objects[at(n)] = n === "keys.sig" ? st.sig : st.json; } else objects[at(n)] = readFileSync(join(d, n)); }
+      return objects;
+    };
     const D = bucket();
     await go(release("0.1.1"), D, "0.1.1");
     await go(release("0.1.2"), D, "0.1.2");
@@ -348,8 +357,10 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     const takes = (channel, running) => verifyManifest(D.objects[stable("manifest.json")], D.objects[stable("manifest.sig")].toString(), A.raw, running, { channel });
     ok(takes("stable", "0.1.1").ok && /stable channel, not this host's dev/.test(takes("dev", "0.1.1").why), "a host that follows stable takes it, one that follows dev doesn't", takes("dev", "0.1.1"));
 
+    const takesOf = (o) => verifyManifest(o[stable("manifest.json")], o[stable("manifest.sig")].toString(), A.raw, "0.1.1", { channel: "stable" }).ok;
+
     // (what promote refuses, with nothing made)
-    const wont = async (what, objects, version, re, o = {}) => { const out = join(dir, `take-${++count}`), e = await why(() => promote({ version, base: BASE, out, keys, fetcher: serve({ ...objects }), log: () => {}, ...o })); let made = true; try { made = readdirSync(out).includes("manifest.json"); } catch { made = false; } ok(re.test(e) && !made, `promote, ${what}: refused`, e); };
+    const wont = async (what, objects, version, re, o = {}) => { const name = `take-${++count}`, e = await why(() => promote({ version, base: BASE, out: join(dir, name), keys, fetcher: serve({ ...objects }), log: () => {}, ...o })), left = readdirSync(dir).filter((n) => n.startsWith(name)); ok(re.test(e) && !left.length, `promote, ${what}: refused, nothing left on disk`, { e, left }); };
     const D2 = Object.fromEntries(Object.entries(D.objects).filter(([k]) => k.startsWith("host/dev/")));
     const devWith = async (d, version, o = {}) => { const b = bucket(); await go(d, b, version, o); return b.objects; };
     await wont("a version dev had before", D2, "0.1.1", /publishes 0\.1\.2, not 0\.1\.1/);
@@ -373,12 +384,15 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     }
     {
       // (a release from before the channel came from the install: its program follows dev whatever installs it)
-      const d = release("0.1.2"), f = join(d, "install.sh"), old = readFileSync(f, "utf8").replace(' --channel "$channel"', "");
-      writeFileSync(f, old);
-      signed(d);
-      const o = { ...D2 };
-      for (const n of ["install.sh", "install.sh.sig", "install.sh.sha256", "manifest.json", "manifest.sig"]) o[at(n)] = readFileSync(join(d, n));
-      await wont("a release from before a host's channel came from its install", o, "0.1.2", /from before one could go to stable/);
+      const before = release("0.1.2", { say: ({ channel_by_install, install_sh, ...m }) => m }), o = into({}, before, "0.1.2"), re = /from before a host's channel came from its install/;
+      await wont("a release from before a host's channel came from its install", o, "0.1.2", re);
+      await unwritten("stable: that release", release("0.1.2", { channel: "stable" }), "0.1.2", o, re, { channel: "stable" });
+      // (its install.sh doesn't change that: a newer one there already, by a publication stopped after it)
+      const mixed = into({ ...o }, release("0.1.3"), "0.1.3", "manifest.sig");
+      await wont("that release beside a newer one's install.sh", mixed, "0.1.2", re);
+      await unwritten("stable: that release beside a newer one's install.sh", release("0.1.2", { channel: "stable" }), "0.1.2", mixed, re, { channel: "stable" });
+      await refused("stable: a release that doesn't say its programs follow their install's channel", release("0.1.2", { channel: "stable", say: ({ channel_by_install, ...m }) => m }), /follow their install's channel/, "0.1.2", { channel: "stable" });
+      await refused("a manifest that names another install.sh", release("0.1.2", { say: (m) => ({ ...m, install_sh: "0".repeat(64) }) }), /doesn't name this install\.sh/, "0.1.2");
     }
     ok((await take(await devWith(release("0.1.2", { key: k2File }), "0.1.2", { statement: S3 }), "0.1.2")).m.version === "0.1.2", "a release by the key dev's own statement names: promoted");
 
@@ -387,19 +401,44 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     const nope = (what, d, version, objects, re) => unwritten(`stable: ${what}`, d, version, objects, re, { channel: "stable" });
     await nope("a release dev never had", stableOf("0.1.2"), "0.1.2", {}, /isn't in host\/dev\/ with these bytes/);
     await nope("the version dev has, built again", stableOf("0.1.2", { body: "!" }), "0.1.2", D2, /isn't in host\/dev\/ with these bytes/);
-    await nope("executables put in dev with no manifest", stableOf("0.1.2"), "0.1.2", Object.fromEntries(Object.entries(D2).filter(([k]) => !/manifest/.test(k))), /manifest in host\/dev\/: there's none/);
-    await nope("a version newer than dev's manifest", stableOf("0.1.3"), "0.1.3", { ...D2, ...Object.fromEntries(PLATFORMS.map((p) => [at(exeName("0.1.3", p)), Buffer.from(`${p} of 0.1.3\n`)])) }, /was never published there/);
-    await nope("another install.sh than dev's", (() => { const d = stableOf("0.1.2"); writeFileSync(join(d, "install.sh"), readFileSync(join(d, "install.sh"), "utf8").replace("main \"$@\"", "main \"$@\" ")); return signed(d); })(), "0.1.2", D2, /install\.sh isn't the one in host\/dev\//);
+    await nope("executables put in dev with no manifest", stableOf("0.1.2"), "0.1.2", Object.fromEntries(Object.entries(D2).filter(([k]) => !/manifest/.test(k))), /host\/dev\/: it has no manifest\.json/);
+    await nope("a version newer than dev's manifest", stableOf("0.1.3"), "0.1.3", { ...D2, ...Object.fromEntries(PLATFORMS.map((p) => [at(exeName("0.1.3", p)), Buffer.from(`${p} of 0.1.3\n`)])) }, /publishes 0\.1\.2, not 0\.1\.3/);
+    await nope("another install.sh than dev's", stableOf("0.1.2", { tail: "\n" }), "0.1.2", D2, /install\.sh isn't the one in host\/dev\//);
     await refused("stable: an install.sh with other keys", stableOf("0.1.2", { ks: { active: A.raw, recovery: K2.raw } }), /doesn't have this commit's release keys/, "0.1.2", { channel: "stable" });
-    // (a run that stopped halfway is finished even once dev has gone on)
-    const F = bucket({ ...D2 }), o2 = (await take(D2, "0.1.2")).out;
-    signed(o2);
-    await why(() => go(o2, bucket(F.objects, { failOn: stable("manifest.json") }), "0.1.2", { channel: "stable" }));
-    await go(release("0.1.3"), F, "0.1.3");
-    await go(o2, F, "0.1.2", { channel: "stable" });
-    ok(JSON.parse(F.objects[stable("manifest.json")]).version === "0.1.2" && JSON.parse(F.objects[at("manifest.json")]).version === "0.1.3", "stable: a run that stopped halfway is finished, dev being at a newer version by then");
-    const oddly = (() => { const d = stableOf("0.1.2"); writeFileSync(join(d, "install.sh"), readFileSync(join(d, "install.sh"), "utf8") + "\n"); return signed(d); })();
-    await nope("an install.sh of its own, dev being at a newer version", oddly, "0.1.2", Object.fromEntries(Object.entries(F.objects).filter(([k]) => k.startsWith("host/dev/"))), /neither its own, stable's nor this commit's/);
+    // (dev's next publication stopped at each of its writes, or dev gone on: promote and the publisher both judge dev as
+    //  its own hosts do, so either all of it is 0.1.2 still, or nothing is made and nothing is written)
+    const later = release("0.1.3", { tail: "# later\n" }), byK2 = release("0.1.3", { key: k2File, tail: "# later\n" }), ready = signed((await take(D2, "0.1.2")).out);
+    for (const [what, d, st] of [["", later, null], [", with a key statement", byK2, S3]]) {
+      const got = [];
+      for (const n of [...ORDER("0.1.3").filter((x) => st || !x.startsWith("keys.")), null]) {
+        const o = into({ ...D2 }, d, "0.1.3", n, st), s = bucket({ ...o });
+        const e1 = await why(() => take(o, "0.1.2")), e2 = await why(() => go(ready, s, "0.1.2", { channel: "stable" }));
+        got.push([n, !e1, !e2, !!e2 && s.puts.length > 0, e1.replace(/^.*?host\/dev\/: /, ""), e2.replace(/^.*?host\/dev\/: /, "")]);
+      }
+      const whole = got.filter(([, p, q]) => p && q).map(([n]) => n);
+      ok(got.every(([, p, q, wrote, a, b]) => p === q && a === b && !wrote) && whole.join() === [...PLATFORMS.map((p) => exeName("0.1.3", p)), st ? "keys.sig" : "install.sh.sha256"].join(), `dev's next release${what}, stopped at each of its writes: 0.1.2 goes on until the first shared file changes, and then neither promote nor the publisher takes it`, got);
+    }
+    // (dev's own statement says which keys dev's release may have; stable's hosts have theirs)
+    {
+      const o = into({}, release("0.1.2", { key: k2File }), "0.1.2", undefined, S3), s = bucket(o), d = signed((await take(o, "0.1.2")).out);
+      await go(d, s, "0.1.2", { channel: "stable" });
+      ok(takesOf(s.objects), "a dev release by the key dev's own statement names, promoted and published in stable by the built-in one");
+    }
+
+    // (never published in dev, or no longer what dev publishes, and stable has none of it)
+    await nope("a version whose publication in dev was abandoned", stableOf("0.1.2"), "0.1.2", into(into(into({}, release("0.1.1"), "0.1.1"), release("0.1.2"), "0.1.2", "manifest.sig"), later, "0.1.3"), /publishes 0\.1\.3, not 0\.1\.2/);
+    await nope("a version dev had before", ready, "0.1.2", into({ ...D2 }, later, "0.1.3"), /publishes 0\.1\.3, not 0\.1\.2/);
+    // (stable's run stopped at each of its writes, dev since gone on with another install.sh, and other keys: finished with
+    //  the same signed files, from its first executable on)
+    {
+      const o = into({ ...D2 }, release("0.1.2", { tail: "# dev's own\n" }), "0.1.2"), d = signed((await take(o, "0.1.2")).out), got = [];
+      for (const n of ORDER("0.1.2").filter((x) => !x.startsWith("keys."))) {
+        const s = bucket({ ...o }, { failOn: stable(n) }), e1 = await why(() => go(d, s, "0.1.2", { channel: "stable" }));
+        const t = bucket(into(s.objects, byK2, "0.1.3", undefined, S3)), e2 = await why(() => go(d, t, "0.1.2", { channel: "stable" }));
+        got.push([n, /500/.test(e1), e2, !e2 && takesOf(t.objects) && t.objects[stable("install.sh")].equals(readFileSync(join(d, "install.sh")))]);
+      }
+      ok(got.every(([, stopped, e, fine], i) => stopped && (i === 0 ? /publishes 0\.1\.3, not 0\.1\.2/.test(e) : fine)), "stable: a run stopped at any write after its first is finished on the same signed files, whatever dev has by then; one that wrote nothing isn't begun again", got);
+    }
     // (as the workflow runs it: plain Node, with nothing installed)
     const node = (...a) => { const r = Bun.spawnSync(["node", new URL("../release/promote.mjs", import.meta.url).pathname, ...a], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }); return `${r.exitCode} ${r.stderr}`; };
     const none = node("--version", "0.1.2", "--base", "", "--out", join(dir, "n1")), plainHttp = node("--version", "0.1.2", "--base", "http://releases.example/host", "--out", join(dir, "n1"));

@@ -62,7 +62,7 @@ export function buildHost(o: { version?: string; out: string; targets: string[];
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  if (argv.includes("--channel")) throw new Error("--channel: a build is for every channel; the manifest names one (release/manifest.ts, release/promote.mjs)");
+  if (argv.some((a) => /^--channel(=|$)/.test(a))) throw new Error("--channel: a build is for every channel; the manifest names one (release/manifest.ts, release/promote.mjs)");
   const native = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
   const targets = (arg("--targets") ?? RELEASE_TARGETS.join(",")).split(",").map((t) => (t === "native" ? native : t));
   const k = arg("--keys")?.split(",");

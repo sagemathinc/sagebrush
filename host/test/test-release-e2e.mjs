@@ -406,14 +406,14 @@ esac`);
 
   // (the release channel. dev publishes 0.1.2; stable gets it by promote: the same files, another manifest)
   {
-    const at = {}, asked = [], put = (channel, d) => { for (const n of readdirSync(d)) at[`${channel}/${n}`] = readFileSync(join(d, n)); at[`${channel}/manifest.sig`] = Buffer.from(signManifest(at[`${channel}/manifest.json`], privateKey) + "\n"); at[`${channel}/install.sh.sig`] = Buffer.from(signManifest(at[`${channel}/install.sh`], privateKey) + "\n"); };
+    const at = {}, asked = [], put = (channel, d) => { for (const n of readdirSync(d)) at[`${channel}/${n}`] = readFileSync(join(d, n)); at[`${channel}/manifest.sig`] = Buffer.from(signManifest(at[`${channel}/manifest.json`], privateKey) + "\n"); at[`${channel}/install.sh.sig`] = Buffer.from(signManifest(at[`${channel}/install.sh`], privateKey) + "\n"); at[`${channel}/install.sh.sha256`] = Buffer.from(`${createHash("sha256").update(at[`${channel}/install.sh`]).digest("hex")}  install.sh\n`); };
     const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); asked.push(n); return n in at ? new Response(at[n]) : new Response("no", { status: 404 }); } });
     const W = `http://127.0.0.1:${web.port}`, d1 = join(home, "rel-dev"), d2 = join(home, "rel-stable");
     mkdirSync(d1);
     const files = Object.fromEntries(PLATFORMS.map((p) => [p, join(d1, exeName("0.1.2", p))]));
     for (const p of PLATFORMS) if (p === platformKey()) copyFileSync(v2, files[p]); else writeFileSync(files[p], `${p}'s\n`);
     writeFileSync(join(d1, "install.sh"), installScript(keys));
-    writeFileSync(join(d1, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "dev", validDays: 45, files })) + "\n");
+    writeFileSync(join(d1, "manifest.json"), JSON.stringify(unsignedManifest({ version: "0.1.2", channel: "dev", validDays: 45, files, script: readFileSync(join(d1, "install.sh")) })) + "\n");
     put("dev", d1);
     await promote({ version: "0.1.2", base: W, out: d2, keys, log: () => {} });
     put("stable", d2);
