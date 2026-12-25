@@ -154,6 +154,33 @@ try {
     ok("LO-not", nothing(o), `${what}: no Claude or Codex in the browser anywhere, and the open models offered`, o);
     ok("LO-not-asked", JSON.stringify(tokenAsks()) === JSON.stringify(["GET /api/relay/token"]), "  ...asked once, and never for a token", site.asked);
   }
+  // ---- what the header says while the site hasn't answered yet, no yes being kept: never the demo first
+  {
+    const at = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = (window.__who = []); const look = () => { requestAnimationFrame(look); const e = document.querySelector("#who"); if (!e) return; const t = e.textContent.trim(); if (W.at(-1) !== t) W.push(t); }; requestAnimationFrame(look); })()` });
+    const who = `document.getElementById("who").textContent.trim()`, DEMO = `/scripted demo/.test(${who})`;
+    for (const [what, may, then] of [["a yes", true, `/Choose an agent/.test(${who})`], ["a no", false, DEMO]]) {
+      let go1; signIn("a"); site.may = () => ({ may }); site.hold = new Promise((r) => (go1 = r));
+      await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
+      await open(PROD, { held: true });
+      const before = await ev("window.__who");
+      go1(); site.hold = null;
+      const came = await until(then, 5000), all = await ev("window.__who");
+      ok("LO-unsaid", before.length > 0 && before.every((t) => !/demo|Choose/.test(t)) && came && (!may || !all.some((t) => /demo/.test(t))), `the first time here, till ${what} comes: the header names no agent, then the right one`, { before, all });
+    }
+    let go1; site.hold = new Promise((r) => (go1 = r));
+    await open(PROD, { held: true });
+    ok("LO-unsaid-long", await until(DEMO, 4000), "...no answer for a few seconds: the demo, which answers", await ev("window.__who"));
+    // (at the other site, whose chats are its own: the demo's answer stays out of the ones below)
+    await open(DEV, { held: true });
+    const was = await ev(DEMO);
+    await ev(`(document.querySelector("#editor .mb, #editor textarea")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    await send("Input.insertText", { text: "hello there" });
+    await ev(`(document.getElementById("send").click(), true)`);
+    ok("LO-unsaid-sent", !was && await until(DEMO, 1200), "...something sent meanwhile: the demo has it, and the header says so", { was, who: await ev("window.__who") });
+    go1(); site.hold = null; await sleep(300);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: at.identifier });
+    await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
+  }
   // ---- one that may: offered as the site says so, then from the start
   site.may = () => ({ may: true });
   let release; site.hold = new Promise((r) => (release = r));

@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
-import { linuxAsked } from "./linux-may";
+import { linuxAsked, linuxUnsaid } from "./linux-may";
 import { RUNNER, connBar, goneHere, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
@@ -48,7 +48,8 @@ export function renderHeader() {
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}` : "";
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
-  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring"
+    || (linuxUnsaid() && !otherTabLive && pairing?.state !== "paired" && !goneHere(current()) && !inert(current())));
   if (waits) {
     // (as it is)
   } else if (on) {

@@ -17,6 +17,7 @@
 import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspace/linux-may";
 import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { goneHere, ranHere } from "./connection";
+import { hooks } from "./hooks";
 import { newChatWords } from "./host-agents";
 import { over, ran } from "./left";
 import { offerLinuxClaude } from "./linux";
@@ -32,6 +33,16 @@ export const onlyAsk = () => { document.querySelector("#empty .tries")?.remove()
 let asking: Promise<void> | null = null, asked = 0, anewNext = false;
 /** The answer is on its way. */
 export const linuxAsked = () => !!asking;
+/** Whether the site is still to say, for the first time since the page was loaded, if Claude and Codex are for this
+ *  account, no yes of its being kept: the header doesn't name the demo till then (three seconds at most, or till the
+ *  person sends something, which the demo answers). */
+let unsaid = true;
+export const linuxUnsaid = () => unsaid && uiNext() && !LINUX_PROTO;
+function said() {
+  if (!unsaid) return;
+  unsaid = false;
+  if (!LINUX_PROTO) { renderComposer(); renderHeader(); }
+}
 /** Whose Linux this tab's is, or was (undefined: none has begun). */
 let mine: string | null | undefined;
 export const linuxBegun = () => { mine ??= ownerNow(); };
@@ -113,6 +124,7 @@ export function followLinuxMay(anew = false, again = false): Promise<void> {
     newChatWords();
     renderAll();
   })();
+  void asking.then(said, said);
   drawn();
   return asking;
 }
@@ -138,6 +150,8 @@ function signedOut(why: "other" | "out") {
 export function startLinuxMay() {
   const m = missed;
   missed = "";
+  setTimeout(said, 3000);
+  hooks.sent.push(said);
   if ((m === "out" || m === "other") && LINUX_PROTO) signedOut(m); else void followLinuxMay(!!m);
 }
 /** …asked again by itself, twice a minute at most. */
