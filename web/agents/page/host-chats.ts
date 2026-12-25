@@ -14,7 +14,7 @@ import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
-import { callerOf, linkOf, openLink, type HostLink } from "./host-live";
+import { callerOf, linkOf, openLink, type HostLink, whyAway } from "./host-live";
 import { updatesOf } from "./host-update";
 
 // (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
@@ -89,6 +89,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
+    link.answers.add(() => void L.chats.recheck());
     link.busy ??= () => L.chats.chats.filter((c) => c.running).length;
     live.set(record.id, L);
     l = L;
@@ -143,7 +144,7 @@ export async function openHostChats(id: string) {
     if (gone()) return false;
     l = await connect(record!, redraw);
     if (gone()) return false;
-    if (!l.client) { toast(`Can't reach ${record!.name}: ${l.down}`, 4000); draw(); return false; }
+    if (!l.client) { toast(`Not connected: ${whyAway(record!.name, l.down)}`, 4000); draw(); return false; }
     return true;
   };
   const draftKey = (conv: string) => `${record!.id}:${conv}`;
@@ -153,7 +154,7 @@ export async function openHostChats(id: string) {
     if (!l) return;
     box();
     const problem = shown ? l.chats.problem(shown) : undefined;
-    state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : `Not connected: ${l.down ?? "connecting…"}`;
+    state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
     state.classList.toggle("hc-down", !l.client);
     const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
     list.innerHTML = chats.length

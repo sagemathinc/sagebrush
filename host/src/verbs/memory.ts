@@ -1,7 +1,8 @@
 // The verbs of memory (P6; memory/store.ts): what the person's clients do with the notes. Every call is from a paired
 // device of the person's (the transport checks that first), so these act as the person.
-//   memory.list {archived?, after?, max?}       -> {notes, more}      (by id; a page at most max notes and about
-//                                                                      4 MiB; archived ones only when asked)
+//   memory.list {archived?, after?, max?, since?}  -> {notes, more}   (by id; a page at most max notes and about
+//                                                                      4 MiB; archived ones only when asked; since: those
+//                                                                      made or changed from that time on)
 //   memory.search {query, max?}                 -> {notes}            (the current ones that match, best first)
 //   memory.write {kind, description, body?, scope?, replaces?, name?, triggers?, checks?, pr?, private?, pinned?}
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
@@ -54,12 +55,12 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
     name: "memory.list",
     params: (raw) => {
       const o = obj(raw);
-      only(o, [], ["archived", "after", "max"]);
+      only(o, [], ["archived", "after", "max", "since"]);
       const after = o.after === undefined ? "" : idOf(o, "after");
-      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000) };
+      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000), since: o.since === undefined ? 0 : int0(o, "since", 1, Number.MAX_SAFE_INTEGER) };
     },
     handler: (p) => {
-      const all = mem.all().filter((n) => (p.archived || !n.archived) && n.id > p.after).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const every = mem.all(), all = every.filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
       const notes = [];
       let bytes = 0;
       for (const n of all) {
@@ -67,7 +68,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
         if (notes.length >= p.max || (notes.length && bytes + k > PAGE_BYTES)) break;
         notes.push(n); bytes += k;
       }
-      return { notes, more: notes.length < all.length };
+      return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0) };
     },
   });
   t.register({

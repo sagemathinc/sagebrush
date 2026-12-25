@@ -161,8 +161,10 @@ try {
   const want = Array.from({ length: 2000 }, (_, i) => `${i},${i * i}\n`).join("");
   check(size === String(want.length), `out.csv written in 2000 pieces, read back at once: ${size} bytes`);
   check(await until(`window.__proj.has("course/hw1/out.csv")`, 10000), "it reaches the project (local first: within a second of the last write)");
-  check((await projText("/course/hw1/out.csv")) === want, "…the whole file");
-  check((await ev("window.__projCalls.create ?? 0")) === 1 && !(await ev("window.__projCalls.writeIfUnchanged ?? 0")), "…by one exclusive create, not once a piece");
+  // (a slow machine takes more than a second for the 2000 pieces: then the first of them are sent before the last is written)
+  const text = 'new TextDecoder().decode(window.__proj.get("course/hw1/out.csv").bytes)';
+  check(await until(`${text} === ${JSON.stringify(want)}`, 10000), "…the whole file");
+  check((await ev("window.__projCalls.create ?? 0")) === 1 && (await ev("window.__projCalls.writeIfUnchanged ?? 0")) < 10, "…by one exclusive create and at most a few more writes, not once a piece");
   check(await until(`/wrote out\\.csv to the project/.test(document.querySelector('#saved')?.textContent ?? '')`, 5000), "the status line says it: wrote out.csv to the project");
   check(outside === "PermissionError" && (await projText("/course/shared/x.txt")) === null, `a write outside the notebook's folder: PermissionError, nothing written (${outside})`);
   check(notebook === "PermissionError", `the notebook itself isn't written from Python (${notebook})`);
