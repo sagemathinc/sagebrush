@@ -1075,13 +1075,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const e = await host.ws.stat(cmPath());
       if (!e || e.trashed) return { content: null, base: null };
       const r = await host.ws.readUpTo(cmPath(), (2 << 20) + 1);
-      return { content: new TextDecoder().decode(r.content), base: r.entry.rev ?? 0 };
+      return { content: new TextDecoder().decode(r.content), base: `${r.entry.rev ?? 0} ${r.entry.fid ?? ""}` };
     },
     write: async (content: string, base: unknown) => {
       // (the test build only: the page test can write as an agent here, between this write's read and itself)
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexCommentsWrite?.();
       const bytes = new TextEncoder().encode(content);
-      if (base !== null) return host.ws.write(cmPath(), bytes, { base: base as number });
+      // (of the very file read: one a sync put at its path meanwhile may be at the same revision)
+      if (base !== null) { const [rev, fid] = (base as string).split(" "); return host.ws.write(cmPath(), bytes, { base: Number(rev), fid: fid || undefined }); }
       try { return await host.ws.createByPerson(cmPath(), { content: bytes }); } catch (e: any) { throw e?.code === "exists" ? Object.assign(new Error("made meanwhile"), { code: "conflict" }) : e; }
     },
   };
