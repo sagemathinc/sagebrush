@@ -158,12 +158,12 @@ async function letGo(h: Host) {
   for (const f of hooks.notebooks) f();
 }
 /** Those whose chat is gone, or whose interpreter has ended, are closed, as any file behind another chat is; of those that
- *  only wait, the ones left longest ago once there are many. (Not in the midst of a chat being left: its own are closed
+ *  only wait (one whose host hasn't said yet whether a cell runs isn't one), the ones left longest ago once there are many. (Not in the midst of a chat being left: its own are closed
  *  or go on by releaseHosts.) */
 function trim() {
   if (!uiNext()) return;
   const here = paneOf().id, behind = [...hosts].filter(([k, h]) => h.nb && ownerOf(k) !== here);
-  const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning()).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
+  const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning() && !h.nb!.kernel()?.unsure).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
   const close = [...behind.filter(([k, h]) => threadOf(ownerOf(k)) && !goesOn(h) && leftAt.has(h)), ...idle.slice(MAX_IDLE)];
   for (const [k, h] of behind) if (!threadOf(ownerOf(k))) void letGo(h);
   for (const [, h] of close) if (!h.unsaved?.()) void letGo(h);

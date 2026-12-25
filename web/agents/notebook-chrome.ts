@@ -117,7 +117,8 @@ export function notebookChrome(o: {
   //  shown, never among what the pane holds)
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);
   const folder = o.path.replace(/\/[^/]*$/, "") || "/";
-  let kstatus = "", alive = true, running = 0;
+  // (earlier: what runs is from before this page was loaded (place-notebook.ts), so no cell here says so)
+  let kstatus = "", alive = true, running = 0, earlier = false;
   const showWhere = () => { where.title = o.whereTitle?.() ?? ""; where.textContent = `${o.where()}${kstatus ? ` · ${kstatus}` : ""}`; };
   showWhere();
   // ---- the kernel's state: from the kernel's status (loading…, ready, error: …) and the cells running; an error keeps
@@ -126,11 +127,11 @@ export function notebookChrome(o: {
   const STATE_WORD: Record<KernelState, string> = { off: "not started", starting: "starting", idle: "idle", busy: "busy", error: "error" };
   const stateTitle = (s: KernelState) => ({
     off: `The kernel starts ${at()} at the first Run`, starting: `Starting the kernel ${at()}`, idle: `The kernel ${at()} is ready`,
-    busy: `The kernel ${at()} is running cells`, error: "The kernel failed: its details say why",
+    busy: earlier && !running ? `The kernel ${at()} is still running a cell from before this page was loaded` : `The kernel ${at()} is running cells`, error: "The kernel failed: its details say why",
   })[s];
   const at = () => (runsIn() === "this browser" ? "in this browser" : `on ${runsIn()}`);
   const showState = () => {
-    const s: KernelState = kstate === "idle" && running > 0 ? "busy" : kstate;
+    const s: KernelState = kstate === "idle" && (earlier || running > 0) ? "busy" : kstate;
     kbtn.dataset.state = s;
     kbtn.textContent = STATE_WORD[s];
     kbtn.title = `${stateTitle(s)} (details)`;
@@ -146,7 +147,7 @@ export function notebookChrome(o: {
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", `${STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate}${earlier && !running ? ", with a cell from before this page was loaded" : ""}`]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
@@ -172,7 +173,7 @@ export function notebookChrome(o: {
   const openPop = () => { drawPop(); kpop.hidden = false; kbtn.setAttribute("aria-expanded", "true"); (kpop.querySelector(".hnb-kerr") as HTMLElement | null)?.focus(); };
   kbtn.onclick = () => (kpop.hidden ? openPop() : closePop());
   kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(); kbtn.focus(); } });
-  const watch = new MutationObserver(() => { running = o.nbRoot.querySelectorAll(".cell.running, .cell.queued").length; top.classList.toggle("busy", running > 0); showState(); });
+  const watch = new MutationObserver(() => { running = o.nbRoot.querySelectorAll(".cell.running, .cell.queued").length; earlier = o.nbRoot.classList.contains("earlier"); top.classList.toggle("busy", earlier || running > 0); showState(); });
   watch.observe(o.nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const endRunStop = runOrStop(o.nbRoot, T.runAll, T.stop);
   const warn = (text: string, actions: { label: string; run: () => void }[] = []) => {
@@ -337,7 +338,7 @@ export function notebookChrome(o: {
   const shell = o.workspace ? shellTerminal({
     ws: async () => (await o.workspace?.()) ?? null, tab: TAB, base: SITE.href,
     open: async () => { throw new Error("open: not here (the Agents page's Files open what's in your workspace)"); },
-    here: async () => [{ tab: TAB, kind: "notebook", name: o.path.split("/").pop() ?? o.path, path: o.path, mode: o.comp()?.mode ?? "python", state: running ? "running" : "idle", since: Math.round(performance.timeOrigin) }],
+    here: async () => [{ tab: TAB, kind: "notebook", name: o.path.split("/").pop() ?? o.path, path: o.path, mode: o.comp()?.mode ?? "python", state: earlier || running ? "running" : "idle", since: Math.round(performance.timeOrigin) }],
     place: (root) => document.body.append(root),
     say: (t) => say(t, 5000),
     toggled: (term) => termItem.setAttribute("aria-pressed", String(!!term?.shown)),

@@ -34,7 +34,7 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 | `kernel.start {id, path}` | `{id, path}`; `id` is the page's own name for it, `path` an absolute `.ipynb` path |
 | `kernel.send {id, m, seq?}` | `{}`: a message for the interpreter, at most 4 MiB, taken in the order of the calls. `seq` is the page's number for it, from 1: a page that lost its connection sends again what wasn't answered, and the host takes each once |
 | `kernel.interrupt {id, upTo}` | `{}`: KeyboardInterrupt in the runs up to `upTo` |
-| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, lost?}`: the last message's number, and the last `seq` the host had |
+| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, runs, lost?}`: the last message's number, the last `seq` the host had, and the numbers of the runs that haven't ended (so a reloaded page knows that a cell still runs) |
 | `kernel.stop {id}` | `{stopped}`: by any connection of its device, attached or not |
 | `kernel.install {start?}` | `{version, size, got, state, error?}`: `state` is `none`, `installing`, `installed` or `failed`; `start: true` begins it |
 

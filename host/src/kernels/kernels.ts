@@ -65,8 +65,8 @@ type Kernel = {
   kept: Kept[]; keptBytes: number; n: number;
   /** the last message that's no longer kept (0: none) */
   lostTo: number;
-  /** it was given something to run: it may hold variables */
-  used: boolean;
+  /** it was given something to run: it may hold variables; and the runs that haven't ended, by their numbers */
+  used: boolean; runs: Set<number>;
   /** the number of the last message its page sent (0: none numbered) */
   seq: number;
   timer?: ReturnType<typeof setTimeout>; ended: boolean;
@@ -184,7 +184,9 @@ export function openKernels(o: KernelsOptions) {
       const i = k.kept.findIndex((y) => !y.mark && y.bytes), [old] = k.kept.splice(Math.max(i, 0), 1);
       k.keptBytes -= old.bytes; k.lostTo = Math.max(k.lostTo, old.n);
     }
-    if ((kept.m as { ready?: unknown } | undefined)?.ready === true) k.isUp();
+    const said1 = kept.m as { ready?: unknown; id?: unknown; done?: unknown; skipped?: unknown } | undefined;
+    if (said1?.ready === true) k.isUp();
+    if (said1?.done === true || said1?.skipped === true) k.runs.delete(said1.id as number);
     tell(k, "kernel.msg", said(k, kept));
   }
 
@@ -308,7 +310,7 @@ export function openKernels(o: KernelsOptions) {
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
       let isUp = () => {};
       const up = new Promise<void>((r) => { isUp = r; });
-      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, seq: 0, ended: false };
+      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, runs: new Set(), seq: 0, ended: false };
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
@@ -325,7 +327,8 @@ export function openKernels(o: KernelsOptions) {
       if (seq !== undefined && seq > k.seq + 1) throw new KernelError(`message ${k.seq + 1} comes first`, "out_of_order");
       post(k, "send", body);
       if (seq !== undefined) k.seq = seq;
-      if ((m as { code?: unknown }).code !== undefined) k.used = true;
+      const { code, id: run } = m as { code?: unknown; id?: unknown };
+      if (code !== undefined) { k.used = true; if (typeof run === "number") k.runs.add(run); }
       return {};
     },
     interrupt(page: Page, id: string, upTo: number) { post(mine(page, id), "interrupt", JSON.stringify({ upTo })); return {}; },
@@ -338,7 +341,7 @@ export function openKernels(o: KernelsOptions) {
       clearTimeout(k.timer);
       k.pages.set(page.id, page);
       for (const x of k.kept) if (x.n > have) page.notify("kernel.msg", said(k, x));
-      return { id, n: k.n, seq: k.seq, ...(have < k.lostTo ? { lost: true } : {}) };
+      return { id, n: k.n, seq: k.seq, runs: [...k.runs], ...(have < k.lostTo ? { lost: true } : {}) };
     },
     /** By any connection of its device: one whose own had dropped is on another by now. */
     stop(page: Page, id: string) {

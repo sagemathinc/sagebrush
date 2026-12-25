@@ -4,7 +4,8 @@
 //   kernel.send {id, m, seq?}    -> {}                 (a message for the interpreter, queued in the order of the calls;
 //                                                       seq: the page's number for it, so one sent again is taken once)
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)
-//   kernel.attach {id, have}     -> {id, n, seq, lost?} (after a dropped connection: the messages after `have` come first)
+//   kernel.attach {id, have}     -> {id, n, seq, runs, lost?} (after a dropped connection: the messages after `have` come first; `runs`: the
+//                                                       runs that haven't ended)
 //   kernel.stop {id}             -> {stopped}          (by any connection of its device)
 //   kernel.install {start?}      -> {version, size, got, state, error?} (the sagebrush program, where there is none: begun
 //                                                       with start: true, the person's yes; without, how it goes)

@@ -86,6 +86,14 @@ await run(A, "k1", 5, "big 600000");
 const big = msgs(A, "k1").find((x) => x.dropped);
 ok(big?.dropped > 600_000 && big.dropped < 600_100 && big.m === undefined && (await run(A, "k1", 6, "echo after")) === "after", "a message over the limit is said by its size, and the next ones come", big);
 
+// which runs haven't ended: what a page that comes back is told
+await A.call("kernel.send", { id: "k1", m: { id: 60, code: "wait 5000" } }); await A.call("kernel.send", { id: "k1", m: { id: 61, code: "echo q" } });
+await until(() => msgs(A, "k1").some((x) => x.m?.id === 60 && x.m.start));
+const going = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
+await A.call("kernel.interrupt", { id: "k1", upTo: 60 }); await over(A, "k1", 61);
+const none1 = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
+ok(going?.join() === "60,61" && none1?.length === 0, "kernel.attach says which runs haven't ended: one running, one waiting; none once both have", [going, none1]);
+
 // the connection drops: the same device takes it back
 const have = msgs(A, "k1").at(-1).n;
 await A.call("kernel.send", { id: "k1", m: { id: 7, code: "wait 10" } });

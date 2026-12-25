@@ -116,6 +116,34 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   ok(/ended while this page was away \(stopped\)/.test(g.got.find((m) => m.failed)?.failed ?? "") && freed && !h2.called("kernel.start").length, "one that ended meanwhile: said, and none started", g.got);
 }
 
+// a page loaded again while a run goes on there: it knows, till the run ends, and Stop reaches it
+{
+  const took = () => ({ id: "nbr", next: 7, release() {} });
+  let runs = [6, 7]; const h = fakeHost({ "kernel.attach": (p) => ({ result: { id: p.id, n: 40, seq: 9, runs } }) });
+  let told = 0;
+  const a = worker(h, { took: took(), before: () => told++ });
+  ok(a.w.unsure === false && a.w.earlier.size === 0, "(not begun yet)");
+  await until(() => a.got.some((m) => m.ready), 2000);
+  ok([...a.w.earlier].join() === "6,7" && !a.w.unsure && told === 1, "taken back while two runs go on: known", [...a.w.earlier]);
+  a.w.interruptEarlier(); await sleep(10);
+  ok(h.called("kernel.interrupt")[0]?.upTo === 7, "Stop reaches them", h.called("kernel.interrupt"));
+  h.tell("kernel.msg", { id: "nbr", n: 41, m: { id: 6, done: true, error: true } });
+  ok([...a.w.earlier].join() === "7" && told === 1, "one ended: the other goes on");
+  h.tell("kernel.msg", { id: "nbr", n: 42, m: { id: 7, skipped: true } });
+  ok(a.w.earlier.size === 0 && told === 2 && !a.got.some((m) => m.id !== undefined), "both ended: known, and nothing of them shown here", a.got);
+  // (one that ends as the host answers: its answer is from before)
+  runs = [7]; const h2 = fakeHost({ "kernel.attach": (p) => { h2.tell("kernel.msg", { id: "nbr", n: 41, m: { id: 7, done: true } }); return { result: { id: p.id, n: 40, seq: 9, runs } }; } }), b = worker(h2, { took: took() });
+  await until(() => b.got.some((m) => m.ready), 2000);
+  ok(b.w.earlier.size === 0 && !b.w.unsure, "one that ended meanwhile isn't taken for running");
+  // (an older host doesn't say: not known, till a run of this page's has ended)
+  const h3 = fakeHost(), c = worker(h3, { took: took() });
+  await until(() => c.got.some((m) => m.ready), 2000);
+  ok(c.w.unsure && c.w.earlier.size === 0, "a host that doesn't say: it isn't known");
+  c.w.postMessage({ id: 1, code: "1" }); await sleep(10);
+  h3.tell("kernel.msg", { id: "nbr", n: 1, m: { id: 8, done: true } });
+  ok(!c.w.unsure && c.got.some((m) => m.id === 1 && m.done), "…till a run of this page's ended: those before it had too", c.got);
+}
+
 // with the notebook's kernel: questions never wait for ever, and never start a kernel
 {
   const h = fakeHost(); let made = 0;

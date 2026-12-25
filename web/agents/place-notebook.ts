@@ -37,7 +37,7 @@ export type PlaceNotebook = {
   isRunning(): boolean;
   interrupt(): void;
   /** Its interpreter now (notebook-artifact.ts NotebookHost). */
-  kernel(): { running: boolean; on?: string } | null;
+  kernel(): { running: boolean; on?: string; unsure?: boolean } | null;
   stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
@@ -168,8 +168,11 @@ export function mountPlaceNotebook(o: {
     } : undefined,
   });
   o.box.replaceChildren(chrome.top, art, chrome.warning);
+  // (nbRoot's class `earlier`: the host's kernel still runs what it was given before this page was loaded; no cell shows
+  //  it, and the notebook counts as running all the same)
+  const before = () => { const w = kernel?.worker; nbRoot.classList.toggle("earlier", w instanceof HostKernelWorker && w.earlier.size > 0); };
   const watch = new MutationObserver(() => {
-    const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
+    const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length + (nbRoot.classList.contains("earlier") ? 1 : 0);
     const was = running;
     running = n;
     if ((n > 0) !== (was > 0)) o.running?.(n > 0);
@@ -281,6 +284,7 @@ export function mountPlaceNotebook(o: {
         const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, ...(took ? { took } : {}), status: (t) => { if (alive && onHost) chrome.status(t); },
           // (its variables gone with nothing waiting on it: the outputs are stale; with something, restart() says so)
           ended: () => { if (alive && k.worker === w) k.emit("restart"); },
+          before: () => { if (alive && k.worker === w) { before(); o.kernelChanged?.(); } },
           say: (t) => sayKernel(t), cannot: (t, offer) => sayKernel(t, offer ? [{ label: `Install it (${Math.round(offer.size / 1e6)} MB)`, run: () => void install() }, here] : [here]) });
         took = null;
         return w;
@@ -314,6 +318,14 @@ export function mountPlaceNotebook(o: {
     const interrupt = k.interrupt.bind(k);
     k.interrupt = (message?: string) => {
       if (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
+      const w = k.worker;
+      // (only what was running before this page was loaded: the kernel here has no run to interrupt, and would restart)
+      if (w instanceof HostKernelWorker && w.earlier.size && !k.pending.size) {
+        w.interruptEarlier();
+        // (one that doesn't stop, as for a run of this page's)
+        setTimeout(() => { if (alive && k.worker === w && !w.dead && w.earlier.size && w.reachable) k.restart(message); }, 2000);
+        return;
+      }
       return interrupt(message);
     };
     const store = {
@@ -365,7 +377,7 @@ export function mountPlaceNotebook(o: {
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
-    k.on("restart", () => { ran = new Map(); delete k.ranAs; o.kernelChanged?.(); });
+    k.on("restart", () => { ran = new Map(); delete k.ranAs; before(); o.kernelChanged?.(); });
     try { await made.attach(store); } catch (e) { back0?.release(); throw e; }
     if (!alive) { back0?.release(); return; }
     comp = made;
@@ -446,7 +458,7 @@ export function mountPlaceNotebook(o: {
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     // (one of its host that has ended stays in `worker` till the next Run)
-    kernel: () => (alive && kernel?.worker && !kernel.worker.dead ? { running: running > 0, ...(onHost ? { on: host!.label } : {}) } : null),
+    kernel: () => (alive && kernel?.worker && !kernel.worker.dead ? { running: running > 0, ...(onHost ? { on: host!.label } : {}), ...(kernel.worker.unsure ? { unsure: true } : {}) } : null),
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); } },
     interrupt: () => comp?.interrupt(),
     baseSha: () => doc.baseSha(),

@@ -139,6 +139,8 @@ export type HostKernelOptions = {
   took?: Taken;
   /** the connection's word ("" when there's nothing to say) */
   status(text: string): void;
+  /** whether a run from before this page was loaded still goes on there has changed (earlier, unsure) */
+  before?(): void;
   /** something the person should know that ends nothing (output lost, or too large) */
   say(text: string): void;
   /** it ended by itself, or never started */
@@ -154,6 +156,12 @@ export class HostKernelWorker {
   /** ended: nothing more goes to it (place-notebook.ts starts another at the next Run) */
   dead = false;
   id = "";
+  /** the runs from before this page was loaded that still go on there: no cell shown here says so */
+  readonly earlier = new Set<number>();
+  /** it isn't known yet whether there are any (the host hasn't answered, or it's an older one that doesn't say) */
+  unsure = false;
+  /** (those that ended since: the host's answer may be from before) */
+  private past = new Set<number>();
   private key: string;
   private live = false;
   /** (the host started it, or had it from before) */
@@ -192,6 +200,8 @@ export class HostKernelWorker {
   }
   /** Stop: the runs up to `upTo`. */
   interrupt(upTo: number) { if (!this.dead && this.live) void this.o.place.conn.call("kernel.interrupt", { id: this.id, upTo: upTo + this.base }); }
+  /** Stop, with none of this page's runs: the earlier ones. */
+  interruptEarlier() { this.interrupt(0); }
   /** Whether a Stop would reach it now. */
   get reachable() { return this.live && this.o.place.conn.online(); }
   terminate() {
@@ -206,7 +216,7 @@ export class HostKernelWorker {
     const k = this.o.took;
     if (!k) { await this.fresh(); return; }
     if (this.dead) { k.release(); return; }
-    this.release = k.release; this.id = k.id; this.base = k.next; this.have = NOTHING_BEFORE; this.there = true;
+    this.release = k.release; this.id = k.id; this.base = k.next; this.have = NOTHING_BEFORE; this.there = true; this.unsure = k.next > 0;
     await this.join();
   }
   private async fresh() {
@@ -258,8 +268,9 @@ export class HostKernelWorker {
       if (this.dead) return;
       const r = await conn.call("kernel.attach", { id: this.id, have: this.have });
       if (this.dead) return;
-      const a = r.result as { n: number; seq: number; lost?: boolean } | undefined;
+      const a = r.result as { n: number; seq: number; runs?: unknown; lost?: boolean } | undefined;
       if (a) {
+        if (this.base && Array.isArray(a.runs)) { this.earlier.clear(); for (const x of a.runs) if (x <= this.base && !this.past.has(x)) this.earlier.add(x); this.unsure = false; }
         if (first) {
           this.have = a.n; this.seq = a.seq; this.ready = true;
           this.onmessage?.({ data: { ready: true, version: this.o.took?.version ?? "" } });
@@ -271,6 +282,7 @@ export class HostKernelWorker {
         for (const x of this.out) x.flying = false;
         this.out = this.out.filter((x) => x.seq > a.seq);
         this.joined();
+        this.o.before?.();
         return;
       }
       if (!r.error) { this.later(() => void this.join()); return; }
@@ -331,6 +343,7 @@ export class HostKernelWorker {
   private told(method: string, params: unknown) {
     const p = params as { id?: unknown; n?: unknown; m?: unknown; dropped?: unknown; why?: unknown } | null;
     if (this.dead || !p || p.id !== this.id) return;
+    if (this.base) this.ended(p.m as Record<string, unknown> | undefined);
     if (method === "kernel.exit") { this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
     if (method !== "kernel.msg" || typeof p.n !== "number" || p.n <= this.have) return;
     this.have = p.n;
@@ -350,6 +363,15 @@ export class HostKernelWorker {
     this.onmessage?.({ data: m });
   }
 
+  /** One of its runs is over: an earlier one, or one of this page's, which every earlier one came before. */
+  private ended(m: Record<string, unknown> | undefined) {
+    if (typeof m?.id !== "number" || (m.done !== true && m.skipped !== true)) return;
+    const was = this.earlier.size > 0 || this.unsure;
+    if (m.id <= this.base) { this.past.add(m.id); this.earlier.delete(m.id); }
+    else { this.earlier.clear(); this.unsure = false; }
+    if (was && !this.earlier.size && !this.unsure) this.o.before?.();
+  }
+
   // ---- its end, and what's kept of it
   /** The questions no answer will come to, ended. */
   private unanswered() { const ids = [...this.asked]; this.asked.clear(); for (const id of ids) this.onmessage?.({ data: { id, unanswered: true } }); }
@@ -365,7 +387,7 @@ export class HostKernelWorker {
     this.o.ended();
   }
   private finish(gone = true) {
-    this.dead = true; this.live = false;
+    this.dead = true; this.live = false; this.earlier.clear(); this.unsure = false;
     clearTimeout(this.again); clearTimeout(this.retry);
     for (const f of this.off) f();
     if (gone) edit(this.key, this.id, () => null);

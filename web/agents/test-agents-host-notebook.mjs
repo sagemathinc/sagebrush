@@ -41,7 +41,7 @@ mkdirSync(join(home, "proj"));
 writeFileSync(join(home, "proj", "secret.txt"), "only-on-the-host");
 const CODE = {
   first: `import os\nx = 41\nopen("runs.txt", "a").write("+")\nprint(os.path.basename(os.getcwd()), open("secret.txt").read())`,
-  long: `import time as t1\nfor i1 in range(600):\n    t1.sleep(0.1)`,
+  long: `import time as t1\nfor i1 in range(6000):\n    t1.sleep(0.1)`,
   after: `print("x is", x)`,
   ticks: `import time as t2\nfor i2 in range(30):\n    print("t%d;" % i2, end="", flush=True)\n    t2.sleep(0.1)`,
   where: `import os.path as p3\nprint("sees it:", p3.exists("secret.txt"))`,
@@ -55,6 +55,9 @@ const CODE = {
 };
 const file = join(home, "proj", "run.ipynb");
 writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+// (four more, of one short cell, that run in this browser: the page keeps so many idle interpreters behind a chat)
+const MORE = ["n1", "n2", "n3", "n4"], SHORT = `print("short")`;
+for (const f of MORE) writeFileSync(join(home, "proj", `${f}.ipynb`), JSON.stringify({ cells: [{ cell_type: "code", id: "s", metadata: {}, source: SHORT, execution_count: null, outputs: [] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -240,7 +243,7 @@ try {
 
   // ---- its chat left while a cell runs: it goes on on its host, Activity says where, and it's there again
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
+  const book = `[...document.querySelectorAll(".act-books .act-run")].find((b) => /run\\.ipynb/.test(b.innerText))`, bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const chat = () => ev(`new URLSearchParams(location.search).get("chat")`);
   const leave = async () => {
     const was = await chat();
@@ -258,6 +261,38 @@ try {
   await press(bookButton("Open"));
   await opened();
   ok("HN-left-back", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 20000) && H.kernels.count() === 1, "opened from there: all the cell printed meanwhile, once", await ev(out("ticks")));
+  // …loaded again while a cell runs: it's known that one does, though no cell here shows it, so what makes room for
+  //  other notebooks never ends it; and Stop reaches it, its variables kept
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 20000);
+  await sleep(1200);
+  await send("Page.reload");
+  await sleep(500);
+  await until(loaded);
+  if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
+  const stopShown = `!!document.querySelector('#artifacts [data-nb="stop"]:not([hidden])')?.offsetParent`;
+  ok("HN-earlier", await seen(`/busy/.test(${word("hnb-kstate")}) && ${stopShown}`, 15000) && !(await ev(`!!${nb}.querySelector(".cell.running, .cell.queued")`)), "loaded again while a cell runs: the kernel is said to be busy, and Stop is there", await ev(`[${word("hnb-kstate")}, ${word("hnb-warn")}]`));
+  await shot("earlier");
+  await leave();
+  await ev(`(() => { const k = "sb-host-kernels-v1", v = JSON.parse(localStorage.getItem(k)); for (const f of ${JSON.stringify(MORE)}) v[${JSON.stringify(LOC)} + "\\u0000/proj/" + f + ".ipynb"] = { here: true }; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  const short = `[...${nb}.querySelectorAll(".cell")].find((c) => c.querySelector("textarea")?.value === ${JSON.stringify(SHORT)})`;
+  for (const f of MORE) {
+    if (!(await ev(`!!${row(f + ".ipynb")}`))) { await until(`!!${row("proj")}`, 15000); await press(row("proj")); await until(`!!${row(f + ".ipynb")}`, 10000); }
+    await press(row(f + ".ipynb"));
+    await until(`document.querySelector('#artifacts .tab.on')?.textContent.includes(${JSON.stringify(f)}) && !!${nb} && !!${short}`, 20000);
+    await press(`${short}.querySelector(".runb")`);
+    await until(`${short}.querySelector(".out")?.innerText.trim() === "short" && !/running|queued/.test(${short}.className)`, 60000);
+  }
+  await leave();
+  await sleep(1500);
+  await act();
+  ok("HN-earlier-kept", await seen(`/Running on lab box/.test(${book}?.innerText)`, 8000) && H.kernels.count() === 1, "four other notebooks run and left: the running one isn't ended to make room, and Activity says it runs", [H.kernels.count(), await ev(`document.querySelector(".act-books")?.innerText`)]);
+  await press(bookButton("Stop"));
+  ok("HN-earlier-stop", await seen(`/Idle on lab box/.test(${book}?.innerText)`, 10000) && H.kernels.count() === 1, "Stop there stops it, and its kernel goes on", [H.kernels.count(), await ev(`${book}?.innerText`)]);
+  await press(bookButton("Open"));
+  await opened();
+  await run("after");
+  ok("HN-earlier-vars", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 20000) && H.kernels.count() === 1, "…with its variables", await ev(out("after")));
   await leave();
   await act();
   await until(`!!${bookButton("Shut down")}`, 10000);
@@ -286,6 +321,8 @@ try {
   await press(`document.querySelector('.win [data-key="close"]')`);
   await sleep(1000);
   await run("first");
+  // (the cell's own answer, not one to a start the page made by itself for the cells the restart ended)
+  await until(`/isn.t there yet/.test(${out("first")}) && ${idle("first")}`, 30000);
   ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
   const button = (t) => `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;
   ok("HN-install-offer", await ev(`!!${button("Install it (")} && !!${button("Run in this browser")}`), "…installing it offered, and running here", await ev(word("hnb-warn")));
@@ -293,6 +330,7 @@ try {
   await shot("install");
   there = true;
   await press(button("Install it ("));
+  await onHost(() => H.kernels.install(false).state === "installed", 30000);
   ok("HN-install", await seen(`!document.querySelector('#artifacts .hnb-warn:not([hidden])')`, 30000) && H.kernels.install(false).state === "installed", "Install it: the program is on the host", await ev(word("hnb-warn")));
   await run("first");
   ok("HN-install-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 60000), "…and cells run there", await ev(out("first")));

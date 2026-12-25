@@ -164,7 +164,7 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
 /** Run all and Stop: one shows, by whether a cell in `cells` is running or waiting to. Returns its end. */
 export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLElement) {
   const showBusy = () => {
-    const busy = !!cells.querySelector(".cell.running, .cell.queued");
+    const busy = cells.classList.contains("earlier") || !!cells.querySelector(".cell.running, .cell.queued");
     runAll.hidden = busy;
     stop.hidden = !busy;
   };
