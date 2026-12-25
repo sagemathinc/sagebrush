@@ -4,7 +4,7 @@
 // memory, and the gardener.
 //   bun host/test/test-messages.mjs
 // ci: checks.1 order=61 runner=bun
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
@@ -76,6 +76,25 @@ try {
   ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file");
   { const { other } = ownEntries(join(home, "state")); ok(other.length === 0, "a host that has been used: every file in its folder is one uninstall knows for its own (src/release/own.ts)", other); }
 
+  // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
+  for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
+    H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `short-${key.length}`, key });
+    const sent = await tool(a, "send_message", { to: "lite-tests", text: `the ${fruit} endpoint takes ${key}, not\n${key}s` });
+    const got = (await client.call("chat.events", { conversation: b, after: 0 })).result.events.filter((e) => e.method === "chat.message" && e.params.text.includes(`${fruit} endpoint`)).at(-1)?.params.text;
+    ok(/^Delivered/.test(sent.text) && /\[key\] is in its place/.test(sent.text) && got === `the ${fruit} endpoint takes [key], not\n[key]s`, `a message with a model's key of ${key.length} characters: delivered with [key] in its place, and its sender told`, [sent.text, got]);
+    const wrote = await tool(a, "memory_write", { kind: "fact", description: `The ${fruit} endpoint takes ${key}` }), id = /Kept as (\S+?) /.exec(wrote.text)?.[1];
+    ok(!wrote.isError && H.memory.get(id)?.description === `The ${fruit} endpoint takes [key]` && /\[key\] is in its place/.test(wrote.text), `a note with a model's key of ${key.length} characters: kept with [key] in its place, and its writer told`, wrote.text);
+    // (a note kept before the host knew the key, changed by the person over the channel, and by the agent)
+    const word = `Later-${fruit}`, was = [await tool(a, "memory_write", { kind: "fact", description: `One ${word}` }), await tool(a, "memory_write", { kind: "fact", description: `Two ${word}` })].map((r) => /Kept as (\S+?) /.exec(r.text)[1]);
+    const edited = (await client.call("memory.edit", { id: was[0], body: "x" })).result;
+    H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `later-${fruit}`, key: word });
+    const undone = (await client.call("memory.undo", { entry: edited.entry.id })).result, pinned = (await client.call("memory.change", { id: was[1], pinned: true })).result;
+    ok([undone, pinned].every((r) => /\[key\] is in its place/.test(r.warn)) && was.every((x) => / \[key\]$/.test(H.memory.get(x).description)), `…a key learned later (${word.length} characters): the person's undo and pin mask it and say so`, [undone, pinned]);
+    const third = /Kept as (\S+?) /.exec((await tool(a, "memory_write", { kind: "fact", description: `Three abcd${word.length}efgh` })).text)[1];
+    H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `third-${fruit}`, key: `abcd${word.length}efgh` });
+    ok(/^Archived .* Note: .*\[key\] is in its place/.test((await tool(a, "memory_archive", { id: third })).text), "…and an agent's archiving it");
+  }
+
   // ---- the rate guard
   let last;
   for (let i = 0; i <= PER_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
@@ -103,6 +122,89 @@ try {
   ok((await client.call("messages.set", { conversation: d, handle: "lone-wolf", tags: ["solo"] })).error?.code === -32602, "…and never given again (nothing meant for the old agent reaches a new one)");
 } finally {
   H.stop();
+}
+
+// ---- keys of 8 to 15 characters, some learned after the message was sent (a stand-in for the conversations)
+{
+  const [x, y] = ["a".repeat(16), "b".repeat(16)], K = "samplexy";
+  let t = 1_900_000_000_000;
+  const kit = (name, how = "started") => {
+    const k = { sent: [], known: [], fail: false, state: new Map(), dir: join(home, name) };
+    const chats = { get: (c) => ({ meta: { title: c } }), exists: () => true, messageState: (_c, id) => k.state.get(id) ?? null, send: (_c, m) => { if (k.fail) throw new Error("not started"); k.sent.push(m.text); if (how === "queued") k.state.set(m.id, { state: "queued" }); return how; } };
+    k.start = () => { k.M?.stop(); k.M = openMessages({ dir: k.dir, chats, known: () => k.known, now: () => t, retryMs: 3_600_000 }); };
+    k.start();
+    k.M.setAgent(x, { handle: "alpha", tags: ["t"] });
+    k.M.setAgent(y, { handle: "beta", tags: ["t"] });
+    k.files = () => ["agents.json", "rates.json"].map((f) => { try { return readFileSync(join(k.dir, f), "utf8"); } catch { return ""; } }).join("\n").toLowerCase();
+    return k;
+  };
+  for (const again of [false, true]) {
+    const k = kit(`mask-held${again}`), words = again ? "held, after a restart" : "held";
+    k.M.setPaused(true);
+    k.M.send(x, "beta", `hello ${K}`);
+    k.known.push(K);
+    if (again) k.start();
+    ok(k.M.held()[0].text === "hello [key]" && k.M.held()[0].sent === undefined, `${words}: a key learned since is masked where it's listed`, k.M.held());
+    ok(/already held/.test(k.M.send(x, "beta", `hello ${K}`)) && k.M.held().length === 1, `${words}: the same message sent again once its key is known: held once`);
+    k.fail = true;
+    k.M.setPaused(false);
+    ok(k.M.held().length === 1 && !k.files().includes(K), `${words}: it couldn't be delivered: masked in the files it waits in`, k.files());
+    k.M.setPaused(true);
+    ok(/already held/.test(k.M.send(x, "beta", `hello ${K}`)), `${words}: …and still known as the one sent`);
+    k.fail = false;
+    ok(k.M.setPaused(false).delivered === 1 && k.sent.length === 1 && k.sent[0] === "hello [key]", `${words}: delivered once, masked`, k.sent);
+    ok(/already/.test(k.M.send(x, "beta", `hello ${K}`)) && k.sent.length === 1, `${words}: sent again just after its delivery: once`, k.sent);
+    ok(/^Delivered/.test(k.M.send(x, "beta", "hello other")), `${words}: another message goes`);
+    k.M.stop();
+  }
+  {
+    const k = kit("mask-retried");
+    k.M.setPaused(true);
+    k.M.send(x, "beta", `later ${K}`);
+    k.fail = true;
+    k.M.setPaused(false);
+    k.known.push(K);
+    k.fail = false;
+    k.M.send(x, "beta", "next");
+    ok(k.sent.join() === "later [key],next", "its key learned while it waits to be tried again: delivered masked", k.sent);
+    k.M.stop();
+  }
+  {
+    const k = kit("mask-queued", "queued");
+    k.M.send(x, "beta", `wait ${K}`);
+    k.known.push(K);
+    k.start();
+    ok(/already waits/.test(k.M.send(x, "beta", `wait ${K}`)) && k.sent.length === 1, "in its queue: the same message sent again once its key is known, after a restart: once", k.sent);
+    const said = k.M.send(x, "beta", `new ${K}`);
+    ok(/^Delivered to @beta\. A key this host knows was in it: \[key\] is in its place\.$/.test(said) && k.sent[1] === "new [key]" && /already waits/.test(k.M.send(x, "beta", `new ${K}`)), "a message with a known key: masked, its sender told, and known when it's sent again", said);
+    k.M.stop();
+  }
+  {
+    // (the repeat guard's history: a file from before has the texts)
+    const k = kit("mask-rates");
+    k.M.send(x, "beta", `first ${K}`);
+    ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
+    k.M.stop();
+    const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
+    d.data.recent["alpha>beta"] = [`status ${K} #`, `status ${K} #`];
+    d.data.sends = {};
+    writeFileSync(f, JSON.stringify(d));
+    k.known.push(K);
+    k.start();
+    ok(/3 times in a row/.test(k.M.send(x, "beta", `status ${K} 3`)) && !k.files().includes(K), "…one that has them: still counted, and written again without them", k.files());
+    k.M.stop();
+  }
+  {
+    const k = kit("mask-held-old");
+    k.M.setPaused(true);
+    k.M.send(x, "beta", "plain one");
+    ok(!("sent" in JSON.parse(readFileSync(join(k.dir, "agents.json"), "utf8")).data.held[0]) && /already held/.test(k.M.send(x, "beta", "plain one")), "a held message with no key in it is kept as before");
+    k.known.push("k7Qp-2xZ");
+    k.M.setPaused(false);
+    const text = '  k7Qp-2x Z, k7qp-2xz, [key]\t"q" \\ $& $1\r\n\n\u6f22\u{1f600}\u200b e\u0301  end \n', said = k.M.send(x, "beta", text);
+    ok(said === "Delivered to @beta." && k.sent.at(-1) === text, "a message without a key: delivered byte for byte as given", [said, k.sent.at(-1)]);
+    k.M.stop();
+  }
 }
 
 // ---- held messages, on their own (a stand-in for the conversations)

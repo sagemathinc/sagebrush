@@ -110,7 +110,8 @@ encrypted:
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
-| `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
+| `src/verbs/device.ts` | `hello`, `ping`, `device.add`, `device.remove`, `device.list` |
+| `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
 | `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
 
@@ -190,7 +191,7 @@ matters.
 | P2 | host core: conversations, the Claude Code and Codex drivers, pinned installs, MCP, terminal; the page's `page.ts` split first |
 | P3 | install, service, signed upgrades, releases; `sagebrush host` in the `sagebrush` executable |
 | P4 | files and addresses on hosts |
-| P5 | notebooks on hosts |
+| P5 | notebooks on hosts (the host's half: `src/kernels/`, `src/verbs/kernel.ts`, [docs/notebooks.md](docs/notebooks.md)) |
 | P6 | agents together: messages, memory, cross-chat reading, search |
 | P7 | sensors |
 | P8 | open models (Pi's agent loop) and isolation profiles |

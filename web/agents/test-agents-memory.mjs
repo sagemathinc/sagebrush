@@ -188,9 +188,11 @@ try {
   await press("approve");
   ok("M-brief-back", await said(/aren't given it/) && !(await note(brief)).approved, "and the approval taken back");
 
-  // ---- changed, pinned, put away
+  // ---- changed, pinned, put away (a short key the computer learned since is in the note: masked, and said)
+  const learn = (key) => H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: key.slice(0, 4), key });
+  learn("onerror=window");
   await press(`note ${ID}/${fact}`); await press(`pinned ${ID}/${fact}`);
-  ok("M-pin", await said(/^Pinned/) && (await note(fact)).pinned, "pinned");
+  ok("M-pin", await said(/^Pinned.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
   await press(`edit ${ID}/${fact}`);
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text"))}); e.focus(); e.setSelectionRange(0, 0); })()`);
   await send("Input.insertText", { text: "Words of mine. " });
@@ -206,8 +208,9 @@ try {
   await press("log");
   ok("M-log", await has(D + ".win-body", /edited/, 5000) && /Words of mine/.test(await body()), "What changed lists it, with the words before and after", await body());
   await shot("memory-log");
+  learn("Measured");
   await press(`undo ${ID}`);
-  ok("M-undo", await said(/Put back/) && !(await note(fact)).body.startsWith("Words of mine"), "and puts it back");
+  ok("M-undo", await said(/Put back.*A key this host knows was in it/) && !(await note(fact)).body.startsWith("Words of mine"), "and puts it back");
   await press("all");
   await press(`note ${ID}/${fact}`); if (!(await ev(`!!document.querySelector(${JSON.stringify(key("archived"))})`))) await press(`note ${ID}/${fact}`);
   await press("archived");
