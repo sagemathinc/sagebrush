@@ -9678,6 +9678,80 @@ async function sealedOtherAnswers() {
   }
 }
 
+async function sealedFollowsNewest() {
+  // (the first change after a rebuild follows this device's newest accepted envelope, whatever that was: a folder, a release
+  // or a key declaration; named so where the change names it, and another device's own check of the log agrees)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, the first change after a rebuild";
+  await f.provider.chain(true);
+  const a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    const ns = nsOf(a), link = () => metaGet(wa.ws, `sync:${ns}:sealedPrev`);
+    const adds = await threeAdds(id, wa, a, "/n.txt");
+    let i = 0;
+    for (const newest of ["a folder", "a release", "a key declaration"]) {
+      const was = (await link()).dseq;
+      if (newest === "a folder") await wa.mkdir("/n0");
+      else if (newest === "a release") await a.testRelease(adds.slice(0, 1));
+      else check((await outcome(a.docDeclarations().declare(await declFor(f, f.provider, crypto.randomUUID(), 1)), 15_000)).ok, `${t}, ${newest}: (declared)`);
+      check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0 && (await link()).dseq === was + 1, 15_000), `${t}, ${newest}: (accepted)`);
+      const top = await link(), passes = a.stats.rebuildPasses;
+      await ctl("log", { reset: true });
+      await obligeRebuild(wa, ns);
+      a.kick();
+      check(await until(async () => a.stats.rebuildPasses === passes + 1 && (await settled(wa, a)), 15_000) && J([(await link()).dseq, (await link()).hash]) === J([top.dseq, top.hash]), `${t}, ${newest}: rebuilt, that one still the newest: ` + J([top, await link()]));
+      await wa.mkdir(`/first${++i}`);
+      check(await until(async () => !!(await wb.stat(`/first${i}`)), 15_000), `${t}, ${newest}: it goes up: ` + J([a.status, a.debug().halted]));
+      const sent = itemsOf(sealedSends(await ctl("log")));
+      check(sent.length === 1 && sent[0].dseq === top.dseq + 1 && (sent[0].after === undefined || sent[0].after === top.hash), `${t}, ${newest}: sent once, after it: ` + J(sent.map((o) => [o.dseq, o.after])));
+    }
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedNothingDecided() {
+  // (a server that decides nothing of what it is sent: sent again after longer and longer waits, the log read on, then read
+  // back whole; decided again, everything goes up, no halt)
+  const f = await sealedFixture(await account()), w = await fresh(), was = W.CLIENT.backoff, t = "sealed, nothing decided";
+  W.CLIENT.backoff = { ...was, min: 100, jitter: 0 };
+  let none = false;
+  const at = [], pulls = [];
+  class Deaf extends WebSocket {
+    set onmessage(g) { this.g = g; super.onmessage = g; }
+    send(x) {
+      const m = JSON.parse(x);
+      if (none && m.t === "pull_index") pulls.push(Date.now());
+      if (!none || m.t !== "sops") return super.send(x);
+      at.push(Date.now());
+      const ops = m.ops.map((o) => ({ dseq: o.dseq, undecided: true }));
+      setTimeout(() => this.g({ data: JSON.stringify({ t: "ack", req: m.req, ops }) }), 5);
+    }
+  }
+  const c = viewClient(w, { ...sealedWith(f), WebSocket: Deaf });
+  try {
+    check(await until(() => settled(w, c)), `${t}: synced`);
+    none = true;
+    await w.mkdir("/a");
+    await w.mkdir("/b");
+    check(await until(() => c.stats.rebuildPasses >= 1, 15_000), `${t}: the log read back after some tries: ` + J([at.length, c.status]));
+    const n = at.length, gaps = at.slice(1).map((x, i) => x - at[i]);
+    check(n === W.UNDECIDED.pulls + 1 && gaps[0] >= 100 && gaps[1] >= 200 && gaps[2] >= 400, `${t}: sent again after longer and longer waits: ` + J(gaps));
+    check(pulls.some((x) => x > at[2] && x < at[3]), `${t}: …the log read on before that: ` + J(pulls.length));
+    await sleep(1500);
+    check(at.length <= n + 2, `${t}: …never at full speed after it: ` + J([n, at.length]));
+    none = false;
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 20_000) && !c.debug().halted && !c.stats.sealedHalt, `${t}: decided again, all of it goes up: ` + J([c.status, c.debug().halted]));
+  } finally {
+    W.CLIENT.backoff = was;
+    await stop(c);
+  }
+}
+
 /** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
 async function syncedWhileOn() {
   // (a look at what is left to send, still under way when its connection ends or sync is stopped, says nothing over "offline" or
@@ -10425,6 +10499,8 @@ const CASES = {
   sealedLargeSaved,
   sealedPutAnswers,
   sealedOtherAnswers,
+  sealedFollowsNewest,
+  sealedNothingDecided,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)

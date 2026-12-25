@@ -228,6 +228,8 @@ const DOCS_UNDER_HALT: ReadonlySet<string> = new Set(["sealed-halt", "sealed-log
 /** The halts at an op of the log this device can't accept: no page is read under them, a rebuild's neither. */
 /** The server's answers for another op than the one sent: how many in a row until it is asked only once a day (tests set it). */
 export const OTHER_OP = { most: 8, restMs: 24 * 3_600_000 };
+/** Messages of which the server decided nothing, in a row, until the log is read on (tests set it). */
+export const UNDECIDED = { pulls: 3 };
 const REFUSED_PUTS = 3;
 const LOG_HALTS: ReadonlySet<string> = new Set(["sealed-halt", "sealed-unverified"]);
 const mismatchKey = (ns: string, dseq: number) => key(ns, "mismatch:" + String(dseq).padStart(16, "0"));
@@ -1451,6 +1453,17 @@ export class SyncClient {
     if (this.opts.e2e && results.some((d) => "seq" in d)) await this.timerOk(c.ns, "diverged");
     // (undecided ones, after a refusal in their message: sealed again, from the lowest, once nothing is in flight)
     if (results.some((d) => "undecided" in d)) c.resync = true;
+    // (nothing decided at all: what it was sealed after isn't this device's newest accepted one as the server has it.  Sent
+    // again after longer and longer waits, never at once; then the log is read on, which may have a newer one; then read
+    // back whole, by a rebuild, which goes on from the newest there)
+    if (results.length && results.every((d) => "undecided" in d)) {
+      await this.timerFail(c.ns, "ops");
+      const n = this.timers.get("ops")?.n ?? 0;
+      if (n > UNDECIDED.pulls) return this.otherOp(c, "the server decides nothing of what this device sends");
+      if (n === UNDECIDED.pulls) c.discover = true;
+      this.pull(c);
+      return this.kick();
+    }
     await this.timerOk(c.ns, "ops");
     const byDseq = new Map(p.recs.map((r) => [r.dseq, r]));
     const refused = results.filter((d): d is { dseq: number; code: string } => "code" in d);
