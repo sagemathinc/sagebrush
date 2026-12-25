@@ -49,7 +49,7 @@ Rows 10, 11, 64 and 67 were reworded in round 3 (after ANSWERS.md, before the co
 | 39 | text, lists and functions in & and |: error; NULL gives logical(0) | obs p5 `"a"&TRUE`, `NULL|"a"` / `NULL&TRUE` | 22:50 |
 | 40 | xor: TRUE if exactly one is; NA if one is missing; shape as & | page L; derivation: with one side open both outcomes are possible; obs p5 `xor(NA,TRUE)`, `xor(NA,FALSE)` / `xor(1,2)` | 22:50 |
 | 41 | xor: the warning about lengths comes twice; once before a shape error | obs p4 `xor(1:3,c(TRUE,FALSE))`; pd below | 22:50 |
-| 42 | && and \|\|: left to right, second side only when needed; numbers by zero; text, NULL, lists: error; longer: error; length 0 gives NA | page L for all but length 0; that: obs p5 `logical(0)&&TRUE` (NA) / `FALSE&&stop("x")`, `c(TRUE,TRUE)&&TRUE`; `NA&&stop("x")`, `"TRUE"&&TRUE` | r2 23:40 |
+| 42 | && and \|\|: left to right, second side only when needed; numbers by zero; text, NULL, lists: error; longer: error; length 0 gives NA; `` `&&`(x) `` with one or three operands: error (observed) | page L for all but length 0; that: obs p5 `logical(0)&&TRUE` (NA) / `FALSE&&stop("x")`, `c(TRUE,TRUE)&&TRUE`; `NA&&stop("x")`, `"TRUE"&&TRUE` | r2 23:40 |
 | 43 | any, all: empty arguments don't count and don't warn; a deciding value ends the search; NA if one was met; else FALSE / TRUE | page Any, All; cases 9, 10; obs p6 `any(TRUE,"a")` / `any(NA,1)` | 22:50 |
 | 44 | any, all: each argument looked at that isn't logical or whole gives a warning with its type | page Any; cases 2, 6, 9; obs p6 `any(0,1)` / `any(1,2)` | 22:50 |
 | 45 | text as logical: T, TRUE, true, True and F, FALSE, false, False; else NA | page H, Details, lists exactly these eight; obs p6, p8, pc `any("T")` / `any("t")` | r2 23:40 |

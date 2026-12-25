@@ -205,5 +205,8 @@
 ["sign(matrix(c(2.5, 3.1, 4.7, 5.2), 2, dimnames = list(c(\"r1\", \"r2\"), c(\"x\", \"y\"))))", "x y\nr1 1 1\nr2 1 1"],
 ["sum(sign(c(4.2, NA, 5.1, 3.9)))", "[1] NA"],
 ["sum(sign(iris$Sepal.Length[1:5]))", "[1] 5"],
-["x <- cumsum(1:5); sign(x - mean(x))", "[1] -1 -1 -1  1  1"]
+["x <- cumsum(1:5); sign(x - mean(x))", "[1] -1 -1 -1  1  1"],
+["`&&`(TRUE)", "Error: '&&' operator requires 2 arguments"],
+["`||`()", "Error: '||' operator requires 2 arguments"],
+["`&&`(TRUE,FALSE,TRUE)", "Error: '&&' operator requires 2 arguments"]
 ]

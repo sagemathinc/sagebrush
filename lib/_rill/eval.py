@@ -1283,6 +1283,10 @@ class Session:
             konts.append(("brace", e, 1))
             return "eval", args[0][1], None
         if name in ("&&", "||"):
+            if len(args) != 2:
+                if any(isinstance(x[1], Sym) and x[1].name == "..." for x in args):
+                    raise NotSupported("... as an operand of %s" % name)
+                raise RError("'%s' operator requires 2 arguments" % name)
             konts.append(("andand", e, 1, None))
             return "eval", args[0][1], None
         return self._find_function(e, self.frame, konts, None, False)
