@@ -15,6 +15,7 @@ import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { AGENT_NAMES, approvalsOf, HostChats, inShort, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
+import { IMAGE_NAME } from "../../workspace/image-store";
 import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
@@ -1026,6 +1027,17 @@ const hostAgents: import("./state").HostAgents = {
   placesChanged,
   past,
   attach: attachTo,
+  picture(id, path) {
+    const host = drafts.get(id)?.host ?? hostOf(id)?.record.id, c = host ? live.get(host)?.chats : undefined;
+    const name = /([^/]+)$/.exec(path)?.[1] ?? "";
+    // (only what attachTo writes, by the very path it says)
+    if (!host || !IMAGE_NAME.test(name) || path !== asRead(host, name, true) && path !== `Attachments/${name}`) return null;
+    return { key: `${host}\n${name}`, async read() {
+      const loc = locations().find((x) => x.id === `machine:${host}`);
+      if (!loc || !c) throw new Error("the host's files aren't open here.");
+      return (await loc.read(`/Attachments/${name}`)).bytes;
+    } };
+  },
   attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },
   hosts() {
     const pins = readJson<Record<string, true>>(PINS, {});
@@ -1090,12 +1102,14 @@ const hostAgents: import("./state").HostAgents = {
   },
 };
 
+/** An attached file's path as the host's agent reads it: its whole path, unless the agents work in the home folder
+ *  itself, where a short one does. */
+/** `held`: its chat has a mode of its own, and so a folder other than the home one. */
+function asRead(host: string, n: string, held: boolean) { const c = live.get(host)?.chats; return c?.home && (c.work !== "/" || held) ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; }
 /** A file attached to a chat on a host: saved in the Attachments folder of its files, under a free name. */
 function attachTo(id: string) {
   const host = drafts.get(id)?.host ?? hostOf(id)?.record.id;
   if (!host) return null;
-  // (as the agent reads it: by its whole path, unless its agent works in the home folder itself, where a short one does)
-  const asRead = (n: string) => { const c = live.get(host)?.chats, held = (drafts.get(id)?.choice ?? summaryOf(nowId(id)))?.mode; return c?.home && (c.work !== "/" || held) ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; };
   return async (name: string, bytes: Uint8Array) => {
     const loc = locations().find((x) => x.id === `machine:${host}`);
     if (!loc) throw new Error("the host's files aren't open here.");
@@ -1106,7 +1120,7 @@ function attachTo(id: string) {
       const n = i === 1 ? name : `${stem} (${i})${ext}`;
       if (taken.has(n)) continue;
       await loc.create(`/Attachments/${n}`, bytes);
-      return asRead(n);
+      return asRead(host, n, !!(drafts.get(id)?.choice ?? summaryOf(nowId(id)))?.mode);
     }
     throw new Error("no free name there.");
   };
