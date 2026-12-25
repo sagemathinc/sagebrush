@@ -51,3 +51,7 @@ show(lambda:QQ['y'](1/2) in QQ['x'], lambda:QQ['y'](0) in QQ['x'], lambda:ZZ['y'
      lambda:GF(5)['y'](3) in ZZ['x'], lambda:GF(5)['x'](3) in ZZ['x'], lambda:GF(5)['x'](0) in ZZ['x'], lambda:QQ['y'](2) in QQ['x,y'], lambda:QQ['y'](2) in QQ['x,z'],
      lambda:QQ['x,y'](2) in QQ['z'], lambda:QQ['y'](1/2) in QQ, lambda:QQ['x'](1)==QQ['y'](1), lambda:QQ['x,y'](2) in QQ['x'], lambda:QQ['y'](2) in RR['x'],
      lambda:RR['y'](2) in RR['x'], lambda:QQ['y'](2) in QQ['x'].fraction_field(), lambda:QQ['y'](2) in QQ[['x']])
+# Ramified extensions of the p-adic numbers.
+for A in (Zp(5, 10), Qp(5, 10), Zp(2, 12)):
+    p = A.prime(); W = A.extension(ZZ['t'].gen()^2 - p, names='w'); w = W.gen()
+    print(A, [c in W for c in (0, 1, 1/7, 1/p, w, 1 + w, A(3), W(2), 0.5, RR(1), "1", [1])])

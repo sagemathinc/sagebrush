@@ -40,3 +40,6 @@ True True True True True True True True False False False True False True
 True False False True False True True
 True True True True True True True True True False
 False False False False False False True True True False False True False True False False False False
+5-adic Ring with capped relative precision 10 [True, True, True, False, True, True, True, True, False, False, False, False]
+5-adic Field with capped relative precision 10 [True, True, True, True, True, True, True, True, False, False, False, False]
+2-adic Ring with capped relative precision 12 [True, True, True, False, True, True, True, True, False, False, False, False]
