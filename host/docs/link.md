@@ -10,14 +10,14 @@ what it may do. Nothing under the channel is trusted, on any way.
 
 A page starts with the relay, or with the port where the browser lets it without asking. The host says in its answer to
 `hello` which port it listens on and whether it takes that page there, and over the relay whether it takes direct
-connections. The page then tries the port, goes over to it if it works, and back to the relay when it breaks. The page's
-rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
+connections. The page then tries the better ways, goes over to one that works, and back to the relay when it breaks. The
+page's rules are in `web/agents/page/host-way.ts` and `host-live.ts`.
 
 If the host refuses the page on its own port, its log says so once, with the `--origin` options that would allow it.
 
 ## Direct connections
 
-A browser offers one over its connection through the relay (`link.offer`, `src/verbs/link.ts`), and the host answers with
+The page offers one over its connection through the relay (`link.offer`, `src/verbs/link.ts`), and the host answers with
 its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`).
 
 - **Who**: only a paired browser, connected through the relay. Inside the data channel the handshake is made again, and
@@ -46,3 +46,27 @@ its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`)
 There's no TURN server: where no direct way is found, the relay is the way. A firewall on the host's computer that drops
 incoming UDP can be the reason, on the same network too: browsers keep their local address to themselves, so there the
 browser has to reach the host first.
+
+## What a browser allows
+
+A page from the internet (https://sagebrush.space, say) may not go everywhere. In Chrome 157:
+
+| way | |
+|---|---|
+| the relay | works |
+| the host's own port | only once the person has allowed this site "Apps on device" (`loopback-network`); then an https page may use `ws://127.0.0.1` |
+| a direct connection | works, on the same network and on the same device too, and nothing has to be allowed |
+
+Safari lets no https page use `ws:` to its own device, so there it's the relay or a direct connection. Direct connections
+haven't been tried in Safari or Firefox; where one doesn't come up, the relay goes on.
+
+The page never has the browser ask for this by itself. It tries the host's own port only where that is allowed already, and
+otherwise goes on by a direct connection or the relay, without a word. (A host whose link has no relay can only be reached
+by its port, so there the person is told what the browser is about to ask.)
+
+Chromium also has a rule, not turned on as of version 157, by which a direct connection to an address of the local network
+needs a permission too (`local-network`). Where it's on, the browser asks once at most in the life of a page; until the
+person allows it, the host's private addresses are left out of later attempts, and the relay goes on.
+
+A site's Content-Security-Policy has to allow its relay (`connect-src`, `'self'` if it's the site's own) and
+`ws://127.0.0.1:*`; it says nothing about direct connections.

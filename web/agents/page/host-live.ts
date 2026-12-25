@@ -19,9 +19,10 @@ import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
 import type { HostConn } from "../../workspace/hostlink/host-location";
+import { directOf, type DirectMode } from "../../../host/src/link/direct-offer.ts";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
-export type WayIn = "near" | "relay";
+export type WayIn = "near" | "direct" | "relay";
 export type HostLink = {
   record: HostRecord;
   client: HostClient | null;
@@ -39,11 +40,13 @@ export type HostLink = {
    *  as it stops answering or does again (`quiet`) */
   readonly tried: Set<() => void>;
   opening: Promise<void> | null;
-  /** how the open connection reaches the host: on this device, or through the relay */
+  /** how the open connection reaches the host: on this device, straight over the network, or through the relay */
   way: WayIn | null;
   /** what the host said of its own port at the last opening, and the port that opening tried */
   port: { port: number; refused: boolean } | null;
   triedPort?: number;
+  /** whether, and how, the host takes a direct connection */
+  direct: DirectMode | null;
   /** connections it has moved from, until they're closed */
   readonly left: Set<HostClient>;
   /** stops the attempt under way */
@@ -99,7 +102,7 @@ const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on)
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
   let l = links.get(record.id);
-  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), way: null, port: null, left: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
+  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
   // (paired again since: its ways in may be others)
   else if (record.paired > l.record.paired) l.record = record;
   return l;
@@ -140,6 +143,7 @@ export function connection(L: HostLink) {
       mine = c; since = performance.now();
       L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = L.quiet = false; clearTimeout(L.timer);
       L.port = portOf(hello);
+      L.direct = directOf(hello);
       // (one that works is kept as it is: it may be a tunnel's)
       if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
       if (was) leave(L, was);

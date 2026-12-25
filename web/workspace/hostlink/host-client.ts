@@ -19,10 +19,11 @@
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
 import type { DeviceKey } from "./device-key";
+import type { DirectSocket } from "./direct";
 import { linkEpoch, trackLink } from "./sign-out";
 import { onThisDevice } from "./loopback";
 
-export type Way = { relay: string } | { port: number };
+export type Way = { relay: string } | { port: number } | { direct: DirectSocket };
 export type HostAddress = { host: string; key: string; way: Way };
 export type Reply = { result?: unknown; error?: { code: number; message: string; data?: unknown }; closed?: { code: number; reason: string }; timeout?: true; /** it never left this browser */ unsent?: true };
 export type ConnectOptions = {
@@ -93,7 +94,7 @@ export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/
  *  pairing link names it (path and all: wss://dev.sagebrush.space/relay/v1/connect), or the host's loopback port. */
 export function socketUrl(a: HostAddress): string {
   if ("relay" in a.way) return relayUrl(a.way.relay, `/v1/connect?host=${encodeURIComponent(a.host)}`);
-  return `ws://127.0.0.1:${a.way.port}/sagebrush`;
+  return `ws://127.0.0.1:${(a.way as { port: number }).port}/sagebrush`;
 }
 
 /** Open the channel to `a`: resolves once it's up, or with {failed} when the socket closes (or the handshake fails)
@@ -123,7 +124,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
-  const ws = new WS(socketUrl(a));
+  // (a direct connection's is open already: direct.ts)
+  const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
 
   type Chan = { seal(text: string): Uint8Array[]; open(m: Uint8Array): string | null };
@@ -199,6 +201,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   };
   ws.onerror = () => {};
   ws.onclose = (e: CloseEvent) => end(e.code, e.reason);
+  if ("direct" in a.way) a.way.direct.begin();
 
   const trips: number[] = [];
   let tripAt = 0;

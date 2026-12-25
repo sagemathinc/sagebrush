@@ -66,7 +66,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   reached.style.minHeight = "2lh";
   const drawReached = () => {
     const w = wayOf(r), ms = w?.ms === undefined ? "" : `, ${/[^·]*$/.exec(w.text)![0].trim()} there and back`;
-    const t = (r.relay && w?.way !== "near" ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${link.port?.port ?? r.port}`) + ms;
+    const t = (w?.way === "direct" ? "straight over the network, encrypted end to end" : r.relay && w?.way !== "near" ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${link.port?.port ?? r.port}`) + ms;
     if (reached.textContent !== t) reached.textContent = t;
     reached.title = w?.title ?? "";
   };

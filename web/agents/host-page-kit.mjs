@@ -1,6 +1,6 @@
 // (tests) The Agents page in headless Chromium with paired hosts over a real relay that can be far away: what the suites
 // of the ways to a host share.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,8 +13,39 @@ import { slowWay } from "./slow-way.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** The built site as the internet has it: https, at `name`, which Chromium takes for a public address (so its rules about
+ *  this device and this network hold), with a relay of its own at /relay, whose sockets go to `relayPort`. */
+function publicSite(name, dir, pagePort, relayPort) {
+  const key = join(dir, "key.pem"), cert = join(dir, "cert.pem");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", key, "-out", cert, "-days", "1", "-subj", `/CN=${name}`, "-addext", `subjectAltName=DNS:${name}`], { stdio: "ignore" });
+  const server = Bun.serve({
+    port: 0, hostname: "127.0.0.1", tls: { key: Bun.file(key), cert: Bun.file(cert) },
+    async fetch(req, srv) {
+      const u = new URL(req.url);
+      if (u.pathname.startsWith("/relay/")) return srv.upgrade(req, { data: { to: `ws://127.0.0.1:${relayPort()}${u.pathname.slice(6)}${u.search}` } }) ? undefined : new Response("a WebSocket", { status: 426 });
+      if (u.pathname === "/api/share/me") return Response.json({ account_id: "7e57d5d5-0000-4ccc-8ccc-7e57d5d5d5d6", relay: "self" }, { headers: { "cache-control": "no-store" } });
+      const r = await fetch(`http://127.0.0.1:${pagePort}${u.pathname}${u.search}`, { redirect: "manual" });
+      return new Response(r.body, { status: r.status, headers: r.headers });
+    },
+    websocket: {
+      maxPayloadLength: 1 << 20,
+      open(ws) {
+        const up = new WebSocket(ws.data.to), early = (ws.data.early = []);
+        up.binaryType = "arraybuffer"; ws.data.up = up;
+        up.onopen = () => { for (const m of early.splice(0)) up.send(m); };
+        up.onmessage = (e) => ws.send(typeof e.data === "string" ? e.data : new Uint8Array(e.data));
+        up.onclose = (e) => { try { ws.close(e.code === 1005 || e.code === 1006 ? 1011 : e.code, e.reason); } catch {} };
+        up.onerror = () => {};
+      },
+      message(ws, m) { const { up, early } = ws.data; if (up.readyState === 1) up.send(m); else early.push(m); },
+      close(ws) { try { ws.data.up.close(); } catch {} },
+    },
+  });
+  return { stop: () => server.stop(true), args: [`--host-resolver-rules=MAP ${name}:443 127.0.0.1:${server.port}`, `--ip-address-space-overrides=127.0.0.1:${server.port}=public`, "--ignore-certificate-errors"] };
+}
+
 /** Run `suite(K)` with a page, a relay `ms` away from it each way, and the count of its rows; then it all goes. */
-export async function hostPage(name, { ms = 100, chromeArgs = [] }, suite) {
+export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page is https, at this name, as from the internet (publicSite) */ site }, suite) {
   const here = dirname(fileURLToPath(import.meta.url));
   let fails = 0, checks = 0, code = 1, server;
   const ok = (id, cond, msg, detail) => {
@@ -24,9 +55,11 @@ export async function hostPage(name, { ms = 100, chromeArgs = [] }, suite) {
     return !!cond;
   };
   const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = site ? `https://${site}` : `http://127.0.0.1:${port}`;
   const profile = mkdtempSync(join(tmpdir(), "sb-hostpage-")), home = mkdtempSync(join(tmpdir(), "sb-hosthome-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...chromeArgs, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  let far;
+  const pub = site ? publicSite(site, home, port, () => far.port) : null;
+  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(pub?.args ?? []), ...chromeArgs, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   mkdirSync(join(home, "work"), { recursive: true });
   process.env.STUB_LOG = join(home, "stub.log");
   const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
@@ -34,7 +67,8 @@ export async function hostPage(name, { ms = 100, chromeArgs = [] }, suite) {
   const probe = startRelay({ origin: "ws://127.0.0.1:1", port: 0, admit: openAdmission }), rport = probe.port;
   probe.stop();
   const relayUrl = `ws://127.0.0.1:${rport}`, relay = startRelay({ origin: relayUrl, port: rport, admit: openAdmission });
-  const far = slowWay(rport, ms), logs = [], hosts = [];
+  far = slowWay(rport, ms);
+  const logs = [], hosts = [];
   try {
     const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
     let targets;
@@ -125,7 +159,7 @@ export async function hostPage(name, { ms = 100, chromeArgs = [] }, suite) {
       /** paired by the far relay, from a link without the host's port */
       async pair(h) {
         const q = new URLSearchParams(h.transport.pairing().query);
-        q.delete("port"); q.set("relay", `ws://127.0.0.1:${far.port}`);
+        q.delete("port"); q.set("relay", site ? `wss://${site}/relay` : `ws://127.0.0.1:${far.port}`);
         await go(`${origin}/agents/?speed=${20 + ++pairs}#${q}`);
         await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
         await K.press(`document.querySelector('dialog[open] .sb-yes')`);
@@ -146,7 +180,7 @@ export async function hostPage(name, { ms = 100, chromeArgs = [] }, suite) {
     code = 1;
   } finally {
     console.log(fails || code ? `${name}: ${fails} of ${checks} FAILED${code && !fails ? " (stopped early)" : ""}` : `${name}: all ${checks} passed`);
-    far.stop(); for (const h of hosts) h.stop(); relay.stop();
+    far.stop(); for (const h of hosts) h.stop(); relay.stop(); pub?.stop();
     chrome.kill(); server.kill();
     for (const d of [home, profile]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     process.exit(code);
