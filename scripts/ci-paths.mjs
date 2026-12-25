@@ -697,7 +697,8 @@ outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) 
 // alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
 // Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
 // (and all of them in the run that the label reviews-complete starts: its reviews are done and a train is next)
-if (prFast && reviewed(labels, payload())) outputs.node_tests_shards = JSON.stringify(allShards);
+const allReviewed = prFast && reviewed(labels, payload());
+if (allReviewed) outputs.node_tests_shards = JSON.stringify(allShards);
 else if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
   try { extra = pathShards(files); } catch { extra = allShards; }
@@ -782,12 +783,14 @@ outputs.shadow_plan = JSON.stringify(plan);
 //  53 examples and browser notebook group, a lib/_sage_padic change's WebKit worker test))
 export const PLAN_NEVER_SKIP = ["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"];
 // (a full-tier run (full=true: a full-tier path, the full-ci label, ...) gets no plan at all (Codex on #11957))
-export function planSkip(ev, p, env, lbls, fullTier) {
+// (chosen: the jobs a fast pull request was given by what it changes or by its label: its changed suites', all the shards')
+export function planSkip(ev, p, env, lbls, fullTier, chosen = []) {
   if (ev !== "pull_request" || env.CI_PATH_AWARE !== "true" || lbls.includes("full-ci") || fullTier || !p.mapped) return "";
-  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j));
+  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j) && !chosen.includes(j));
   return skip.length ? `,${skip.join(",")},` : "";
 }
-outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull));
+outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull),
+  [...(prFast && outputs.web_runner ? ["web-runner"] : []), ...(allReviewed ? ["node-tests"] : [])]);
 // engine-native under full-ci (the coordinator's ruling (d), Dec 14 2026): a pull request labelled full-ci ran the
 // native addon's whole CI (three legs, GitHub's runners only: not on the runner list, #7784/#7917) whatever it changed,
 // and with 124 full-ci pull requests that crowded master's own GitHub-runner jobs out for an hour.  Native and wasm differ

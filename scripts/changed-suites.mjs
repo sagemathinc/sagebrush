@@ -51,8 +51,6 @@ const GROUND = {
   "web-browser/terminal.4": { ...TERMINAL, after: [["node", "app/build-frontend.mjs"]] },
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-artifacts.1": { build: { SAGEBRUSH_AGENTS: "1" } },
-  "web-artifacts.3": { build: { SAGEBRUSH_AGENTS: "1", SAGEBRUSH_LATEX_PREVIEW: "0" } },
-  "web-artifacts.2": { build: { SAGEBRUSH_AGENTS: "1", SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-sync.4": { before: SITE },
 };
 // (the web-browser job's groups run in google-chrome, where a suite may default to the image's chromium)
@@ -64,6 +62,8 @@ export const LEFT_OUT = {
   census: "every pull request runs the census job",
   records: "every pull request runs the records job",
   "web-sync.7": "the long tier's: the share dialog's big listing",
+  "web-artifacts.2": "the long tier's: the page with the LaTeX editor's test build",
+  "web-artifacts.3": "the long tier's: the page without the LaTeX editor",
   "web-runner-sync.2": "the long tier's: the Numbl corpus",
   "export-controls": "the long tier's: each control builds the site again",
   "lookalike-controls": "the long tier's: each control builds the site again",

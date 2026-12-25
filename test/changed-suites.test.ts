@@ -44,8 +44,8 @@ test("a fast pull request that changes a browser suite has the web-runner job, a
     const o = classify([f]);
     assert.deepEqual([o.pr_fast, o.web_runner, o.web, o.full, o.web_matrix], ["true", "true", "false", "false", "[]"], f);
   }
-  // (a source alone, a suite every pull request runs, one that is gone, one a workflow's own step runs)
-  for (const f of ["web/agents/page.ts", "host/test/test-load.mjs", "web/agents/test-agents-gone.mjs", "web/share/test-runner-engines.mjs"]) assert.equal(classify([f]).web_runner, "false", f);
+  // (a source alone, a suite every pull request runs, one that is gone, one a workflow's own step runs, one of the long tier alone)
+  for (const f of ["web/agents/page.ts", "host/test/test-load.mjs", "web/agents/test-agents-gone.mjs", "web/share/test-runner-engines.mjs", "web/agents/test-spoken.mjs"]) assert.equal(classify([f]).web_runner, "false", f);
   assert.equal(classify(["web/agents/page.ts", "web/agents/test-agents-smoke.mjs"], { CI_PR_FAST_FILE: join(dir, "none"), CI_PR_LIGHT: "false" }).full, "true", "without the switch: as before");
 });
 
@@ -58,6 +58,11 @@ test("reviews-complete: every node-tests shard, in the run the label starts and 
   // (the label there already, and the run begun by something else)
   for (const [action, label] of [["labeled", "other"], ["unlabeled", "other"], ["synchronize"], ["reopened"], ["ready_for_review"]]) assert.equal(at(action, label), some, `${action} ${label ?? ""}`);
   assert.equal(at("labeled", "other", "other"), some);
+  // (with the path-aware plan on: what these gates chose isn't in what the plan skips)
+  const skips = (files: string[], label: string) => { writeFileSync(event, JSON.stringify({ action: "labeled", label: { name: label } })); return classify(files, { CI_PR_LABELS: label, CI_PATH_AWARE: "true" }).plan_skip; };
+  assert.match(skips(["web/latex/test-latex-app.mjs"], "other"), /,node-tests,/);
+  assert.doesNotMatch(skips(["web/latex/test-latex-app.mjs"], "other"), /,web-runner,/);
+  assert.doesNotMatch(skips(["web/latex/test-latex-app.mjs"], "reviews-complete"), /,(?:web-runner|node-tests),/);
 });
 
 test("in the job: the merge's own changes, the changed runs alone, each target's builds before it", async () => {
