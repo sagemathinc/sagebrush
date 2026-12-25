@@ -401,6 +401,11 @@ try {
     writeFileSync(at, "Revised report 42\n");
     ok("HC-file-again", first && await seen(`/Revised report 42/.test(${pane})`, 6000), "a file the agent wrote, open beside its chat, written again with other text: the pane shows the new text, without a reload", { first, pane: await ev(pane) });
     await until(turns(2), 20000);
+    // (a word longer than the bubble)
+    await say("long".repeat(80));
+    await until(turns(3), 20000);
+    const wide = await ev(`(() => { const b = [...document.querySelectorAll("#log .user .bubble")].at(-1); return [b.scrollWidth, b.clientWidth]; })()`);
+    ok("HC-long-word", wide[0] <= wide[1], "a word longer than the person's bubble breaks in it", wide);
   }
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();
