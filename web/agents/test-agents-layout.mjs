@@ -295,17 +295,20 @@ try {
       })()`);
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      const edit = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit'))`;
+      // (this file's own, shown: the tab of the round before may be back, hidden or closing, with an editor and an Edit of
+      //  its own: the page left keeps its tabs as it goes, after `fresh` has emptied the storage)
+      const mine = (sel) => `(document.querySelector('#artifacts [data-tab].on')?.dataset.tab !== '/${name}' ? [] : [...document.querySelectorAll('#artifacts ${sel}')].filter((n) => n.getClientRects().length && !n.closest('[inert]')))`;
+      const edit = `${mine(".mode-toggle")}.find((b) => b.textContent.includes('Edit'))`;
       // (Edit comes once the file is read; Copy address and Reload, buttons of the same class, are there before it)
       await until(`!!${edit}`);
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
       fetchAnswer = { responseCode: 200, body: "{}" };
       fetchAsked = 0;
       // (looked for and pressed in one step, till the editor is open: the pane may be drawn again in between)
-      const field = `document.querySelector('#artifacts .code-edit')`;
+      const field = `${mine(".code-edit")}.find((f) => f.getAttribute('aria-label') === '/${name}')`;
       await until(`(() => { if (!${field}) ${edit}?.click(); return !!${field}; })()`);
       const saving = await ev(`(() => {
-        const field = document.querySelector('#artifacts .code-edit');
+        const field = ${field};
         field.value = 'edited';
         field.dispatchEvent(new Event('input'));
         window.leaving = true;
@@ -323,8 +326,8 @@ try {
       await fresh(1600, { query: "&ui=next" });
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!document.querySelector('#artifacts .code-view')`);
-      const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
+      await until(`!!${mine(".code-view")}[0]`);
+      const text = await ev(`${mine(".code-view")}[0].textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
     }
 
