@@ -118,7 +118,7 @@ try {
   const menu = async (id, label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`); };
   const pinned = (id) => ev(`!!document.querySelector('#threads .thread[data-thread="${id}"]')?.closest(".trow").querySelector(".tpin")`);
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`, select = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select")`;
-  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Done").click(), true)`);
+  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Save").click(), true)`);
   await go(`${origin}/agents/?speed=20&setup=1`);
   await gone();
   exceptions = [];

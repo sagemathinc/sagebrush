@@ -88,6 +88,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
+| `src/clones/clones.ts`, `src/verbs/clone.ts`, `src/tools/clone-tools.ts` | cloning an agent: the person's own clones, and what an agent may only ask for (exactly what the person saw is approved, or less; a tag the asking agent hasn't only when named); off, and nothing turns it on yet |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
 | `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
@@ -129,8 +130,9 @@ local (on a shared computer every agent and every user is local).
 - **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
-- **Removing** (`device.remove`) ends that key's connections at once, and the key is refused from then on (that
-  device makes a new key to come back).
+- **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
+  once, with the notebooks only it uses, and the key is refused from then on (that device makes a new key to come back).
+  The others are told (`device.removed`); agents' work goes on.
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
 - **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):

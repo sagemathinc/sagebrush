@@ -3309,6 +3309,7 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    f64Unary: (op: string, x: number): number | undefined => f64Unary(op, x),
     unaligned: (a: NDArray): boolean => isUnaligned(a),
     // (np.errstate's 'print': the message goes out where the operation is done)
     prints: (): boolean => printing,
