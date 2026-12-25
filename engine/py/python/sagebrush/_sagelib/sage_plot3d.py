@@ -27,42 +27,116 @@ SCENE_MIME = "application/vnd.sagebrush.scene3d+json"
 
 # ------------------------------------------------------------------ colors
 
-_NAMED = {
-    "blue": (0, 0, 1), "red": (1, 0, 0), "green": (0, 0.5, 0), "lime": (0, 1, 0),
-    "yellow": (1, 1, 0), "orange": (1, 0.647, 0), "purple": (0.5, 0, 0.5), "magenta": (1, 0, 1),
-    "cyan": (0, 1, 1), "black": (0, 0, 0), "white": (1, 1, 1), "gray": (0.5, 0.5, 0.5),
-    "grey": (0.5, 0.5, 0.5), "brown": (0.647, 0.165, 0.165), "pink": (1, 0.753, 0.796),
-    "gold": (1, 0.843, 0), "navy": (0, 0, 0.5), "teal": (0, 0.5, 0.5), "olive": (0.5, 0.5, 0),
-    "maroon": (0.5, 0, 0), "violet": (0.933, 0.51, 0.933), "lightblue": (0.678, 0.847, 0.902),
-    "darkgreen": (0, 0.392, 0), "darkblue": (0, 0, 0.545), "darkred": (0.545, 0, 0),
-    "lightgreen": (0.565, 0.933, 0.565), "salmon": (0.98, 0.502, 0.447), "indigo": (0.294, 0, 0.51),
-    "turquoise": (0.251, 0.878, 0.816), "khaki": (0.941, 0.902, 0.549), "silver": (0.753, 0.753, 0.753),
-    "steelblue": (0.275, 0.51, 0.706), "skyblue": (0.529, 0.808, 0.922), "coral": (1, 0.498, 0.314),
-    "crimson": (0.863, 0.078, 0.235), "tomato": (1, 0.388, 0.278), "chocolate": (0.824, 0.412, 0.118),
-}
 _DEFAULT = (0.27, 0.45, 0.9)  # "automatic": a lighter blue than pure blue, which shades too dark
 
 
-def _rgb(c, default=_DEFAULT):
-    """(r, g, b) in [0, 1] from a name (Sage's: the CSS names), '#rrggbb', a tuple or Sage's Color."""
-    if c is None or c == "automatic":
-        return default
-    if hasattr(c, "rgb"):
-        c = c.rgb()
-    if isinstance(c, (tuple, list)) and len(c) >= 3:
-        return tuple(max(0.0, min(1.0, float(v))) for v in c[:3])
-    s = to_color(c, None)
-    if isinstance(s, str):
-        s = s.strip().lower()
-        if s in _NAMED:
-            return _NAMED[s]
-        if s in _CSS:  # (every other CSS name, as Sage takes them: seagreen, aliceblue, ...)
-            s = _CSS[s]
-        if s.startswith("#") and len(s) == 7:
-            return tuple(int(s[k:k + 2], 16) / 255 for k in (1, 3, 5))
-        if s.startswith("#") and len(s) == 4:
-            return tuple(int(s[k] * 2, 16) / 255 for k in (1, 2, 3))
-    raise ValueError("unknown color %r" % (c,))
+# Rewritten from public sources: CSS Color Module Level 4 (W3C, 17 Dec 2026), sections 5.2 and 6.1;
+# Sage 10.10's reference manual (sage/plot/colors, plot3d/texture, plot3d/shapes2) and its printed answers.
+_COLOR_EXTRA = {"automatic": "#add8e6"}  # Sage's one name beyond CSS
+_COLOR_DIGITS = frozenset("0123456789abcdefABCDEF")
+_COLOR_SHOWN = 100  # characters of the input in an error text
+
+
+def _color_cut(s):
+    return s if len(s) <= _COLOR_SHOWN else s[:_COLOR_SHOWN] + "..."
+
+
+def _color_repr(x, room, top=False):
+    """The printed form of x, or at least its first `room` characters: a huge x is never printed whole."""
+    if room <= 0:
+        return ""
+    if isinstance(x, str):
+        return x[:room] if top else repr(x[:room])
+    if isinstance(x, (bytes, bytearray)):
+        return repr(x[:room])
+    if isinstance(x, (list, tuple, dict)) or (isinstance(x, (set, frozenset)) and x):
+        left, right = "[]" if isinstance(x, list) else "()" if isinstance(x, tuple) else "{}"
+        s = left
+        for item in x:
+            if len(s) > 1:
+                s += ", "
+            s += _color_repr(item, room - len(s))
+            if isinstance(x, dict) and len(s) < room:
+                s += ": " + _color_repr(x[item], room - len(s))
+            if len(s) >= room:
+                return s
+        return s + (",)" if isinstance(x, tuple) and len(x) == 1 else right)
+    name = "<" + type(x).__name__ + " object>"
+    try:
+        for part in (getattr(x, "numerator", 0), getattr(x, "denominator", 0)):
+            if isinstance(part, int) and part.bit_length() > 4 * _COLOR_SHOWN:
+                return name
+        if hasattr(type(x), "__len__") and len(x) > _COLOR_SHOWN:
+            return name
+        return str(x) if top else repr(x)
+    except Exception:  # an object that cannot be printed
+        return name
+
+
+def _color_text(x):
+    return _color_cut(_color_repr(x, _COLOR_SHOWN + 1, True))
+
+
+def _color_number(x):
+    """One number of a triple: a float in [0, 1]. Numbers outside are reduced mod 1, and 1 stays 1."""
+    try:
+        t = float(x)
+    except OverflowError:
+        raise ValueError("a color needs finite numbers, and '" + _color_text(x) + "' is too large") from None
+    except ValueError as e:
+        if isinstance(x, (str, bytes, bytearray)):
+            raise ValueError("could not convert string to float: " + _color_cut(_color_repr(x, _COLOR_SHOWN + 1))) from None
+        raise ValueError(_color_cut(str(e))) from None
+    except TypeError as e:
+        if hasattr(type(x), "__float__") and not isinstance(x, complex):
+            raise TypeError(_color_cut(str(e))) from None  # a symbol, say: its own reason
+        raise TypeError("float() argument must be a string or a real number, not '"
+                        + _color_cut(type(x).__name__) + "'") from None
+    if not math.isfinite(t):
+        raise ValueError("a color needs finite numbers, not '" + _color_text(x) + "'")
+    if not 0 <= t <= 1:
+        t -= math.floor(t)  # exact but for one rounding
+    return t + 0.0  # -0.0 becomes 0.0
+
+
+def _color_hex(s):
+    """"#rgb" or "#rrggbb" as three floats n/255; "#rgb" has each digit doubled (CSS Color 4, 5.2)."""
+    d = s[1:]
+    if len(d) not in (3, 6):
+        raise ValueError("color hex string (= '" + _color_text(d) + "') must have length 3 or 6")
+    if not _COLOR_DIGITS.issuperset(d):
+        raise ValueError("color hex string '" + s + "' may contain only the digits 0-9 and a-f")
+    if len(d) == 3:
+        d = d[0] * 2 + d[1] * 2 + d[2] * 2
+    return (int(d[:2], 16) / 255, int(d[2:4], 16) / 255, int(d[4:], 16) / 255)
+
+
+def _triple(t):
+    if len(t) not in (3, 4):
+        raise ValueError("color list or tuple '" + _color_text(t) + "' must have 3 entries, "
+                         "one for each RGB, HSV, HLS, or HSL channel")
+    return tuple([_color_number(x) for x in t])[:3]  # a fourth number is checked, then left out
+
+
+def _rgb(color):
+    """The three floats in [0, 1] of what the user gave as color= in a 3D plot."""
+    if color is None:
+        return _DEFAULT
+    if isinstance(color, str):
+        if color.startswith("#"):
+            return _color_hex(color)
+        value = _CSS.get(color) or _COLOR_EXTRA.get(color)
+        if value is None:
+            raise ValueError("unknown color '" + _color_text(color) + "'")
+        return _color_hex(value)
+    if isinstance(color, (tuple, list)):
+        return _triple(color)
+    if callable(getattr(type(color), "rgb", None)):  # a Color, or an object of the user's own
+        t = color.rgb()  # once per call and never kept: the next answer may differ
+        if isinstance(t, (tuple, list)):
+            return _triple(t)
+        raise TypeError("rgb() of a color must return a tuple of three numbers, not '" + _color_text(t) + "'")
+    raise TypeError("'" + _color_text(color) + "' must be a Color, list, tuple, or string")
 
 
 def _hex(rgb):
@@ -152,7 +226,7 @@ class _Prim:
         EXAMPLES::
 
             sage: point3d((0, 0, 0), color='red').all()[0].color()  # sagebrush only
-            (1, 0, 0)
+            (1.0, 0.0, 0.0)
         """
         return _rgb(self.options.get("color"))
 

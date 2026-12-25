@@ -105,7 +105,7 @@ print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._pr
   assert.equal(out, [
     // (rgb(...) isn't parsed by the SVG: the trace's own color)
     `[('Lines', {'color': ${blue}, 'thickness': 5, 'legend_label': None}), ('Points3', {'color': ${blue}, 'size': 8})]`,
-    "[('Points3', {'color': (0, 0.5, 0), 'size': 3})]",
+    "[('Points3', {'color': (0.0, 0.5019607843137255, 0.0), 'size': 3})]",
     "[]",
     // (a hidden trace has no label: only b's)
     "['b', 'Text3'] ['b']",
