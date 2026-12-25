@@ -2160,6 +2160,8 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars
+        if type(other).__name__ == "PolynomialInexact" or type(other).__name__ == "Polynomial_ff" and _nf_embedded(self._K) and type(other.base_ring()).__name__ == "_AlgebraicField":
+            return NotImplemented  # (CC['x'] and QQbar['x'] compare their constants)
         if _is_unit(other):
             return NotImplemented
         if _is_quotient_element(other):
