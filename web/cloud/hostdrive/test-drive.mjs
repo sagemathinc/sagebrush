@@ -170,6 +170,13 @@ let state;
     const n = await saveIn(v, F, { ...R, state }), nc = await copyOf(v);
     chmodSync(join(F, "notes"), 0o755);
     ok(!n.error && n.left.unreadable === 2 && nc.files["notes/a.md"] && nc.files["notes/c.md"], "a folder that can be listed but not entered: its files are counted, and stay", [n.error?.message, n.left]);
+    // (…while a folder beside them became a file, and a file a folder)
+    const B = join(root, "beside"), bv = await store.volume(), bs = join(root, "bs");
+    put(B, "in/was/x.txt", "x"); put(B, "in/file", "f"); put(B, "in/shut/s.txt", "s"); await saveIn(bv, B, { state: bs });
+    rmSync(join(B, "in/was"), { recursive: true }); rmSync(join(B, "in/file")); put(B, "in/was", "a file"); put(B, "in/file/y.txt", "y"); chmodSync(join(B, "in/shut"), 0o444);
+    const bn = await saveIn(bv, B, { state: bs }), bc = await copyOf(bv);
+    chmodSync(join(B, "in/shut"), 0o755);
+    ok(!bn.error && same(bc.files, { "in/was": "a file", "in/file/y.txt": "y", "in/shut/s.txt": "s" }), "…and what changed beside it is saved", [bn.error?.message, Object.keys(bc.files)]);
     const T = join(root, "top"), tv = await store.volume(), ts = join(root, "ts");
     put(T, "a.txt", "a"); put(T, "b.txt", "b"); await saveIn(tv, T, { state: ts });
     chmodSync(T, 0o444);

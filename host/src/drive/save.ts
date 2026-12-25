@@ -196,7 +196,12 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     // ---- what to do
     if (saved.size && !found.length && !w.unknown.length && !w.big.length && !job.emptied) throw new SaveError("empty", "the folder is empty now");
     const here = new Set(found.map((f) => f.path));
-    const kept = (p: string) => w.unknown.some((d) => !d || p.startsWith(d + "/"));
+    /** the folders a path is in */
+    const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
+    // (where something couldn't be read, what isn't seen may still be there; but not inside what's a file now, or as a
+    //  file where there's a folder now)
+    const dirs = new Set(w.unknown.length ? found.flatMap((f) => above(f.path)) : []);
+    const kept = (p: string) => w.unknown.some((d) => !d || p.startsWith(d + "/")) && !dirs.has(p) && !above(p).some((d) => here.has(d));
     // (a file that's too big now keeps the version that was saved)
     const big = new Set(w.big);
     const gone = [...saved.keys()].filter((p) => !here.has(p) && !big.has(p) && !kept(p));
@@ -210,7 +215,6 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     // (a file where a folder was, or a folder where a file was: what's in its way goes in the same step as it comes, and
     //  they come last, since what was there may be what's new elsewhere)
     const goes = new Set(gone), news = new Set(change.map((f) => f.path)), inside = new Map<string, string[]>();
-    const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
     for (const p of gone) for (const d of above(p)) if (news.has(d)) { const l = inside.get(d); if (l) l.push(p); else inside.set(d, [p]); }
     const inWay = (p: string) => [...(inside.get(p) ?? []), ...above(p)].filter((x) => goes.has(x));
     const last = gone.length ? change.filter((f) => inWay(f.path).length) : [], late = new Set(last);
