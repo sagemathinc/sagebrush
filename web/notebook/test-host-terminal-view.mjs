@@ -165,6 +165,103 @@ try {
   await P.ev(`__h.terms[8].on.end({ reason: "error", detail: "expired" }), true`);
   ok((await P.ev(status)) === "The terminal ended: this page fell too far behind the shell's output.", "V-18: an expired end is said in words", await P.ev(status));
   await P.ev(`__h.view.close(), true`);
+
+  // The terminal's own rules (web/term/xterm-view.ts), with a shell's bytes as the input: what it prints never becomes
+  // markup, a clipboard write or a page opened by itself.
+  await P.send("Page.enable");
+  await P.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await P.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin }).catch(() => {});
+  await P.ev(`(() => { window.__opened = []; window.open = (...a) => { __opened.push(a); return null; }; window.__clip = 0;
+    const w = navigator.clipboard?.writeText; if (w) navigator.clipboard.writeText = function (...a) { __clip++; return w.apply(this, a); }; return true; })()`);
+  await P.ev(FAKE);
+  await P.until(`__h.terms.length === 1 && !!__h.terms[0].on`);
+  const out = (s) => P.ev(`__h.terms[0].out(${JSON.stringify(s)})`);
+  const typed = () => P.ev(`__h.terms[0].inputs.join('')`);
+  await out("\x1b]52;c;cHduZWQ=\x07after52\r\n");
+  await P.until(`${text}.includes('after52')`);
+  ok((await P.ev(`__clip`)) === 0, "V-19: OSC 52 doesn't write the clipboard");
+  await out("\x1b]0;<img src=x onerror=window.__pwn=1>\x07");
+  await P.until(`document.querySelector('#t .httitle').textContent.includes('<img')`);
+  await sleep(100);
+  ok(await P.ev(`!document.querySelector('#t img') && window.__pwn === undefined`), "V-20: a title is text in the header, never markup");
+  await out("\x1b]8;;javascript:window.__pwn2=1\x1b\\JSLINK\x1b]8;;\x1b\\\r\n\x1b]8;;https://example.com/osc8\x1b\\WEBLINK\x1b]8;;\x1b\\\r\nsee https://example.org/plain.\r\n");
+  await P.until(`${text}.includes('WEBLINK')`);
+  const at = (what) => P.ev(`(() => {
+    const it = document.createTreeWalker(document.querySelector('#t .xterm-rows'), NodeFilter.SHOW_TEXT);
+    for (let t; (t = it.nextNode());) {
+      const i = t.data.indexOf(${JSON.stringify(what)});
+      if (i < 0) continue;
+      const range = document.createRange(); range.setStart(t, i + 2); range.setEnd(t, i + 3);
+      const b = range.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }
+    return null;
+  })()`);
+  const press = async ({ x, y }, clickCount = 1) => {
+    await P.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount });
+    await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount });
+  };
+  const clickText = async (what) => {
+    const p = await at(what);
+    // (xterm finds a link as the pointer comes over it)
+    await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x + 1, y: p.y });
+    await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+    await sleep(250);
+    await press(p);
+    await sleep(250);
+  };
+  await clickText("JSLINK");
+  ok(await P.ev(`__opened.length === 0 && window.__pwn2 === undefined`), "V-21: a javascript: link does nothing");
+  await clickText("WEBLINK");
+  await clickText("example.org");
+  const opened = await P.ev(`__opened`);
+  ok(JSON.stringify(opened) === JSON.stringify([["https://example.com/osc8", "_blank", "noopener,noreferrer"], ["https://example.org/plain", "_blank", "noopener,noreferrer"]]),
+    "V-22: an https link and a plain web address open on a click, noopener, and nothing opens without one", opened);
+  const hrefs = await P.ev(`(async () => { const m = await import("/term.js");
+    return ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,x", "file:///etc/passwd", "vbscript:x", "blob:https://a/b", "//example.com/x", "https://example.com/a b", "http://example.com/", "HTTPS://Example.com/x"].map((u) => m.webHref(u)); })()`);
+  ok(JSON.stringify(hrefs) === JSON.stringify([null, null, null, null, null, null, null, "https://example.com/a%20b", "http://example.com/", "https://example.com/x"]), "V-22: webHref: http(s) only", hrefs);
+
+  // a paste: its text alone, the mode off or left on by a program killed before it turned it off
+  const area = `document.querySelector('#t .xterm-helper-textarea')`;
+  await P.ev(`${area}.focus(), true`);
+  for (const [what, mode] of [["off", "\x1b[?2004l"], ["left on", "\x1b[?2004h"]]) {
+    await out(mode);
+    const b = (await typed()).length;
+    await P.ev(`(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'GPU Memory'); ${area}.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
+    await sleep(150);
+    const got = (await typed()).slice(b);
+    ok(got === "GPU Memory", `V-23: with bracketed paste ${what}, a paste sends its text alone`, got);
+  }
+  await out("\x1b[?2004l");
+  const ctrl = async (key, code, windowsVirtualKeyCode) => {
+    await P.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, modifiers: 2 });
+    await P.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode, modifiers: 2 });
+    await sleep(300);
+  };
+  let b0 = (await typed()).length;
+  await ctrl("c", "KeyC", 67);
+  ok((await typed()).slice(b0) === "\x03", "V-24: Ctrl+C with nothing selected is an interrupt", (await typed()).slice(b0));
+  await out("\x1b[2J\x1b[HSELECTME and more\r\n");
+  await P.until(`${text}.includes('SELECTME')`);
+  const word = await at("SELECTME");
+  await press(word, 1);
+  await press(word, 2);
+  await sleep(200);
+  ok(await P.ev(`document.querySelectorAll('#t .xterm-selection div').length > 0`), "V-24: a double-click selects a word");
+  b0 = (await typed()).length;
+  await ctrl("c", "KeyC", 67);
+  ok((await typed()).slice(b0) === "", "V-24: Ctrl+C with text selected copies it and sends nothing", (await typed()).slice(b0));
+  // (Caps Lock on: the key is "V"; still the browser's paste)
+  for (const key of ["v", "V"]) {
+    b0 = (await typed()).length;
+    await ctrl(key, "KeyV", 86);
+    ok((await typed()).slice(b0) === "SELECTME", `V-25: Ctrl+${key} is the browser's paste, never a ^V`, (await typed()).slice(b0));
+  }
+  const cols0 = await P.ev(`__h.terms[0].sizes.at(-1)[0]`);
+  await P.ev(`document.querySelector('#t').style.width = "420px", true`);
+  await P.until(`__h.terms[0].sizes.at(-1)[0] < ${cols0}`);
+  ok(true, "V-26: a narrower box resizes the host's terminal");
+  await P.ev(`__h.view.close(), true`);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

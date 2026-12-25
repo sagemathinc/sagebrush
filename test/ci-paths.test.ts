@@ -163,7 +163,7 @@ test("the CPython package's own Python selects engine-cpython, not the engine's 
     assert.deepEqual(o([f]), { engine_smoke: "false", engine_cpython: "true", node: "false" }, f);
   // (#862 exactly: those, and web notebook files)
   const pr862 = ["engine/py/python/sagebrush/remote/enroll.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py",
-    "web/notebook/remote-terminal-view.ts", "web/notebook/test-remote-terminal.mjs", "web/test-remote-terminal-page.mjs"];
+    "web/notebook/remote-terminal-view.ts", "web/notebook/test-host-terminal-view.mjs", "web/test-remote-host-page.mjs"];
   assert.equal(classify(pr862).engine_smoke, "false");
   assert.equal(classify(pr862).engine_cpython, "true");
   // (anything the engine compiles still selects them, alone or beside the package's Python)
@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs, remote_terminal_page.mjs), and what
-  // they import
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/remote-terminal.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
+  // it imports
+  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
