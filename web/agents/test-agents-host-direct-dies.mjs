@@ -72,9 +72,14 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   await sleep(3000);
   typing = false; await writing;
   const all = async () => [...said(H, id), await ev(`document.querySelector("#editor").innerText`)].flatMap((x) => [...x.matchAll(/fast (\d+)\./g)].map((m) => Number(m[1])));
-  for (const t = Date.now(); Date.now() - t < 30000 && (await all()).length < n; ) await sleep(200);
-  await sleep(1000);
-  const every = (await all()).sort((a, b) => a - b);
+  // (all there, and still so a second later: what was in the box may just have gone, and is in neither till the host has it)
+  let every = [];
+  for (const t = Date.now(); Date.now() - t < 30000; ) {
+    const there = (await all()).length === n;
+    await sleep(there ? 1000 : 200);
+    every = (await all()).sort((a, b) => a - b);
+    if (there && every.length === n) break;
+  }
   ok("HDD-fast", died === 3 && every.join() === Array.from({ length: n }, (_, i) => i + 1).join() && n > 20, "sent as fast as can be while the ways die: none is lost, and none is there twice", { died, n, got: every.length, lost: Array.from({ length: n }, (_, i) => i + 1).filter((x) => !every.includes(x)), twice: every.filter((x, i) => every[i - 1] === x) });
   // (what is in the box again there would go with a later message: taken out, also when the box isn't being edited)
   const box = `document.querySelector("#editor").innerText.trim()`;
