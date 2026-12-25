@@ -2389,11 +2389,11 @@ _FROMITER_NO_ARG = object()
 
 
 def _fromiter_like(like, args):
-    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray), else the result of like's
-    __array_function__, or NumPy's TypeError for a like without one"""
+    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray or a matrix), else the
+    result of like's __array_function__, or NumPy's TypeError for a like without one"""
     f = getattr(type(like), "__array_function__", None)
     if f is None:
-        if isinstance(like, ndarray):
+        if isinstance(like, (ndarray, _matrix_type)):
             return NotImplemented
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
     r = f(like, fromiter, (type(like),), args, {})
