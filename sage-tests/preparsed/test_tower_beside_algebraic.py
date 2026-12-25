@@ -65,3 +65,15 @@ F = QQ['s'].fraction_field()['t']
 print(RDF['t'].gen() in F, RDF['s'](_sage_const_1 ) in F, CC['t'](_sage_const_0 ) in F, QQ['u'].fraction_field()['v'](_sage_const_1 ) in T, AA['s'].fraction_field()['t'](_sage_const_1 ) in T)
 x = QQ[['t']].gen(); y = QQ[['s']].gen()
 print(x in T, x + O(x**_sage_const_5 ) in T, x/_sage_const_2  + O(x**_sage_const_3 ) in ZZ['s']['t'], y in T, y in ZZ['s']['t'], _sage_const_1  + O(y**_sage_const_5 ) in ZZ['s']['t'], x**(_sage_const_10 **_sage_const_6 ) in T)
+# the order inside QQ['s,u'] is no order of the tower; constants of fraction fields; rings over a tower's coefficients
+g = QQ['u,s']['t'].gen(); T = QQ['s,u']['t']
+print([e in T for e in (_sage_const_1  + _sage_const_0 *g, g, g**_sage_const_2  + _sage_const_1 )])
+s, t = QQ['s,t'].fraction_field().gens()
+print([e in T for e in (s, t, s*t, t.numerator(), _sage_const_1 /s)])
+t = GF(_sage_const_5 )['t'].fraction_field().gen()
+print([[e in W for e in (t - t + _sage_const_2 , t, t + _sage_const_2 , t**_sage_const_2  + _sage_const_1 )] for W in (GF(_sage_const_5 )['s']['t'], ZZ['s']['t'])])
+w, z, x = [QQ['w']['z,x'](e) for e in [QQ['w'].gen()] + list(QQ['w']['z,x'].gens())]
+print([e in QQ['w']['x'] for e in (w, z, x, _sage_const_1  + _sage_const_0 *w)], w.parent()(_sage_const_3 ) in QQ['s']['t'])
+s, t = RDF['s,t'].gens(); W = QQ['t']['s']
+print([[e in W for e in (s, _sage_const_1  + _sage_const_0 *s)], [e in RDF['s,u,t']['v'] for e in (QQ['t']['s'](_sage_const_3 ), QQ['t']['s'].gen())]])
+print([K['s'](_sage_const_0 ) in AA['s']['t'] for K in (QuadraticField(_sage_const_2 ), QuadraticField(-_sage_const_1 ))], QuadraticField(_sage_const_2 )['s'].gen() in QQ['s'].fraction_field()['s'])

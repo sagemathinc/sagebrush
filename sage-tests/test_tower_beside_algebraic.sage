@@ -64,3 +64,15 @@ F = QQ['s'].fraction_field()['t']
 print(RDF['t'].gen() in F, RDF['s'](1) in F, CC['t'](0) in F, QQ['u'].fraction_field()['v'](1) in T, AA['s'].fraction_field()['t'](1) in T)
 x = QQ[['t']].gen(); y = QQ[['s']].gen()
 print(x in T, x + O(x^5) in T, x/2 + O(x^3) in ZZ['s']['t'], y in T, y in ZZ['s']['t'], 1 + O(y^5) in ZZ['s']['t'], x^(10^6) in T)
+# the order inside QQ['s,u'] is no order of the tower; constants of fraction fields; rings over a tower's coefficients
+g = QQ['u,s']['t'].gen(); T = QQ['s,u']['t']
+print([e in T for e in (1 + 0*g, g, g^2 + 1)])
+s, t = QQ['s,t'].fraction_field().gens()
+print([e in T for e in (s, t, s*t, t.numerator(), 1/s)])
+t = GF(5)['t'].fraction_field().gen()
+print([[e in W for e in (t - t + 2, t, t + 2, t^2 + 1)] for W in (GF(5)['s']['t'], ZZ['s']['t'])])
+w, z, x = [QQ['w']['z,x'](e) for e in [QQ['w'].gen()] + list(QQ['w']['z,x'].gens())]
+print([e in QQ['w']['x'] for e in (w, z, x, 1 + 0*w)], w.parent()(3) in QQ['s']['t'])
+s, t = RDF['s,t'].gens(); W = QQ['t']['s']
+print([[e in W for e in (s, 1 + 0*s)], [e in RDF['s,u,t']['v'] for e in (QQ['t']['s'](3), QQ['t']['s'].gen())]])
+print([K['s'](0) in AA['s']['t'] for K in (QuadraticField(2), QuadraticField(-1))], QuadraticField(2)['s'].gen() in QQ['s'].fraction_field()['s'])

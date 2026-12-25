@@ -12,6 +12,12 @@ from _parents import (parent_of, _ZZ, _ALGEBRAIC, _FRACTIONS, _INTERVAL, _NUMBER
                       _has_embedding, _is_a, _is_real, _layer, _over_symbols, _parent_QQ, _rational, _ring_characteristic,
                       _series_value)
 
+# (classes for _is_a, which keeps its answers by the tuple's id: no tuple made on the way)
+_POLYNOMIALS_FRACTIONS = _POLYNOMIALS + _FRACTIONS
+_OF_VARIABLES = _POLYNOMIALS_SERIES + _FRACTIONS
+_SERIES_FRACTIONS_SEVERAL = _SERIES + _FRACTIONS + _SEVERAL
+_ALGEBRAIC_FIELDS = _NUMBER_FIELD + _ALGEBRAIC
+
 
 def _apart(R, x):
     """Whether x, an element of a ring over another one, has no ring in common
@@ -213,9 +219,9 @@ def polynomial_member(R, x, B=None):
     if _is_a(x, _TOWER):
         return _tower_in(x, R)
     several = hasattr(R, "ngens") and R.ngens() > 1
-    if several and _is_a(_one(B), _POLYNOMIALS + _FRACTIONS) and x in B:
+    if several and _is_a(_one(B), _POLYNOMIALS_FRACTIONS) and x in B:
         return True  # (t is in QQ['t']['x,y'])
-    if _is_a(x, _SEVERAL) and _is_a(x, _POLYNOMIALS) and x.is_constant() and _is_a(c := x.constant_coefficient(), _POLYNOMIALS + _FRACTIONS):
+    if _is_a(x, _SEVERAL) and _is_a(x, _POLYNOMIALS) and x.is_constant() and _is_a(c := x.constant_coefficient(), _POLYNOMIALS_FRACTIONS):
         return c in R
     if several and _inexact(B):
         # (Sage's RR['x,y'] has the zero of every ring, and no fraction or series that isn't constant)
@@ -287,7 +293,7 @@ def _tower_in(x, R):
     if x.degree() <= 0:
         c, P = _number(x), x.parent()
         names = _names(P) if P._symbolic else _names(P) | _names(P._inner)
-        return c in R and (x.parent()._symbolic or _is_a(c, _POLYNOMIALS + _FRACTIONS) or bool(names & _names(R)))
+        return c in R and (x.parent()._symbolic or _is_a(c, _POLYNOMIALS_FRACTIONS) or bool(names & _names(R)))
     if x.parent()._symbolic and not getattr(R, "_symbolic", False) and not getattr(R, "_symbolic_ring", False):
         return False
     p, q = _characteristic(x), _ring_characteristic(R)
@@ -300,7 +306,7 @@ def _tower_in(x, R):
 def _number(c):
     """c, or its value when it is a constant of a ring over a ring; a
     polynomial in several variables as one in those it has."""
-    while _is_a(c, _POLYNOMIALS + _FRACTIONS):
+    while _is_a(c, _POLYNOMIALS_FRACTIONS):
         if _is_a(c, _FRACTIONS) and c.denominator() == 1:
             c = c.numerator()
         elif _layer(c)[0] == "constant":
@@ -344,6 +350,47 @@ def _order(P):
     return [str(v) for v in (A.variable_names() if A is not None else ())] + [str(v) for v in names]
 
 
+def _same_blocks(P, R):
+    """Whether P and R are polynomials in one variable over polynomials in the same variables: the order inside
+    QQ['s,u'] is no order of a tower."""
+    p, r = getattr(P, "_inner", None), getattr(R, "_inner", None)
+    return p is not None and r is not None and P.variable_name() == R.variable_name() and _names(p) == _names(r)
+
+
+def _is_field_of_fractions(B):
+    """Whether the ring B is the field of fractions of a polynomial ring."""
+    return type(B).__name__ == "_FractionField" or _is_a(_one(B), _FRACTIONS)
+
+
+def _numbers(P):
+    """The ring of the numbers under P, polynomials or fractions over others."""
+    while _is_a(_one(P), _OF_VARIABLES) or _is_field_of_fractions(P):
+        P = P.base_ring()
+    return P
+
+
+def _no_map(P, R):
+    """Whether the numbers under P and R are in fields of numbers without a map: QQ(i) and AA, or a number field
+    without an embedding and the reals."""
+    K, L = _numbers(P), _numbers(R)
+    if not _is_a(_one(K), _NUMBER_FIELD):
+        return _is_a(_one(L), _NUMBER_FIELD) and not _has_embedding(L) and (
+            _is_a(_one(K), _ALGEBRAIC) or not getattr(K, "is_exact", lambda: True)())
+    if not _is_a(_one(L), _ALGEBRAIC_FIELDS):
+        return not _has_embedding(K) and not getattr(L, "is_exact", lambda: True)()
+    try:
+        return not _modules["_sage_mpoly"]._base_coerces(K, L)
+    except NotImplementedError:
+        return True
+
+
+def _generic(P):
+    """Whether P is a ring in several variables over AA or an inexact field: Sage's answers for these follow no
+    order of the variables, and the coefficients decide here."""
+    return hasattr(P, "variable_names") and not hasattr(P, "_inner") and (
+        _is_a(_one(P.base_ring()), _ALGEBRAIC) or not getattr(P.base_ring(), "is_exact", lambda: True)())
+
+
 def _tower_variables(R, x, B):
     """What the variables of x, a polynomial or a power series, say about x in
     R, a ring over a polynomial ring or its fractions: whether x is in R, or
@@ -351,15 +398,47 @@ def _tower_variables(R, x, B):
     both map to, and there is one if the variables have one common order."""
     t = R.variable_name()
     if _is_a(x, _SERIES) and R._symbolic:
-        return False
-    if _is_a(x, _SERIES) and not x._R._laurent and not _is_a(_one(x._R._base), _POLYNOMIALS_SERIES + _FRACTIONS):
+        return None if _over_symbols(x._R._base) and x._R._name == t else False
+    if not R._symbolic and _is_a(x, _SERIES_FRACTIONS_SEVERAL) and _over_symbols(
+            x._R._base if _is_a(x, _SERIES) else parent_of(x.numerator() if _is_a(x, _FRACTIONS) else x)):
+        return None
+    if not _is_a(x, _SERIES) and hasattr(P := parent_of(x.numerator() if _is_a(x, _FRACTIONS) else x), "variable_names") \
+            and not hasattr(P, "_inner") and _is_a(_one(P.base_ring()), _OF_VARIABLES):
+        # (QQ['s']['t,u'], no tower here)
+        if not _is_a(x, _FRACTIONS):
+            return None
+        return True if x in B else None if x.denominator() in B and _tower_member(R, x.numerator(), B) else False
+    if _is_a(x, _SERIES) and not x._R._laurent and not _is_a(_one(x._R._base), _OF_VARIABLES):
         v = x._R._name
         if v != t and v != _order(R)[0]:
             return False  # (its coefficients go to the powers of the first variable)
         P = _modules["_sage_poly"].PolynomialRing(x._R._base, v)
         return _tower_member(R, P([0] * min(x._v, 1) + list(x._c)), B)  # (t^(10^9) as t: the coefficients decide)
-    if _is_a(x, _FRACTIONS) and not R._symbolic and not _characteristic(x) and x.denominator() == 1:
-        return _tower_member(R, x.numerator(), B)
+    if _is_a(x, _FRACTIONS) and not R._symbolic and x.denominator() == 1:
+        n = x.numerator()
+        if not _is_a(n, _POLYNOMIALS):
+            return _tower_member(R, n, B)
+        P, t = n.parent(), R.variable_name()
+        mine, ours = _order(P), _order(R)
+        if set(mine) <= set(ours[:-1]) and _is_field_of_fractions(R.base_ring()):
+            return n in B and x.denominator() in B
+        if len(ours) > 2 and mine[0] in ours[:-1] and len(mine) == 1 and _characteristic(x) and _over_integers(R):
+            return _all_in(n.list(), _ZZ[0])  # (Sage maps GF(5)(s) to the fractions of GF(5)['s,u'])
+        if not _tower_member(R, n, B) or _generic(P) and not _tower_member(R, x.denominator(), B):
+            return False
+        if not _one_order(mine, ours) and not _same_blocks(P, R):
+            return (_generic(P) or _generic(getattr(P, "_inner", P))) and x.denominator() in B
+        if _no_map(P, R) and (n == 0 or _is_a(n, _SEVERAL)):
+            return False
+        if t not in mine or hasattr(P, "_inner"):
+            return True
+        if _is_a(n, _SEVERAL):
+            return all(n.degree(v) <= 0 for v, name in zip(P.gens(), mine) if name != ours[0])
+        K, L = P.base_ring(), R._inner.base_ring()
+        if _characteristic(x):
+            return n.degree() <= 0 and (L is K or _over_integers(R) or x.denominator() in B)
+        # (3 as a fraction of QQ(i)(t) is in QQ['s']['t'], and not in AA['s']['t'], which has no map from QQ(i))
+        return not _no_map(K, L)
     if not _is_a(x, _POLYNOMIALS):
         return None
     P = x.parent()
@@ -374,30 +453,37 @@ def _tower_variables(R, x, B):
     mine, ours = _order(P), _order(R)
     p, q = _characteristic(x), _ring_characteristic(R)
     if p != q and not (p and _over_integers(R)) and not (q and _over_integers(P)):
-        return False
+        return None
     multi = _modules["_sage_mpoly"]
     try:
         if _is_a(x, _SEVERAL):
             if set(mine) <= set(ours) and multi._base_coerces(P.base_ring(), A.base_ring()):
                 return None
-            return x == 0 or None if _one_order(mine, ours) else False
+            return x == 0 and not _no_map(P, R) or None if _one_order(mine, ours) else None if _generic(P) else False
         inside = set(mine) <= set(ours[:-1]) and multi._coerces_into(P, A)
     except NotImplementedError:
         return None
-    if mine == ours:
+    if mine == ours or _same_blocks(P, R):
         return None
     number = _number(x)
     if not inside and not _one_order(mine, ours):
+        if len(set(ours)) > 1 and set(ours) <= set(mine[:-1]) and _generic(P._inner):
+            return None if x.degree() <= 0 and not _is_a(number, _POLYNOMIALS) else False  # (the numbers of RR['s,t']['u'])
         # (Sage maps ZZ['u']['s'] to AA['s,u'], the variables in any order, and not to QQ['s,u'])
-        if not (len(ours) > 2 and set(mine) <= set(ours[:-1]) and _is_a(_one(A.base_ring()), _ALGEBRAIC)
-                and multi._base_coerces(P.base_ring().base_ring(), A.base_ring())):
+        if not (len(ours) > 2 and set(mine) <= set(ours[:-1]) and _generic(A)):
             return False
+        try:
+            if not multi._base_coerces(P.base_ring().base_ring(), A.base_ring()):
+                return False
+        except NotImplementedError:
+            return None
         return None if x.degree() > 0 or not _is_a(number, _POLYNOMIALS) else False
     if P.variable_name() == t and (len(ours) > 2 or t != ours[0]):
         return None
     if x.degree() > 0:
-        return inside and x in B
-    return x == 0 or number in B
+        # (s of a number field's K['s'] is in Frac(QQ['s'])['s'], and not in QQ['s']['s'])
+        return (inside or t in ours[:-1] and _is_field_of_fractions(R.base_ring()) and _is_a(_one(P.base_ring()), _NUMBER_FIELD)) and x in B
+    return (x == 0 or number in B) and not _no_map(P, R)
 
 
 def _tower_member(R, x, B):
@@ -414,6 +500,10 @@ def _tower_member(R, x, B):
         (True, False, True)
     """
     own = _tower_variables(R, x, B)
+    if own is None and _is_a(x, _FRACTIONS) and not R._symbolic:
+        d = x.denominator()
+        if _is_a(d, _SEVERAL) and R.variable_name() in _names(d.parent()) and _is_a(_number(d), _POLYNOMIALS):
+            return False  # (1/s of QQ(s,t) is not in Frac(QQ['s'])['t'])
     if own is not None:
         return own
     if not hasattr(x, "nrows") and not (_ring_characteristic(R) and getattr(parent_of(x), "_symbolic_ring", False)) and x in B:
@@ -437,11 +527,10 @@ def _tower_member(R, x, B):
             parts.setdefault(e[i], {})[e[:i] + e[i + 1:] if len(e) > 2 else e[1 - i]] = c
         return _all_in([_number(rest(d)) for d in parts.values()], B)
     if _is_a(x, _FRACTIONS):
-        n, d = x.numerator(), x.denominator()
+        n, d = x.numerator(), _number(x.denominator())
         if not _tower_member(R, n, B):
             return False
-        d = _number(d)
-        if not d in B:
+        if not d in B or d != 1 and _over_integers(n.parent() if _is_a(n, _POLYNOMIALS) else R) and not _is_a(d, _POLYNOMIALS):
             return False
         if d == 1:
             return True
