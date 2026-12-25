@@ -149,7 +149,7 @@ try {
 
   // ---- this browser's E2E state for the account (a device record, as genesis leaves it): the server now saying there's
   // no chain (404, or empty) gets no client and the reason, never a plain one, and nothing past the checks is asked
-  for (const [what, c, reason] of [["404", "{ status: 404, body: {} }", S.NOT_HERE], ["an empty chain", "{ status: 200, body: { entries: [] } }", S.DOWNGRADED]]) {
+  for (const [what, c, reason] of [["404", "{ status: 404, body: {} }", S.DOWNGRADED], ["an empty chain", "{ status: 200, body: { entries: [] } }", S.DOWNGRADED]]) {
     await load();
     const r = await P.ev(`(async () => { await seedDevice(); chain = ${c}; const s = await owned(); return { ...s, other: asked.filter((u) => !u.endsWith("/api/share/me") && !u.endsWith("/api/sync/v1/e2e/chain?from=0")) }; })()`);
     ok(!r.client && r.own.reason === reason && r.waiting.length === 0 && r.other.length === 0,

@@ -7105,6 +7105,36 @@ async function keysOverPlainTwo() {
   await ctl("set", { set: { serverNotices: false } });
   for (const c of cs) await stop(c);
 }
+// Changes made here into numbered records and never sent (their file's bytes were still on the way) are forgotten as the
+// browser starts over, and their files go again: the server, which takes a device's numbers one after the other, still
+// waits for the first of them. (The control, without the note of it: sync stops, "diverged".)
+async function keysOverPlainUnsent() {
+  for (const noted of [true, false]) {
+    const what = `keys over plain, records never sent${noted ? "" : " (control: not noted)"}`;
+    let held = 0;
+    const { f, ws: [{ w, ns, dseq }], e2e } = await plainThenKeys(1, async (w) => { await w.create("/a.txt", { content: "a" }); }, async (w) => {
+      await ctl("set", { set: { holdPut: true } });
+      const c = viewClient(w);
+      await w.write("/a.txt", "a, edited");
+      await w.create("/b.txt", { content: "b" });
+      await until(async () => (held = await outbox(w)) >= 2, 10_000);
+      await stop(c);
+      await ctl("set", { set: { holdPut: false } });
+      await ctl("release");
+    });
+    const d = await clearedBy(w);
+    if (!noted) await metaPutRaw(w.ws, "startedOver", undefined);
+    const c = viewClient(w, e2e(f.provider)), done = await until(() => settled(w, c), noted ? 15_000 : 4000);
+    if (noted) {
+      const w2 = await fresh(), c2 = viewClient(w2, e2e(await f.device())), want = { "/a.txt": "a, edited", "/b.txt": "b" };
+      const got = await until(async () => J(await filesHere(w2)) === J(want), 15_000);
+      check(held >= 2 && d.old === false && done && nsOf(c) === ns && got, `${what}: they go again, and another device has them: ` + J([held, dseq, c.status, await filesHere(w2)]));
+      check((await metaGet(w.ws, "startedOver")) === undefined, `${what}: the note is gone after the first connection`);
+      await stop(c2);
+    } else check(held >= 2 && !done && c.status.state === "paused", `${what}: sync stops: ` + J([held, dseq, c.status]));
+    await stop(c);
+  }
+}
 // A clearing cut short by a reload is finished by the next page; two tabs at once clear it once.
 async function keysOverPlainCut() {
   const what = "keys over plain, cut short";
@@ -7250,7 +7280,7 @@ const sealedCount = async () => (await ctl("probe")).index.length;
 // (Files only. Notebooks' contents go up again under a new document id, which is still to come: until then a notebook
 // synced in the clear stays here, whole, and can't sync (test-doc-sync.mjs case V). Closing in the middle of the
 // notebooks, each under one new id, belongs here, after "before the last answer".)
-const keysOverPlainClosed = (place) => async () => {
+async function keysOverPlainClosed(place) {
   const what = `closed ${place}`, nm = names();
   localStorage.clear();
   const id = await account(), first = await W.Workspace.open(nm), c0 = viewClient(first);
@@ -7284,7 +7314,8 @@ const keysOverPlainClosed = (place) => async () => {
       const outboxOf = () => all(p.w.ws, "outbox");
       const there = await until(async () => {
         const o = await outboxOf(), left = await all(p.w.ws, "adoptJournal"), now = await sealedCount(), forms = (await keys(p.w.ws, "meta")).filter((k) => String(k).startsWith(`sync:${ns}:sealed:`));
-        if (!middle) return now === total && o.length > 0;
+        // (how much goes up with the answers held back is the client's own; what counts is that nothing is left to number)
+        if (!middle) return now === sentBefore ? o.length > 0 && !left.some((r) => !r.sent) : ((sentBefore = now), false);
         return now === sentBefore ? forms.length > 0 && left.some((r) => !r.sent) : ((sentBefore = now), false);
       }, 10_000);
       const state = { accepted: await sealedCount(), records: (await outboxOf()).length, left: (await all(p.w.ws, "adoptJournal")).filter((r) => !r.sent).length, status: p.status().state };
@@ -7322,7 +7353,12 @@ const keysOverPlainClosed = (place) => async () => {
   check(early.length === 0 && p.early.length === 0 && (!sentBefore || samples > 0) && p.samples > 0, `${what}: "synced" never shown with a file still to go: ` + J([early, p.early, samples, p.samples]));
   check(p.w.device === device, `${what}: (the same browser)`);
   p.close();
-};
+}
+async function closedBefore() { await keysOverPlainClosed("before the start over"); }
+async function closedAfter() { await keysOverPlainClosed("after the start over"); }
+async function closedMiddle() { await keysOverPlainClosed("in the middle"); }
+async function closedLast() { await keysOverPlainClosed("before the last answer"); }
+async function closedAgain() { await keysOverPlainClosed("in the middle, started over again (control)"); }
 async function sealedSend() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -8450,6 +8486,8 @@ async function releasePlaintext() {
   check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/p.txt")) === "three", 15_000), "release plaintext: B has the file");
   const nsB = nsOf(b), fid = (await wb.stat("/p.txt")).fid, gen = `${nsB}#${(await metaGet(wb.ws, `sync:${nsB}:indexGen`)) ?? 0}`;
   check(typeof (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === "number" && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) > 0, "release plaintext: B's ledger: the file's current bytes held by its last sealed add");
+  // (as a server that still took such a write would have it: this one, as the real one, refuses it once there are keys)
+  await ctl("takePlain", { on: true });
   plain = true;
   await wa.write("/p.txt", "four");
   // (B applies the plaintext write to its index, but, an end-to-end client, fetches no file by its plaintext SHA-256: with
@@ -8458,6 +8496,7 @@ async function releasePlaintext() {
   check(await until(async () => { const e = await wb.stat("/p.txt"); return e?.sha256 === fourSha && e.fetchFailed?.final === true; }, 15_000) && /no encrypted copy/.test((await wb.stat("/p.txt")).fetchFailed.why),
     "release plaintext: B has the plaintext write in its index, and sets its download apart, said (no encrypted copy known; never fetched by its SHA-256): " + J(await wb.stat("/p.txt")));
   check((await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === 0, "release plaintext: B's ledger: the file's current bytes now no index add's (0), its sealed adds history: " + J(await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)));
+  await ctl("takePlain", { on: false });
   await ctl("set", { set: { serverNotices: false } });
   await stop(a);
   await stop(b);
@@ -9228,8 +9267,8 @@ const CASES = {
   largeRenamedTwice,
   sealedDocFrames,
   keysOverPlain, keysOverPlainTwo, keysOverPlainCut, keysOverPlainTrash, 
-  keysOverPlainEmpty, keysOverPlainTabs, closedBefore: keysOverPlainClosed("before the start over"), closedAfter: keysOverPlainClosed("after the start over"), closedMiddle: keysOverPlainClosed("in the middle"),
-  closedLast: keysOverPlainClosed("before the last answer"), closedAgain: keysOverPlainClosed("in the middle, started over again (control)"),
+  keysOverPlainUnsent, keysOverPlainEmpty, keysOverPlainTabs, closedBefore, closedAfter, closedMiddle,
+  closedLast, closedAgain,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
   sealedBlobs,

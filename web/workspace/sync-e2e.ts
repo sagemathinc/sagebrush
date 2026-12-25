@@ -81,7 +81,8 @@ export async function e2eStart({
   } catch {
     return unreadable;
   }
-  if (r.status === 404) return { kind: "blocked", reason: NOT_HERE, retry: false };
+  // (with keys here, one that had encrypted sync has withdrawn it: said as such)
+  if (r.status === 404) return { kind: "blocked", reason: sealedHere ? DOWNGRADED : NOT_HERE, retry: false };
   if (r.status !== 200) return unreadable;
   const body = (await r.json().catch(() => null)) as { account?: unknown; entries?: unknown } | null;
   if (!body || !Array.isArray(body.entries) || typeof body.account !== "string") return unreadable;

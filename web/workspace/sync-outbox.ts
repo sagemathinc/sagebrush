@@ -231,6 +231,21 @@ export async function currentLease(w: Workspace): Promise<Lease | undefined> {
   return inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(CURRENT))) as Promise<Lease | undefined>;
 }
 // (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
+/** Kept while a browser starts over in the namespace it had (sync-owner.ts clearUnsealed), until its first connection
+ * after: `from`, the lowest number of a change it hadn't seen decided. Not a `sync:` key: a reset forgets those. */
+const STARTED_OVER = "startedOver";
+type StartedOver = { ns: string; from: number };
+/** Noted before the reset that forgets the outbox: done again by one that finishes a reset cut short, whose outbox may be
+ * gone already, so a note that is there stays. */
+export async function noteStartOver(w: Workspace): Promise<void> {
+  await inTx(w.ws, ["meta", "outbox"], "readwrite", async (tx) => {
+    const meta = tx.objectStore("meta"), ns = ((await req(meta.get(CURRENT))) as Lease | undefined)?.ns;
+    if (typeof ns !== "string") return;
+    const had = (await req(meta.get(STARTED_OVER))) as StartedOver | undefined;
+    const first = ((await req(tx.objectStore("outbox").getAllKeys(IDBKeyRange.bound([ns], [ns, []]), 1))) as [string, number][])[0]?.[1];
+    if (first !== undefined && !(had?.ns === ns && had.from <= first)) meta.put({ ns, from: first } satisfies StartedOver, STARTED_OVER);
+  });
+}
 async function fence(meta: IDBObjectStore, lease: Lease) {
   const cur = (await req(meta.get(CURRENT))) as Lease | undefined;
   if (!cur || cur.ns !== lease.ns || cur.gen !== lease.gen) throw new Fenced(lease);
@@ -275,6 +290,23 @@ export class Outbox {
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       // (`journal`: a first sync's or a rebuild's journal is still being sent)
       return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...t };
+    });
+  }
+
+  /** The server's next number for this device, `serverNext`, taken as this device's own, once, after this browser started
+   * over (STARTED_OVER): the numbers after it were given to changes that never went up and were forgotten then (their files
+   * go again), and the server takes a device's changes only one after the other. Not with a record here already, nor when
+   * the server is behind the changes this device knew it had decided (an older copy of its data). */
+  async startedOver(serverNext: number): Promise<void> {
+    await inTx(this.w.ws, ["meta", "outbox"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta");
+      await fence(meta, this.lease);
+      const was = (await req(meta.get(STARTED_OVER))) as StartedOver | undefined;
+      if (was?.ns !== this.ns) return;
+      meta.delete(STARTED_OVER);
+      const next = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
+      const held = (await req(tx.objectStore("outbox").count(IDBKeyRange.bound([this.ns], [this.ns, []])))) as number;
+      if (!held && serverNext < next && serverNext >= was.from) meta.put(serverNext, key(this.ns, "dseq"));
     });
   }
 

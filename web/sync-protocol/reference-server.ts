@@ -151,6 +151,7 @@ export class ReferenceServer {
   private fakes = new Map<string, Fake[]>();
   private nowMs: number | null = null;
   private sealedCap: number = LIMITS.sealedLog;
+  private plainTaken = false;
   private sealedHold: Promise<void> | null = null;
   private refuseSealedAt: { dseq: number; code: string } | null = null;
   /** The force-reload floors and the release registry (n -> core sha); none by default, so every build may write. */
@@ -228,6 +229,8 @@ export class ReferenceServer {
         a.chain = { ...chain, signers: new Map(chain.signers) };
       } else delete a.chain;
     },
+    /** Changes in the clear taken from an account with a key chain too, as no server does: what a device does with one. */
+    takePlain: (on: boolean) => { this.plainTaken = on; },
     setSealedCap: (n: number) => { this.sealedCap = n; },
     /** The next sealed op at `dseq` (any device) refused with `code`, once, as a server's per-op check would. */
     refuseSealed: (dseq: number, code: string) => { this.refuseSealedAt = { dseq, code }; },
@@ -460,7 +463,7 @@ export class ReferenceServer {
     }
     if (t === "ops") {
       fields(m, ["t", "req", "ops"], "ops");
-      if (a.chain) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
+      if (a.chain && !this.plainTaken) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
       const before = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
       const out = this.ops(a, ws.device, m.ops);
       this.answer(ws, "ops", req, { t: "ack", req, ops: out });

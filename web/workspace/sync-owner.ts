@@ -31,6 +31,7 @@ import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
+import { noteStartOver } from "./sync-outbox";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -434,6 +435,7 @@ export class SyncOwner {
       if (!now.unsealed) return now;
       await this.stopClient();
       await this.applyRead();
+      await noteStartOver(this.w);
       await resetSyncHere(this.w);
       try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
       return { ...(await detectOldSync(this.w)), unsealed: true };
