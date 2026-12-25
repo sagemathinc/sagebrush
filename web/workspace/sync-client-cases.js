@@ -11325,7 +11325,7 @@ async function editInReusedFolder(kitOf) {
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
-  const again = async (w, held = false) => {
+  const again = async (w, held = false, n = 2) => {
     const nm = names(), had = await W.Workspace.open(nm);
     had.close();
     await new Promise((ok, no) => { const q = indexedDB.open(nm.name); q.onsuccess = () => { const db = q.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(w.device, "device"); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => no(tx.error); }; q.onerror = () => no(q.error); });
@@ -11333,7 +11333,7 @@ async function editInReusedFolder(kitOf) {
     used.push(w2);
     try {
       check(await until(() => settled(w2, c), 20_000), `${t0}: (the copy synced)`);
-      for (const d of ["/z1", "/z2"]) await w2.mkdir(d);
+      for (const d of ["/z1", "/z2"].slice(0, n)) await w2.mkdir(d);
       check(await until(() => settled(w2, c), 20_000), `${t0}: (its two changes up)`);
     } finally { await stop(c); w2.close(); }
     if (!held) return viewClient(w, e2e(keysB));
@@ -11458,6 +11458,30 @@ async function editInReusedFolder(kitOf) {
         for (const e of es) if (e.kind === "file" && (await contentOf(w, e.path)) === "four") with4.push(e);
         const e = with4[0], c = e && es.find((q) => q.path === e.path.slice(0, e.path.lastIndexOf("/")));
         check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to && e.path.split("/").at(-1) === at.split("/").at(-1))), `${t}: the last text there once${want ? ", in the folder it was moved to, by its name here" : ""}: ` + (await tree(w)));
+      }
+    } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
+  }
+  // (two saves in the queue as the rebuild begins, the number of the first taken, or of both; the other device meanwhile saved
+  // the first one's text too: the last is made from that, with no copy; or another text: both are kept)
+  for (const n of [1, 2]) for (const theirs of ["one two", "theirs"]) {
+    const t = `two saves, then a rebuild, ${n} of their numbers taken, "${theirs}" saved by the other device${kitOf ? ", encrypted" : ""}`, x = await setUp(t);
+    let b2 = x.b;
+    try {
+      await stop(x.b);
+      await ctl("set", { set: { fakeHttp: [] } });
+      await x.wb.write("/b/c/e.txt", "last");
+      const out = new W.Outbox(x.wb, await W.switchTo(x.wb, nsOf(x.b)));
+      out.sealing = !!kitOf;
+      await out.scan();
+      check(J((await all(x.wb.ws, "outbox")).map((r) => r.op.op)) === J(["write", "write"]), `${t}: (queued)`);
+      await x.wa.write("/b/c/e.txt", theirs);
+      check(await until(() => settled(x.wa, x.a), 10_000), `${t}: (the other one's there)`);
+      b2 = await again(x.wb, false, n);
+      await end(x, b2, t);
+      check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
+      for (const w of [x.wa, x.wb]) {
+        const texts = (await Promise.all((await w.list("/", { recursive: true })).filter((e) => e.kind === "file").map((e) => contentOf(w, e.path)))).sort();
+        check(J(texts) === J(theirs === "theirs" ? ["last", "theirs"] : ["last"]), `${t}: ${theirs === "theirs" ? "both texts, each once" : "the last text alone"}: ` + (await tree(w)));
       }
     } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
   }

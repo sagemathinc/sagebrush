@@ -687,7 +687,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
  */
 const TEXTS = new Set(["create", "write", "adopt"]);
 export async function retireStep(w: Workspace, ns: string, gen: number): Promise<boolean> {
-  const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
+  const r = await inTx(w.ws, ["outbox", "adoptJournal", "syncLedger", "syncIndex", ...RELEASE_STORES], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), out = tx.objectStore("outbox"), j = tx.objectStore("adoptJournal"), pins = tx.objectStore("pins");
     const p = await passIn(meta, ns, gen, "retire");
     if (!p) return true;
@@ -779,7 +779,9 @@ export async function retireStep(w: Workspace, ns: string, gen: number): Promise
           // this one was made from, then, or it would be taken for another device's, and kept beside the file)
           if (rec.op.sha256 && TEXTS.has(rec.op.op)) {
             const next = ((await req(out.index("byIdent").getAll([ns, rec.id]))) as OutboxRecord[]).filter((r) => r.dseq > rec.dseq && r.op.sha256 && TEXTS.has(r.op.op)).sort((a, b) => a.dseq - b.dseq)[0];
-            if (next?.op.op === "write" && next.op.base === rec.op.sha256) {
+            // (unless the server has that very text by now, from another device: then it was made from that, as it says)
+            const there = next?.op.op === "write" && next.op.base === rec.op.sha256 ? ((await req(tx.objectStore("syncIndex").get([genPrefix(ns, p.gen), rec.id]))) as { sha256?: string } | undefined)?.sha256 : undefined;
+            if (next?.op.op === "write" && next.op.base === rec.op.sha256 && there !== rec.op.sha256) {
               // (the page's own object of it, if it goes too)
               const r = recs.find((x) => x.dseq === next.dseq) ?? next, was = [recordBytes(r), chargeOf(r)], { base: _b, ...op } = r.op;
               r.op = rec.op.base === undefined ? op : { ...op, base: rec.op.base };
