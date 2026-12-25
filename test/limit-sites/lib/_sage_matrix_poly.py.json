@@ -39,6 +39,11 @@
   "owner": "Sage kernel",
   "reason": "the form of a matrix of polynomials that is not computed: missing, not a cap"
  },
+ "lib/_sage_matrix_poly.py :: _over_one.g :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "decimal polynomials beside a number field: the ring where the two meet is taken instead; nothing is refused here"
+ },
  "lib/_sage_matrix_poly.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, S, self.parent()) if left else (op, self.parent(), S))) #0": {
   "class": "none",
   "owner": "symbolic linear algebra",
@@ -48,6 +53,16 @@
   "class": "none",
   "owner": "symbolic linear algebra",
   "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
+ },
+ "lib/_sage_matrix_poly.py :: _own_rules :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, u.parent(), o.parent())) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a vector over AA and one of rational polynomials have no sum or product, as Sage; not a cap"
+ },
+ "lib/_sage_matrix_poly.py :: _own_rules :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (u.parent(), S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "AA does not act on vectors of rational polynomials, nor these polynomials on vectors over AA, as Sage; not a cap"
  },
  "lib/_sage_matrix_poly.py :: _scale_poly_vector :: except NotImplementedError: #0": {
   "class": "none",

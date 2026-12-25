@@ -9,6 +9,11 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
+ "lib/_sage_poly.py :: Polynomial._over_residues :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 5' #0": {
+  "class": "none",
+  "owner": "polynomial coercion",
+  "reason": "Sage's TypeError for a polynomial over QQ plus a residue, in the doctest: matched words, no limit"
+ },
  "lib/_sage_poly.py :: Polynomial._order :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (_parents.SIGNS[op], self._ring, other._ring)) #0": {
   "class": "none",
   "owner": "univariate polynomials",

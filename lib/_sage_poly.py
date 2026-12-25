@@ -1920,6 +1920,31 @@ class Polynomial:
             ring = other._ring
         return Polynomial(ring, coeffs)
 
+    def _over_residues(self, other, op):
+        """This polynomial over the ring F of other, a residue or a finite field's element, where the two meet;
+        else None.  A polynomial over ZZ meets it in F[x], for / only if F is a field.  One over QQ has no sum
+        with it, but F acts on it when F is a field, as in Sage: times and by an element of F, in F[x].
+
+        EXAMPLES::
+
+            sage: x = ZZ['x'].gen(); x*GF(5)(2), GF(5)(1) - x, (x/GF(5)(2)).parent()
+            (2*x, 4*x + 1, Univariate Polynomial Ring in x over Finite Field of size 5)
+            sage: QQ['x'].gen()/2*GF(5)(3)
+            4*x
+            sage: QQ['x'].gen() + GF(5)(3)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 5'
+        """
+        ff = _sys.modules.get("_sage_ff")
+        # (by its type: isinstance would read an untrusted value's own __class__)
+        if ff is None or not issubclass(type(other), (ff.IntegerMod, ff.FiniteFieldElement)):
+            return None
+        F = other.parent()
+        if self._ring._base is ZZ:
+            return self.change_ring(F) if op not in ("/", "r/") or F.is_field() else None
+        return self.change_ring(F) if op in ("*", "/") and F.is_field() else None
+
     def _nf_lift(self, other):
         """(self over other's number field, other), the indeterminate kept;
         (None, other) when other isn't in a number field.
@@ -1941,27 +1966,25 @@ class Polynomial:
             return other.parent()[self.variable_name()](self), other
         return None, other
 
-    def _scalar_lift(self, other, scale=False):
+    def _scalar_lift(self, other, op=None):
+        """(self over the wider ring where it meets the scalar other for op, other), or (None, other)."""
         L, other = self._nf_lift(other)
         if L is not None:
             return L, other
-        # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
-        # over RR, as Sage; a residue moves one over ZZ to its ring, and one over QQ to its
-        # field when it scales it, by * or / only: (x/2 + 1)*GF(7)(2) is x + 2)
+        L = None if op is None else self._over_residues(other, op)
+        if L is not None:
+            return L, other
         ff = _sys.modules.get("_sage_ff")
         if ff is not None and issubclass(type(other), (ff.IntegerMod, ff.FiniteFieldElement)):
-            # (by its class: no attribute of other is read)
-            K = other.parent()
-            if self._ring._base is ZZ or scale and self._ring._base is QQ and K.is_field() and ff._is_finite_field(K):
-                return PolynomialRing(K, self._ring._name)([K(c) for c in self.list()]), other
-            return None, other
+            return None, other  # (by its class: no attribute of other is read)
+        # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is over RR, as Sage)
         import _sage_rpoly
         return _sage_rpoly.lift(self, other), other
 
     def __add__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other)
+            L, other = self._scalar_lift(other, "+")
             return NotImplemented if L is None else L + other
         # (in the engine: sagebrush.poly.qadd, refused past its caps)
         from _sagebrush_lib import poly
@@ -1971,7 +1994,7 @@ class Polynomial:
     def __radd__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other)
+            L, other = self._scalar_lift(other, "+")
             return NotImplemented if L is None else other + L
         return self.__add__(other)
 
@@ -1986,7 +2009,7 @@ class Polynomial:
     def __sub__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other)
+            L, other = self._scalar_lift(other, "-")
             return NotImplemented if L is None else L - other
         # (in the engine: sagebrush.poly.qsub, one call)
         from _sagebrush_lib import poly
@@ -1996,7 +2019,7 @@ class Polynomial:
     def __rsub__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other)
+            L, other = self._scalar_lift(other, "-")
             return NotImplemented if L is None else other - L
         from _sagebrush_lib import poly
         ring = self._ring if self._ring._base is QQ else o._ring
@@ -2005,7 +2028,7 @@ class Polynomial:
     def __mul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other, True)
+            L, other = self._scalar_lift(other, "*")
             return NotImplemented if L is None else L * other
         if not self._c or not o._c:
             return self._make([], o)
@@ -2032,7 +2055,7 @@ class Polynomial:
     def __rmul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other, True)
+            L, other = self._scalar_lift(other, "*")
             return NotImplemented if L is None else other * L
         return self.__mul__(other)
 
@@ -2336,7 +2359,7 @@ class Polynomial:
     def __truediv__(self, other):
         o = self._coerce(other)
         if o is None:
-            L, other = self._scalar_lift(other, True)
+            L, other = self._scalar_lift(other, "/")
             return NotImplemented if L is None else L / other
         if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base
@@ -2369,7 +2392,7 @@ class Polynomial:
         if o is None:
             # (an inexact number: over its field, as Sage, RR(1.5)/t in Frac(RR[t]))
             # (a Python float or complex is refused, as Sage)
-            L, other = (None, other) if (type(other) is float or type(other) is complex) else self._scalar_lift(other)
+            L, other = (None, other) if (type(other) is float or type(other) is complex) else self._scalar_lift(other, "r/")
             return NotImplemented if L is None else other / L
         if not self._c:
             raise ZeroDivisionError("fraction field element division by zero")

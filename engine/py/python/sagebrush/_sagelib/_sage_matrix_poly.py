@@ -3,6 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
+import _sage_matrix
 from _sage_matrix import (Matrix, SeriesVector, Vector, _AmbientOther, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
@@ -77,13 +78,20 @@ def _meets_polynomials(es):
     return any(_over_sr(x) for x in es) or any(type(x).__name__ in _POLYNOMIALS for x in es) and not any(_is_sr_scalar(x) for x in es)
 
 
-def _one_ring(rows):
+def _one_ring(rows, quotients=False):
     """(P, rows over P) for rows that hold a polynomial or a fraction of
     polynomials: every entry in the ring P where all of them meet, as
     Sage's matrices and vectors (the field of an element beside a
     polynomial is then not lost by an entry, a trace or a product that
     doesn't show it); TypeError where they don't meet. (None, rows) for
-    any others and beside symbolic entries."""
+    any others and beside symbolic entries.  With quotients (a vector, not a
+    matrix) P may be a quotient ring of polynomials.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); t = QQ['x'].quotient(x^2 + 1, 't').gen(); vector([x, 1])*vector([t, x]), vector([x, t]).base_ring()
+        (t - 1, Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1)
+    """
     es = [x for r in rows for x in r]
     if not any(type(x).__name__ in _POLYNOMIALS for x in es):
         return None, rows
@@ -99,7 +107,7 @@ def _one_ring(rows):
         if P is None or R is P:
             P = R
             continue
-        P = f._meet_ring(P, R)
+        P = f._vector_pushout(P, R) if quotients and "QuotientRing_" in (type(P).__name__, type(R).__name__) else f._meet_ring(P, R)
         if P is None:
             raise TypeError("unable to find a common ring for all elements")
     return P, [[_into(P, x) for x in r] for r in rows]
@@ -332,7 +340,7 @@ def _cross_over_one(f, op=None, left=False):
         if (isinstance(o, Vector) and not isinstance(o, SeriesVector) or _is_ffvector(o)) and not isinstance(self, SeriesVector) and len(self) == len(o) \
                 and (_polynomials_ring(self) is not None or _polynomials_ring(o) is not None):
             R, S = self.base_ring(), o.base_ring()
-            if not (R is S or _sa().SR in (R, S)):
+            if not (R is S or _sa().SR in (R, S) or _own_rules(self, o, "*")):
                 P = _ffmat()._meet_ring(R, S)
                 if P is None:
                     raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (R, S))
@@ -355,9 +363,47 @@ def _dot_over_one(f, op=None, left=False):
     def g(self, o):
         if (isinstance(o, Vector) and not isinstance(o, SeriesVector) or _is_ffvector(o)) and not isinstance(self, SeriesVector) and len(self) == len(o) \
                 and (_polynomials_ring(self) is not None or _polynomials_ring(o) is not None):
-            return self * o
+            return f(self, o) if _aa_apart(self, o) else self * o
         return f(self, o)
     return g
+
+
+def _aa_apart(u, v):
+    """Whether Sage has no sum or product of the vectors u and v because one is over AA and the other over polynomials
+    with rational coefficients; their dot_product, a sum of elements, it has.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ); u = vector([x, 2*x]); v = vector(AA, [1, 2]); u.dot_product(v)
+        5*x
+    """
+    m = _ffmat()
+    R, S = (m._vec_base(m._rebuilt(x)) for x in (u, v))
+    return m._no_action(R, S) or m._no_action(S, R)
+
+
+def _own_rules(u, o, op):
+    """Whether Vector and FFVector decide u op o themselves: beside a vector over, or a scalar in, a quotient ring or
+    polynomials over a finite field, Z/n or inexact numbers, where Sage's rules for vectors aren't those for the
+    elements.  TypeError where AA does not act on the vector or its scalar."""
+    m, M = _ffmat(), _sage_matrix
+    vectors = [x for x in (u, o) if type(x) is Vector or _is_ffvector(x)]
+    if not vectors:
+        return False
+    if any(isinstance(x, Matrix) or getattr(x, "_is_ffmatrix", False) for x in (u, o)):
+        return M._over_product(vectors[0])
+    if len(vectors) == 2:
+        if M._products_meet(u, o) or M._products_meet(o, u):
+            return True
+        if _aa_apart(u, o):
+            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, u.parent(), o.parent()))
+        return False
+    if M._meets_product(u, o) or _is_ffvector(u) and M._product_entry(o):
+        return True
+    S = m._scalar_parent(o)
+    if op in "*/" and S is not None and (m._no_action(S, u.base_ring()) or m._no_action(u.base_ring(), S)):
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (u.parent(), S))
+    return False
 
 
 def _over_one(f, op, left=False):
@@ -384,6 +430,12 @@ def _over_one(f, op, left=False):
     def g(self, o):
         R = _polynomials_ring(self)
         whole = isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)
+        if _own_rules(self, o, op):
+            try:
+                # (v/0.0 is of infinities, not Python's ZeroDivisionError)
+                return f(self, _ffmat()._scalar_parent(o)(o) if op == "/" and type(o) in (float, complex) else o)
+            except NotImplementedError:
+                pass  # (RR['x'] beside a number field: by the ring where they meet)
         if R is None and (_polynomials_ring(o) is None if whole else type(o).__name__ not in _POLYNOMIALS):
             return f(self, o)
         if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):

@@ -1,0 +1,285 @@
+Rational Field (-x*y*x + 1)/x | x - x*y | (x*y + 2)/x | (x/y*x + 1)/x
+x (x*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x*x + 1)/x, (x*x + 1)/x, (x*x - 1)/x, (-x*x + 1)/x, x/x, x*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x x + x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x, x + x, -x + x, x - x, x*x, x/x]
+[True, True, True, True, True, True]
+[False, False, True]
+y (y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(y*x + 1)/x, (y*x + 1)/x, (y*x - 1)/x, (-y*x + 1)/x, y/x, y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+y x + y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + y, x + y, -x + y, x - y, y*x, y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y (x/y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x/y*x + 1)/x, (x/y*x + 1)/x, (x/y*x - 1)/x, (-x/y*x + 1)/x, x/y/x, x/y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y x + x/y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x/y, x + x/y, -x + x/y, x - x/y, x/y*x, x/y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+zero ZeroDivisionError fraction field element division by zero
+Integer Ring (-x*y*x + 1)/x | x - x*y | (x*y + 2)/x | (x/y*x + 1)/x
+x (x*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x*x + 1)/x, (x*x + 1)/x, (x*x - 1)/x, (-x*x + 1)/x, x/x, x*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x x + x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x, x + x, -x + x, x - x, x*x, x/x]
+[True, True, True, True, True, True]
+[False, False, True]
+y (y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(y*x + 1)/x, (y*x + 1)/x, (y*x - 1)/x, (-y*x + 1)/x, y/x, y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+y x + y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + y, x + y, -x + y, x - y, y*x, y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y (x/y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x/y*x + 1)/x, (x/y*x + 1)/x, (x/y*x - 1)/x, (-x/y*x + 1)/x, x/y/x, x/y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y x + x/y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x/y, x + x/y, -x + x/y, x - x/y, x/y*x, x/y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+zero ZeroDivisionError fraction field element division by zero
+Algebraic Real Field (-x*y*x + 1)/x | x - x*y | (x*y + 2)/x | (x/y*x + 1)/x
+x (x*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x*x + 1)/x, (x*x + 1)/x, (x*x - 1)/x, (-x*x + 1)/x, x/x, x*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x x + x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x, x + x, -x + x, x - x, x*x, x/x]
+[True, True, True, True, True, True]
+[False, False, True]
+y (y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(y*x + 1)/x, (y*x + 1)/x, (y*x - 1)/x, (-y*x + 1)/x, y/x, y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+y x + y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + y, x + y, -x + y, x - y, y*x, y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y (x/y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x/y*x + 1)/x, (x/y*x + 1)/x, (x/y*x - 1)/x, (-x/y*x + 1)/x, x/y/x, x/y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y x + x/y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x/y, x + x/y, -x + x/y, x - x/y, x/y*x, x/y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+zero ZeroDivisionError fraction field element division by zero
+Algebraic Field (-x*y*x + 1)/x | x - x*y | (x*y + 2)/x | (x/y*x + 1)/x
+x (x*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x*x + 1)/x, (x*x + 1)/x, (x*x - 1)/x, (-x*x + 1)/x, x/x, x*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x x + x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x, x + x, -x + x, x - x, x*x, x/x]
+[True, True, True, True, True, True]
+[False, False, True]
+y (y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(y*x + 1)/x, (y*x + 1)/x, (y*x - 1)/x, (-y*x + 1)/x, y/x, y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+y x + y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + y, x + y, -x + y, x - y, y*x, y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y (x/y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x/y*x + 1)/x, (x/y*x + 1)/x, (x/y*x - 1)/x, (-x/y*x + 1)/x, x/y/x, x/y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y x + x/y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x/y, x + x/y, -x + x/y, x - x/y, x/y*x, x/y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+zero ZeroDivisionError fraction field element division by zero
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? (-x*y*x + 1)/x | x - x*y | (x*y + 2)/x | (x/y*x + 1)/x
+x (x*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x*x + 1)/x, (x*x + 1)/x, (x*x - 1)/x, (-x*x + 1)/x, x/x, x*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x x + x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x, x + x, -x + x, x - x, x*x, x/x]
+[True, True, True, True, True, True]
+[False, False, True]
+y (y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(y*x + 1)/x, (y*x + 1)/x, (y*x - 1)/x, (-y*x + 1)/x, y/x, y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+y x + y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + y, x + y, -x + y, x - y, y*x, y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y (x/y*x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[(x/y*x + 1)/x, (x/y*x + 1)/x, (x/y*x - 1)/x, (-x/y*x + 1)/x, x/y/x, x/y*x]
+[True, True, True, True, True, True]
+[False, False, True]
+x/y x + x/y | Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+[x + x/y, x + x/y, -x + x/y, x - x/y, x/y*x, x/y/x]
+[True, True, True, True, True, True]
+[False, False, True]
+zero ZeroDivisionError fraction field element division by zero
+Real Field with 53 bits of precision [True, True, True, True, True, True] True True
+Real Double Field [True, True, True, True, True, True] True True
+Complex Field with 53 bits of precision [True, True, True, True, True, True] True True
+x (x^2 + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x (x^2 + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True
+x (-x^2 + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x 2*x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x x^2 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True True
+True True False True
+y y + 1/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y y + 1/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True
+y -y + 1/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y y + x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y x*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True True
+False False False True
+x*y + 2 x*y + (2*x + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + 2 x*y + (2*x + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True
+x*y + 2 -x*y + (-2*x + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + 2 x*y + x + 2 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + 2 x^2*y + 2*x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True True
+False False False True
+w y + (x^2 + 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w -y + (x^2 - 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w y^2 + 1/x*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w y + 2*x/x^2 | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w 1/x*y | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w -y + (x^2 - 1)/x | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w (y^2 + 1/x*y + x)/y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w (y + 1/x)/y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+False True True True
+u/v (x^2 + y)/(x*y) | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+u/v (x^2 + y)/(x*y) | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+u/v (x*y + x)/y | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+u/v (x*y + x)/y | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+u/v x^2/y | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+u/v x/y | Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+False False
+three y*z + 1/x | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+three x*y*z + x^2 | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+three Fraction Field of Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y,x (y*x^2 + 1)/x | Fraction Field of Multivariate Polynomial Ring in y, x over Symbolic Ring
+y,x (y*x + 1)/x | Fraction Field of Multivariate Polynomial Ring in y, x over Symbolic Ring
+y TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y TypeError unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in y, z over Symbolic Ring'
+y TypeError unsupported operand parent(s) for -: 'Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y TypeError unsupported operand parent(s) for -: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in y, z over Symbolic Ring'
+y TypeError unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y TypeError unsupported operand parent(s) for /: 'Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+False False True
+a TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in a, b over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+a TypeError unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in a, b over Symbolic Ring'
+a TypeError unsupported operand parent(s) for -: 'Multivariate Polynomial Ring in a, b over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+a TypeError unsupported operand parent(s) for -: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in a, b over Symbolic Ring'
+a TypeError unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in a, b over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+a TypeError unsupported operand parent(s) for /: 'Multivariate Polynomial Ring in a, b over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+False False True
+y/z TypeError unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y/z TypeError unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring'
+y/z TypeError unsupported operand parent(s) for -: 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y/z TypeError unsupported operand parent(s) for -: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring'
+y/z TypeError unsupported operand parent(s) for *: 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+y/z TypeError unsupported operand parent(s) for /: 'Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+False False True
+x TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+x TypeError unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+x TypeError unsupported operand parent(s) for -: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+x TypeError unsupported operand parent(s) for -: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+x TypeError unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Symbolic Ring'
+x TypeError unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Symbolic Ring'
+False False True
+x TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Ring of integers modulo 6' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+x TypeError unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in x, y over Ring of integers modulo 6'
+x TypeError unsupported operand parent(s) for -: 'Multivariate Polynomial Ring in x, y over Ring of integers modulo 6' and 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring'
+x TypeError unsupported operand parent(s) for -: 'Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring' and 'Multivariate Polynomial Ring in x, y over Ring of integers modulo 6'
+x TypeError unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Symbolic Ring'
+x TypeError unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Symbolic Ring'
+False False True
+((p*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((p*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + p, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(p/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(p*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + (p*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(p*y + p/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((p*x^2 + p)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True
+((x*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((x*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(x/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(x*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + (x*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(x*y + x/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((x*x^2 + x)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True
+(((p^2 + 1)*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(((p^2 + 1)*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + p^2 + 1, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((p^2 + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((p^2 + 1)*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + ((p^2 + 1)*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((p^2 + 1)*y + (p^2 + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(((p^2 + 1)*x^2 + p^2 + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True
+((2*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((2*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + 2, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(2/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(2*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + (2*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(2*y + 2/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((2*x^2 + 2)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True
+((1/3*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((1/3*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + 1/3, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(1/3/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(1/3*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + (1/3*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(1/3*y + 1/3/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((1/3*x^2 + 1/3)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True
+((sqrt(2)*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((sqrt(2)*x + 1)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(-x + sqrt(2), Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(sqrt(2)/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(sqrt(2)*x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+(y + (sqrt(2)*x + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+(sqrt(2)*y + sqrt(2)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+((sqrt(2)*x^2 + sqrt(2))/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+True
+False
+True

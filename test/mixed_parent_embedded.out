@@ -1,0 +1,582 @@
+# embedded number fields with AA and QQbar, zero and constant polynomials, inexact numbers, dictionary keys
+1/x K2 AA 0 ==: (True, True, False, False, False, False, False)
+1/x K2 AA 0 +: 1/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 0 *: 0 [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1 ==: (False, False, True, True, True, False, False)
+1/x K2 AA 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1 *: 1/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1/y ==: (False, False, True, False, False, True, True)
+1/x K2 AA 1/y +: 2/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1/y -: 0 [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA 1/y *: 1/x^2 [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA y ==: (False, False, True, False, False, False, False)
+1/x K2 AA y +: (x^2 + 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA y -: (x^2 - 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA y *: 1 [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA number 0 ==: (True, True, False, False, False, False, False)
+1/x K2 AA number 0 +: 1/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA number 0 *: 0 [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA number 1 ==: (False, False, True, True, True, False, False)
+1/x K2 AA number 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA number 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA number 1 *: 1/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA sqrt5 ==: (False, False, True, False, False, False, False)
+1/x K2 AA sqrt5 +: (2.236067977499790?*x + 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA sqrt5 -: (2.236067977499790?*x - 1)/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA sqrt5 *: 2.236067977499790?/x [Fraction Field of PR in x over Algebraic Real Field]
+1/x K2 AA other 0 ==: (False, False, True, False, False, False, False)
+1/x K2 AA other 0 +: TypeError
+1/x K2 AA other 0 *: TypeError
+AA(K2 0): 0 [Algebraic Real Field]
+AA(K2 0) ==: (True, True, False, False, True)
+AA 1 + K2 0: 1 [Algebraic Real Field]
+K2 0 * AA 2: 0 [Algebraic Real Field]
+AA(K2 1/3): 1/3 [Algebraic Real Field]
+AA(K2 1/3) ==: (True, True, False, False, True)
+AA 1 + K2 1/3: 4/3 [Algebraic Real Field]
+K2 1/3 * AA 2: 2/3 [Algebraic Real Field]
+AA(K2 g): 1.414213562373095? [Algebraic Real Field]
+AA(K2 g) ==: (True, True, False, False, True)
+AA 1 + K2 g: 2.414213562373095? [Algebraic Real Field]
+K2 g * AA 2: 2.828427124746190? [Algebraic Real Field]
+AA(K2 g^2): 2 [Algebraic Real Field]
+AA(K2 g^2) ==: (True, True, False, False, True)
+AA 1 + K2 g^2: 3 [Algebraic Real Field]
+K2 g^2 * AA 2: 4 [Algebraic Real Field]
+AA(K2 g^3+g): 4.242640687119285? [Algebraic Real Field]
+AA(K2 g^3+g) ==: (True, True, False, False, True)
+AA 1 + K2 g^3+g: 5.242640687119285? [Algebraic Real Field]
+K2 g^3+g * AA 2: 8.48528137423857? [Algebraic Real Field]
+AA(K2 -g): -1.414213562373095? [Algebraic Real Field]
+AA(K2 -g) ==: (True, True, False, False, True)
+AA 1 + K2 -g: -0.4142135623730951? [Algebraic Real Field]
+K2 -g * AA 2: -2.828427124746190? [Algebraic Real Field]
+1/x K2 QQbar 0 ==: (True, True, False, False, False, False, False)
+1/x K2 QQbar 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1 ==: (False, False, True, True, True, False, False)
+1/x K2 QQbar 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1/y ==: (False, False, True, False, False, True, True)
+1/x K2 QQbar 1/y +: 2/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1/y -: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar 1/y *: 1/x^2 [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar y ==: (False, False, True, False, False, False, False)
+1/x K2 QQbar y +: (x^2 + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar y -: (x^2 - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar y *: 1 [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar number 0 ==: (True, True, False, False, False, False, False)
+1/x K2 QQbar number 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar number 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar number 1 ==: (False, False, True, True, True, False, False)
+1/x K2 QQbar number 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar number 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar number 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar sqrt5 ==: (False, False, True, False, False, False, False)
+1/x K2 QQbar sqrt5 +: (2.236067977499790?*x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar sqrt5 -: (2.236067977499790?*x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar sqrt5 *: 2.236067977499790?/x [Fraction Field of PR in x over Algebraic Field]
+1/x K2 QQbar other 0 ==: (False, False, True, False, False, False, False)
+1/x K2 QQbar other 0 +: TypeError
+1/x K2 QQbar other 0 *: TypeError
+QQbar(K2 0): 0 [Algebraic Field]
+QQbar(K2 0) ==: (True, True, False, False, True)
+QQbar 1 + K2 0: 1 [Algebraic Field]
+K2 0 * QQbar 2: 0 [Algebraic Field]
+QQbar(K2 1/3): 1/3 [Algebraic Field]
+QQbar(K2 1/3) ==: (True, True, False, False, True)
+QQbar 1 + K2 1/3: 4/3 [Algebraic Field]
+K2 1/3 * QQbar 2: 2/3 [Algebraic Field]
+QQbar(K2 g): 1.414213562373095? [Algebraic Field]
+QQbar(K2 g) ==: (True, True, False, False, True)
+QQbar 1 + K2 g: 2.414213562373095? [Algebraic Field]
+K2 g * QQbar 2: 2.828427124746190? [Algebraic Field]
+QQbar(K2 g^2): 2 [Algebraic Field]
+QQbar(K2 g^2) ==: (True, True, False, False, True)
+QQbar 1 + K2 g^2: 3 [Algebraic Field]
+K2 g^2 * QQbar 2: 4 [Algebraic Field]
+QQbar(K2 g^3+g): 4.242640687119285? [Algebraic Field]
+QQbar(K2 g^3+g) ==: (True, True, False, False, True)
+QQbar 1 + K2 g^3+g: 5.242640687119285? [Algebraic Field]
+K2 g^3+g * QQbar 2: 8.48528137423857? [Algebraic Field]
+QQbar(K2 -g): -1.414213562373095? [Algebraic Field]
+QQbar(K2 -g) ==: (True, True, False, False, True)
+QQbar 1 + K2 -g: -0.4142135623730951? [Algebraic Field]
+K2 -g * QQbar 2: -2.828427124746190? [Algebraic Field]
+1/x Km AA 0 ==: (False, False, True, False, False, False, False)
+1/x Km AA 0 +: TypeError
+1/x Km AA 0 *: TypeError
+1/x Km AA 1 ==: (False, False, True, False, False, False, False)
+1/x Km AA 1 +: TypeError
+1/x Km AA 1 -: TypeError
+1/x Km AA 1 *: TypeError
+1/x Km AA 1/y ==: (False, False, True, False, False, False, False)
+1/x Km AA 1/y +: TypeError
+1/x Km AA 1/y -: TypeError
+1/x Km AA 1/y *: TypeError
+1/x Km AA y ==: (False, False, True, False, False, False, False)
+1/x Km AA y +: TypeError
+1/x Km AA y -: TypeError
+1/x Km AA y *: TypeError
+1/x Km AA number 0 ==: (False, False, True, False, False, False, False)
+1/x Km AA number 0 +: TypeError
+1/x Km AA number 0 *: TypeError
+1/x Km AA number 1 ==: (False, False, True, False, False, False, False)
+1/x Km AA number 1 +: TypeError
+1/x Km AA number 1 -: TypeError
+1/x Km AA number 1 *: TypeError
+1/x Km AA sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Km AA sqrt5 +: TypeError
+1/x Km AA sqrt5 -: TypeError
+1/x Km AA sqrt5 *: TypeError
+1/x Km AA other 0 ==: (False, False, True, False, False, False, False)
+1/x Km AA other 0 +: TypeError
+1/x Km AA other 0 *: TypeError
+AA(Km 0): 0 [Algebraic Real Field]
+AA(Km 0) ==: (False, False, True, False, False)
+AA 1 + Km 0: TypeError
+Km 0 * AA 2: TypeError
+AA(Km 1/3): 1/3 [Algebraic Real Field]
+AA(Km 1/3) ==: (False, False, True, False, False)
+AA 1 + Km 1/3: TypeError
+Km 1/3 * AA 2: TypeError
+AA(Km g): ValueError
+AA(Km g) ==: ValueError
+AA 1 + Km g: TypeError
+Km g * AA 2: TypeError
+AA(Km g^2): -1 [Algebraic Real Field]
+AA(Km g^2) ==: (False, False, True, False, False)
+AA 1 + Km g^2: TypeError
+Km g^2 * AA 2: TypeError
+AA(Km g^3+g): 0 [Algebraic Real Field]
+AA(Km g^3+g) ==: (False, False, True, False, False)
+AA 1 + Km g^3+g: TypeError
+Km g^3+g * AA 2: TypeError
+AA(Km -g): ValueError
+AA(Km -g) ==: ValueError
+AA 1 + Km -g: TypeError
+Km -g * AA 2: TypeError
+1/x Km QQbar 0 ==: (True, True, False, False, False, False, False)
+1/x Km QQbar 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1 ==: (False, False, True, True, True, False, False)
+1/x Km QQbar 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1/y ==: (False, False, True, False, False, True, True)
+1/x Km QQbar 1/y +: 2/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1/y -: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar 1/y *: 1/x^2 [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar y ==: (False, False, True, False, False, False, False)
+1/x Km QQbar y +: (x^2 + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar y -: (x^2 - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar y *: 1 [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar number 0 ==: (True, True, False, False, False, False, False)
+1/x Km QQbar number 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar number 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar number 1 ==: (False, False, True, True, True, False, False)
+1/x Km QQbar number 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar number 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar number 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Km QQbar sqrt5 +: (2.236067977499790?*x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar sqrt5 -: (2.236067977499790?*x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar sqrt5 *: 2.236067977499790?/x [Fraction Field of PR in x over Algebraic Field]
+1/x Km QQbar other 0 ==: (False, False, True, False, False, False, False)
+1/x Km QQbar other 0 +: TypeError
+1/x Km QQbar other 0 *: TypeError
+QQbar(Km 0): 0 [Algebraic Field]
+QQbar(Km 0) ==: (True, True, False, False, True)
+QQbar 1 + Km 0: 1 [Algebraic Field]
+Km 0 * QQbar 2: 0 [Algebraic Field]
+QQbar(Km 1/3): 1/3 [Algebraic Field]
+QQbar(Km 1/3) ==: (True, True, False, False, True)
+QQbar 1 + Km 1/3: 4/3 [Algebraic Field]
+Km 1/3 * QQbar 2: 2/3 [Algebraic Field]
+QQbar(Km g): I [Algebraic Field]
+QQbar(Km g) ==: (True, True, False, False, True)
+QQbar 1 + Km g: I + 1 [Algebraic Field]
+Km g * QQbar 2: 2*I [Algebraic Field]
+QQbar(Km g^2): -1 [Algebraic Field]
+QQbar(Km g^2) ==: (True, True, False, False, True)
+QQbar 1 + Km g^2: 0 [Algebraic Field]
+Km g^2 * QQbar 2: -2 [Algebraic Field]
+QQbar(Km g^3+g): 0 [Algebraic Field]
+QQbar(Km g^3+g) ==: (True, True, False, False, True)
+QQbar 1 + Km g^3+g: 1 [Algebraic Field]
+Km g^3+g * QQbar 2: 0 [Algebraic Field]
+QQbar(Km -g): -I [Algebraic Field]
+QQbar(Km -g) ==: (True, True, False, False, True)
+QQbar 1 + Km -g: -I + 1 [Algebraic Field]
+Km -g * QQbar 2: -2*I [Algebraic Field]
+1/x K3 AA 0 ==: (False, False, True, False, False, False, False)
+1/x K3 AA 0 +: TypeError
+1/x K3 AA 0 *: TypeError
+1/x K3 AA 1 ==: (False, False, True, False, False, False, False)
+1/x K3 AA 1 +: TypeError
+1/x K3 AA 1 -: TypeError
+1/x K3 AA 1 *: TypeError
+1/x K3 AA 1/y ==: (False, False, True, False, False, False, False)
+1/x K3 AA 1/y +: TypeError
+1/x K3 AA 1/y -: TypeError
+1/x K3 AA 1/y *: TypeError
+1/x K3 AA y ==: (False, False, True, False, False, False, False)
+1/x K3 AA y +: TypeError
+1/x K3 AA y -: TypeError
+1/x K3 AA y *: TypeError
+1/x K3 AA number 0 ==: (False, False, True, False, False, False, False)
+1/x K3 AA number 0 +: TypeError
+1/x K3 AA number 0 *: TypeError
+1/x K3 AA number 1 ==: (False, False, True, False, False, False, False)
+1/x K3 AA number 1 +: TypeError
+1/x K3 AA number 1 -: TypeError
+1/x K3 AA number 1 *: TypeError
+1/x K3 AA sqrt5 ==: (False, False, True, False, False, False, False)
+1/x K3 AA sqrt5 +: TypeError
+1/x K3 AA sqrt5 -: TypeError
+1/x K3 AA sqrt5 *: TypeError
+1/x K3 AA other 0 ==: (False, False, True, False, False, False, False)
+1/x K3 AA other 0 +: TypeError
+1/x K3 AA other 0 *: TypeError
+AA(K3 0): 0 [Algebraic Real Field]
+AA(K3 0) ==: (False, False, True, False, False)
+AA 1 + K3 0: TypeError
+K3 0 * AA 2: TypeError
+AA(K3 1/3): 1/3 [Algebraic Real Field]
+AA(K3 1/3) ==: (False, False, True, False, False)
+AA 1 + K3 1/3: TypeError
+K3 1/3 * AA 2: TypeError
+AA(K3 g): ValueError
+AA(K3 g) ==: ValueError
+AA 1 + K3 g: TypeError
+K3 g * AA 2: TypeError
+AA(K3 g^2): -3 [Algebraic Real Field]
+AA(K3 g^2) ==: (False, False, True, False, False)
+AA 1 + K3 g^2: TypeError
+K3 g^2 * AA 2: TypeError
+AA(K3 g^3+g): ValueError
+AA(K3 g^3+g) ==: ValueError
+AA 1 + K3 g^3+g: TypeError
+K3 g^3+g * AA 2: TypeError
+AA(K3 -g): ValueError
+AA(K3 -g) ==: ValueError
+AA 1 + K3 -g: TypeError
+K3 -g * AA 2: TypeError
+1/x K3 QQbar 0 ==: (True, True, False, False, False, False, False)
+1/x K3 QQbar 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1 ==: (False, False, True, True, True, False, False)
+1/x K3 QQbar 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1/y ==: (False, False, True, False, False, True, True)
+1/x K3 QQbar 1/y +: 2/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1/y -: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar 1/y *: 1/x^2 [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar y ==: (False, False, True, False, False, False, False)
+1/x K3 QQbar y +: (x^2 + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar y -: (x^2 - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar y *: 1 [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar number 0 ==: (True, True, False, False, False, False, False)
+1/x K3 QQbar number 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar number 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar number 1 ==: (False, False, True, True, True, False, False)
+1/x K3 QQbar number 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar number 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar number 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar sqrt5 ==: (False, False, True, False, False, False, False)
+1/x K3 QQbar sqrt5 +: (2.236067977499790?*x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar sqrt5 -: (2.236067977499790?*x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar sqrt5 *: 2.236067977499790?/x [Fraction Field of PR in x over Algebraic Field]
+1/x K3 QQbar other 0 ==: (False, False, True, False, False, False, False)
+1/x K3 QQbar other 0 +: TypeError
+1/x K3 QQbar other 0 *: TypeError
+QQbar(K3 0): 0 [Algebraic Field]
+QQbar(K3 0) ==: (True, True, False, False, True)
+QQbar 1 + K3 0: 1 [Algebraic Field]
+K3 0 * QQbar 2: 0 [Algebraic Field]
+QQbar(K3 1/3): 1/3 [Algebraic Field]
+QQbar(K3 1/3) ==: (True, True, False, False, True)
+QQbar 1 + K3 1/3: 4/3 [Algebraic Field]
+K3 1/3 * QQbar 2: 2/3 [Algebraic Field]
+QQbar(K3 g): 1.732050807568878?*I [Algebraic Field]
+QQbar(K3 g) ==: (True, True, False, False, True)
+QQbar 1 + K3 g: 1 + 1.732050807568878?*I [Algebraic Field]
+K3 g * QQbar 2: 3.464101615137755?*I [Algebraic Field]
+QQbar(K3 g^2): -3 [Algebraic Field]
+QQbar(K3 g^2) ==: (True, True, False, False, True)
+QQbar 1 + K3 g^2: -2 [Algebraic Field]
+K3 g^2 * QQbar 2: -6 [Algebraic Field]
+QQbar(K3 g^3+g): -3.464101615137755?*I [Algebraic Field]
+QQbar(K3 g^3+g) ==: (True, True, False, False, True)
+QQbar 1 + K3 g^3+g: 1 - 3.464101615137755?*I [Algebraic Field]
+K3 g^3+g * QQbar 2: -6.928203230275509?*I [Algebraic Field]
+QQbar(K3 -g): -1.732050807568878?*I [Algebraic Field]
+QQbar(K3 -g) ==: (True, True, False, False, True)
+QQbar 1 + K3 -g: 1 - 1.732050807568878?*I [Algebraic Field]
+K3 -g * QQbar 2: -3.464101615137755?*I [Algebraic Field]
+1/x Z5 AA 0 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA 0 +: TypeError
+1/x Z5 AA 0 *: TypeError
+1/x Z5 AA 1 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA 1 +: TypeError
+1/x Z5 AA 1 -: TypeError
+1/x Z5 AA 1 *: TypeError
+1/x Z5 AA 1/y ==: (False, False, True, False, False, False, False)
+1/x Z5 AA 1/y +: TypeError
+1/x Z5 AA 1/y -: TypeError
+1/x Z5 AA 1/y *: TypeError
+1/x Z5 AA y ==: (False, False, True, False, False, False, False)
+1/x Z5 AA y +: TypeError
+1/x Z5 AA y -: TypeError
+1/x Z5 AA y *: TypeError
+1/x Z5 AA number 0 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA number 0 +: TypeError
+1/x Z5 AA number 0 *: TypeError
+1/x Z5 AA number 1 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA number 1 +: TypeError
+1/x Z5 AA number 1 -: TypeError
+1/x Z5 AA number 1 *: TypeError
+1/x Z5 AA sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA sqrt5 +: TypeError
+1/x Z5 AA sqrt5 -: TypeError
+1/x Z5 AA sqrt5 *: TypeError
+1/x Z5 AA other 0 ==: (False, False, True, False, False, False, False)
+1/x Z5 AA other 0 +: TypeError
+1/x Z5 AA other 0 *: TypeError
+AA(Z5 0): 0 [Algebraic Real Field]
+AA(Z5 0) ==: (False, False, True, False, False)
+AA 1 + Z5 0: TypeError
+Z5 0 * AA 2: TypeError
+AA(Z5 1/3): 1/3 [Algebraic Real Field]
+AA(Z5 1/3) ==: (False, False, True, False, False)
+AA 1 + Z5 1/3: TypeError
+Z5 1/3 * AA 2: TypeError
+AA(Z5 g): ValueError
+AA(Z5 g) ==: ValueError
+AA 1 + Z5 g: TypeError
+Z5 g * AA 2: TypeError
+AA(Z5 g^2): ValueError
+AA(Z5 g^2) ==: ValueError
+AA 1 + Z5 g^2: TypeError
+Z5 g^2 * AA 2: TypeError
+AA(Z5 g^3+g): ValueError
+AA(Z5 g^3+g) ==: ValueError
+AA 1 + Z5 g^3+g: TypeError
+Z5 g^3+g * AA 2: TypeError
+AA(Z5 -g): ValueError
+AA(Z5 -g) ==: ValueError
+AA 1 + Z5 -g: TypeError
+Z5 -g * AA 2: TypeError
+1/x Z5 QQbar 0 ==: (True, True, False, False, False, False, False)
+1/x Z5 QQbar 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1 ==: (False, False, True, True, True, False, False)
+1/x Z5 QQbar 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1/y ==: (False, False, True, False, False, True, True)
+1/x Z5 QQbar 1/y +: 2/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1/y -: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar 1/y *: 1/x^2 [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar y ==: (False, False, True, False, False, False, False)
+1/x Z5 QQbar y +: (x^2 + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar y -: (x^2 - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar y *: 1 [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar number 0 ==: (True, True, False, False, False, False, False)
+1/x Z5 QQbar number 0 +: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar number 0 *: 0 [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar number 1 ==: (False, False, True, True, True, False, False)
+1/x Z5 QQbar number 1 +: (x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar number 1 -: (x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar number 1 *: 1/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Z5 QQbar sqrt5 +: (2.236067977499790?*x + 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar sqrt5 -: (2.236067977499790?*x - 1)/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar sqrt5 *: 2.236067977499790?/x [Fraction Field of PR in x over Algebraic Field]
+1/x Z5 QQbar other 0 ==: (False, False, True, False, False, False, False)
+1/x Z5 QQbar other 0 +: TypeError
+1/x Z5 QQbar other 0 *: TypeError
+QQbar(Z5 0): 0 [Algebraic Field]
+QQbar(Z5 0) ==: (True, True, False, False, True)
+QQbar 1 + Z5 0: 1 [Algebraic Field]
+Z5 0 * QQbar 2: 0 [Algebraic Field]
+QQbar(Z5 1/3): 1/3 [Algebraic Field]
+QQbar(Z5 1/3) ==: (True, True, False, False, True)
+QQbar 1 + Z5 1/3: 4/3 [Algebraic Field]
+Z5 1/3 * QQbar 2: 2/3 [Algebraic Field]
+QQbar(Z5 g): 0.3090169943749474? + 0.9510565162951536?*I [Algebraic Field]
+QQbar(Z5 g) ==: (True, True, False, False, True)
+QQbar 1 + Z5 g: 1.309016994374948? + 0.9510565162951536?*I [Algebraic Field]
+Z5 g * QQbar 2: 0.618033988749895? + 1.902113032590308?*I [Algebraic Field]
+QQbar(Z5 g^2): -0.8090169943749474? + 0.5877852522924731?*I [Algebraic Field]
+QQbar(Z5 g^2) ==: (True, True, False, False, True)
+QQbar 1 + Z5 g^2: 0.1909830056250526? + 0.5877852522924731?*I [Algebraic Field]
+Z5 g^2 * QQbar 2: -1.618033988749895? + 1.175570504584947?*I [Algebraic Field]
+QQbar(Z5 g^3+g): -0.500000000000000? + 0.3632712640026804?*I [Algebraic Field]
+QQbar(Z5 g^3+g) ==: (True, True, False, False, True)
+QQbar 1 + Z5 g^3+g: 0.500000000000000? + 0.3632712640026804?*I [Algebraic Field]
+Z5 g^3+g * QQbar 2: -1.000000000000000? + 0.7265425280053608?*I [Algebraic Field]
+QQbar(Z5 -g): -0.3090169943749474? - 0.9510565162951536?*I [Algebraic Field]
+QQbar(Z5 -g) ==: (True, True, False, False, True)
+QQbar 1 + Z5 -g: 0.6909830056250526? - 0.9510565162951536?*I [Algebraic Field]
+Z5 -g * QQbar 2: -0.618033988749895? - 1.902113032590308?*I [Algebraic Field]
+1/x Nb AA 0 ==: (False, False, True, False, False, False, False)
+1/x Nb AA 0 +: TypeError
+1/x Nb AA 0 *: TypeError
+1/x Nb AA 1 ==: (False, False, True, False, False, False, False)
+1/x Nb AA 1 +: TypeError
+1/x Nb AA 1 -: TypeError
+1/x Nb AA 1 *: TypeError
+1/x Nb AA 1/y ==: (False, False, True, False, False, False, False)
+1/x Nb AA 1/y +: TypeError
+1/x Nb AA 1/y -: TypeError
+1/x Nb AA 1/y *: TypeError
+1/x Nb AA y ==: (False, False, True, False, False, False, False)
+1/x Nb AA y +: TypeError
+1/x Nb AA y -: TypeError
+1/x Nb AA y *: TypeError
+1/x Nb AA sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Nb AA sqrt5 +: TypeError
+1/x Nb AA sqrt5 -: TypeError
+1/x Nb AA sqrt5 *: TypeError
+1/x Nb AA other 0 ==: (False, False, True, False, False, False, False)
+1/x Nb AA other 0 +: TypeError
+1/x Nb AA other 0 *: TypeError
+AA(Nb 0): 0 [Algebraic Real Field]
+AA(Nb 0) ==: (False, False, True, False, False)
+AA 1 + Nb 0: TypeError
+Nb 0 * AA 2: TypeError
+AA(Nb 1/3): 1/3 [Algebraic Real Field]
+AA(Nb 1/3) ==: (False, False, True, False, False)
+AA 1 + Nb 1/3: TypeError
+Nb 1/3 * AA 2: TypeError
+AA(Nb g): ValueError
+AA(Nb g) ==: ValueError
+AA 1 + Nb g: TypeError
+Nb g * AA 2: TypeError
+AA(Nb g^2): 3 [Algebraic Real Field]
+AA(Nb g^2) ==: (False, False, True, False, False)
+AA 1 + Nb g^2: TypeError
+Nb g^2 * AA 2: TypeError
+AA(Nb g^3+g): ValueError
+AA(Nb g^3+g) ==: ValueError
+AA 1 + Nb g^3+g: TypeError
+Nb g^3+g * AA 2: TypeError
+AA(Nb -g): ValueError
+AA(Nb -g) ==: ValueError
+AA 1 + Nb -g: TypeError
+Nb -g * AA 2: TypeError
+1/x Nb QQbar 0 ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar 0 +: TypeError
+1/x Nb QQbar 0 *: TypeError
+1/x Nb QQbar 1 ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar 1 +: TypeError
+1/x Nb QQbar 1 -: TypeError
+1/x Nb QQbar 1 *: TypeError
+1/x Nb QQbar 1/y ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar 1/y +: TypeError
+1/x Nb QQbar 1/y -: TypeError
+1/x Nb QQbar 1/y *: TypeError
+1/x Nb QQbar y ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar y +: TypeError
+1/x Nb QQbar y -: TypeError
+1/x Nb QQbar y *: TypeError
+1/x Nb QQbar sqrt5 ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar sqrt5 +: TypeError
+1/x Nb QQbar sqrt5 -: TypeError
+1/x Nb QQbar sqrt5 *: TypeError
+1/x Nb QQbar other 0 ==: (False, False, True, False, False, False, False)
+1/x Nb QQbar other 0 +: TypeError
+1/x Nb QQbar other 0 *: TypeError
+QQbar(Nb 0): 0 [Algebraic Field]
+QQbar(Nb 0) ==: (False, False, True, False, False)
+QQbar 1 + Nb 0: TypeError
+Nb 0 * QQbar 2: TypeError
+QQbar(Nb 1/3): 1/3 [Algebraic Field]
+QQbar(Nb 1/3) ==: (False, False, True, False, False)
+QQbar 1 + Nb 1/3: TypeError
+Nb 1/3 * QQbar 2: TypeError
+QQbar(Nb g): ValueError
+QQbar(Nb g) ==: ValueError
+QQbar 1 + Nb g: TypeError
+Nb g * QQbar 2: TypeError
+QQbar(Nb g^2): 3 [Algebraic Field]
+QQbar(Nb g^2) ==: (False, False, True, False, False)
+QQbar 1 + Nb g^2: TypeError
+Nb g^2 * QQbar 2: TypeError
+QQbar(Nb g^3+g): ValueError
+QQbar(Nb g^3+g) ==: ValueError
+QQbar 1 + Nb g^3+g: TypeError
+Nb g^3+g * QQbar 2: TypeError
+QQbar(Nb -g): ValueError
+QQbar(Nb -g) ==: ValueError
+QQbar 1 + Nb -g: TypeError
+Nb -g * QQbar 2: TypeError
+K2 CC g: (True, True, True, True, False, False)
+K2 CC g^2: (True, True, True, True, False, False)
+K2 CDF g: (True, True, True, True, False, False)
+K2 CDF g^2: (True, True, True, True, False, False)
+K2 RR g: (True, True, True, True, False, False)
+K2 RR g^2: (True, True, True, True, False, False)
+K2 RDF g: (True, True, True, True, False, False)
+K2 RDF g^2: (True, True, True, True, False, False)
+Km CC g: (True, True, True, True, False, False)
+Km CC g^2: (True, True, True, True, True, False)
+Km CDF g: (True, True, True, True, False, False)
+Km CDF g^2: (True, True, True, True, True, False)
+K3 CC g: (True, True, True, True, False, False)
+K3 CC g^2: (True, True, True, True, False, False)
+K3 CDF g: (True, True, True, True, False, False)
+K3 CDF g^2: (True, True, True, True, False, False)
+AA 0.1: (True, True, False, False, False)
+AA RR 1/10: (True, True, True, False)
+AA RR 1/7: (True, True, True, False)
+AA RR 5/8: (True, True, True, False)
+AA RDF 1/10: (True, True, True, False)
+AA RDF 1/7: (True, True, True, False)
+AA RDF 5/8: (True, True, True, False)
+AA CC 1/10: (True, True, True, False)
+AA CC 1/7: (True, True, True, False)
+AA CC 5/8: (True, True, True, False)
+AA CDF 1/10: (True, True, True, False)
+AA CDF 1/7: (True, True, True, False)
+AA CDF 5/8: (True, True, True, False)
+keys t u: (True, True, True, 9, 1, True, True, True)
+keys s t r: (True, True, True, True, 1)
+# fractions with polynomials over QQ[x] and GF(5)[x]
+1/x + 1/y: (y + x)/(x*y) [Fraction Field of PR in y over PR in x over Rational Field]
+1/y + 1/x: (y + x)/(x*y) [Fraction Field of PR in y over PR in x over Rational Field]
+1/x * 1/y: 1/(x*y) [Fraction Field of PR in y over PR in x over Rational Field]
+1/x == 1/y: (False, False) [<class 'tuple'>]
+1/x + y: y + 1/x [PR in y over Fraction Field of PR in x over Rational Field]
+y + 1/x: y + 1/x [PR in y over Fraction Field of PR in x over Rational Field]
+1/x * y: 1/x*y [PR in y over Fraction Field of PR in x over Rational Field]
+1/x == y: (False, False) [<class 'tuple'>]
+1/y + x: (x*y + 1)/y [Fraction Field of PR in y over PR in x over Rational Field]
+x + 1/y: (x*y + 1)/y [Fraction Field of PR in y over PR in x over Rational Field]
+1/y * x: x/y [Fraction Field of PR in y over PR in x over Rational Field]
+1/y == x: (False, False) [<class 'tuple'>]
+1/y + g: TypeError
+g + 1/y: TypeError
+1/y * g: TypeError
+1/y == g: (False, False) [<class 'tuple'>]
+1/g + 1/h: (y + x)/(x*y) [Fraction Field of PR in y over PR in x over Finite Field of size 5]
+1/h + 1/g: (y + x)/(x*y) [Fraction Field of PR in y over PR in x over Finite Field of size 5]
+1/g * 1/h: 1/(x*y) [Fraction Field of PR in y over PR in x over Finite Field of size 5]
+1/g == 1/h: (False, False) [<class 'tuple'>]
+1/g + h: y + 1/x [PR in y over Fraction Field of PR in x over Finite Field of size 5]
+h + 1/g: y + 1/x [PR in y over Fraction Field of PR in x over Finite Field of size 5]
+1/g * h: 1/x*y [PR in y over Fraction Field of PR in x over Finite Field of size 5]
+1/g == h: (False, False) [<class 'tuple'>]
+1/y + 1/3: (1/3*y + 1)/y [Fraction Field of PR in y over PR in x over Rational Field]
+1/3 + 1/y: (1/3*y + 1)/y [Fraction Field of PR in y over PR in x over Rational Field]
+1/y * 1/3: 1/3/y [Fraction Field of PR in y over PR in x over Rational Field]
+1/y == 1/3: (False, False) [<class 'tuple'>]
+1/x + y/x: 1/x*y + 1/x [PR in y over Fraction Field of PR in x over Rational Field]
+y/x + 1/x: 1/x*y + 1/x [PR in y over Fraction Field of PR in x over Rational Field]
+1/x * y/x: 1/x^2*y [PR in y over Fraction Field of PR in x over Rational Field]
+1/x == y/x: (False, False) [<class 'tuple'>]
+1/x == 1/x over the tower: (True, True) [<class 'tuple'>]

@@ -1,0 +1,32 @@
+f*0 :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+0*f :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+0/q :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+0/f :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w :: 0 | y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w+q :: (y + 1.00000000000000)/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+q+w :: (y + 1.00000000000000)/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+q-w :: (y + 1.00000000000000)/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w-q :: (-y - 1.00000000000000)/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w*q :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+q/w :: ZeroDivisionError: fraction field element division by zero
+w/q :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w+w :: 0 | y^2 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w+1 :: 1.00000000000000 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+1-w :: 1.00000000000000 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+o+q :: (y + 1.00000000000000)/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+o*o :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+q/0. :: ZeroDivisionError: fraction field element division by zero
+q/RDF0 :: ZeroDivisionError: fraction field element division by zero
+f/CC0 :: ZeroDivisionError: fraction field element division by zero
+f/float0 :: ZeroDivisionError: fraction field element division by zero
+f/CDF0 :: ZeroDivisionError: fraction field element division by zero
+2./0 :: ZeroDivisionError: fraction field element division by zero
+Y/0 :: ZeroDivisionError: fraction field element division by zero
+g/0 :: ZeroDivisionError: fraction field element division by zero
+latex :: 0 | '' | ''
+w**0 :: 1.00000000000000 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w**2 :: 0 | y^4 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+w^-1 :: ZeroDivisionError: fraction field element division by zero
+q^-1 :: y/(y + 1.00000000000000) | y + 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+nan :: NaN/y | y | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+inf0 :: 0 | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision

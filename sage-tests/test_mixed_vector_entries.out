@@ -1,0 +1,96 @@
+# quotient ring
+v :: (t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+w :: (t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v + w :: (2*t, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v - w :: (0, 0) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v*w :: -2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v.w :: -2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+a*v :: (-1, -1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v*b :: (-1, -1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+b*v :: (-1, -1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+2*v :: (2*t, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+v + r :: (t + 1, t + 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+r*v :: 3*t | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+p + q :: (2*t, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+q*p :: -3 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+True True True True False
+# quotient over GF(5)
+v :: (e, e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+w :: (e, e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v + w :: (2*e, 2*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v - w :: (0, 0) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v*w :: 1 | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v.w :: 1 | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+a*v :: (3, 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v*b :: (3, 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+b*v :: (3, 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+2*v :: (2*e, 2*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+v + r :: (e + 1, e + 2) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+r*v :: 3*e | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+p + q :: (2*e, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+q*p :: 4 | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+True True True True False
+# finite field
+v :: (x, c) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+w :: (c, x) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v + w :: (x + c, x + c) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v - w :: (x + 4*c, 4*x + c) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v*w :: 2*c*x | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v.w :: 2*c*x | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+a*v :: (x^2, c*x) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v*b :: (c*x, c + 3) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+b*v :: (c*x, c + 3) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+2*v :: (2*x, 2*c) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+v + r :: (x + 1, c + 2) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+r*v :: x + 2*c | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+p + q :: (x + c, 2*x + c) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+q*p :: 3*c*x | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+False True True True True
+# integers mod 5
+v :: (x, 2) | Univariate Polynomial Ring in x over Finite Field of size 5
+w :: (2, x) | Univariate Polynomial Ring in x over Finite Field of size 5
+v + w :: (x + 2, x + 2) | Univariate Polynomial Ring in x over Finite Field of size 5
+v - w :: (x + 3, 4*x + 2) | Univariate Polynomial Ring in x over Finite Field of size 5
+v*w :: 4*x | Univariate Polynomial Ring in x over Finite Field of size 5
+v.w :: 4*x | Univariate Polynomial Ring in x over Finite Field of size 5
+a*v :: (x^2, 2*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+v*b :: (2*x, 4) | Univariate Polynomial Ring in x over Finite Field of size 5
+b*v :: (2*x, 4) | Univariate Polynomial Ring in x over Finite Field of size 5
+2*v :: (2*x, 4) | Univariate Polynomial Ring in x over Finite Field of size 5
+v + r :: (x + 1, 4) | Univariate Polynomial Ring in x over Finite Field of size 5
+r*v :: x + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
+p + q :: (x + 2, 2*x + 2) | Univariate Polynomial Ring in x over Finite Field of size 5
+q*p :: x | Univariate Polynomial Ring in x over Finite Field of size 5
+False True True True True
+# AA
+v :: (x, 1.414213562373095?) | Univariate Polynomial Ring in x over Algebraic Real Field
+w :: (1.414213562373095?, x) | Univariate Polynomial Ring in x over Algebraic Real Field
+v + w :: (x + 1.414213562373095?, x + 1.414213562373095?) | Univariate Polynomial Ring in x over Algebraic Real Field
+v - w :: (x - 1.414213562373095?, -x + 1.414213562373095?) | Univariate Polynomial Ring in x over Algebraic Real Field
+v*w :: 2.828427124746190?*x | Univariate Polynomial Ring in x over Algebraic Real Field
+v.w :: 2.828427124746190?*x | Univariate Polynomial Ring in x over Algebraic Real Field
+a*v :: (x^2, 1.414213562373095?*x) | Univariate Polynomial Ring in x over Algebraic Real Field
+v*b :: (1.414213562373095?*x, 2.000000000000000?) | Univariate Polynomial Ring in x over Algebraic Real Field
+b*v :: (1.414213562373095?*x, 2.000000000000000?) | Univariate Polynomial Ring in x over Algebraic Real Field
+2*v :: (2*x, 2.828427124746190?) | Univariate Polynomial Ring in x over Algebraic Real Field
+v + r :: (x + 1, 3.414213562373095?) | Univariate Polynomial Ring in x over Algebraic Real Field
+r*v :: x + 2.828427124746190? | Univariate Polynomial Ring in x over Algebraic Real Field
+p + q :: TypeError
+q*p :: TypeError
+False True True True True
+# AA[x]
+v :: (x, 3) | Univariate Polynomial Ring in x over Algebraic Real Field
+w :: (3, x) | Univariate Polynomial Ring in x over Algebraic Real Field
+v + w :: (x + 3, x + 3) | Univariate Polynomial Ring in x over Algebraic Real Field
+v - w :: (x - 3, -x + 3) | Univariate Polynomial Ring in x over Algebraic Real Field
+v*w :: 6*x | Univariate Polynomial Ring in x over Algebraic Real Field
+v.w :: 6*x | Univariate Polynomial Ring in x over Algebraic Real Field
+a*v :: (x^2, 3*x) | Univariate Polynomial Ring in x over Algebraic Real Field
+v*b :: (3*x, 9) | Univariate Polynomial Ring in x over Algebraic Real Field
+b*v :: (3*x, 9) | Univariate Polynomial Ring in x over Algebraic Real Field
+2*v :: (2*x, 6) | Univariate Polynomial Ring in x over Algebraic Real Field
+v + r :: (x + 1, 5) | Univariate Polynomial Ring in x over Algebraic Real Field
+r*v :: x + 6 | Univariate Polynomial Ring in x over Algebraic Real Field
+p + q :: (x + 3, 2*x + 3) | Univariate Polynomial Ring in x over Algebraic Real Field
+q*p :: 9*x | Univariate Polynomial Ring in x over Algebraic Real Field
+False True True True True

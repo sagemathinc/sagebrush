@@ -1975,6 +1975,8 @@ class Polynomial_padic:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if type(o).__module__ == "_sage_frac" and type(o).__name__ == "QuotientElement":
+            return NotImplemented  # (compares over this field: p == t as t == p)
         try:
             t = self._common(o)
         except TypeError:

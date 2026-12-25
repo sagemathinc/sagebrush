@@ -1328,9 +1328,11 @@ def _common_base(B, P):
     a, b = _kind(B), _kind(P)
     if a != b and "nf" in (a, b) and {a, b} & {"real", "complex", "AA", "QQbar"}:
         return _join(B, P)  # (by the field's embedding)
-    import _sage_ffmat
+    import _sage_ffmat, _sage_matrix
     try:
-        return _sage_ffmat._vector_pushout(B, P)
+        # (a quotient ring that B maps to has B's numbers as scalars; polynomials over B don't move to it)
+        if not (_sage_matrix._product_ring(B) or _sage_matrix._product_ring(P)):
+            return _sage_ffmat._vector_pushout(B, P)
     except NotImplementedError:
         pass
     try:
@@ -1497,9 +1499,8 @@ def _common_ring(R, S):
     multi = isinstance(S, MPolynomialRing_)
     a, b = tuple(R._names), tuple(S._names) if multi else (str(S.variable_name()),)
     C = _float_base(A, B, _common_base(A, B), a, b if multi else ())
-    SR = _sa().SR
-    if C is None or C is SR and A is not SR and B is not SR:
-        T = None
+    if C is None or C is _sa().SR and not A is B is C:
+        T = None  # (a ring that maps to SR maps to it with its variables, as constants)
     elif C == A and set(b) <= set(a):
         T = R
     elif multi and C == B and set(a) <= set(b):
@@ -1690,6 +1691,18 @@ def _fraction_operands(F, o, strict=False):
 
 
 _ARITHMETIC = ("+", "-", "*", "/")
+
+
+def _over_symbols(f):
+    """Whether f is a polynomial or a fraction in several variables over SR."""
+    R = f._ring if isinstance(f, MPolynomial) else f._num._ring if isinstance(f, MFraction) else None
+    return R is not None and R._base is _sa().SR
+
+
+def _over_symbol_field(f):
+    """Whether f is a polynomial or a fraction in several variables over Frac(SR[x])."""
+    R = f._ring if isinstance(f, MPolynomial) else f._num._ring if isinstance(f, MFraction) else None
+    return R is not None and type(R._base).__name__ == "_FractionField" and R._base.ring().base_ring() is _sa().SR
 
 
 def _symbolic(f, o):
@@ -2300,7 +2313,7 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or R._base is _sa().SR)
+        cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or R._base is _sa().SR or _over_symbol_field(self))
         out = []
         signed = dom.generic and (_ring_kind(dom.base) in ("real", "complex") or type(dom.base).__name__ in ("_AlgebraicField", "_AlgebraicRealField"))
         complexes = signed and (_ring_kind(dom.base) == "complex" or type(dom.base).__name__ == "_AlgebraicField")
@@ -2411,9 +2424,16 @@ class MPolynomial:
             ...
             TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
-        t = None
-        if op in _ARITHMETIC and type(o).__name__ == "Expression":
+        t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
+        if t is not None:
+            pass
+        elif type(o).__name__ == "Expression" and (op in _ARITHMETIC or _over_symbols(self)):
             t = _symbolic(self, o)
+        elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
+            t = _frac_more()._symbolic_fraction(self, o, op)
+        elif _over_symbols(self) != _over_symbols(o) and (isinstance(o, (MPolynomial, MFraction)) or _over_symbols(self) and (
+                _univariate_ring(o) is not None or _is_fraction(o))):
+            t = _frac_more()._symbol_constant(self, o)
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
         if t is None:
@@ -2658,7 +2678,7 @@ class MPolynomial:
             return NotImplemented
         f, o = t
         if not f:
-            raise ZeroDivisionError()
+            raise ZeroDivisionError(*("fraction field element division by zero",) * (type(o).__name__ == "FractionFieldElement"))
         if isinstance(f, MPolynomial) and f.is_constant() and not f._ring.is_integral_domain():
             return o * f._ring._inverse(f._d[(0,) * f._ring._n])
         if isinstance(f, MPolynomial) and f.is_constant() and isinstance(o, MPolynomial) and o._ring is f._ring and (
@@ -5963,7 +5983,7 @@ def _quotient(a, b):
     return _sa().QQ(_F(a) / _F(b))
 
 
-def _over_symbols(o):
+def _of_one_symbol(o):
     """Whether o is in SR[x] or its fraction field."""
     p = o._num if type(o).__name__ == "FractionFieldElement" else o
     return type(p).__name__ == "_TowerPolynomial" and p.parent()._symbolic
@@ -6066,14 +6086,26 @@ class MFraction:
             ...
             TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
-        t = None
-        if op in _ARITHMETIC and type(o).__name__ == "Expression":
+        t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
+        if t is not None:
+            pass
+        elif type(o).__name__ == "Expression" and (op in _ARITHMETIC or _over_symbols(self)):
             t = _symbolic(self, o)
+        elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
+            t = _frac_more()._symbolic_fraction(self, o, op)
+        elif _over_symbols(self) != _over_symbols(o) and (isinstance(o, (MPolynomial, MFraction)) or _over_symbols(self) and (
+                _univariate_ring(o) is not None or _is_fraction(o))):
+            t = _frac_more()._symbol_constant(self, o)
         elif isinstance(o, MPolynomial) and _nested(o._ring._base):
             t = _over_base(o, self)  # (a coefficient of o)
             t = t and (t[1], t[0])
         if t is None:
-            t = _fraction_operands(self, o, op == "==")
+            try:
+                t = _fraction_operands(self, o, op == "==")
+            except TypeError:
+                if op != "==":
+                    raise
+                t = False  # (no comparison raises)
         if t is False and op != "==":
             P, Q = "%s" % (self.parent(),), _parent_text(o)
             if reflected:
@@ -6149,12 +6181,14 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        if _over_symbols(o):
+        if _of_one_symbol(o) and not _over_symbol_field(self):
             return _frac_more()._symbolic_compared(self, o)
-        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
-            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
-        if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
-            return o == self
+        if not _over_symbol_field(self):
+            if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic and (
+                    o._num.parent()._takes_symbols() or not _over_symbols(self)):
+                return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
+            if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
+                return o == self
         t = self._pair(o, "==")
         if t is None:
             return NotImplemented
@@ -6166,7 +6200,7 @@ class MFraction:
         return a._num * b._den == b._num * a._den
 
     def __ne__(self, o):
-        if _over_symbols(o):
+        if _of_one_symbol(o) and not _over_symbol_field(self):
             return _frac_more()._symbolic_compared(self, o, ne=True)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
