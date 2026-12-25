@@ -251,6 +251,7 @@ test("dev-probe: exactly its text; another command, secret, permission, runner, 
   const SMOKE = '        run: SMOKE_SESSION="$RUNNER_TEMP/relay-session" bun web/cloud/hostrelay/smoke.mjs\n';
   refuses(probe("          CHROME: google-chrome\n", "          CHROME: google-chrome\n          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}\n"), RE);
   refuses(probe(SMOKE, SMOKE.replace("smoke.mjs", "other.mjs")), RE);
+  refuses(probe('          version: "11.9.0"\n', '          version: 11\n'), RE);
   refuses(probe("--frozen-lockfile --ignore-scripts", "--frozen-lockfile"), RE);
   refuses(probe("        if: always() && inputs.probe == 'host-relay'\n", "        if: inputs.probe == 'host-relay'\n"), RE);
   assert.ok(!secretClosure(real, readRepo, ownedBy(CODEOWNERS)).length && /dev-session\.mjs with its secrets/.test(secretClosure(real, readRepo, ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/hostrelay\/dev-session.*$/m, ""))).join()), "the command that has the token is an owned one");
