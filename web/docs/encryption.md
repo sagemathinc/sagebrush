@@ -26,10 +26,9 @@ When end-to-end encryption is on, these are encrypted on your device, and the se
 - **How much and how often:** each change's exact size, and each stored file's original length (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, and how often each item is downloaded. It sees which changes refer to which stored items, so it can tell, for example, that a change dropped an item an earlier change added.
 - **That a notebook or board exists:** each one has a random id that carries no name or path. The server sees its kind (notebook, board or chat), when it was created, how many changes it has, their sizes and times, and which changes build on which.
 - **Repeats:** when the same file content is stored twice in your account, the server can tell the two copies are equal, without reading them.
-- **Agents you give access:** each agent's name, the folders you give it access to, and for 7 days the path of each call it makes. These are stored as you see them, not encrypted, until agents' access moves to your devices.
 - **Sharing:** whether you share with someone, and with which account. When you publish a link, what you publish is public and anyone can read it, the server included.
 
-An attacker who got a copy of the server's stored sync records would learn the stored parts of the above, though none of your contents, and no names or paths except those of the agent access above.
+An attacker who got a copy of the server's stored sync records would learn the stored parts of the above, though none of your contents, and no names or paths, with one exception. If you gave an agent access to your files through Sagebrush's server, which isn't offered any more, that access is no longer used, but its record keeps the agent's name and the folders you chose, readable, until you delete your synced data. The paths of that agent's calls were logged too: each one is deleted after 7 days.
 
 ## What isn't end-to-end encrypted yet {#not-yet}
 
@@ -37,7 +36,6 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
 - **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
-- **Agents' access to your files:** the folders you name when you give an agent access, and the path each of its calls asks for (kept for 7 days in its access log), are stored in plaintext (listed above). Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
 
 ## The limits {#limits}
 
