@@ -50,7 +50,7 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
   When the list is full, the hosts on it are asked, and those with nothing connected leave it.
 
 **Not bounded on Cloudflare: a reader that stopped reading.** (On a self-hosted site it is: the portable server's socket
-says how much waits, and past `bufferedBytes` the pipe ends with 4413.) A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
+says how much waits. A pipe ends with 4413 when a reader takes nothing for `stalledMs` with more than `stalledBytes` waiting, past `bufferedBytes`, or, as the one with the most waiting, past `bufferedBytesPerId` for the host. When one side closes by itself, the other first gets what waits for it, within the same limits.) A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
 how much waits to be sent to a socket whose peer stopped reading: what's sent to it isn't bounded by the relay (the
 peer is admitted, so it's the host's own account). Durable Objects may share an isolate and its memory, so that isn't
 only that host's object's concern. A per-pipe cap needs acknowledgements in the
