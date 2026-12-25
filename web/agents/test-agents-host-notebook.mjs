@@ -225,6 +225,19 @@ try {
   await run("after");
   ok("HN-stop-dropped-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000) && H.kernels.count() === 1, "…its variables kept", await ev(out("after")));
 
+  // (a host that answers the Stop only after a while, asleep say: the same, though what would end the kernel gets there)
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  await sleep(1200);
+  let stops = 0;
+  H.kernels.interrupt = async (...a) => { stops++; await sleep(4000); return interrupt.apply(H.kernels, a); };
+  const kernelWas = H.kernels.list({ device: "" }).kernels.map((k) => k.id).join();
+  await run("long");
+  ok("HN-stop-slow", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 20000) && stops === 1, "Stop while the host doesn't answer: the cell stops once it does", [stops, await ev(out("long"))]);
+  H.kernels.interrupt = interrupt;
+  await run("after");
+  ok("HN-stop-slow-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000) && H.kernels.list({ device: "" }).kernels.map((k) => k.id).join() === kernelWas, "…its variables kept, in the same kernel", await ev(out("after")));
+
   // ---- the connection dropped while a cell runs
   await run("ticks");
   await until(`/t3;/.test(${out("ticks")})`, 10000);
@@ -380,6 +393,15 @@ try {
   await restart({});
   await sleep(4000);
   await more("runon");
+  // (a cell that goes on after the Stop was answered: two seconds later its kernel is started anew)
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 60000);
+  await sleep(1200);
+  const lastWas = H.kernels.list({ device: "" }).kernels.map((k) => k.id).join();
+  H.kernels.interrupt = async () => { await sleep(3000); return {}; };
+  await run("long");
+  ok("HN-stop-hard", await seen(`/the interpreter was restarted/.test(${out("long")}) && !${cell("long")}.classList.contains("running")`, 15000) && await onHost(() => !H.kernels.list({ device: "" }).kernels.some((k) => lastWas.includes(k.id))), "a cell that doesn't stop once the host has answered: its kernel is started anew", await ev(out("long")));
+  H.kernels.interrupt = interrupt;
   await run("first");
   await onHost(() => H.kernels.count() === 1, 30000);
   // (the cells that depend on it have run too: with one running, closing asks first)

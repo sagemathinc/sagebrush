@@ -377,7 +377,7 @@ export function mountPlaceNotebook(o: {
     };
     // (Stop while the host can't be reached: it would end in a restart, and the variables there lost, for nothing)
     const interrupt = k.interrupt.bind(k);
-    let stopWords: string | undefined;
+    let stopWords: string | null | undefined; // (null: a Stop with the kernel's own words)
     const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
     k.interrupt = (message?: string) => {
       early?.clear();
@@ -385,13 +385,20 @@ export function mountPlaceNotebook(o: {
       if (w && !w.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
       // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
       if (w && resumed?.w === w && !k.pending.size) { w.interrupt(0); return; }
-      stopWords = message;
+      stopWords = message ?? null;
       return interrupt(message);
     };
-    // (nor does one end in a restart whose answer can't come, the connection gone meanwhile: it's stopped once that's back)
+    // (nor does one end in a restart before the host has answered it: the connection may be gone, or the host asleep, and
+    //  the restart would reach it right behind the Stop, and take the variables. The cell stops once the host is back; one
+    //  that goes on for two seconds from then on ends in the restart, as it does here)
     const restart = k.restart.bind(k);
     k.restart = (message?: string) => {
-      if (message !== undefined && message === stopWords && there()?.reachable === false) { o.toast(`${host!.label} can't be reached now: the cell stops once it's back.`, 5000); return; }
+      const w = there();
+      if (w && message !== undefined && (stopWords === null || message === stopWords)) {
+        const waits = [...k.pending.keys()];
+        const later = () => setTimeout(() => { if (alive && there() === w && waits.some((id: number) => k.pending.has(id))) k.restart(message); }, 2000);
+        if (w.unheard(later) || !w.reachable) { o.toast(w.reachable ? `${host!.label} hasn't answered yet: the cell stops once it does.` : `${host!.label} can't be reached now: the cell stops once it's back.`, 5000); return; }
+      }
       return restart(message);
     };
     const store = {

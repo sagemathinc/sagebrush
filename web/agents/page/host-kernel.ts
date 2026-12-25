@@ -215,6 +215,8 @@ export class HostKernelWorker {
   private onHost: number[] | null = null;
   /** (a Stop no answer has come to: said again once it's connected) */
   private stopTo = 0;
+  /** (…and who waits for that answer) */
+  private heard: (() => void)[] = [];
   /** (it has ended, which is told once a cell is there to tell: fail) */
   private toEnd: (() => void) | null = null;
   /** why it ended, as a run that waited for it is told */
@@ -252,8 +254,10 @@ export class HostKernelWorker {
   interrupt(upTo: number) { if (!this.dead && this.live) { this.stopTo = upTo + this.base; void this.stop(); } }
   private async stop() {
     const upTo = this.stopTo, r = await this.o.place.conn.call("kernel.interrupt", { id: this.id, upTo });
-    if (this.stopTo === upTo && (r.result !== undefined || r.error)) this.stopTo = 0;
+    if (this.stopTo === upTo && (r.result !== undefined || r.error)) { this.stopTo = 0; for (const f of this.heard.splice(0)) f(); }
   }
+  /** Whether the host hasn't answered the last Stop yet; `then` is called once it has. */
+  unheard(then: () => void) { if (!this.stopTo) return false; this.heard.push(then); return true; }
   private waits(cell: string) { for (const b of this.back.values()) if (b.cell === cell && !b.taken) return b; return undefined; }
   /** How many runs go on there that no cell here shows: those of no cell of this page, and those whose cell hasn't come
    *  back to them yet. */
