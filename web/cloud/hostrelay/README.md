@@ -55,13 +55,18 @@ with the most waiting, past `bufferedBytesPerId` for the host. When one side clo
 for it, within the same limits. A Worker's WebSocket has no `bufferedAmount`, so there an end has to say what it has read
 (`host/src/relay/marks.ts`): one that sends `"reads":1` with its connect or accept gets a mark, a text frame it sends straight
 back, for every `markBytes` or more it hasn't said it read. When both ends do, the relay tells each sender how much of what it
-sent is read, and the sender keeps at most `windowBytes` more on the way. A pipe ends with 4413 when an answer doesn't come (`stalledMs`,
+sent is read, and how much more it may have on the way: `windowBytes`, or less when many pipes are open to the host, so that
+senders which keep to it never reach the host's total. A pipe ends with 4413 when an answer doesn't come (`stalledMs`,
 and the time the bytes before the mark take at `slowestBytesPerS`), past `bufferedBytes` unproven one way, or, as the one with
 the most, past `unprovenBytesPerId` for the host.
 
+**What closed connections hold.** Closing a socket on Cloudflare doesn't free what waits in it: that stays until its peer reads
+it or goes. So what the readers of ended pipes hadn't said they read still counts while their sockets are there. Past
+`closedBytesPerId` the object starts again: it writes the usage, ends every connection of this host, and opens no pipe for a
+second. The host and its clients connect again by themselves.
+
 **Not bounded on Cloudflare:** an end that doesn't say what it read: what's sent to it isn't limited (the peer is admitted,
-so it's the host's own account, but objects may share an isolate and its memory). And closing a socket there doesn't
-free what it still holds: that stays until its peer reads it or goes.
+so it's the host's own account, but objects may share an isolate and its memory).
 
 ## Known gap: the page sends no relay token
 

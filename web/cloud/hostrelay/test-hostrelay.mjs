@@ -838,7 +838,7 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
   const open = async (limits, client, host) => {
     const s = newSigner(), h = await register(s, tokA.token), headers = { "x-test-limits": JSON.stringify({ pipeOpenBurst: 100, ...limits }) };
     const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie: ca, headers, more: cl }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho })).leg }; };
-    return { h, pipe, ...(await pipe()) };
+    return { s, h, pipe, ...(await pipe()) };
   };
   /** what a leg gets: its bytes counted, its texts kept, its marks answered or not */
   const reader = (l, answers) => { const r = { bytes: 0, texts: [] }; r.done = (async () => { for (let m; (m = await l.next(8000)) !== null; ) { if (typeof m !== "string") r.bytes += m.length; else { r.texts.push(m); if (isMark(m) && (answers === true || answers-- > 0)) l.send(m); } if (m === "end") return; } })(); return r; };
@@ -901,6 +901,66 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       fill(q.a, 2 * MiB);
       ok((await p.a.closedWith(8000)) === 4413 && q.a.closed === null && w.a.closed === null, "over it: the pipe with the most ends, and only that one", [p.a.closed, q.a.closed, w.a.closed]);
       p.h.L.close();
+    })(),
+    (async () => {
+      // (twenty at once, each with 2 MiB for a reader that answers late: less may be unproven, or wait, than twenty windows)
+      const total = 16 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total }, READS, READS), all = [p], maxes = [];
+      const late = async (l) => { let n = 0; for (let m; (m = await l.next(8000)) !== null && m !== "end"; ) { if (typeof m !== "string") n += m.length; else if (isMark(m)) setTimeout(() => l.send(m), 400); } return n; };
+      const run = async (x, i) => {
+        const got = late(x.c); let sent = 0, read = 0, max = 0;
+        while (sent < 2 * MiB) { while (sent < 2 * MiB && sent - read < max) { x.a.send(new Uint8Array(60_000)); sent += 60_000; } if (sent < 2 * MiB) do { const m = await x.a.json(8000); if (m?.t !== "read") return [sent, m, x.a.closed]; read = m.n; max = m.max; if (i === 0) maxes.push(max); } while (x.a.got.length); }
+        x.a.send("end");
+        const n = await got; return n === sent ? null : [sent, n, x.a.closed];
+      };
+      for (let i = 1; i < 20; i++) all.push(await p.pipe());
+      const bad = (await Promise.all(all.map(run))).filter(Boolean);
+      ok(!bad.length && all.every((x) => x.a.closed === null && x.c.closed === null), "twenty pipes at once, each with much for a reader that answers late: all of it arrives, none is cut", bad);
+      ok(maxes[0] === 2 * MiB && maxes.includes(Math.floor(total / 4 / 20)), "…the first one's window shrank as the others came", maxes);
+      p.h.L.close();
+    })(),
+    (async () => {
+      // (more messages held before the accept than one call to the storage takes)
+      const s = newSigner(), h = await register(s, tokA.token), c = (await connect(h.id, { cookie: ca })).leg, pipe = (await h.L.json())?.pipe;
+      for (let i = 0; i < 200; i++) c.send(new Uint8Array([i]));
+      await sleep(300);
+      const a = (await accept(s, h.id, pipe)).leg, got = []; while (got.length < 200) { const m = await a.next(); if (!m) break; got.push(m[0]); }
+      ok(got.join() === Array.from({ length: 200 }, (_, i) => i).join(), "200 messages held before the accept: all come, in order", got.length);
+      h.L.close();
+    })(),
+    says ? null : (async () => {
+      const { h, c, a } = await open({ quietMs: 300 }, READS, {});
+      a.send(new Uint8Array(10_000)); await sleep(700);
+      ok((await c.next())?.length === 10_000 && (await c.next(200)) === null, "very little: never asked about");
+      a.send(new Uint8Array(20_000)); await c.next();
+      const m = await c.next(2000);
+      ok(isMark(m), "a little, then nothing more: the reader is asked about it all the same", m);
+      c.send(m); await sleep(700);
+      ok((await c.next(300)) === null, "…once");
+      h.L.close();
+    })(),
+    says ? null : (async () => {
+      // (what closed connections still hold: a peer that neither reads nor goes keeps it. Here all of them do read, but the
+      // relay can't know)
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, {}), q = await p.pipe({}, {}), u = await p.pipe();
+      reader(p.c, false); reader(u.c, false);
+      const day = async () => (await db.prepare("SELECT SUM(bytes_down) AS n FROM relay_usage WHERE account_id = ?1").bind(A).first()).n ?? 0;
+      fill(u.a, MiB / 2); await sleep(200); u.a.close(); await u.c.closedWith();
+      await sleep(200);
+      ok(p.h.L.closed === null && q.c.closed === null, "a pipe ends with a little unproven: nothing else happens");
+      q.a.send(new Uint8Array(12_345)); await q.c.next();
+      const waiting = (await connect(p.h.id, { cookie: ca })).leg; await p.h.L.json(); waiting.send(new Uint8Array(9)); await sleep(100);
+      const before = await day();
+      fill(p.a, 1.5 * MiB); await sleep(300); p.a.close();
+      const ended = await Promise.all([p.h.L, q.a, q.c, waiting].map((l) => l.closedWith(5000)));
+      ok(ended.every((x) => x !== null), "with too much: every connection of this host ends", ended);
+      ok((await day()) - before >= 1.5 * MiB + 12_345, "…its usage is written, that of the pipes still open too", (await day()) - before);
+      ok((await (await site(`/__held?host=${p.h.id}`)).text()) === "0", "…and what was held for a pipe not taken is gone");
+      const h2 = await register(p.s, tokA.token), soon = await connect(p.h.id, { cookie: ca });
+      ok(h2.okMsg?.t === "ok" && (await soon.leg.closedWith()) === 4430, "the host is back at once; a pipe within a second of it is refused, 4430", [h2.okMsg, soon.leg.closed]);
+      await sleep(1100);
+      const c3 = (await connect(p.h.id, { cookie: ca })).leg, a3 = (await accept(p.s, p.h.id, (await h2.L.json())?.pipe)).leg;
+      c3.send("hi"); ok((await a3.next()) === "hi", "…and after it, opened");
+      h2.L.close();
     })(),
   ]);
 }
