@@ -139,10 +139,12 @@ export class LocationDoc {
   private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
+  /** Close kept what wasn't in the file as the copy `as` beside it, `text` in words for the person; null: it made none. */
+  keptSay: { as: string; text: string } | null = null;
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
   constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     this.opened = this.read();
   }
 
@@ -329,7 +331,7 @@ export class LocationDoc {
     if (!this.alive || loc === this.loc) return Promise.resolve();
     this.off();
     this.loc = loc;
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     if (!this.base) { this.opened = this.read(); return this.opened.then(() => this.queue); }
     return this.line(async () => { await this.read(); }).then(() => this.queue);
   }
@@ -661,8 +663,14 @@ export class LocationDoc {
     let kept: { text: string; why: string } | null = null;
     if (lost) {
       if (this.loc.writable()) {
-        try { await within(this.keepCopy(out), 10_000, "keeping a copy"); }
-        catch (e) { kept = { text: value, why: msg(e) }; }
+        // (a write past the bound may have ended while the copy was made, in the file after all: said as it is once that's
+        //  done. One that never answered may have landed: not said to be lost there)
+        const saved = () => !this.unsaved() && !this.sent.length && this.st.kind !== "conflict" && this.st.kind !== "gone";
+        try {
+          const name = await within(this.keepCopy(out), 10_000, "keeping a copy");
+          this.keptSay = { as: name, text: `${this.path}: ${saved() ? "your last changes are saved; there's a copy of them too," : `your last changes ${this.sent.length ? "may not be" : "weren't"} saved there; they're kept as`} ${name}.` };
+        }
+        catch (e) { if (!saved()) kept = { text: value, why: msg(e) }; }
       } else kept = { text: value, why: "this place takes no new files here" };
     }
     // (kept nowhere: still open, so a Try again can keep it; else let go)

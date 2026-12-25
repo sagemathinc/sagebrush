@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
 import { adminCall, checkDone, checkStatus, makePrivateFolder, oldHost, socketFolders } from "../src/release/ask.ts";
-import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { PRODUCTION, PROTOTYPE_KEY, builtInKeys } from "../src/release/key.ts";
 import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
@@ -38,7 +38,7 @@ ok(compareVersions("0.1.0-dev", "0.1.0") < 0 && compareVersions("0.1.1", "0.1.0-
 ok(Number.isNaN(compareVersions("0.1", "0.1.0")) && Number.isNaN(compareVersions("v0.1.0", "0.1.0")), "something that isn't a version compares as NaN");
 ok(platformKey("linux", "x64") === "linux-x64" && platformKey("win32", "x64") === "windows-x64" && platformKey("darwin", "arm64") === "darwin-arm64", "platform keys");
 const bk = builtInKeys();
-ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery && builtInChannel() === "dev", "a source run has the production keys and the dev channel");
+ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery, "a source run has the production keys");
 ok(bk.active !== PROTOTYPE_KEY && bk.recovery !== PROTOTYPE_KEY, "the prototype's key is never a built-in key");
 const installSh = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
 ok(installSh.includes('\nACTIVE_KEY=""\n') && installSh.includes('\nRECOVERY_KEY=""\n') && !installSh.includes(PROTOTYPE_KEY), "the repository's install.sh has no keys (a release fills in the production ones)");
@@ -163,10 +163,11 @@ ok(await drain.wait() === "cancelled", "a drain can be cancelled");
 
 // ---- downloads and the updater, from a local release folder
 const release = {};
-let served = 0, slow = false;
+let served = 0, slow = false, gate = null;
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const name = new URL(req.url).pathname.slice(1);
   served++;
+  if (gate && name.startsWith("sagebrush-host")) { gate.asked(); await gate.go; }
   if (slow && name.startsWith("sagebrush-host")) return new Response(new ReadableStream({ async start(c) { c.enqueue(new Uint8Array(4)); await Bun.sleep(400); c.close(); } }));
   return name in release ? new Response(release[name]) : new Response("no", { status: 404 });
 } });
@@ -218,6 +219,68 @@ const CV = join(tempHome("sbchan-"), "h");
 st = await new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ur = new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "stable" });
 ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a version kept for another channel isn't ready for this one");
+{
+  // (the channel read again at each check, as an install changes it under a running host)
+  let channel = "dev";
+  const d = join(tempHome("sbchan-"), "h"), there = () => existsSync(join(d, "versions", "0.1.3"));
+  const u = new Updater({ dir: d, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: () => channel });
+  await u.check();
+  ok(u.ready === "0.1.3" && u.releasable("0.1.3"), "(a dev release downloaded)");
+  // (a config that can't be read: no channel, which is never taken for dev, and nothing is thrown away for it)
+  channel = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && !u.releasable("0.1.3") && there(), "no channel known: nothing is ready or looked for, and what was downloaded stays", st);
+  channel = "dev";
+  ok((await u.check()).ready === "0.1.3", "…and is ready again once it is known");
+  channel = "stable";
+  ok(!u.releasable("0.1.3"), "the host switched to stable: the dev release can't be installed any more");
+  st = await u.check();
+  ok(/dev channel, not this host's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
+}
+{
+  // (as a host has it: the address and the channel both from config.json)
+  let conf = { url: base, channel: "dev" };
+  const mk = (d, o = {}) => new Updater({ dir: d, version: "0.1.2", url: () => conf?.url, keys: { active: K.raw, recovery: R.raw }, channel: () => conf?.channel ?? null, ...o });
+  const d = join(tempHome("sbconf-"), "h"), there = (v = "0.1.3") => existsSync(exeOf(d, v)), u = mk(d);
+  await u.check();
+  conf = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && there(), "a config that can't be read, the address in it too: said, nothing offered, the download kept", st);
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.3", "…offered again once it can be");
+  conf = { channel: "stable" };
+  st = await u.check();
+  ok(st.status === "no update URL" && !st.ready && !there(), "another channel and no address any more: the other channel's download is dropped", st);
+
+  // (the config changed while a download is under way)
+  const during = async (u, then) => { let asked; const on = new Promise((r) => { asked = r; }); let go; gate = { asked, go: new Promise((r) => { go = r; }) }; const p = u.check(); await on; then(); const q = u.check(); gate = null; go(); return [await p, await q]; };
+  conf = { url: base, channel: "dev" };
+  let [a, b] = await during(u, () => { conf = { url: base, channel: "stable" }; });
+  ok([a, b].every((x) => !x.ready && /dev channel, not this host's stable/.test(x.status)) && !there(), "the channel changed during a download: it isn't offered, and the check goes on for the new channel", { a, b });
+  // (0.1.3 ready, and then 0.1.4 on its way as the config breaks)
+  conf = { url: base, channel: "dev" };
+  await u.check();
+  const exe4 = Buffer.from("#!/bin/sh\necho 0.1.4\n"), n = `sagebrush-host-${platformKey()}`, m4 = manifest("0.1.4", { [platformKey()]: entry(n, exe4) });
+  Object.assign(release, { "manifest.json": m4, "manifest.sig": signed(m4), [n]: exe4 });
+  [a, b] = await during(u, () => { conf = null; });
+  ok([a, b].every((x) => !x.ready && /^error .*can't be read/.test(x.status)) && there() && there("0.1.4"), "the config unreadable during a download: nothing is offered, and nothing downloaded before is removed", { a, b });
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.4" && !there("0.1.3"), "…and once it can be read, the newest is offered");
+  Object.assign(release, { "manifest.json": m3, "manifest.sig": signed(m3), [n]: exe3 });
+
+  // (the version an install has just put there, and is waiting to start: with the other channel's manifest, or none)
+  for (const kept of [true, false]) {
+    const d = join(tempHome("sbinst-"), "h"), u = mk(d, { installed: () => "0.1.3" });
+    await u.check();
+    if (!kept) for (const x of ["manifest.json", "manifest.sig"]) rmSync(join(d, "versions", "0.1.3", x));
+    conf = { url: base, channel: "stable" };
+    st = await u.check();
+    ok(!st.ready && existsSync(exeOf(d, "0.1.3")), `the version being installed, ${kept ? "downloaded from the channel before" : "with no manifest of its own"}: not offered, and not removed`, st);
+    u.prune();
+    ok(existsSync(exeOf(d, "0.1.3")), "…nor pruned");
+    conf = { url: base, channel: "dev" };
+  }
+}
 const NV = join(tempHome("sbnos-"), "h");
 mkdirSync(join(NV, "versions", "0.1.3"), { recursive: true }); writeFileSync(exeOf(NV, "0.1.3"), exe3, { mode: 0o755 });
 ok(new Updater({ dir: NV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).ready === undefined, "a version without its kept manifest isn't ready");

@@ -1,12 +1,14 @@
 // The Agents page (web/agents/page.ts): the chat list.
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, showChat } from "./home";
+import { boardPlace, fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
@@ -101,7 +103,9 @@ async function deleteThread(t: Thread) {
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  forgetPlacesOf(t.id);
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)
   if (!state.threads.length) {
@@ -137,14 +141,43 @@ export function listPlace(): () => void {
   return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
 }
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
+/** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
+ *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
+const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
+export function sayTitle() {
+  const was = document.documentElement.dataset.title ??= document.title;
+  const name = boardPlace.on ? "Board" : fileMode ? "" : current().title;
+  const title = name ? `${name} · Sagebrush` : was;
+  if (document.title !== title) document.title = title;
+}
+/** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */
+let scrolledTo = "";
+/** The shown chat's row in sight, once: opened by its address, from elsewhere, or found again after a reload. While the
+ *  list isn't on the page (folded, the side panel shut, a search over it), when it is there again. The list alone is
+ *  scrolled: scrollIntoView would move the page too, for a list that is off a narrow screen. */
+function bringUp() {
+  if (fileMode) { scrolledTo = ""; return; }
+  if (scrolledTo === state.current) return;
+  const row = $("#threads").querySelector<HTMLElement>(".thread.on");
+  if (!row?.getClientRects().length) return;
+  scrolledTo = state.current;
+  for (let p = row.parentElement; p && p.tagName !== "NAV"; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight || !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const r = row.getBoundingClientRect(), box = p.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) p.scrollTop += (r.top + r.bottom - box.top - box.bottom) / 2;
+    return;
+  }
+}
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
+  sayTitle();
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder(), blankHosts()]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -189,9 +222,17 @@ export function renderSidebar() {
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
       // (an update of the host's own is there: a small word, till it's installed)
-      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click for this host's page.`, onclick: s.open }) : null;
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click to see it.`, onclick: () => hostAgents!.panel(s.key.slice("host:".length), "updates") }) : null;
       upd?.setAttribute("aria-label", upd.title);
-      head.append(caret, name, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      // (what else waits for the person on that computer, and the way to it: its memory's notes)
+      const id = s.key.startsWith("host:") ? s.key.slice(5) : "", waits = hooks.hostPanel.flatMap((x) => {
+        const n = id && x.waits?.(id);
+        if (!n) return [];
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "twaits", textContent: String(n), title: `${x.label} ${n} ${n === 1 ? "waits" : "wait"} for you on ${s.name2}`, onclick: () => x.run(id) });
+        b.setAttribute("aria-label", b.title);
+        return [b];
+      });
+      head.append(caret, name, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
@@ -215,6 +256,7 @@ export function renderSidebar() {
     // (in sight before, and moved in the list, as when it's pinned: still in sight)
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
   }
+  bringUp();
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
@@ -244,9 +286,10 @@ export function renderSidebar() {
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
-    a.textContent = t.title;
+    a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
+    a.title = t.title;
     // (before its name: a long one would push it out of sight)
-    if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
+    if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
@@ -268,6 +311,7 @@ export function renderSidebar() {
   }
 }
 export function watchSidebarPress() {
+  new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
   //  gets its release (a right-click's menu dismissed, the button let go in another tab or window) holds nothing: only

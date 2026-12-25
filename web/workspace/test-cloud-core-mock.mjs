@@ -59,6 +59,39 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
     ok(N === 2 ** 17 && r === 8 && p === 1, "default KDF matches rustic");
   }
 
+  // The volume's key itself: a volume made with no key file, and the key of one that has a passphrase
+  {
+    const made = await core.newVolume(), other = await core.newVolume();
+    ok(made.key.length === 64 && other.key.length === 64 && made.key.some((x, i) => x !== other.key[i]), "a new volume's key: 64 bytes, its own");
+    const b = bucket(), first = await core.openWithKey(made.config, made.key);
+    const s = await first.edit(null, [{ path: "a.txt", bytes: enc.encode("by key"), mtime_ms: 1 }], b.fetch, { device: "dev-a", time_ms: 1 });
+    b.put(s);
+    const again = await core.openWithKey(made.config, made.key);
+    await again.loadIndex(s.index, b.fetch);
+    ok(dec.decode(await again.read(await again.snapshot(s.snapshot, b.fetch), "a.txt", b.fetch)) === "by key", "opened again by its key, it reads what was written");
+    ok(await kindOf(core.openWithKey(other.config, made.key)) === "BadKey", "another volume's key is BadKey");
+    // (what a snapshot has, asked with the bytes: none of its data is fetched)
+    {
+      const big = new Uint8Array(3 * 1024 * 1024 + 17).map((_, i) => (i * 2654435761) >>> 24), empty = new Uint8Array(0);
+      const w = await again.edit({ id: s.snapshot }, [{ path: "d/big.bin", bytes: big, mtime_ms: 2 }, { path: "empty", bytes: empty, mtime_ms: 2 }], b.fetch, { device: "dev-a", time_ms: 2 });
+      b.put(w);
+      const reader = await core.openWithKey(made.config, made.key), asked = [], fetch = (key, range) => { asked.push(key); return b.fetch(key, range); };
+      await reader.loadIndex(w.index, fetch);
+      const snap = await reader.snapshot(w.snapshot, fetch), has = (path, bytes) => reader.holds(snap, path, bytes, fetch);
+      const off = big.slice(); off[off.length - 1] ^= 1;
+      ok(await has("d/big.bin", big) && await has("a.txt", enc.encode("by key")) && await has("empty", empty), "a snapshot holds a file's exact bytes: of many chunks, one, none");
+      ok(!(await has("d/big.bin", off)) && !(await has("d/big.bin", big.subarray(1))) && !(await has("d/big.bin", big.subarray(0, big.length - 1))) && !(await has("a.txt", empty)) && !(await has("empty", enc.encode("x"))), "and not one byte else, fewer or more");
+      ok(!(await has("b.txt", empty)) && !(await has("d/none", empty)) && !(await has("no/such/folder", empty)) && !(await has("d", empty)), "nor what isn't a file there");
+      ok(!(await has("a.txt/c", empty)) && !(await has("d/big.bin/x/y", empty)), "nor a path below a file");
+      const packs = new Set(w.objects.filter((o) => o.role === "data").map((o) => o.key));
+      const sizes = [...packs].filter((k) => asked.includes(k)).map((k) => b.m.get(k)?.length ?? 0);
+      ok(sizes.every((n) => n < 1024 * 1024), "without fetching its contents", sizes);
+    }
+    ok(await kindOf(core.openWithKey(made.config, made.key.slice(0, 63))) === "BadKey", "a key of another length is BadKey");
+    const flipped = made.key.slice(); flipped[0] ^= 1;
+    ok(await kindOf(core.openWithKey(made.config, flipped)) === "BadKey", "a key one bit off is BadKey");
+  }
+
   const repo = await core.open(config, keyFile, passphrase);
   const { m, fetch, put } = bucket();
   if (wasm) {

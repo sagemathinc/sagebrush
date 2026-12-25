@@ -37,5 +37,11 @@ export function codexMcpOverrides(server: ServerCommand): string[] {
   ].flatMap((kv) => ["-c", kv]);
 }
 
+/** The host's tools an agent needn't ask about in a mode that asks (agents/modes.ts): asking the person, and reading its
+ *  own notes, watches and the board. Not those that read or change files, other chats, or write to anyone. */
+const QUIET = ["ask_person", "withdraw_question", "memory_search", "memory_index", "memory_read", "memory_brief", "board_read", "board_search", "list_agents", "watches", "sensors", "sensor_log"];
+export const claudeQuiet = QUIET.map((t) => `mcp__${SERVER_NAME}__${t}`);
+export const codexQuiet = QUIET.flatMap((t) => ["-c", `mcp_servers.${SERVER_NAME}.tools.${t}.approval_mode="approve"`]);
+
 /** Codex's environment for one conversation: where the host is and its token (inherited by its MCP server). */
 export const codexMcpEnv = (url: string, token: string): Record<string, string> => ({ [ENV_URL]: url, [ENV_TOKEN]: token });

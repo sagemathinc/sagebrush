@@ -24,6 +24,8 @@ export interface Options {
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
   // LaTeX write it. In Jupyter's Markdown, and so by default, they are escaped punctuation, and \\(...\\) is math
   texParens?: boolean;
+  // true for a person's message: its lines are kept as written, where Markdown runs a paragraph's together
+  lines?: boolean;
   // a cell's attachments: name -> {mime: base64, or a list of its lines}
   attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
@@ -110,7 +112,7 @@ function trimLines(tokens: Token[], ids = false, after = false): boolean {
 }
 
 export function render(src: string, opts: Options = {}): string {
-  const md = new Marked({ gfm: true, breaks: false });
+  const md = new Marked({ gfm: true, breaks: !!opts.lines });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
   // shown as Markdown, before any check of it, and in the page's HTML at the end)
   const reading = { texParens: opts.texParens, colons: !!opts.myst, dollars: opts.headingIds };
@@ -240,6 +242,8 @@ export function render(src: string, opts: Options = {}): string {
     }
   }
   try {
+    // (a line that ends in a <br> of its own is broken once)
+    if (opts.lines) md.walkTokens(tokens, (t) => { const l = (t as { tokens?: Token[] }).tokens; if (l) for (let i = l.length; --i > 0; ) if (l[i]!.type === "br" && l[i - 1]!.type === "html" && /^<br\s*\/?>$/i.test(l[i - 1]!.raw)) l.splice(i, 1); });
     return shown(md.parser(tokens));
   } catch (e) {
     if (!tooDeep(e)) throw e;

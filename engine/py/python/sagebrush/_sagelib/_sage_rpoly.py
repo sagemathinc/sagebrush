@@ -7,7 +7,10 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
 import sys as _sys
+from _parents import polynomial_member as _member
 from fractions import Fraction as _F
+
+import _parents
 
 
 def _sa():
@@ -152,6 +155,31 @@ def _embedded(B):
     """Whether B is a number field with an embedding (QuadraticField(2), a cyclotomic
     field): Sage computes with those and RR, CC, ..."""
     return _number_field(B) and (getattr(B, "_emb", None) is not None or getattr(B, "_cyclotomic_order", None) is not None)
+
+
+def _quadratic_embedding(K, F):
+    """Coefficient map for a QuadraticField with its standard embedding."""
+    if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
+            or not is_inexact_field(F)):
+        return None
+    d = -K._f[0]
+    double, complex_field, prec = _info(F)
+    if d < 0 and not complex_field:
+        F = _field(double, True, prec)
+    root = F(d).sqrt()
+    if prec == 53:
+        # The standard embedding at double precision is the midpoint
+        # of the two enclosing floats, rounded to nearest even.
+        import math
+        r = float(abs(root))
+        if math.isfinite(r):
+            delta = _F(r)**2 - abs(d)
+            if delta:
+                s = math.nextafter(r, 0.0 if delta > 0 else math.inf)
+                if math.isfinite(s):
+                    mid = (_F(r) + _F(s))/2
+                    root = F(0, mid) if d < 0 else F(mid)
+    return lambda c: F(c._c[0]) + F(c._c[1])*root
 
 
 def _foreign_class(B):
@@ -327,6 +355,11 @@ class PolynomialRingInexact:
         (Univariate Polynomial Ring in z over Complex Double Field, \\Bold{R}[t], \\Bold{C}[y_{2}])
     """
 
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
+        """A random polynomial of a given degree or degree range."""
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
+
     def __init__(self, base, name):
         self._base = base
         self._name = name
@@ -334,6 +367,9 @@ class PolynomialRingInexact:
 
     def __repr__(self):
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
@@ -492,6 +528,8 @@ class PolynomialRingInexact:
             sage: R.<t> = RR[]
             sage: R([1, 1/3, 2]), R(QQ['t']([1, 1/3])), R(SR.var('t')^2 + 1/3), R('t^2 + 1')
             (2.00000000000000*t^2 + 0.333333333333333*t + 1.00000000000000, 0.333333333333333*t + 1.00000000000000, t^2 + 0.333333333333333, t^2 + 1.00000000000000)
+            sage: RealField(100)['t'](pi*SR.var('t') + 1)
+            3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
         conversion (a fixed limit of 2^20 coefficients)::
@@ -536,7 +574,9 @@ class PolynomialRingInexact:
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
-            return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
+            # (its numbers exact: 1/3 is the base's, not the float's)
+            from _sage_ff import _eval_str
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
@@ -688,10 +728,18 @@ class PolynomialInexact:
         """
         return self._c[0] if self._c else self._ring._base(0)
 
+    def map_coefficients(self, f, new_base_ring=None):
+        """Apply f to the nonzero coefficients."""
+        from _sage_poly import PolynomialRing
+        R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
+        B = R.base_ring()
+        return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
+
     def __getitem__(self, i):
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
@@ -927,6 +975,78 @@ class PolynomialInexact:
                 r[i+j] -= q[i] * divisor._c[j]
         return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
 
+    def quo_rem(self, other):
+        """(q, r) with self = q*other + r and r of smaller degree than other, up to rounding.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]
+            sage: (t^2 + 1).quo_rem(t - 1), (t^3 + 2*t + 1).quo_rem(3*t^2 + 1), R(3).quo_rem(2)
+            ((t + 1.00000000000000, 2.00000000000000), (0.333333333333333*t, 1.66666666666667*t + 1.00000000000000), (1.50000000000000, 0))
+            sage: (t^2 + 1) // (t - 1), (t^2 + 1) % (t - 1), t // 2, 5 % t
+            (t + 1.00000000000000, 2.00000000000000, 0.500000000000000*t, 5.00000000000000)
+            sage: t // R(0)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: other must be nonzero
+        """
+        r = self._divided(other, False, "quo_rem")
+        if r is NotImplemented:
+            _refuse_types(self, other)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), _sa().parent(other)))
+        return r
+
+    def divides(self, other):
+        """Whether the remainder of other by self is 0, as computed.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]
+            sage: R(2).divides(t), t.divides(R(3)), t.divides(R(0)), R(0).divides(t)
+            (True, False, True, False)
+            sage: (t - 1).divides(t^2 - 1)  # sagebrush only (Sage: AttributeError)
+            True
+        """
+        p = self._operands(other, False, "divides")
+        if p is None:
+            _refuse_types(self, other)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), _sa().parent(other)))
+        a, b = p
+        return not b if not a else not b._quo_rem(a)[1]
+
+    def _divided(self, other, rev, sym):
+        """(q, r) of the division by other (rev: of other by self); NotImplemented for what is no such operand."""
+        if type(other).__name__ == "Expression":
+            return NotImplemented
+        p = self._operands(other, rev, sym)
+        if p is None:
+            return NotImplemented
+        if not p[1]:
+            raise ZeroDivisionError("other must be nonzero")
+        return p[0]._quo_rem(p[1])
+
+    def __floordiv__(self, other):
+        r = self._divided(other, False, "//")
+        return r if r is NotImplemented else r[0]
+
+    def __rfloordiv__(self, other):
+        r = self._divided(other, True, "//")
+        return r if r is NotImplemented else r[0]
+
+    def __mod__(self, other):
+        r = self._divided(other, False, "%")
+        return r if r is NotImplemented else r[1]
+
+    def __rmod__(self, other):
+        r = self._divided(other, True, "%")
+        return r if r is NotImplemented else r[1]
+
+    def __divmod__(self, other):
+        return self._divided(other, False, "divmod")
+
+    def __rdivmod__(self, other):
+        return self._divided(other, True, "divmod")
+
     def _scale(self, c):
         return PolynomialInexact(self._ring, [x * c for x in self._c])
 
@@ -972,7 +1092,35 @@ class PolynomialInexact:
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; t < t + 1, t^2 > 5*t, t < 1.5*t
+            (True, True, True)
+        """
+        import _sage_poly
+        if type(other) not in (PolynomialInexact, _sage_poly.Polynomial) and (
+                type(other).__name__ == "Expression" or _scalar(other) is None):
+            return NotImplemented
+        p = self._operands(other, False, _parents.SIGNS[op])
+        return NotImplemented if p is None else _parents.polynomial_order(p[0]._c, p[1]._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, other):
+        ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
+        if ff is not None and ff.is_generic_polynomial(other):
+            return ff.equals_inexact(other, self)
+        if qq is not None and isinstance(other, qq.AlgebraicNumber):
+            # (by the constant's exact value, as Sage)
+            c = self.list()
+            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
+        if _parents._is_a(other, _parents._NUMBER_FIELD):
+            # (a constant, by the element's embedding: CC['x'](i) == i)
+            c = self.list()
+            return len(c) <= 1 and bool(other == c[0] if c else other == 0)
         try:
             p = self._operands(other, False)
         except TypeError:
@@ -1026,7 +1174,10 @@ class PolynomialInexact:
             return self
         f = _foreign(x)
         if f is not None:
-            _refuse_foreign_value(self._ring._base, x, f)
+            embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
+            if embed is None:
+                _refuse_foreign_value(self._ring._base, x, f)
+            x = embed(x)
         if type(x).__name__ == "Expression" and not x.is_numeric():
             r = 0
             for i, c in enumerate(self._c):
@@ -1069,7 +1220,12 @@ class PolynomialInexact:
             sage: R.<t> = RR[]
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
+            sage: (t+1).subs({t:ZZ['x,y'].gen()})
+            x + 1.00000000000000
         """
+        if args and isinstance(args[0], dict):
+            from _sage_poly import _univariate_subs
+            return _univariate_subs(self, args, kwds)
         return self(*args, **kwds)
 
     def derivative(self, *args):

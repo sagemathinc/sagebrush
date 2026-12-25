@@ -16,7 +16,7 @@ import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
-import { md } from "./render";
+import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
 import { openInto, stillThere } from "./tabs";
@@ -39,7 +39,7 @@ export const chipPlaces: ChipPlaces = {
 };
 
 /** The composer's blocks, drawn: Markdown with its addresses as chips. */
-export const composerRender = (src: string) => chipHtml(md(src), chipPlaces);
+export const composerRender = (src: string) => chipHtml(mdMine(src), chipPlaces);
 /** The composer's field, highlighted as it's typed: Markdown's, with each address marked. */
 export const composerHighlight = (src: string) => markAddresses(highlightMarkdown(src, false), chipPlaces);
 
@@ -53,7 +53,7 @@ export async function openAddress(text: string): Promise<void> {
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r, into = openInto();
-  if (loc.status() !== "online") { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  if (loc.status() !== "online") { void loc.reach?.(); toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {

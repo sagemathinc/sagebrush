@@ -39,6 +39,7 @@ test("cat of two sequences already over one finite field is not counted against 
   assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] true 1 1200000 true continued");
   // Start below the load-heap budget's 20000-element floor. The first four
   // doublings fit comfortably. The last two must fit or refuse in words.
+  // (104 MiB: at 96 the libraries alone leave so little that the fourth doubling fits in one run and not in the next)
   const dbl = [
     "F := GF(4); a := F.1; S := [F | a : i in [1..15000]];",
     "S := S cat S;\n".repeat(4),
@@ -46,7 +47,7 @@ test("cat of two sequences already over one finite field is not counted against 
     "print #((S cat S) cat (S cat S));",
     '"continued";',
   ].join("\n") + "\n";
-  const d = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
+  const d = spawnSync(process.execPath, ["--max-old-space-size=104", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(d.signal, null, d.stdout + d.stderr);
   assert.equal(d.status, 0, d.stdout + d.stderr);
   const dout = d.stdout.trim().replace(/\s+/g, " ");

@@ -163,7 +163,7 @@ test("the CPython package's own Python selects engine-cpython, not the engine's 
     assert.deepEqual(o([f]), { engine_smoke: "false", engine_cpython: "true", node: "false" }, f);
   // (#862 exactly: those, and web notebook files)
   const pr862 = ["engine/py/python/sagebrush/remote/enroll.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py",
-    "web/notebook/remote-terminal-view.ts", "web/notebook/test-remote-terminal.mjs", "web/test-remote-terminal-page.mjs"];
+    "web/notebook/remote-terminal-view.ts", "web/notebook/test-host-terminal-view.mjs", "web/test-remote-host-page.mjs"];
   assert.equal(classify(pr862).engine_smoke, "false");
   assert.equal(classify(pr862).engine_cpython, "true");
   // (anything the engine compiles still selects them, alone or beside the package's Python)
@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs, remote_terminal_page.mjs), and what
-  // they import
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/remote-terminal.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
+  // it imports
+  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
@@ -664,6 +664,34 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
   assert.equal(classify(["web/index.html"], "bug,full-ci-later").full, "false");
 });
 
+test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts, the full tier); an ordinary pull request keeps its selection", () => {
+  const sw = join(dir, "pr-ci-fast-hosts");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" };
+  const TRAIN = { ...FAST, GITHUB_HEAD_REF: "batch/train-9" };
+  // (what ci.yml's web-hosts job asks for)
+  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && !(o.plan_skip ?? "").includes(",web-hosts,");
+  for (const f of [
+    "web/agents/page/host-term.ts", "web/agents/page/host-may.ts", "web/agents/page/host-accounts.ts", "host/src/main.ts",
+    "host/src/term/terms.ts", "web/agents/page.ts", "web/agents/index.html", "web/agents/window/window.ts", "web/agents/board/view.ts",
+    "web/workspace/hostlink/hidden.ts", "web/workspace/hostlink/test-hostlink-page-entry.ts", "web/notebook/remote-terminal-view.ts",
+    "host/test/stubs/claude", "host/test/kit.mjs",
+  ]) {
+    assert.ok(existsSync(join(__dirname, "..", "..", f)), `${f} is in the checkout`);
+    assert.ok(runs(classify([f], "", TRAIN)), `a train of ${f} alone`);
+    // (among other changes too)
+    assert.ok(runs(classify(["README.md", f], "", TRAIN)), `a train with ${f}`);
+    // an ordinary pull request: fast into master, and the fast tier elsewhere, with only the full-ci label for more
+    const fast = classify([f], "", { ...FAST, GITHUB_HEAD_REF: "lane/x-batch/y" });
+    assert.deepEqual([fast.pr_fast, fast.full, fast.web, fast.web_runner], ["true", "false", "false", "false"], f);
+    assert.equal(classify([f]).full, "false", f);
+    assert.ok(runs(classify([f], "full-ci", FAST)), `${f} with the label`);
+  }
+  // (a train of anything else keeps its selection: words, the host's other files, and a suite, which selects its own job)
+  for (const f of ["web/agents/connect.md", "host/docs/terminal.md", "web/board/frame.ts", "web/notebook/x.ts", "web/agents/test-gone.mjs"])
+    assert.equal(classify([f], "", TRAIN).full, "false", f);
+});
+
 test("the web jobs by area (CI speed plan option 7): a change inside one area runs that area's suites", () => {
   const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
   const pick = (files: string[]) => {
@@ -731,7 +759,7 @@ test("examples: ci-paths finds the corpus beside it in a checkout whose path has
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
   // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs; ci-paths.mjs imports node-test-shards.mjs)
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "changed-suites.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");

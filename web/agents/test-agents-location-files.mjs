@@ -183,13 +183,13 @@ try {
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
     const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
-    let gen = 1; const subs = new Set(), T = { files, subs, fail: false, creates: 0 };
+    let gen = 1; const subs = new Set(), T = { files, subs, follows: [], fail: false, creates: 0 };
     const may = () => { if (T.fail) throw new Error("offline"); };
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
-      writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      writable: () => true, status: () => "online", onChange: (cb, path) => (subs.add(cb), path && T.follows.push(path), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
       async read(p) { if (window.__holdRead) await window.__holdRead; const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
@@ -355,6 +355,10 @@ try {
   await settle(`!${closeX}`);
   await sleep(300);
   ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).txt")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
+  const toastNow = () => ev(`[...document.querySelectorAll("#toast:not([hidden]), #kept-said:not([hidden]) .kept-line")].map((x) => x.textContent).join("|")`);
+  const hideToast = () => ev(`(document.querySelectorAll("#toast, #kept-said").forEach((x) => { x.hidden = true; }), true)`);
+  ok("LF-close-copy-said", (await toastNow()).startsWith("/notes.txt: your last changes weren't saved there; they're kept as /notes (copy).txt."), "…and said, with the copy's name", await toastNow());
+  await hideToast();
   // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
   //  by the second click; a click after a moment is)
   await register("one");
@@ -388,6 +392,7 @@ try {
   await settle(`!!${TA}`);
   await tap(closeX);
   await settle(`!${closeX}`);
+  ok("LF-close-saved-quiet", !/kept as/.test(await toastNow()), "a file with nothing unsaved closed: no copy, nothing said", await toastNow());
   ok("LF-crlf-untouched", (await ev(`${NOTES}.v`)) === 1 && (await ev(`${NOTES}.t`)) === "# Notes\r\n\r\ntwo\r\n", "a CRLF file, Edit, closed with nothing typed: not written", await ev(`({ v: ${NOTES}.v, t: ${NOTES}.t })`));
   ok("LF-no-leak", (await ev(watchers)) === idle, "its tab closed: not listening on the registry any more", { idle, now: await ev(watchers) });
   // (item 14: a tab drawn while its place isn't connected (the page reloaded before the place is back), closed: gone, and
@@ -499,6 +504,18 @@ try {
   const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
   ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
   await shut("/z.py");
+  // (blocks right under each other, one of them only pressed and left: the file stays as it is, and is not written)
+  {
+    const text = "> q\na\n\nend\n";
+    await writeIn("/z.md", text, "a");
+    await press(`[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes("end"))`);
+    await settle(`${FIELD}?.value.startsWith("end")`);
+    await send("Input.insertText", { text: "X" });
+    await settle(`/X/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+    const now = await fileText("/z.md");
+    ok("LF-only-pressed", now.replace("X", "") === text && now.includes("X"), "a block only pressed and left, another written in: nothing but what's typed is changed in the file", now);
+    await shut("/z.md");
+  }
   // (words put in at the edge of what's selected aren't selected; a place beside a name, and one at a line's start, though
   //  the line changed too)
   for (const [id, text, sel, theirs, key, want] of [
@@ -596,6 +613,32 @@ try {
     ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
     await shut(p);
   }
+  // (several files closed at once, each asked about: every copy is said, whole, and opens)
+  const inConflict = async (p) => { await writeIn(p, "one\n", "one"); await send("Input.insertText", { text: " mine" }); await ev(`(window.__testLoc.theirs("${p}", "theirs\\n"), true)`); await settle(`/changed elsewhere/.test(${bar})`); };
+  await hideToast();
+  await inConflict("/ka.txt"); await inConflict("/kb.txt"); await inConflict("/kc.md");
+  await tap(`document.querySelector("#artifacts #close")`);
+  await settle(`["/ka (copy).txt", "/kb (copy).txt", "/kc (copy).md"].every((p) => window.__testLoc.files.get(p)?.t === "one mine\\n")`, 6000);
+  await sleep(300);
+  const three = await toastNow();
+  ok("LF-kept-each", ["/ka.txt: your last changes weren't saved there; they're kept as /ka (copy).txt.", "/kb (copy).txt.", "/kc (copy).md."].every((x) => three.includes(x)), "a pane with three files asked about closed: each one's copy is said", three);
+  await ev(`([...document.querySelectorAll("#kept-said .kept-line")].find((x) => x.textContent.includes("/kb.txt:"))?.querySelector("button")?.click(), true)`);
+  const opened = await until(`[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:/kb (copy).txt"]')].some((x) => x.offsetParent !== null) && /one mine/.test(document.querySelector("#artifacts").textContent)`, 5000).catch(() => false);
+  ok("LF-kept-open", opened && !(await toastNow()).includes("/kb.txt:") && (await toastNow()).includes("/ka.txt:"), "…Open shows that copy, the others' lines stay", await toastNow());
+  await hideToast();
+  if (opened) await shut("/kb (copy).txt");
+  // (a name with two spaces, a long one on a phone: as they are, on the screen)
+  for (const [id, p, wide] of [["spaces", "/report  draft.py", 1600], ["long", "/results_" + "a".repeat(64) + ".txt", 390]]) {
+    await inConflict(p);
+    if (wide < 900) await size(wide, 844);
+    await sleep(200);
+    await tap(`([...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null) ?? document.querySelector("#artifacts #close"))`);
+    await settle(`!!document.querySelector("#kept-said:not([hidden]), #toast:not([hidden])")`);
+    const name = p.replace(/(\.\w+)$/, " (copy)$1");
+    const at = await ev(`(() => { if (!document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])")) return { none: ${JSON.stringify(p)}, tabs: [...document.querySelectorAll("#artifacts [data-close]")].map((x) => x.dataset.close), bar: ${bar}, files: [...window.__testLoc.files.keys()] }; const w = document.createTreeWalker(document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])"), NodeFilter.SHOW_TEXT), t = w.nextNode(), k = t.data.indexOf(${JSON.stringify(name)}), r = document.createRange(); if (k < 0) return { text: t.data }; r.setStart(t, k); r.setEnd(t, k + ${name.length}); const b = [...r.getClientRects()]; return { drawn: getSelection().removeAllRanges() ?? (getSelection().addRange(r), getSelection().toString()), left: Math.min(...b.map((x) => x.left)), right: Math.max(...b.map((x) => x.right)), wide: innerWidth }; })()`);
+    ok("LF-kept-name-" + id, at.drawn === name && at.left >= 0 && at.right <= at.wide, "the copy's name is said as it is, all of it on the screen", at);
+    await size(1600); await hideToast(); await sleep(200);
+  }
   ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // (a tab of it again, for the classic UI's case)
@@ -604,6 +647,13 @@ try {
   await tap(row("notes.txt", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(300);
+
+  // (each view says which file it follows, a LaTeX document's too: its place may tell only of the folders asked about)
+  await ev(`(window.__testLoc.files.set("/paper.tex", { t: "\\\\documentclass{article}", v: 1 }), [...window.__testLoc.subs].forEach((f) => f()), true)`);
+  await until(`!!${row("paper.tex", "machine:test")}`, 10000);
+  await press(row("paper.tex", "machine:test"));
+  await until(`!!document.querySelector('#artifacts iframe.tex-frame')`, 10000);
+  ok("LF-follows", JSON.stringify(await ev(`[...new Set(window.__testLoc.follows)].filter((p) => /tex$/.test(p))`)) === '["/paper.tex"]', "a LaTeX document of a place, open: its place is told which file is followed", await ev(`window.__testLoc.follows`));
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
