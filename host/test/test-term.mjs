@@ -437,10 +437,14 @@ const B2 = await again(D2);
   const sz = screen(A, "main");
   await type(A, "main", "sh -c 'trap \"\" HUP; echo last=$$.; exec sleep 300'\n");
   await until(() => /last=\d+\./.test(sz.text()));
-  const last = Number(/last=(\d+)\./.exec(sz.text())?.[1]), t0 = performance.now();
+  const last = Number(/last=(\d+)\./.exec(sz.text())?.[1]), stop = H.terms.stop.bind(H.terms), t0 = performance.now();
+  // (timed by itself: the rest of the host's stop writes files, which takes as long as the disk does)
+  let ms = null;
+  H.terms.stop = () => { const at = performance.now(); stop(); ms ??= performance.now() - at; };
   H.stop();
-  const ms = performance.now() - t0;
-  ok(last > 1 && !["S", "R", "D"].includes(/\) (\S)/.exec((() => { try { return readFileSync(`/proc/${last}/stat`, "utf8"); } catch { return ""; } })())?.[1]) && ms < 1500, "stop() returns with a program that ignored the hang-up already killed", { last, ms });
+  const all = performance.now() - t0, state = /\) (\S)/.exec((() => { try { return readFileSync(`/proc/${last}/stat`, "utf8"); } catch { return ""; } })())?.[1];
+  ok(last > 1 && !["S", "R", "D"].includes(state), "stop() returns with a program that ignored the hang-up already killed", { last, state, ms, all });
+  ok(ms !== null && ms < 1200, "…and the terminals don't hold the host's stop up", { ms, all });
   ok(await until(() => !alive(shellPid)), "the host stops: the shell with it");
   ok(await until(() => /host is stopping/.test(exits(A, "main").at(-1)?.why ?? "")), "…and its page is told why", exits(A, "main"));
   ok(!logs.some((l) => /from-b|flood-over|proj/.test(l)), "nothing typed or shown is ever in the log");
