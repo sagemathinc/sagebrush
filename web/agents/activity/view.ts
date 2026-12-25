@@ -55,19 +55,19 @@ export function mountActivity(o: ViewOptions): View {
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
   const busy = new Set<string>();
-  /** what was pressed whose answer never came: it may have been done */
+  /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
   const unsure = new Set<string>();
   let said = "";
 
   const button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls = "btn", props: Props = {}) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: busy.has(key), ...props }, label); b.onclick = (e) => { e.stopPropagation(); void run(e); }; return b; };
   const say = (text: string) => { said = text; draw(); };
   /** One thing asked of a computer: its button waits, what came of it is said, and its lists are asked for again. */
-  async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string) {
+  async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string, what = key) {
     if (busy.has(key)) return;
-    busy.add(key); unsure.delete(key); said = ""; draw();
+    busy.add(key); unsure.delete(what); said = ""; draw();
     let r: Answer<T>;
     try { r = await activity.call<T>(host, method, params); } finally { busy.delete(key); }
-    if ("no" in r && r.unsure) unsure.add(key);
+    if ("no" in r && r.unsure) unsure.add(what);
     // (forgotten meanwhile: nothing more of it is said)
     said = !activity.get(host) ? "" : "ok" in r ? done(r.ok) : r.no;
     draw();
@@ -104,7 +104,7 @@ export function mountActivity(o: ViewOptions): View {
     const card = el("article", `act-ask${open ? " open" : ""}`, { "data-proposal": p.id, "aria-label": s.title },
       el("div", "act-line", {}, el("span", "act-kind", {}, s.kind), el("b", "act-t", {}, s.title), el("span", "act-when", {}, words(s))),
       el("div", "act-sub", {}, `${agent} proposed ${p.replaces ? "a new version of this" : "this"} ${ago(p.at)}${where ? "" : ` in “${cut(titleOf(h.id, p.conversation), 60)}”`}, on ${h.name}`));
-    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (reading?.key === key && (reading = null), r.rejected ? `Declined “${s.title}”.${!p.replaces ? "" : old ? " The version you approved before stays, paused." : " The version you approved before stays."}` : "It wasn't waiting any more.")), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
+    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (reading?.key === key && (reading = null), r.rejected ? `Declined “${s.title}”.${!p.replaces ? "" : old ? " The version you approved before stays, paused." : " The version you approved before stays."}` : "It wasn't waiting any more."), `no ${key} ${p.sha}`), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
     if (!open) {
       card.append(el("div", "act-acts", {}, button("Review", `read ${key}`, () => { reading = { key, sha: p.sha }; said = ""; draw(); }, "btn primary", { "aria-expanded": "false" }), decline));
       return card;
@@ -124,7 +124,7 @@ export function mountActivity(o: ViewOptions): View {
       ...(seen || hidden ? [el("p", "act-warn", {}, `${plural(Math.max(seen, hidden), "character")} in it ${Math.max(seen, hidden) === 1 ? "doesn't" : "don't"} show. ${seen >= hidden ? "They're written out below, like U+202E." : `${h.name} found them at ${p.invisible.marks.map((m) => `line ${m.line} (${m.code})`).join(", ")}.`}`)] : []),
       el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p),
       el("div", "act-acts", {},
-        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
+        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }, `yes ${key} ${p.sha}`); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
         decline, button("Close", `shut ${key}`, () => { reading = null; draw(); })));
     return card;
   }
@@ -228,7 +228,7 @@ export function mountActivity(o: ViewOptions): View {
   function takenBack(hosts: Host[]) {
     const h = reading && hosts.find((x) => reading!.key.startsWith(`${x.id}/`)), p = h && h.proposals.find((x) => key(h, x) === reading!.key);
     if (p) title = p.spec.title;
-    else if (h?.has && !busy.has(`yes ${reading!.key}`) && !busy.has(`no ${reading!.key}`)) said = `“${title}” doesn't wait any more${unsure.has(`yes ${reading!.key}`) ? `. No answer came when you pressed Approve, so it may be approved: ${h.name}'s list says what runs now.` : unsure.has(`no ${reading!.key}`) ? ". Nothing was approved here." : ": its agent took it back, or you answered it elsewhere. Nothing was approved here."}`;
+    else if (h?.has && !busy.has(`yes ${reading!.key}`) && !busy.has(`no ${reading!.key}`)) said = `“${title}” doesn't wait any more${unsure.has(`yes ${reading!.key} ${reading!.sha}`) ? `. No answer came when you pressed Approve, so it may be approved: ${h.name}'s list says what runs now.` : unsure.has(`no ${reading!.key} ${reading!.sha}`) ? ". Nothing was approved here." : ": its agent took it back, or you answered it elsewhere. Nothing was approved here."}`;
   }
   const win = makeWindow({
     label: "Activity",

@@ -13,6 +13,7 @@
 import { cut, el, stays, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
 import type { Answer } from "../window/computers";
 import { approvedNow, checksOf, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
+import { tooLong } from "../../../host/src/memory/budget.ts";
 import css from "./memory.css" with { type: "text" };
 import { Editor } from "../../mdedit/editor";
 import { fromHtml } from "../../mdedit/from-html";
@@ -29,8 +30,8 @@ const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"]
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
 type Words = { description: string; body: string };
 /** base: the note as these words were begun from, or last seen beside them; theirs: what it says now where both were
- *  changed; sent: the words a save under way has; v: the note's version they were last seen beside. */
-type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: Words; theirs?: Partial<Words>; sent?: Words; v?: number };
+ *  changed; sent: the words a save under way has; maybe: those of one that got no answer; v: the note's version they were last seen beside. */
+type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: Words; theirs?: Partial<Words>; sent?: Words; maybe?: Words; v?: number };
 const FIELDS = ["description", "body"] as const;
 /** a note's words as its computer keeps them */
 const kept = (f: (typeof FIELDS)[number], s: string) => (f === "body" ? s : s.replace(/\s+/g, " ")).trim();
@@ -119,10 +120,10 @@ export function mountMemory(o: ViewOptions): View {
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
   /** Whether a pin only puts a note first in the list, as agents are given it, or not, by another rule: a brief once it's
-   *  approved, what's about the person and their decisions once they're confirmed. */
-  const top = (n: Note) => n.kind === "brief" || n.kind === "handoff" || n.kind === "profile" || (n.kind === "decision" && n.provenance === "confirmed");
+   *  approved, what's about the person and their decisions once they're confirmed, and one too long for their instructions. */
+  const top = (n: Note) => n.kind === "brief" || n.kind === "handoff" || n.kind === "profile" || (n.kind === "decision" && n.provenance === "confirmed") || tooLong(n);
   /** What a pin does, by what the computer puts in its agents' instructions (host/src/memory/store.ts, standingPart). */
-  const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are always given it once you confirm it." : n.kind === "handoff" ? "It's at the top of this list now." : top(n) ? "It's at the top of this list now. Agents are always given it, as you confirmed it, while there's room." : "The agents it's for are always given it now, in their instructions, while there's room. Others they look up when they need them.");
+  const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind !== "handoff" && tooLong(n) ? "It's at the top of this list now. It's too long for agents' instructions: they look it up when they need it." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are given it once you confirm it, while there's room." : n.kind === "handoff" ? "It's at the top of this list now." : top(n) ? "It's at the top of this list now. Agents are given it, as you confirmed it, while there's room." : "The agents it's for are given it now, in their instructions, while there's room. Others they look up when they need them.");
 
   /** What a note has its computer look up, in words. A file's name is last, whole and in a box of its own: it may have
    *  any words in it, or spaces that count. */
@@ -213,9 +214,10 @@ export function mountMemory(o: ViewOptions): View {
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
       // (put back to the older words while a save is under way: typed, all the same)
-      if (d[f] === base[f] && (!sent || sent[f] === d[f])) d[f] = n[f];
-      else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
-      else if (!sent || kept(f, sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+      if (d[f] === base[f] && (!sent || sent[f] === d[f])) { d[f] = n[f]; delete d.theirs?.[f]; }
+      // (what it says now is the person's own, typed or saved: nothing of another's is under it)
+      else if (kept(f, d[f]) === n[f] || (sent && kept(f, sent[f]) === n[f])) delete d.theirs?.[f];
+      else d.theirs = { ...d.theirs, [f]: n[f] };
       base[f] = n[f];
     }
     // (the note as it is after that save, or another's change: no more to wait for)
@@ -228,7 +230,7 @@ export function mountMemory(o: ViewOptions): View {
   const changes = (f: (typeof FIELDS)[number], d: Draft, n: Note) => kept(f, d[f]) !== n[f] || (!!d.maybe && kept(f, d[f]) !== kept(f, d.maybe[f]));
   const differs = (d: Draft, n: Note) => FIELDS.some((f) => changes(f, d, n));
   /** What a note's line says beside its words. */
-  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (top(n) ? "at the top" : current(h, n) && "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
+  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (top(n) ? "at the top" : current(h, n) && "given while there's room"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
   /** Whether a change of the person's to a note waits to be saved. */
   function yours(key: string, n: Note): boolean {
     const d = drafts.get(key);

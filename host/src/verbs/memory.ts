@@ -57,10 +57,10 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
       const o = obj(raw);
       only(o, [], ["archived", "after", "max", "since"]);
       const after = o.after === undefined ? "" : idOf(o, "after");
-      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000), since: int0(o, "since", 1, Number.MAX_SAFE_INTEGER) };
+      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000), since: o.since === undefined ? 0 : int0(o, "since", 1, Number.MAX_SAFE_INTEGER) };
     },
     handler: (p) => {
-      const all = mem.all().filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const every = mem.all(), all = every.filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
       const notes = [];
       let bytes = 0;
       for (const n of all) {
@@ -68,7 +68,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
         if (notes.length >= p.max || (notes.length && bytes + k > PAGE_BYTES)) break;
         notes.push(n); bytes += k;
       }
-      return { notes, more: notes.length < all.length };
+      return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0) };
     },
   });
   t.register({

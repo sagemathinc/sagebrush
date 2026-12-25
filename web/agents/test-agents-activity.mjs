@@ -278,6 +278,10 @@ try {
     for (let i = 0; i < 100 && (await verb(c1, "sensor.pending")).proposals.length; i++) await sleep(50);
     await ev(`(window.lag = 0, window.socks.forEach((w) => w.url.includes(":${H.transport.loopbackPort}/") && w.close()), window.dispatchEvent(new Event("online")), true)`);
     ok("A-lost", await said(/“Lost answer” doesn't wait any more\. No answer came when you pressed Approve, so it may be approved/, 20000) && !/Nothing was approved/.test(await text(D)), "the answer to Approve lost: it's said that it may be approved", await text(D + ".win-said"));
+    // (another version of it proposed, read, and declined elsewhere: Approve was never pressed for that one)
+    const next = await propose(docs, { kind: "script", title: "Lost answer", purpose: "", language: "sh", script: "echo 2", schedule: { kind: "daily", times: ["09:00"], timezone: "+05:30" } }, lost);
+    await press(`read ${ID}/${next}`); await has(D + ".act-ask.open", /echo 2/); await verb(c1, "sensor.reject", { id: next });
+    ok("A-lost-other", next === lost && await said(/“Lost answer” doesn't wait any more: .*Nothing was approved here/) && !/may be approved/.test(await text(D + ".win-said")), "another version of it declined elsewhere: not said that it may be approved", [next, lost, await text(D + ".win-said")]);
     await press(`chat ${ID}/${docs.id}`);
     ok("A-offset-row", await has(D + ".win-body", /\(\+05:30\)[^]*your time/), "and in the list", await body());
     await press("all");

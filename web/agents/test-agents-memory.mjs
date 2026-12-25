@@ -243,11 +243,11 @@ try {
     await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${dec}`))})`); await press(`note ${ID}/${dec}`);
     const b1 = await text(key(`pinned ${ID}/${dec}`)); await press(`pinned ${ID}/${dec}`); await said(/at the top of this list now/); const s1 = await text(D + ".win-said"), l1 = await lineOf(dec);
     await seen(`document.querySelector(${JSON.stringify(key(`pinned ${ID}/${dec}`))})?.innerText === "Not at the top"`); await press(`pinned ${ID}/${dec}`); await said(/in its place/); const s2 = await text(D + ".win-said");
-    ok("M-pin-decision", b1 === "Keep at the top" && /always given it, as you confirmed it/.test(s1) && /at the top/.test(l1) && !/look it up/.test(s2), "a decision of the person's is given with a pin or without: the pin is its place in the list", [b1, s1, l1, s2]);
+    ok("M-pin-decision", b1 === "Keep at the top" && /are given it, as you confirmed it/.test(s1) && /at the top/.test(l1) && !/look it up/.test(s2), "a decision of the person's is given with a pin or without: the pin is its place in the list", [b1, s1, l1, s2]);
     const f1 = await write(helper, { kind: "fact", description: "Hidden and pinned", body: "" }); H.memory.change(f1, { pinned: true }, { by: "person" }); H.memory.change(f1, { archived: true }, { by: "person" }); H.memory.change(dec, { archived: true }, { by: "person" });
     await ev(`(document.querySelector('dialog.win [data-key="old"]').click(), true)`); await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${f1}`))})`);
     const l2 = await lineOf(f1);
-    ok("M-pin-hidden", /hidden from agents/.test(l2) && !/always given/.test(l2), "a hidden one isn't said to be given", l2);
+    ok("M-pin-hidden", /hidden from agents/.test(l2) && !/given while/.test(l2), "a hidden one isn't said to be given", l2);
     await ev(`(document.querySelector('dialog.win [data-key="old"]').click(), true)`);
     for (const x of [plain, more, link, d]) H.memory.change(x, { archived: true }, { by: "person" });
   }
@@ -282,7 +282,7 @@ try {
   const learn = (key) => H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: key.slice(0, 4), key });
   learn("onerror=window");
   await press(`note ${ID}/${fact}`); await press(`pinned ${ID}/${fact}`);
-  ok("M-pin", await said(/always given it now.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
+  ok("M-pin", await said(/for are given it now.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
   await press(`edit ${ID}/${fact}`);
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text"))}); e.focus(); getSelection().collapse(e, 0); })()`); await sleep(60);
   await send("Input.insertText", { text: "Words of mine. " });
@@ -384,7 +384,17 @@ try {
   {
     const p = await write(helper, { kind: "profile", description: "Likes\u202eshort answers" }), l = await write(helper, { kind: "lesson", description: "Run the tests", triggers: ["run\u202etest"] });
     await show(p); await press("pinned");
-    ok("M-pin-words", await said(/always given it once you confirm it/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
+    ok("M-pin-words", await said(/are given it once you confirm it, while there's room/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
+    // (longer than all the room there is for its kind: agents aren't given it, and it isn't said)
+    const long = [];
+    for (const [kind, n] of [["fact", 8100], ["profile", 1600]]) {
+      const x = await write(helper, { kind, description: `Long ${kind}`, body: "w ".repeat(n / 2) });
+      await show(x); const b = await text(key(`pinned ${ID}/${x}`)); await press(`pinned ${ID}/${x}`); await said(/at the top of this list now/);
+      const s = await text(D + ".win-said"); if (kind === "profile") { await press(`confirm ${ID}/${x}`); await said(/^Confirmed/); }
+      long.push([b, s, await seen(`/at the top/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${x}`))}).innerText)`), await text(D + `[data-key="note ${ID}/${x}"]`), H.memory.given(H.memory.get(x))]);
+      H.memory.change(x, { archived: true }, { by: "person" });
+    }
+    ok("M-pin-long", long.every(([b, s, top, l, g]) => b === "Keep at the top" && /too long for agents' instructions/.test(s) && top && !/given/.test(l) && g === false), "a pinned note too long to be given: said so, not that agents are given it", long);
     await show(l);
     ok("M-trigger", await has(D + ".mem-facts", /runU\+202Etest/) && /written out here/.test(await body()), "what doesn't show in the words a note comes up with is written out", await text(D + ".mem-facts"));
     const n = (await verb(c1, "memory.write", { kind: "fact", description: "The title", body: "Edit #100" })).note.id;
@@ -600,6 +610,14 @@ try {
       await go2("while"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
       ok("M-while-reload", await value("line ") === "Original" && (await note(m)).description === "Commit", "…and there after the page is loaded again", await body());
       await press("cancel");
+      // (typed the same as what it was changed to, then it's changed again: what it says now is shown, not what it said)
+      await press(`edit ${ID}/${m}`); await type("line ", "Mine");
+      edit(m, { description: "Remote one" }); await has(D + ".mem-theirs", /Remote one/);
+      await go2("theirs"); await openMem(); await show(m); await press(`edit ${ID}/${m}`); await has(D + ".mem-theirs", /Remote one/);
+      await type("line ", "Remote one"); edit(m, { description: "Remote two" }); await seen(`${valueOf("line ")} === "Remote two"`);
+      await type("line ", "Custom"); await sleep(200);
+      const old1 = await ev(`[...document.querySelectorAll("dialog.win .mem-theirs")].map((e) => e.innerText).join()`);
+      await press("save"); await said(/^Saved/); ok("M-theirs-now", !/Remote one/.test(old1) && (await note(m)).description === "Custom", "typed the same as another's change, then that changed again: the older words aren't shown as the note's", [old1, await body()]);
       // (one field put the same elsewhere, then changed again there: it's the note's own by then)
       await press(`edit ${ID}/${m}`); await type("line ", "My title"); await type("text ", "Second");
       edit(m, { description: "Other title", body: "Second" }); await has(D + ".mem-theirs", /Other title/);
@@ -714,6 +732,22 @@ try {
     ok("M-away-count", await seen(`${waits}?.textContent === "${n0 - 1}"`, 20000) && asked.length === 1 && asked[0] > 0, "one written and two confirmed while the computer was away: counted once it's back, by asking only for what changed", [n0, asked, await ev(`${waits}?.textContent`)]);
     await openMem(); await show(spare.id);
     ok("M-away-all", await has(D + ".mem-more", /Changed while away\./) && asked.at(-1) === 0, "the window opened: every note as it is now", [asked, await body()]);
+    // (its clock put back by hours: what's written then is older than what the page has, and counted all the same)
+    const cut = async () => { await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`); await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000); };
+    const again = () => ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
+    await shut(); await sleep(400); const n3 = Number(await ev(`${waits}?.textContent ?? "0"`)); asked.length = 0;
+    await cut(); const early = await write(helper, { kind: "decision", description: "Said by an earlier clock", body: "Yes." }); H.memory.get(early).updated -= 3 * 3600_000; await again();
+    ok("M-away-clock", await seen(`${waits}?.textContent === "${n3 + 1}"`, 20000) && asked[0] > 0 && asked.at(-1) === 0, "one written while the computer's clock was behind: counted once it's back", [n3, asked, await ev(`${waits}?.textContent`)]);
+    // (all of them asked for while those changed since are on their way: a file made then waits for all)
+    let some = () => {}, every = () => {}, partly = false; const h1 = new Promise((r) => { some = r; }), h2 = new Promise((r) => { every = r; });
+    await cut(); edit(spare.id, { body: "Behind the clock." }); H.memory.get(spare.id).updated -= 3 * 3600_000;
+    before["memory.list"] = async (raw, verbs) => { if (verbs === table2) return; if (raw.since) partly = true; await (raw.since ? h1 : h2); };
+    await again(); for (let i = 0; i < 400 && !partly; i++) await sleep(50);
+    await openMem(); await ev(`(() => { window.files = []; const c = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { b.text().then((t) => window.files.push(t)); return c(b); }; const k = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (!this.download) k.call(this); }; return true; })()`);
+    await press("download all"); await sleep(200); some(); await sleep(600);
+    const half = await ev(`window.files.length`); every(); await seen(`window.files.length === 1`, 8000);
+    const file = await ev(`window.files[0] ?? "{}"`), says2 = await text(D + ".win-said"); delete before["memory.list"];
+    ok("M-download-whole", partly && half === 0 && JSON.parse(file).notes?.some((n) => n.id === spare.id && n.body === "Behind the clock.") && !/As they last were/.test(says2), "Download all while a computer that's back is read: the file has every note as it is", [half, says2]);
     // (an older computer, which doesn't take a time: asked for all of them)
     await shut(); const three = await write(helper, { kind: "decision", description: "Waits, three", body: "" }); await sleep(400);
     const n1 = Number(await ev(`${waits}?.textContent ?? "0"`)), all1 = []; before["memory.list"] = (raw) => { all1.push(raw.since ?? 0); return raw.since === undefined ? undefined : { error: { code: -32602, message: "there's no field since" } }; };

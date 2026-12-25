@@ -56,7 +56,17 @@ try {
   const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
   ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
   const newest = Math.max(...list.result.notes.map((n) => n.updated)), from = async (since) => (await client.call("memory.list", { since })).result?.notes.map((n) => n.updated);
-  ok((await from(1)).length === 2 && (await from(newest)).every((u) => u === newest) && !(await from(newest + 1)).length && (await client.call("memory.list", { since: 0 })).error?.code === -32602, "memory.list since a time: those made or changed from it on");
+  const late = await from(newest);
+  ok((await from(1)).length === 2 && late.length > 0 && late.every((u) => u === newest) && !(await from(newest + 1)).length && (await client.call("memory.list", { since: 0 })).error?.code === -32602, "memory.list since a time: those made or changed from it on");
+  {
+    // (a clock at its start: such a note is listed as any other)
+    const n = H.memory.get(id), was = n.updated; n.updated = 0;
+    const [plain, all] = [await client.call("memory.list", {}), await client.call("memory.list", { archived: true })];
+    ok([plain, all].every((r) => r.result.notes.some((x) => x.id === id && x.updated === 0)), "memory.list without a time: every note, one of time 0 too", [plain, all].map((r) => r.result?.notes?.length));
+    n.updated = was;
+    const some = (await client.call("memory.list", { since: newest })).result, every = all.result.notes;
+    ok(every.length > some.notes.length && [some, plain.result].every((r) => r.count === every.length && r.versions === every.reduce((x, y) => x + y.version, 0)), "memory.list says how many notes there are in all, and their versions' sum", [some.count, some.versions, every.length]);
+  }
   ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");

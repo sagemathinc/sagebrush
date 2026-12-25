@@ -61,11 +61,13 @@ export const waiting = (h: Host) => [...h.notes.values()].filter((n) => waits(h,
 /** shown: whether the window is open. While it isn't, a computer that's back is asked only for the notes made or changed
  *  since, and for all of them once it opens (sync). */
 export function openMemory(o: Computers & { changed: () => void; shown: () => boolean }) {
-  type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note>; /** the last reading came to its end; it was of those changed since only */ read?: boolean; part?: boolean };
+  type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note>; /** the last reading came to its end; it was of those changed since only */ read?: boolean; part?: boolean; /** all of them, once the reading under way is over */ whole?: Promise<void> };
   const all = new Map<string, Mine>(), call = asker(o);
   function load(id: string, since = false): Promise<void> {
     const m = all.get(id), c = m?.link.client;
     if (!m || !c) return Promise.resolve();
+    // (all of them asked for while only those changed since are being read: after that)
+    if (m.asking && m.part && !since) return (m.whole ??= m.asking.then(() => { m.whole = undefined; if (all.get(id) === m && m.part) return load(id); }));
     if (!m.asking) m.h.reading = true;
     return (m.asking ??= (async () => {
       m.late.clear();
@@ -80,10 +82,14 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
         if (m.part && a.error?.code === BAD_PARAMS) { m.part = false; notes.clear(); after = undefined; continue; }
         if (a.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined }); return; }
         if (!a.result) { m.h.failed = a.error?.message ?? "no answer"; return; }
-        const r = a.result as { notes: Note[]; more: boolean };
+        const r = a.result as { notes: Note[]; more: boolean; count?: number; versions?: number };
         for (const n of r.notes) notes.set(n.id, n);
         after = r.notes.at(-1)?.id;
-        if (!r.more || !after) break;
+        if (r.more && after) continue;
+        // (its clock was put back by more than that, or a note's file is gone: then these aren't all of its notes as they
+        //  are, which it counts, and their versions; all of them)
+        if (m.part && !(notes.size === r.count && [...notes.values()].reduce((x, n) => x + n.version, 0) === r.versions)) { m.part = false; notes.clear(); after = undefined; continue; }
+        break;
       }
       // (one changed while they were read: as it was said since)
       await Promise.all([...notes.values()].map(check));
@@ -113,7 +119,7 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
     for (const r of l) {
       const was = all.get(r.id), link = o.link(r);
       // (one whose notes couldn't be read, or only those changed since, is asked again)
-      if (was) { was.h.name = r.name; if (link.client && whole && was.part) void (was.asking ?? Promise.resolve()).then(() => load(r.id)); else if (link.client && was.h.failed) void load(r.id); continue; }
+      if (was) { was.h.name = r.name; if (link.client && whole && was.part) void load(r.id); else if (link.client && was.h.failed) void load(r.id); continue; }
       const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, notes: new Map() }, link, gen: -1, off: () => {}, late: new Map() };
       const state = () => { m.h.on = !!link.client; if (!m.h.on) m.h.failed = link.down; else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; void load(r.id, !o.shown()); if (m.h.log) void log(r.id); } o.changed(); };
       const notify = async (method: string, p: any) => {
