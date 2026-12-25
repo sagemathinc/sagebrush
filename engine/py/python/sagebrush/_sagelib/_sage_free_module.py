@@ -9,7 +9,7 @@ from _sage_matrix import (
 
 
 def VectorSpace(base, n):
-    """The vector space base^n (over a finite field, so far).
+    """The vector space base^n over a supported field.
 
     EXAMPLES::
 
@@ -21,6 +21,9 @@ def VectorSpace(base, n):
         return _sage_ffmat.VectorSpace(base, n)
     if base is _sa().QQ:
         return VectorSpace_QQ(n)
+    from _sage_frac import _FractionField
+    if isinstance(base, _FractionField):
+        return _FractionFieldSpace(base, _vector_dim(n))
     raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 
@@ -894,6 +897,22 @@ class _AmbientOther:
 
     def __hash__(self):
         return hash((self._R, self._n))
+
+
+def _space_elements(*args, **kwds):
+    raise NotImplementedError("the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)")
+
+
+class _FractionFieldSpace(_AmbientOther):
+    """VectorSpace(F, n) over a field F of fractions of polynomials: its ring
+    and dimension, not its elements."""
+
+    __call__ = __contains__ = __iter__ = _space_elements
+    zero = zero_vector = gen = gens = gens_dict = _space_elements
+    basis = basis_matrix = echelonized_basis = _space_elements
+    coordinates = coordinate_vector = linear_combination_of_basis = _space_elements
+    span = subspace = submodule = _space_elements
+    an_element = random_element = _space_elements
 
 
 class _VectorSpacesWithBasis:

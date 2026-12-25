@@ -77,6 +77,10 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
 });
 
+test("bytes.partition gives back the separator itself, an object with its own __buffer__ too", () => {
+  assert.equal(run("class S:\n    def __buffer__(self, flags): return memoryview(b'ab')\ns = S()\nfor r in (b'xaby'.partition(s), b'xaby'.rpartition(s)):\n    print(r[0], r[1] is s, r[2])"), "b'x' True b'y'\nb'x' True b'y'");
+});
+
 test("a NumPy array never pins its buffer's size: a finished operation leaves it free; an array it shrank under is refused", () => {
   const np = (body: string) => run("import array, numpy as np\n" + body);
   // (as NumPy: the temporary arrays are gone)
@@ -107,6 +111,44 @@ test("drawing an infinite hist bar adds no 'invalid value encountered in dot' wa
   assert.equal(run(prog(", cumulative=True")), "['overflow encountered in divide']");
   // (as Matplotlib's)
   assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
+});
+
+test("autoscale(False) keeps the view last resolved, as Matplotlib 3.11.1 (#7354)", () => {
+  const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body);
+  // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.25, 5.25) (1.0, 2.0)");
+  // (no read since the data came: Matplotlib keeps the view never resolved)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False)\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(0.0, 1.0) (0.0, 1.0)");
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False, axis='x')\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(0.0, 1.0) (-1.0, 21.0)");
+  // (a view set (auto=True) or expanded by ticks, then read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xlim(2, 4, auto=True)\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(2.0, 4.0)");
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xticks([-2, 2])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-2.0, 2.0)");
+  // (tight margins pending when the view was read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.get_xlim()\na.autoscale(tight=True)\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.25, 5.25)");
+  // (an image's view read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.imshow([[1, 2], [3, 4]])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.5, 1.5)");
+  // (both Axes sharing x turned off, the second one's data pending)
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\na.plot([0, 5], [0, 5])\na.get_xlim()\nb.plot([1, 10], [1, 10])\na.autoscale(False, 'x')\nb.autoscale(False, 'x')\nprint(r(a.get_xlim()), r(b.get_xlim()))"), "(-0.25, 5.25) (-0.25, 5.25)");
+  // (an inverted axis made logarithmic, then read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(1.0, 0.0)");
+});
+
+test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix (SciPy 1.18.1's is not)", () => {
+  // (SciPy 1.18.1 prints 56.0: its product is [[20, 3], [63, 32.95]])
+  assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
+});
+
+test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
+  const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
+  assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
+  for (const e of ["np.nanmedian(m)", "np.percentile(m, 50)", "np.quantile(m, 0.5)"]) assert.equal(of(e), "2.5"); // (NumPy 2.5.1: as median's)
+  assert.equal(of("np.linalg.vector_norm(m).round(9)"), "5.477225575"); // (NumPy 2.5.1: [1.0, 2.0, 3.0, 4.0])
+  assert.equal(of("np.vdot(m, m)"), "30"); // (NumPy 2.5.1: [[1]])
+  assert.equal(of("np.roll(m, 1)"), "[[4, 1], [2, 3]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
+  assert.equal(of("np.ediff1d(m)"), "[[1, 1, 1]]"); // (NumPy 2.5.1: [])
+  assert.equal(of("np.apply_along_axis(sum, 0, m)"), "[[4, 6]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
+  assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
+  assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
 
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
@@ -212,6 +254,11 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   ]);
 });
 
+test("re: nothing matches when endpos is before pos, in match too", () => {
+  const p = 'import re; p = re.compile(""); print(p.match("abc", 3, 1), p.search("abc", 3, 1), p.match("abc", 3, 3))';
+  assert.equal(run(p), "None None <re.Match object; span=(3, 3), match=''>"); // CPython 3.14.10: a match at (3, 3), None, the same match
+});
+
 test("scipy.sparse: the dense answer where SciPy loses it", () => {
   const out = run([
     "import warnings; warnings.simplefilter('ignore')",
@@ -234,4 +281,25 @@ test("scipy.sparse: the dense answer where SciPy loses it", () => {
     "[[False, True]] [[False, True]]", // SciPy: [[True, True]] twice
     "[[1.5, 2.0], [0.0, 3.5]] [[0.0, 0.0], [0.0, 0.0]]", // SciPy: UFuncTypeError and RuntimeError
   ]);
+});
+
+test("SciPy: moments of Booleans, and of narrow truncated normal distributions", () => {
+  const out = run([
+    "from scipy import stats; import numpy as np",
+    "x = [True, False, True, True, False, False, True, False, True, True]; y = [float(v) for v in x]",
+    "print(float(stats.skew(x))); print(float(stats.kurtosis(x)))",
+    "print([bool(getattr(stats, f)(x) == getattr(stats, f)(y)) for f in ('skew', 'kurtosis', 'skewtest', 'kurtosistest', 'normaltest')])",
+    "for a, b in ((-30, -20), (100, np.inf)):",
+    "    for v in stats.truncnorm.stats(a, b, moments='sk'): print(float(v))",
+    "m = stats.truncnorm.moment",
+    "for v in (m(3, 0, 1e-4), m(4, 0, 1e-6), m(3, 1, 1 + 1e-9), m(4, 2, 2.00001), m(4, 1e5, np.inf), m(5, 100, 101, loc=-100), m(51, -20, 30), -m(51, -30, 20), m(151, -39, 45)): print(float(v))",
+    "print(float(stats.truncnorm.stats(1, 1 + 1e-15, moments='k')))",
+    "from scipy.special import lpmv; print(float(lpmv(0, 30, 1e200) == np.inf)); print(float(lpmv(0, 3, -np.inf) == -np.inf))",
+  ].join("\n")).split("\n");
+  assert.equal(out.splice(2, 1)[0], "[True, True, True, True, True]");
+  // the exact values: (1 - 2p)/sqrt(pq) and (1 - 6pq)/(pq) with p = 0.6, and integrals to 40 digits
+  const exact = [-0.2 / Math.sqrt(0.24), -0.44 / 0.24, -1.98541603870586363, 5.88423949707414076, 1.99940068898673495, 5.99520706756855766,
+    2.4999999958333336e-13, 1.9999999999996187e-25, 1.0000000015000001, 16.000160000266664, 1.0000000004e20, 1.1976042522152277e-8,
+    7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
+  out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
 });

@@ -87,7 +87,7 @@ function fma(a: number, b: number, c: number): number {
   const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
   return s + (t + e);
 }
-const fmaExact = fma;
+export const fmaExact = fma;
 import { EXP_POLY, EXP_TAB } from "./exp_data";
 const INVLN2N = 1.4426950408889634 * 128, NEGLN2HIN = -0.005415212348111709, NEGLN2LON = -1.2864023111638346e-14;
 const SHIFT = 6755399441055744; // 0x1.8p52

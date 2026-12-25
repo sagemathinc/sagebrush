@@ -2627,32 +2627,48 @@ def hist_(nargout, args):
     documented, or bins around the centers given, their edges halfway between.
     A value on an inner edge goes to the bin above it, as histcounts documents
     its bins (Octave's hist puts it in the bin below); data all at one value
-    spread over a range n wide around it: both Sagebrush's choices"""
+    spread over a range n wide around it: both Sagebrush's choices. The range is the finite values', -Inf counted in
+    the first bin and Inf in the last, NaN in none; a matrix's columns are counted apart, one column of counts each"""
     y = args[0]
-    data = [v for v in _vec(y) if v == v]
-    lo, hi = (min(data), max(data)) if data else (0.0, 1.0)
+    d = _m._dims(y)
+    if len(d) > 2:
+        raise _m._err("hist: the data must be a vector or a matrix.")
+    data = _vec(y)
+    # (a matrix: a histogram of each column, over the same bins; 0-by-n too, but [] has the one of an empty vector)
+    many = 1 not in d and d != (0, 0)
+    cols = [data[k * d[0]:(k + 1) * d[0]] for k in range(d[1])] if many else [data]
+    finite = [v for v in data if math.isfinite(v)]
+    lo, hi = (min(finite), max(finite)) if finite else (0.0, 1.0)
     if len(args) > 1 and _m._numel(args[1]) > 1:
         centers = _vec(args[1])
-        edges = [-math.inf] + [(a + b) / 2 for a, b in zip(centers, centers[1:])] + [math.inf]
+        if len(_m._dims(args[1])) > 2 or min(_m._dims(args[1])) > 1:
+            raise _m._err("hist: the bin centers must be a vector.")
+        if not all(map(math.isfinite, centers)) or not all(a < b for a, b in zip(centers, centers[1:])):
+            raise _m._err("hist: the bin centers must be finite and increasing.")
+        edges = [-math.inf] + [(a + b) / 2 if math.isfinite(a + b) else a / 2 + b / 2 for a, b in zip(centers, centers[1:])] + [math.inf]
     else:
         n = int(_f(args[1])) if len(args) > 1 else 10
+        if n < 1:
+            raise _m._err("hist: the number of bins must be a positive integer.")
         if lo == hi:
             lo, hi = lo - n / 2, hi + n / 2
-        w = (hi - lo) / n
-        centers = [lo + w * (k + 0.5) for k in range(n)]
-        edges = [-math.inf] + [lo + w * k for k in range(1, n)] + [math.inf]
-    counts = [0.0] * len(centers)
-    for v in data:
-        k = 0
-        while k + 1 < len(edges) - 1 and v >= edges[k + 1]:
-            k += 1
-        counts[k] += 1
+        # (a range past realmax is divided at a quarter of its size)
+        s = 1.0 if math.isfinite(hi - lo) else 4.0
+        w = (hi / s - lo / s) / n
+        centers = [s * (lo / s + w * (k + 0.5)) for k in range(n)]
+        edges = [-math.inf] + [s * (lo / s + w * k) for k in range(1, n)] + [math.inf]
+    inner = np.array(edges[1:-1])
+    counts = np.zeros((len(cols), len(centers)))
+    for row, c in zip(counts, cols):
+        c = np.array(c, dtype=np.float64)
+        row[:] = np.bincount(np.searchsorted(inner, c[c == c], side="right"), minlength=len(centers))
     if nargout >= 1:
-        return [_m._box(np.array(counts).reshape((len(counts), 1))), _m._box(np.array(centers).reshape((len(centers), 1)))][:max(1, nargout)] if nargout > 1 else _m._box(np.array(counts).reshape((len(counts), 1)))
+        N = _m._box(counts if many else counts.reshape((-1, 1)))
+        return N if nargout == 1 else [N, _m._box(np.array(centers).reshape((-1, 1)))]
     ax = gca()
     ax.newplot()
-    w = (centers[1] - centers[0]) if len(centers) > 1 else 1.0
-    Bar(ax, XData=_colvec(centers), YData=_colvec(counts), BarWidth=1.0, FaceColor=_rgb_value(ax.next_color()))
+    for row in counts:
+        Bar(ax, XData=_colvec(centers), YData=_colvec(row.tolist()), BarWidth=1.0, FaceColor=_rgb_value(ax.next_color()))
 
 
 @_fn("stairs")
@@ -4898,6 +4914,22 @@ def _set_title(ax, mx):
         mx.set_title(_tex(ax.subtitle, st), fontweight=weight(ax.subtitle))
 
 
+def _shown_ticks(ax, k, ticks, labs):
+    """(ticks, labels) as set, without those at or below 0 on a log axis: MATLAB shows none there"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and any(t <= 0 for t in ticks):
+        keep = [i for i, t in enumerate(ticks) if t > 0]
+        return [ticks[i] for i in keep], [labs[i] for i in keep]
+    return ticks, labs
+
+
+def _log_span(ax, k, span):
+    """the axis' (lower, upper) ends to draw; refused on a log axis when they reach 0 or below, which it can't show"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and not span[0] > 0:
+        raise _m._err("The %s axis is logarithmic, but its range [%s %s] is not all positive. Set a positive one, such as %slim([1 10])."
+                      % (k.lower(), _m._text(_m.num2str_(span[0])), _m._text(_m.num2str_(span[1])), k.lower()))
+    return span
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -4993,7 +5025,7 @@ def _draw_axes(ax, mx, mfig):
     yl = _vec(ax.get_prop("YLim"))
     # (the axes' own limits, MATLAB's, not the shim's padded ones: whenever there is data to bound)
     if _m._text(ax.props["XLimMode"]) != "auto" or ax.data_range("x") is not None:
-        mx.set_xlim(xl[0], xl[1])
+        mx.set_xlim(*_log_span(ax, "X", xl))
     if _FLIP:
         mx.set_ylim(-yl[1], -yl[0])
         if _m._text(ax.props["YTickMode"]) != "manual":
@@ -5002,7 +5034,7 @@ def _draw_axes(ax, mx, mfig):
             ts = [t for t in ts if yl[0] <= t <= yl[1]]
             mx.set_yticks([-t for t in ts], [_m._text(_m.num2str_(float(t))) for t in ts])
     elif _m._text(ax.props["YLimMode"]) != "auto" or ax.data_range("y") is not None:
-        mx.set_ylim(yl[0], yl[1])
+        mx.set_ylim(*_log_span(ax, "Y", yl))
     for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
         # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
         named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
@@ -5010,7 +5042,7 @@ def _draw_axes(ax, mx, mfig):
             continue
         at = _vec(ax.get_prop(k + "Tick"))
         labs = _ticklabels(ax.get_prop(k + "TickLabel"))
-        labs = _cycled(labs, len(at))
+        at, labs = _shown_ticks(ax, k, at, _cycled(labs, len(at)))
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
     _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":

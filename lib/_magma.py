@@ -2836,8 +2836,15 @@ def _defined(s):
     return (x for x in s if x is not _UNDEF)
 
 
-def _complete(s, name, message="All of the sequence elements must be defined"):
+def _no_poly_seq(name, *args):
+    """Magma's error for a polynomial where a sequence goes: it is not the sequence of its coefficients."""
+    if isinstance(args[0], _sp.Polynomial):
+        raise _bad_types(name, args, _located(name))
+
+
+def _complete(s, name, message="All of the sequence elements must be defined", more=()):
     """Magma's error for a sequence with holes, for what reads them all (Sort, Reverse, &+)."""
+    _no_poly_seq(name, s, *more)
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError(message, "'%s'" % name, True, _located(name))
 
@@ -3332,6 +3339,8 @@ def _index(s, i, pos=None):
         return _MMatrix._magma_index(s if isinstance(s, _MMatrix) else _mmat(s), i)
     if hasattr(s, "_magma_index"):
         return s._magma_index(i)
+    if isinstance(s, _sp.Polynomial):
+        raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
     if callable(s):
         return s(i)
     raise MagmaError("cannot index %s" % _str(s))
@@ -5058,6 +5067,10 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
+        r = _scaled(a, b, pos, op)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
@@ -5168,6 +5181,8 @@ def _idiv1(a, b, pos):
     if _zx_by_int(a, b):
         return _zx_floor("div", a, b, pos)
     a, b = _zq_pair(a, b)
+    if _zx_by_zx(a, b):
+        return _zx_quo_rem(a, b)[0]
     if hasattr(a, "quo_rem"):
         return a.quo_rem(b)[0]
     return a // b
@@ -5192,9 +5207,36 @@ def _mod1(a, b, pos):
     if _zx_by_int(a, b):
         return _zx_floor("mod", a, b, pos)
     a, b = _zq_pair(a, b)
+    if _zx_by_zx(a, b):
+        return _zx_quo_rem(a, b)[1]
     if hasattr(a, "quo_rem"):
         return a.quo_rem(b)[1]
     return a % b
+
+
+def _zx_by_zx(a, b):
+    return all(isinstance(x, _sp.Polynomial) and x.parent().base_ring() == _sp.ZZ for x in (a, b))
+
+
+def _zx_quo_rem(a, b):
+    """The quotient and remainder of a by b in Z[x], as Magma 2.18-5 divides
+    there: from the top down, each quotient coefficient is the floor of the
+    remainder's coefficient over b's leading one, a small coefficient's too
+    (-x div 2*x is -1).  The engine divides as Sage, which leaves a
+    coefficient smaller than b's leading one alone; where every step is
+    exact there is nothing to choose, and its answer is taken."""
+    q, r = a.quo_rem(b)
+    if r.degree() < b.degree():
+        return q, r
+    c, d = [int(x) for x in a.list()], [int(x) for x in b.list()]
+    n, m = len(c), len(d)
+    quo = [0] * (n - m + 1)
+    for k in range(n - m, -1, -1):
+        t = quo[k] = c[k + m - 1] // d[-1]
+        if t:
+            c[k:k + m] = [x - t * y for x, y in zip(c[k:k + m], d)]
+    P = a.parent()
+    return P(quo), P(c)
 
 
 def _zx_by_int(a, b):
@@ -5963,8 +6005,8 @@ def _in(x, s, pos=None, op="in"):
         if isinstance(x, (_MMPoly, _MMRing, _MMIdeal)):
             raise _bad_types(op, (x, s), pos)
         return x in s
-    if type(s) is int or isinstance(s, (MTuple, MList)):
-        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple or list)
+    if type(s) is int or isinstance(s, (MTuple, MList, _sp.Polynomial)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple, list or polynomial)
     if isinstance(x, _MMPoly) and isinstance(s, (MSeq, MRange)) and _coefficient_ring(s) is _ZZ:
         # Membership goes into the sequence's universe. Never reduce its
         # integers modulo the characteristic of the query polynomial.
@@ -6567,7 +6609,7 @@ def _cmpeq_in(x, s):
 def _card(s, pos=None):
     if hasattr(s, "_magma_card"):
         return s._magma_card()
-    if isinstance(s, (bool, int, _Fraction)) or not hasattr(s, "__len__"):
+    if isinstance(s, (bool, int, _Fraction, _sp.Polynomial)) or not hasattr(s, "__len__"):
         # (# of a number: ##S counts #S, an integer; Magma's error at that #, never Python's)
         raise _bad_types("#", (s,), pos)
     return len(s)
@@ -7146,6 +7188,27 @@ def _gen(R, i, pos=None):
     return R.gen(i - 1)
 
 
+def _scalar_into_zq(R, x, pos):
+    """x, a scalar to go into R, polynomials or matrices over Z or Q: a
+    residue or a prime field's element is the integer it lifts to over Z (a
+    polynomial over the field, its coefficients), and goes nowhere over Q;
+    a boolean, a string, a tuple or a vector is no scalar.  Others as they are."""
+    if isinstance(x, (bool, str, MTuple, _MVector)):
+        raise MagmaError("Illegal coercion", "'!'", True, pos)
+    if isinstance(x, (_MResElt, _MFFPoly)) or _is_ff(x):
+        if R.base_ring() != _sp.ZZ:
+            raise MagmaError("Illegal coercion", "'!'", True, pos)
+        if not isinstance(x, _MFFPoly):
+            return _coerce(_ZZ, x, pos)
+        c = [_coerce(_ZZ, y, pos) for y in x.p.list()]
+        if isinstance(R, _sp.PolynomialRing_):
+            return c
+        if len(c) > 1:
+            raise MagmaError("Illegal coercion", "'!'", True, pos)
+        return c[0] if c else 0
+    return x
+
+
 def _coerce(R, x, pos=None):
     try:
         if isinstance(R, _MFFMatSpace) and R.m == R.n and (_int(x) or _is_ff(x)):
@@ -7166,6 +7229,8 @@ def _coerce(R, x, pos=None):
                 except MagmaError:
                     raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True, pos)
             return R(cs)
+        if isinstance(R, (_sp.PolynomialRing_, _smat.MatrixSpace_)):
+            x = _scalar_into_zq(R, x, pos)
         if isinstance(R, (bool, int, str, _Fraction)):
             # (a number, a boolean or a string is no structure: Magma 2.18-5's #K!3 with #K = 7)
             raise MagmaError("Illegal coercion", "'!'", True, pos)
@@ -13423,7 +13488,10 @@ def GF(q, n=None):
     try:
         if pn[1] > 1:
             # (the cold search's work bounded by CONWAY_WORK, before GF(q)
-            # is made; a cache hit is free)
+            # is made; a cache hit is free); past 10^7 no search, Magma's
+            # own quadratic fields or a refusal (below)
+            if q > 10 ** 7:
+                raise NotImplementedError
             _sff._conway(pn[0], pn[1])
         K = _sff.GF(q)
     except _sff.ConwayBudgetExceeded:
@@ -13635,6 +13703,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     """x converted into the universe of s, for Include, Exclude, Append and
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
+    _no_poly_seq(name, s, x)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing) and name in ("Append", "Insert", "Include"):
         s.universe.admit_length(len(s) + 1)
     if _groups_in(s):
@@ -13789,6 +13858,7 @@ def Remove(s, i):
 def Insert(s, i, x):
     if not isinstance(i, int) or isinstance(i, bool):
         raise _bad_types("Insert", (s, i, x), _located("Insert"))
+    _no_poly_seq("Insert", s, i, x)
     if i < 1:
         raise MagmaError("Argument 2 must be positive", "'Insert'", True, _located("Insert"))
     if i >= 1 << 30:
@@ -13838,7 +13908,7 @@ class Perm(tuple):
 
 
 def Sort(s, f=None):
-    _complete(s, "Sort")
+    _complete(s, "Sort", more=() if f is None else (f,))
     items = list(s)
     if f is None:
         return _carry(MSeq(sorted(items, key=_matrix_sort_key(items)), _declared(s)), s)
@@ -15240,7 +15310,11 @@ def Norm(x, sub=None):
         return x  # (the norm of an integer or rational is itself, as Magma's)
     if isinstance(x, MReal):
         return abs(x)  # (Magma's: Norm(-1.5) is 1.500...)
-    return x * x
+    if isinstance(x, _sp.Polynomial) and x.parent().base_ring() == _sp.QQ:
+        return x  # (a polynomial over Q too, as Magma 2.18-5)
+    if isinstance(x, _MVector):
+        return sum((c * c for c in x), 0 * x._base(0))
+    raise _bad_types("Norm", (x,))
 
 
 @_signature("Trace", "FldRatElt", ret="FldRatElt")
@@ -15325,6 +15399,60 @@ class _MModSpace:
         if self.base is _sa.QQ:
             return "Full KMatrixSpace of %d by %d matrices over Rational Field" % (self.n, self.n)
         return "Full RMatrixSpace of %d by %d matrices over Integer Ring" % (self.n, self.n)
+
+
+def _into_zq(R, x):
+    """The scalar x as an element of R, the integers or the rationals, or None: by value, as Magma's coercion (4/2 and
+    the polynomial 3 are integers, a residue or a prime field's element the integer it lifts to)."""
+    if isinstance(x, _MResElt) or _is_ff(x):
+        if R is not _sa.ZZ:
+            return None
+        try:
+            return _ZZ(x)
+        except MagmaError:
+            return None
+    if isinstance(x, _sp.Polynomial):
+        if x.degree() > 0:
+            return None
+        x = x.list()[0] if x else 0
+    return None if R is _sa.ZZ and _Fraction(x).denominator != 1 else R(x)
+
+
+def _scaled(a, b, pos, op="*"):
+    """The matrix or vector among a and b, over the integers or the rationals, times the other, a scalar, as Magma
+    2.18-5: over its own ring when the scalar goes into it by value, else, of a matrix algebra, over the scalar's ring
+    when its own goes into that; Magma's error if neither. An algebra's *:= goes by the scalar's ring alone (A *:= 4/2
+    is over the rationals). None for what the shared product does: a Python int, an algebra's matrix
+    times a polynomial that is not of its ring."""
+    M, c = (b, a) if isinstance(b, _MATRIX_VALUES) else (a, b)
+    R, vector = M._base, isinstance(M, _MVector)
+    if R is not _sa.ZZ and R is not _sa.QQ or type(c) is int:
+        return None
+    if any(isinstance(x, _sp.Polynomial) for x in (M if vector else (x for row in M._rows for x in row))):
+        return None  # (t*IdentityMatrix(Q, 2) says it is over Q, and has polynomials)
+    square = not vector and M.is_square() and not isinstance(M, _MModMat)
+    ff, poly = isinstance(c, _MResElt) or _is_ff(c), _zq_poly(c)
+    if not (ff or poly or _num(c) and not isinstance(c, bool)):
+        return None
+    k = _into_zq(R, c)
+    if poly and square and (k is None or op != "*"):
+        return None
+    if op == "*:=" and square and (ff or R is _sa.ZZ and not isinstance(c, int)):
+        if ff and R is _sa.ZZ:
+            raise MagmaError("*:= of an integer matrix by a residue (a matrix over its ring) is not supported yet", "'*:='", True, pos)
+        if ff:
+            raise _bad_types(op, (a, b), pos)
+        k = None
+    if k is None:
+        if square and R is _sa.QQ and _is_ff(c):
+            return None  # (over the finite field, in Magma: refused below)
+        if ff or not square:
+            raise _incompatible("C", op, a, b, pos)
+        R = _sa.QQ
+        k = R(c)
+    if vector:
+        return M._in_space(_MVector((k * x for x in M), R))
+    return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(R, [[k * R(x) for x in row] for row in M._rows], M.ncols())
 
 
 def _mod_like(M, r):
@@ -15953,6 +16081,7 @@ class _MFFMatSpace:
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
 
 
+_MATRIX_VALUES = (_smat.Matrix, _MVector)
 _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
 
 
