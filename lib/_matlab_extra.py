@@ -1,6 +1,6 @@
 """MATLAB's built-ins that MATLAB mode's start does not need, for lib/_matlab.py: fread and fwrite, containers.Map
-and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose and
-readmatrix.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
+and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose,
+readmatrix, substruct, subsref and subsasgn.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
 one of them is called, so it is in the lazy matlab-more chunk (web/lib-chunks.mts); importing it registers the
 real built-ins over the stubs.  The containers.Map object itself (MapObj) stays in lib/_matlab.py, where
 indexing, display and size reach it.
@@ -159,26 +159,48 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
+    if _istext(skip) and machinefmt is None:
+        # (fwrite(fid, A, precision, machinefmt): the skip may be left out)
+        skip, machinefmt = None, skip
     big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
-        vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
-        if type(A) is Char:
-            # (a char array's characters in column order: its storage's own order, as every array here is stored
-            # transposed)
-            vals = [float(v) for v in _farr(A).reshape(-1)]
+        # (a char array's characters in column order: its storage's own order, as every array here is stored
+        # transposed; a string's as the character vector's.  Each is a whole number, and a character past 65535 is two
+        # code units, as in MATLAB)
+        vals = []
+        for v in _farr(Char(A.s) if type(A) is Str else A).reshape(-1).tolist():
+            c = min(max(int(v), 0), 0x10FFFF) if v == v else 0
+            vals += [float(c)] if c < 0x10000 else [float(0xD800 + (c - 0x10000 >> 10)), float(0xDC00 + (c - 0x10000 & 0x3FF))]
     else:
         # (column order: the storage's own order (the transpose of MATLAB's), as fread reads it back)
         vals = [float(v) for v in _farr(A, "fwrite").reshape(-1)]
     raw = h.fh.raw
+    if cls == "char":
+        # (characters, in the encoding fopen was given: their number of bytes depends on it, as fread's char does)
+        if any(not 0 <= v <= 65535 or v != int(v) for v in vals):
+            # (before anything is written)
+            raise _err("fwrite: the precision 'char' takes text or whole numbers from 0 to 65535 in Sagebrush.")
+        i = 0
+        while i < len(vals):
+            c = chr(int(vals[i]))
+            i += 1
+            if "\ud800" <= c <= "\udbff" and i < len(vals) and 0xDC00 <= vals[i] <= 0xDFFF:
+                # (a character of two code units)
+                c = chr(0x10000 + ((ord(c) - 0xD800) << 10) + int(vals[i]) - 0xDC00)
+                i += 1
+            if gap:
+                raw.seek(gap, 1)
+            h.fh.write(c)
+        return float(len(vals)) if nargout >= 1 else NOVAL
     for v in vals:
         if code in "fd":
             b = struct.pack((">" if big else "<") + code, v)
         else:
             lo, hi = {"B": (0, 255), "b": (-128, 127), "H": (0, 65535), "h": (-32768, 32767), "I": (0, 4294967295),
                       "i": (-2147483648, 2147483647), "Q": (0, 2 ** 64 - 1), "q": (-2 ** 63, 2 ** 63 - 1)}[code]
-            n = 0 if v != v else int(min(max(_math.floor(v + 0.5) if v >= 0 else -_math.floor(-v + 0.5), lo), hi)) if abs(v) != _math.inf else (hi if v > 0 else lo)
+            n = 0 if v != v else min(max(_math.trunc(v) + _math.trunc(2 * (v - _math.trunc(v))), lo), hi) if abs(v) != _math.inf else (hi if v > 0 else lo)
             b = struct.pack((">" if big else "<") + code, n)
         if gap:
             raw.seek(gap, 1)
@@ -292,6 +314,80 @@ def remove_(m, ks):
     for k in _map_keylist(m, ks):
         m.d.pop(m.key(k), None)
     return m
+
+
+# ------------------------------------------------------------------ substruct, subsref, subsasgn
+
+def _subs_text(v):
+    """a character vector's or a string scalar's text, or None for anything else"""
+    if type(v) is Str:
+        return v.s
+    return _text(v) if type(v) is Char and _numel(v) and len(_dims(v)) == 2 and _dims(v)[0] == 1 else None
+
+
+def _subs_level(kind, subs, fname):
+    """one level of indexing: ("p" or "b", its arguments) or ("f", a field's name)"""
+    kind = _subs_text(kind)
+    if kind == ".":
+        name = _subs_text(subs)
+        if name is None:
+            raise _err(fname + ": the subscript of '.' must be a name: a character vector or a string scalar.")
+        return "f", name
+    if kind not in ("()", "{}"):
+        raise _err(fname + ": the type of indexing must be '()', '{}' or '.'.")
+    if type(subs) is not Cell:
+        raise _err(fname + ": the subscripts of '%s' must be in a cell array." % kind)
+    return "p" if kind == "()" else "b", list(subs.a)
+
+
+@_bs("substruct")
+def substruct_(*args):
+    """S = substruct(type1, subs1, ...): the structure array that describes levels of indexing"""
+    if not args or len(args) % 2:
+        raise _err("substruct: the arguments must be pairs, a type of indexing and its subscripts.")
+    for kind, subs in zip(args[::2], args[1::2]):
+        _subs_level(kind, subs, "substruct")
+    return _m.Struct([{"type": cp(t), "subs": cp(v)} for t, v in zip(args[::2], args[1::2])], (1, len(args) // 2), ["type", "subs"])
+
+
+def _subs_path(S, fname):
+    if type(S) is not _m.Struct or set(S.fields) != {"type", "subs"} or not S.a:
+        raise _err(fname + ": the second argument must be a structure with the fields type and subs, as substruct makes it.")
+    return [_subs_level(e["type"], e["subs"], fname) for e in S.a]
+
+
+@_bi("subsref")
+def subsref_(nargout, A, S):
+    """B = subsref(A, S): A indexed as S says, A{1}.f(2) for a structure array of three levels"""
+    path = _subs_path(S, "subsref")
+    n = len(path)
+    for k, (kind, arg) in enumerate(path):
+        last = k == n - 1
+        if kind == "p":
+            A = _m.paren(A, arg, nargout if last else 1)
+            if last:
+                return [cp(x) for x in A] if type(A) is list else cp(A)
+        elif not last:
+            # (x.name(args): a method uncalled, which the arguments call)
+            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
+        elif kind == "f" and _m._is_method(A, arg):
+            # (a method, called once, with the whole array)
+            r = _m.field_n(A, arg, nargout)
+            return [cp(x) for x in r] if type(r) is list else cp(r)
+        elif nargout > 1:
+            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
+            return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
+        else:
+            return cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+
+
+@_bs("subsasgn")
+def subsasgn_(A, S, B):
+    """C = subsasgn(A, S, B): A after B is assigned to the part that S says"""
+    path = _subs_path(S, "subsasgn")
+    if path[-1][0] == "p" and _m._isempty_double(B):
+        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
+    return _m.assign(cp(A), path, cp(B))
 
 
 # ------------------------------------------------------------------ sinpi, cospi, reallog, realsqrt
@@ -524,6 +620,9 @@ def bsxfun_(nargout, f, A, B):
             raise _err("Non-singleton dimensions of the two input arrays must match each other.", "MATLAB:bsxfun:arrayDimensionsMustMatch")
     ra = [q if p == 1 else 1 for p, q in zip(da, db)]
     rb = [p if q == 1 else 1 for p, q in zip(da, db)]
+    if type(fh) in (_m.Builtin, _m.Handle) and fh.name in _m._B and (_m._numel(A) == 1 or _m._numel(B) == 1):
+        # (a scalar stays one: int8([10 20]) with 3)
+        return _m._call(fh, [A, B], max(nargout, 1))
     rep = _m._B["repmat"].f
     A2 = rep(1, A, _m._box(np.array([[float(v)] for v in ra]))) if any(v != 1 for v in ra) else A
     B2 = rep(1, B, _m._box(np.array([[float(v)] for v in rb]))) if any(v != 1 for v in rb) else B
@@ -538,6 +637,13 @@ def compose_(fmt, *arrays):
     order), once per output column: a row with more values than conversions adds output columns, and conversions
     left without a value stay as written; compose(txt) translates the escapes. A string array for a string
     formatSpec, a cell array of character vectors otherwise (MATLAB's compose page)"""
+    if not arrays and type(fmt) in (_m.StrArr, _m.Cell):
+        # (text of any size: each element's escapes)
+        if type(fmt) is _m.StrArr:
+            return _m._strarr([None if t is None else compose_(_m.Str(t)).s for t in fmt.a], fmt.shape)
+        if not all(type(e) is _m.Char for e in fmt.a):
+            raise _err("compose: a cell array must hold character vectors.")
+        return _m.Cell([compose_(e).a[0] for e in fmt.a], fmt.shape)
     if not _istext(fmt):
         raise _err("compose: the format must be text.")
     as_string = type(fmt) in (_m.Str, _m.StrArr)
@@ -558,7 +664,8 @@ def compose_(fmt, *arrays):
         return "".join(out)
 
     if not arrays:
-        texts, shape = [render([])], (1, 1)
+        # (text with conversions: they, %% and \\\\ stay as written)
+        texts, shape = [_m._escapes(_text(fmt), "\\") if specs else render([])], (1, 1)
     elif all(_m._dims(a)[1] == 0 for a in arrays) if all(len(_m._dims(a)) == 2 for a in arrays) else False:
         # (data with no columns: the result is as large as it, empty, as compose('%d', []) is 0-by-0)
         texts, shape = [], tuple(_m._dims(arrays[0]))

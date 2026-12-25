@@ -44,6 +44,16 @@
   "owner": "symbolic linear algebra",
   "reason": "an unsupported case (roots of the characteristic polynomial not found by solve), not a cap"
  },
+ "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (what, P)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "an unsupported coefficient ring (elimination over the fractions of polynomials), not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"the elimination of a matrix over %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "an unsupported coefficient ring (elimination over the fractions of polynomials), not a cap"
+ },
  "lib/_sage_matrix_sr.py :: _memory_error :: def _memory_error(what, need, limit): #0": {
   "class": "2",
   "disposition": {
@@ -189,6 +199,11 @@
   "owner": "matrices over SR",
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
  },
+ "lib/_sage_matrix_sr.py :: _sr_rational_form :: raise NotImplementedError(\"matrix denominator with a negative symbolic exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic",
+  "reason": "The symbolic engine combines the quotient of symbolic powers that the matrix denominator needs to preserve."
+ },
  "lib/_sage_matrix_sr.py :: adjugate :: raise NotImplementedError(\"the adjugate of a symbolic matrix larger than 4 x 4 is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "matrices over SR",
@@ -198,6 +213,11 @@
   "class": "coverage",
   "owner": "matrices over SR",
   "reason": "a symbolic determinant larger than 3 x 3 / adjugate larger than 4 x 4: Sage's division-free path, lane 4b-2"
+ },
+ "lib/_sage_matrix_sr.py :: echelon_form :: raise NotImplementedError(\"the echelon form of a matrix over %r is not available in sagebrush yet; rref() gives the one over its field of fractions\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the Hermite form over a polynomial ring isn't implemented; rref() answers over the fractions; not a cap"
  },
  "lib/_sage_matrix_sr.py :: eigenvalues :: NotImplementedError: the eigenvalues of this symbolic matrix are not available in sagebrush yet #0": {
   "class": "coverage",

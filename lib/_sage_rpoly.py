@@ -345,6 +345,20 @@ class PolynomialRingInexact:
     def __hash__(self):
         return hash((self._name, repr(self._base)))
 
+    def zero(self):
+        """The polynomial 0.
+
+        EXAMPLES::
+
+            sage: P = RR['t']; P.zero(), P.one()
+            (0, 1.00000000000000)
+        """
+        return self(0)
+
+    def one(self):
+        """The polynomial 1."""
+        return self(1)
+
     def base_ring(self):
         """The field of coefficients.
 
@@ -452,6 +466,23 @@ class PolynomialRingInexact:
         """
         return 0
 
+    def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: RR['x'][['y']]
+            Power Series Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
+    def fraction_field(self):
+        if type(self._base).__name__ not in ("_RealField", "RealField_"):
+            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
+        from _sage_frac import FractionField_
+        return FractionField_(self)
+
     def __call__(self, x=0):
         """Convert a list of coefficients (constant first), a number, a polynomial
         (by its coefficients) or a polynomial expression into the ring.
@@ -501,22 +532,14 @@ class PolynomialRingInexact:
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
+        from _sage_poly import _numbers, _symbolic_poly
         if isinstance(x, (list, tuple)):
-            return PolynomialInexact(self, [B(c) for c in x])
+            return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
             return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
-        if type(x).__name__ == "Expression" and not x.is_numeric():
-            v = _sa().SR.var(self._name)
-            others = [str(u) for u in x.variables() if str(u) != self._name]
-            if others:
-                # (Sage names the first other variable: RR['t'](x + y) is "x is
-                # not a variable of Univariate Polynomial Ring in t over ...")
-                raise TypeError("%s is not a variable of %r" % (others[0], self))
-            d = int(x.degree(v))
-            _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
-            return PolynomialInexact(self, [B(_num(x.coefficient(v, i))) for i in range(d + 1)])
-        if type(x).__name__ == "Expression":
-            x = _num(x)
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         return PolynomialInexact(self, [B(x)])
 
 
@@ -861,7 +884,8 @@ class PolynomialInexact:
         if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+            a, b = self._operands(other, False, "/")
+            return a.parent().fraction_field()(a, b)
         _refuse_foreign(self, other, False, "/")
         s = _scalar(other)
         if s is None:
@@ -883,7 +907,25 @@ class PolynomialInexact:
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
         _refuse_foreign(self, other, True, "/")
-        raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+        p = self._operands(other, True, "/")
+        if p is None:
+            return NotImplemented
+        a, b = p
+        return a.parent().fraction_field()(a, b)
+
+    def _quo_rem(self, divisor):
+        """Long division at the coefficient precision, dropping the
+        leading slot at each step even if its inverse was rounded."""
+        if not divisor:
+            raise ZeroDivisionError("polynomial division by zero")
+        r = self.list()
+        n = len(divisor._c)
+        q = [None] * (len(r) - n + 1)
+        for i in reversed(range(len(q))):
+            q[i] = r.pop() / divisor._c[-1]
+            for j in range(n - 1):
+                r[i+j] -= q[i] * divisor._c[j]
+        return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
 
     def _scale(self, c):
         return PolynomialInexact(self._ring, [x * c for x in self._c])
@@ -909,7 +951,7 @@ class PolynomialInexact:
             raise NotImplementedError("a power of a polynomial over %r by %r is not available in sagebrush yet" % (self._ring._base, n))
         n = int(n)
         if n < 0:
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+            return self._ring.fraction_field()(1, self ** -n)
         R = self._ring
         if n == 0:
             return PolynomialInexact(R, [R._base(1)])

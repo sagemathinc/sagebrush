@@ -322,6 +322,20 @@ async function stamps() {
   const r5 = await row(w, ref);
   check(oldStyle(r4) && !("stampOf" in r5) && !("tag" in r5) && textOf(r5.doc) === "D", "stampOf: a changed body with a forged stampOf on an old-style row: no stamp, the tag not kept");
   await close(s2);
+  // an empty board, plain or paged, stamped by its first load, or by hand with no version in its history (a page
+  // closed there, its pending edit not restored yet): stamped as it is, and a later load writes nothing, so `stampOf`
+  // still names the revision that edit was made on
+  for (const [name, doc] of [["nodes: []", { nodes: [] }], ["pages: []", { format: "sagebrush-board", version: 1, pages: [] }]]) for (const byHand of [false, true]) {
+    const e = await made(w);
+    await w.write(e.path, doc, { tag: "s:7:1" });
+    const e0 = await row(w, e.ref), seen = [];
+    const load = async () => { const s = store(w, hdb, e.ref); await s.load(); seen.push(await row(w, e.ref)); await close(s); };
+    if (byHand) { await w.journalWrite(e.ref, { ...e0.doc, baseRev: e0.rev }, { journal: { j: 0, hash: await hashOf(e0.doc) } }); seen.push(await row(w, e.ref)); }
+    else await load();
+    await load();
+    const [e1, e2] = seen;
+    check(oldStyle(e0) && e1.rev === e0.rev + 1 && e1.stampOf === e0.rev && e1.tag === "s:7:1" && canon(e1.doc) === canon(e0.doc) && J(e2) === J(e1), `stampOf: an empty board (${name}, stamped ${byHand ? "with no version" : "by its load"}): as it was, and loaded again, nothing written: ` + J({ e0, e1, e2 }));
+  }
   // an ordinary write, a retitle and a recovered later intent each drop it
   for (const how of ["write", "retitle", "intent"]) {
     k++;

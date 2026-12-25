@@ -13,6 +13,7 @@ import sqlite3
 import stat
 import tempfile
 import time
+import unicodedata
 
 from sagebrush.fs_sync import apply as A
 from sagebrush.fs_sync import holding as H
@@ -143,6 +144,8 @@ class Fake(W.Workspace):
 # ---- a pair: LOCAL_DIR, the state folder, the base
 
 class Pair:
+    no_case = False      # (planned as on a case-insensitive disk: CasePair)
+
     def __init__(self, files=None, remote=None):
         self.d = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-apply-"))
         self.local = os.path.join(self.d, "thesis")
@@ -171,11 +174,14 @@ class Pair:
         st = os.stat(self.local)
         self.root = S.Root(self.local, st.st_dev, st.st_ino)
         self.scan = S.scan(self.root, "/Thesis", self.base.known())
+        self.scan.case_insensitive = self.no_case
         self.listing = self.ws.listing()
         local = {p: P.Local(f.sha256) for p, f in self.scan.files.items()}
         remote = {p: P.Remote(e.kind, e.fid, e.sha256, e.revision) for p, e in self.listing.items()}
         base = {p: P.Base(r.sha256, r.fid, r.snapshot, r.revision) for p, r in self.base.rows().items()}
-        return P.plan(local, remote, base, computer=COMPUTER)
+        known = self.scan.known
+        return P.plan(known(local), known(remote), known(base, rows=True), computer=COMPUTER, names=self.scan.names,
+                      case_insensitive=self.no_case)
 
     def sync(self, plan=None, hooks=None, now=NOW, free_space=lambda fd: (os.fstat(fd).st_dev, 2**40)):
         plan = plan or self.plan()
@@ -1880,14 +1886,15 @@ def test_room_per_filesystem():
 def test_room_unmeasurable_fails_closed():
     p = Pair({}, {"x/a": b"a", "y/b": b"b"})
     try:
-        os.symlink("/tmp", p.path("x"))                             # (a link where a folder will be)
 
         def space(fd):
             if os.fstat(fd).st_ino == os.stat(p.local).st_ino:
                 return "root", 2**40
             raise OSError(errno.EIO, "Input/output error")
         os.mkdir(p.path("y"))
-        p.sync(free_space=space)
+        plan = p.plan()
+        os.symlink("/tmp", p.path("x"))                             # (a link where a folder will be, made since the plan)
+        p.sync(plan, free_space=space)
         assert sorted(p.kinds()) == [(P.DOWNLOAD, "x/a", A.SKIPPED, A.CHANGED_HERE),
                                      (P.DOWNLOAD, "y/b", A.SKIPPED, A.LOCAL_ERROR)]
         assert os.listdir(p.path("y")) == []
@@ -2180,6 +2187,270 @@ def test_a_base_from_before_the_racy_rule():
         with later():
             p.plan()
         assert p.scan.hashed <= 1                                   # (f0000, uploaded this run, may be racy)
+    finally:
+        p.close()
+
+
+class CasePair(Pair):
+    """A pair planned as on a case-insensitive disk. Both sides are renamed before each run here, so this disk's own rule
+    doesn't matter."""
+
+    no_case = True
+
+    def rename(self, old, new):
+        os.rename(self.path(old), self.path(new))
+        for d in (self.ws.files, self.ws.kinds, self.ws.revs):
+            if old in d:
+                d[new] = d.pop(old)
+
+
+def test_folder_here_spelled_decomposed():
+    # a folder stored decomposed (e and its accent as two characters, as an old Mac disk's): a workspace file new in it
+    # goes into it, not into a second, composed folder that the next scan would find to be the same name
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    for here, there, want in (
+            ({nfd + "/x": b"X"}, {nfc + "/new": b"N"}, {nfd + "/x", nfd + "/new"}),
+            ({nfd + "/a/" + nfd + "/x": b"X"}, {nfc + "/a/" + nfc + "/b/" + nfc + "/new": b"N", nfc + "/a/new": b"N"},
+             {nfd + "/a/" + nfd + "/x", nfd + "/a/" + nfd + "/b/" + nfc + "/new", nfd + "/a/new"}),
+            (None, {nfc + "/new": b"N"}, {nfd + "/new"})):
+        p = Pair(here or {}, there)
+        try:
+            if here is None:
+                os.mkdir(p.path(nfd))                               # (an empty one)
+            p.sync()
+            got = lambda: {os.path.relpath(os.path.join(d, f), p.local) for d, _, fs in os.walk(p.local) for f in fs}
+            assert got() == want and in_sync(p) and not p.scan.skipped, (sorted(map(ascii, got())), p.scan.skipped)
+            # (and it goes on: changed there, a notebook's snapshot, deleted there)
+            new = next(iter(there))
+            p.ws.put(new, b"N2")
+            p.ws.put_doc(new.rpartition("/")[0] + "/N.ipynb", b"doc")
+            p.sync(now=NOW + 100)
+            assert in_sync(p) and p.read(p.scan.raw(new)) == b"N2" and len(got()) == len(want) + 1 and not p.scan.skipped
+            del p.ws.files[new]
+            p.sync(now=NOW + 200)
+            assert in_sync(p) and len(got()) == len(want) and not p.scan.skipped
+        finally:
+            p.close()
+
+
+def test_folder_respelled_or_gone_since_the_scan():
+    # a folder the scan saw isn't made again if it isn't there by that name: that could be a second one of the same name.
+    # The step is skipped and the next run does it
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    for a, b in ((nfd, nfc), (nfc, nfd)):
+        for doc in (False, True):
+            p = Pair({a + "/x": b"X"})
+            try:
+                p.sync()
+                new = nfc + ("/N.ipynb" if doc else "/sub/new")
+                (p.ws.put_doc if doc else p.ws.put)(new, b"N")
+                plan = p.plan()
+                os.rename(p.path(a), p.path(b))
+                p.sync(plan=plan, now=NOW + 100)
+                assert os.listdir(p.local) == [b] and [k[2:] for k in p.kinds()] == [(A.SKIPPED, A.CHANGED_HERE)], p.kinds()
+                p.sync(now=NOW + 200)
+                assert in_sync(p) and not p.scan.skipped and os.listdir(p.local) == [b] and p.read(p.scan.raw(new)) == b"N"
+            finally:
+                p.close()
+
+
+def test_conflict_copy_beside_a_name_spelled_twice():
+    # the copy's name is here in two spellings, neither synced: it is in use all the same, so the copy takes the next one
+    c = "\u00e9 (conflict, laptop)"
+    p = Pair({"\u00e9.txt": b"0"})
+    try:
+        p.sync()
+        p.write(c + ".txt", b"1")
+        p.write(unicodedata.normalize("NFD", c) + ".txt", b"2")
+        p.write("\u00e9.txt", b"here")
+        p.ws.put("\u00e9.txt", b"there")
+        p.sync(now=NOW + 100)
+        assert in_sync(p) and p.read("\u00e9.txt") == b"there" and len(os.listdir(p.local)) == 4, p.kinds()
+        copy, = set(p.ws.files) - {"\u00e9.txt"}
+        assert copy != c + ".txt" and p.read(copy) == b"here", copy
+    finally:
+        p.close()
+
+
+def test_restore_into_the_folder_made_again():
+    # deleted from a folder spelled decomposed, which was then removed and made again composed: the file is put back into
+    # that one. A file whose own name is taken in the other spelling stays held, and is listed
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({nfd + "/" + nfd + "/x": b"X", nfd + "/" + nfd + "/" + nfd: b"Y", "k": b"k"})
+    try:
+        p.sync()
+        for q in ("x", nfc):
+            del p.ws.files[nfc + "/" + nfc + "/" + q]
+        p.sync(now=NOW + 100)
+        rid = p.report.run_id
+        os.rmdir(p.path(nfd + "/" + nfd))
+        os.rmdir(p.path(nfd))
+        p.ws.put(nfc + "/" + nfc + "/" + nfc, b"N")
+        p.sync(now=NOW + 200)
+        assert restore(p, rid) == ["/".join([nfd] * 3)]
+        assert sorted(os.listdir(p.local)) == ["k", nfc] and sorted(os.listdir(p.path(nfc + "/" + nfc))) == ["x", nfc]
+        p.sync(now=NOW + 300)
+        assert in_sync(p) and not p.scan.skipped and p.ws.files[nfc + "/" + nfc + "/x"]
+    finally:
+        p.close()
+
+
+def test_renamed_in_case_and_skipped_for_a_run():
+    # (as on a case-insensitive disk) renamed in case on both sides, and too big or unreadable in the next run: the base's
+    # row, in the old case, is kept, so the run after it is a plain one
+    p = CasePair({"F.txt": b"v1"})
+    try:
+        p.sync()
+        p.rename("F.txt", "f.txt")
+        real = S.scan
+        S.scan = lambda *a, **k: real(*a, limits={"file_bytes": 1}, **k)
+        try:
+            p.sync(now=NOW + 100)
+        finally:
+            S.scan = real
+        assert not p.kinds() and list(p.base.rows()) == ["F.txt"], p.kinds()
+        p.ws.put("f.txt", b"v2")
+        p.sync(now=NOW + 200)
+        assert in_sync(p) and p.read("f.txt") == b"v2" and os.listdir(p.local) == ["f.txt"] and list(p.base.rows()) == ["f.txt"]
+    finally:
+        p.close()
+
+
+def test_skipped_name_and_its_like_in_another_folder():
+    # (NTFS holds Ma\u00dfe and Masse as two folders) what is skipped in one says nothing about the other's files; and a
+    # workspace name that is a skipped one's here in another case is still listed as a clash
+    p = CasePair({"Ma\u00dfe/k": b"1", "Masse/k": b"2", "Masse/x": b"3"})
+    try:
+        p.sync()
+        os.symlink("k", p.path("Ma\u00dfe/x"))
+        os.unlink(p.path("Masse/x"))
+        p.ws.put("Masse/y", b"4")
+        p.sync(now=NOW + 100)
+        assert sorted(k[:3] for k in p.kinds()) == sorted([(P.DOWNLOAD, "Masse/y", A.DONE), (P.DELETE_THERE, "Masse/x", A.DONE)]), p.kinds()
+    finally:
+        p.close()
+    p = CasePair({}, {"docs/a": b"A"})
+    try:
+        os.symlink("nowhere", p.path("Docs"))
+        assert [s.kind for s in p.plan().steps] == [P.TYPE_CLASH], p.plan().steps
+    finally:
+        p.close()
+
+
+def test_room_measured_in_the_folder_as_spelled():
+    # (the free space asked is of the folder the file will be in, a mount perhaps)
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({}, {nfc + "/new": b"N"})
+    try:
+        os.mkdir(p.path(nfd))
+        want, asked = os.stat(p.path(nfd)).st_ino, []
+
+        def space(fd):
+            asked.append(os.fstat(fd).st_ino)
+            return "one", 2**40
+        p.sync(free_space=space)
+        assert want in asked, (want, asked)
+    finally:
+        p.close()
+
+
+def test_folders_doubled_already_delete_nothing():
+    # two folders here that are one name composed: both skipped, and what the base and the workspace have under that name is
+    # left alone, not taken for deleted here
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({nfc + "/x": b"X", "k": b"k"})
+    try:
+        p.sync()
+        p.write(nfd + "/y", b"Y")
+        p.ws.put("k", b"k2")
+        p.sync(now=NOW + 100)
+        assert p.kinds() == [(P.DOWNLOAD, "k", A.DONE, None)] and in_sync(p), p.kinds()
+        assert sorted(p.ws.files) == ["k", nfc + "/x"] and nfc + "/x" in p.base.rows()
+    finally:
+        p.close()
+
+
+def test_empty_folder_here_in_another_case():
+    # (as on a case-insensitive disk: scan, plan and apply. Nothing is written into it, nothing deleted there)
+    for ignored in (False, True):
+        p = CasePair()
+        try:
+            os.mkdir(p.path("Docs"))
+            if ignored:
+                p.write("Docs/.DS_Store", b"x")
+            p.ws.put("docs/notes.txt", b"theirs")
+            for i in range(2):
+                p.sync(now=NOW + 100 * i)
+                assert [(s.kind, s.path) for s in p.plan().steps] == [(P.CASE_CLASH, "Docs"), (P.CASE_CLASH, "docs")]
+            assert list(p.ws.files) == ["docs/notes.txt"] and os.listdir(p.local) == ["Docs"], (p.ws.files, os.listdir(p.local))
+            # (renamed here to match: synced)
+            os.rename(p.path("Docs"), p.path("docs"))
+            p.sync(now=NOW + 300)
+            assert p.read("docs/notes.txt") == b"theirs" and in_sync(p)
+        finally:
+            p.close()
+
+
+def test_base_row_moved_after_a_case_rename():
+    for edit in ("here", "there"):
+        for how in ("whole", "backwards", "stopped", "failed", "crashed"):
+            p = CasePair({"FOO": b"v1"})
+            try:
+                p.sync()
+                fid = p.ws.files["FOO"][0]
+                p.rename("FOO", "foo")
+                if edit == "here":
+                    p.write("foo", b"v2")
+                else:
+                    p.ws.put("foo", b"v2")
+                pl = p.plan()
+                kind, verb = (P.UPLOAD, "write") if edit == "here" else (P.DOWNLOAD, "read")
+                assert [(s.kind, s.path, s.old) for s in pl.steps] == [(P.RENAME_ROW, "foo", "FOO"), (kind, "foo", None)]
+                if how == "whole":
+                    p.sync(pl)
+                    assert p.kinds() == [(P.RENAME_ROW, "foo", A.DONE, None), (kind, "foo", A.DONE, None)], p.kinds()
+                    assert all("FOO" not in line for line in p.lines()), p.lines()
+                elif how == "backwards":
+                    pl.steps.reverse()
+                    p.sync(pl)
+                    assert sorted(p.base.rows()) == ["foo"] and p.base.rows()["foo"].sha256 == sha(b"v2")
+                elif how in ("stopped", "failed"):
+                    # (the run stops at a 429, or the step is refused, after the row moved: the row is foo's, unchanged)
+                    p.ws.fail[verb] = [W.RateLimited(5) if how == "stopped" else W.Conflict()]
+                    p.sync(pl)
+                    assert sorted(p.base.rows()) == ["foo"] and p.base.rows()["foo"].sha256 == sha(b"v1"), p.base.rows()
+                else:
+                    # (it dies between the two steps, before the batch is committed: the row is still FOO's)
+                    def die(step):
+                        raise KeyboardInterrupt
+                    try:
+                        p.sync(pl, hooks={"after_action": die})
+                        raise AssertionError("not reached")
+                    except KeyboardInterrupt:
+                        pass
+                    p.base.conn.execute("ROLLBACK")
+                    assert sorted(p.base.rows()) == ["FOO"]
+                p.sync(now=NOW + 100)
+                assert in_sync(p), (edit, how, p.plan().steps)
+                assert p.read("foo") == b"v2" and p.ws.files == {"foo": (fid, b"v2")}, (edit, how, p.ws.files)
+                assert sorted(p.base.rows()) == ["foo"] and os.listdir(p.local) == ["foo"], (edit, how)
+            finally:
+                p.close()
+
+
+def test_snapshot_follows_a_case_rename():
+    p = CasePair()
+    try:
+        p.ws.put_doc("N.ipynb", b"one")
+        p.sync()
+        p.rename("N.ipynb", "n.ipynb")
+        p.sync(now=NOW + 100)
+        assert p.kinds() == [(P.RENAME_ROW, "n.ipynb", A.DONE, None)] and in_sync(p), p.kinds()
+        row = p.base.rows()["n.ipynb"]
+        assert sorted(p.base.rows()) == ["n.ipynb"] and row.snapshot and row.sha256 == sha(b"one") and row.revision, row
+        p.ws.put("n.ipynb", b"two")
+        p.sync(now=NOW + 200)
+        assert p.read("n.ipynb") == b"two" and in_sync(p), p.kinds()
     finally:
         p.close()
 

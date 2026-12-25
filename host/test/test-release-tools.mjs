@@ -1,0 +1,355 @@
+// Making a release (host/build.ts, host/release/): the keys a build embeds (a release build refuses unset keys and the
+// prototype's key), the release's install.sh (the production keys filled in, the same refusals), the unsigned manifest,
+// and the signer (release/sign.sh, OpenSSL and jq only): it recomputes each executable's sha256 and size before
+// signing, renews a manifest's validity, signs a key statement with the recovery key, and refuses a key file others
+// can read. What it signs, the host accepts. Then the publisher (release/publish.mjs) on a stand-in bucket, and the
+// workflow (.github/workflows/host-release.yml): who holds which secret, and what runs beside it.
+//   bun host/test/test-release-tools.mjs
+// ci: checks.1 order=72 runner=bun
+import { generateKeyPairSync } from "node:crypto";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildKeys } from "../build.ts";
+import { installScript } from "../release/install-sh.ts";
+import { checkNewer, unsignedManifest } from "../release/manifest.ts";
+import { PROTOTYPE_KEY, releaseKeysProblem } from "../src/release/key.ts";
+import { KEYS_FORMAT, verifyKeyStatement, verifyManifest } from "../src/release/upgrade.ts";
+import { check, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("release-tools");
+const keyOf = () => { const { privateKey, publicKey } = generateKeyPairSync("ed25519"); return { pem: privateKey.export({ type: "pkcs8", format: "pem" }), raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") }; };
+const A = keyOf(), R = keyOf();
+const throws = (f) => { try { f(); return ""; } catch (e) { return String(e?.message ?? e); } };
+
+// ---- the keys a build embeds
+ok(/aren't set/.test(throws(() => buildKeys(undefined, { active: "", recovery: "" }))), "a release build refuses while the production keys are unset");
+ok(/prototype/.test(throws(() => buildKeys(undefined, { active: PROTOTYPE_KEY, recovery: R.raw }))) && /prototype/.test(throws(() => buildKeys(undefined, { active: A.raw, recovery: PROTOTYPE_KEY }))), "a release build refuses the prototype's key, as active or as recovery");
+ok(/different/.test(throws(() => buildKeys(undefined, { active: A.raw, recovery: A.raw }))), "the active and recovery keys must differ");
+ok(/isn.t an Ed25519/.test(releaseKeysProblem({ active: "nope", recovery: R.raw })), "a key that isn't one: refused");
+const k = buildKeys(undefined, { active: A.raw, recovery: R.raw });
+ok(k.active === A.raw && k.recovery === R.raw, "production keys that are set and aren't the prototype's: embedded");
+ok(buildKeys({ active: A.raw, recovery: "" }).active === A.raw, "a test or developer build may pass its own keys");
+ok(/--keys/.test(throws(() => buildKeys({ active: "x", recovery: "" }))), "…but they must be keys");
+
+// ---- the release's install.sh
+const src = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
+const filled = installScript({ active: A.raw, recovery: R.raw }, src);
+ok(filled.includes(`\nACTIVE_KEY="${A.raw}"\n`) && filled.includes(`\nRECOVERY_KEY="${R.raw}"\n`), "the release's install.sh has the production keys filled in");
+ok(/prototype/.test(throws(() => installScript({ active: PROTOTYPE_KEY, recovery: R.raw }, src))) && /aren't set/.test(throws(() => installScript({ active: "", recovery: "" }, src))), "…and is refused for the prototype's key, or unset keys");
+
+// ---- the unsigned manifest, and the signer
+const dir = tempHome("sbsign-");
+writeFileSync(join(dir, "sagebrush-host-linux-x64"), "a release executable\n");
+writeFileSync(join(dir, "sagebrush-host-darwin-arm64"), "another one\n");
+const m = unsignedManifest({ version: "0.1.4", channel: "stable", validDays: 45, files: { "linux-x64": join(dir, "sagebrush-host-linux-x64"), "darwin-arm64": join(dir, "sagebrush-host-darwin-arm64") } });
+ok(m.channel === "stable" && m.version === "0.1.4" && Date.parse(m.valid_until) - Date.parse(m.created) === 45 * 86_400_000 && m.files["linux-x64"].size === 21, "the unsigned manifest: channel, version, a validity span, each file's sha256 and size", m);
+ok(/release version/.test(throws(() => unsignedManifest({ version: "0.1.4-dev", channel: "dev", validDays: 1, files: {} }))) && /channel/.test(throws(() => unsignedManifest({ version: "0.1.4", channel: "beta", validDays: 1, files: {} }))) && /valid-days/.test(throws(() => unsignedManifest({ version: "0.1.4", channel: "dev", validDays: 500, files: {} }))), "no pre-release version, no other channel, at most 400 days");
+const mfile = join(dir, "manifest.json");
+writeFileSync(mfile, JSON.stringify(m, null, 1) + "\n");
+const keyFile = join(dir, "active.pem");
+writeFileSync(keyFile, A.pem, { mode: 0o600 });
+const signer = new URL("../release/sign.sh", import.meta.url).pathname;
+const sign = (args, key = keyFile, expect) => { const r = Bun.spawnSync(["sh", signer, ...args], { env: { PATH: process.env.PATH, SB_SIGN_KEY_FILE: key, ...(expect ? { SB_EXPECT_PUB: expect } : {}) }, stdout: "pipe", stderr: "pipe" }); return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() }; };
+writeFileSync(join(dir, "install.sh"), filled);
+let r = sign(["manifest", dir]);
+const bytes = readFileSync(mfile), sig = readFileSync(join(dir, "manifest.sig"), "utf8");
+const { verify } = await import("node:crypto");
+const { publicKeyOf } = await import("../src/release/upgrade.ts");
+ok(verify(null, Buffer.from(filled), publicKeyOf(A.raw), Buffer.from(readFileSync(join(dir, "install.sh.sig"), "utf8").trim(), "base64")) && readFileSync(join(dir, "install.sh.sha256"), "utf8").startsWith((await import("node:crypto")).createHash("sha256").update(filled).digest("hex")), "the release's install.sh is signed too, with its sha256 beside it, for checking by hand");
+ok(r.code === 0 && verifyManifest(bytes, sig, A.raw, "0.1.3", { channel: "stable" }).ok, "sign.sh signs the manifest, and the host accepts it", r.out);
+ok(!r.out.includes("PRIVATE") && !r.out.includes(A.pem.split("\n")[1]), "the signer never prints the key");
+
+{
+  // (the production keys themselves pass the release build's own check)
+  const { PRODUCTION, releaseKeysProblem: problem } = await import("../src/release/key.ts");
+  ok(problem(PRODUCTION) === null, "the production keys pass releaseKeysProblem (set, Ed25519, not the prototype's, distinct)", problem(PRODUCTION));
+  // (a COMPILED build with an explicitly empty recovery key (a developer's --keys ACTIVE,) keeps it empty: it never
+  //  falls back to PRODUCTION.recovery, so it trusts no key statement)
+  const { mkdtempSync: mk, writeFileSync: wf } = await import("node:fs");
+  const { tmpdir: td } = await import("node:os");
+  const d = mk(join(td(), "sb-keys-")), entry = join(d, "entry.ts"), out = join(d, "out.js");
+  wf(entry, `import { builtInKeys } from ${JSON.stringify(new URL("../src/release/key.ts", import.meta.url).pathname)};\nconsole.log(JSON.stringify(builtInKeys()));\n`);
+  const build = (rec) => { const b = Bun.spawnSync(["bun", "build", entry, "--outfile", out, "--target", "bun", "--define", `SB_ACTIVE_KEY=${JSON.stringify(A.raw)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(rec)}`], { stdout: "pipe", stderr: "pipe" }); if (b.exitCode) throw new Error(b.stderr.toString()); return JSON.parse(Bun.spawnSync(["bun", out], { stdout: "pipe" }).stdout.toString()); };
+  const empty = build(""), both = build(R.raw);
+  ok(empty.active === A.raw && empty.recovery === "" && empty.recovery !== PRODUCTION.recovery, "a compiled build given --keys ACTIVE, keeps an EMPTY recovery key (never the production one)", empty);
+  ok(both.active === A.raw && both.recovery === R.raw, "a compiled build given both keys has exactly them", both);
+}
+{
+  // (SB_EXPECT_PUB: the workflow passes key.ts's PRODUCTION active key; a key file whose public half differs is refused)
+  const good = sign(["manifest", dir], keyFile, A.raw), bad = sign(["manifest", dir], keyFile, R.raw);
+  ok(good.code === 0 && bad.code !== 0 && /isn't the expected key/.test(bad.out), "sign.sh with SB_EXPECT_PUB: the matching key signs, another key's file is refused (a mis-set secret fails the run)", { good: good.out, bad: bad.out });
+  const { PRODUCTION } = await import("../src/release/key.ts");
+  const keyTs = new URL("../src/release/key.ts", import.meta.url).pathname;
+  const got = Bun.spawnSync(["sh", "-c", `sed -n 's/.*PRODUCTION = { active: "\\([A-Za-z0-9+/]\\{43\\}=\\)".*/\\1/p' "$1"`, "sh", keyTs], { stdout: "pipe" }).stdout.toString().trim();
+  ok(got === PRODUCTION.active, "the release workflow's sed reads exactly key.ts's PRODUCTION active key", got);
+}
+writeFileSync(join(dir, "sagebrush-host-darwin-arm64"), "tampered!!!\n");
+r = sign(["manifest", dir]);
+ok(r.code !== 0 && /sha256 isn't the manifest's/.test(r.out), "an executable that isn't the manifest's (sha256): not signed", r.out);
+writeFileSync(join(dir, "sagebrush-host-darwin-arm64"), "another one\n");
+const before = JSON.parse(readFileSync(mfile, "utf8"));
+writeFileSync(mfile, JSON.stringify({ ...before, valid_until: "2020-01-01T00:00:00Z", created: "2019-12-01T00:00:00Z" }, null, 1) + "\n");
+ok(!verifyManifest(readFileSync(mfile), sig, A.raw, "0.1.3", { channel: "stable" }).ok, "(an expired manifest isn't accepted)");
+r = sign(["manifest", dir, "--renew", "30"]);
+const renewed = JSON.parse(readFileSync(mfile, "utf8"));
+ok(r.code === 0 && Date.parse(renewed.valid_until) > Date.now() && renewed.version === "0.1.4" && verifyManifest(readFileSync(mfile), readFileSync(join(dir, "manifest.sig"), "utf8"), A.raw, "0.1.3", { channel: "stable" }).ok, "--renew: the same release, a new validity, signed again and accepted", r.out);
+writeFileSync(mfile, JSON.stringify({ ...before, files: { "linux-x64": { ...before.files["linux-x64"], name: "../etc/passwd" } } }));
+ok(sign(["manifest", dir]).code !== 0, "a file name that isn't plain: not signed");
+chmodSync(keyFile, 0o644);
+r = sign(["manifest", dir]);
+ok(r.code !== 0 && /readable by others/.test(r.out), "a key file others can read: refused", r.out);
+chmodSync(keyFile, 0o600);
+ok(sign(["manifest", dir], join(dir, "none.pem")).code !== 0, "no key file: refused");
+
+// ---- a key statement, signed by the recovery key
+const rFile = join(dir, "recovery.pem");
+writeFileSync(rFile, R.pem, { mode: 0o600 });
+const kfile = join(dir, "keys.json");
+writeFileSync(kfile, JSON.stringify({ format: KEYS_FORMAT, seq: 2, active: [A.raw], revoked: [] }) + "\n");
+r = sign(["keys", kfile], rFile);
+ok(r.code === 0 && verifyKeyStatement(readFileSync(kfile), readFileSync(join(dir, "keys.sig"), "utf8"), R.raw).ok, "sign.sh keys: a key statement signed by the recovery key, accepted by the host", r.out);
+writeFileSync(kfile, JSON.stringify({ format: KEYS_FORMAT, seq: 0, active: [A.raw] }));
+ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence number of at least 1: not signed");
+// ---- release ordering: a release is made only over a published version it can see, and only a newer one
+{
+  let answer = { status: 404, body: "" };
+  const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(answer.body, { status: answer.status }) });
+  const U = `http://127.0.0.1:${srv.port}/dev`;
+  const pub = (v, channel = "dev") => JSON.stringify({ format: "sagebrush-host-release", channel, version: v, created: "2026-12-01T00:00:00Z", valid_until: "2026-12-31T00:00:00Z", files: {} });
+  const err = async (f) => { try { await f(); return ""; } catch (e) { return String(e?.message ?? e); } };
+  ok(await checkNewer("0.1.2", U, "dev") === null, "nothing published yet (404): the first release may be made");
+  answer = { status: 200, body: pub("0.1.1") };
+  ok(await checkNewer("0.1.2", U, "dev") === "0.1.1", "a newer version than the published one: made");
+  answer = { status: 200, body: pub("0.1.3") };
+  ok(/isn't newer than 0\.1\.3/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "an older version than the published one: refused");
+  answer = { status: 200, body: pub("0.1.2") };
+  ok(/isn't newer/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "the same version again: refused");
+  answer = { status: 503, body: "busy" };
+  ok(/HTTP 503/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "the published version can't be read (HTTP 503): refused, never taken as none");
+  answer = { status: 200, body: "{not json" };
+  ok(/isn't JSON/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "a published manifest that isn't JSON: refused");
+  answer = { status: 200, body: JSON.stringify({ format: "other" }) };
+  ok(/isn't a release manifest/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "one that isn't a release manifest: refused");
+  answer = { status: 200, body: pub("0.0.1", "stable") };
+  ok(/stable channel/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "another channel's manifest in this channel's folder: refused");
+  srv.stop(true);
+  ok(/can't tell/.test(await err(() => checkNewer("0.1.2", U, "dev"))), "the folder can't be reached at all: refused");
+}
+
+// ---- the publisher: checked before any write, the manifest last, earlier executables and key statements kept
+{
+  const { KEYS, PLATFORMS, exeName, givenStatement, publish, s3FromEnv } = await import("../release/publish.mjs");
+  const { mkdirSync, rmSync, symlinkSync } = await import("node:fs");
+  const K2 = keyOf(), keys = { active: A.raw, recovery: R.raw };
+  const k2File = join(dir, "k2.pem");
+  writeFileSync(k2File, K2.pem, { mode: 0o600 });
+  let count = 0;
+  /** A signed release's folder, as the workflow's first two jobs make it. */
+  const release = (version, { channel = "dev", key = keyFile, body = "", ks = keys, days = 45, now } = {}) => {
+    const d = join(dir, `rel-${++count}`);
+    mkdirSync(d);
+    for (const p of PLATFORMS) writeFileSync(join(d, exeName(version, p)), `${p} of ${version}${body}\n`);
+    writeFileSync(join(d, "manifest.json"), JSON.stringify(unsignedManifest({ version, channel, validDays: days, now, files: Object.fromEntries(PLATFORMS.map((p) => [p, join(d, exeName(version, p))])) }), null, 1) + "\n");
+    writeFileSync(join(d, "install.sh"), installScript(ks));
+    const r = sign(["manifest", d], key);
+    if (r.code) throw new Error(r.out);
+    return d;
+  };
+  const statement = (seq, active, revoked = [], by = rFile) => {
+    const d = join(dir, `keys-${++count}`), f = join(d, "keys.json");
+    mkdirSync(d);
+    writeFileSync(f, JSON.stringify({ format: KEYS_FORMAT, seq, active, revoked }) + "\n");
+    const r = sign(["keys", f], by);
+    if (r.code) throw new Error(r.out);
+    return givenStatement(d);
+  };
+  const bucket = (objects = {}, { failOn, corrupt, getStatus } = {}) => {
+    const puts = [], ops = [];
+    return {
+      objects, puts, ops,
+      async get(k) { ops.push(k); return getStatus ? { status: getStatus, body: null } : k in objects ? { status: 200, body: objects[k] } : { status: 404, body: null }; },
+      async put(k, b, type, { onlyIfAbsent = false } = {}) {
+        ops.push(k);
+        if (failOn === k) return { status: 500 };
+        if (onlyIfAbsent && k in objects) return { status: 412 };
+        puts.push({ name: k.split("/").pop(), type, onlyIfAbsent });
+        objects[k] = corrupt === k ? Buffer.from("x") : Buffer.from(b);
+        return { status: 200 };
+      },
+    };
+  };
+  const go = (d, s3, version, o = {}) => publish({ dir: d, channel: "dev", version, s3, keys, log: () => {}, ...o });
+  const why = async (f) => { try { await f(); return ""; } catch (e) { return String(e?.message ?? e); } };
+  const at = (n) => `host/dev/${n}`;
+  const hostTakes = (o, running, by = A.raw) => verifyManifest(o[at("manifest.json")], o[at("manifest.sig")].toString(), by, running, { channel: "dev" }).ok;
+
+  const one = release("0.1.1"), b = bucket();
+  await go(one, b, "0.1.1");
+  const names = b.puts.map((p) => p.name);
+  ok(JSON.stringify(names) === JSON.stringify([...PLATFORMS.map((p) => exeName("0.1.1", p)), "install.sh.sha256", "install.sh.sig", "install.sh", "manifest.sig", "manifest.json"]), "a first release: the executables first, manifest.sig and manifest.json last", names);
+  ok(b.puts.every((p) => p.onlyIfAbsent === p.name.startsWith("sagebrush-host-")) && hostTakes(b.objects, "0.1.0"), "the executables are written only where nothing is; a host accepts what's published");
+  await go(one, b, "0.1.1");
+  ok(b.puts.length === names.length, "the same release again: nothing written");
+  const two = release("0.1.2");
+  await go(two, b, "0.1.2");
+  ok(PLATFORMS.every((p) => b.objects[at(exeName("0.1.1", p))].toString() === `${p} of 0.1.1\n` && at(exeName("0.1.2", p)) in b.objects) && hostTakes(b.objects, "0.1.1"), "the next release: the earlier version's executables stay as they were");
+  ok(!Object.keys(b.objects).some((k) => /keys\./.test(k)), "no key statement given: none written");
+
+  // (at every point a run can stop, the manifest there still has its files, and running it again finishes it)
+  let whole = true, finished = true;
+  for (const n of [...PLATFORMS.map((p) => exeName("0.1.2", p)), "manifest.sig", "manifest.json"]) {
+    const s = bucket();
+    await go(one, s, "0.1.1");
+    const stopped = bucket(s.objects, { failOn: at(n) });
+    whole &&= /500/.test(await why(() => go(two, stopped, "0.1.2")));
+    const m = JSON.parse(s.objects[at("manifest.json")]);
+    whole &&= m.version === "0.1.1" && Object.values(m.files).every((e) => s.objects[at(e.name)]?.length === e.size);
+    await go(two, bucket(s.objects), "0.1.2");
+    finished &&= hostTakes(s.objects, "0.1.1");
+  }
+  ok(whole, "stopped at any write: the manifest there is the earlier one, with all its files");
+  ok(finished, "…and running it again on the same files finishes it");
+
+  // (refused before any request)
+  const refused = async (what, d, re, version = "0.1.1", o = {}) => { const s = bucket(), e = await why(() => go(d, s, version, o)); ok(re.test(e) && s.ops.length === 0, `${what}: refused before any request`, e); };
+  const changed = (f, body = "") => { const d = release("0.1.1", { body }); f(d); return d; };
+  const exe = exeName("0.1.1", "linux-x64");
+  await refused("an executable changed after signing", changed((d) => writeFileSync(join(d, exe), "linux-x64 of 0.1.!\n")), /isn't the one the manifest names/);
+  await refused("a manifest changed after signing", changed((d) => writeFileSync(join(d, "manifest.json"), readFileSync(join(d, "manifest.json"), "utf8") + " ")), /signature doesn't match/);
+  await refused("a release signed by another key", release("0.1.1", { key: k2File }), /signature doesn't match/);
+  await refused("an expired manifest", release("0.1.1", { days: 1, now: Date.now() - 3 * 86_400_000 }), /expired/);
+  await refused("another channel's release", release("0.1.1", { channel: "stable" }), /stable channel/);
+  await refused("another version's release", one, /missing/, "0.1.2");
+  await refused("a file missing", changed((d) => rmSync(join(d, "install.sh.sig"))), /install\.sh\.sig missing/);
+  await refused("an extra file", changed((d) => writeFileSync(join(d, "active.pem"), "x")), /active\.pem extra/);
+  await refused("a link in place of an executable", changed((d) => { rmSync(join(d, exe)); symlinkSync(join(one, exe), join(d, exe)); }), /isn't a regular file/);
+  await refused("an install.sh changed after signing", changed((d) => writeFileSync(join(d, "install.sh"), "echo hi\n")), /install\.sh isn't this commit's/);
+  await refused("a signed install.sh with other keys in it", release("0.1.1", { ks: { active: A.raw, recovery: K2.raw } }), /install\.sh isn't this commit's/);
+  await refused("an install.sh.sig that isn't its signature", changed((d) => writeFileSync(join(d, "install.sh.sig"), readFileSync(join(d, "manifest.sig")))), /install\.sh's signature/);
+  await refused("an install.sh.sha256 that isn't its", changed((d) => writeFileSync(join(d, "install.sh.sha256"), `${"0".repeat(64)}  install.sh\n`)), /install\.sh\.sha256/);
+  {
+    const d = release("0.1.1"), f = join(d, "manifest.json"), m = JSON.parse(readFileSync(f, "utf8"));
+    writeFileSync(f, JSON.stringify({ ...m, tools: { "sb-cloud": { "linux-x64": m.files["linux-x64"] } } }));
+    sign(["manifest", d]);
+    await refused("a manifest that lists tools, whose files wouldn't be published", d, /lists tools/);
+  }
+  await refused("a pre-release version", one, /not a release version/, "0.1.1-dev");
+  await refused("a channel that isn't one", one, /not a channel/, "0.1.1", { channel: "beta" });
+
+  // (refused after reading the bucket, before any write)
+  const unwritten = async (what, d, version, objects, re, o = {}, how = {}) => { const s = bucket({ ...objects }, how), e = await why(() => go(d, s, version, o)); ok(re.test(e) && s.puts.length === 0, `${what}: refused, nothing written`, e); };
+  await unwritten("a version older than the one published", one, "0.1.1", b.objects, /older than 0\.1\.2/);
+  await unwritten("the version published, built again", release("0.1.2", { body: "!" }), "0.1.2", b.objects, /published already/);
+  await unwritten("an executable of this version there with other bytes", one, "0.1.1", { [at(exe)]: Buffer.from("other") }, /OTHER bytes/);
+  await unwritten("a published manifest that isn't one", one, "0.1.1", { [at("manifest.json")]: Buffer.from("{") }, /refusing to replace it/);
+  await unwritten("a bucket that can't be read (403)", one, "0.1.1", {}, /GET 403/, {}, { getStatus: 403 });
+  {
+    const s = bucket({}, { corrupt: at(exe) }), e = await why(() => go(one, s, "0.1.1"));
+    ok(/didn't read back/.test(e) && !(at("manifest.json") in s.objects), "an executable that reads back other bytes: the run stops, no manifest", e);
+  }
+
+  // (key statements: signed offline, an existing one left alone, a given one carried if it's newer)
+  const S2 = statement(2, [A.raw]), S3 = statement(3, [K2.raw], [A.raw]);
+  const withKeys = (st) => ({ [at("keys.json")]: st.json, [at("keys.sig")]: st.sig });
+  let s = bucket(withKeys(S2));
+  await go(one, s, "0.1.1");
+  ok(!s.puts.some((p) => /^keys/.test(p.name)) && s.objects[at("keys.json")].equals(S2.json), "a key statement published there: left as it is");
+  await go(two, s, "0.1.2", { statement: statement(1, [A.raw]) });
+  ok(!s.puts.some((p) => /^keys/.test(p.name)) && s.objects[at("keys.json")].equals(S2.json), "an older statement given: the published one stays");
+  await unwritten("another statement with the published one's number", one, "0.1.1", withKeys(S2), /sequence number \(2\)/, { statement: statement(2, [A.raw, K2.raw]) });
+  s = bucket();
+  await go(one, s, "0.1.1", { statement: S2 });
+  const order = s.puts.map((p) => p.name);
+  ok(order.indexOf("keys.sig") < order.indexOf("keys.json") && order.indexOf("keys.json") < order.indexOf("manifest.sig") && verifyKeyStatement(s.objects[at("keys.json")], s.objects[at("keys.sig")].toString(), R.raw).ok, "a statement given: published before the manifest", order);
+  await unwritten("a release by a key the given statement revokes", one, "0.1.1", {}, /signature doesn't match/, { statement: S3 });
+  await unwritten("a release by a key the published statement revoked", two, "0.1.2", withKeys(S3), /signature doesn't match/);
+  await go(release("0.1.2", { key: k2File }), s, "0.1.2", { statement: S3 });
+  ok(hostTakes(s.objects, "0.1.1", K2.raw) && s.objects[at("keys.json")].equals(S3.json), "a rollover: the newer statement replaces the published one, with a release by its new key");
+  await refused("a statement the recovery key didn't sign", one, /isn't signed by the recovery key/, "0.1.1", { statement: statement(4, [A.raw], [], keyFile) });
+  await unwritten("a published statement that doesn't verify", one, "0.1.1", { ...withKeys(S2), [at("keys.sig")]: S3.sig }, /can't be used/);
+  s = bucket({ ...withKeys(S2), [at("keys.sig")]: S3.sig });
+  await go(release("0.1.1", { key: k2File }), s, "0.1.1", { statement: S3 });
+  ok(s.objects[at("keys.json")].equals(S3.json), "…but one a stopped run left half-written is finished");
+  s = bucket({ ...withKeys(S2), [at("keys.sig")]: S3.sig });
+  const S4 = statement(4, [K2.raw], [A.raw]);
+  await go(release("0.1.1", { key: k2File }), s, "0.1.1", { statement: S4 });
+  ok(s.objects[at("keys.json")].equals(S4.json) && s.objects[at("keys.sig")].equals(S4.sig), "…or replaced by a newer one");
+  await unwritten("a given statement older than a half-written one", one, "0.1.1", { [at("keys.json")]: S4.json, [at("keys.sig")]: S2.sig }, /can't be used/, { statement: S2 });
+  // (an older statement given, naming a key since replaced: the published one decides)
+  const B = { active: K2.raw, recovery: R.raw }, byB = (v) => release(v, { key: k2File, ks: B });
+  s = bucket(withKeys(S3));
+  await go(byB("0.1.1"), s, "0.1.1", { keys: B, statement: S2 });
+  ok(hostTakes(s.objects, "0.1.0", K2.raw) && s.objects[at("keys.json")].equals(S3.json), "an older statement given that doesn't accept this release's key: the published one, which does, decides");
+  // (a new built-in key: hosts out there have the old one, so it needs a statement by the recovery key they have)
+  const old = bucket();
+  await go(one, old, "0.1.1");
+  await unwritten("a new active key without a key statement", byB("0.1.2"), "0.1.2", old.objects, /needs a key statement/, { keys: B });
+  const R2 = keyOf(), r2File = join(dir, "r2.pem");
+  writeFileSync(r2File, R2.pem, { mode: 0o600 });
+  const C2 = { active: K2.raw, recovery: R2.raw };
+  await unwritten("…or with one signed by a recovery key those hosts don't have", release("0.1.2", { key: k2File, ks: C2 }), "0.1.2", old.objects, /changing the recovery key has no path/, { keys: C2, statement: statement(3, [K2.raw], [], r2File) });
+  // (the recovery key changed, the active key kept: a host stops at a statement its own recovery key didn't sign, so
+  //  publishing would end its updates; with or without a statement there or given, on both channels)
+  const S = { active: A.raw, recovery: R2.raw };
+  for (const channel of ["dev", "stable"]) for (const [was, given] of [[S2, statement(3, [A.raw], [], r2File)], [null, statement(3, [A.raw], [], r2File)], [S2, null], [null, null]]) {
+    const b = bucket();
+    await go(release("0.1.1", { channel }), b, "0.1.1", { channel, statement: was });
+    await unwritten(`${channel}: a new recovery key, ${was ? "a" : "no"} statement there, ${given ? "one" : "none"} given`, release("0.1.2", { channel, ks: S }), "0.1.2", b.objects, /changing the recovery key has no path/, { channel, keys: S, statement: given });
+    await go(release("0.1.2", { channel }), b, "0.1.2", { channel });
+    ok(JSON.parse(b.objects[`host/${channel}/manifest.json`]).version === "0.1.2", "…and an ordinary release still goes there");
+  }
+  await go(byB("0.1.2"), old, "0.1.2", { keys: B, statement: S3 });
+  ok(hostTakes(old.objects, "0.1.1", K2.raw) && old.objects[at("keys.json")].equals(S3.json), "…with the recovery key's statement: published");
+  await go(byB("0.1.3"), old, "0.1.3", { keys: B });
+  ok(hostTakes(old.objects, "0.1.2", K2.raw), "…and the releases after it need none given");
+  await refused("a statement that both accepts and revokes a key", one, /both accepts and revokes/, "0.1.1", { statement: statement(4, [A.raw], [A.raw]) });
+  // (a first release that stopped before its last write, its files since expired: a newer version isn't blocked)
+  s = bucket();
+  await why(() => go(one, bucket(s.objects, { failOn: at("manifest.json") }), "0.1.1"));
+  const lone = at("manifest.sig") in s.objects && !(at("manifest.json") in s.objects);
+  await go(two, s, "0.1.2");
+  ok(lone && hostTakes(s.objects, "0.1.1"), "a first release stopped before manifest.json: a newer version is published over it");
+  {
+    // (the executable appears between this run's read and its put)
+    const race = async (bytes) => { const b = bucket(), get = b.get; let seen = false; b.get = async (k) => { const r = await get(k); if (k === at(exe) && !seen) { seen = true; b.objects[k] = bytes; } return r; }; return [b, await why(() => go(one, b, "0.1.1"))]; };
+    const [b1, e1] = await race(readFileSync(join(one, exe))), [b2, e2] = await race(Buffer.from("other"));
+    ok(e1 === "" && at("manifest.json") in b1.objects && /didn't read back/.test(e2) && b2.objects[at(exe)].toString() === "other" && !(at("manifest.json") in b2.objects), "an executable put there meanwhile: kept if it's the same bytes, else the run stops, and it's never replaced", [e1, e2]);
+  }
+  const half = join(dir, "half"); mkdirSync(half); writeFileSync(join(half, "keys.json"), S2.json);
+  ok(/go together/.test(throws(() => givenStatement(half))) && givenStatement(join(dir, "nothing-here")) === null, "keys.json without keys.sig: refused; neither: none given");
+
+  // (the client: only these objects)
+  const good = [exeName("0.1.1", "darwin-x64"), "install.sh", "install.sh.sig", "install.sh.sha256", "manifest.json", "manifest.sig", "keys.json", "keys.sig"];
+  ok(good.every((n) => KEYS.test(`host/dev/${n}`) && KEYS.test(`host/stable/${n}`)) && !["agent/x.tgz", "install.sh", "host/beta/manifest.json", "host/dev/../install.sh", "host/dev/sagebrush-host-linux-x64", "host/dev/manifest.json.sig"].some((k) => KEYS.test(k)), "the publisher names only a release's objects, in host/dev/ and host/stable/");
+  const env = { R2_ACCOUNT_ID: "0".repeat(32), AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "b" };
+  ok(/refused object key/.test(await why(() => s3FromEnv(env, async () => new Response(null, { status: 404 })).get("engine/x/manifest.json"))) && Object.keys(env).every((k) => /isn't set/.test(throws(() => s3FromEnv({ ...env, [k]: "" })))), "…and refuses any other, or a missing credential");
+  // (as the workflow runs it: plain Node, with nothing installed)
+  const node = Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, one, "dev", "0.1.1"], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
+  ok(node.exitCode === 1 && /^FAILED: R2_ACCOUNT_ID isn't set/m.test(node.stderr.toString()), "plain Node runs the publisher, which refuses without the credential", node.stderr.toString());
+}
+
+// ---- the workflow
+{
+  const text = readFileSync(new URL("../../.github/workflows/host-release.yml", import.meta.url), "utf8"), wf = Bun.YAML.parse(text);
+  const { build, sign: signing, publish } = wf.jobs, runsOf = (j) => j.steps.map((s) => s.run).filter(Boolean), usesOf = (j) => j.steps.map((s) => s.uses?.split("@")[0]).filter(Boolean);
+  const secretsOf = (j) => [...new Set([...JSON.stringify(j).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]))].sort().join();
+  ok(JSON.stringify(Object.keys(wf.on)) === '["workflow_dispatch"]' && build.if === "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", "started by hand only, on this repository's master only");
+  ok(JSON.stringify(Object.keys(wf.jobs)) === '["build","sign","publish"]' && signing.needs === "build" && publish.needs === "sign" && !signing.if && !publish.if, "build, then sign, then publish, each only after the one before succeeded");
+  ok(JSON.stringify(wf.permissions) === "{}" && Object.values(wf.jobs).every((j) => JSON.stringify(j.permissions) === '{"contents":"read"}') && wf.concurrency.group === "host-release" && wf.concurrency["cancel-in-progress"] === false, "every job only reads the repository; one release at a time, never cancelled by another");
+  ok(!build.environment && secretsOf(build) === "", "build: no environment, no secret");
+  ok(signing.environment === "host-release" && secretsOf(signing) === "HOST_RELEASE_KEY", "sign: the signing key, and no other secret", secretsOf(signing));
+  ok(publish.environment === "wasm-publish" && secretsOf(publish) === "R2_ACCESS_KEY_ID,R2_ACCOUNT_ID,R2_SECRET_ACCESS_KEY", "publish: the bucket's credential, never the signing key", secretsOf(publish));
+  ok((text.match(/\bsecrets\b/g) ?? []).length === 4 && !/secrets\s*\[|toJSON/.test(text), "no other mention of a secret");
+  const sparse = signing.steps[0].with["sparse-checkout"].trim().split(/\s+/).join();
+  ok(sparse === "host/release/sign.sh,host/src/release/key.ts" && usesOf(signing).join() === "actions/checkout,actions/download-artifact,actions/upload-artifact" && runsOf(signing).length === 1 && !/^\s*(?:bun|node|npm|pnpm|npx)\b/m.test(runsOf(signing)[0]), "sign checks out the signer and key.ts alone, and runs only the signer");
+  ok(JSON.stringify(runsOf(publish)) === JSON.stringify(['node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V"']) && usesOf(publish).join() === "actions/checkout,actions/setup-node,actions/download-artifact", "publish installs nothing, and runs only the publisher", runsOf(publish));
+  const step = publish.steps.at(-1);
+  ok(step.env.C === "${{ inputs.channel }}" && step.env.V === "${{ inputs.version }}" && step.env.AWS_ACCESS_KEY_ID === "${{ secrets.R2_ACCESS_KEY_ID }}" && step.env.AWS_SECRET_ACCESS_KEY === "${{ secrets.R2_SECRET_ACCESS_KEY }}" && step.env.R2_ACCOUNT_ID === "${{ secrets.R2_ACCOUNT_ID }}", "…with the inputs and the credential under the names it reads");
+  const artifact = (j, what) => j.steps.filter((s) => s.uses?.startsWith(`actions/${what}-artifact@`)).map((s) => s.with.name).join();
+  ok(artifact(build, "upload") === "host-release-unsigned" && artifact(signing, "download") === "host-release-unsigned" && artifact(signing, "upload") === "host-release-signed" && artifact(publish, "download") === "host-release-signed" && publish.steps.find((s) => s.uses?.startsWith("actions/download-artifact@")).with.path === "${{ runner.temp }}/release", "each job hands its own artifact to the next: only what sign made is published");
+  const made = runsOf(build).at(-1);
+  ok(/manifest\.ts [^\n]*--published/.test(made) && /HOST_RELEASE_BASE/.test(made) && /mv "release\/sagebrush-host-\$p" "release\/sagebrush-host-\$V-\$p"/.test(made) && ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((p) => made.includes(`${p}="release/sagebrush-host-$V-${p}"`)), "build passes the channel's published folder to manifest.ts, and refuses without one; each executable is named by its version");
+  ok(runsOf(build).concat(runsOf(signing), runsOf(publish)).every((r) => !r.includes("${{")), "no input is pasted into a script");
+  ok([...text.matchAll(/uses: (\S+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])) && Object.values(wf.jobs).every((j) => j.steps[0].with?.["persist-credentials"] === false || j.steps[1].with?.["persist-credentials"] === false), "every action pinned by commit; checkouts keep no token");
+}
+done();

@@ -1,0 +1,6 @@
+[
+  {"id":"perf-cold","code":["print(42)"],"compare":"timing(budget_ms)","budget_ms":32000,"ready_budget_ms":30000,"budget_bytes":8000000,"min_bytes":1},
+  {"id":"perf-cached","code":["print(42)"],"compare":"timing(budget_ms)","budget_ms":12000,"ready_budget_ms":10000,"budget_bytes":0},
+  {"id":"perf-restart","code":["print(42)","print(42)"],"restart":true,"compare":"timing(budget_ms)","budget_ms":12000},
+  {"id":"perf-refusal","code":["print(42)","try:\n    bytearray(2**64)\nexcept (OverflowError, MemoryError):\n    print('refused')","print(42)"],"compare":"timing(budget_ms)","budget_ms":3000,"warm":true}
+]

@@ -1,0 +1,12 @@
+% Original pdfLaTeX witness for #15088. No package implementation source used.
+\documentclass{article}
+\usepackage{array}
+\pagestyle{empty}
+\begin{document}
+\begin{tabular}{l!{:}l}A&B\\C&D\end{tabular}\par
+\begin{tabular}{>{\bfseries}l l}BOLD&PLAIN\\NEXT&OTHER\end{tabular}\par
+\begin{tabular}{l<{!}}AFTER\\LAST\end{tabular}\par
+\begin{tabular}{>{A}>{B}l<{C}<{D}}X\end{tabular}\par
+\begin{tabular}{>{\bfseries}l<{!} l}X&Y\\\multicolumn{1}{l}{Z}&W\end{tabular}\par
+\begin{tabular}{>{$}l<{$}}x^2\end{tabular}
+\end{document}

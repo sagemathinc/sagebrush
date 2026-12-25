@@ -1,9 +1,4 @@
 {
- "src/latex-cli.ts ::  :: What the preview can't show or found wrong, each with its line number: unsupported commands and #0": {
-  "class": "none",
-  "owner": "the LaTeX CLI",
-  "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
- },
  "src/latex-cli.ts ::  :: const EMBEDDED_IMAGE_MAX = 64 * 2 ** 20; #0": {
   "class": "1",
   "disposition": {
@@ -128,6 +123,11 @@
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
+ "src/latex-cli.ts :: pdfPaper :: What the preview can't show or found wrong, each with its line number: unsupported commands and #0": {
+  "class": "none",
+  "owner": "the LaTeX CLI",
+  "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
+ },
  "src/latex-cli.ts :: preHashes :: if (!d.name.endsWith(\".py\") || out.size >= DEPS_MAX) continue; #0": {
   "class": "1",
   "disposition": {
@@ -200,14 +200,6 @@
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
- "src/latex-cli.ts :: screenshots :: return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX CLI",
-  "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
- },
  "src/latex-cli.ts :: sleep :: export const LOAD_WAIT_MIN = 30, LOAD_WAIT_PER_MIB = 10, LOAD_WAIT_MAX = 600; #0": {
   "class": "1",
   "disposition": {
@@ -215,5 +207,13 @@
   },
   "owner": "the LaTeX CLI",
   "reason": "sagebrush latex render --png/--pdf: how long the browser's load of the HTML is waited for, 30 s and 10 s per MiB, at most 600 s (render's --timeout, at most 3600 s, sets it): a local command's wait, not a refusal of input"
+ },
+ "src/latex-cli.ts :: small :: return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink, m.lines).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX CLI",
+  "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  }
 }

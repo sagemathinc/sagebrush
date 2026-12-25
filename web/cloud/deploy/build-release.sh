@@ -53,6 +53,9 @@ status_before=$(git status --porcelain --untracked-files=no)
 bun web/build.ts
 bun web/csp.ts
 node web/cloud/prepare-site.mjs
+# (never a test build, with the browser tests' seams in it: version.json's testHooks, refuse-test-build.mjs; the
+#  built site and the hosted site's copy of it, which is what the Build Outputs serve)
+node web/cloud/deploy/refuse-test-build.mjs web/dist web/cloud/site/public || die "the site is refused (a test build, or no version.json): never released"
 # (every file the service worker precaches is in the site's public files: else its install fails and the math has no
 #  stylesheet, as DEV's katex/ and icons/ 404s on Dec 5 showed only after the deploy)
 node web/site-shell.mjs web/dist/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"

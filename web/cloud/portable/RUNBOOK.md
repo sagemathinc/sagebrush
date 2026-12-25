@@ -2,8 +2,16 @@
 
 > **Status: draft.** The fresh-VM end-to-end script (`vm/e2e.sh`) runs these steps on a fresh Ubuntu 24.04 VM, adapted:
 > scripted, with a local CA trusted by the test's browser in place of public DNS and TLS. It passed 18 of 18 phases with
-> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered. Downloads
+> the scripts in cloud main ce3fa8eb. Downloads
 > aren't published yet: `EXAMPLE` and `nN` below are placeholders for the release's real URL and number.
+>
+> **Not tested yet:** a site with public DNS names and certificates from Let's Encrypt, and backups to a real S3 provider.
+> The short way, an upgrade, a restore on a new machine, a power cut and a full disk were rehearsed on empty Ubuntu 24.04
+> machines with a certificate of our own (`--cert`).
+>
+> **Notebooks aren't synced on this site yet.** With sync on, a person's other files follow them to their other devices.
+> A notebook's content stays in the browser it was made in, and the site's backups don't hold it. Tell your people this
+> before they start: download a notebook to keep a copy, and to move it to another device (upload it there).
 >
 > To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
 > evaluation; this runbook is for a production deployment.
@@ -26,26 +34,62 @@ Everything runs as one program, `sagebrush-server`, with its data in one directo
   - The two must be different hostnames. Different ports of one hostname are not enough, because browsers share cookies across ports.
 - **Ports 80 and 443 open,** for Caddy and its certificates.
 
+## The short way: one command
+
+On Ubuntu 24.04 or Debian 12, `install-site.sh` does sections 1 to 6, and section 11 when you run it again with a newer download. It is in the download itself. Replace `EXAMPLE` and `nN` as in section 1:
+
+```sh
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst --strip-components=1 sagebrush-server-nN-linux-x64/install-site.sh &&
+sudo bash install-site.sh --download sagebrush-server-nN-linux-x64.tar.zst \
+  --site math.example.edu --files math-files.example.net --admin-email you@example.edu
+```
+
+Copy it whole. It works in a new folder only you can write to, and the `&&` at the end of each line stops it at the first step that fails. You can delete the folder afterwards.
+
+It prints the admin's one-time password (once), and what to do next: sign in, and copy the backup key off the machine.
+
+- **It checks first.** A hostname that isn't in DNS, a port that's taken, a download that isn't what its `.sha256` says, a certificate for another name, a Caddyfile it would break: it stops before it changes the site. It may have installed missing packages by then (zstd, curl, openssl, python3, caddy), and says which.
+- **If a first install stops half way,** put right what it names, then run the same command again. It goes on where it stopped.
+- **Accounts:** only an admin makes them, unless you add `--signup`: then whoever can reach the site can make one (section 7).
+- **The relay (section 14)** is on for the admin's account only. `--relay-for a@example.edu,b@example.edu` names others, `--relay-for everyone` opens it to every account, and `--no-relay` turns it off.
+- **Your own certificate:** `--cert FILE --key FILE`, valid for both names. The file needs the whole chain, the site's certificate first. For a trial without public names, `--local-ca` has Caddy make one that no browser trusts by itself. Otherwise Caddy gets one from Let's Encrypt, which needs both names in public DNS and ports 80 and 443 open to the internet.
+- **Agent hosts installed from your site:** `--agent-host DIR`, a folder with an agent host release (there is no public download for these yet). Your site then serves it at `/agent-host/`, and the script prints the commands for connecting a host.
+- **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is. If you set the site up by hand and both its names are in the Caddyfile (section 6), the script leaves Caddy alone.
+- **To upgrade:**
+  - Take a backup first (section 12). A new release may change the databases when it starts, and only a backup takes that back.
+  - The site is away for a few seconds. People stay signed in; tabs already open go on working until they are reloaded.
+  - Run the same commands with the newer release's number, leaving out `--site`, `--files` and `--admin-email`.
+  - If the new release doesn't start, or the site doesn't answer with it, the script puts the one before back.
+  - It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
+
+The sections below are the same steps by hand, and explain each one.
+
 ## 1. Download and check
 
 Replace `EXAMPLE` with the release's download location and `nN` with its release number.
 
 ```sh
-cd /tmp
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
 sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
 ```
 
-The last command must print `OK`. If it doesn't, stop.
+It downloads into a new folder only you can write to: in a shared one such as `/tmp`, another user of the machine could put files of their own in place first. The last command must print `OK`. If it doesn't, stop. Stay in this folder for the next step.
 
 ## 2. Unpack
 
 ```sh
-sudo apt-get install -y zstd
-sudo mkdir -p /opt/sagebrush/releases
-sudo tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases
-sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+sudo install -d -m 0755 /opt/sagebrush /opt/sagebrush/releases &&
+sudo tar --zstd --no-same-owner -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases &&
+sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current &&
 /opt/sagebrush/current/bin/sagebrush-server --version
 ```
 
@@ -140,7 +184,9 @@ Then:
 sudo systemctl reload caddy
 ```
 
-Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs.
+Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs. With a proxy elsewhere, set `trusted_proxy` in `config.json` to its address. Otherwise everyone counts as one address (see the next paragraph).
+
+**Many people behind one address** (a classroom, a university network): Sagebrush sends one address at most 100 files at once. Whoever asks for one more is told to try again in a few seconds, and a synced workspace does that by itself. To change the number, stop the service, set `"downloads_per_address": 400` in `/var/lib/sagebrush/site/config.json`, and start it again.
 
 ## 7. Sign in
 
@@ -151,7 +197,22 @@ Caddy gets the certificates itself. It also passes each visitor's address to Sag
 Then open `https://math.example.edu/site-admin/accounts` to create accounts.
 - Each new account gets its own one-time password, shown to you once.
 - Give it to its owner, who chooses a password at their first sign-in.
-- Nobody can sign up on their own.
+- Nobody can sign up on their own, unless you turn that on.
+
+Only admins see that page, and nothing in the site links to it yet: keep the address. Anyone else who opens it is asked to sign in.
+
+### Letting people make their own accounts
+
+```sh
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server signup --data /var/lib/sagebrush/site on
+sudo systemctl restart sagebrush
+```
+
+The sign-in page then has a "Create an account" button.
+- **Whoever can reach the site can make a user account,** never an admin's. Sagebrush sends no mail, so it doesn't check that an address belongs to the person who typed it. Turn this on only where everyone who can reach the site is welcome.
+- `signup ... off` and a restart turn it off again. The accounts made stay.
+- If the relay is on for every account, it is on for these too (section 14).
+- A release that doesn't have the `signup` command yet lists its commands instead.
 
 ## 8. Accounts from the command line
 
@@ -195,15 +256,17 @@ Run it after any change, and after every upgrade.
 
 ## 11. Upgrading
 
-1. Download and check the new release as in step 1, and unpack it beside the old one:
+1. Take a backup (section 12). The new release may change the databases when it starts, and only a backup takes that back.
+2. Download and check the new release as in section 1, in a new folder. Then unpack it beside the old one:
 
    ```sh
-   sudo tar --zstd -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
+   sha256sum -c sagebrush-server-nM-linux-x64.tar.zst.sha256 &&
+   sudo tar --zstd --no-same-owner -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
    ```
 
-2. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
-3. Point `current` at the new release.
-4. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
+3. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
+4. Point `current` at the new release.
+5. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
 
    ```sh
    sudo systemctl daemon-reload
@@ -216,7 +279,9 @@ The site serves its own release's engines, and keeps serving the previous releas
 
 (Earlier drafts of this guide used `/var/lib/sagebrush` itself as the data directory. No release with that layout was published, so there is nothing to move.)
 
-A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file and the site's configuration, secrets included.
+A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file the server has and the site's configuration, secrets included.
+
+**Notebooks and boards are not in it,** except the copies people have shared by link. They are kept in each person's own browser. With sync on, a self-hosted site carries data files (tables, images and the like) between a person's devices; of a notebook, the other devices and the server only learn the name. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
 
 What is and isn't encrypted:
 - **The stored backup is.** `backup` encrypts the archive as it streams it out, so no unencrypted copy of the archive is ever written.
@@ -270,7 +335,16 @@ sudo -u sagebrush sh -c 'set -a; . /etc/sagebrush/backup.env; set +a; exec /opt/
 sudo systemctl start sagebrush
 ```
 
-- `--to /some/directory` backs up to a directory instead, for example a mounted disk.
+- `--to /some/directory` backs up to a directory instead, for example a mounted disk. The directory must belong to `sagebrush`:
+
+  ```sh
+  sudo install -d -o sagebrush -g sagebrush -m 0700 /mnt/backups
+  sudo systemctl stop sagebrush
+  sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server backup --data /var/lib/sagebrush/site --to /mnt/backups
+  sudo systemctl start sagebrush
+  ```
+
+  A backup on this machine is lost with this machine: copy its folder, `<id>`, to another one.
 - `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, or a disk-state record that isn't "clean" (see "After a disk error").
 - Each backup is `<id>/backup.tar.age`, then `<id>/COMPLETE.json`, which is written last. An upload that didn't finish has no `COMPLETE.json` and is never restored.
 
@@ -285,10 +359,10 @@ sudo -u sagebrush sh -c 'set -a; . /etc/sagebrush/backup.env; set +a; exec /opt/
   --into /var/lib/sagebrush/restored --key /path/to/site.backup-key'
 ```
 
-The key file must belong to `sagebrush` and be readable only by it (`chmod 600`).
+The key file must belong to `sagebrush` and be readable only by it (`chmod 600`), in a folder `sagebrush` can enter. Your home folder usually isn't one: pass the key on standard input then, as below.
 
 - `--latest` takes the newest finished backup. `--id ID` takes one in particular.
-- `--key -` reads the key from standard input instead of a file.
+- `--key -` reads the key from standard input instead of a file: `cat site.backup-key | sudo -u sagebrush ... --key -`.
 - Restore needs free disk space for the encrypted backup as well as the restored site: it checks the whole backup before it decrypts anything.
 
 What restore does to the site:
@@ -311,7 +385,43 @@ sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/
 sudo systemctl start sagebrush
 ```
 
-A new server works the same way: install as in steps 1 to 3 (skip `init`), restore into `/var/lib/sagebrush/site`, and start the service.
+### Restoring on a new machine
+
+You need the backup, the backup key, and the release the site ran or a newer one. The site keeps its two hostnames.
+
+1. **Point both names at the new machine** in DNS.
+2. **Install the program:** sections 1, 2 and 3. Skip section 4: the restored site takes its place.
+3. **Restore straight into place.** From a bucket, make `/etc/sagebrush/backup.env` first ("The bucket's credentials") and use the command under "Restoring", with `--into /var/lib/sagebrush/site`. From a folder, copy the backup's folder `<id>` into `/mnt/backups`, then:
+
+   ```sh
+   sudo chown -R sagebrush:sagebrush /mnt/backups
+   cat site.backup-key | sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server restore \
+     --from /mnt/backups --latest --into /var/lib/sagebrush/site --key -
+   ```
+
+4. **Run it as a service:** section 5.
+5. **HTTPS:** in the folder of section 1, the short way's script does it, as for an upgrade. Add the options for the certificate or for agent hosts that the site had before (`--cert` and `--key`, `--local-ca`, `--agent-host`); everything else is in the backup.
+
+   ```sh
+   sudo bash /opt/sagebrush/current/install-site.sh --download sagebrush-server-nN-linux-x64.tar.zst
+   ```
+
+   Or do section 6 by hand.
+6. **Check it** (section 10), and sign in: everyone has to, once.
+
+The restore doesn't put the backup key on the new machine. The next backup doesn't need it, but keep your copies: the key stays the same.
+
+### After a restore: people who use sync
+
+Their browsers may hold changes that are newer than the backup. Sagebrush can't bring the two together by itself yet, and there is no way to do it by hand that is safe without downloads:
+
+- A browser that changed something after the backup stops syncing, and says so.
+- A browser that only received changes after the backup doesn't stop. It can say "Synced" and still not get what others change from now on. Reloading the page doesn't help.
+
+So ask everyone who syncs to do this, before they go on working:
+
+1. In every browser they use, download the files that were changed since the backup.
+2. In one of them, use "Delete my synced data", then turn on sync again. The other browsers then start again too. Where two browsers hold different versions of a file, one version can be lost without notice: compare with the downloads.
 
 ### Recovering the data without Sagebrush
 
@@ -341,18 +451,32 @@ The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site
 - **"armed"** while the databases are in use. Before the first database statement (a read too) or bucket write after a quiet spell, the record is made "armed" and durable; only then does that statement run. It goes back to "clean" once there has been no statement and no open transaction for about 2 seconds.
 - **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, or a database that turns out to be damaged.
   - At that moment the server stops serving altogether: while the process lives, every new request on both origins answers 503, and a WebSocket message closes its socket. If even the "poisoned" record can't be written, the process ends at once (SIGKILL).
-  - It keeps every database open and unchanged until it is stopped.
+  - It keeps every database open and unchanged until it is stopped. Don't restart the service: it would refuse to start until the machine has been rebooted, and people would see Caddy's "502" instead.
   - On a full disk it first frees `state/reserve` (1 MiB, made at `init`), so the record fits.
 
 A server stopped with `systemctl stop` (or `docker stop`) records "clean".
 
-**When it won't start.** If the record isn't "clean" when the server starts, then a write's outcome on disk is unknown. This happens after a disk error, or after the server was killed while armed (`kill -9`, running out of memory, a crash, a power cut). The operating system may still hold data the disk never received, or have lost some. So:
-- **In the same boot,** `serve` refuses to start and says to reboot.
-- **After a reboot,** `serve` first runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size. All good: the record becomes "clean" and the site serves. Anything wrong: it refuses, naming what failed. Restore from a backup (section 12).
+**After the server was killed** (`kill -9`, running out of memory, a crash), it starts again by itself, checked first. If it was killed while the record was "armed", `serve`:
+1. tries a write in each data directory, writes out what the operating system still holds, and compares every database, and every recently changed file in the bucket (every file, if the clock was set back meanwhile, even if it is right again), with what the disk itself has;
+2. runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size;
+3. makes the record "clean" and serves.
+
+This takes about a second on a small site and minutes on a large one: it reads every database from the disk two or three times. `journalctl -u sagebrush` shows its progress. Don't reboot meanwhile: that only starts it over.
+
+**When it won't start.** It refuses, and says why:
+- **After a disk error,** seen while it ran or found by the comparison ("the disk lost a write"): fix the cause first (below), then reboot. After a reboot, `serve` runs step 2 and serves if all is well.
+- **When the comparison can't be made here** ("couldn't be compared without a reboot"): reboot. It needs a file system known to let a program read past the operating system's cache:
+  - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
+  - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
+  - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+- **When a check finds a problem,** it names it. Restore from a backup (section 12). This is so even when only one stored file is damaged: the server can't set it aside yet.
+
+systemd tries a few times and then gives up ("Start request repeated too quickly"). The reason is further up in `journalctl -u sagebrush`. A reboot starts the service again.
 
 Before rebooting after a disk error, fix its cause: free space, raise a quota, or replace a failing disk. `journalctl -u sagebrush` and `check` show the reason recorded.
 
-**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the reboot and the check, not by the file.
+**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the comparison or the reboot, and the check, not by the file.
 
 `check`, offline `admin` and `backup` all read the record:
 - `check` reports it;
@@ -362,4 +486,113 @@ Before rebooting after a disk error, fix its cause: free space, raise a quota, o
 
 - **A disk that hangs.** If a write never returns, the server hangs with it rather than stopping with a disk error: there is no watchdog yet. Restart the machine.
 - **Checkpoints.** SQLite folds each database's write-ahead log back into it automatically, inside a commit. SQLite normally retains the WAL until a checkpoint completes; checkpoint failures are not explicitly checked here. A later operation that reports a classified disk error poisons the site.
-- **Same-boot recovery.** There is none yet: after a disk error, or a kill while armed, the machine has to restart.
+- **After a disk error** the machine has to restart, even when the cause is gone: only then does the operating system read everything from the disk again.
+
+## 14. The relay
+
+An agent host (`sagebrush-host`) runs on a person's own computer, and the site's Agents page works with it. The two meet at a relay, because the host's computer usually can't be reached from outside. The site can be that relay, at `wss://math.example.edu/relay`. **It is off unless you turn it on.**
+
+### Turning it on and off
+
+```sh
+R="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server relay --data /var/lib/sagebrush/site"
+$R on --accounts you@example.edu,someone@example.edu   # only these accounts
+$R on                                                  # or every account
+sudo systemctl restart sagebrush                       # `on` takes effect at the next start
+$R off                                                 # takes effect at once
+```
+
+- **Name the accounts if you can.** `on` alone lets every account use the relay. If people can make their own accounts on your site, that includes strangers, who then use your server's bandwidth to reach their own hosts.
+- **`off` ends everything the relay has open:** hosts' registrations and people's connections to them. The relay's addresses then answer 404, and the Agents page is no longer told of it.
+- The server refuses to start with the relay on if the site has no origin of its own, or without the relay's two rate limits.
+
+### Connecting a host
+
+1. Make a relay token for the person's account. It is shown once; the site keeps only its hash:
+
+   ```sh
+   $S relay-token someone@example.edu --label "lab computer"
+   $S relay-tokens someone@example.edu            # their ids, labels and last use
+   $S relay-revoke someone@example.edu ID         # ends at once all it opened: hosts' registrations and connections
+   ```
+
+   (`$S` is section 8's.) The token lets whoever holds it register a host as that account's, and connect to that account's hosts through the relay. It doesn't sign in to the site. Give it only to that person. One token serves at most 16 hosts at a time; a host that has gone makes room for the next.
+2. On the host's computer, put the token in the environment variable `SB_RELAY_TOKEN`, never on the command line, and start the host:
+
+   ```sh
+   sagebrush-host --relay wss://math.example.edu/relay --site https://math.example.edu
+   ```
+
+3. The person signs in to the site first, then opens the pairing link the host printed, in that browser, and presses Pair.
+
+The page has no form for relay tokens yet, so an admin makes them.
+
+### Behind a proxy
+
+The relay limits how many connections one address may open a minute (120, of which 30 as a host). The address is the one the proxy passes on, and Sagebrush believes it only from the `trusted_proxy` in `config.json`.
+- **With section 6's Caddy on the same machine** it is already right: `init` sets `trusted_proxy` to 127.0.0.1.
+- **If the proxy connects from another address** (another machine, or a container network), set `trusted_proxy` to that address and restart. Otherwise everyone counts as one address and shares one limit, so one busy person can keep everybody else out. The server logs a warning at start if the site is HTTPS with no `trusted_proxy`, and once if `X-Forwarded-For` arrives from any other address.
+- The proxy must pass WebSockets through at `/relay/`. Caddy does.
+
+Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address. Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
+
+### What the relay can and can't see
+
+- **It sees** which account connects to which host, when, from which address, and how many bytes. Bytes and connections per account and day are kept in the site's database.
+- **It can't see the content.** The page and the host encrypt everything end to end, and the page knows the host by the key in its pairing link, so the relay can't read, change or stand in for either.
+- **The site itself is trusted with more than the relay is.** It serves the page's code, and people who sign in already trust it for that. Someone who can change that code could change what the page does.
+
+### When a connection ends
+
+- **Signing out** ends the connections that browser session opened. Other browsers' stay, and so do hosts' registrations: those belong to the token.
+- **A connection opened with a relay token** stays after a sign-out. Revoke the token to end it.
+- **Revoking a relay token** ends every connection opened with it, every registration made with it, and the connections to those hosts.
+- **Disabling an account, or its owner deleting everything,** ends its connections and its hosts' registrations.
+- **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
+- **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
+- **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
+- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **Restarting the server** ends all of them. Hosts register again by themselves.
+
+### Plain HTTP
+
+Outside this computer the relay needs HTTPS. The Agents page uses it over plain HTTP only at `localhost`, `127.0.0.1`, `[::1]` or a name ending in `.localhost`, and a host refuses to send its token over plain HTTP to any other computer. On a LAN address, or for a host in a container, set up HTTPS (section 6). Pairing over plain HTTP in Safari isn't tested.
+
+## 15. Removing the site
+
+Two steps: the program first, then the data. After the first step you can still bring the site back.
+
+People's notebooks and boards are kept in their own browsers, under the site's address. Once the site is gone, a browser may still open them from what it has saved of the site, but nobody should count on that. Ask people to download theirs first. If you may want the site again, take a backup (section 12), and keep it and the backup key on another machine.
+
+### The program
+
+```sh
+sudo systemctl disable --now sagebrush
+sudo rm /etc/systemd/system/sagebrush.service
+sudo systemctl daemon-reload
+sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
+[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+sudo rm -r /opt/sagebrush
+```
+
+- If you wrote the site's two names into the Caddyfile yourself (section 6), take them out first, before these commands.
+- Caddy doesn't accept an empty Caddyfile and would go on with the old one: that's why a comment is written into it if nothing is left.
+- Other sites of this Caddy go on. If there are none, `sudo apt-get remove caddy` removes it.
+- Agent hosts on people's computers aren't touched. They can't connect through this site any more.
+
+**To bring the site back:** follow sections 1, 2 and 5 with the release it ran, or a newer one. Then run `install-site.sh` as for an upgrade, for HTTPS. If you gave it `--cert` and `--key`, `--local-ca` or `--agent-host` before, give them again.
+
+### The data
+
+**This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+```sh
+sudo rm -r /var/lib/sagebrush
+sudo userdel sagebrush
+```
+
+If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
+
+Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.
