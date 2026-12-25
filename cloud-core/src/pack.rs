@@ -226,6 +226,17 @@ impl Verified {
     }
 }
 
+impl Index {
+    // A blob's length in the clear, by the index's word.
+    pub fn plain_len(&self, kind: Kind, id: &str) -> Result<usize> {
+        let (_, b) = self.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
+        b.uncompressed_length
+            .or(b.length.checked_sub(32))
+            .map(|n| n as usize)
+            .ok_or(CorruptBlob)
+    }
+}
+
 // One pack per operation suffices for adjacent chunks. No stale cross-call cache.
 #[derive(Default)]
 pub struct Cache(Option<Verified>);
