@@ -94,7 +94,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -358,6 +358,9 @@ export class ClaudeDriver {
     } else if (m.type === "user" && Array.isArray(m.message?.content)) {
       for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(me, t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
       if (!m.parent_tool_use_id) t.reads.step();
+      // (an interrupt it was sent by something else here (SIGINT): it says the person did it, gives its result and ends.
+      //  The host's own way to stop it is to end it, so this is never the person's Stop)
+      if (!m.parent_tool_use_id && m.message.content.some((c: any) => c.type === "text" && String(c.text).startsWith("[Request interrupted by user"))) t.cut = true;
     } else if (m.type === "result") {
       t.reads.next();
       if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
@@ -372,7 +375,9 @@ export class ClaudeDriver {
         });
         if (bad) t.emit({ type: "turn_error", code: "persist", message: `Couldn't keep Claude Code's transcript: ${bad}`.slice(0, 2000) });
       }
-      if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
+      // (its program is on its way out: the next turn has another)
+      if (t.cut) { me.stale = true; this.release(chat, me, t, "error", "Something on this computer interrupted Claude Code.", { by: "program", why: "signal" }); }
+      else if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
       else if (me.pending === 0) this.release(chat, me, t, "completed");
       else this.idleOut(chat, me, t);
     }
@@ -403,13 +408,13 @@ export class ClaudeDriver {
 
   /** The turn ends. Its process stays the conversation's only if it owes nothing more (every line answered) and wasn't
    *  dropped; else it ends, so a late answer can't reach the next turn. */
-  private release(chat: string, me: Proc, t: TurnState, outcome: string, message?: string) {
+  private release(chat: string, me: Proc, t: TurnState, outcome: string, message?: string, ended?: Ended) {
     clearTimeout(me.idle);
     // (something it left running may still ask: refused)
     me.asks.refuse();
     if (me.owner === t) me.owner = null;
     if (me.pending > 0 || me.stale) this.retire(chat, me);
-    t.end(outcome, message);
+    t.end(outcome, message, ended);
   }
 
   /** The streamed text not yet sent, as one text_delta per content block. */

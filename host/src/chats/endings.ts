@@ -1,6 +1,6 @@
 // Who ended a conversation's last turn, for its agent to be told once. An agent's own record of a turn that was cut off
-// can say that the person stopped it when nobody did (Claude Code writes that when its program is ended by a signal,
-// Codex when the host interrupts it for an upgrade), and an agent that reads it stops working and waits. So:
+// can say that the person stopped it when nobody did (Claude Code 2.1.358 writes that at a SIGINT,
+// Codex 0.180.0 at a SIGTERM, and when the host interrupts it for an upgrade), and an agent that reads it stops working and waits. So:
 //   - A turn that didn't complete has, in its "turn_finished" event, `ended`: {by, why}. `by`: "person" (Stop, or a
 //     message sent now), "host" (it stopped, or restarts for an upgrade, or can't write the conversation down) or
 //     "program" (the agent's own ended under the turn). A turn that failed with its program still there (a limit, an

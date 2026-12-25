@@ -58,7 +58,8 @@ for (const agent of ["claude", "codex"]) {
   await only("said");
 
   // ---- its program ended by something else on this computer
-  for (const [sig, why] of [["SIGTERM", "something on this computer ended your program"], ["SIGKILL", "something on this computer ended your program"]]) {
+  for (const sig of ["SIGTERM", "SIGKILL", "SIGINT"]) {
+    const why = "something on this computer ended your program";
     await running();
     process.kill(pids.get(agent), sig); await idle();
     ok(ends().at(-1).outcome === "error" && ends().at(-1).ended?.by === "program" && ends().at(-1).ended.why === "signal", `${agent}: its program ended by ${sig}: the log says so`, ends().at(-1));

@@ -9,6 +9,8 @@
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "compact …" its context is compacted before the reply
 //   "exits N"   a Bash call that goes on, and then the program itself exits with that code, saying nothing
+//   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
+//               result, and exits 0)
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
@@ -75,6 +77,12 @@ async function want(command, cancel = false) {
   act(a.updatedInput?.command ?? command);
   return "did it";
 }
+process.on("SIGINT", () => {
+  out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "The user doesn't want to proceed with this tool use. STOP what you are doing and wait for the user to tell you how to proceed." }] } });
+  out({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } });
+  result({ type: "result", subtype: "error_during_execution", is_error: true, result: "" });
+  setTimeout(() => process.exit(0), 100);
+});
 let n = 0;
 const queue = [];
 let busy = false, behind = null;
