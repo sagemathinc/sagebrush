@@ -43,3 +43,26 @@ cases = {
 }
 for group in cases.values():
     run(*group)
+
+# like=: a matrix is an array there, and the result is no matrix for it
+def like(name, f):
+    try: r = f(np.matrix([[1, 2], [3, 4]]))
+    except Exception as e: print("like", name, type(e).__name__, e)
+    else: print("like", name, type(r).__name__, r.dtype, r.tolist())
+like("array", lambda m: np.array([1, 2], like=m))
+like("asarray", lambda m: np.asarray([1, 2], float, like=m))
+like("asanyarray", lambda m: np.asanyarray([1, 2], like=m))
+like("asanyarray of a matrix", lambda m: np.asanyarray(m, like=m))
+like("array subok", lambda m: np.array(m, subok=True, like=m))
+like("array ndmax", lambda m: np.array(m, ndmax=2, like=m))
+like("zeros", lambda m: np.zeros(2, like=m))
+like("ones", lambda m: np.ones(2, int, like=m))
+like("full", lambda m: np.full(2, 7, like=m))
+like("empty", lambda m: np.empty(0, like=m))
+like("arange", lambda m: np.arange(3, like=m))
+like("eye", lambda m: np.eye(2, like=m))
+like("identity", lambda m: np.identity(2, like=m))
+like("fromiter", lambda m: np.fromiter([1, 2], int, like=m))
+like("fromiter count", lambda m: np.fromiter(iter([1, 2, 3]), float, 2, like=m))
+like("fromiter a list", lambda m: np.fromiter([1], int, like=[1]))
+like("a list", lambda m: np.array([1], like=[1]))
