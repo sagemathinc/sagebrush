@@ -80,11 +80,33 @@ const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "a
 export type ReleaseRefused = { pairs: RefPair[]; retried: boolean; person: boolean; at: number; checked?: true };
 /** A checked refusal's outcome, for releaseChecked: the pairs to send again (none: done), with what they were. */
 export type ReleaseResend = { pairs: RefPair[]; retried: boolean; person: boolean; at: number };
-const isRelease = (r: OutboxRecord) => r.op.op === RELEASE_OP;
+export const isRelease = (r: OutboxRecord) => r.op.op === RELEASE_OP;
 /** A document key declaration (sync-dockeys.ts): like a release, an index-only record no logged op made. */
-const isDocKey = (r: OutboxRecord) => r.op.op === DOC_KEY_OP;
+export const isDocKey = (r: OutboxRecord) => r.op.op === DOC_KEY_OP;
 /** A record's sealed form (sync-seal.ts), kept in meta beside it until its record goes: the bytes every resend sends. */
 const sealedKey = (ns: string, dseq: number) => `sync:${ns}:sealed:${String(dseq).padStart(16, "0")}`;
+/**
+ * (the rebuild, sync-rebuild.ts `done`) The envelope chain put where the server's log, read back and verified to its end,
+ * has it: `last` is this device's newest op there (none: it has none).  Nothing is in flight then, so every sealed form
+ * kept is of an op the log has (matched already) or of one never decided: all dropped, what is left sealed again after
+ * `last`, under the chain's head then.
+ */
+export function rechain(meta: IDBObjectStore, ns: string, last: SealedPrev | undefined) {
+  meta.delete(IDBKeyRange.bound(`sync:${ns}:sealed:`, `sync:${ns}:sealed;`, false, true));
+  if (last) meta.put({ dseq: last.dseq, hash: last.hash } satisfies SealedPrev, `sync:${ns}:sealedPrev`);
+  else meta.delete(`sync:${ns}:sealedPrev`);
+}
+/** Release records' pairs, to be made into records again as if their refusal had been checked (the client's `releases`,
+ * at the log's end): what a rebuild took from the outbox, or passed over in the scan's place, of the person's requests. */
+export async function releaseAgain(meta: IDBObjectStore, ns: string, list: ReleaseRefused[]) {
+  if (!list.length) return;
+  const k = key(ns, "releaseRefused");
+  meta.put([...(((await req(meta.get(k))) as ReleaseRefused[] | undefined) ?? []), ...list], k);
+}
+/** Release record `dseq` gone from the outbox: the next may be made. */
+export async function releaseGone(meta: IDBObjectStore, ns: string, dseq: number) {
+  if (((await req(meta.get(key(ns, "releaseOut")))) as number | undefined) === dseq) meta.delete(key(ns, "releaseOut"));
+}
 /** This device's newest accepted envelope (the per-device chain's last link): its dseq and hash. */
 export type SealedPrev = { dseq: number; hash: string };
 /** The server holds other bytes for one of this device's sealed dseqs than the ones it kept: the log isn't this
@@ -981,7 +1003,11 @@ export class Outbox {
           }
         } else {
           out.delete([this.ns, d.dseq]);
-          if (sealed) meta.delete(sealedKey(this.ns, d.dseq));
+          // (what was sealed after it names its envelope, which the log will never have: sealed again)
+          if (sealed) {
+            meta.delete(sealedKey(this.ns, d.dseq));
+            undecidedFrom = Math.min(undecidedFrom ?? Infinity, d.dseq + 1);
+          }
           t.count--;
           t.bytes -= recordBytes(r);
           t.charged -= chargeOf(r);

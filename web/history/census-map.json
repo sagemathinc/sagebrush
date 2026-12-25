@@ -397,7 +397,7 @@
    "class": "NOT-SOURCE",
    "why": "meta and syncIndex only (the sweep's first-sight stamps and walk position, e2e PR 5d): no source store"
   },
-  "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });": {
+  "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "meta only (the sealed files' address map)"
   },
