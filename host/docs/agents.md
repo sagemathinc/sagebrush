@@ -178,6 +178,9 @@ again behind that, at the first ask after a start and then hourly, and a differe
 Codex keeps what a turn chose (its model, its thinking level, the level for another model too) for the thread's next
 turns. When the person goes back to no choice, the host names the default in the turn itself, so the default is what runs.
 
+An agent is told which model and thinking level it runs as: Claude Code and Codex after the first message of a
+conversation, and again after a change or a compaction; an open model in its instructions.
+
 ## Sessions and threads
 
 Each conversation has its own Claude Code session, kept across processes:

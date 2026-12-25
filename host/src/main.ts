@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
@@ -260,8 +261,19 @@ export function startHost(o: HostOptions) {
   const standingGiven = new Map<string, string>();
   /** each conversation's agent when it was last given anything */
   const givenTo = new Map<string, ChatAgent>();
+  // (which model and thinking level an agent runs as: said with its first message, and again when it's another, or its
+  //  context was compacted. An open model is told in its instructions)
+  const runsSaid = new Map<string, string>(), runsGiven = new Map<string, string>();
+  const runsNote = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }): string => {
+    if (meta.agent === "open") return "";
+    const r = choices.runs(meta.agent, meta.agent === "claude" ? claudeModel(meta.model) : meta.model, meta.effort), had = runsSaid.get(meta.id);
+    const as = [r.model && (r.name && r.name !== r.model ? `${r.name} (${r.model})` : r.model), r.effort && `thinking level ${r.effort}`].filter(Boolean).join(", ");
+    if (!as || had === as) return "";
+    runsGiven.set(meta.id, as);
+    return `\n\n---\n[You ${had === undefined ? "" : "now "}run as ${as}.]`;
+  };
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: ChatAgent; model?: string }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }, text: string, given: string) => {
     // (another agent now: it starts from a new context)
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
@@ -273,10 +285,10 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + (clones?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent);
+    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + runsNote(meta);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
@@ -331,8 +343,8 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
-      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);

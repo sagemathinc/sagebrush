@@ -31,6 +31,7 @@
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
+// What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
@@ -204,7 +205,12 @@ for await (const chunk of process.stdin) {
       else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
-    if (m.type === "user") { queue.push(String(m.message?.content ?? "")); void pump(); }
+    if (m.type === "user") {
+      // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
+      const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");
+      queue.push(text); void pump();
+    }
   }
 }
 while (busy) await sleep(20);

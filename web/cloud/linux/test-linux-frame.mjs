@@ -62,7 +62,9 @@ const commands = new Map();
 //  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
 //  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
 //  which a turn's overrides change for its next turns, as Codex keeps them)
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0 };
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0, runs: [] };
+// (a message's own words: what the frame says after them of what the agent runs as goes to F.runs)
+const said = (whole) => { const text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, ""); if (text !== whole) F.runs.push({ text, says: whole.slice(text.length).trim() }); return text; };
 // (Codex's model catalog, as codex debug models prints it: alpha the default)
 const CATALOG = { models: [
   { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
@@ -94,8 +96,8 @@ function fakeClaude(args, idx) {
   F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
   async function onUser(content) {
     // (words alone, or blocks: the pictures, each after its label, then the words)
-    const text = typeof content === "string" ? content : content.at(-1).text;
-    if (typeof content !== "string") F.blocks.push(content);
+    const text = said(typeof content === "string" ? content : content.at(-1).text);
+    if (typeof content !== "string") F.blocks.push([...content.slice(0, -1), { type: "text", text }]);
     // (a line its stdin doesn't take)
     if (text === "unwritable") throw new Error("stdin closed");
     F.prompts.push(text);
@@ -141,8 +143,8 @@ function fakeCodex(chat) {
       reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
     } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      const text = m.params.input.at(-1).text, th = F.threads[m.params.threadId];
-      F.codexInputs.push(m.params.input);
+      const text = said(m.params.input.at(-1).text), th = F.threads[m.params.threadId];
+      F.codexInputs.push([...m.params.input.slice(0, -1), { type: "text", text }]);
       if (m.params.model) th.model = m.params.model;
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
@@ -619,6 +621,14 @@ try {
   const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
   ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === "alpha" && sent75?.effort === "medium" && i75.length === 1 && i75[0].model === "alpha" && i75[0].effort === "medium",
     "  ...it goes back to what Codex runs by default, as the menu says (alpha, medium), not on what the thread kept (beta, high)", { i74, i75, sent75 });
+  // ---- what an agent is told it runs as: with its first message, and after a change; not with each
+  const runs = async (text) => (JSON.parse(await evalIn(G, "JSON.stringify(__fake.runs)")).findLast((x) => x.text === text) ?? {}).says;
+  ok(await runs("hello") === "---\n[You run as Beta (beta), thinking level high.]" && await runs("again") === "---\n[You now run as Alpha (alpha), thinking level medium.]", "  ...and is told each time it's another", [await runs("hello"), await runs("again")]);
+  await codexTurn(740, "m1", "", "", "and again");
+  ok(await until(() => finished(740, "completed"), 5000) && await runs("and again") === undefined, "  ...and not when it's the same");
+  await turn(741, "m2", "high", "claude here"); await until(() => finished(741, "completed"), 5000);
+  await turn(742, "m2", "high", "claude there");
+  ok(await until(() => finished(742, "completed"), 5000) && await runs("claude here") === "---\n[You run as Opus 5.6 (claude-opus-5-6), thinking level high.]" && await runs("claude there") === undefined, "Claude Code is told the same way, once", await runs("claude here"));
 
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);

@@ -229,8 +229,9 @@ for await (const chunk of process.stdin) {
       if (p.model) on.model = p.model;
       if (p.effort) on.effort = p.effort;
       const id = `tu${++turnN}`;
-      const text = String(p.input?.[0]?.text ?? "");
-      log({ turnStart: { text, model: p.model ?? null, effort: p.effort ?? null } });
+      // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
+      const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });
       // (what the host puts first when the last turn was cut off isn't part of what's asked)

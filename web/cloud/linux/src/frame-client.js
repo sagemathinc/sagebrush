@@ -829,6 +829,7 @@ function runsOn(me, t) {
 function claudeLine(me, m) {
   if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.said.get(id); me.said.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
   me.meter.note(m);
+  if (m.type === "system" && m.subtype === "compact_boundary") untold(me.chat);
   if (m.type === "rate_limit_event") me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
   // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
   if (m.type === "result") me.meter.result(m, me.model, me.effort);
@@ -867,6 +868,20 @@ function writeBytes(me, bytes) {
   me.writes = next.catch(() => {});
   return next;
 }
+/** What the agent of this chat runs as, for the end of the message it's given: once, and again when it's another, or when
+ *  what it was told may be gone (a clear, a compaction). `own`: the turn has a session the chat doesn't keep. */
+function runsNote(id, own, model, name, effort) {
+  const as = [model && (name && name !== model ? `${name} (${model})` : model), effort && `thinking level ${effort}`].filter(Boolean).join(", ");
+  const c = own ? {} : chatOf(id), had = c.told;
+  if (!as || had === as) return "";
+  if (!own) { c.told = as; putChat(id, c); }
+  return `\n\n---\n[You ${had === undefined ? "" : "now "}run as ${as}.]`;
+}
+const untold = (id) => { const c = chatOf(id); if (c.told !== undefined) { delete c.told; putChat(id, c); } };
+const ownSession = (id, t) => (clears.get(id) ?? 0) !== t.cleared;
+const claudeName = (id) => { const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id); return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id; };
+// (each model's thinking level when none is chosen, as Claude Code said it here)
+const claudeLevels = () => { try { return JSON.parse(localStorage.getItem("lf-claude-levels") ?? "{}") || {}; } catch { return {}; } };
 function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, pictures }) {
   const t = newTurn(tid, "claude", id, "claude");
   const model = claudeModel(wanted);
@@ -894,10 +909,12 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
       if (!a) return;
       if (typeof a.model === "string") me.model ??= a.model.slice(0, 64);
       me.effort = typeof a.effort === "string" ? a.effort.slice(0, 16) : null;
+      if (!effort && okArg(me.effort) && a.model === model) { const l = claudeLevels(); if (l[model] !== me.effort) try { localStorage.setItem("lf-claude-levels", JSON.stringify({ ...l, [model]: me.effort })); } catch {} }
       runsOn(me, me.owner);
     });
     mine.pending++;
-    await writeLine(mine, prompt, pictures);
+    const level = effort || claudeLevels()[model];
+    await writeLine(mine, prompt + runsNote(id, ownSession(id, t), model, claudeName(model), okArg(level) ? level : ""), pictures);
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
@@ -1037,6 +1054,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
       const it = pr.item;
       if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") t.started(it.id, label(it), what(it));
       else if (m.method === "item/completed" && it) {
+        if (it.type === "contextCompaction") untold(id);
         if (it.type === "agentMessage" && it.text) t.text(`codex:${mine?.thread ?? "t"}:${String(it.id).slice(0, 100)}`, it.text);
         else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) t.emit({ type: "thinking_delta", text: r }); }
         else if (TOOLISH.has(it.type)) {
@@ -1098,8 +1116,8 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     mine.moved = null;
     if (im || ie) { const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }; told = JSON.stringify(e); t.emit(e); }
     mine.turn = hooks;
-    await start(prompt, shown);
-  })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
+    await start(prompt + runsNote(id, ownSession(id, t), im, codexModels.find((x) => x.slug === im)?.name ?? im, ie), shown);
+  })().catch((e) => t.end("error", `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {
       const me = mine;
