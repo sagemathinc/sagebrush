@@ -253,7 +253,7 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = dict(parts.METHODS)
-        self.s3_generics = _generics(self.s3_methods)       # (the functions one of them may be for)
+        self.s3_generics = parts.generics(self.s3_methods)  # (the functions one of them may be for)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -1575,13 +1575,6 @@ def _any_class(args):
         if attrs and "class" in attrs:
             return True
     return False
-
-
-def _generics(methods):
-    if not methods:
-        return frozenset()
-    from .dispatch import generics
-    return generics(methods)
 
 
 def _control_arg(call, index):

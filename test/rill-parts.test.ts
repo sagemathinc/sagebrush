@@ -331,14 +331,15 @@ def parts():
     return sorted(m for m in sys.modules if m.startswith("_rill.parts.") and not m.startswith("_rill.parts.names"))
 def cell(src):
     _rill.run_cell(src)
-    print(parts(), "_rill.adapt" in sys.modules)
+    # (nor adapt.py, nor dispatch.py, though the part has methods: R's start would hold them)
+    print(parts(), "_rill.adapt" in sys.modules, "_rill.dispatch" in sys.modules)
 _rill.reset()
 cell("x <- 1:3; names(x) <- c('a', 'b', 'c'); x; nchar('abc'); ls(); exists('clamp')")
 cell("f <- function(v) clamp(v)")
 cell("invisible(clamp(1))")
 `);
     assert.equal(out.split("\n").filter((l) => l.startsWith("[]") || l.startsWith("['")).join("\n"),
-      "[] False\n[] False\n['_rill.parts.form', '_rill.parts.form.form', '_rill.parts.form.joined'] True");
+      "[] False False\n[] False False\n['_rill.parts.form', '_rill.parts.form.form', '_rill.parts.form.joined'] True False");
   });
   // (the tree's own parts, by their names files, the same: only names at R's start, one line for each in a sorted list)
   const names = join(ROOT, "lib", "_rill", "parts", "names");

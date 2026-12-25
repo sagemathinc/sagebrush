@@ -13,12 +13,11 @@ import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .dispatch import OPS
 from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames,
                    _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named, _Promise)
 from .mem import reserve
 from .statjoin import as_double, has_class, sort_strings
-from .parts import FUNCTIONS, PARTS
+from .parts import FUNCTIONS, OPS, PARTS
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
                      RVector, SpecialFrame, Sym, sym)
 

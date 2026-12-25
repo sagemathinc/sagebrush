@@ -65,3 +65,14 @@ def table(own, theirs):
     out = Table((name, v) for name, v in own.items() if name not in theirs)
     out.theirs = theirs
     return out
+
+
+# (the group Ops; here, not in dispatch.py, as R's start needs it with the first part that has a method)
+OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
+
+
+def generics(methods):
+    """The functions these methods ("generic.class") can be for: what stands before any of a name's dots, and for one
+    of the group Ops each operator.  No other function has to look for a method (eval.Session._apply)."""
+    out = {key[:i] for key in methods for i, c in enumerate(key) if c == "."}
+    return out | OPS if "Ops" in out else out

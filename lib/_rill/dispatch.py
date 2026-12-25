@@ -4,6 +4,7 @@ dispatch does for these generics.  Base R's own classes stay in Rill's own code;
 up here, and those of Rill's parts (parts/), which hold for any generic and for replacement functions.
 """
 
+from .parts import OPS
 from .values import Lang, sym
 
 
@@ -19,13 +20,6 @@ def method_for(sess, generic, value):
         return None
     from .library import s3_method
     return s3_method(sess, generic, cls.data)
-
-
-def generics(methods):
-    """The functions these methods ("generic.class") can be for: what stands before any of a name's dots, and for one
-    of the group Ops each operator.  No other function has to look for a method (eval.Session._apply)."""
-    out = {key[:i] for key in methods for i, c in enumerate(key) if c == "."}
-    return out | OPS if "Ops" in out else out
 
 
 def _applied(f, sess, e, args):
@@ -99,9 +93,6 @@ def print_method(sess, value):
         return False
     f(sess, Lang(sym("print"), [(None, sym("x"))]), [(None, value)])
     return True
-
-
-OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
 
 
 def ops_method(sess, op, e1, e2, call):
