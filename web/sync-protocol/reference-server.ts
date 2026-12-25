@@ -52,6 +52,7 @@ interface Session { account: string; expires: number }
 interface Client { writer: string; next_cseq: number; last_id: string; fgen: number; claimed_at: number }
 interface Range { first_cseq: number; last_cseq: number; first_id: string; last_id: string; seq: number; ids: string[] }
 interface Stored { seq: number; epoch: number; author: string; writer: string; device: string; recv: number; envs: string; body: Uint8Array; chain: string }
+const TAKEN = 200;
 interface Doc {
   doc: string;
   kind?: string;
@@ -462,7 +463,7 @@ export class ReferenceServer {
     }
     if (t === "doc_claim" || t === "doc_fence" || t === "batch" || t === "pull" || t === "clear") {
       this.owner(a, m.owner);
-      this.notPlain(a, m.doc);
+      this.notPlain(a, m.doc, t === "pull");
     }
     if (t === "ops") {
       fields(m, ["t", "req", "ops"], "ops");
@@ -545,12 +546,19 @@ export class ReferenceServer {
     a.plain = { seq, docs: new Map([...docs].map((d) => [d, ix.gone.has(d) && !ix.byId.has(d)])) };
   }
   /** A document synced in the clear before the key chain is refused for good: as a deleted one if it was, else for its
-   * notebook to sync on as a new document (`plain_doc`), with how far it goes: its last seq, 0 for one only listed. */
-  private notPlain(a: Account, doc: unknown) {
+   * notebook to sync on as a new document (`plain_doc`), with how far it goes: its last seq, 0 for one only listed; and, to a
+   * pull (`taken`), how many patches it had taken of each client (as the cloud's server: doc.ts takenOf). */
+  private notPlain(a: Account, doc: unknown, taken = false) {
     const gone = a.plain?.docs.get(String(doc));
     if (gone === undefined) return;
     if (gone) throw new SyncError("unknown_doc", "this document was deleted");
-    throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc", head: a.docs.get(String(doc))?.head ?? 0 });
+    throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc", head: a.docs.get(String(doc))?.head ?? 0, ...(taken ? this.takenOf(a.docs.get(String(doc))) : {}) });
+  }
+
+  /** How many patches a document has taken of each client in its epoch, at most TAKEN clients of them. */
+  private takenOf(d: Doc | undefined): { clients: [string, number][]; more?: true } {
+    const all = [...(d?.clients ?? [])].map(([c, x]): [string, number] => [c, x.next_cseq - (d!.ranges.get(c)?.[0]?.first_cseq ?? 1)]).filter(([, n]) => n > 0).sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    return { clients: all.slice(0, TAKEN), ...(all.length > TAKEN ? { more: true } : {}) };
   }
 
   /** An account that takes writes and reads: active, not being deleted. */

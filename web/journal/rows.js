@@ -212,6 +212,8 @@ async function releaseDebt(st, { count, bytes }) {
 export async function acked(st, id, { gen, client, upTo, epoch, req }) {
   const reg = await registered(st, id), slot = reg && (await rq(st.get(rowKey(reg.h, "s"))))?.v;
   if (!slot) return 0;
+  // (it goes as another document now (goesAs): an answer of the one it was sent to before says nothing of there)
+  if (await rq(st.get(rowKey(reg.h, "w")))) return 0;
   let n = 0, bytes = 0;
   // (with a request: only the rows that request carried, in its epoch (the correctness review's A4 on 2c-3); a later resend re-marks them)
   const mine = (r) => req === undefined || (r.v.sent?.req === req && r.v.sent?.epoch === epoch);
@@ -251,10 +253,10 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
  * one under the same id refuses the page; then the cursor is `next`.  A document not started here yet is started with
  * `start` ({client}), no root of its own: the server's patches are its history.  `place`: where the page is from, noted
  * in the start.  `wire`: the document the page is of, for one that goes as another (goesAs), null for one that doesn't: refused if that changed, and
- * a patch of the page still waiting here to be sent isn't any more (the server has it, whoever sent it); and one new here
- * that the document refused before had (`old`), where this device was found `behind` it (goesAs), is what it lacked: it
- * isn't behind any more.  Resolves {j,
- * applied, fresh: the patches stored now, own: whether a debt was released}; refused (thrown, with `refusal`, and `moved`
+ * a patch of the page still waiting here to be sent isn't any more (the server has it, whoever sent it); and what this
+ * device still lacks of the document refused before (`need`: goesAs) is counted again.  Resolves {j,
+ * applied, fresh: the patches stored now, own: whether a debt was released, ask: whether that document is to be asked
+ * again for what else it had}; refused (thrown, with `refusal`, and `moved`
  * if another tab went on meanwhile), nothing of it is written. */
 export async function applyPage(st, id, { expect, next, rows, start, place, wire, noun = "notebook" }) {
   const reg = await registry(st, id, true);
@@ -287,13 +289,15 @@ export async function applyPage(st, id, { expect, next, rows, start, place, wire
   if (fresh.length) changes.j = { j };
   changes.k = next;
   const own = here.length ? await arrived(st, reg, here, changes) : 0;
-  if (w?.behind && fresh.some((r) => r.old)) {
-    const { behind: _b, had: _h, ...rest } = w;
-    changes.w = rest;
-    await noted(st);
+  if (w?.need && fresh.length) {
+    const need = await lacking(st, id, m, w.need);
+    if (canon(need) !== canon(w.need)) {
+      changes.w = needing(w, need, w.more);
+      await noted(st);
+    }
   }
   await setMeta(st, reg, changes);
-  return { j, applied: fresh.length, fresh, own: own > 0 };
+  return { j, applied: fresh.length, fresh, own: own > 0, ask: !!changes.w?.ask };
 }
 
 // ---- a document that goes as another one (doc-sync.ts: an account's readable documents are refused for good once it is
@@ -324,10 +328,24 @@ async function arrived(st, reg, rows, changes) {
   return own;
 }
 
-// (when a patch was made, by its device's clock: its id's first part)
-const madeAt = (time) => parseInt(time.slice(0, 11), 36);
-/** How far a device's clock may be from the server's before patches of its own are taken for another device's (goesAs). */
-export const CLOCKS_MS = 10 * 60_000;
+/** How many of the clients whose patches a device lacks are kept (goesAs): the metadata's 4 KiB hold them. */
+export const NEED_KEPT = 32;
+// (of `clients` ([[client, n]]: the first n patches of each), those of which this device holds fewer: a client's patches
+// come in order, so as many as were taken of it are all of them)
+async function lacking(st, id, m, clients) {
+  const held = new Map(), key = m && syncedKey(id, m.n);
+  if (key) for (const [, time] of await rq(st.getAllKeys(IDBKeyRange.bound([key, ""], [key, "\uffff"])))) {
+    const c = clientOf(time);
+    held.set(c, (held.get(c) ?? 0) + 1);
+  }
+  return clients.filter(([c, n]) => (held.get(c) ?? 0) < n);
+}
+// (`w` with what is lacked, `need`; with `more`, there may be other clients: asked for once these are here)
+function needing(w, need, more) {
+  const { need: _n, more: _m, ask: _a, ...rest } = w, kept = need.slice(0, NEED_KEPT);
+  more = more || need.length > NEED_KEPT;
+  return { ...rest, ...(kept.length ? { need: kept, ...(more ? { more: 1 } : {}) } : more ? { ask: 1 } : {}) };
+}
 /** From now on the document goes to the server at `place` (an account's generation) as its document `doc`, its patches
  * carried by the patches of a client of its own there, `client` (`w`: {place, doc, client, last}; doc-sync.ts).  With
  * `whole`, all of it goes again: the pull cursor forgotten, and an l row made, at its own j, for every patch of its synced
@@ -335,19 +353,16 @@ export const CLOCKS_MS = 10 * 60_000;
  * changes: its id, its history, its record and its slot's client are what they were, so open tabs go on.  Idempotent:
  * already so, nothing is written; or, with `past`, a cursor the server's document doesn't reach, unless it is still there.
  *
- * `refused`: this one follows a document refused for good, whose last seq is `head`, where the server says it.  More than
- * this device had read and sent of it, there are patches in it that only another device has: `behind`, until
- * one comes.  Not said, it isn't known: `behind` too, with `had`, what to compare it with once it is
- * (behindOf).  What this device had read is its cursor (in `had` while the document asked for is still its own); what it had sent
- * since isn't stored, only that a patch was acknowledged, so its own patches made since the cursor's batch are taken for a
- * batch each, and one is even where the clocks disagree: rather nothing said than a device waited for that doesn't exist.
+ * `refused`: this one follows a document refused for good.  What only another device has of that one can't be had here until
+ * that device sends it: `taken` ({clients: [[client, n]], more}), what the server had taken of each client, says of which this
+ * device holds less, `need`, until it comes (applyPage).  Not said, it is to be asked (`ask`: tookOf).
  * Resolves how many patches go again. */
-export async function goesAs(st, id, { place, doc, client, whole = true, refused = false, head = undefined, past = undefined }) {
+export async function goesAs(st, id, { place, doc, client, whole = true, refused = false, taken = undefined, past = undefined }) {
   const reg = await registry(st, id, true), row = async (L) => (await rq(st.get(rowKey(reg.h, L))))?.v ?? null;
-  const w = await row("w"), k = await row("k"), m = await row("m"), slot = await row("s");
+  const w = await row("w"), k = past ? await row("k") : null, m = await row("m"), slot = await row("s");
   if (past ? canon(k) !== canon(past) : w && w.place === place && w.doc === doc) return 0;
   const changes = {};
-  let n = 0, own = 0, mine = 0;
+  let n = 0;
   if (whole) {
     changes.k = null;
     if (m && slot) {
@@ -357,7 +372,6 @@ export async function goesAs(st, id, { place, doc, client, whole = true, refused
         if (!Number.isSafeInteger(r.j) || (had !== undefined && had !== r.time)) throw refusedWith("a version of this notebook has no place of its own in its history: it isn't sent again");
         if (had !== undefined) continue;
         waiting.set(r.j, r.time);
-        if (clientOf(r.time) === slot.client) { mine = 1; if (madeAt(r.time) >= (k?.recv ?? 0) - CLOCKS_MS) own++; }
         st.put(rowOf(seqKey(reg.h, "l", r.j), { time: r.time, gen: 0, client: clientOf(r.time), cseq: 0, bytes: rowCharge([r.nb, r.time], { env: r.env, j: r.j }), again: 1 }));
         n++;
       }
@@ -365,19 +379,18 @@ export async function goesAs(st, id, { place, doc, client, whole = true, refused
       changes.s = { ...slot, again: (slot.again ?? 0) + n };
     }
   }
-  const had = w ? (w.place === place ? w.had : undefined) : whole && slot && (m?.place ?? place) === place ? (k?.after ?? 0) + Math.max(own, mine) : undefined;
-  const behind = w?.behind ?? (refused && had !== undefined && !(head <= had) ? 1 : undefined);
-  changes.w = { place, doc, client, last: null, ...(had !== undefined && head === undefined ? { had } : {}), ...(behind ? { behind } : {}) };
+  const now = { place, doc, client, last: null };
+  changes.w = refused ? (taken ? needing(now, await lacking(st, id, m, taken.clients), taken.more) : { ...now, ask: 1 })
+    : w ? { ...now, ...(w.need ? { need: w.need } : {}), ...(w.more ? { more: 1 } : {}), ...(w.ask && w.place === place ? { ask: 1 } : {}) } : now;
   await setMeta(st, reg, changes);
   await noted(st);
   return n;
 }
-/** The last seq, `head`, of the document that was refused is known now: whether this device is `behind` it (goesAs). */
-export async function behindOf(st, id, { place, head }) {
-  const reg = await registered(st, id), w = reg && (await rq(st.get(rowKey(reg.h, "w"))))?.v;
-  if (!w || w.place !== place || w.had === undefined || !w.behind) return;
-  const { had, behind, ...rest } = w;
-  await setMeta(st, reg, { w: head > had ? { ...rest, behind } : rest });
+/** What the server had taken of the document that was refused, `taken`, is known now: what this device lacks of it (goesAs). */
+export async function tookOf(st, id, { place, taken }) {
+  const reg = await registered(st, id), row = async (L) => (await rq(st.get(rowKey(reg.h, L))))?.v ?? null, w = reg && (await row("w"));
+  if (!w || w.place !== place || !w.ask) return;
+  await setMeta(st, reg, { w: needing(w, await lacking(st, id, await row("m"), taken.clients), taken.more) });
   await noted(st);
 }
 /** The document's start noted as known to the server at `place` (its pull answered there). */
@@ -507,7 +520,7 @@ export function unackedDocs(hdb, { max = 5000, place = undefined } = {}) {
         const s = st.get(rowKey(h, "s")), id = r.time.slice(pre.length);
         if (place !== undefined) {
           const w = st.get(rowKey(h, "w"));
-          w.onsuccess = () => { const v = w.result?.v; if (v?.behind) out[v.had === undefined ? "behind" : "unsure"].push(id); };
+          w.onsuccess = () => { const v = w.result?.v; if (v?.need) out.behind.push(id); else if (v?.ask) out.unsure.push(id); };
         }
         s.onsuccess = () => {
           const v = s.result?.v;

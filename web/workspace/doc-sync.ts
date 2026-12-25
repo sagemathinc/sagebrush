@@ -26,8 +26,8 @@
 //   may be of any generation: it goes again too, before its cursor is used, which an empty answer could seem to confirm.
 //   And so does one the server has less of than this device read or sent there (it went back to older data).
 // - What only another device has (it synced in the clear after this one last read) can't be had here until that device
-//   comes: said (`behind`, rows.js goesAs), never passed over.
-import { applyPage, acked, behindOf, carried, carrier, goesAs, markSent, notePlace, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
+//   comes: said (`need`, rows.js goesAs, by what the server says it had taken of each client), never passed over.
+import { applyPage, acked, carried, carrier, goesAs, markSent, notePlace, readCursor, readJournal, recordClaim, syncedKey, tookOf, unsent } from "../notebook/journal-rows.js";
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
 // @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
@@ -81,11 +81,12 @@ export function notebookOf(doc: string): string {
 const placeOf = (link: DocLink) => link.place ?? link.owner;
 /** The times a client's place in the document is asked again without one of its patches going through. */
 const CARRY_TRIES = 5;
-type Wire = { place: string; doc: string; client: string; last: string | null; had?: number; behind?: number };
-/** The last seq of the document `a` refuses, from a server that says it. */
-function headOf(a: Record<string, unknown>): number | undefined {
-  const h = (a.detail as { head?: unknown } | null | undefined)?.head;
-  return Number.isSafeInteger(h) ? (h as number) : undefined;
+type Wire = { place: string; doc: string; client: string; last: string | null; need?: [string, number][]; more?: 1; ask?: 1 };
+/** What the server had taken of the document `a` refuses, by client, from one that says it (it does to a pull). */
+function takenOf(a: Record<string, unknown>): { clients: [string, number][]; more: boolean } | undefined {
+  const d = a.detail as { clients?: unknown; more?: unknown } | null | undefined, c = d?.clients;
+  if (!Array.isArray(c) || !c.every((x) => Array.isArray(x) && typeof x[0] === "string" && x[0].length <= 64 && Number.isSafeInteger(x[1]) && x[1] > 0)) return undefined;
+  return { clients: c.map(([k, n]) => [k, n]), more: d!.more === true };
 }
 /** A patch is carried as the bytes of its JSON; one longer than PIECE, which sealed could be over the server's limit for a
  * patch, in as many pieces as it takes: each in a carrying patch of its own, all in one batch, in order, after a head of
@@ -135,7 +136,7 @@ export class DocSync {
    * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
   private pulls = new Set<string>();
   private pullsOf = "";
-  // (those asked on this connection whether this device is behind the document refused, by a server that didn't say)
+  // (those whose refused document was asked on this connection what the server had taken of it, and it didn't say)
   private asked = new Set<string>();
   /** the notebooks the server had no room for when last asked: nothing of them is lost, and they go once there is room */
   readonly full = new Set<string>();
@@ -412,10 +413,10 @@ export class DocSync {
     // (another tab of this browser made it go so while this one asked)
     if (was?.place === place && was.doc !== asked) return true;
     if (!doc || doc === asked) this.stop(id, PLAIN_DOC, "this notebook can't be sent again as a new document", conn);
-    else await this.goAs(id, place, doc, { refused: true, head: headOf(a) });
+    else await this.goAs(id, place, doc, { refused: true, taken: takenOf(a) });
     return true;
   }
-  private async goAs(id: string, place: string, doc: string, o: { whole?: boolean; refused?: boolean; head?: number; past?: unknown } = {}) {
+  private async goAs(id: string, place: string, doc: string, o: { whole?: boolean; refused?: boolean; taken?: { clients: [string, number][]; more: boolean }; past?: unknown } = {}) {
     const { start } = await this.read(id);
     const n = await this.tx(id, start?.n ?? 1, (st) => goesAs(st, id, { place, doc, client: makeClientId(), ...o }));
     this.events.push({ t: "goes as", doc: id, as: doc, place, n });
@@ -426,7 +427,7 @@ export class DocSync {
     for (let tries = 0; ;) {
       const { cursor, start, wire } = await this.read(id), hdb = await this.db();
       if (!start || !wire || wire.place !== placeOf(link)) return;
-      const rows = await unsent(hdb, id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes }) as { j: number; time: string; again?: 1; sent?: object }[];
+      const rows = await unsent(hdb, id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes }) as { j: number; time: string }[];
       if (!rows.length || !this.live(id, conn)) return;
       const epoch = cursor?.epoch ?? 1, { place, doc, client } = wire;
       // (what the server has of the carrying client, asked at each flight's start and after every answer that isn't an
@@ -456,8 +457,7 @@ export class DocSync {
       for (const [i, r] of rows.entries()) {
         const env = stored[i]?.env;
         if (!env) return void this.stop(id, "invalid", "an unsent patch isn't stored", conn);
-        // (`old`: sent before, so it may be one a device that was away then waits for: rows.js applyPage)
-        const pieces = piecesOf(enc.encode(JSON.stringify({ ...env, time: r.time, parents: env.parents ?? [], ...(r.again || r.sent ? { old: 1 } : {}) }))), ws: Record<string, unknown>[] = [], bs: Uint8Array[] = [];
+        const pieces = piecesOf(enc.encode(JSON.stringify({ ...env, time: r.time, parents: env.parents ?? [] }))), ws: Record<string, unknown>[] = [], bs: Uint8Array[] = [];
         // (as many as a batch takes: a patch in pieces never over two, and never cut)
         if (envs.length && envs.length + pieces.length > LIMITS.batchPatches) break;
         const least = pieces.reduce((n, p) => n + p.length, 0);
@@ -541,13 +541,15 @@ export class DocSync {
       const known = wire?.place ?? start?.place;
       if (this.sealed && (known !== undefined ? known !== place : start && (cursor || claimed))) { await this.goAs(id, place, id); continue; }
       const doc = wire?.doc ?? id;
-      // (whether another device had more of the document refused isn't known: asked once more a connection, as the server
-      // may say it by now)
-      if (wire?.behind && wire.had !== undefined && doc !== id && !this.asked.has(id)) {
-        this.asked.add(id);
-        const old = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch: 1, after: 0, limit: 1 }), head = plainDoc(old) ? headOf(old) : undefined;
+      // (what the server had taken of the document refused isn't known, or not all of it: asked, once a connection where it
+      // doesn't say)
+      if (wire?.ask && doc !== id && !this.asked.has(id)) {
+        const old = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch: 1, after: 0, limit: 1 }), taken = plainDoc(old) ? takenOf(old) : undefined;
         if (!this.live(id, conn)) return false;
-        if (head !== undefined) await this.tx(id, start?.n ?? 1, (st) => behindOf(st, id, { place, head }));
+        // (no answer now: this notebook waits, as after any refusal that passes, so nothing is taken for complete)
+        if (old.t === "error" && TRANSIENT.has(String(old.code))) { this.refused(id, old, conn); return false; }
+        if (taken) await this.tx(id, start?.n ?? 1, (st) => tookOf(st, id, { place, taken }));
+        else this.asked.add(id);
       }
       let epoch = cursor?.epoch ?? 1;
       const after = cursor?.after ?? 0;
@@ -585,7 +587,7 @@ export class DocSync {
         await this.goAs(id, place, doc, { past: cursor });
         continue;
       }
-      if (!items.length) return this.answered(id, start, place, conn);
+      if (!items.length) return this.answered(id, start, place, conn, !!wire);
       // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
       // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
       // server gives. With an honest server, only the epoch's first batch chains from the seed (its seq inside that
@@ -599,7 +601,7 @@ export class DocSync {
       if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
       // (each patch: its envelope and its payload slice, the stored patch again; one that carries its own time or
       // parents is refused, as sync-server §5.2 says)
-      const rows: { time: string; env: Record<string, unknown>; old?: boolean }[] = [];
+      const rows: { time: string; env: Record<string, unknown> }[] = [];
       let whole = false;
       for (let i = 0; i < items.length; i++) {
         let at = 0, got: Uint8Array[] = [];
@@ -629,8 +631,7 @@ export class DocSync {
           // (sealed: a patch carried by this one, as its device made it)
           if (this.sealed && payload && isPatchId(payload.time) && Array.isArray(payload.parents) && payload.parents.every(isPatchId)) {
             whole = true;
-            const { old, ...env } = payload;
-            rows.push({ time: payload.time, env, old: old === 1 });
+            rows.push({ time: payload.time, env: payload });
             continue;
           }
           if (payload && ("time" in payload || "parents" in payload)) return this.stop(id, "invalid", "a payload with its own time or parents", conn);
@@ -658,7 +659,7 @@ export class DocSync {
           this.opts.onPage({ doc: id, applied: out.applied, at: wire ? Math.max(...out.fresh.map((r: { time: string }) => parseInt(r.time.slice(0, 11), 36))) : Math.max(...page.map((b) => b.recv)) });
         } catch {}
       }
-      if (!a.more) return true;
+      if (!a.more && !out.ask) return true;
     }
     return true;
   }

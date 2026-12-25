@@ -737,7 +737,9 @@ export function sidebarLine(s: { state: string; waiting?: number; unsent?: numbe
 /** The foot's tooltip: the server's reason code, when the line says it in words. */
 export function sidebarTitle(s: { state: string; reason?: string }, nb?: Notebooks): string | undefined {
   // (the line is cut short there)
+  if (s.state === "synced" && nb?.stopped) return `${stoppedWords(nb.stopped)}: ${nb.stopped === 1 ? "its" : "their"} changes stay in this browser (opens the Storage panel)`;
   if (s.state === "synced" && !nb?.waiting && (nb?.behind || nb?.unsure)) return `${behindWords(nb)} (Opens the Storage panel)`;
+  if (s.state === "synced" && nb?.unknown) return "It isn't known whether every notebook's edits have gone up (opens the Storage panel)";
   if (s.state === "synced" && nb?.waiting && nb.full) return "Your plan's storage is full: these edits stay in this browser, and go up once there is room (opens the Storage panel)";
   const code = s.state === "off" && s.reason ? reasonWords(s.reason).code : undefined;
   return code ? `Sync off (${code}): opens the Storage panel` : undefined;
@@ -755,10 +757,12 @@ export function foot(s: { state: string; waiting?: number; unsent?: number; unse
   let base = footOf(s, now, nb);
   if (s.state === "off" || base === "Sync off") return base;
   const k = nb?.stopped ?? 0;
-  if (k > 0) base += ` · ${k} notebook${k === 1 ? "" : "s"} can't sync`;
+  // (first where the rest is synced: the sidebar's line is cut short, and must not read as if all were)
+  if (k > 0) base = s.state === "synced" ? `${stoppedWords(k)} · ${base.replace(/^Synced/, "the rest synced")}` : `${base} · ${stoppedWords(k)}`;
   if (refused > 0) base += ` · ${refused} change${refused === 1 ? "" : "s"} couldn't sync (see "the server refused" below)`;
   return base;
 }
+const stoppedWords = (k: number) => `${k} notebook${k === 1 ? "" : "s"} can't sync`;
 /** Said while a notebook lacks what another device synced before the account was encrypted: only that device can send it. */
 const behindWords = ({ behind = 0, unsure = 0 }: Notebooks) => `Edits made on another device before encryption ${behind ? "aren't" : "may not be"} here yet${(behind || unsure) === 1 ? "" : ` (${behind || unsure} notebooks)`}. Open Sagebrush there once.`;
 // (what waits, files' changes and notebooks' edits, in words: "2 changes and edits in 3 notebooks"; "" for nothing)
@@ -789,6 +793,7 @@ function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMor
       if (hasUnsent(s)) return unsentWords(s);
       if (nb?.waiting) return nb.full ? `Storage full: ${waitingWords(0, nb)} wait` : `Syncing ${waitingWords(0, nb)}…`;
       if (nb?.behind || nb?.unsure) return behindWords(nb);
+      if (nb?.unknown) return `Notebooks not checked · files synced${s.lastSynced ? ` ${ago(now - s.lastSynced)}` : ""}`;
       // (nor plainly while a file's version stays in this browser)
       const k = s.stays, not = k?.n ? `, ${k.n} file${k.n === 1 ? "" : "s"} not${k.large === k.n ? " (too large)" : k.large ? "" : " (not sent)"}` : "";
       return `Synced${not}${s.lastSynced ? ` · ${ago(now - s.lastSynced)}` : ""}`;

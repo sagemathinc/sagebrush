@@ -182,6 +182,8 @@ const V2_TABLES = [
 ];
 /** The v3 migration's page (LIMIT-SS2B-MIGRATE-1): rows copied in one transaction, and pages a request may do. */
 const MIGRATE_ROWS = 1000;
+/** The clients takenOf names at most. */
+const TAKEN = 200;
 const MIGRATE_PAGES = 4;
 /** A batch row's text fields' bytes, as fieldsBytes counts them (UTF-8). */
 const FIELDS = "coalesce(length(CAST(author AS BLOB)), 0) + coalesce(length(CAST(writer AS BLOB)), 0) + coalesce(length(CAST(device AS BLOB)), 0) + coalesce(length(CAST(admission AS BLOB)), 0)";
@@ -2221,6 +2223,15 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // (the current epoch's only, as fence's answer: 2b r4 §2.4)
     const r = a.admission ? this.one("SELECT seq FROM batches WHERE admission = ? AND epoch = ?", a.admission, this.head().epoch) : undefined;
     return { next_cseq: c ? Number(c.next_cseq) : 1, ...(r ? { committed: Number(r.seq) } : {}), head: this.head() };
+  }
+
+  /** How many patches the document has taken of each client in its epoch, at most TAKEN clients of them: said to the owner
+   * with the refusal of a document synced in the clear (account.ts pull). */
+  async takenOf(): Promise<{ clients: [string, number][]; more?: true }> {
+    if (!this.exists()) return { clients: [] };
+    this.ensureUpgraded();
+    const rows = this.sql.exec("SELECT client, next_cseq - COALESCE((SELECT MIN(first_cseq) FROM ranges r WHERE r.epoch = c.epoch AND r.client = c.client), 1) AS n FROM clients c WHERE epoch = ? AND next_cseq > 1 ORDER BY client LIMIT ?", this.head().epoch, TAKEN + 1).toArray() as Row[];
+    return { clients: rows.slice(0, TAKEN).map((r) => [String(r.client), Number(r.n)] as [string, number]).filter(([, n]) => n > 0), ...(rows.length > TAKEN ? { more: true as const } : {}) };
   }
 
   /**

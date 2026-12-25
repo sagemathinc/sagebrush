@@ -535,7 +535,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       draw(nb);
       // (notebooks still going up once Files is synced, or lacking what another device has: read again, as nothing else
       // says when that is over)
-      if (v.state === "synced" && (nb?.waiting || nb?.behind || nb?.unsure)) setTimeout(() => { if (gen === syncGen && syncEl.isConnected) showSync(); }, NB_AGAIN_MS);
+      if (v.state === "synced" && (nb?.waiting || nb?.behind || nb?.unsure || nb?.unknown)) setTimeout(() => { if (gen === syncGen && syncEl.isConnected) showSync(); }, NB_AGAIN_MS);
     }, () => {});
   }
   // (the rows drawn by the last render, and that render's icons: an older read never paints a newer render's rows)

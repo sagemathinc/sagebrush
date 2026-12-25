@@ -2191,7 +2191,7 @@ async function goesAgain() {
     await jtx((s) => N.acked(s, id, { gen: s0.slot.gen, client: s0.slot.client, upTo: 2, epoch: 1, req: 7 }));
     const s1 = await jState(hdb, id), d1 = await N.readDebt(hdb), W = "wire-" + id, C = "c".repeat(16);
     const n = await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: C })), s2 = await jState(hdb, id), d2 = await N.readDebt(hdb);
-    check(all.length === 3 && s1.lrows === 1 && n === 2 && s2.lrows === 3 && J({ ...s2.wire, had: undefined }) === J({ place: "p:1", doc: W, client: C, last: null }) && s2.cursor === null && s2.slot.again === 2 && J(s2.slot.debt) === J(s1.slot.debt) && d2.count === d1.count && d2.bytes === d1.bytes && d2.n > (d1.n ?? 0), "goes again: every version queued, the two synced before at no debt, its client and slot as they were: " + J({ n, lrows: s2.lrows, again: s2.slot.again }));
+    check(all.length === 3 && s1.lrows === 1 && n === 2 && s2.lrows === 3 && J(s2.wire) === J({ place: "p:1", doc: W, client: C, last: null }) && s2.cursor === null && s2.slot.again === 2 && J(s2.slot.debt) === J(s1.slot.debt) && d2.count === d1.count && d2.bytes === d1.bytes && d2.n > (d1.n ?? 0), "goes again: every version queued, the two synced before at no debt, its client and slot as they were: " + J({ n, lrows: s2.lrows, again: s2.slot.again }));
     check((await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: "d".repeat(16) }))) === 0 && (await jState(hdb, id)).wire.client === C, "goes again: asked twice, nothing more");
     check(J((await N.unsent(hdb, id)).map((r) => r.time)) === J(all.map((r) => r.time)), "goes again: in its history's order");
     check((await N.unackedDocs(hdb)).ids.includes(id), "goes again: counted as waiting");
@@ -2208,6 +2208,29 @@ async function goesAgain() {
     const own = await jtx((s) => N.carried(s, id, left, to)), more = await jtx((s) => N.carried(s, id, left, to)), s4 = await jState(hdb, id), d4 = await N.readDebt(hdb);
     check(own === true && more === false && s4.lrows === 0 && s4.slot.again === 0 && s4.slot.debt.count === 0 && d4.count === d1.count - s1.slot.debt.count && !(await N.unackedDocs(hdb, { place: "p:1" })).ids.includes(id), "goes again: acknowledged, twice: its one unsent edit's debt released once, nothing waits: " + J({ slot: s4.slot, d1, d4 }));
     check((await N.unackedDocs(hdb, { place: "p:2" })).ids.includes(id), "goes again: for another place, where no server has answered for it, it waits");
+    // (what the server had taken of the document refused, by client: only those of which there is less here are waited for,
+    // until all of them are here; and an answer of the document it was sent to before takes nothing of what goes now)
+    const mine = s0.slot.client, wireOf = async () => (await jState(hdb, id)).wire, X = "x".repeat(16), Z = "z".repeat(16);
+    const again = (taken, doc) => jtx((s) => N.goesAs(s, id, { place: "p:1", doc, client: C, refused: true, taken }));
+    await again({ clients: [[mine, 3]], more: false }, W + "1");
+    const w1 = await wireOf();
+    await again({ clients: [[mine, 3], [X, 2], [Z, 1]], more: true }, W + "2");
+    const w2 = await wireOf(), b2 = await N.unackedDocs(hdb, { place: "p:1" });
+    const before = (await jState(hdb, id)).lrows, slotNow = (await jState(hdb, id)).slot;
+    const lateAck = await jtx((s) => N.acked(s, id, { gen: slotNow.gen, client: mine, upTo: 99 }));
+    check(J(w1.need) === undefined && w1.ask === undefined && J(w2.need) === J([[X, 2], [Z, 1]]) && w2.more === 1 && b2.behind.includes(id) && !b2.unsure.includes(id), "goes again: what another device alone has of the document refused, by client, and never its own: " + J([w1, w2]));
+    check(lateAck === 0 && before === 3 && (await jState(hdb, id)).lrows === 3, "goes again: a late acknowledgement of the old document takes nothing of what is to go: " + J([lateAck, before]));
+    const t = (n, c) => (Date.now() + n).toString(36).padStart(11, "0") + "_" + c, parent = all.at(-1).time, news = [t(1, X), t(2, Z), t(3, X)].map((time) => ({ time, env: { ...rows[0].env, time, parents: [parent] } }));
+    let at = null;
+    const give = async (r, k) => { const to = { epoch: 1, after: k, recv: k, chain: "c".repeat(64) }, out = await jtx((s) => N.applyPage(s, id, { expect: at, next: to, rows: r, place: "p:1", wire: W + "2" })); at = to; return [out.ask, (await wireOf()).need, (await wireOf()).ask]; };
+    const steps = [await give(news.slice(0, 1), 1), await give(news.slice(1, 2), 2), await give(news.slice(2), 3)];
+    check(J(steps) === J([[false, [[X, 2], [Z, 1]], undefined], [false, [[X, 2]], undefined], [true, undefined, 1]]), "goes again: a part of it isn't all of it; and with others unnamed, they are asked for then: " + J(steps));
+    const u3 = await N.unackedDocs(hdb, { place: "p:1" });
+    await jtx((s) => N.tookOf(s, id, { place: "p:1", taken: { clients: [[X, 2]], more: false } }));
+    const u4 = await N.unackedDocs(hdb, { place: "p:1" }), w4 = await wireOf();
+    check(u3.unsure.includes(id) && !u3.behind.includes(id) && !u4.unsure.includes(id) && !u4.behind.includes(id) && w4.ask === undefined && w4.need === undefined, "goes again: and nothing is waited for once it is all here: " + J(w4));
+    await again(undefined, W + "3");
+    check((await wireOf()).ask === 1, "goes again: a server that doesn't say: to be asked");
     await close(st);
   });
   close(w);
