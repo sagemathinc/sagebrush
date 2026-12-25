@@ -39,6 +39,10 @@ export type DelegateTask = {
   loaded: boolean;
   // (the turn its next untagged turn event belongs to: the agent records them without turn_id)
   turn: string | null;
+  /** the task's seq at which each of its turns began, by turn_id */
+  starts: Map<string, number>;
+  /** the last seq heard of it, though its thread may not be read that far */
+  heard: number;
 };
 
 // (noteBytes: Ask for changes' note, UTF-8 bytes; the agent takes up to 64 KiB, the page asks for less)
@@ -477,6 +481,11 @@ export class DelegateTasks {
     this.changed();
   }
 
+  /** The task's last seq as far as this page knows, its thread read or not. */
+  seqOf(id: string): number {
+    const t = this.task(id);
+    return t ? Math.max(t.heard, t.entry.seq, t.thread.applied_seq) : 0;
+  }
   /** A task's thread read from the agent: tasks.get from what this page has, page by page, until its seq. */
   open(id: string): Promise<void> {
     const held = this.loading.get(id);
@@ -515,6 +524,7 @@ export class DelegateTasks {
     try { n = taskNotice(params); } catch { return; }
     const t = this.task(n.task);
     if (!t) { if (!this.off) void this.refresh().catch(() => {}); return; }
+    t.heard = Math.max(t.heard, n.seq);
     if (!t.loaded || this.off) {
       if ("event" in n) chipOfEvent(t, n.event, n.seq);
       this.changed();
@@ -740,7 +750,7 @@ export class DelegateTasks {
 
 function fresh(entry: TaskEntry): DelegateTask {
   const { reason, reason_code, ...rest } = entry;
-  return { entry: rest, thread: newThread("task:" + entry.task, entry.title), proposal: null, skipped: 0, loaded: false, turn: null, ...(reason !== undefined ? { reason } : {}), ...(reason_code !== undefined ? { code: reason_code } : {}) };
+  return { entry: rest, thread: newThread("task:" + entry.task, entry.title), proposal: null, skipped: 0, loaded: false, turn: null, starts: new Map(), heard: 0, ...(reason !== undefined ? { reason } : {}), ...(reason_code !== undefined ? { code: reason_code } : {}) };
 }
 
 // (a task's chip, its entry, moves only forward: one rule for its events, tasks.list and tasks.get. The entry's seq is
@@ -796,6 +806,7 @@ function take(t: DelegateTask, e: TaskLogEntry): boolean {
   // (a turn's events, untagged by the agent, belong to the turn its last turn_started began; tagged ones to their own)
   if (d.type === "turn_started" || !t.turn) t.turn = "s" + e.seq;
   const turn_id = typeof d.turn_id === "string" ? d.turn_id : t.turn;
+  if (!t.starts.has(turn_id)) t.starts.set(turn_id, e.seq);
   apply(th, { ...d, seq: e.seq, turn_id } as unknown as TurnEvent);
   if (d.type === "turn_finished") t.turn = null;
   th.applied_seq = e.seq;

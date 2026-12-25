@@ -6,8 +6,9 @@
 //     Task… instead of Send): off while the box is empty; a dialog with no editor says what will happen, with the
 //     documents (the file open in the pane, editable) and, folded under Options, where it runs (this computer) and
 //     May run code (only if the grant may, frozen at Start; said outside Options while ticked); the title is the task's first line;
-//   - the Tasks list under the chats, each with its chip;
-//   - a task's view in place of the chat: its status, its thread (the agent's turns), and its proposal's card, which
+//   - the Tasks list under the chats, each with its chip, under a heading that folds it; the merged and closed ones
+//     behind a line of their own;
+//   - a task's view in place of the chat: its status, its thread (what the person asked, and the agent's turns), and its proposal's card, which
 //     opens the proposal view (the review chunk's) in a dialog, with its actions: Merge (delegate-merge.ts: each
 //     conflict picked first; an incomplete one said on the task's chip, and a kept one finished after a reload),
 //     Close, and Ask for changes (S3 P2: a note, with the person's current versions of the task's own files, back to
@@ -55,6 +56,7 @@ export const DELEGATE_UI_TEXT = {
   cancelFailed: (title: string, m: string) => `“${title}” had already reached the agent, and couldn't be stopped: ${m}. Turning Tasks off stops it.`,
   cancelUnsure: (title: string) => `The agent didn't answer, so “${title}” may have started before you cancelled. If it's listed under the chats, turning Tasks off stops it.`,
   tasks: "Tasks",
+  done: (n: number) => `${n} finished`,
   steer: "Stop and tell Claude…",
   steerSend: "Stop and send",
   steerNote: "What should Claude know? When you choose Stop and send, the task stops, then resumes with this note.",
@@ -138,6 +140,15 @@ export function titleOf(task: string): string {
   if (!Intl.Segmenter) return prefix + "…";
   const last = new Intl.Segmenter().segment(line).containing(prefix.length);
   return line.slice(0, last.index) + "…";
+}
+
+// (Task…'s line icon, two sheets for the copy it works on, in place of the word where the composer's row is short of room)
+function taskIcon(): Element {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 16 16", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  path.setAttribute("d", "M4 2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM5.5 14H12a2 2 0 0 0 2-2V5.5");
+  svg.append(path);
+  return svg;
 }
 
 export type DelegateHost = {
@@ -228,7 +239,8 @@ export function mountDelegate(h: DelegateHost) {
   //  the chat)
   const sw = el("button", { id: "delegate-switch", className: "link", hidden: true, type: "button" });
   document.querySelector("#connect")?.before(sw);
-  const btn = el("button", { id: "delegate", hidden: true, type: "button", title: DELEGATE_UI_TEXT.buttonTitle }, DELEGATE_UI_TEXT.button);
+  const btn = el("button", { id: "delegate", hidden: true, type: "button", title: DELEGATE_UI_TEXT.buttonTitle, ariaLabel: DELEGATE_UI_TEXT.button }, el("span", { textContent: DELEGATE_UI_TEXT.button }));
+  btn.append(taskIcon());
   // Updating the draft must leave the task list in place, even during blur from a click on a task.
   function updateButton() {
     const empty = !h.draft().trim();
@@ -238,13 +250,51 @@ export function mountDelegate(h: DelegateHost) {
   h.onDraft?.(updateButton);
   document.querySelector("#send")?.before(btn);
   const list = el("div", { className: "list" });
-  const side = el("div", { id: "tasks", hidden: true }, el("div", { className: "tasks-h" }, T.tasks), list);
+  // (its heading folds it, kept in this browser as the sidebar's sections are; the finished tasks, merged or closed, are
+  //  behind a line of their own, shut until it's pressed, so that old ones don't take the chats' room)
+  const heading = el("button", { type: "button", className: "tasks-h" });
+  const doneLine = el("summary"), doneList = el("div", { className: "list" }), done = el("details", { hidden: true }, doneLine, doneList);
+  const side = el("div", { id: "tasks", hidden: true }, heading, list, done);
+  const FOLD = "sb-side-tasks";
+  try { side.classList.toggle("folded", localStorage.getItem(FOLD) === "0"); } catch { /* (no storage) */ }
+  heading.onclick = () => { const shut = side.classList.toggle("folded"); try { localStorage.setItem(FOLD, shut ? "0" : "1"); } catch { /* (no storage) */ } render(); };
+  const fill = (rows: { row: HTMLElement; over: boolean }[], note: Node[] = []) => {
+    const over = rows.filter((r) => r.over), shut = side.classList.contains("folded");
+    heading.textContent = shut ? `${T.tasks} (${rows.length})` : T.tasks;
+    heading.setAttribute("aria-expanded", String(!shut));
+    list.replaceChildren(...note, ...rows.filter((r) => !r.over).map((r) => r.row));
+    doneList.replaceChildren(...over.map((r) => r.row));
+    doneLine.textContent = T.done(over.length);
+    done.hidden = !over.length;
+  };
+  const isOver = (status: string) => status === "merged" || status === "closed";
   document.querySelector("#threads")?.after(side);
   const view = el("section", { id: "task-view", hidden: true, ariaLabel: "Task" });
   document.querySelector("main .composer-wrap")?.before(view);
 
   // (Ask for changes' unsent note, kept per task in this browser)
   const noteKey = (task: string) => `sb-delegate-ask-v1:${task}`;
+
+  // (what the person asked of each task: the request, then each later note, `at` the task's seq then, which places it
+  //  among the turns whether or not they had been read yet. The agent
+  //  doesn't give them back, so they're kept here for this tab's session, as the conflict picks are)
+  type Asked = { text: string; at: number }[];
+  const askedKey = (task: string) => `sb-delegate-asked-v1:${task}`, asks = new Map<string, Asked>();
+  function askedOf(task: string): Asked {
+    let a = asks.get(task);
+    if (!a) {
+      let v: unknown = null;
+      try { v = JSON.parse(h.session?.getItem(askedKey(task)) ?? "null"); } catch { /* (no storage, or not ours) */ }
+      a = Array.isArray(v) ? v.filter((x) => typeof x?.text === "string" && typeof x.at === "number") : [];
+      asks.set(task, a);
+    }
+    return a;
+  }
+  function noteAsked(task: string, text: string, at: number) {
+    askedOf(task).push({ text, at });
+    try { h.session?.setItem(askedKey(task), JSON.stringify(askedOf(task))); } catch { /* (no room: until the page is left) */ }
+    render();
+  }
 
   function confirmDialog(title: string, body: string, ok: string, extra?: HTMLElement): Promise<boolean> {
     const dlg = el("dialog", { className: "delegate-dlg" });
@@ -335,7 +385,7 @@ export function mountDelegate(h: DelegateHost) {
     const form = el("form", {},
       el("h3", { textContent: T.sheetTitle }),
       el("p", { className: "about", textContent: T.sheetBody(h.agent()) }),
-      el("div", { className: "field task-line" }, el("span", {}, T.sheetTask), el("q", { id: "delegate-task", textContent: first })),
+      el("div", { className: "field task-line" }, el("span", {}, T.sheetTask), el("q", { id: "delegate-task", textContent: task })),
       el("div", { className: "field" }, el("span", {}, T.sheetDocs), docs, el("label", { className: "add" }, T.addDoc, " ", more)),
       el("details", { className: "options" }, el("summary", { textContent: T.options }),
         el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
@@ -367,6 +417,7 @@ export function mountDelegate(h: DelegateHost) {
         if (!dlg.open) return;
         sent = true;
         const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked, cancel: cancel.signal });
+        noteAsked(id, task, 0);
         // (cancelled meanwhile: the person may be anywhere by now, so the place shown and the draft stay as they are)
         if (!dlg.open) {
           await D.cancel(id).then(() => h.toast(T.cancelled(first), 6000), (err) => h.toast(T.cancelFailed(first, (err as Error)?.message ?? String(err)), 8000));
@@ -618,7 +669,9 @@ export function mountDelegate(h: DelegateHost) {
         const at = seen();
         if (!at) throw new AgentError("stale", DELEGATE_TEXT.askMoved);
         const current: DelegateDoc[] = await currentOf(at.files, h.readDoc);
+        const asOf = D.seqOf(task);
         const r = await D.ask(task, { proposal: commit, seq: at.seq, note: box.value, current });
+        noteAsked(task, sent.trim(), asOf);
         try { if (localStorage.getItem(noteKey(task)) === sent) localStorage.removeItem(noteKey(task)); } catch { /* (no storage) */ }
         block.replaceChildren(el("p", { className: "st asked", textContent: T.askSent(r.round) }));
       } catch (e) {
@@ -665,7 +718,9 @@ export function mountDelegate(h: DelegateHost) {
       const text = note.value;
       if (!text.trim()) throw new Error(DELEGATE_TEXT.noteEmpty);
       if (s.mode === "stop" && D.task(id)?.entry.status === "working") await D.stop(id);
+      const asOf = D.seqOf(id);
       await D.resume(id, text);
+      noteAsked(id, text.trim(), asOf);
       note.value = "";
       form.hidden = true;
     });
@@ -701,7 +756,7 @@ export function mountDelegate(h: DelegateHost) {
     side.hidden = (!(s === "on" || s === "turning-off") || !D.tasks.length) && !last.length;
     side.classList.toggle("away", !!last.length);
     if (last.length) {
-      list.replaceChildren(el("p", { className: "away-note", textContent: T.away }), ...last.map((e) => el("div", { className: "thread task away" }, el("span", { className: "t", textContent: e.title }), el("span", { className: `chip ${e.status}${e.question ? " question" : ""}`, textContent: chipOf(e) }))));
+      fill(last.map((e) => ({ over: isOver(e.status), row: el("div", { className: "thread task away" }, el("span", { className: "t", textContent: e.title }), el("span", { className: `chip ${e.status}${e.question ? " question" : ""}`, textContent: chipOf(e) })) })), [el("p", { className: "away-note", textContent: T.away })]);
       if (open !== null) close();
       view.hidden = true;
       return;
@@ -709,12 +764,13 @@ export function mountDelegate(h: DelegateHost) {
     if (s === "on") for (const t of D.tasks) if (t.entry.status === "proposal") recover(t.entry.task);
     const chipText = (t: (typeof D.tasks)[number]) => (t.entry.status === "proposal" && incomplete.has(t.entry.task) ? T.incomplete : chipOf(t.entry, t.code));
     // (a task that's done can't be asked again: its kept note goes)
-    for (const t of D.tasks) if (t.entry.status === "closed" || t.entry.status === "merged") { try { if (localStorage.getItem(noteKey(t.entry.task)) !== null) localStorage.removeItem(noteKey(t.entry.task)); } catch { /* (no storage) */ } }
-    list.replaceChildren(...D.tasks.map((t) => {
+    for (const t of D.tasks) if (isOver(t.entry.status)) { try { if (localStorage.getItem(noteKey(t.entry.task)) !== null) localStorage.removeItem(noteKey(t.entry.task)); } catch { /* (no storage) */ } }
+    // (the one shown stays in sight, finished or not)
+    fill(D.tasks.map((t) => {
       const b = el("button", { type: "button", className: "thread task" + (t.entry.task === open ? " on" : "") }, el("span", { className: "t", textContent: t.entry.title }), el("span", { className: `chip ${t.entry.status}${t.entry.question ? " question" : ""}`, textContent: chipText(t) }));
       b.dataset.task = t.entry.task;
       b.onclick = () => show(t.entry.task);
-      return b;
+      return { row: b, over: isOver(t.entry.status) && t.entry.task !== open };
     }));
     const t = open ? D.task(open) : undefined;
     if (!t) {
@@ -730,7 +786,11 @@ export function mountDelegate(h: DelegateHost) {
     const sb = steerFor(t.entry.task, t.entry.status);
     if (sb) parts.push(sb);
     if (readErr) parts.push(el("p", { className: "msg", role: "alert", textContent: T.unreadable }));
-    for (const e of t.thread.entries) if (e.kind === "turn") parts.push(h.turnNode(t.thread, e));
+    // (what the person asked, as typed, each before the turn that answers it)
+    const said = [...askedOf(t.entry.task)];
+    const say = (began: number) => { while (said.length && said[0].at < began) parts.push(el("div", { className: "user asked" }, el("div", { className: "bubble", textContent: said.shift()!.text }))); };
+    for (const e of t.thread.entries) if (e.kind === "turn") { say(t.starts.get(e.turn_id) ?? 0); parts.push(h.turnNode(t.thread, e)); }
+    say(Infinity);
     if (t.skipped) parts.push(el("p", { className: "skipped", textContent: T.skipped(t.skipped) }));
     const p = t.proposal;
     if (p) {
