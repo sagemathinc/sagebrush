@@ -785,6 +785,8 @@ export class MyFiles {
   private async becomeHolder() {
     if (this.stopped) return;
     if (this.clearing) return this.clearing.alone();
+    // (what that one read back is known here before this one's first sync moves on from there)
+    this.read?.known();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });
@@ -967,6 +969,7 @@ export class MyFiles {
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
+        this.read?.keep(s.generation);
         this.readSoon();
         this.recount();
         break;

@@ -912,6 +912,24 @@ try {
     await offline(g, false);
     await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g); await trySend(a);
     ok((await hasText(a, "two, not sent")) && (await hasText(a, "never sent")) && (await a.ev(`get("/wipe/sent.txt")`)) === "sent", "36: …online again, they go up, and what was deleted here is still in Cloud", await a.ev(names));
+    // (a page closed right after a sync, before anything was looked up in Cloud, and by the next page removed)
+    await g.ev(`put("/wipe/late.txt", "sent, not looked up")`); await trySend(g);
+    const again = async () => { await open(g, origins[1].origin + "/"); await g.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`); await g.until(`!!mf.sync`, 20000); };
+    await again();
+    const r4 = await g.ev(`mf.clear()`), l4 = await g.ev(names);
+    ok(r4.done && !l4.includes("/new.txt:file") && !l4.includes("/wipe/sent.txt:file") && l4.includes("/wipe/late.txt:file"), "36: a page closed right after a sync: in the next one, what a pull brought is deleted still, and what was only sent is kept", { r4, l4 });
+    // (another tab takes the sync over, and there is more to pull)
+    await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
+    const w = await devices[1].tab(); await open(w, origins[1].origin + "/"); await w.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`);
+    await a.ev(`put("/wipe/more.txt", "one more")`); await trySend(a); await trySend(g);
+    await g.ev(`(mf.stop(), true)`);
+    await w.until(`view().holder`, 20000);
+    await a.ev(`put("/wipe/more2.txt", "two more")`); await trySend(a); await trySend(w);
+    const r5 = await w.ev(`mf.clear()`), l5 = await w.ev(names);
+    ok(r5.done && !["/new.txt", "/wipe/sent.txt", "/wipe/more.txt", "/wipe/more2.txt"].some((x) => l5.includes(x + ":file")) && l5.includes("/wipe/late.txt:file"), "36: …and in a tab that takes the sync over", { r5, l5 });
+    await quiet(w.until(`mf.sync?.unlocked`, 20000)); await trySend(w);
+    await w.send("Page.close").catch(() => {});
+    await again(); await quiet(g.until(`mf.sync?.unlocked`, 20000)); await trySend(g);
     // (three tabs: the one that syncs, one that waits to, and the one that deletes, which asked for its turn last)
     const more = [];
     for (let i = 0; i < 2; i++) { const t = await devices[1].tab(); await open(t, origins[1].origin + "/"); await t.ev(`open_("mf-g").then(() => boot({ device: "dev-g" }))`); more.push(t); }
