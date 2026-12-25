@@ -1416,8 +1416,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async batch(att: Attachment, device: string, b: Batch, fgen: Record<string, number>, via: "account" | "doc" = "account"): Promise<BatchOut> {
     this.admit(att.account, true);
     if (b.owner !== undefined && b.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
-    this.sealedOnly(b);
     this.notPlain(b.doc);
+    this.sealedOnly(b);
     const wait = this.batches.take();
     if (wait) throw new SyncError("rate", "too many batches", { retry_after: wait });
     // (the batch's whole charge, the most its document's total can grow by, held against the budget: r9 §5.7 and
@@ -1685,6 +1685,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const expect = checkHead(m.expect_head, "clear: expect_head");
     const rf = fields(m.root, ["patches", "body"], "clear: root");
     const root = checkBatch({ doc: m.doc, epoch: expect.epoch + 1, patches: rf.patches, body: rf.body });
+    this.notPlain(m.doc);
     // (a clear's root is a notebook's patch too: an end-to-end account's is sealed, as a batch's are)
     this.sealedOnly(root);
     const fgen = fgenOf(m.fgen, root);
@@ -1692,7 +1693,6 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (the root's whole charge held, as a batch's, with its client's new-epoch row (batchCharge holds one clients row
     // a client: 2b r4 §2.4 step 3): the old epoch's go only once the document says so, §6.1, r9 §5.7)
     const charge = batchCharge(JSON.stringify(root.patches), root.body.length, fieldsBytes({ author: "person", writer, device }), writer);
-    this.notPlain(m.doc);
     const row = this.one("SELECT deleted FROM docs WHERE doc = ?", m.doc);
     if (!row || (row.deleted !== null && row.deleted !== undefined)) throw new SyncError("unknown_doc", "no such document");
     return this.heldForward(att, m.doc, charge, expect.epoch + 1, root, (doc, expires, session) => doc.clear({ account: att.account, writer, author: "person", device, expect_head: expect, root, fgen, session, release: releaseOf(att), pin_expires: expires }));
@@ -1748,8 +1748,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (issued at a rate, per session and per account, whether or not they are used: LIMIT-6D6-3)
     const wait = Math.max(this.ticketsAll.take(), this.ticketBucket(att.session).take());
     if (wait) throw new SyncError("rate", "too many tickets", { retry_after: wait });
-    if (!isDocId(doc) || !this.one("SELECT 1 AS x FROM docs WHERE doc = ? AND deleted IS NULL", doc)) throw new SyncError("unknown_doc", "no such document");
     this.notPlain(doc);
+    if (!isDocId(doc) || !this.one("SELECT 1 AS x FROM docs WHERE doc = ? AND deleted IS NULL", doc)) throw new SyncError("unknown_doc", "no such document");
     const now = Date.now();
     return this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM tickets WHERE expires < ?", now);
@@ -4293,11 +4293,19 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           if (!this.exists()) return;
           this.set("plain_seq", Number(this.one("SELECT COALESCE(MAX(seq), 0) AS n FROM ops")!.n));
           // (each document, and whether it was deleted for good by then: only the log says that, alone or with the folder
-          // it was in, so it is read once more here, an op at a time)
-          const ix = new SyncIndex();
-          for (const o of this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent FROM ops ORDER BY seq')) reduce(ix, SyncAccount.opOf(o as Row));
+          // it was in, so it is read once more here, an op at a time. The log names documents too of which nothing was sent
+          // yet. The index names what an op makes by its device, as 16 hex: a device of another form gets one of those)
+          const ix = new SyncIndex(), docs = new Set<string>(), hex = new Map<string, string>();
+          for (const row of this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent FROM ops ORDER BY seq')) {
+            const o = SyncAccount.opOf(row as Row);
+            if ((o.kind === "notebook" || o.kind === "board") && isDocId(o.ref)) docs.add(o.ref);
+            if (!hex.has(o.device)) hex.set(o.device, /^[0-9a-f]{16}$/.test(o.device) ? o.device : hex.size.toString(16).padStart(16, "0"));
+            reduce(ix, { ...o, device: hex.get(o.device)! });
+          }
           this.sql.exec("CREATE TABLE IF NOT EXISTS plain_docs (doc TEXT PRIMARY KEY, gone INTEGER NOT NULL)");
-          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || ix.gone.has(String(d.doc)) ? 1 : 0);
+          const keep = (doc: string, gone: boolean) => this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", doc, gone ? 1 : 0);
+          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) keep(String(d.doc), d.deleted != null || ix.gone.has(String(d.doc)));
+          for (const doc of docs) keep(doc, ix.gone.has(doc));
         },
         work: () => {
           const wait = this.e2eResetWork.take(1, this.e2eNow());

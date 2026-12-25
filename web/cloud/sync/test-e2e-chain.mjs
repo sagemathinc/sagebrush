@@ -696,6 +696,12 @@ await section("the enrollment mailbox", async () => {
   for (let i = 0; i < 16; i++) opened.push((await put(newId(), 1, "m")).status);
   ok(opened.filter((x) => x === 201).length === 15 || opened.every((x) => x === 201), "(sessions opened up to the bound)");
   ok((await put(newId(), 1, "m")).status === 413, "a 17th live session is refused");
+  // (asking which browsers wait counts as reading the mailbox does)
+  await seam(M, { freeze: true });
+  const asked = [], waiting = () => get(s, M, "/api/sync/v1/e2e/enroll");
+  for (let i = 0; i < 260 && asked.at(-1) !== 429; i++) asked.push((await waiting()).status);
+  ok(asked.length > 200 && asked.at(-1) === 429 && asked.slice(0, -1).every((x) => x === 200) && (await read(S1, 1)).status === 429, "asking which browsers wait, too often: told to wait, and so are the mailbox's reads", { n: asked.length, last: asked.at(-1) });
+  await seam(M, { freeze: false });
 });
 
 await section("the provisioned tier: the store refuses what a provisioned key signs", async () => {
