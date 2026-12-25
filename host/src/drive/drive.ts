@@ -69,7 +69,7 @@ function ownSaver() {
   return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
 }
 /** Whether an address is this computer itself. */
-const isLocal = (host: string) => /^(.+\.)?localhost\.?$|^127\.|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:(7f|0:0\])/.test(host);
+const isLocal = (host: string) => /^(.+\.)?localhost\.?$|^127(\.\d+){3}$|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:(7f|0:0\])/.test(host);
 /** A site's address as kept: https, or this computer itself. */
 export function siteOrigin(s: unknown): string | null {
   if (typeof s !== "string" || s.length > 300 || !URL.canParse(s)) return null;

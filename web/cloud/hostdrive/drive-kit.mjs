@@ -1,7 +1,7 @@
 // What the drive suites share: the real store (web/cloud/store/serve.ts, on a folder), and a stand-in for the site's one
 // route a host calls (POST /api/drive/v1/token), which mints with the volume's owner key as the site does with its own.
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -59,9 +59,10 @@ export function startSite(store) {
  *  process and reads its copy back. */
 export async function workshop(root) {
   if (process.env.KEEP !== "1") process.on("exit", () => rmSync(root, { recursive: true, force: true }));
-  const store = await startStore(join(root, "store")), core = await loadCore();
+  const store = await startStore(join(root, "store"), { SB_STORE_CREATE_PER_MIN: "1000" }), core = await loadCore();
   const old = (p, s = 60) => { const t = Date.now() / 1000 - s; utimesSync(p, t, t); };
   const put = (dir, path, bytes, s) => { const p = join(dir, path); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, bytes); old(p, s); return p; };
+  const mv = (dir, a, b) => { const p = join(dir, b); mkdirSync(join(p, ".."), { recursive: true }); renameSync(join(dir, a), p); };
   const RULES = { git: false, skip: [], never: [], homes: [] }, PASS = "p".repeat(43);
   const counted = () => ({ sent: 0, got: 0 });
   async function volumeStore(v, mode = "rw", n = counted()) {
@@ -90,5 +91,5 @@ export async function workshop(root) {
     return { head, files, nodes, repo, snap };
   }
   const same = (files, want) => JSON.stringify(Object.keys(files).sort()) === JSON.stringify(Object.keys(want).sort()) && Object.entries(want).every(([p, b]) => files[p].equals(Buffer.from(b)));
-  return { store, core, old, put, RULES, PASS, volumeStore, saveIn, copyOf, same };
+  return { store, core, old, put, mv, RULES, PASS, volumeStore, saveIn, copyOf, same };
 }

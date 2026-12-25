@@ -78,6 +78,8 @@ export type Walked = {
   unknown: string[];
   /** every file over FILE_MAX */
   big: string[];
+  /** the inodes of those folders, and of those files: under another name since the last save, they're known by them */
+  unknownInos: Set<number>; bigInos: Set<number>;
 };
 export const noneLeft = (): Left => ({ big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] });
 
@@ -90,29 +92,32 @@ function marked(dir: string): boolean {
   catch { return false; } finally { closeSync(fd); }
 }
 
-/** Walk `root`, giving each file to be saved to `file` and each folder walked to `folder`. */
-export async function walk(root: string, rules: Rules, o: { file?: (f: Found) => void; folder?: (abs: string) => void; ms?: number; max?: number; signal?: AbortSignal } = {}): Promise<Walked> {
-  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, folders: 0, unknown: [], big: [] };
+/** Walk `root`, giving each file to be saved to `file` and each folder walked to `folder`, with its path from
+ *  `root` and its inode. */
+export async function walk(root: string, rules: Rules, o: { file?: (f: Found) => void; folder?: (abs: string, rel: string, ino: number) => void; ms?: number; max?: number; signal?: AbortSignal } = {}): Promise<Walked> {
+  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, folders: 0, unknown: [], big: [], unknownInos: new Set(), bigInos: new Set() };
   const skip = matcher(rules.skip), end = o.ms ? Date.now() + o.ms : Infinity, max = o.max ?? FILES_MAX;
   const note = (path: string, why: Left["names"][number]["why"]) => { if (out.left.names.length < NAMED) out.left.names.push({ path, why }); };
+  const inoOf = (abs: string) => { try { return lstatSync(abs).ino; } catch { return 0; } };
+  const unknown = (rel: string, ino: number) => { if (out.unknown.at(-1) !== rel) out.unknown.push(rel); if (ino) out.unknownInos.add(ino); };
   const stack: { rel: string; depth: number }[] = [{ rel: "", depth: 0 }];
   let since = Date.now();
   while (stack.length) {
-    const { rel, depth } = stack.pop()!, abs = rel ? join(root, rel) : root;
+    const { rel, depth } = stack.pop()!, abs = rel ? join(root, rel) : root, ino = inoOf(abs);
     // (the host's own folder, whatever name led here)
     let real: string;
-    try { real = realpathSync(abs); } catch { out.left.unreadable++; out.unknown.push(rel); note(rel, "unreadable"); continue; }
+    try { real = realpathSync(abs); } catch { out.left.unreadable++; unknown(rel, ino); note(rel, "unreadable"); continue; }
     if (rules.never.some((n) => under(real, n))) continue;
     let names;
     try { names = readdirSync(abs, { withFileTypes: true }); } catch (e) {
       if (!rel) throw e;
-      out.left.unreadable++; out.unknown.push(rel); note(rel, "unreadable"); continue;
+      out.left.unreadable++; unknown(rel, ino); note(rel, "unreadable"); continue;
     }
     if (rel && names.some((e) => e.name === "CACHEDIR.TAG") && marked(abs)) { out.left.folders++; continue; }
     // (a virtual environment, whatever it's called)
     if (rel && names.some((e) => e.name === "pyvenv.cfg")) { out.left.folders++; continue; }
     out.folders++;
-    o.folder?.(abs);
+    o.folder?.(abs, rel, ino);
     const inHome = rules.homes.some((h) => under(real, h) && under(h, real));
     names.sort((a, b) => (a.name < b.name ? 1 : -1));
     for (const e of names) {
@@ -136,11 +141,11 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
         const c = (x as NodeJS.ErrnoException).code;
         if (c === "ENOENT" || c === "ENOTDIR") continue;
         out.left.unreadable++; note(path, "unreadable");
-        if (out.unknown.at(-1) !== rel) out.unknown.push(rel);
+        unknown(rel, ino);
         continue;
       }
       if (!st.isFile()) continue;
-      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.push(path); note(path, "big"); continue; }
+      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.push(path); if (st.ino) out.bigInos.add(st.ino); note(path, "big"); continue; }
       if (out.files >= max) { out.stopped = "files"; return out; }
       out.files++; out.bytes += st.size;
       o.file?.({ path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, ino: st.ino, mode: st.mode & 0o7777 });

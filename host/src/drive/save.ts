@@ -6,11 +6,15 @@
 //     only files that differ are read again. HEAD is the truth: when it isn't the one this file goes with (a crash
 //     between the two, an older copy of the host's folder), the list is made again from HEAD, and every file is read
 //     again: what HEAD says of one can't tell a change that kept its size and time. What's stored isn't sent again.
-//   - What's gone from the folder is taken out last, after what's new is in: a file that was moved is in every version.
+//   - What's gone from the folder is taken out last, after what's new is in; and a file isn't written over before what
+//     was in it is saved under the name it has now (known by its size and time, as a move keeps them). So a file that
+//     was moved is in every version, also when another has its old name by now.
+//   - What can't be read, or is too big, keeps what was saved of it; when it has another name now (known by its inode),
+//     under the old one.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { under } from "../files/place.ts";
 import { CACHED } from "./cached.ts";
@@ -25,6 +29,8 @@ export const INDEX_MANY = 200;
 /** More folders than this aren't told to the host, which then looks at times instead of watching. */
 export const FOLDERS_TOLD = 25_000;
 const CACHE_MAX = 96 << 20, UNSURE_MS = 2000;
+/** Files whose names were exchanged go in one step up to this many bytes. */
+const TIED_MAX = 2 * FILE_MAX;
 const HEX = /^[0-9a-f]{64}$/, dec = new TextDecoder(), enc = new TextEncoder();
 
 export type Head = { snapshot: string; generation: number; host: string; time: number; index: string[] };
@@ -56,7 +62,7 @@ const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f
 function openList(path: string): Database {
   const open = () => {
     const db = new Database(path, { create: true });
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, ctime REAL, ino INTEGER, mode INTEGER) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS head (one INTEGER PRIMARY KEY CHECK (one = 1), snapshot TEXT)");
+    db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, ctime REAL, ino INTEGER, mode INTEGER) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS dirs (path TEXT, ino INTEGER, PRIMARY KEY (path, ino)) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS head (one INTEGER PRIMARY KEY CHECK (one = 1), snapshot TEXT)");
     db.query("SELECT COUNT(*) FROM files").get();
     return db;
   };
@@ -120,7 +126,7 @@ function readFile(root: string, realRoot: string, rules: Rules, f: Found): { byt
   try {
     // (the walk saw real folders all the way; one that became a link since leads nowhere this save goes)
     const real = realpathSync(dirname(abs));
-    if (!under(real, realRoot) || rules.never.some((n) => under(real, n)) || settings(real, rules.homes)) return "unreadable";
+    if (!under(real, realRoot) || rules.never.some((n) => under(real, n)) || settings(join(real, basename(abs)), rules.homes)) return "unreadable";
     for (let i = 0; ; i++) {
       const fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
@@ -139,6 +145,35 @@ function readFile(root: string, realRoot: string, rules: Rules, f: Found): { byt
   } catch (e) { const c = (e as NodeJS.ErrnoException).code; return c === "ENOENT" || c === "ENOTDIR" ? "gone" : "unreadable"; }
 }
 
+/** The files in an order in which none is written over (or taken out, `inWay`) before what was saved there is, under the
+ *  name it has now. Where they go round in a circle, `ties` says for a file which ones that come after it have to be in
+ *  its step. */
+function inOrder(files: Found[], saved: Map<string, Row>, inWay: (p: string) => string[]): { order: Found[]; ties: Map<Found, Found[]> } {
+  const id = (size: number, mtime: number) => `${size} ${Math.floor(mtime)}`;
+  // (what may have come from another name: its size and time are new to its own)
+  const came = new Map<string, Found[]>(), order: Found[] = [], ties = new Map<Found, Found[]>(), state = new Map<Found, 1 | 2>();
+  for (const f of files) {
+    const r = saved.get(f.path), k = id(f.size, f.mtimeMs);
+    if (!f.size || (r && id(r.size, r.mtime) === k)) continue;
+    const l = came.get(k); if (l) l.push(f); else came.set(k, [f]);
+  }
+  /** the files that have to come before `f` */
+  const before = (f: Found) => [f.path, ...inWay(f.path)].flatMap((p) => { const r = saved.get(p), k = r && id(r.size, r.mtime), l = k ? came.get(k) : undefined; if (l && l.length > 1) came.set(k!, l.filter((g) => state.get(g) !== 2)); return l ?? []; });
+  for (const first of files) {
+    if (state.has(first)) continue;
+    const stack = [{ f: first, next: before(first) }];
+    state.set(first, 1);
+    while (stack.length) {
+      const { f, next } = stack.at(-1)!, g = next.pop();
+      if (!g) { stack.pop(); state.set(f, 2); order.push(f); continue; }
+      if (g === f || state.get(g) === 2) continue;
+      if (state.get(g) === 1) { const l = ties.get(f); if (l) l.push(g); else ties.set(f, [g]); continue; }
+      state.set(g, 1); stack.push({ f: g, next: before(g) });
+    }
+  }
+  return { order, ties };
+}
+
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
   const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, now = o.now ?? Date.now;
   // ---- what's there: the folder first (it costs nothing when it's gone)
@@ -147,8 +182,8 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
   // (its name may lead elsewhere than when it was chosen)
   if (settings(realRoot, job.rules.homes) || job.rules.never.some((n) => under(realRoot, n))) throw new SaveError("gone", "that folder is never saved");
   const found: Found[] = [];
-  const folders: string[] = [];
-  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d) => { if (folders.length <= FOLDERS_TOLD) folders.push(d); } });
+  const folders: string[] = [], inos = new Map<string, number>();
+  const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d, rel, ino) => { inos.set(rel, ino); if (folders.length <= FOLDERS_TOLD) folders.push(d); } });
   if (w.stopped) throw new SaveError("many", "the folder has too many files");
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
@@ -200,11 +235,20 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
     // (where something couldn't be read, what isn't seen may still be there; but not inside what's a file now, or as a
     //  file where there's a folder now)
-    const dirs = new Set(w.unknown.length ? found.flatMap((f) => above(f.path)) : []);
-    const kept = (p: string) => w.unknown.some((d) => !d || p.startsWith(d + "/")) && !dirs.has(p) && !above(p).some((d) => here.has(d));
+    const dirs = new Set<string>();
+    for (const f of found) for (const d of above(f.path)) dirs.add(d);
+    const room = (p: string) => !dirs.has(p) && !above(p).some((d) => here.has(d));
+    // (…or be in it under another name: each folder saved from had an inode. One of which none is known, the list having
+    //  been lost, may be any that can't be read)
+    const were = new Map<string, number[]>();
+    for (const r of db.query("SELECT path, ino FROM dirs").all() as { path: string; ino: number }[]) { const l = were.get(r.path); if (l) l.push(r.ino); else were.set(r.path, [r.ino]); }
+    const elsewhere = (d: string) => were.get(d)?.some((i) => w.unknownInos.has(i)) ?? !inos.has(d);
+    const kept = (p: string) => (w.unknown.some((d) => !d || p.startsWith(d + "/")) || above(p).some(elsewhere)) && room(p);
     // (a file that's too big now keeps the version that was saved)
-    const big = new Set(w.big);
-    const gone = [...saved.keys()].filter((p) => !here.has(p) && !big.has(p) && !kept(p));
+    const big = new Set(w.big), grew = (p: string) => big.has(p) || (w.bigInos.has(saved.get(p)!.ino) && room(p));
+    const gone = [...saved.keys()].filter((p) => !here.has(p) && !grew(p) && !(w.unknown.length && kept(p)));
+    // (the folders as they are for the next save, and those of what's kept under an old name: it's still known by them)
+    const held = !w.unknown.length ? [] : [...were].filter(([d]) => elsewhere(d) || above(d).some(elsewhere));
     const change: Found[] = [];
     let ofBytes = 0;
     for (const f of found) {
@@ -213,12 +257,12 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       change.push(f); ofBytes += f.size;
     }
     // (a file where a folder was, or a folder where a file was: what's in its way goes in the same step as it comes, and
-    //  they come last, since what was there may be what's new elsewhere)
+    //  they come last, since what was there may be what's new elsewhere; and before them what's written over)
     const goes = new Set(gone), news = new Set(change.map((f) => f.path)), inside = new Map<string, string[]>();
     for (const p of gone) for (const d of above(p)) if (news.has(d)) { const l = inside.get(d); if (l) l.push(p); else inside.set(d, [p]); }
     const inWay = (p: string) => [...(inside.get(p) ?? []), ...above(p)].filter((x) => goes.has(x));
     const last = gone.length ? change.filter((f) => inWay(f.path).length) : [], late = new Set(last);
-    const order = last.length ? [...change.filter((f) => !late.has(f)), ...last] : change;
+    const { order, ties } = inOrder([...change.filter((f) => !saved.has(f.path) && !late.has(f)), ...change.filter((f) => saved.has(f.path) && !late.has(f)), ...last], saved, inWay);
 
     // (each step writes the lists of the folders it's in again: with very many small files, at most ten or so of them)
     const stepFiles = o.step?.files ?? Math.max(STEP_FILES, Math.ceil(change.length / 10));
@@ -282,10 +326,22 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     };
 
     let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], away: string[] = [], size = 0;
+    let byIno: Map<number, string[]> | null = null;
+    /** the names gone from the folder that the file of this inode was saved under */
+    const goneAs = (ino: number) => {
+      if (!byIno) { byIno = new Map(); for (const p of gone) { const i = saved.get(p)!.ino, l = byIno.get(i); if (l) l.push(p); else byIno.set(i, [p]); } }
+      return (ino && byIno.get(ino)) || [];
+    };
+    /** files whose names were exchanged go in one step: those still to come of it */
+    const open = new Set<Found>();
     for (const f of order) {
-      if (part.length && (size + f.size > stepBytes || part.length >= stepFiles)) { await step(away, part); part = []; away = []; size = 0; }
+      if (part.length && (size + f.size > stepBytes || part.length >= stepFiles) && (!open.size || size + f.size > TIED_MAX)) { await step(away, part); part = []; away = []; size = 0; }
+      open.delete(f);
+      for (const g of ties.get(f) ?? []) open.add(g);
       const r = readFile(realRoot, realRoot, job.rules, f);
       if (typeof r === "string") {
+        // (what was saved of it under the name it had stays)
+        if (saved.get(f.path)?.ino !== f.ino) for (const p of goneAs(f.ino)) if (room(p)) goes.delete(p);
         if (r === "unreadable") { w.left.unreadable++; if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "unreadable" }); } else again = true;
         continue;
       }
@@ -295,6 +351,12 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     for (const rest = [...goes]; part.length || rest.length; part = [], away = []) await step([...away, ...rest.splice(0, STEP_FILES * 5)], part);
     // (an empty folder is saved as one)
     if (!head) await step([], []);
+    db.transaction(() => {
+      const add = db.query("INSERT OR IGNORE INTO dirs VALUES (?, ?)");
+      db.exec("DELETE FROM dirs");
+      for (const [d, ino] of inos) if (ino) add.run(d, ino);
+      for (const [d, l] of held) for (const ino of l) add.run(d, ino);
+    })();
     const sum = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM files").get() as { n: number; b: number };
     return { snapshot: head!.snapshot, generation: head!.generation, time: now(), files: sum.n, bytes: sum.b, left: w.left, again, folders: folders.length > FOLDERS_TOLD ? null : folders, steps };
   } finally { try { cache.trim(); } catch {} db.close(); }

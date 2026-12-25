@@ -72,7 +72,9 @@ export interface Backend {
 
 /** Thrown by a backend for a body that isn't what the client declared (length or SHA-256): the handler answers 400. */
 export class BadBody extends Error {
-  constructor(public code: string, msg: string) { super(msg); }
+  // (written out: the site's Worker imports this file, and Node, which runs its suites, takes no parameter properties)
+  code: string;
+  constructor(code: string, msg: string) { super(msg); this.code = code; }
 }
 
 /** Resolve a range against an object's size: null if unsatisfiable. */

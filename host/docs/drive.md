@@ -4,8 +4,9 @@ One folder of a host is saved to the person's account on a Sagebrush site, encry
 list it and open its files while the host is off. Off until the person turns it on. The host is the only writer: the
 copy follows the folder, never the other way round.
 
-The parts: `host/src/drive/` (the host), `web/cloud/store/` (the store, sb-store), and the site's account side and the
-page's part, which aren't there yet: until they are, nothing turns this on.
+The parts: `host/src/drive/` (the host), `web/cloud/hostdrive/` (the site's account side, the same code on the hosted
+site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's part, which isn't there yet:
+until it is, nothing turns this on.
 
 ## Who makes the volume, who holds its key
 
@@ -69,14 +70,19 @@ The files of one folder: names, bytes, modification times and permission bits. L
 - links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
   them named.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
-- what can't be read now: counted, and the version that was saved before stays.
+- what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
+  now stays under the old one until it can be read, unless something new has that name. A file that was moved into
+  such a folder since the last save isn't seen there: it leaves the current version, and stays in the ones before.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
 last change, at least five minutes after the save before it, and once every six hours in any case, since a watch can miss
 changes. Only changed files are read; when the host's list of what it saved is lost, each file is read once more, and what
 is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
-so a file that was moved is in every version there is on the way. Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
+and a file isn't written over in the copy before what was in it is saved under the name it has now, so a file that was
+moved is in every version there is on the way, also when a new file took its old name. (A move is known by the file's
+size and time. Not covered: names exchanged among files of more than 128 MB together, and a copy made without its time
+over a file that was saved.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
@@ -85,8 +91,9 @@ A folder that is gone or empty, when it had files, isn't taken as "everything wa
 ## At the storage limit
 
 The site gives each host's volume a limit (20 GB unless the site's owner sets another), and the store refuses a write
-past it. Saving stops, the page says so, and what is saved stays readable. Nothing is ever deleted to make room. Older
-versions of files count: nothing prunes them yet. Until then, room is made by deleting the saved copy and saving again.
+past it. An account has copies of at most 20 hosts, and 40 with the ones still being deleted. Saving stops at the limit,
+the page says so, and what is saved stays readable. Nothing is ever deleted to make room. Older versions of files count:
+nothing prunes them yet. Until then, room is made by deleting the saved copy and saving again.
 
 ## Turning it off, deleting
 
@@ -102,6 +109,18 @@ build of it is published. It does open these volumes (`web/cloud/hostdrive/test-
 one), so nobody needs this host to get their files back.
 
 A HEAD lists the repository's index files, one more at each step. Past 200 the host writes them again as few.
+
+## What a site needs
+
+- **Self-hosted**: `sagebrush-server drive --data DIR on`. The store runs in the site's own process, its objects in the
+  data folder; its two keys are made then, and kept in `config.json` (0600) with the site's others.
+- **Hosted** (nothing is bound yet, and the routes answer 404 until it is):
+  - the store Worker (`web/cloud/store`) deployed with an `ADMIN_KEYS` entry for the site;
+  - `DRIVE_STORE`: a service binding from the site to that Worker;
+  - `DRIVE_STORE_URL`: that Worker's public address, which hosts send to (its own `PUBLIC_URL`);
+  - `DRIVE_STORE_ADMIN`: a secret of the site, `<id>:<base64url key>`, the same entry (32 random bytes, a new one);
+  - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it; and, if 20 GB a host isn't right, `DRIVE_BYTES`;
+  - migration `0025_host_drives.sql` on the share database.
 
 ## The host's verbs
 

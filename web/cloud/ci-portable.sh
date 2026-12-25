@@ -40,6 +40,8 @@ check env CHROME=google-chrome bun $P/site-browser.ts "$out/site-browser"
 # (the site's own relay: the hosted relay's suite on the portable server's objects, then the whole server with it on)
 check bun $P/relay-suite.ts "$out/relay-suite"
 check bun $P/relay.ts "$out/relay"
+# (the place for people's hosts' folders, with a host that saves there)
+check bun $P/host-drives.ts "$out/host-drives"
 check bun $P/daily.ts "$out/daily"
 check bun $P/r2-readonly.ts "$out/r2-readonly"
 check bun $P/size-packet.ts "$out/size-packet"

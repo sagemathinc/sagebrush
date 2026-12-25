@@ -596,3 +596,23 @@ sudo userdel sagebrush
 If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
 
 Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.
+
+## 16. Hosts' folders
+
+A person can have one folder of each of their agent hosts saved on the site, so they can open its files while the host is off. **It is off unless you turn it on.**
+
+```sh
+D="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server drive --data /var/lib/sagebrush/site"
+$D on --accounts you@example.edu,someone@example.edu   # only these accounts
+$D on                                                  # or every account
+$D on --bytes 50000000000                              # how much each host may take (20 GB unless you say)
+$D off                                                 # what is stored stays
+sudo systemctl restart sagebrush                       # either takes effect at the next start
+```
+
+- **`on` sets who may use it anew each time:** without `--accounts` that is every account, strangers too if people can make their own.
+- **It can take a lot of disk:** up to 20 hosts for each account, each up to its limit. It is in `data/host-drives`, and backups include it (section 12).
+- **Files are encrypted on the host.** The site keeps no key to them, so you can't read them, and you can't get them back for someone who has lost the host and every browser paired with it.
+- **Keep `drives.store_key` in `config.json`.** Without it nothing stored can be reached. A backup has it.
+- A host sends what it saves to `/sb-store/` on the site. The proxy must let request bodies of up to 64 MB through there. Caddy does.
+- Deleting an account deletes its hosts' copies.
