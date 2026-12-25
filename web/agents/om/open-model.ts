@@ -232,6 +232,8 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
     .replace(new RegExp(`(^|\\n)(\`{3,}|~{3,})[\\w-]*[ \\t]*\\n[ \\t]*open\\(\\s*${A}\\s*\\)[ \\t;]*\\n\\2[ \\t]*(?=\\n|$)`, "g"), (m, lead, _f, ...rest) => said(m, rest, lead))
     .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (m, ...rest) => said(m, rest));
 }
+/** What the browsers call a request that ended before its answer did. */
+const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
@@ -322,6 +324,14 @@ export function openModels(d: OMDeps) {
   const seenBy = new Map<string, Set<string>>();
   const seenOf = (k: string) => { let s = seenBy.get(k); if (!s) seenBy.set(k, (s = new Set())); return s; };
 
+  // (a page on its way out: its requests end, and what they end with is kept with the chat)
+  let leaving = false;
+  if (typeof addEventListener === "function") {
+    addEventListener("beforeunload", () => { leaving = true; setTimeout(() => { leaving = false; }, 3000); });
+    addEventListener("pagehide", () => { leaving = true; });
+    addEventListener("pageshow", () => { leaving = false; });
+  }
+
   /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's). */
   function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn {
     const ac = new AbortController();
@@ -333,6 +343,7 @@ export function openModels(d: OMDeps) {
     const done = new Promise<void>((r) => (doneR = r));
     const finish = (outcome: "completed" | "interrupted" | "error", err?: { code: string; message: string }) => {
       if (ended) return; ended = true;
+      if (err && LOST.test(err.message)) err = { code: "connection", message: leaving ? "This page was reloaded or closed before the answer was done." : "The connection to the model was lost before the answer was done." };
       // (an error's words, shown and kept with the chat: never with a key in them (a provider may repeat one back))
       if (err) emit({ type: "turn_error", code: err.code, message: scrubSecrets(err.message, allKeys()) });
       emit({ type: "turn_finished", outcome });

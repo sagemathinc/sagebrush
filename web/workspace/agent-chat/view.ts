@@ -280,6 +280,9 @@ function attButtons(a: Attention): string {
   return allow + deny;
 }
 
+/** A step's words while it runs ("Ran Python": "Running Python"). */
+const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching" };
+const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
   const state = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
@@ -288,7 +291,7 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
   const line = next && !t.summary?.trim() ? codeLine(ran) : t.summary ?? "";
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
-  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(t.name ?? t.tool)}${chip}`;
+  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
