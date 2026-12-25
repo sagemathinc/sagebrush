@@ -1076,13 +1076,25 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   return true;
 }
 
+/** The clones the person has made here, counted, and the last one shown for that. */
+let clones = 0, cloneShown = { n: 0, id: "" };
 // (with no host paired there is nothing here: no section, no menu)
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
-    made(host, id) { const l = live.get(host); if (l) void l.chats.refresh().then(() => (session.chat(id) ? show(id) : undefined)); },
+    // (shown once its host has listed it, unless the person has gone elsewhere meanwhile: the last of several made shortly
+    //  after each other, so one shown since for an earlier of them is no such move)
+    made(host, id) {
+      const l = live.get(host), n = ++clones, from = state.current, home = fileMode, was = cloneShown;
+      if (l) void l.chats.refresh().then(() => {
+        const put = cloneShown, stayed = (state.current === from && fileMode === home) || (put !== was && state.current === put.id && !fileMode);
+        if (!session.chat(id) || put.n > n || !stayed) return;
+        cloneShown = { n, id };
+        return show(id);
+      });
+    },
     dialog, redraw,
   });
   mountQuestions({
