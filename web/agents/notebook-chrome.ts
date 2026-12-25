@@ -118,6 +118,8 @@ export function notebookChrome(o: {
   warnEl.hidden = true;
   const docDlg = makeDocDialog();
   top.append(bar, line, kpop);
+  // (scrolled: the bar stays, with a shadow on the cells under it, as the notebook page's)
+  document.addEventListener("scroll", (e) => { const s = e.target; if (s instanceof HTMLElement && s.contains(bar)) bar.classList.toggle("stuck", s.scrollTop > 0 && bar.getBoundingClientRect().top <= s.getBoundingClientRect().top + 1); }, { capture: true, passive: true, signal: ac.signal });
   // (the menus, fixed, and the dialogs: over whatever holds the notebook (the pane), so in the page itself while it's
   //  shown, never among what the pane holds)
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);

@@ -260,6 +260,16 @@ try {
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
 
+  // (its toolbar stays as the notebook is scrolled, over the cells; back at the top it's where it was)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Long.ipynb", new TextEncoder().encode(${JSON.stringify(nb(Array.from({ length: 40 }, (_, i) => ["l" + i, "x" + i + " = " + i])))})); return true; })()`);
+  await until(`!!${row("Long.ipynb", "browser")}`, 10000);
+  await press(row("Long.ipynb", "browser"));
+  await until(`${shown}?.querySelectorAll('.nb-root .cell').length === 40 && !!${shown}.querySelector('[data-nb=runall]')`, 20000);
+  const stays = await ev(`(async () => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), top = () => Math.round(bar.getBoundingClientRect().top - h.getBoundingClientRect().top), first = top(), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); h.scrollTop = 900; await frame(); const b = h.querySelector('[data-nb=runall]').getBoundingClientRect(), r = { first, scrolled: h.scrollTop, top: top(), shadow: bar.classList.contains('stuck'), hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.dataset?.nb }; h.scrollTop = 0; await frame(); return { ...r, back: top(), flat: !bar.classList.contains('stuck') }; })()`);
+  ok("FV-nb-bar-stays", stays.scrolled >= 800 && stays.top === 0 && stays.hit === "runall" && stays.shadow && stays.back === stays.first && stays.flat, "a long notebook scrolled down: its toolbar stays at the top of the pane, over the cells", stays);
+  await press(row("Mine.ipynb", "browser"));
+  await until(`${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3"`, 20000);
+
   // (what's in it starts where the file's name does, and ends where the head's buttons do)
   const edges = await ev(`(() => { const h = ${shown}, l = (s) => Math.round(h.querySelector(s).getBoundingClientRect().left), bar = h.querySelector('.hnb-bar').getBoundingClientRect(), last = [...h.querySelectorAll('.hnb-bar > *')].filter((e) => e.offsetParent).at(-1).getBoundingClientRect(); return { name: l('.place-name'), run: Math.min(l('[data-nb=runall]')), where: l('.hnb-where'), right: Math.round(bar.right - last.right) }; })()`);
   ok("FV-nb-edges", Math.abs(edges.run - edges.name) <= 1 && Math.abs(edges.where - edges.name) <= 1 && edges.right >= 17, "…and what's in it in line with the file's name", edges);

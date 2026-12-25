@@ -1032,7 +1032,10 @@
   .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }
   .tab-wrap.drop-after { box-shadow: inset -2px 0 0 #4a6b49 !important; }
   /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
+  /* (its box is no box: a bar stays in view only as long as what holds it, which is then the whole notebook) */
+  .hnb { display: contents; }
   .hnb-bar.sbnb-bar { padding: 6px 18px; margin: 0; z-index: 5; }
+  .hnb-bar.stuck { box-shadow: 0 8px 8px -8px rgba(0, 0, 0, .22); }
   /* (under it: where it runs, the kernel's state, saved or not) */
   .hnb-line { display: flex; gap: 8px; align-items: center; padding: 0 18px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
   /* (one line, whatever it says: the cells under it stay where they are) */
