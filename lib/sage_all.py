@@ -4142,21 +4142,28 @@ def is_square(n, root=False):
         (True, False, True)
         sage: is_square(4/9, root=True), is_square(-1, root=True)
         ((True, 2/3), (False, None))
+
+    A polynomial or a constant is tested in its own ring::
+
+        sage: R.<s,t> = ZZ[]; is_square(s^2 + 2*s*t + t^2, root=True), is_square(-s^2), is_square(GF(7)['x'](2))
+        ((True, s + t), False, True)
+        sage: is_square(SR(2), root=True), is_square(CC(-4))
+        ((True, sqrt(2)), True)
     """
+    if n is None or isinstance(n, str):
+        raise TypeError("is_square takes a number or an element of a ring, not %r" % (n,))
     if _real_kind(n):
         ok = n >= 0
         if not root:
             return ok
         return ok, (n.sqrt() if hasattr(n, "sqrt") else _math.sqrt(n)) if ok else None
-    if isinstance(n, _Polynomial) and n.base_ring() is QQ:
-        if not n:
-            return (True, n) if root else True
-        parts = n.squarefree_decomposition()
-        ok, r = is_square(parts.unit(), True)
-        ok = ok and all(e % 2 == 0 for _, e in parts)
-        if not root:
-            return ok
-        return ok, n.parent()(r) * prod(f**(e//2) for f, e in parts) if ok else None
+    if isinstance(n, _Polynomial) or type(n).__name__ in ("Polynomial_nf", "PolynomialInexact", "MPolynomial"):
+        return _residues().polynomial_is_square(n, root)
+    if type(n).__name__ == "Expression" or _inexact_number(n):
+        # (a constant of SR and a complex number have a square root there)
+        if type(n).__name__ == "Expression" and n.variables():
+            raise NotImplementedError("whether %s is a square in the Symbolic Ring is not decided for an expression with variables" % n)
+        return (True, sqrt(CDF(n) if isinstance(n, complex) and not hasattr(n, "parent") else n)) if root else True
     if isinstance(n, _Fraction):
         ok = is_square(n.numerator) and is_square(n.denominator)
         if not root:
@@ -4166,7 +4173,7 @@ def is_square(n, root=False):
         ok = n.is_square()
         return (ok, n.sqrt() if ok else None) if root else ok
     if _other_ring(n):
-        # (a constant of k[x] or k(x) is a square there when it is one in k: 2 = 3^2 in GF(7), no square in ZZ)
+        # (a constant of k(x) is a square there when it is one in k: 2 = 3^2 in GF(7), no square in ZZ)
         c = _own_constant(n)
         if not root:
             return is_square(c)

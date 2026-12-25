@@ -1917,6 +1917,17 @@ class Polynomial:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (x^2 + 2*x + 1).is_square(), (x^2/4).is_square(root=True), (2*x^2).is_square(root=True)
+            (True, (True, 1/2*x), (False, None))
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
