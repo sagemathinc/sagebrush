@@ -1,11 +1,14 @@
-# test_print_order: recorded deviations from Sage 10.9
-test_print_order.out is Sage 10.9's output (counted-4 on VM2, raw.out sha256 144a28953c90…), except for lines 122-124, which are ours. The test review accepted counted-4 (9e0193d8) and ruled this deviation set (ecdad2f0). S127 and S146 were observation lines in the probe; here they are ordinary lines, and ours equal Sage's. Sage's three lines, verbatim from raw.out:
+# test_print_order: where the order still differs from Sage 10.10
 
-```
-S122 1/2*(x + 1)*y || \frac{1}{2} \, {\left(x + 1\right)} y
-S123 3/4*a*b + 2/3*(a + b)*c || \frac{3}{4} \, a b + \frac{2}{3} \, {\left(a + b\right)} c
-S124 x^2 + (x + 1)*sin(x) || x^{2} + {\left(x + 1\right)} \sin\left(x\right)
-```
+The .out file is Sage's own output. The order is a total order, the same in every session. Sage's isn't: some of its answers change
+between sessions, and some go in circles (`f(x)*f(y^2)`, `f(y^2)*f(x*z)`, `f(x*z)*f(x)`), so no total order gives all of them. These differ:
 
-- Lines 122 and 123, a rational constant times a sum (`1/2*(x + 1)*y`, `2/3*(a + b)*c`): Sage keeps the constant outside the sum. Our engine distributes a numeric coefficient over a sum when it builds the product, so the expression itself is `(1/2*x + 1/2)*y`. This is the expression's structure, not the print order that this test pins, and lane 4p's printer leaves it as it is.
-- Line 124, `x^2 + (x + 1)*sin(x)`: Sage prints the polynomial term first. Ours prints the function-bearing term first. Where a term containing a function goes in a sum is the G axis, which is a follow-up to lane 4p and not decided by the probe's counted runs.
+| Expression | Sage | Sagebrush |
+| --- | --- | --- |
+| `x`, `x^a` in a sum | either first, by session | `x` first |
+| `4*y^(x^2) + 5/2*y` | `4*y^(x^2) + 5/2*y` | `5/2*y + 4*y^(x^2)` |
+| `f(x)*f(y^2)` | `f(x)*f(y^2)` | `f(y^2)*f(x)`, as in sums |
+| `y^x + x^2/y` | `y^x + x^2/y` | `x^2/y + y^x` |
+| `sqrt(x) + x^I` | `x^I + sqrt(x)` (by the size of the exponent) | `sqrt(x) + x^I` (by its real part) |
+| `f(pi + 1) + f(pi)` | `f(pi)` first | `f(pi + 1)` first |
+| different functions with one printed name | the one made first comes first | a plain one, then one with options, then the built-in one |
