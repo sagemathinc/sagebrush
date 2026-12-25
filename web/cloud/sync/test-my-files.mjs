@@ -74,7 +74,8 @@
 //  45. who is signed in here: an answer to an older question changes nothing; another account's turn counts from the first
 //      page that asked; its turn is forgotten once this account's changes are all in Cloud, not one that ended since;
 //  46. signed out while this browser opens My files for the first time: it stays closed, and this browser is no copy;
-//  47. this browser was removed: only the removed device's keys go, not those of an approval in another tab since.
+//  47. this browser was removed: only the removed device's keys go, not those of an approval in another tab since;
+//  48. the files to look at while a removal isn't finished: one listed as too large to save is refused, none of it read.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -122,6 +123,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
+  `export { download, DOWNLOAD_MAX } from ${J(join(here, "place-download.ts"))};`,
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
   `export { PROTO } from ${J(join(here, "sync-old.ts"))};`,
@@ -1101,6 +1103,21 @@ try {
     })()`);
     ok(J([gone.removed, gone.asked, gone.need]) === J([[["the-old-one"]], [[]], "removed"]), "47: this browser was removed: the keys of that device go, never another's; at the person's word, whichever is here", gone);
     ok(J([gone.unsaid, gone.told, gone.now]) === J([[true, true], [true, false], false]), "47: …and what another tab's recovery left to be said stays, both times, until it's said; whoever waits for it is told", gone);
+    // ---- 48. the files to look at while a removal isn't finished: one listed as too large is refused with nothing of it read
+    const large = await p.ev(`(async () => {
+      const read = [], repo = {
+        loadIndex: async () => {}, snapshot: async () => ({}),
+        list: async () => [["large.bin", m.DOWNLOAD_MAX.bytes + 1], ["small.txt", 5]].map(([name, size]) => ({ name, size, type: "file", mtime_ms: 0 })),
+        read: async (s, path) => { read.push(path); return new TextEncoder().encode("small"); },
+      };
+      const keys = new m.DriveKeys({ account: ${J(A)}, core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", read: async () => new Uint8Array(0), head: async () => ({ index: [], snapshot: "s" }) },
+        chunk: async () => ({ VolumeKeys: class { openOlder = async () => new Uint8Array(32); } }) });
+      keys.use({});
+      const loc = await keys.older(), get = (path, folder = false) => m.download(loc, path, folder).then((d) => d.data.text(), (e) => e.code);
+      const files = (await loc.walk("/", { files: 9, folders: 9, bytes: Infinity })).files.length;
+      return { files, large: await get("/large.bin"), all: await get("/", true), none: read.splice(0), small: await get("/small.txt"), read };
+    })()`);
+    ok(J(large) === J({ files: 2, large: "too_large", all: "too_large", none: [], small: "small", read: ["small.txt"] }), "48: while a removal isn't finished: a file listed as too large to save is refused before any of it is read", large);
     for (const x of [p, q]) await x.send("Page.close").catch(() => {});
   }
   const newTab = async (name, before) => { const p = await devices[1].tab(); await open(p, origins[1].origin + "/"); if (before) await p.ev(before); await p.ev(`open_(${J(name)})`); return p; };

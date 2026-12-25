@@ -10,6 +10,7 @@
 //   - this browser's E2E state for the account (a device record): the server answering 404 or an empty chain gets no
 //     client either, with the reason (a downgrade refused);
 //   - a refused chain (forked): no client, the reason, and no try again; an unreadable one: no client, tried again;
+//   - in with the recovery code: no client until it's said which other browsers stay, here or in another tab, then at once;
 //   - a decision that hangs: given up after the owner's wait, no client, tried again.
 //   CHROME=google-chrome node web/workspace/test-sync-owner-e2e.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -31,6 +32,7 @@ const entry = join(dir, "entry.ts");
 writeFileSync(entry, [
   `export { SyncClient } from ${J(join(here, "sync-client.ts"))};`,
   `export { SyncOwner, startSync } from ${J(join(here, "sync-owner.ts"))};`,
+  `export { setOthersUnsaid } from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
   `export { Workspace } from ${J(join(here, "api.ts"))};`,
   `export { PROTO } from ${J(join(here, "sync-old.ts"))};`,
@@ -109,7 +111,7 @@ try {
     await P.until(`window.ready === true`, 10000);
   };
   await load();
-  const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING, NOT_HERE: S.NOT_HERE, SETUP_NEEDED: S.SETUP_NEEDED })`);
+  const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING, OTHERS_UNSAID: S.OTHERS_UNSAID, NOT_HERE: S.NOT_HERE, SETUP_NEEDED: S.SETUP_NEEDED })`);
 
   // ---- the routes off: no client, asked through the owner's fetch and origin; the chunk never fetched
   // (what waits is the limit of one question beside it, whether the site syncs anybody's files at all: no next try)
@@ -146,6 +148,35 @@ try {
     const kit = await P.ev(`Object.keys(o.client?.opts?.e2e?.kit ?? {}).sort()`);
     ok(r.client && r.e2e?.keys !== undefined && r.loads === 1 && J(kit) === J(["PULL_START", "SealedHalt", "envHashOf", "openFile", "sealFile", "sealOps", "sealedSize", "sopsItem", "verifyRow"]),
       "a chain and this browser's device, as shipped: a sealed client, its kit sealing file contents too: " + J({ client: r.client, kit }), r);
+  }
+
+  // ---- in with the recovery code, which other browsers stay still to be said: no client and the reason, also when tried
+  // again; said in this tab or in another one, the client starts then, with no wait running out
+  // (the wait of 15 s is of the question whether the site syncs at all, which nothing answers here)
+  for (const where of ["this tab", "another tab"]) {
+    await load();
+    const r = await P.ev(`(async () => {
+      chain = { status: 200, body: { entries: ["genesis"] } };
+      window.chunkKeys = { account: "a", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({}), epochKeys: async () => null };
+      window.me = e2eAccountOf(await accountHash(${J(ACCOUNT)}));
+      await setOthersUnsaid(me, true);
+      const first = await owned();
+      await setOthersUnsaid("abcdefghijklmnopqrstuvwxya", false); // (another account's: nothing to this one)
+      const fired = fire(first.waiting[0]);
+      await o.reconciling;
+      return { first, fired, again: state(), me };
+    })()`);
+    ok(!r.first.client && r.first.own.reason === S.OTHERS_UNSAID && J(r.first.waiting.toSorted()) === J([15000, 2000]) && r.fired === 1 && !r.again.client && r.again.own.reason === S.OTHERS_UNSAID && r.again.retries === 1 && J(r.again.waiting.toSorted()) === J([15000, 4000]),
+      `${where}: which other browsers stay not said yet: no client, the reason, and the same when it is tried again`, r);
+    if (where === "this tab") await P.ev(`setOthersUnsaid(me, false)`);
+    else {
+      const Q = await B.tab();
+      await Q.send("Page.navigate", { url: ORIGIN + "/" });
+      await Q.until(`window.ready === true`, 10000);
+      await Q.ev(`setOthersUnsaid(${J(r.me)}, false)`);
+    }
+    const t = await P.ev(`(async () => { for (let i = 0; i < 250 && !o.client; i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; const s = state(); await setOthersUnsaid(me, false); await new Promise((r) => setTimeout(r, 300)); await o.reconciling; return { ...s, after: state().retries }; })()`);
+    ok(t.client && t.e2e?.keys !== undefined && t.retries === 2 && J(t.waiting) === "[15000]" && t.after === 2, `said in ${where}: a sealed client at once, the waiting try gone, and nothing listens after`, t);
   }
 
   // ---- this browser's E2E state for the account (a device record, as genesis leaves it): the server now saying there's

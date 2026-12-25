@@ -10,6 +10,7 @@
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
+import { DOWNLOAD_MAX, download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
 export const KEYS_UI = {
@@ -19,6 +20,10 @@ export const KEYS_UI = {
   pollMs: 1500,
   /** how long a sign-out waits for the list of the account's browsers */
   listMs: 8000,
+  /** a removal's last step tried again this often while its dialog is open */
+  finishMs: 5000,
+  /** files listed one by one, of those that can only be copied */
+  rows: 200,
 };
 
 export type Notice = { key: string; text: string; acts: { label: string; run(): void; primary?: boolean; title?: string }[] };
@@ -28,6 +33,8 @@ const h = (tag: string, props: Record<string, unknown> = {}, ...kids: Kids): HTM
 const p = (text: string, cls = "") => h("p", { textContent: text, className: cls });
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const cancelled = () => Object.assign(new Error("cancelled"), { code: "cancelled" });
+/** (of a browser that may be the only one that can finish a removal) */
+const FINISHER = "One of them may have to finish removing another: without it, your files can only be looked at and copied.";
 const digits = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 
 const CSS = `
@@ -174,7 +181,7 @@ export class KeysUI {
       case "finishing": return say("finishing", "Your other browser is adding this one. Keep Sagebrush open there." + kept, act("Start over", () => void this.startOver()));
       case "others": return say("others", "Your files open here once you've said which of your other browsers stay." + kept, act("Choose", () => void this.choose()));
       case "sign_in": return say("sign_in", "Sign in again to finish setting up My files." + kept, act("Sign in", () => void this.goOn()));
-      case "unseen": return say("unseen", "Open Sagebrush in a browser that has your files: it has to finish removing one." + kept, act("Try again", () => void this.mf.unlock()));
+      case "unseen": return say("unseen", "Open Sagebrush in a browser that has your files: it has to finish removing one." + kept, act("Try again", () => void this.mf.unlock()), { label: "I have none", run: () => void this.older() });
       case "gone": return say("gone", "The keys of your files are gone from the server, so nothing is synced. Every file here is kept.");
       case "refused": return say("refused", "This browser can't check your keys, so nothing is synced. Every file here is kept.", act("Reload", () => location.reload()));
     }
@@ -341,19 +348,27 @@ export class KeysUI {
   private async recover(b: Box) {
     const m = await this.keys.chunk(), id = await this.keys.id();
     b.name("Use my recovery code");
-    let made: Awaited<ReturnType<typeof m.DeviceKeys.recover>> | null = null;
+    let made: Awaited<ReturnType<typeof m.DeviceKeys.recover>> | null = null, leave = false, code = "";
     for (let bad = false; !made; bad = true) {
       const input = h("input", { type: "text", autocomplete: "off", spellcheck: false }) as HTMLInputElement;
       input.setAttribute("aria-label", "Recovery code");
-      if ((await b.ask([p("For when you can't use any of your browsers. You get a new code: this one stops working."), input, ...(bad ? [p("That code doesn't open your files.", "mfk-bad")] : [])],
+      if (!leave && (await b.ask([p("For when you can't use any of your browsers. You get a new code: this one stops working."), input, ...(bad ? [p("That code doesn't open your files.", "mfk-bad")] : [])],
         [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return;
-      const typed = input.value;
+      const typed = leave ? code : input.value;
       // (from before the keys are here: nothing is opened or sent until it's said who else may open it)
       await this.keys.undecide(true);
-      try { made = await b.signedIn("Opening your files…", () => m.DeviceKeys.recover(typed, browserName(), id, (r) => m.openAll(r))); } catch (e) {
+      try { made = await b.signedIn("Opening your files…", () => m.DeviceKeys.recover(typed, browserName(), id, (r) => m.openAll(r, undefined, leave))); } catch (e) {
         // (another tab got there: this browser is one of the account's)
         if (codeOf(e) === "exists") return await this.open(b);
+        // (the code is right, and nothing was asked for with it yet; what a browser that is lost too was to finish isn't)
+        if (!leave && m.waitsForRemoval(e)) {
+          b.name("Removing a browser wasn't finished");
+          if ((await b.ask([p("If you still have a browser with your files, open Sagebrush there first: it finishes by itself."), p("Without one, go on. Your files then open here only to look at them and to save copies.")], [{ label: "Cancel", primary: true }, { label: "I have none" }])) === "Cancel") return;
+          [leave, code] = [true, typed];
+          continue;
+        }
         if (codeOf(e) !== "recovery_failed") throw e;
+        leave = false;
       }
     }
     const { keys, recoveryCode, confirm } = made;
@@ -379,9 +394,13 @@ export class KeysUI {
       if (!this.keys.current) await this.keys.need();
       const d = this.keys.current;
       if (d) {
-        // (a removal whose answer was lost is finished too)
-        if (await this.others(b, d)) await this.keys.finish().catch((e) => console.warn("my files: keys", e));
+        // (whether an earlier removal waits for one of them: said in the list)
+        await this.keys.finish().catch((e) => console.warn("my files: keys", e));
+        const asked = await this.others(b, d);
         await this.keys.undecide(false);
+        // (a removal whose answer was lost is finished too)
+        const box = this.box ?? b;
+        if (asked) await this.lastStep(box).catch((e) => { if (box.over) throw e; if (codeOf(e) !== "cancelled") console.warn("my files: keys", e); });
       }
     }
     (this.box ?? b).say([p("Opening My files…")], [], true);
@@ -392,7 +411,9 @@ export class KeysUI {
    *  Whether any was asked to go. */
   private async others(b: Box, keys: Device): Promise<boolean> {
     const keep = new Set<string>();
-    let asked = false;
+    // (one of them may be the only one that can finish a removal: none is ticked for the person)
+    const waits = this.keys.unfinished === "unseen";
+    let asked = false, picked = !waits;
     for (let why = ""; ; ) {
       if (b.over) throw cancelled();
       // (closed with a sign-in given up: it comes back)
@@ -404,10 +425,11 @@ export class KeysUI {
         const others = (await keys.devices()).filter((d) => !d.current);
         listed = true;
         if (!others.length) return asked;
-        const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: !keep.has(d.device.id) }) as HTMLInputElement }));
+        const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: picked && !keep.has(d.device.id) }) as HTMLInputElement }));
         const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: when(d.at) })))));
-        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more."), list, ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
+        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more."), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
         if (did === "Keep all") return asked;
+        picked = true;
         for (const t of ticks) if (t.box.checked) keep.delete(t.d.device.id); else keep.add(t.d.device.id);
         const gone = ticks.filter((t) => t.box.checked).map((t) => t.d.device);
         for (const d of gone) { asked = true; await b.signedIn(`Removing ${d.name}…`, () => this.drop(keys, d.id)); }
@@ -422,7 +444,84 @@ export class KeysUI {
     }
   }
   private async drop(keys: Device, id: string) {
-    try { await keys.removeDevice(id); } catch (e) { if (codeOf(e) !== "device_unknown") throw e; }
+    try { await keys.removeDevice(id); } catch (e) {
+      if (codeOf(e) === "device_unknown") return;
+      if (codeOf(e) === "unconfirmed") {
+        // (its answer didn't get here: gone from the list, it was removed. While that isn't known, what a removal leaves to do
+        //  is tried all the same, till it can be)
+        const list = await keys.devices().catch(() => null);
+        if (list && !list.some((d) => d.device.id === id)) return;
+        void this.keys.finish();
+      }
+      throw e;
+    }
+  }
+
+  /** A removal's last step, tried until it's done: were this browser lost before, one that hasn't opened the files yet never
+   *  could use them again. So the page is asked to stay, by the browser too as it's closed. The person may go on: it's tried
+   *  again whenever My files is open here. */
+  private async lastStep(b: Box) {
+    const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    addEventListener("beforeunload", stay);
+    try {
+      const now = () => b.signedIn("Finishing…", async () => {
+        await this.keys.finish();
+        if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
+      });
+      const waits = () => !!this.keys.unfinished && this.keys.unfinished !== "unseen";
+      for (await now(); waits(); await now()) {
+        b.name("Not finished yet");
+        const asked = b.ask([p("Keep this page open until removing the browser is finished. It's tried again by itself. If this browser were lost before, a new one could only look at your files.")], [{ label: "Close" }, { label: "Try again", primary: true }]);
+        // (tried behind the question, which only changes once there is something else to say)
+        let did: string | null = null;
+        while (did === null && waits() && this.keys.unfinished !== "sign_in") {
+          did = await Promise.race([asked, new Promise<null>((r) => setTimeout(() => r(null), KEYS_UI.finishMs))]);
+          if (did === null) await this.keys.finish();
+        }
+        if (did === "Close") return;
+      }
+    } finally { removeEventListener("beforeunload", stay); }
+  }
+
+  // ---- files that only a browser that is lost could open as before
+  private older(): Promise<void> {
+    return this.flow("Save copies of your files?", async (b) => {
+      if ((await b.ask([p("Your files open as before only once a browser that has them has finished removing another. If you still have one, open Sagebrush there instead."),
+        p("Without one, you can look at them here and save copies. The browser you removed may have changed them: look at what you save before you use it.")],
+        [{ label: "Cancel", primary: true }, { label: "Show my files" }])) === "Cancel") return;
+      b.say([p("Opening your files…")], [{ label: "Cancel", run: () => b.close() }]);
+      try {
+        const loc = await this.keys.older(), all = await loc.walk("/", { ...DOWNLOAD_MAX, bytes: Infinity }, { signal: b.stop.signal });
+        b.name("Your files, to copy");
+        for (let said = ""; ; ) {
+          let pick: string | null = null;
+          const next = await new Promise<string>((done, no) => {
+            const rows = all.files.slice(0, KEYS_UI.rows).map((f) => h("div", { className: "mfk-row" }, h("b", { textContent: f.path.slice(1) }), h("small", { textContent: new Date(f.mtime_ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) }),
+              h("button", { type: "button", textContent: "Save", ariaLabel: `Save ${f.path.slice(1)}`, onclick: () => { pick = f.path; done("Save"); } })));
+            const more = all.files.length - rows.length;
+            b.ask([...(rows.length ? [h("div", { className: "mfk-list" }, ...rows)] : [p("There are none.")]), ...(more ? [p(`And ${more.toLocaleString("en")} more: Save all has them.`)] : []), ...(said ? [p(said)] : [])],
+              [{ label: "Close" }, ...(rows.length ? [{ label: "Save all", primary: true }] : [])]).then(done, no);
+          });
+          if (next === "Close") return;
+          b.say([p("Reading…")], [{ label: "Cancel", run: () => b.close() }]);
+          let wide = false;
+          const got = await download(loc, pick ?? "/", pick === null, { signal: b.stop.signal, moved: (x) => b.say([p(`Reading… ${x.total ? Math.round((100 * x.done) / x.total) : 0}%`)], [{ label: "Cancel", run: () => b.close() }]) }).catch((e) => {
+            if (b.closed) throw cancelled();
+            console.warn("my files: copies", e);
+            wide = codeOf(e) === "too_large";
+            return null;
+          });
+          if (got) saveBlob(got);
+          said = wide ? (pick ? "That file is too large to save here." : "That's too much to save at once. Save the files one by one.") : !got ? "That couldn't be read. Try again, or save the files one by one." : leftWords(got.left) ? `Saved without ${leftWords(got.left)}.` : "Saved.";
+        }
+      } catch (e) {
+        if (b.closed) throw cancelled();
+        // (finished meanwhile: they open as before)
+        if (codeOf(e) !== "finished") throw e;
+        b.say([p("Opening My files…")]);
+        await this.mf.unlock();
+      }
+    });
   }
 
   // ---- a new browser, answered from this one
@@ -436,7 +535,7 @@ export class KeysUI {
       const d = this.keys.current;
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
-      const s = (await this.waiting(d)).find((x) => !this.answered.has(x) && !putOff(x));
+      const s = this.newest(await this.waiting(d));
       if (s) await this.answer(d, s);
     } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
   }
@@ -446,6 +545,8 @@ export class KeysUI {
     if (d.behind) await this.mf.recheck();
     return all;
   }
+  /** The one to ask about: the last to begin, since a browser that began again may still have its earlier try in the list. */
+  private newest(waiting: string[]): string | undefined { return waiting.filter((x) => !this.answered.has(x) && !putOff(x)).at(-1); }
   private answer(d: Device, session: string): Promise<void> {
     return this.flow("Is this you?", async (b) => {
       this.answered.add(session);
@@ -458,6 +559,11 @@ export class KeysUI {
       asked = false;
       const opts = { signal: b.stop.signal, pollMs: KEYS_UI.pollMs };
       b.say([p("Waiting for the other browser…")], [{ label: "Cancel", run: () => b.close() }]);
+      // (it began again while this was asked: its last try is the one that can show digits; or it was given up)
+      const all = await this.waiting(d).catch(() => null), later = all && this.newest(all.slice(all.indexOf(session) + 1));
+      if (b.stop.signal.aborted) return;
+      if (all && !later && !all.includes(session)) return;
+      if (later) { this.answered.delete(session); this.answered.add(session = later); }
       const a = await d.approveEnrollment(session, opts);
       let sent = false;
       try {
@@ -531,9 +637,9 @@ export class KeysUI {
         if (next === "New recovery code") return await this.replaceCode(b, d);
         const x = pick! as { id: string; name: string };
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs.")], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(this.keys.unfinished === "unseen" ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
-        await this.keys.finish();
+        await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
       }
     });
@@ -638,9 +744,12 @@ export class KeysUI {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
+      // (a sign-out doesn't wait for this)
+      const begun = await Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]);
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
       if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."),
+        ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
       const forgets = forget.checked && (await this.forgets(b));
