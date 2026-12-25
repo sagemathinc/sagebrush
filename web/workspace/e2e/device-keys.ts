@@ -184,6 +184,7 @@ export class DeviceKeys implements OpKeys {
   #current: { n: number; S: Uint8Array } | null = null;
   #derived = new Map<number, EpochKeys>();
   #seen = new Set<string>();
+  #turn: Promise<unknown> = Promise.resolve();
   #ended: "forked" | "no_device" | null = null;
 
   private constructor(
@@ -612,7 +613,14 @@ export class DeviceKeys implements OpKeys {
     return keys;
   }
 
-  private async secret(n: number): Promise<Uint8Array | null> {
+  // (one at a time: two notebooks ask for the same epoch at once as a page connects, and a wrapper is opened once: the
+  //  second to open it would be refused as a replay, where in its turn it finds the secret here)
+  private secret(n: number): Promise<Uint8Array | null> {
+    const got = this.#turn.then(() => this.#secret(n));
+    this.#turn = got.catch(() => {});
+    return got;
+  }
+  async #secret(n: number): Promise<Uint8Array | null> {
     const E = e2eCore();
     const cur = this.state.epoch.n;
     if (n > cur) return null;
