@@ -1,0 +1,295 @@
+v*0.300000000000000 -> (0.300000000000000, 0.600000000000000) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*v -> (0.300000000000000, 0.600000000000000) | Vector space of dimension 2 over Symbolic Ring
+v/0.300000000000000 -> (3.33333333333333, 6.66666666666667) | Vector space of dimension 2 over Symbolic Ring
+w*0.300000000000000 -> (0.300000000000000*s, 0.100000000000000) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*w -> (0.300000000000000*s, 0.100000000000000) | Vector space of dimension 2 over Symbolic Ring
+w/0.300000000000000 -> (3.33333333333333*s, 1.11111111111111) | Vector space of dimension 2 over Symbolic Ring
+z*0.300000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/0.300000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*0.300000000000000 -> [0.300000000000000 0.600000000000000]
+[0.900000000000000  1.20000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.300000000000000*A -> [0.300000000000000 0.600000000000000]
+[0.900000000000000  1.20000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/0.300000000000000 -> [3.33333333333333 6.66666666666667]
+[10.0000000000000 13.3333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*0.300000000000000 -> [0.300000000000000*s   0.100000000000000]
+[                  0   0.300000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.300000000000000*B -> [0.300000000000000*s   0.100000000000000]
+[                  0   0.300000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/0.300000000000000 -> [3.33333333333333*s   1.11111111111111]
+[                 0   3.33333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*0.3 -> (0.3, 0.6) | Vector space of dimension 2 over Symbolic Ring
+0.3*v -> (0.3, 0.6) | Vector space of dimension 2 over Symbolic Ring
+v/0.3 -> (3.3333333333333335, 6.666666666666667) | Vector space of dimension 2 over Symbolic Ring
+w*0.3 -> (0.3*s, 0.09999999999999999) | Vector space of dimension 2 over Symbolic Ring
+0.3*w -> (0.3*s, 0.09999999999999999) | Vector space of dimension 2 over Symbolic Ring
+w/0.3 -> (3.3333333333333335*s, 1.1111111111111112) | Vector space of dimension 2 over Symbolic Ring
+z*0.3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+0.3*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/0.3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*0.3 -> [               0.3                0.6]
+[0.8999999999999999                1.2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.3*A -> [               0.3                0.6]
+[0.8999999999999999                1.2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/0.3 -> [3.3333333333333335  6.666666666666667]
+[              10.0 13.333333333333334] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*0.3 -> [              0.3*s 0.09999999999999999]
+[                  0                 0.3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.3*B -> [              0.3*s 0.09999999999999999]
+[                  0                 0.3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/0.3 -> [3.3333333333333335*s   1.1111111111111112]
+[                   0   3.3333333333333335] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*0.300000000000000 -> (0.300000000000000, 0.600000000000000) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*v -> (0.300000000000000, 0.600000000000000) | Vector space of dimension 2 over Symbolic Ring
+v/0.300000000000000 -> (3.33333333333333, 6.66666666666667) | Vector space of dimension 2 over Symbolic Ring
+w*0.300000000000000 -> (0.300000000000000*s, 0.100000000000000) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*w -> (0.300000000000000*s, 0.100000000000000) | Vector space of dimension 2 over Symbolic Ring
+w/0.300000000000000 -> (3.33333333333333*s, 1.11111111111111) | Vector space of dimension 2 over Symbolic Ring
+z*0.300000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+0.300000000000000*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/0.300000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*0.300000000000000 -> [0.300000000000000 0.600000000000000]
+[0.900000000000000  1.20000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.300000000000000*A -> [0.300000000000000 0.600000000000000]
+[0.900000000000000  1.20000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/0.300000000000000 -> [3.33333333333333 6.66666666666667]
+[10.0000000000000 13.3333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*0.300000000000000 -> [0.300000000000000*s   0.100000000000000]
+[                  0   0.300000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.300000000000000*B -> [0.300000000000000*s   0.100000000000000]
+[                  0   0.300000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/0.300000000000000 -> [3.33333333333333*s   1.11111111111111]
+[                 0   3.33333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*0.3 -> (0.3, 0.6) | Vector space of dimension 2 over Symbolic Ring
+0.3*v -> (0.3, 0.6) | Vector space of dimension 2 over Symbolic Ring
+v/0.3 -> (3.3333333333333335, 6.666666666666667) | Vector space of dimension 2 over Symbolic Ring
+w*0.3 -> (0.3*s, 0.09999999999999999) | Vector space of dimension 2 over Symbolic Ring
+0.3*w -> (0.3*s, 0.09999999999999999) | Vector space of dimension 2 over Symbolic Ring
+w/0.3 -> (3.3333333333333335*s, 1.1111111111111112) | Vector space of dimension 2 over Symbolic Ring
+z*0.3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+0.3*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/0.3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*0.3 -> [               0.3                0.6]
+[0.8999999999999999                1.2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.3*A -> [               0.3                0.6]
+[0.8999999999999999                1.2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/0.3 -> [3.3333333333333335  6.666666666666667]
+[              10.0 13.333333333333334] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*0.3 -> [              0.3*s 0.09999999999999999]
+[                  0                 0.3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.3*B -> [              0.3*s 0.09999999999999999]
+[                  0                 0.3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/0.3 -> [3.3333333333333335*s   1.1111111111111112]
+[                   0   3.3333333333333335] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*1.00000000000000 + 0.500000000000000*I -> (1.00000000000000 + 0.500000000000000*I, 2.00000000000000 + 1.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+1.00000000000000 + 0.500000000000000*I*v -> (1.00000000000000 + 0.500000000000000*I, 2.00000000000000 + 1.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+v/1.00000000000000 + 0.500000000000000*I -> (0.800000000000000 - 0.400000000000000*I, 1.60000000000000 - 0.800000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+w*1.00000000000000 + 0.500000000000000*I -> ((1.00000000000000 + 0.500000000000000*I)*s, 0.333333333333333 + 0.166666666666667*I) | Vector space of dimension 2 over Symbolic Ring
+1.00000000000000 + 0.500000000000000*I*w -> ((1.00000000000000 + 0.500000000000000*I)*s, 0.333333333333333 + 0.166666666666667*I) | Vector space of dimension 2 over Symbolic Ring
+w/1.00000000000000 + 0.500000000000000*I -> ((0.800000000000000 - 0.400000000000000*I)*s, 0.266666666666667 - 0.133333333333333*I) | Vector space of dimension 2 over Symbolic Ring
+z*1.00000000000000 + 0.500000000000000*I -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+1.00000000000000 + 0.500000000000000*I*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/1.00000000000000 + 0.500000000000000*I -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*1.00000000000000 + 0.500000000000000*I -> [1.00000000000000 + 0.500000000000000*I  2.00000000000000 + 1.00000000000000*I]
+[ 3.00000000000000 + 1.50000000000000*I  4.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.00000000000000 + 0.500000000000000*I*A -> [1.00000000000000 + 0.500000000000000*I  2.00000000000000 + 1.00000000000000*I]
+[ 3.00000000000000 + 1.50000000000000*I  4.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/1.00000000000000 + 0.500000000000000*I -> [0.800000000000000 - 0.400000000000000*I  1.60000000000000 - 0.800000000000000*I]
+[  2.40000000000000 - 1.20000000000000*I   3.20000000000000 - 1.60000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*1.00000000000000 + 0.500000000000000*I -> [(1.00000000000000 + 0.500000000000000*I)*s    0.333333333333333 + 0.166666666666667*I]
+[                                         0     1.00000000000000 + 0.500000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.00000000000000 + 0.500000000000000*I*B -> [(1.00000000000000 + 0.500000000000000*I)*s    0.333333333333333 + 0.166666666666667*I]
+[                                         0     1.00000000000000 + 0.500000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/1.00000000000000 + 0.500000000000000*I -> [(0.800000000000000 - 0.400000000000000*I)*s     0.266666666666667 - 0.133333333333333*I]
+[                                          0     0.800000000000000 - 0.400000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*1.0 + 0.5*I -> (1.0 + 0.5*I, 2.0 + 1.0*I) | Vector space of dimension 2 over Symbolic Ring
+1.0 + 0.5*I*v -> (1.0 + 0.5*I, 2.0 + 1.0*I) | Vector space of dimension 2 over Symbolic Ring
+v/1.0 + 0.5*I -> (0.7999999999999999 - 0.39999999999999997*I, 1.5999999999999999 - 0.7999999999999999*I) | Vector space of dimension 2 over Symbolic Ring
+w*1.0 + 0.5*I -> ((1.0 + 0.5*I)*s, 0.3333333333333333 + 0.16666666666666666*I) | Vector space of dimension 2 over Symbolic Ring
+1.0 + 0.5*I*w -> ((1.0 + 0.5*I)*s, 0.3333333333333333 + 0.16666666666666666*I) | Vector space of dimension 2 over Symbolic Ring
+w/1.0 + 0.5*I -> ((0.7999999999999999 - 0.39999999999999997*I)*s, 0.2666666666666666 - 0.1333333333333333*I) | Vector space of dimension 2 over Symbolic Ring
+z*1.0 + 0.5*I -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+1.0 + 0.5*I*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/1.0 + 0.5*I -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*1.0 + 0.5*I -> [1.0 + 0.5*I 2.0 + 1.0*I]
+[3.0 + 1.5*I 4.0 + 2.0*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.0 + 0.5*I*A -> [1.0 + 0.5*I 2.0 + 1.0*I]
+[3.0 + 1.5*I 4.0 + 2.0*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/1.0 + 0.5*I -> [0.7999999999999999 - 0.39999999999999997*I  1.5999999999999999 - 0.7999999999999999*I]
+[                               2.4 - 1.2*I  3.1999999999999997 - 1.5999999999999999*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*1.0 + 0.5*I -> [                           (1.0 + 0.5*I)*s 0.3333333333333333 + 0.16666666666666666*I]
+[                                         0                                1.0 + 0.5*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.0 + 0.5*I*B -> [                           (1.0 + 0.5*I)*s 0.3333333333333333 + 0.16666666666666666*I]
+[                                         0                                1.0 + 0.5*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/1.0 + 0.5*I -> [(0.7999999999999999 - 0.39999999999999997*I)*s      0.2666666666666666 - 0.1333333333333333*I]
+[                                             0     0.7999999999999999 - 0.39999999999999997*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*1.25000000000000 -> (1.25000000000000, 2.50000000000000) | Vector space of dimension 2 over Symbolic Ring
+1.25000000000000*v -> (1.25000000000000, 2.50000000000000) | Vector space of dimension 2 over Symbolic Ring
+v/1.25000000000000 -> (0.800000000000000, 1.60000000000000) | Vector space of dimension 2 over Symbolic Ring
+w*1.25000000000000 -> (1.25000000000000*s, 0.416666666666667) | Vector space of dimension 2 over Symbolic Ring
+1.25000000000000*w -> (1.25000000000000*s, 0.416666666666667) | Vector space of dimension 2 over Symbolic Ring
+w/1.25000000000000 -> (0.800000000000000*s, 0.266666666666667) | Vector space of dimension 2 over Symbolic Ring
+z*1.25000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+1.25000000000000*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/1.25000000000000 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*1.25000000000000 -> [1.25000000000000 2.50000000000000]
+[3.75000000000000 5.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.25000000000000*A -> [1.25000000000000 2.50000000000000]
+[3.75000000000000 5.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/1.25000000000000 -> [0.800000000000000  1.60000000000000]
+[ 2.40000000000000  3.20000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*1.25000000000000 -> [1.25000000000000*s  0.416666666666667]
+[                 0   1.25000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1.25000000000000*B -> [1.25000000000000*s  0.416666666666667]
+[                 0   1.25000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/1.25000000000000 -> [0.800000000000000*s   0.266666666666667]
+[                  0   0.800000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*0.33333333333333333333333333333 -> (0.33333333333333333333333333333, 0.66666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+0.33333333333333333333333333333*v -> (0.33333333333333333333333333333, 0.66666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+v/0.33333333333333333333333333333 -> (3.0000000000000000000000000000, 6.0000000000000000000000000000) | Vector space of dimension 2 over Symbolic Ring
+w*0.33333333333333333333333333333 -> (0.33333333333333333333333333333*s, 0.11111111111111111111111111111) | Vector space of dimension 2 over Symbolic Ring
+0.33333333333333333333333333333*w -> (0.33333333333333333333333333333*s, 0.11111111111111111111111111111) | Vector space of dimension 2 over Symbolic Ring
+w/0.33333333333333333333333333333 -> (3.0000000000000000000000000000*s, 1.0000000000000000000000000000) | Vector space of dimension 2 over Symbolic Ring
+z*0.33333333333333333333333333333 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+0.33333333333333333333333333333*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/0.33333333333333333333333333333 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*0.33333333333333333333333333333 -> [0.33333333333333333333333333333 0.66666666666666666666666666667]
+[ 1.0000000000000000000000000000  1.3333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.33333333333333333333333333333*A -> [0.33333333333333333333333333333 0.66666666666666666666666666667]
+[ 1.0000000000000000000000000000  1.3333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/0.33333333333333333333333333333 -> [3.0000000000000000000000000000 6.0000000000000000000000000000]
+[9.0000000000000000000000000000 12.000000000000000000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*0.33333333333333333333333333333 -> [0.33333333333333333333333333333*s   0.11111111111111111111111111111]
+[                                0   0.33333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.33333333333333333333333333333*B -> [0.33333333333333333333333333333*s   0.11111111111111111111111111111]
+[                                0   0.33333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/0.33333333333333333333333333333 -> [3.0000000000000000000000000000*s   1.0000000000000000000000000000]
+[                               0   3.0000000000000000000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*3 -> (3, 6) | Vector space of dimension 2 over Symbolic Ring
+3*v -> (3, 6) | Vector space of dimension 2 over Symbolic Ring
+v/3 -> (1/3, 2/3) | Vector space of dimension 2 over Symbolic Ring
+w*3 -> (3*s, 1) | Vector space of dimension 2 over Symbolic Ring
+3*w -> (3*s, 1) | Vector space of dimension 2 over Symbolic Ring
+w/3 -> (1/3*s, 1/9) | Vector space of dimension 2 over Symbolic Ring
+z*3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+3*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*3 -> [ 3  6]
+[ 9 12] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+3*A -> [ 3  6]
+[ 9 12] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/3 -> [1/3 2/3]
+[  1 4/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*3 -> [3*s   1]
+[  0   3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+3*B -> [3*s   1]
+[  0   3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/3 -> [1/3*s   1/9]
+[    0   1/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*1/3 -> (1/3, 2/3) | Vector space of dimension 2 over Symbolic Ring
+1/3*v -> (1/3, 2/3) | Vector space of dimension 2 over Symbolic Ring
+v/1/3 -> (3, 6) | Vector space of dimension 2 over Symbolic Ring
+w*1/3 -> (1/3*s, 1/9) | Vector space of dimension 2 over Symbolic Ring
+1/3*w -> (1/3*s, 1/9) | Vector space of dimension 2 over Symbolic Ring
+w/1/3 -> (3*s, 1) | Vector space of dimension 2 over Symbolic Ring
+z*1/3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+1/3*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/1/3 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*1/3 -> [1/3 2/3]
+[  1 4/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1/3*A -> [1/3 2/3]
+[  1 4/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/1/3 -> [ 3  6]
+[ 9 12] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*1/3 -> [1/3*s   1/9]
+[    0   1/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+1/3*B -> [1/3*s   1/9]
+[    0   1/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/1/3 -> [3*s   1]
+[  0   3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*2 -> (2, 4) | Vector space of dimension 2 over Symbolic Ring
+2*v -> (2, 4) | Vector space of dimension 2 over Symbolic Ring
+v/2 -> (1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+w*2 -> (2*s, 2/3) | Vector space of dimension 2 over Symbolic Ring
+2*w -> (2*s, 2/3) | Vector space of dimension 2 over Symbolic Ring
+w/2 -> (1/2*s, 1/6) | Vector space of dimension 2 over Symbolic Ring
+z*2 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+2*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/2 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*2 -> [2 4]
+[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+2*A -> [2 4]
+[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/2 -> [1/2   1]
+[3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*2 -> [2*s 2/3]
+[  0   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+2*B -> [2*s 2/3]
+[  0   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/2 -> [1/2*s   1/6]
+[    0   1/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+v*pi -> (pi, 2*pi) | Vector space of dimension 2 over Symbolic Ring
+pi*v -> (pi, 2*pi) | Vector space of dimension 2 over Symbolic Ring
+v/pi -> (1/pi, 2/pi) | Vector space of dimension 2 over Symbolic Ring
+w*pi -> (pi*s, 1/3*pi) | Vector space of dimension 2 over Symbolic Ring
+pi*w -> (pi*s, 1/3*pi) | Vector space of dimension 2 over Symbolic Ring
+w/pi -> (s/pi, 1/3/pi) | Vector space of dimension 2 over Symbolic Ring
+z*pi -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+pi*z -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z/pi -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+A*pi -> [  pi 2*pi]
+[3*pi 4*pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+pi*A -> [  pi 2*pi]
+[3*pi 4*pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A/pi -> [1/pi 2/pi]
+[3/pi 4/pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B*pi -> [  pi*s 1/3*pi]
+[     0     pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+pi*B -> [  pi*s 1/3*pi]
+[     0     pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+B/pi -> [  s/pi 1/3/pi]
+[     0   1/pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A+0.300000000000000 -> [1.30000000000000                2]
+[               3 4.30000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.300000000000000-B -> [-s + 0.300000000000000                   -1/3]
+[                     0     -0.700000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A+0.3 -> [1.3   2]
+[  3 4.3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+0.3-B -> [-s + 0.3     -1/3]
+[       0     -0.7] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+A+2 -> [3 2]
+[3 6] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+2-B -> [-s + 2   -1/3]
+[     0      1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vector -> (0.300000000000000, 1, 0.1, 1.00000000000000*I) | Vector space of dimension 4 over Symbolic Ring
+matrix -> [ 0.300000000000000                  1]
+[               0.1 1.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+matrix list -> [0.500000000000000                 0]
+[                0  1.50000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+row -> (0.500000000000000, 0) | Vector space of dimension 2 over Symbolic Ring
+det -> 0.750000000000000 | Symbolic Ring
+trace -> 2.00000000000000 | Symbolic Ring
+product -> [1.00000000000000              2*s]
+[               0 3.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+transpose -> [0.500000000000000                 0]
+[                s  1.50000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+subs -> [1.00000000000000                2]
+[               0 1.50000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+dot -> s + 1.00000000000000 | Symbolic Ring
+sum -> (2.50000000000000, s + 1) | Vector space of dimension 2 over Symbolic Ring
+inverse -> [2.00000000000000                0]
+[               0              1/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+change -> [1/2   0]
+[  0   2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+change RR -> [0.500000000000000 0.000000000000000]
+[0.000000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+from RR -> [0.500000000000000 0.000000000000000]
+[0.000000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+from RDF -> (0.5, 2.0) | Vector space of dimension 2 over Symbolic Ring
+set -> [0.500000000000000] | Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+v/0 -> ZeroDivisionError
+A/0 -> ZeroDivisionError
+True True
+[0.300000000000000               0.1]
+(0.300000000000000, 0)

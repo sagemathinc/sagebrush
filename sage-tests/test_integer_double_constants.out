@@ -211,7 +211,7 @@ Integer(binomial(abs(floor(polylog(3,SR(1)/2)*7)),2)) -> 3
 Integer(factorial(abs(floor(polylog(3,SR(1)/2)*7)))) -> 6
 len(range(abs(Integer(floor(polylog(3,SR(1)/2)*7))))) -> 3
 Zmod(floor(polylog(3,SR(1)/2)*7)^2+2).order() -> 11
-QQ(floor(real_part(gamma(1+I))*10)) !! TypeError
+QQ(floor(real_part(gamma(1+I))*10)) -> 4
 Integer(max_symbolic(floor(imag_part(zeta(1/2+I))*10),1)) -> 1
 Zmod(floor(imag_part(zeta(1/2+I))*10)^2+2).order() -> 66
 int(3*2^floor(Ei(SR(1)/4))) -> 1

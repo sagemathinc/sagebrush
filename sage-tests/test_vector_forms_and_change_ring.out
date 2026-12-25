@@ -1,0 +1,131 @@
+Integer Ring, 2 -> (0, 0) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+Integer Ring, 2, [1, 0] -> (1, 0) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+Integer Ring, 0 -> () | Ambient free module of rank 0 over the principal ideal domain Integer Ring
+Rational Field, 2 -> (0, 0) | Vector space of dimension 2 over Rational Field
+Rational Field, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Rational Field
+Rational Field, 0 -> () | Vector space of dimension 0 over Rational Field
+Symbolic Ring, 2 -> (0, 0) | Vector space of dimension 2 over Symbolic Ring
+Symbolic Ring, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Symbolic Ring
+Symbolic Ring, 0 -> () | Vector space of dimension 0 over Symbolic Ring
+Finite Field of size 7, 2 -> (0, 0) | Vector space of dimension 2 over Finite Field of size 7
+Finite Field of size 7, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Finite Field of size 7
+Finite Field of size 7, 0 -> () | Vector space of dimension 0 over Finite Field of size 7
+Real Field with 53 bits of precision, 2 -> (0.000000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+Real Field with 53 bits of precision, 2, [1, 0] -> (1.00000000000000, 0.000000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+Real Field with 53 bits of precision, 0 -> () | Vector space of dimension 0 over Real Field with 53 bits of precision
+Real Double Field, 2 -> (0.0, 0.0) | Vector space of dimension 2 over Real Double Field
+Real Double Field, 2, [1, 0] -> (1.0, 0.0) | Vector space of dimension 2 over Real Double Field
+Real Double Field, 0 -> () | Vector space of dimension 0 over Real Double Field
+Complex Double Field, 2 -> (0.0, 0.0) | Vector space of dimension 2 over Complex Double Field
+Complex Double Field, 2, [1, 0] -> (1.0, 0.0) | Vector space of dimension 2 over Complex Double Field
+Complex Double Field, 0 -> () | Vector space of dimension 0 over Complex Double Field
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?, 2 -> (0, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?, 0 -> () | Vector space of dimension 0 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Ring of integers modulo 6, 2 -> (0, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+Ring of integers modulo 6, 2, [1, 0] -> (1, 0) | Ambient free module of rank 2 over Ring of integers modulo 6
+Ring of integers modulo 6, 0 -> () | Ambient free module of rank 0 over Ring of integers modulo 6
+Algebraic Field, 2 -> (0, 0) | Vector space of dimension 2 over Algebraic Field
+Algebraic Field, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Algebraic Field
+Algebraic Field, 0 -> () | Vector space of dimension 0 over Algebraic Field
+Finite Field in b of size 2^2, 2 -> (0, 0) | Vector space of dimension 2 over Finite Field in b of size 2^2
+Finite Field in b of size 2^2, 2, [1, 0] -> (1, 0) | Vector space of dimension 2 over Finite Field in b of size 2^2
+Finite Field in b of size 2^2, 0 -> () | Vector space of dimension 0 over Finite Field in b of size 2^2
+too many -> ValueError
+too few -> ValueError
+negative -> ValueError
+no ring -> TypeError
+no ring, entries -> TypeError
+ring last -> (1, 2) | Vector space of dimension 2 over Rational Field
+ring last, not in it -> TypeError
+degree, ring -> TypeError
+degree, ring, entries -> TypeError
+a number for the entries -> TypeError
+None -> (0, 0) | Vector space of dimension 2 over Rational Field
+a decimal degree -> TypeError
+0.500000000000000 in Rational Field -> 1/2 | Rational Field
+matrix of 0.500000000000000 over Rational Field -> [1/2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+vector of 0.500000000000000 over Rational Field -> (1/2) | Vector space of dimension 1 over Rational Field
+0.500000000000000 in Integer Ring -> TypeError
+matrix of 0.500000000000000 over Integer Ring -> TypeError
+vector of 0.500000000000000 over Integer Ring -> TypeError
+0.300000000000000 in Rational Field -> 3/10 | Rational Field
+matrix of 0.300000000000000 over Rational Field -> [3/10] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+vector of 0.300000000000000 over Rational Field -> (3/10) | Vector space of dimension 1 over Rational Field
+0.300000000000000 in Integer Ring -> TypeError
+matrix of 0.300000000000000 over Integer Ring -> TypeError
+vector of 0.300000000000000 over Integer Ring -> TypeError
+0.3 in Rational Field -> 3/10 | Rational Field
+matrix of 0.3 over Rational Field -> [3/10] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+vector of 0.3 over Rational Field -> (3/10) | Vector space of dimension 1 over Rational Field
+0.3 in Integer Ring -> TypeError
+matrix of 0.3 over Integer Ring -> TypeError
+vector of 0.3 over Integer Ring -> TypeError
+0.500000000000000 in Rational Field -> TypeError
+matrix of 0.500000000000000 over Rational Field -> TypeError
+vector of 0.500000000000000 over Rational Field -> TypeError
+0.500000000000000 in Integer Ring -> TypeError
+matrix of 0.500000000000000 over Integer Ring -> TypeError
+vector of 0.500000000000000 over Integer Ring -> TypeError
+1.00000000000000 + 1.00000000000000*I in Rational Field -> TypeError
+matrix of 1.00000000000000 + 1.00000000000000*I over Rational Field -> TypeError
+vector of 1.00000000000000 + 1.00000000000000*I over Rational Field -> TypeError
+1.00000000000000 + 1.00000000000000*I in Integer Ring -> TypeError
+matrix of 1.00000000000000 + 1.00000000000000*I over Integer Ring -> TypeError
+vector of 1.00000000000000 + 1.00000000000000*I over Integer Ring -> TypeError
+2.00000000000000 in Rational Field -> 2 | Rational Field
+matrix of 2.00000000000000 over Rational Field -> [2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+vector of 2.00000000000000 over Rational Field -> (2) | Vector space of dimension 1 over Rational Field
+2.00000000000000 in Integer Ring -> 2 | Integer Ring
+matrix of 2.00000000000000 over Integer Ring -> [2] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+vector of 2.00000000000000 over Integer Ring -> (2) | Ambient free module of rank 1 over the principal ideal domain Integer Ring
+1/2 in Rational Field -> 1/2 | Rational Field
+matrix of 1/2 over Rational Field -> [1/2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+vector of 1/2 over Rational Field -> (1/2) | Vector space of dimension 1 over Rational Field
+1/2 in Integer Ring -> TypeError
+matrix of 1/2 over Integer Ring -> TypeError
+vector of 1/2 over Integer Ring -> TypeError
+pi in Rational Field -> TypeError
+matrix of pi over Rational Field -> TypeError
+vector of pi over Rational Field -> TypeError
+pi in Integer Ring -> TypeError
+matrix of pi over Integer Ring -> TypeError
+vector of pi over Integer Ring -> TypeError
+x in Rational Field -> TypeError
+matrix of x over Rational Field -> TypeError
+vector of x over Rational Field -> TypeError
+x in Integer Ring -> TypeError
+matrix of x over Integer Ring -> TypeError
+vector of x over Integer Ring -> TypeError
+(1, 2) to Integer Ring -> (1, 2) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(1/2, 3) to Integer Ring -> TypeError
+(0.5, 2.0) to Integer Ring -> TypeError
+(0.500000000000000, x) to Integer Ring -> TypeError
+(1, 2) to Rational Field -> (1, 2) | Vector space of dimension 2 over Rational Field
+(1/2, 3) to Rational Field -> (1/2, 3) | Vector space of dimension 2 over Rational Field
+(0.5, 2.0) to Rational Field -> (1/2, 2) | Vector space of dimension 2 over Rational Field
+(0.500000000000000, x) to Rational Field -> TypeError
+(1, 2) to Symbolic Ring -> (1, 2) | Vector space of dimension 2 over Symbolic Ring
+(1/2, 3) to Symbolic Ring -> (1/2, 3) | Vector space of dimension 2 over Symbolic Ring
+(0.5, 2.0) to Symbolic Ring -> (0.5, 2.0) | Vector space of dimension 2 over Symbolic Ring
+(0.500000000000000, x) to Symbolic Ring -> (0.500000000000000, x) | Vector space of dimension 2 over Symbolic Ring
+(1, 2) to Real Field with 53 bits of precision -> (1.00000000000000, 2.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(1/2, 3) to Real Field with 53 bits of precision -> (0.500000000000000, 3.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(0.5, 2.0) to Real Field with 53 bits of precision -> (0.500000000000000, 2.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+(0.500000000000000, x) to Real Field with 53 bits of precision -> TypeError
+(1, 2) to Real Double Field -> (1.0, 2.0) | Vector space of dimension 2 over Real Double Field
+(1/2, 3) to Real Double Field -> (0.5, 3.0) | Vector space of dimension 2 over Real Double Field
+(0.5, 2.0) to Real Double Field -> (0.5, 2.0) | Vector space of dimension 2 over Real Double Field
+(0.500000000000000, x) to Real Double Field -> TypeError
+(1, 2) to Complex Double Field -> (1.0, 2.0) | Vector space of dimension 2 over Complex Double Field
+(1/2, 3) to Complex Double Field -> (0.5, 3.0) | Vector space of dimension 2 over Complex Double Field
+(0.5, 2.0) to Complex Double Field -> (0.5, 2.0) | Vector space of dimension 2 over Complex Double Field
+(0.500000000000000, x) to Complex Double Field -> TypeError
+(1, 2) to Finite Field of size 7 -> (1, 2) | Vector space of dimension 2 over Finite Field of size 7
+(1/2, 3) to Finite Field of size 7 -> (4, 3) | Vector space of dimension 2 over Finite Field of size 7
+(0.5, 2.0) to Finite Field of size 7 -> TypeError
+(0.500000000000000, x) to Finite Field of size 7 -> TypeError
+GF(7) to Integer Ring -> (1, 2) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+GF(7) to Rational Field -> (1, 2) | Vector space of dimension 2 over Rational Field
+GF(7) to Finite Field of size 7 -> (1, 2) | Vector space of dimension 2 over Finite Field of size 7
+GF(7) to Real Double Field -> (1.0, 2.0) | Vector space of dimension 2 over Real Double Field

@@ -639,6 +639,10 @@ def fraction_member(F, x):
         return not _is_a(c, _SERIES) and fraction_member(F, c)
     if parent_of(x) is _parent_QQ():
         return x.numerator() in R and x.denominator() in R and bool(R(x.denominator()))
+    if B is _ZZ[0] and getattr(parent_of(x), "_symbolic_ring", False) and not x.is_relational() and not x.variables():
+        from _sage_expr import _has_inexact
+        if _has_inexact(x._s):
+            return x in B  # (a decimal is no fraction of integers, as Sage: 0.5 is not in ZZ(x), 2.0 is)
     r = _rational(x)
     if r is not None:
         # (Sage maps no number of the reals or of SR to a ring of positive characteristic; a rational number of an
