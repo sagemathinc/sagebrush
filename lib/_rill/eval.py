@@ -1527,12 +1527,14 @@ class Session:
         for _, v in () if joined else args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+                if not _reads_arrays(self, f, e, args):
+                    _table_checked(self, f, e, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                _array_checked(self, f, e)
+                if not _reads_arrays(self, f, e, args):
+                    _array_checked(self, f, e)
         before = len(self.warnings)
         # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
         # while its body runs, _context_call leaves them call-less for it)
@@ -1778,6 +1780,15 @@ def is_language(v):
 
 def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
+
+
+def _reads_arrays(sess, f, e, args):
+    """Whether x[...] takes tables and arrays, as x or as a subscript: base's `[` does for an atomic x without a class
+    of its own code (access.index and the part one-index).  A step of an assignment (e is its call) doesn't."""
+    x = args[0][1] if args else None
+    return (type(x) is RVector and f is sess.builtins.get("[") and
+            not (isinstance(e.fn, Sym) and e.fn.name in ("<-", "<<-", "=")) and
+            not any(has_class(x, c) for c in ("factor", "Date", "difftime")))
 
 
 def _table_checked(sess, f, e, v):

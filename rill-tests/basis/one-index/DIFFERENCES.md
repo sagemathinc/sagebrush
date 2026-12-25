@@ -1,0 +1,39 @@
+# Differences from R
+
+## Refused, though courses use it
+1. **Time series, where the result stays one**: `EuStockMarkets[, "FTSE"]`, `x[, 1:2]`, `x[]`, `x[, ]`, also with `drop =`. The rule comes with the part `timeseries`. `x[1:3]`, `x[x > 2]`, `x[1:3, ]` and `x[1:3, 1]` work, their result is no series.
+2. **Tables with two or more extents**: `table(a, b)[1, 2]`, `tab["yes", ]`, `tab[1:3]`. By TASK.md. The most frequent one.
+3. **A matrix of places**: `m[cbind(1:2, 2:3)]`, also a one-column matrix on a one-way table. By TASK.md. 39 of 7,900 odd programs.
+4. **Lists, data frames, factors, dates, date-times, time differences**: other parts of Rill.
+5. Classes with a way of their own (octmode, hexmode, roman, version numbers, listof, simple.list, warnings, person, bibentry, terms, formula, acf and a few more): R's result keeps something the general rule drops, or R stops.
+
+Since round 2 `noquote()` and `I()` values work.
+
+6. **`t[t > 2]`**: this part reads it, but Rill refuses the comparison `t > 2` of a table before. The same for `names(t)[t == max(t)]`.
+7. **Survival times and shingles** (`Surv`, package survival; `shingle`, package lattice): their part keeps the class in R, and the general rule would drop it.
+8. **`summary(x)[1]`** for numbers has R's value here, but Rill's `print()` refuses a table without extents, so it isn't shown. `summary(x)[]` was printed before, with a class and digits R doesn't give; it is refused now for the same reason.
+9. **`sapply(l, "[", , 1)`**: Rill's `sapply()` and `lapply()` refuse an empty argument. `sapply(l, "[", 1, TRUE)` works.
+
+## Refused, rare
+- A program's own method for `[`, such as `"[.table" <- function(x, i) ...`: Rill doesn't call it yet, and doesn't answer in its place.
+- A step of an assignment that reads a part of a matrix, `m[1:3][2] <- 0`, as before.
+- A subscript called `x` for a one-way table, `t[x = 1]`: R then handles the class differently (b71, d77, d78).
+- Three or more subscripts for a time series with as many extents (made up; `ts()` doesn't make them).
+- For a series, noquote and `I()`: a subscript with a name other than `x[i = 1, j = 2]`, such as `x[j = 1, 2]`: R's result depends on the name (f570, g317). Two `drop`. Two of the classes ts, table, noquote, AsIs together.
+- A part of a call, a formula, an expression or raw values, `quote(f(a))[1]`: R gives a value (g1212 to g1235). Round 1 stopped with an error, which was wrong.
+- `[` called without any object.
+
+## Still printed differently
+- A class from a package that has its own way of reading and isn't in the list of refused classes: we give the general result. 274 class names were tried in round 2 (g1261 to g1534), with R's standard packages loaded; the two found by the second reader, `Surv` and `shingle`, are refused now.
+- Too many subscripts, an error in both, with another text: `x[1, , 2]` for a series with fewer extents (R: "unused argument ...", ours: "incorrect number of dimensions"), 30 of 3,900 series programs, 32 of the reader's; `t[i = 1, i = 2]` for a table (R names the argument given twice), 2 of 7,900 odd ones.
+
+## Counts (round 3, all run with the present code)
+| Programs, printed with print(), attributes(), str() and typeof() | Run | Same | Refused | Different |
+|---|---|---|---|---|
+| ordinary, seeds 1, 11, 14, 31, 41 | 5,900 | 5,900 | 0 | 0 |
+| odd, seeds 2, 3, 12, 13, 32, 42 | 7,900 | 7,838 | 60 | 2 (text of an error) |
+| series, seeds 21, 33, 43 | 3,900 | 1,932 | 1,938 | 30 (text of an error) |
+| noquote and I(), seeds 22, 34, 44 | 3,200 | 3,113 | 87 | 0 |
+| the second reader's programs of both rounds, usable ones | 16,516 | 13,638 | 2,846 | 32 (text of an error) |
+
+Seeds 41 to 44 are new in this round and were run after the last change of the rules. Of the 1,938 refused series 889 ask for all times (R gives a series again, or an error such as for a column that is not there), 941 have three or more subscripts, 108 have named subscripts, two `drop` or a matrix of places. "Same" for the reader's programs includes the same text of an error; 545 more of the files hold no usable single read. Warnings and error messages are compared too.

@@ -103,6 +103,43 @@ def names_(sess, call, args):
 
 # ---------------------------------------------------------------- [ and $
 
+# (classes whose x[] is x here: the part one-index, which reads other classes' x[], leaves them to their own code)
+_WHOLE = frozenset(("Date", "difftime", "factor", "POSIXt", "Dlist"))
+_PLAIN = frozenset(("names", "dim", "dimnames"))
+_reader = None
+
+
+def _by_part(sess, call, args, refused):
+    """x[...] by the part one-index (parts/one_index/), which reads parts of matrices, arrays, one-way tables and
+    vectors with other attributes.  refused: what a step of an assignment (names(m[1:2]) <- v) isn't done for."""
+    if isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "="):
+        raise NotSupported(refused)
+    cls = (getattr(args[0][1], "attrs", None) or {}).get("class")
+    for name in cls.data if isinstance(cls, RVector) else ():
+        # (Rill doesn't call a program's own methods for `[` yet; its value is never replaced by another)
+        if sess._binding("[." + name, sess.frame)[0] is not None:
+            raise NotSupported("a method of the program's own for `[`")
+    global _reader
+    if _reader is None:
+        from .parts import Joined
+        _reader = Joined("[", "one-index", False)
+    return _reader(sess, call, args)
+
+
+def _odd_index(i):
+    return "a complex index" if isinstance(i, RVector) else "this kind of index"
+
+
+def _under_class(sess, call, x, i):
+    """x[i] of the numbers x under a factor, a date or a time difference: what base's own `[` doesn't read is refused,
+    never read by the part, which doesn't know the class."""
+    if i is not NULL and (not isinstance(i, RVector) or i.type == "complex"):
+        raise NotSupported(_odd_index(i))
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("`[` of a vector with attributes other than names")
+    return index(sess, call, [(None, x), (None, i)])
+
+
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
@@ -114,7 +151,7 @@ def index(sess, call, args):
     from .factors import is_factor
     if is_factor(args[0][1]) and dims(args[0][1]) is None:
         return _index_factor(sess, call, args)
-    drop = None
+    given = args
     if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
         # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
         # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
@@ -130,22 +167,28 @@ def index(sess, call, args):
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_element(x, args[1:], call)
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
-            raise NotSupported("indexing an array")
+            return _by_part(sess, call, given, "indexing an array")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
         return index_list(args[0][1], args[1][1] if len(args) > 1 else MISSING, call)
-    x = _atomic(args[0][1], "`[`")
+    x = args[0][1]
     if x is NULL:
         return NULL
+    if not isinstance(x, RVector):
+        return _by_part(sess, call, given, "`[` of this kind of value")
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
+        if x.attrs and not _PLAIN.issuperset(x.attrs) and not any(has_class(x, name) for name in _WHOLE):
+            return _by_part(sess, call, given, "`[` of a vector with attributes other than names")
         return x
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
-        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+        return restore(one_extent_kept(_under_class(sess, call, bare(x), i), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
-        raise NotSupported("`[` of a vector with attributes other than names")
+        return _by_part(sess, call, given, "`[` of a vector with attributes other than names")
+    if i is not NULL and (not isinstance(i, RVector) or i.type == "complex"):
+        return _by_part(sess, call, given, _odd_index(i))
     n = len(x.data)
     names = _names(x)
     # (the whole peak, before any position is computed: no index takes more than max(n, length(i)) positions,
@@ -222,7 +265,7 @@ def _index_factor(sess, call, args):
             picked = RVector("integer", x.data, names)
         else:
             try:
-                picked = index(sess, call, [(None, RVector("integer", x.data, names)), (None, i)])
+                picked = _under_class(sess, call, RVector("integer", x.data, names), i)
             except RError as err:
                 if err.call is call:
                     err.call = default_call
