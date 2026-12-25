@@ -413,7 +413,7 @@ The restore doesn't put the backup key on the new machine. The next backup doesn
 
 ### Files that an earlier release synced
 
-Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk and in new backups; this release doesn't delete it. A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more.
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk and in new backups; this release doesn't delete it. There is no command yet that deletes one person's synced files, for them or for the site's admin. A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more.
 
 ### Recovering the data without Sagebrush
 
