@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { chatId, filler, synthChat } from "../../host/test/synth-chats.mjs";
+import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,6 +40,11 @@ const words = { 700: { agent: `${filler(7, 18000)} narwhal ${filler(8, 3000)}` }
 synthChat(chatsDir, { id: LONG, title: "Long one", turns: TURNS, at: Date.now() - 2 * day, say: (i) => words[i] ?? {} });
 synthChat(chatsDir, { id: SEND, title: "Second long one", turns: TURNS, at: Date.now() - 3 * day, say: (i) => (i === 300 ? { agent: "an axolotl was here" } : {}) });
 synthChat(chatsDir, { id: OFF, title: "Third long one", turns: 1200, at: Date.now() - 4 * day, say: (i) => (i === 300 ? { agent: "a pangolin was here" } : i === 900 ? { agent: "another pangolin was here" } : {}) });
+// (one whose hundredth answer came a few letters at a time, in thousands of pieces; and two the person steered into, a
+//  word on one side of it)
+const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] } };
+const drops = () => { const all = turnEvents(100, { agent: "" }), one = (text) => ["turn.event", { turn_id: "t100", agent: "claude", event: { type: "text_delta", message: "m100", revision: 1, text } }]; return [...all.slice(0, -1), ...Array.from({ length: 4600 }, (_, k) => one(k === 4500 ? " apricot" : k % 60 ? " so" : ".\n\nThen")), all.at(-1)]; };
+synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : turnEvents(i, sides[i])) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - day });
 synthChat(chatsDir, { id: OTHER, title: "Another", turns: 2, at: Date.now() - day });
 
@@ -300,6 +305,43 @@ try {
   await pick(PLAIN);
   await pick(OFF);
   ok("HP-leave", (await past()) === null && (await seen(`/Answer 1200:/.test(${log})`, 20000)), "another chat shown, then this one: it opens at its end, as ever");
+
+  // ---- a long answer that came in thousands of pieces, its match near the end
+  await openHit("apricot");
+  ok("HP-many-pieces", (await seen(`window.__sbFind.state().current?.entry === "t100"`, 20000)) && (await seen(`[...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "apricot"`, 3000)) && (await past())?.chat === FAR, "a match in the 4,501st piece of an answer: gone to and marked", { f: await find(), p: await past() });
+
+  // ---- find closed before the whole chat's answer is there, and opened again with the same words
+  {
+    let go6; const held = new Promise((r) => (go6 = r)), n = calls.length, searched = () => calls.slice(n).filter(([m, p]) => m === "chat.search" && p.conversation === FAR && p.query === "Answer 5:").length;
+    at["chat.search"] = (p) => (p.conversation === FAR ? held.then(() => undefined) : undefined);
+    await ev(`(() => { const i = document.querySelector(".sb-find input"); i.focus(); i.value = "Answer 5:"; i.dispatchEvent(new Event("input")); return true; })()`);
+    for (let t = Date.now(); !searched() && Date.now() - t < 5000; ) await sleep(30);
+    const f0 = await find(), waits = searched() === 1 && f0.label === "…" && f0.count === 0;
+    await key("Escape", "Escape", 27);
+    delete at["chat.search"]; go6(); await sleep(500);
+    const closed = !(await find()).open;
+    await click(".sb-find-btn");
+    ok("HP-find-reopened", waits && closed && (await seen(`window.__sbFind.state().current?.entry === "t5"`, 6000)) && (await seen(`document.querySelector(".sb-find-count").textContent === "1 of 1"`, 6000)), "find closed before the whole chat was searched, and opened again on the same words: gone to where they are", { waits, closed, f: await find() });
+  }
+
+  // ---- a message a steer split, its word on one side of it
+  {
+    const gone = `/That match isn't shown in this chat/.test(document.body.innerText)`, none = `window.__sbFind.state().thread === "${FAR}" && window.__sbFind.state().current === null && !CSS.highlights?.get("sb-find-cur")`;
+    await openHit("okapi");
+    ok("HP-side", await seen(`window.__sbFind.state().query === "okapi" && window.__sbFind.state().current?.entry === "t140" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "okapi"`, 8000), "a word after the person's steer, far back: gone to", await find());
+    // (as the host had it before the chat went on: the word on the other side)
+    const other = (piece) => { at["chat.search"] = async (raw) => { if (raw.conversation) return undefined; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.map(({ piece: _p, ...h }) => ({ ...h, ...(piece ? { piece } : {}) })) } }; }; };
+    const sides = {};
+    for (const [word, words, piece] of [["kakapo", "kakapo came", 1], ["okapi", "okapi did", 0]]) {
+      await until(`!(${gone})`, 10000);
+      other(piece);
+      await openHit(words);
+      sides[word] = (await seen(gone, 8000)) && (await ev(none));
+      delete at["chat.search"];
+    }
+    ok("HP-side-gone", sides.kakapo && sides.okapi, "a result on one side of a steer, the word only on the other by now: said, and the other isn't taken for it", { sides, f: await find() });
+    await key("Escape", "Escape", 27);
+  }
 
   ok("HP-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

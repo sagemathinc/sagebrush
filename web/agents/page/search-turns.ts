@@ -57,7 +57,9 @@ async function openHit(h: OpenHit) {
     renderAll();
   }
   document.body.classList.remove("nav-open");
-  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, exact: h.source !== "browser" && h.seq !== undefined } });
+  // (a host's result says which side of a steer it's on, but for the first)
+  const exact = h.source !== "browser" && h.seq !== undefined;
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
 }
 
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as

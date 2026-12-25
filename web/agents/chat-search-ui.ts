@@ -266,6 +266,12 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     const e = h.kind === "turn" && h.field === "text" ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
     return e?.kind === "turn" ? e.parts.slice(0, h.part).filter((p) => p.kind === "message" && p.id === h.key).length : 0;
   };
+  /** The chat's loaded only from inside this result's turn on, and has one part of its message: which, isn't known; it's
+   *  the result's own, whose beginning is loaded. */
+  const onlyPart = (g: FindTarget): boolean => {
+    const e = o.whole?.()?.at() ? o.thread()?.entries.find((x) => x.kind === "turn") : undefined;
+    return e?.kind === "turn" && e.turn_id === g.entry && e.parts.filter((p) => p.kind === "message" && p.id === g.key).length === 1;
+  };
   const isAt = (f: FarHit, h: Hit) => f.entry === h.entry && f.field === h.field && f.key === h.key && f.piece === pieceOf(h);
   /** The next field with a match past the last one here (`d` 1) or the first (-1), if that's one that isn't here. */
   const beyond = (d: number): FarHit | null => {
@@ -373,7 +379,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       const field = (h: Hit) => on(h) && (!g.field || h.field === g.field) && (g.key === undefined || h.key === g.key);
       const part = (h: Hit) => field(h) && (g.part === undefined || h.part === g.part) && (g.piece === undefined || pieceOf(h) === g.piece);
       let k = g.last ? hits.findLastIndex(part) : hits.findIndex(part);
-      if (k < 0) k = g.last ? hits.findLastIndex(field) : hits.findIndex(field);
+      // (never the other side of a steer for an exact one)
+      if (k < 0 && (!g.exact || g.piece === undefined || onlyPart(g))) k = g.last ? hits.findLastIndex(field) : hits.findIndex(field);
       if (k < 0 && !g.exact) k = hits.findIndex(on);
       if (k >= 0) { idx = k; target = null; paint(true, true); return; }
     }
@@ -472,6 +479,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       bar.hidden = true;
       target = null;
       owed = 0;
+      // (nor is what the whole chat was asked for waited for: opened again, it's asked anew)
+      far = null; going++;
       // (a search still to come, of what was just typed or of the chat drawn again: not after this)
       clearTimeout(typing);
       clearTimeout(soon);

@@ -22,6 +22,10 @@ import { uiNext } from "./ui-flag";
 
 /** the events around a result, before it and from it on; and how many more at a time */
 const BEFORE = 150, AFTER = 250, MORE = 400;
+/** the most read for a result, to the end of the words it's in, in characters of the events: a long answer that came a
+ *  few letters at a time has thousands of them, and all of it is needed to mark the match in it */
+const RESULT_MAX = 16_000_000;
+const sizeOf = (events: LogEvent[]) => events.reduce((n, e) => n + JSON.stringify(e.params).length, 0);
 /** a chat with no more than this many events still to come is loaded as ever */
 const NEAR = 1000;
 /** at the end of the log's box, or as good as */
@@ -99,11 +103,13 @@ export function hostPast(g: PastGlue) {
   const around = async (chat: string, seq: number): Promise<View | string> => {
     const after = Math.max(0, seq - 1 - BEFORE), r = await read(chat, after, seq - 1 - after + AFTER);
     if (typeof r === "string") return r;
-    for (let i = 0; i < 10 && after + r.events.length < r.last && !ended(r.events, seq); i++) {
-      const m = await read(chat, after + r.events.length, MORE);
+    for (let size = sizeOf(r.events); size < RESULT_MAX && after + r.events.length < r.last && !ended(r.events, seq); ) {
+      // (more at a time the longer it is)
+      const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)));
       if (typeof m === "string") return m;
       if (!m.events.length) break;
-      r.events.push(...m.events); r.last = Math.max(r.last, m.last);
+      for (const e of m.events) r.events.push(e);
+      size += sizeOf(m.events); r.last = Math.max(r.last, m.last);
     }
     return after + r.events.length >= seq ? viewOf(chat, after, r) : "it isn't there any more";
   };
