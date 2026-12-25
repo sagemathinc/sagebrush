@@ -841,16 +841,17 @@ class Renderer {
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
   //  \begin's line, the "bpos" marker's (moved with the text when a run reuses it). Found before the walk, in reading
-  //  order, so one inside an environment the walk draws from its source (equation, picture) is said too)
-  envEnds(nodes) {
+  //  order, so one inside an environment the walk draws from its source (equation, picture) is said too. A \numexpr's
+  //  error likewise, in the preamble (pre) too)
+  envEnds(nodes, pre) {
     let at = this.lastPos, file = this.lastFile;
     const go = (list) => {
       for (const n of list) {
         if (n.p !== undefined) at = n.p;
         if (n.fp !== undefined) file = n.fp;
-        if (n.t === "err" && n.code === "envend") {
+        if (n.t === "err" && (n.code === "expr" || n.code === "envend" && !pre)) {
           if (this.problems.length - (this.nMathCmd || 0) >= 500) return;
-          this.problems.push({ kind: "envend", name: String(n.name), end: String(n.text), ...(n.bm && typeof n.bm.at === "number" ? { bl: n.bm.at } : {}),
+          this.problems.push({ ...(n.code === "expr" ? { kind: "expansion", name: "\\numexpr: " + n.text } : { kind: "envend", name: String(n.name), end: String(n.text) }), ...(n.bm && typeof n.bm.at === "number" ? { bl: n.bm.at } : {}),
             ...(file ? { at, file: file.file, fline: file.line } : { at }) });
         }
         if (Array.isArray(n.kids)) go(n.kids);
@@ -922,7 +923,7 @@ class Renderer {
             break;
           }
           // (an environment ended by another's \end: said before the walk, envEnds below)
-          if (n.code === "envend") break;
+          if (n.code === "envend" || n.code === "expr") break;
           // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
           if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // The preamble discards text, including the error chip. Keep a package command's collision.
@@ -1625,19 +1626,19 @@ class Renderer {
   titleCites(field, k = 0) { const c = [new Map(), new Map()]; (this.cites.tf[field] ??= []).push(c); return [c[k]]; }
   // (the citations in what LaTeX sets and the preview doesn't show: \marginpar's left-hand text)
   citedIn(nodes) { nodes.forEach((n, i) => { if (n.t === "R") this.cited(n); else if (this.csName(n) === "nocite") this.cited(null, this.str(this.arg(nodes, i)[0])); else if (n.kids) this.citedIn(n.kids); }); }
-  // (a contents list's entry: level, and its citations, the short title's if there is one)
+  // (a contents list's entry: level, and its citations, the short title's if there is one, but for REVTeX's sections, always listed by the long one)
   listed(list, level, n, ctx) {
+    if (/^revtex4/.test(this.cls) && n.cmd !== "part" && SEC_LEVEL[n.cmd] < 4) n = { ...n, short: null };
     const m = new Map(), was = this.citeTo ?? [this.cites.seq], h = this.citing(n.short != null ? was : [...was, m], () => this.inline(n.kids, ctx));
     if (n.short) this.citing([m], () => { for (const c of n.short.matchAll(/\\(?:no)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi)) this.cited(null, c[1]); });
     if (m.size) list.push([level, m]);
     return h;
   }
-  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
-  //  is 0, no sections and no figures, and its parts are listed at any depth)
-  tocDepth() { const d = this.tocdepth ?? tocDepthOf(this.cls); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too)
+  tocDepth() { return this.tocdepth ?? tocDepthOf(this.cls); }
   // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
-  //  with the \subsubsections; memoir's captions and mnras's sections at any)
-  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -1 : a || /^tufte/.test(c) ? 0 : 1) : c === "mnras" && l === 1 ? -1 : a ? Math.min(l, 3) : l; }
+  //  with the \subsubsections; at any: memoir's captions, llncs's parts and chapters, mnras's and IEEEtran's parts and sections, REVTeX's to \subsubsection)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -Infinity : a || /^tufte/.test(c) ? 0 : 1) : l < (/^revtex4/.test(c) ? 4 : /^(mnras|IEEEtran)$/.test(c) ? 2 : c === "llncs" ? 1 : -1) ? -Infinity : a ? Math.min(l, 3) : l; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's
@@ -1927,7 +1928,7 @@ class Renderer {
     const pre = di >= 0 ? nodes.slice(0, di) : [];
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
-    this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
+    this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
     this.envEnds(body);
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)

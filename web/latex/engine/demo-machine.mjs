@@ -553,6 +553,7 @@ export class Machine extends CoreMachine {
   }
   lentName(nm) { return this.getS("lent:" + nm) ?? (this.lent.has(nm) ? nm : undefined); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
+  exprBad(text) { this.mark({ k: "err", code: "expr", text }); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
@@ -1526,7 +1527,7 @@ export class Machine extends CoreMachine {
       //  the notes' own; [{3}] is 3)
       const s = m.toks2str(o), t0 = s.replace(/\\the((?:mp)?footnote)(?![A-Za-z@]) */g, "\\value{$1}").replace(/\\(?:value|arabic) *\{([^{}]*)\}/g, (x, c) => { c = c.trim(); const r = m.counterReg(c); return r < 0 || (m.rendererCounts(c) && !/^(mp)?footnote$/.test(c)) ? x : String(m.regGet(r)); }).replace(/^\{(.*)\}$/, "$1");
       if (INT.test(t0) || !o.some(isCs)) return t0;
-      const end = m.csTok("relax"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));
+      const end = m.csTok("sb:end"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));   // (not \relax: \numexpr takes it)
       const v = m.scanInt(); let t = m.nextRaw(); if (t === end) return String(v);
       while (t !== null && t !== end) t = m.nextRaw();
       return s;
