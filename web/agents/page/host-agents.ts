@@ -907,27 +907,44 @@ function askBar(t: Thread) {
   b.replaceChildren(el("b", { textContent: text }), ...(asking ? [el("small", { className: "muted", textContent: "Your next message answers it." })] : []));
 }
 
-/** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. */
+/** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. Asked too
+ *  while it isn't known yet whose this browser's hosts are: each has its row, named once that is known. */
 export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const was = document.querySelector(".new-menu");
-  if (was) { was.remove(); return true; }
-  if (!live.size) return false;
+  if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
+  const unknown = !live.size && uiNext() && ourHosts() === null ? hostRecords().length : 0;
+  if (!live.size && !unknown) return false;
   // (the button isn't on the screen (its section folded, a phone's list closed; Home's New agent asks too): in a window)
   const r = anchor.getBoundingClientRect(), seen = anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
   const d = seen ? null : dialog("new-where", "Where does the new chat run?");
   const menu = el("div", { className: "new-menu" });
   menu.setAttribute("role", "menu");
   const item = (label: string, sub: string, f: () => void) => { const b = el("button", { type: "button", onclick: () => { menu.remove(); d?.close(); f(); } }, el("b", { textContent: label }), el("span", { textContent: sub })); b.setAttribute("role", "menuitem"); menu.append(b); };
-  for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex there, with or without this page (${words(l)})`, () => void create(l.record.id));
+  const hosts = () => { for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex there, with or without this page (${words(l)})`, () => void create(l.record.id)); };
+  hosts();
+  for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
+  const none = [...menu.children];
   item("In this browser", "Claude, Codex or an open model in this tab, while it's open", here);
   item("Add a computer…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else anchor.after(menu);
-  menu.querySelector("button")?.focus();
+  if (unknown) {
+    const told = () => {
+      if (menu.isConnected && ourHosts() === null) return;
+      onOurs.delete(told); window.removeEventListener(HOSTS_FORGOTTEN, told);
+      if (!menu.isConnected) return;
+      const n = menu.children.length;
+      hosts();
+      none[0].before(...[...menu.children].slice(n));
+      for (const x of none) x.remove();
+    };
+    onOurs.add(told); window.addEventListener(HOSTS_FORGOTTEN, told);
+  }
+  menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
   const away = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) { menu.remove(); removeEventListener("pointerdown", away, true); } };
   if (!d) addEventListener("pointerdown", away, true);
   menu.addEventListener("keydown", (e) => {
-    const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    const bs = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "Escape") { e.stopPropagation(); if (d) d.close(); else { menu.remove(); anchor.focus(); } }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
   });
