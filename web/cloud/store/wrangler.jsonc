@@ -9,13 +9,16 @@
   // Never logs a request: no Workers Logs, no Logpush, no tail of headers or bodies.
   "observability": { "enabled": false },
   "logpush": false,
-  // The S3 bucket "sb": one R2 bucket, which also holds the store's own records under _sb/.
+  // The S3 bucket "sb": one R2 bucket, which also holds its volumes' records under _sb/.
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "SET-IN-THE-DEPLOY-TURN" }],
   // Each volume's ledger (ledger-do.ts): admission, epochs and exact accounting, one object per (bucket, volume).
   "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "VolumeLedger" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VolumeLedger"] }],
   "vars": {
     "BASE_PATH": "",
+    // Each bucket's jurisdiction ("eu", "us", "fedramp"), or "none" said on purpose. It must be what the R2 bucket was
+    // made with, and that binding then needs the same "jurisdiction" above. Never changed once a volume exists.
+    "BUCKET_JURISDICTIONS": { "sb": "none" },
     // Workers' own request-body limit is 100 MB on the plans below Business, so a pack must be smaller: 95 MiB.
     "MAX_BODY_BYTES": "99614720"
   }

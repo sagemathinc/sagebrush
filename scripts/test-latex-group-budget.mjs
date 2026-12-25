@@ -101,7 +101,7 @@ try {
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
   // (each chunk measured from its own file: all at distinct sizes, each row's name and raw its own)
-  // (400 + 53 i: the largest stays under the smallest ceiling, the journals' 2,048, up to 32 chunks)
+  // (400 + 53 i: the largest stays under the smallest ceiling, the journals' 3,072, up to 51 chunks)
   const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 400 + 53 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });
@@ -166,10 +166,12 @@ const metaFile = join(root, "build", "latex-metafile.json");
 if (!existsSync(metaFile)) check(false, "build/latex-metafile.json is there (bun web/build.ts writes it)");
 else {
   const meta = JSON.parse(readFileSync(metaFile, "utf8"));
-  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names, at least those eight)
+  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names)
   const bundles = Object.keys(meta).filter((k) => k.startsWith("the LaTeX editor ("));
   const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].sort();
-  check(bundles.length >= 8, "the metafile names the LaTeX editor's bundles (the group's two and the six lazy chunks)", bundles);
+  check(bundles.length === 2 + Object.keys(LATEX_LAZY).length, "the metafile names both main bundles and all lazy chunks", bundles);
+  const boxes = bundles.filter((k) => meta[k].includes("web/latex/engine/boxes.mjs"));
+  check(boxes.length === 1 && boxes[0] === "the LaTeX editor (sagebrush-latex-boxes.js)", "only the boxes chunk bundles boxes.mjs", boxes);
   // (Run's code stays in Run's chunk: the page imports it only lazily (loadRun) or as a type, so the page bundle's
   //  inputs never list run-core.mjs; Bun tree-shakes an eager import of a re-export down to a few bytes the caps don't
   //  see, so it is the inputs that are checked (Nov 7))

@@ -47,7 +47,7 @@ async function start(extra = {}) {
       name: "store", modules: true, script, compatibilityDate: "2026-10-01",
       r2Buckets: ["BUCKET"],
       durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
-      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", ...extra },
+      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", BUCKET_JURISDICTIONS: { sb: "none" }, ...extra },
     }],
   }));
   B = (await mf.ready).origin;
@@ -292,8 +292,12 @@ try {
       "(bases/ records bound to their host) a token with no host can't write a new bases/ record: refused, nothing stored or recorded", { status: anon.status, lk });
   }
 
+  // (a day's usage record is read by its date, in UTC: with less than a minute of the day left, the next one is waited for)
+  const wholeDay = async () => { const left = 86_400_000 - Date.now() % 86_400_000; if (left < 60_000) await new Promise((r) => setTimeout(r, left + 100)); };
+
   // ---------- usage: kept by the ledger, copied out by it ----------
   {
+    await wholeDay();
     const v = await volume(), rw = await mint(v, "rw"), day = new Date().toISOString().slice(0, 10);
     await admin("/v1/budget", { volume: v.volume, b: 100_000 });
     const st = await Promise.all(Array.from({ length: 32 }, (_, i) => s3(v, rw, "PUT", `repo/data/uu/${i}`, { body: "u".repeat(100), headers: { "if-none-match": "*" } })));
@@ -323,13 +327,17 @@ try {
 
   // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------
   {
+    await wholeDay();
     await mf.dispose();
     await start({ LEDGER_TEST_GRACE_MS: "1500" });
     // (with the test-only grace set, the Worker itself refuses to serve; the ledger objects are reached directly)
     const h = await call(B + "/v1/health");
     ok(h.status === 500, "(alarm) with LEDGER_TEST_GRACE_MS set, the Worker answers 500 to every request", h.status);
     const v = { volume: "v_alarmtest" };
+    // (its place, as the store records it when a volume is made)
+    await (await mf.getR2Bucket("BUCKET", "store")).put("_sb/places/v_alarmtest.json", JSON.stringify({ ...v, bucket: "sb", jurisdiction: "none" }));
     const L = await ledgerOf(v.volume);
+    await L.claim("none");
     const key = `vols/${v.volume}/repo/data/al/lost`;
     const res = await L.reserve({ bucket: "sb", key, bytes: 64, epoch: 0, limits: { bytes: 1000, objects: 100 } });
     ok(res.ok && (await L.alarmAt()) !== null, "(alarm) a reservation leaves the ledger's alarm set", await L.alarmAt());

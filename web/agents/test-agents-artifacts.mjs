@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=10 runner=bun chrome
+// ci: web-browser/remote-preview order=40 runner=bun chrome
 // ci: web-artifacts.2 order=10 runner=bun chrome env=AGENTS_LATEX=1
 // ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0
 // Notebook and LaTeX artifacts in the agents chat (web/agents; the artifacts plan r2 + r2.1), end to end in headless
@@ -347,6 +347,7 @@ async function readableKept(sel) {
 async function downloadCopy() {
   await ev(`(() => { window.__dl = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return click.call(this); }; return true; })()`);
   await ev(`[...document.querySelectorAll('#artifacts .pane-bar button')].find((b) => b.textContent === 'Download a copy')?.click()`);
+  await until(`!!window.__dl`, 5000).catch(() => {}); // (a notebook's is made whole first)
   return ev(`(async () => window.__dl ? { name: window.__dl.name, text: await (await fetch(window.__dl.href)).text() } : null)()`);
 }
 /** Try to change and run a frozen notebook's first cell, as a person would: typing, its Run button, Shift+Enter. */
@@ -660,6 +661,30 @@ try {
     await until(`!document.body.classList.contains('has-artifact')`, 10000);
     await pair();
     await converse();
+  }
+
+  // ======================================================================== another runtime's notebook: said, never run as Python
+  if (want("octave")) for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["gnur", "R (GNU R)"], ["cpython", "Python (CPython)"]]) {
+    const path = `/notes/${mode}.ipynb`, n = workerCount();
+    await call("workspace.create", { path, content: docFor(path, [{ code: "disp(6 * 7)" }, { code: "disp(8)" }]), mode: "matlab" });
+    // (an agent can only ask for Sagebrush's own languages: the notebook page saves this one, as here)
+    const made = await record(await refOf(path));
+    await putRecord({ ...made, mode, cells: made.cells.map((c, i) => ({ ...c, n: 5 + i, outputs: [{ output_type: "stream", name: "stdout", text: `SAVED-${i}\n` }] })) });
+    await openNotebook(path);
+    await until(`/SAVED-1/.test(${cellJs(1)}?.querySelector('.out')?.textContent ?? '')`, 30000);
+    // (a Run, then a Run all: said once, in the pane; the cells and the saved notebook as they were, byte for byte)
+    const saved = async () => JSON.stringify([await record(await refOf(path)), (await call("workspace.read", { path })).content]);
+    const before = await saved(), shownOuts = await outs();
+    const said = () => ev(`[...document.querySelectorAll('${PANE} .nb-refusal')].filter((e) => !e.hidden && e.getBoundingClientRect().height > 0).map((e) => e.textContent)`);
+    const why = name + " can't run here, so nothing was run.";
+    for (const [how, js] of [["Run", `${cellJs(0)}.querySelector('.runb').click()`], ["Run all", `(__sbTestPaneRunAll(), 1)`]]) {
+      await ev(js);
+      await until(`/can't run here/.test(document.querySelector('${PANE}').textContent)`, 30000);
+      await sleep(1500); // (past the component's save after a change)
+      const s = await said(), o = await outs(), all = await ev(`document.querySelector('${PANE}').textContent.split("can't run here").length - 1`);
+      ok(s.length === 1 && s[0].startsWith(why) && all === 1 && workerCount() === n, `${how} on a ${name} notebook: the pane says once that it can't run here, and nothing runs it as Python`, { s, all, o });
+      ok(o === shownOuts && /SAVED-0[^]*SAVED-1/.test(o) && (await saved()) === before, `${how} on a ${name} notebook: its outputs and the saved notebook are unchanged`, { o, shownOuts });
+    }
   }
 
   // ======================================================================== Open in Sagebrush: the file's own page
@@ -1175,6 +1200,38 @@ try {
     event(tb, { type: "turn_finished", outcome: "completed" }, back);
   }
 
+  // ======================================================================== …and in the next UI, its chat left meanwhile
+  // (a notebook whose interpreter runs goes on behind another chat (page/pane.ts goesOn), so an agent's run in it does too)
+  if (want("runbehind")) {
+    const ask = async (text) => {
+      notes.length = 0;
+      await ev(`(() => { const e = document.querySelector("#editor textarea"); e.focus(); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await sleep(100);
+      await ev(`document.querySelector("#send").click()`);
+      await untilNote("chat.message");
+      conv = notes.find((m) => m.method === "chat.message").params.conversation;
+    };
+    const untilNote = async (m) => { for (const t = Date.now(); !notes.some((x) => x.method === m) && Date.now() - t < 10000; ) await sleep(50); };
+    await ev(`(localStorage.setItem("sb-ui", "next"), document.querySelector("#new")?.click(), true)`);
+    await sleep(700);
+    await pair();
+    await ask("run it");
+    const t = `t${++turnN}`, path = "/notes/run-behind.ipynb";
+    await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nprint('on')\ntime.sleep(4)\nprint('BEHIND', 6 * 7)" }]), mode: "python" });
+    event(t, { type: "turn_started" });
+    await sleep(300);
+    const p = runIn(path, t);
+    const began = await until(`/^on/.test(document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? '')`, 60000).then(() => true, () => false);
+    await ev(`document.querySelector("#new").click()`);
+    const left = await until(`!document.body.classList.contains("has-artifact")`, 3000).then(() => true, () => false);
+    const r = await p, f = await call("workspace.read", { path });
+    ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
+      "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
+    event(t, { type: "turn_finished", outcome: "completed" });
+    await ev(`(localStorage.removeItem("sb-ui"), true)`);
+    await freshPage();
+  }
+
   // ======================================================================== a forged `here`: remote pictures wait for a click
   if (want("here")) {
     const path = "/notes/pics.ipynb";
@@ -1674,12 +1731,9 @@ try {
     const code = `document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view')`;
     const open = `document.querySelector('${HEAD} a.open-full')`;
     await until(`document.querySelector('${PANE} .file-path')?.firstChild?.textContent.trim() === ${JSON.stringify(path)}`);
-    if (LATEX) await until(`!!${frame}?.contentDocument?.querySelector('.tex-page') && ${open}?.hidden === false`);
-    else {
-      await until(`!!${code}`);
-      // The head's file lookup is separate from the source view, and nothing marks its end: watch for a link that shows late.
-      await until(`${open}?.hidden === false`, 3000).catch(() => {});
-    }
+    await until(LATEX ? `!!${frame}?.contentDocument?.querySelector('.tex-page')` : `!!${code}`);
+    // The head's file lookup is separate from the pane's view.
+    await until(`${open}?.hidden === false`).catch(() => {});
     const got = await ev(`(() => {
       const f = ${frame}, c = ${code}, a = ${open};
       return { editor: !!document.querySelector('${PANE} .tex-embed') || !!f?.contentDocument?.querySelector('.tex-page'),
@@ -1688,8 +1742,23 @@ try {
     const asked = requested.slice(before).some((u) => u.includes("sagebrush-latex.js"));
     if (LATEX) ok(got.editor && got.text === undefined && asked && got.hidden === false && /^\/\?tex=[^&]+$/.test(got.href) && got.src === got.href + "&latex=1&embed=1",
       "a .tex artifact opens in the framed editor and Open in Sagebrush targets the same file", { got, asked });
-    else ok(!got.editor && !got.src && got.text === source && got.hidden && got.href === null && !asked,
-      "without LaTeX a .tex artifact shows its source, with no Open link to the unavailable editor and no LaTeX request", { got, asked });
+    else {
+      ok(!got.editor && !got.src && got.text === source && got.hidden === false && /^\/\?code=[^&]+$/.test(got.href) && !asked,
+        "without LaTeX a .tex artifact shows its source, Open in Sagebrush goes to its source's own page, and no LaTeX is requested", { got, asked });
+      // (that page, in a tab of its own, as the link opens it)
+      const { targetId } = await send("Target.createTarget", { url: site + got.href }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      const there = () => new Promise((r) => {
+        waiting.set(++n, (x) => r(x?.result?.value ?? null));
+        cdp.send(JSON.stringify({ id: n, sessionId, method: "Runtime.evaluate", params: { returnByValue: true, expression: `({ name: document.querySelector(".code-name")?.textContent, text: document.querySelector(".code-src")?.textContent })` } }));
+      });
+      let page = null;
+      for (const end = Date.now() + 20000; Date.now() < end && page?.text?.trim() !== source.trim(); await sleep(200)) page = await there();
+      await send("Target.closeTarget", { targetId });
+      ok(page?.name === "paper.tex" && page.text?.trim() === source.trim(), "…and that page shows the file", page);
+      // (nor do the scripts that give an agent files' links, here and on the notebook page, know the editor's address)
+      const dead = ["sagebrush-agent.js", join("agents", "agents.js")].filter((f) => readFileSync(join(here, "..", "dist", f), "utf8").includes("/?tex="));
+      ok(dead.length === 0, "…and an agent's links in a site without LaTeX never go to the editor", { dead });
+    }
   }
 
   // ======================================================================== LaTeX: the editor's own page, framed (embed)
@@ -1700,6 +1769,22 @@ try {
   //  result in the PDF; TF3 Close asks the frame's leave guard first: a held write holds the close, and once written it
   //  closes, the edit in the file; TF4 closed, the frame and the editor's workers are gone)
   if (want("texframe") && TEXFRAME && HOOKS) {
+    // (TF0: another chat chosen while the frame's editor still reads its file (the read held): the pane closes at once,
+    //  not after the 30 s an editor that can't hear the question yet would leave it waiting)
+    await freshPage();
+    {
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window !== top) window.__sbTexMountRead = () => new Promise(() => {});` });
+      await call("workspace.create", { path: "/notes/opening.tex", content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn("/notes/opening.tex");
+      const page = `document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page')`;
+      await until(`!!${page}?.querySelector('.tex-main')`, 60000);
+      await sleep(500);
+      const reading = await ev(`${page}.dataset.view === undefined`);
+      await ev(`document.querySelector('#new').click()`);
+      const left = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 10000).catch(() => false);
+      ok(reading && left, "TF0: a new chat while a .tex's editor still opens in the pane: shown at once, the pane closed", { reading, left });
+      await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
     await freshPage();
     const T = "/notes/framed.tex";
     const FR = `document.querySelector('${PANE} iframe.tex-frame')`;
@@ -1760,6 +1845,23 @@ try {
       ok(ranSelf && /Ran 1 SageTeX item/.test(st ?? "") && res !== null, "TF5: a .tex the agent created runs once by itself in the frame: its result (42) in the PDF, nothing pressed, its results saved", { ranSelf, st, res: typeof res === "string" ? res.slice(0, 60) : res });
       await ev(`document.querySelector('#close').click()`);
       await until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
+    }
+    // (TF7: an edit in the frame, its write held, as the page comes back from the back/forward cache (the two events
+    //  dispatched): it isn't loaded afresh over it, and says so; once written it is, by itself, the edit in the file)
+    {
+      const K = "/notes/cached.tex";
+      await freshPage();
+      await call("workspace.create", { path: K, content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn(K);
+      await until(`!!${FD}?.querySelector('.tex-page[data-view] .tex-preview')?.textContent.includes('Hi.')`, 60000);
+      await ev(`(() => { const w = ${FW}; window.__cached = true; w.__hold = new Promise((r) => (w.__rel = r)); w.__sbTexSaveWrite = () => w.__hold; w.document.querySelector('.tex-view [data-view="source"]').click(); const t = w.document.querySelector('.tex-src'); t.setRangeText('% typed last\\n', t.value.length, t.value.length, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); for (const e of ['pagehide', 'pageshow']) dispatchEvent(new PageTransitionEvent(e, { persisted: true })); return true; })()`);
+      await sleep(3000);
+      const held = await ev(`({ stays: !!window.__cached, frame: !!${FR}, said: !document.querySelector('#older-copy').hidden })`);
+      await ev(`(${FR}?.contentWindow.__rel?.(), true)`);
+      const afresh = await until(`!window.__cached && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 15000).catch(() => false);
+      await freshPage();
+      const kept = (await call("workspace.read", { path: K })).content.text;
+      ok(held.stays && held.frame && held.said && afresh && /% typed last\n$/.test(kept), "TF7: back from the cache with a .tex edit's write held: the page waits for it and says so, then loads afresh, the edit in the file", { held, afresh, tail: kept.slice(-60) });
     }
   }
 
@@ -2211,22 +2313,25 @@ try {
     await sleep(1500);
     const copy = await call("workspace.read", { path: "/notes/f (copy).py" }).then((r) => r.content.text, (e) => "no copy: " + e.message);
     ok(r2.content.text === "a = 2\n" && /changed or replaced elsewhere/.test(said) && kept === "a = 1\n# mine\n# more\n" && copy === kept, "a change made since is never written over: the person's text stays, and is kept as a copy when the pane closes", { file: r2.content.text, said, kept, copy });
-    // (ART-C3 r3) another file put at the path, at the same revision: the old pane's write is refused (the file's identity)
+    // (ART-C3 r3) another file put at the path, at the same revision: the old pane's write is refused (the file's identity),
+    // and the agent is given another number for it than it had for the first (workspace/given.ts)
     const R = "/notes/r.py";
     await call("workspace.create", { path: R, content: { text: "old\n" } });
     await artifactTurn(R);
     await editHere();
     await until(`!!document.querySelector('${PANE} textarea.code-edit') && document.querySelector('${PANE} .saved').textContent === 'Saved'`);
-    const revOld = (await call("workspace.read", { path: R })).rev;
+    const stored = async () => { const [fid, rev] = (await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").versions([${JSON.stringify(R)}]).then((v) => v[0].version)`)).split(":"); return { fid, rev }; };
+    const was = await stored(), revOld = (await call("workspace.read", { path: R })).rev;
     await call("workspace.rename", { from: R, to: "/notes/r-old.py" });
     await call("workspace.create", { path: R, content: { text: "new\n" } });
-    const revNew = (await call("workspace.read", { path: R })).rev;
+    const now = await stored(), revNew = (await call("workspace.read", { path: R })).rev;
     await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
     await send("Input.insertText", { text: "# mine\n" });
     await sleep(1500);
     const atR = (await call("workspace.read", { path: R })).content.text;
     const saidR = await savedText();
-    ok(revOld === revNew && atR === "new\n" && /replaced|changed/.test(saidR), "another file at the path, at the same revision: the old pane's write is refused, the new file unchanged", { revOld, revNew, atR, saidR });
+    ok(was.rev === now.rev && was.fid !== now.fid && atR === "new\n" && /replaced|changed/.test(saidR), "another file at the path, at the same revision: the old pane's write is refused, the new file unchanged", { was, now, atR, saidR });
+    ok(revOld !== revNew, "…and the agent is given another number for it", { revOld, revNew });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 12000).catch(() => {});
 
@@ -3296,7 +3401,7 @@ try {
   chrome.kill("SIGKILL");
   daemon.stop(true);
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // ======================================================================== A14: reconnect after a reload
   // (its own Chromes and stand-ins, one per case, on this site; in the plain build only: nothing of it is LaTeX's)
   if (!LATEX) {

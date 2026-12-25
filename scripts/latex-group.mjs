@@ -11,16 +11,24 @@ export const LATEX_LAZY = {
   COMMENTS: "dist/sagebrush-latex-comments.js",
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
+  TABLES: "dist/sagebrush-latex-tables.js",
+  LENGTHS: "dist/sagebrush-latex-lengths.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
+  EXAM: "dist/sagebrush-latex-exam.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  BOXES: "dist/sagebrush-latex-boxes.js",
+  MATH: "dist/sagebrush-latex-math.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
+  DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
+  REFNAMES: "dist/sagebrush-latex-refnames.js",
+  SAGESHOW: "dist/sagebrush-latex-sageshow.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -39,7 +47,7 @@ export const LATEX_CAPS = { raw: 400000, gzip: 140000 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's ceiling, raw and gzip in KiB. A chunk is fetched only on its own use, so it is outside the group.
-// The ceilings are long-term limits with headroom, as the group's: what CI measured on master 588fbd06 (Dec 23 2026) plus
+// The ceilings are long-term limits with headroom, as the group's: what CI measured on master b6b7dd53 (Dec 25 2026) plus
 // 10%, rounded up to a KiB; raised only by a ruling. No exact size is kept here: each change's growth is checked by the
 // size gate (scripts/size-measure.mjs: the rows latex/sagebrush-latex-<name> and ….gzip, base against merge; its limit is
 // in design/size-gate.md), so ordinary LaTeX changes don't edit these lines. The history of the exact caps before is in
@@ -51,13 +59,15 @@ export const LATEX_LAZY_CAPS = {
   // (the agent pairing, web/latex/agent.ts, fetched only to connect an agent. No run's execution, result, snapshot or
   //  output code may enter it: those are run-holder.ts's and the Run chunk's; nor the handover of a bare link
   //  (pair-handoff.ts) or the branch history's checks and runs (git-verbs.ts), their own pages' only)
-  AGENT: kib("the LaTeX agent pairing's chunk", 78, 27),
+  AGENT: kib("the LaTeX agent pairing's chunk", 79, 27),
   // (algorithms' and pseudocode's code, the worker's, fetched when a document uses it)
-  ALGORITHMS: kib("the LaTeX algorithms chunk", 9, 4),
+  ALGORITHMS: kib("the LaTeX algorithms chunk", 10, 4),
   // (beamer's frames, blocks and overlays, engine/beamer.mjs: a document without slides never pays for it)
-  BEAMER: kib("the LaTeX beamer chunk", 16, 7),
+  BEAMER: kib("the LaTeX beamer chunk", 19, 9),
   // (a .bib's reading, bib.ts: fetched when a document has a .bib read and no .bbl)
-  BIB: kib("the LaTeX .bib chunk", 16, 7),
+  BIB: kib("the LaTeX .bib chunk", 25, 10),
+  // (framed's and tcolorbox's boxes, engine/boxes.mjs: fetched when a document has one. Only this chunk bundles it)
+  BOXES: kib("the LaTeX boxes chunk", 6, 3),
   // (source comments: a document without comments never pays for them)
   COMMENTS: kib("the LaTeX comments' chunk", 13, 5),
   // (a document's live comments, comments-doc.ts and comments-core.mjs: fetched only when a .tex has a comments file or
@@ -65,35 +75,50 @@ export const LATEX_LAZY_CAPS = {
   COMMENTS_DOC: kib("the LaTeX document comments' chunk", 44, 18),
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link)
   DOC: kib("the LaTeX read-only document's chunk", 4, 2),
+  // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs: fetched when one is used)
+  DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
+  // (the exam class's questions, points and answer space: fetched when a document is of that class)
+  EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
-  FIGURES: kib("the LaTeX figures chunk", 63, 24),
+  FIGURES: kib("the LaTeX figures chunk", 84, 33),
   // (journal classes' front matter, engine/frontmatter.mjs: revtex, aastex and elsarticle; an article never pays for it)
-  FRONTMATTER: kib("the LaTeX front matter chunk", 10, 4),
+  FRONTMATTER: kib("the LaTeX front matter chunk", 17, 7),
   // (geometry's options read into the page, engine/geometry.mjs: fetched when a document loads geometry)
-  GEOMETRY: kib("the LaTeX geometry chunk", 5, 3),
+  GEOMETRY: kib("the LaTeX geometry chunk", 8, 4),
   // (the preview's code blocks coloured, hl.ts with the notebook's highlight.js: fetched once a preview has one)
   HL: kib("the LaTeX highlighting chunk", 5, 3),
   // (a Run's @interact widgets, interact.ts: fetched only once a Run or a preview has one)
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
-  JOURNALS: kib("the LaTeX journal abbreviations chunk", 2, 1),
+  JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
+  // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
+  LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  // (macros and column specifications for what KaTeX lacks, engine/mathfix.mjs: a document whose formulas KaTeX draws as
+  //  written never pays for it)
+  MATH: kib("the LaTeX math fix-ups' chunk", 15, 6),
   // (TeX Live's package, class and command names, tex-names.ts, with engine/classify.mjs: names only)
   NAMES: kib("the LaTeX names chunk", 104, 39),
   // (natbib's citations, engine/natbib.mjs: fetched when a document loads natbib)
-  NATBIB: kib("the LaTeX natbib chunk", 8, 4),
+  NATBIB: kib("the LaTeX natbib chunk", 14, 6),
   // (the presenter, present.ts with overlay.ts: fetched only when Present is pressed)
   PRESENT: kib("the LaTeX presenter's chunk", 7, 3),
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
+  // (cleveref's and \nameref's texts, engine/refnames.mjs)
+  REFNAMES: kib("the LaTeX reference names chunk", 6, 3),
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)
   RUN: kib("the LaTeX Run chunk", 22, 9),
+  // (how code items' results are shown, engine/sageshow.mjs)
+  SAGESHOW: kib("the LaTeX code results chunk", 10, 5),
   // (a shared talk's view: loaded by the share page, for a .tex only)
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
+  // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)
+  TABLES: kib("the LaTeX tables chunk", 14, 6),
   // (the agent tools' work, tools.ts: latex_build, latex_check's report and latex_render's pictures, on an agent's first
   //  call, and the source's marks (diags.ts), fetched when a check has one. Its shared rules are handed in by the page
   //  module, not bundled again)
-  TOOLS: kib("the LaTeX agent tools' chunk", 28, 12),
+  TOOLS: kib("the LaTeX agent tools' chunk", 29, 12),
   // (where you were in a .tex, view.ts with view-state.ts: fetched as a file opens)
   VIEW: kib("the LaTeX view chunk", 4, 2),
 };

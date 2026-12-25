@@ -29,6 +29,7 @@ const thread = {
 };
 const link = (p) => (p === "/sin x squared.ipynb" ? "https://sagebrush.space/?nb=abc" : null);
 
+ok(userMarkdown({ ...thread.entries[0], context: "Private task update" }) === "**You:**\n\ndraw a plot of sin(x^2)", "copied user text excludes the task preface");
 const md = threadMarkdown(thread, { agent: "Claude", link });
 const want = `# draw a plot of sin(x^2)
 
@@ -59,6 +60,12 @@ ok(threadMarkdown({ id: "e", title: "", entries: [], artifacts: [], applied_seq:
 ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "x", message: "the agent\nstopped" } }, { agent: "Codex" }) === "**Codex:**\n\nError: the agent stopped", "an error, on one line, under the agent's name");
 ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "claude_login_expired", message: "Failed to authenticate: … or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN" } }, { agent: "Claude" }) === "**Claude:**\n\nYour Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.", "an expired Claude sign-in: the page's words, never Claude Code's (#1804)");
 
+// a call started again (its row stands where it began): one line, there
+{
+  const t2 = { ...turn, parts: [{ kind: "tool", call: "c2" }, { kind: "message", id: "m", revision: 1, text: "again", truncated: false }, { kind: "tool", call: "c2" }] };
+  for (const got of [turnMarkdown(thread, t2, { agent: "Claude" }), handoffMarkdown({ ...thread, entries: [t2] }, { agent: "Claude" })]) ok(got.split("`Bash`").length === 2 && got.indexOf("`Bash`") < got.indexOf("again"), "a call started again: one line, where its row is", got);
+}
+
 // the agent-switch handoff (C7; #16907's narrow): only what the agent saw since the last Clear, without notes, lines
 // across the chat or messages still queued; a steer shown inside its turn is said there once, as "You (steering)"
 {
@@ -75,6 +82,16 @@ ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "claude_login_expir
   ok(!/before the clear|old answer|Context cleared/.test(h), "handoff: nothing from before the last Clear, and not the Clear's own line", h);
   ok(!/a private note/.test(h) && !/still queued/.test(h), "handoff: no notes (never sent) and no message still queued", h);
   ok(/after the clear[\s\S]*\*\*Claude:\*\*\n\nbefore\n\n\*\*You \(steering\):\*\*\n\nthe steer\n\nafter\n?$/.test(h) && (h.match(/the steer/g) ?? []).length === 1, "handoff: the conversation since, the steer once, inside its turn, between the text before and after it", h);
+  // (Stop and clear with messages queued: the one answered since the Clear stands above it, its turn below)
+  const u = (id, text) => ({ kind: "user", id, text, mode: "sent" }), clear = { kind: "user", id: "c", text: "Context cleared", mode: "note", marker: "context-cleared" };
+  const split = [u("u1", "the references"), u("u2", "a title"), { ...say("a", "looking"), answers: "u1" }, clear, { ...say("b", "A Title"), answers: "u2" }];
+  const hs = handoffMarkdown({ ...th, entries: split }, { agent: "Claude" });
+  ok(/a title\n\n\*\*Claude:\*\*\n\nA Title\n$/.test(hs) && !/the references|looking/.test(hs), "handoff: a message queued before the Clear and answered after it, with its answer", hs);
+  // (its copy here from before it went out with a note, under its first id: the turn names it by the marked one)
+  const marked = handoffMarkdown({ ...th, entries: split.map((e) => (e.answers === "u2" ? { ...e, answers: "sbp.6.u2" } : e)) }, { agent: "Claude" });
+  ok(marked === hs, "...also where that message is still under its first id", marked);
+  const part = { ...say("p", "A Ti"), outcome: "interrupted", answers: "sbp.6.u2" }, again = handoffMarkdown({ ...th, entries: [...split.slice(0, -1), part, split.at(-1)] }, { agent: "Claude" });
+  ok(/a title[^]*A Ti\n[^]*A Title\n$/.test(again), "...and stopped, then tried again: above both its turns", again);
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");

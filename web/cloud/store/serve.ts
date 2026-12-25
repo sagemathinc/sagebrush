@@ -65,13 +65,13 @@ setInterval(() => {
   }).catch(() => {});
   copyUsage().catch(() => {});
 }, COPY_MS).unref();
-// (the usage records that changed are copied beside the objects, as the Worker does)
+// (the usage records that changed are copied into the volume's bucket, as the Worker does)
 const copyUsage = () => ledgers.copyUsageAll(async (b, v, name) => {
-  const g = await backend.get("sb", usageKey(b, v, name));
+  const g = await backend.get(b, usageKey(b, v, name));
   return g?.body ? JSON.parse(await new Response(g.body as BodyInit).text()) : null;
 }, async (b, v, name, x) => {
   const body = new TextEncoder().encode(JSON.stringify(x));
-  await backend.put("sb", usageKey(b, v, name), body, { size: body.length, contentType: "application/json" });
+  await backend.put(b, usageKey(b, v, name), body, { size: body.length, contentType: "application/json" });
 });
 const env: Env = {
   STORE_KEY: b64uEncode(keyFile(resolve(str("key-file")!))),

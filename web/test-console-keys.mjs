@@ -1,6 +1,6 @@
 // ci: web-browser/notebook order=61
 // The page's Console's copy and paste keys, on the full page in headless Chromium, as CoCalc's terminal has them
-// (connected-terminal.ts initKeyHandler, and the remote terminal: test-remote-terminal-page.mjs 7c): Ctrl+C with
+// (connected-terminal.ts initKeyHandler, and a host's terminal: notebook/test-host-terminal-view.mjs V-24): Ctrl+C with
 // nothing selected is a KeyboardInterrupt; with text selected it is the browser's copy (xterm leaves the key alone),
 // and the line being typed is untouched; Ctrl+V is the browser's paste, never a ^V: the word just copied lands on the
 // line, as does a paste event's text; and with Caps Lock on ("V"), the same.  Serve web/dist first:

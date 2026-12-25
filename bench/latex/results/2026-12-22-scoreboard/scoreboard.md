@@ -1,6 +1,6 @@
 # LaTeX preview scoreboard (2026-12-22)
 
-469 documents; TeX Live typeset 460 (the others are left out of the rates: 0 timed out, 0 not run (none)); 43 of the typeset ones with a nonzero TeX exit. Commit 1f5622498c, pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian); scored again by scoreboard.mjs at 73996509f4.
+469 documents; TeX Live typeset 460 (the others are left out of the rates: 0 timed out, 0 not run (none)); 43 of the typeset ones with a nonzero TeX exit. Commit 1f5622498c, pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian); scored again by scoreboard.mjs at 3286a093f9.
 A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 and visual >= 0.8. Medians below; math is the formulas drawn of those in the preview (a red KaTeX error is one not drawn; reported, not part of the pass), and red is their total count. Text leaves out KaTeX's MathML copy and a red formula's source.
 
 | group | docs | pass | renders | text | struct | visual | math | red |
@@ -18,11 +18,11 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | q-fin | 10 | 60.0% | 100.0% | 0.97 | 1.00 | 1.00 | 0.99 | 203 |
 | quant-ph | 29 | 44.8% | 100.0% | 0.91 | 1.00 | 1.00 | 0.99 | 639 |
 | stat | 29 | 62.1% | 100.0% | 0.93 | 1.00 | 1.00 | 1.00 | 692 |
-| talks | 36 | 8.3% | 100.0% | 0.78 | 1.00 | 1.00 | 1.00 | 9 |
-| tag: beamer | 36 | 8.3% | 100.0% | 0.78 | 1.00 | 1.00 | 1.00 | 9 |
+| talks | 36 | 8.3% | 100.0% | 0.76 | 1.00 | 1.00 | 1.00 | 9 |
+| tag: beamer | 36 | 8.3% | 100.0% | 0.76 | 1.00 | 1.00 | 1.00 | 9 |
 | tag: tikz | 108 | 9.3% | 100.0% | 0.93 | 1.00 | 0.49 | 0.99 | 4564 |
 | tag: pgfplots | 40 | 22.5% | 100.0% | 0.95 | 1.00 | 0.50 | 0.99 | 681 |
-| tag: xelatex | 22 | 9.1% | 100.0% | 0.75 | 1.00 | 1.00 | 1.00 | 6 |
+| tag: xelatex | 22 | 9.1% | 100.0% | 0.72 | 1.00 | 1.00 | 1.00 | 6 |
 
 ## Every document
 
@@ -459,41 +459,41 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A429 | 2411.19740 | gr-qc | sn-jnl | no | yes | 0.95 | 0.68 | 1.00 | 1.00 | 24 |
 | A430 | 2411.07734 | gr-qc | revtex4 | yes | yes | 0.86 | 1.00 | 1.00 | 1.00 | 157 |
 | B001 | anishathalye/auriga | talks | beamer | no | yes | 0.72 | 1.00 | 0.50 | 1.00 | 3 |
-| B002 | pcafrica/focus-beamertheme | talks | beamer | no | yes | 0.89 | 1.00 | 0.50 | 1.00 | 1 |
+| B002 | pcafrica/focus-beamertheme | talks | beamer | no | yes | 0.86 | 1.00 | 0.50 | 1.00 | 1 |
 | B003 | piazzai/arguelles | talks | beamer | no | yes | 0.94 | 1.00 | 0.00 | 0.67 | 17 |
-| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.97 | 1.00 | 1.00 | 1.00 | 0 |
+| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
 | B005 | hamaluik/Beamer-Theme-Execushares | talks | beamer | no | yes | 0.00 | 1.00 | 1.00 | - | 7 |
-| B006 | edasubert/beamerMaterialDesign | talks | beamer | no | yes | 0.96 | 1.00 | 0.00 | 1.00 | 28 |
-| B007 | nschloe/ua-beamer | talks | beamer | no | yes | 0.12 | 0.96 | 1.00 | 1.00 | 3 |
+| B006 | edasubert/beamerMaterialDesign | talks | beamer | no | yes | 0.97 | 1.00 | 0.00 | 1.00 | 28 |
+| B007 | nschloe/ua-beamer | talks | beamer | no | yes | 0.13 | 0.96 | 1.00 | 1.00 | 3 |
 | B008 | kailashbuki/beamerthemesaarland | talks | beamer | no | yes | 0.90 | 1.00 | 0.00 | 1.00 | 0 |
-| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.88 | 1.00 | 0.00 | 1.00 | 0 |
-| B010 | tuna/THU-Beamer-Theme | talks | beamer | no | yes | 0.75 | 1.00 | 1.00 | 1.00 | 10 |
-| B011 | FvNCCR228/SCU-Beamer-Theme | talks | beamer | no | yes | 0.55 | 1.00 | 1.00 | 0.86 | 100 |
+| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.90 | 1.00 | 0.00 | 1.00 | 0 |
+| B010 | tuna/THU-Beamer-Theme | talks | beamer | no | yes | 0.73 | 1.00 | 1.00 | 1.00 | 10 |
+| B011 | FvNCCR228/SCU-Beamer-Theme | talks | beamer | no | yes | 0.53 | 1.00 | 1.00 | 0.86 | 100 |
 | B012 | ambropo/JambroBeamerTheme | talks | beamer | no | yes | 0.73 | 1.00 | 0.42 | 0.94 | 368 |
 | B013 | mholson/sthlmNordBeamerTheme | talks | beamer | no | yes | 0.03 | 0.00 | 0.00 | - | 2 |
 | B014 | kai-tub/latex-beamer-pure-minimalistic | talks | beamer | no | yes | 0.93 | 0.90 | 0.33 | - | 8 |
-| B015 | jrnold/beamercolorthemesolarized | talks | beamer | yes | yes | 0.93 | 1.00 | 1.00 | 1.00 | 0 |
+| B015 | jrnold/beamercolorthemesolarized | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
 | B016 | YangLaTeX/thubeamer | talks | beamer | no | (TeX failed) | - | - | - | - | 4 |
-| B017 | pm25/SimpleDarkBlue-BeamerTheme | talks | beamer | yes | yes | 0.97 | 1.00 | 1.00 | 1.00 | 0 |
-| B018 | sonnyhcl/beamerthemefdu | talks | beamer | no | yes | 0.77 | 0.99 | 0.50 | 1.00 | 16 |
+| B017 | pm25/SimpleDarkBlue-BeamerTheme | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
+| B018 | sonnyhcl/beamerthemefdu | talks | beamer | no | yes | 0.74 | 0.99 | 0.50 | 1.00 | 16 |
 | B019 | gbaydin/oxford-poster | talks | beamer | no | yes | 0.82 | 1.00 | 1.00 | 1.00 | 4 |
 | B021 | famuvie/beamerthemesimple | talks | beamer | no | yes | 0.92 | 0.90 | 0.00 | - | 6 |
-| B022 | peterpf/beamer-material-theme | talks | beamer | no | yes | 0.66 | 1.00 | 1.00 | 1.00 | 13 |
-| B023 | GohUnTsuan/RUC-Beamer-Theme | talks | beamer | no | yes | 0.74 | 1.00 | 1.00 | 1.00 | 10 |
+| B022 | peterpf/beamer-material-theme | talks | beamer | no | yes | 0.69 | 1.00 | 1.00 | 1.00 | 13 |
+| B023 | GohUnTsuan/RUC-Beamer-Theme | talks | beamer | no | yes | 0.72 | 1.00 | 1.00 | 1.00 | 10 |
 | B025 | Adarsh-Barik/SimpleBeamerTheme | talks | beamer | no | yes | 0.01 | 0.84 | 1.00 | 1.00 | 51 |
 | B026 | YangLaTeX/hitszbeamer | talks | beamer | no | (TeX failed) | - | - | - | - | 3 |
-| B027 | hithesis/HITBeamer | talks | beamer | no | yes | 0.75 | 1.00 | 1.00 | 0.91 | 44 |
-| B028 | EagleoutIce/beamer-themes | talks | beamer | no | yes | 0.76 | 1.00 | 1.00 | 1.00 | 2 |
-| B029 | luistar/unina-beamer | talks | beamer | no | yes | 0.79 | 0.98 | 1.00 | 1.00 | 7 |
+| B027 | hithesis/HITBeamer | talks | beamer | no | yes | 0.74 | 1.00 | 1.00 | 0.91 | 44 |
+| B028 | EagleoutIce/beamer-themes | talks | beamer | no | yes | 0.68 | 1.00 | 1.00 | 1.00 | 2 |
+| B029 | luistar/unina-beamer | talks | beamer | no | yes | 0.78 | 0.98 | 1.00 | 1.00 | 7 |
 | B030 | driesbenoit/ugent-beamer | talks | beamer | no | yes | 0.79 | 1.00 | 1.00 | 1.00 | 5 |
-| B031 | iamjarryfeng/Waseda-Beamer-Slide | talks | beamer | no | yes | 0.71 | 1.00 | 1.00 | 1.00 | 11 |
+| B031 | iamjarryfeng/Waseda-Beamer-Slide | talks | beamer | no | yes | 0.69 | 1.00 | 1.00 | 1.00 | 11 |
 | B032 | martinhelso/UiB | talks | beamer | no | yes | 0.83 | 1.00 | 1.00 | 1.00 | 8 |
-| B033 | Allenpandas/BJTU-Beamer-Theme | talks | beamer | no | yes | 0.79 | 1.00 | 1.00 | 1.00 | 6 |
+| B033 | Allenpandas/BJTU-Beamer-Theme | talks | beamer | no | yes | 0.78 | 1.00 | 1.00 | 1.00 | 6 |
 | B034 | zlliang/beamer-fudan | talks | beamer | no | yes | 0.49 | 1.00 | 1.00 | 1.00 | 2 |
 | B035 | 103yiran/XDUtheme | talks | beamer | no | (TeX failed) | - | - | - | - | 104 |
-| B036 | samcarter/beamertheme-spectrum | talks | beamer | no | yes | 0.95 | 1.00 | 0.00 | - | 0 |
+| B036 | samcarter/beamertheme-spectrum | talks | beamer | no | yes | 0.92 | 1.00 | 0.00 | - | 0 |
 | B037 | ShinoharaHaruna/SDU-Beamer-Theme | talks | beamer | no | yes | 0.00 | 1.00 | 0.50 | 1.00 | 5 |
-| B038 | XD111ds/sii-beamer-theme | talks | beamer | no | yes | 0.81 | 0.96 | 0.00 | 1.00 | 23 |
-| B039 | HFUTTUG/HFUT-Beamer | talks | beamer | no | yes | 0.70 | 0.97 | 1.00 | 1.00 | 33 |
-| B040 | xinchen13/WHU-Beamer-Theme | talks | beamer | no | yes | 0.77 | 1.00 | 1.00 | 1.00 | 8 |
+| B038 | XD111ds/sii-beamer-theme | talks | beamer | no | yes | 0.80 | 0.96 | 0.00 | 1.00 | 23 |
+| B039 | HFUTTUG/HFUT-Beamer | talks | beamer | no | yes | 0.69 | 0.97 | 1.00 | 1.00 | 33 |
+| B040 | xinchen13/WHU-Beamer-Theme | talks | beamer | no | yes | 0.75 | 1.00 | 1.00 | 1.00 | 8 |
 | B041 | pmichaillat/latex-presentation | talks | beamer | no | yes | 0.84 | 0.99 | 1.00 | 1.00 | 41 |

@@ -1,0 +1,62 @@
+{
+ "lib/_sage_graph_more.py :: _balanced_orientation :: graphs.orientation_work (lib/_limits.py) stops it, if it is set. #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_more.py :: _balanced_orientation :: with small weights and minutes or longer with large ones. The limit #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph_more.py :: _infinite :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph_more.py :: _orient_within :: raise NotImplementedError(\"this weighted orientation takes more than the limit graphs.orientation_work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_more.py :: _orientation_work :: graphs.orientation_work, unlimited unless it is set.\"\"\" #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_more.py :: _orientation_work :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph_more.py :: _orientation_work :: return _limits.finalize()[\"graphs.orientation_work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ }
+}

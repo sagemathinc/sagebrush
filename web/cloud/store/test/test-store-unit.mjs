@@ -1,7 +1,7 @@
 // ci: web-sync.13 order=58 runner=bun
 // sb-store's handler alone (web/cloud/store/handler.ts on the disk backend, a fake clock), with its own small SigV4 signer
 // (node:crypto, written from the AWS spec, not the store's code): SigV4 verified; expired, tampered, wrong-volume and
-// wrong-bucket tokens refused; create-only PUTs; HEAD/TRASH/init.lock by compare-and-swap; bases/ overwritten;
+// wrong-bucket tokens refused; create-only PUTs; HEAD/TRASH/LAST_EDIT/init.lock by compare-and-swap; bases/ overwritten;
 // DELETE only for prune (and only its keys); ro can't write; quotas, rate limits and the body cap with their own
 // codes; owner-HMAC minting (time skew, a wrong key, a volume that doesn't exist); admin minting (bucket, prefixes,
 // role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
@@ -159,10 +159,13 @@ try {
   r = await s3(env, rw, "HEAD", `${V}/HEAD`);
   ok(r.status === 200 && r.headers.get("etag") === e2 && r.headers.get("content-length") === "2" && !!r.headers.get("last-modified"), "HEAD (stat): ETag, Content-Length, Last-Modified");
   ok((await s3(env, rw, "PUT", `${V}/missing-cas`, { body: "x", headers: { "if-match": e2 } })).status === 403, "If-Match on a key that isn't a CAS key: AccessDenied");
-  for (const k of ["TRASH", "init.lock"]) {
+  for (const k of ["TRASH", "LAST_EDIT", "init.lock"]) {
     const a = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });
     const b = await s3(env, rw, "PUT", `${V}/${k}`, { body: "2", headers: { "if-match": a.headers.get("etag") } });
     ok(a.status === 200 && b.status === 200, `${k}: created, then replaced by If-Match`);
+    const c = await s3(env, rw, "PUT", `${V}/${k}`, { body: "3", headers: { "if-match": a.headers.get("etag") } }), d = await s3(env, rw, "PUT", `${V}/${k}`, { body: "3" });
+    const e = await s3(env, ro, "PUT", `${V}/${k}`, { body: "3", headers: { "if-match": b.headers.get("etag") } }), g = await s3(env, rw, "GET", `${V}/${k}`);
+    ok(c.status === 412 && d.status === 412 && e.status === 403 && (await g.text()) === "2", `${k}: …not with a stale If-Match (412), no condition (412) or a ro token (403)`, [c.status, d.status, e.status]);
   }
   for (const k of ["forgotten.json", "prune.lock"]) {
     r = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });
@@ -530,6 +533,7 @@ try {
   // ---------- volume creation, admin keys, key rotation, prefixes ----------
   {
     const { configProblem } = await import("../worker-config.ts");
+    const J = { BUCKET_JURISDICTIONS: { sb: "none" } }, jp = (t, x = {}) => configProblem({ BUCKET_JURISDICTIONS: t, ...x });
     const K1 = Buffer.alloc(32, 7).toString("base64url"), K2 = Buffer.alloc(32, 8).toString("base64url");
     const AK = Buffer.alloc(32, 9).toString("base64url"), BK = Buffer.alloc(32, 10).toString("base64url");
     const adminSig = (key, what, body, t = Math.floor(clock / 1000)) => createHmac("sha256", Buffer.from(key, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
@@ -552,8 +556,44 @@ try {
     ok(r.status === 403, "…a signature 400 s old: 403", r.status);
 
     // the Worker refuses to serve with TRUST_FORWARDED set
-    ok(configProblem({ TRUST_FORWARDED: "1" }) !== null && configProblem({}) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
-    ok(configProblem({ LEDGER_TEST_GRACE_MS: "1500" }) !== null, "…and so is the ledger's test-only grace (LEDGER_TEST_GRACE_MS)");
+    ok(/TRUST/.test(configProblem({ ...J, TRUST_FORWARDED: "1" })) && configProblem(J) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
+    ok(/GRACE/.test(configProblem({ ...J, LEDGER_TEST_GRACE_MS: "1500" })), "…and so is the ledger's test-only grace (LEDGER_TEST_GRACE_MS)");
+
+    // every bucket's jurisdiction is stated, or the Worker doesn't serve
+    ok(jp({ sb: "eu", "region-a": "eu" }) === null && jp('{"sb":"none"}') === null && jp('{ "sb" : "none",\n "region-a": "eu" }') === null && jp({ sb: "eu", "region-a": "none" }) === null, "jurisdictions: a full table, as an object or its text");
+    {
+      const bad = [undefined, "", "{", "[]", [], null, { "region-a": "none" }, { sb: "uk" }, { sb: "" }, { sb: null }, { sb: "EU" }, { sb: "none", "Region A": "none" }, { sb: "none", "a-b": "none", "a.b": "none" }, '{"sb":"eu","sb":"none"}', '{"sb":"eu", "sb" : "eu"}'];
+      const passed = bad.filter((t) => jp(t) === null);
+      ok(passed.length === 0, `jurisdictions: ${bad.length} tables that are missing, malformed, unknown, without the default bucket or ambiguous: refused`, passed);
+      ok(jp({ sb: "none", "region-a": "eu" }) === null && jp({ sb: "us", "region-a": "eu" }) === null, "jurisdictions: buckets in different ones: served");
+      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null
+        && ["eu", "us", "fedramp"].every((j) => jp({ sb: "none", "region-m": j }, { META_BUCKET: "region-m" }) !== null) && jp({ sb: "none", "region-m": "none" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
+      const said = bad.map((t) => jp(t)).join(" ") + jp({ sb: "none", "region-a": "eu" });
+      ok(!/region-a|Region A|a-b/.test(said), "jurisdictions: a refusal's reason names no bucket", said);
+    }
+    // (two first requests at once under two tables, as during a deploy: one record stands, the other is refused)
+    {
+      const { checkPlace } = await import("../jurisdiction.ts");
+      const backend = new DiskBackend(join(T, "places"));
+      const at = (j) => ({ backend, jurisdictionOf: () => j });
+      const rs = await Promise.all([checkPlace(at("eu"), "sb", "v1", true), checkPlace(at("us"), "sb", "v1", true)]);
+      ok(rs.filter((x) => x === null).length === 1, "jurisdictions: two first requests under two tables: exactly one stands", rs);
+      ok((await checkPlace(at("eu"), "sb", "v2", false)) !== null && (await checkPlace(at("eu"), "sb", "v2", false)) !== null, "jurisdictions: a volume with no record isn't given one by an ordinary request");
+      ok((await checkPlace({ backend }, "sb", "v2", false)) === null, "jurisdictions: a store with no table (the Bun entry) has none");
+      const used = { ...at("eu"), strayLedger: async () => ["jurisdiction us, used"] };
+      ok((await checkPlace(used, "sb", "v3", true)) !== null && (await checkPlace(used, "sb", "v3", true)) !== null && !(await backend.head("sb", "_sb/places/v3.json")), "jurisdictions: a volume with a used ledger and no record isn't given one");
+      // (the record is written by hand while a first request looks for other ledgers: before the claim, and after it)
+      const told = [];
+      for (const [i, v] of ["v4", "v5"].entries()) {
+        let looks = 0; const said = [], body = new TextEncoder().encode(JSON.stringify({ volume: v, bucket: "sb", jurisdiction: "eu" }));
+        const why = await checkPlace({ ...at("eu"), claimLedger: async (b, w, recorded = false) => { said.push(`${b}/${w}:${recorded}`); }, strayLedger: async () => {
+          if (looks++ < i) return [];
+          await backend.put("sb", `_sb/places/${v}.json`, body, { size: body.length, ifNoneMatch: true }); return ["jurisdiction us, never used"];
+        } }, "sb", v, true);
+        told.push(why, said.join());
+      }
+      ok(told.join() === [null, "sb/v4:true", null, "sb/v5:false,sb/v5:true"].join(), "jurisdictions: a record written by hand during the first request: the ledger is told all the same", told);
+    }
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
     const e1 = mkEnv({ STORE_KEY: K1 });

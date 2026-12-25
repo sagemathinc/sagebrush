@@ -48,7 +48,10 @@ pub fn try_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> R<Expr> {
     // with abs(u) = +-u by the sign of u beside a
     if has_abs(e, x) && !a.is_infinite() && dir == Dir::Both {
         let (l, r) = (try_limit(e, x, a, Dir::Minus)?, try_limit(e, x, a, Dir::Plus)?);
-        return Ok(if l == r { r } else { constant(Const::Undefined) });
+        // (infinite from both sides is an infinity, whatever its directions, as
+        // for 1/x)
+        let inf = l.is_infinite() && r.is_infinite();
+        return Ok(if l == r { r } else { constant(if inf { Const::UnsignedInfinity } else { Const::Undefined }) });
     }
     if has_abs(e, x) {
         let e2 = resolve_abs(e, x, a, dir)?;
@@ -57,8 +60,20 @@ pub fn try_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> R<Expr> {
         }
     }
     // division by zero is an infinity here, never an error to recover from
-    soft(|| lim(e, x, a, dir, 0)).map(|r| tidy(&r))
+    soft(|| {
+        lim(e, x, a, dir, 0).or_else(|err| if slow_series(e, x, a) { series_limit(e, x, a, dir).ok().flatten().ok_or(err) } else { Err(err) })
+    })
+    .map(|r| tidy(&r))
 }
+
+/// Whether a power series of e at a has many terms to go through, those of a
+/// high power at infinity: it is the last thing tried.
+fn slow_series(e: &Expr, x: &str, a: &Expr) -> bool {
+    a.is_infinite() && has_power(e, x, HIGH_POWER)
+}
+
+/// The powers a power series is not tried first with.
+const HIGH_POWER: f64 = 16.0;
 
 /// abs or sign of something that depends on x (abs(y) is a constant here).
 fn has_abs(e: &Expr, x: &str) -> bool {
@@ -184,6 +199,71 @@ fn bounded(e: &Expr, x: &str) -> bool {
     }
 }
 
+/// The sum e without its terms that are bounded and vary, when it has some and
+/// others that vary beside them.
+fn unbounded_part(e: &Expr, x: &str) -> Option<Expr> {
+    let Kind::Add(v) = &e.kind else { return None };
+    let rest: Vec<Expr> = v.iter().filter(|t| !(depends(t, x) && bounded(t, x))).cloned().collect();
+    (rest.len() < v.len() && rest.iter().any(|t| depends(t, x))).then(|| add(rest))
+}
+
+/// The limit of what is left of a real function near a real point (or +-oo)
+/// without its bounded terms, by the fastest varying part alone: L'Hopital's
+/// rule on it need not end.
+fn rest_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<Expr> {
+    if !a.is_infinite() && !crate::domain::real_const(a) {
+        return None;
+    }
+    crate::gruntz::gruntz(e, x, a, dir)
+}
+
+/// The infinity a sum tends to, by the fastest varying part or as the sum of
+/// its terms' limits.
+fn rest_infinite(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> Option<Expr> {
+    let l = rest_limit(e, x, a, dir).or_else(|| {
+        let terms = if let Kind::Add(v) = &e.kind { v.clone() } else { vec![e.clone()] };
+        let ls = terms.iter().map(|t| lim(t, x, a, dir, depth + 1).ok().map(settle)).collect::<Option<Vec<_>>>()?;
+        sum_of_limits(ls)
+    })?;
+    (l.is_const(Const::Infinity) || l.is_const(Const::MinusInfinity)).then_some(l)
+}
+
+/// The sum of limits, None for an infinity of unknown sign (b*oo) beside
+/// another one, which would take its place.
+fn sum_of_limits(ls: Vec<Expr>) -> Option<Expr> {
+    let inf = ls.iter().filter(|l| has_infinity(l)).count();
+    let open = ls.iter().any(|l| has_infinity(l) && !l.is_infinite());
+    (inf < 2 || !open).then(|| add(ls))
+}
+
+/// Whether gamma or factorial of something in x is in e.
+fn has_gamma(e: &Expr, x: &str) -> bool {
+    matches!(&e.kind, Kind::Fun(Fun::Gamma | Fun::Factorial, a) if depends(&a[0], x)) || e.children().iter().any(|c| has_gamma(c, x))
+}
+
+/// Whether a power past the given one of something in x is in e.
+fn has_power(e: &Expr, x: &str, most: f64) -> bool {
+    matches!(&e.kind, Kind::Pow(b, p) if depends(b, x) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > most)) || e.children().iter().any(|c| has_power(c, x, most))
+}
+
+/// Whether e has gamma or factorial at one of its poles at a, or where that
+/// is not certain: there neither substitution nor an expansion has a value.
+fn gamma_pole(e: &Expr, x: &str, a: &Expr) -> bool {
+    if let Kind::Fun(g @ (Fun::Gamma | Fun::Factorial), u) = &e.kind {
+        if depends(&u[0], x) && is_finite_value(a) {
+            let at = crate::eval::to_f64(&crate::simplify::simplify_full(&subs(&u[0], &[(sym(x), a.clone())])));
+            let at = at.map(|v| if *g == Fun::Factorial { v + 1.0 } else { v });
+            if at.is_none_or(|v| v < 0.5 && (v - v.round()).abs() < 1e-6) {
+                return true;
+            }
+        }
+    }
+    e.children().iter().any(|c| gamma_pole(c, x, a))
+}
+
+/// The nodes of a quotient L'Hopital's rule goes on with.
+const MAX_QUOTIENT: usize = 1500;
+
 /// Continuity at a by substitution: no part of e becomes infinite there
 /// (1^(1/x) is not 1 at 0).
 fn continuous_value(e: &Expr, x: &str, a: &Expr) -> Option<Expr> {
@@ -231,7 +311,7 @@ fn fail<T>(msg: impl Into<String>) -> R<T> {
 }
 
 fn tidy(e: &Expr) -> Expr {
-    let e = &at_infinity(e);
+    let e = &settle(at_infinity(e));
     if e.is_infinite() || e.is_const(Const::Undefined) {
         return e.clone();
     }
@@ -267,6 +347,10 @@ fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
 }
 
+fn has_undefined(e: &Expr) -> bool {
+    e.is_const(Const::Undefined) || e.children().iter().any(has_undefined)
+}
+
 /// A term c*f(u)^2, f sin or cos, as each (c, f, u) it can be read as.
 fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
     let factors = match &t.kind {
@@ -294,7 +378,7 @@ fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
 fn plain(u: &Expr) -> bool {
     match &u.kind {
         Kind::Num(_) | Kind::Sym(_) => true,
-        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma),
+        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma | Const::Log2),
         Kind::Add(v) | Kind::Mul(v) => v.iter().all(plain),
         // (exp(a) is e^a)
         Kind::Pow(b, p) if b.is_const(Const::E) => plain(p),
@@ -383,9 +467,22 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     if !depends(e, x) {
         return Ok(e.clone());
     }
+    // (gamma at a pole, before anything substitutes there)
+    if depth == 0 && gamma_pole(e, x, a) {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
+            return Ok(v);
+        }
+    }
     // 1. continuity: plug in (finite points)
     if is_finite_value(a) {
         if let Some(v) = continuous_value(e, x, a) {
+            return Ok(v);
+        }
+    }
+    // (gamma off its poles, before a power series, whose gamma terms grow fast;
+    // and high powers, whose series has as many terms to go through)
+    if depth == 0 && has_gamma(e, x) || has_power(e, x, HIGH_POWER) {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
             return Ok(v);
         }
     }
@@ -398,12 +495,20 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     }
     // 2. series at the point (not across a branch cut: the expansion is
     // that of one side)
-    if !(is_finite_value(a) && crosses_cut(e, x, a)) {
+    if !(is_finite_value(a) && crosses_cut(e, x, a)) && !slow_series(e, x, a) {
         if let Ok(Some(v)) = series_limit(e, x, a, dir) {
             return Ok(v);
         }
     }
-    // 3. structure
+    // 3. real functions of exponentials, logarithms and powers, and jumps, by
+    // their fastest varying part (before L'Hopital's rule below, whose
+    // quotients can grow without end)
+    if depth == 0 {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
+            return Ok(v);
+        }
+    }
+    // 4. structure
     match &e.kind {
         Kind::Pow(b, p) if !depends(p, x) => {
             let l = lim(b, x, a, dir, depth + 1)?;
@@ -452,8 +557,15 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
             let mut ls = vec![];
             for t in v {
                 match lim(t, x, a, dir, depth + 1) {
-                    Ok(l) => ls.push(l),
+                    Ok(l) => ls.push(settle(l)),
                     Err(err) => {
+                        // x + sin(x): what is left of bounded terms decides,
+                        // when it is infinite
+                        if let Some(l) = unbounded_part(e, x).filter(|_| a.is_infinite() || crate::domain::real_const(a)).and_then(|u| rest_infinite(&u, x, a, dir, depth)) {
+                            if l.is_const(Const::Infinity) || l.is_const(Const::MinusInfinity) {
+                                return Ok(l);
+                            }
+                        }
                         // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
                         // finds; tried once, the pairs c*sin(u)^2 + c*cos(u)^2 replaced by c and nothing expanded,
                         // before the term's refusal stands; only in Sage's shape, and never when a denominator is, or
@@ -469,9 +581,22 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                     }
                 }
             }
-            let s = add(ls);
-            if !s.is_const(Const::Undefined) {
-                return Ok(s);
+            // the varying bounded terms, which have limits here, apart from the rest
+            let apart = |ls: &[Expr]| -> Option<Expr> {
+                let l = rest_limit(&unbounded_part(e, x)?, x, a, dir)?;
+                if !is_finite_value(&l) {
+                    return Some(l);
+                }
+                let of_bounded = v.iter().zip(ls).filter(|(t, _)| depends(t, x) && bounded(t, x)).map(|(_, l)| l.clone());
+                Some(add(std::iter::once(l).chain(of_bounded).collect()))
+            };
+            match sum_of_limits(ls.clone()) {
+                Some(s) if !s.is_const(Const::Undefined) => return Ok(s),
+                s => match apart(&ls) {
+                    Some(l) => return Ok(l),
+                    None if s.is_none() => return fail("limit: the signs of infinite terms are not established"),
+                    None => {}
+                },
             }
             // oo - oo: one fraction, then L'Hopital
             let (n, d) = together(e);
@@ -555,6 +680,24 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
         _ => {}
     }
     fail(format!("limit of {} not found", crate::to_string(e)))
+}
+
+/// An infinity times constants of certain sign (-2*oo/pi) as the signed
+/// infinity it is: beside another one, a sum would lose its sign.
+fn settle(l: Expr) -> Expr {
+    let Kind::Mul(v) = &l.kind else { return l };
+    let (inf, rest): (Vec<&Expr>, Vec<&Expr>) = v.iter().partition(|f| f.is_const(Const::Infinity) || f.is_const(Const::MinusInfinity));
+    if inf.is_empty() {
+        return l;
+    }
+    let mut s = if inf.iter().filter(|f| f.is_const(Const::MinusInfinity)).count() % 2 == 0 { 1 } else { -1 };
+    for f in rest {
+        match crate::domain::const_sign(f) {
+            Some(t) if t != 0 => s *= t,
+            _ => return l,
+        }
+    }
+    if s > 0 { infinity() } else { constant(Const::MinusInfinity) }
 }
 
 /// e = C x^p log(x)^q e^(r(x)) (r a polynomial without constant term):
@@ -777,13 +920,18 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     if depth > 40 {
         return fail("limit: L'Hopital's rule did not converge");
     }
-    let ld = lim(d, x, a, dir, depth + 1)?;
+    let ld = settle(lim(d, x, a, dir, depth + 1)?);
     if ld.is_infinite() && bounded(n, x) {
         return Ok(zero());
     }
-    let ln = lim(n, x, a, dir, depth + 1)?;
+    let ln = settle(lim(n, x, a, dir, depth + 1)?);
     let zero_zero = ln.is_zero() && ld.is_zero();
-    let inf_inf = ln.is_infinite() && ld.is_infinite();
+    // (b*oo is infinite too)
+    let infinite = |l: &Expr| has_infinity(l) && !has_undefined(l);
+    if has_undefined(&ln) && infinite(&ld) {
+        return fail("limit: the numerator has no limit");
+    }
+    let inf_inf = infinite(&ln) && infinite(&ld);
     // a limit that is 0 without being written 0 (sin(1)^2 + cos(1)^2 - 1) is
     // 0/0; c/0 is an infinity only for c certified nonzero (a/x for a
     // parameter a: the systematic review's R2-SYMCALC-F7)
@@ -798,14 +946,34 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
             // c/0: an infinity, signed by the side
             return Ok(signed_infinity(n, d, x, a, dir, &ln));
         }
-        if ld.is_infinite() {
+        if infinite(&ld) {
             return Ok(zero());
         }
-        return Ok(div(&ln, &ld));
+        return Ok(settle(div(&ln, &ld)));
+    }
+    // (x + sin(x))/x: bounded terms beside an infinite denominator, or in it,
+    // change nothing: n/d = (n0 + b)/(d0 + c) with b/d0 and c/d0 -> 0
+    // (sin(x) has no limit for L'Hopital's rule to find)
+    let (n0, d0) = if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) { (unbounded_part(n, x), unbounded_part(d, x)) } else { (None, None) };
+    // (and 2^x/e^sqrt(x), whose derivatives only grow)
+    let less = n0.is_some() || d0.is_some();
+    let rest = div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone()));
+    if let Some(l) = rest_limit(&rest, x, a, dir) {
+        return Ok(l);
+    }
+    // (((1 + x)^100 + sin(x))/x^100: the other rules, still without the
+    // bounded terms, whose derivatives have no limit)
+    if less {
+        return lim(&rest, x, a, dir, depth + 1);
     }
     let dn = simplify_rational(&diff(n, x));
     let dd = simplify_rational(&diff(d, x));
     let q = simplify_rational(&div(&dn, &dd));
+    // (a quotient whose derivatives only grow: sinh(x)/e^x had no answer in
+    // minutes)
+    if crate::simplify::size(&q) > MAX_QUOTIENT {
+        return fail("limit: L'Hopital's rule did not converge");
+    }
     lim(&q, x, a, dir, depth + 1)
 }
 
@@ -940,13 +1108,23 @@ mod sign_tests {
     fn branch_cuts_by_enclosures() {
         let s = "sin(10^20 + 1)";
         for d in [Dir::Minus, Dir::Plus, Dir::Both] {
-            for e in [format!("log(-{} + I*x)", s), format!("sqrt(-{} + I*x)", s), "atan(2*I + x)".into(), "asin(2 + I*x)".into(), "asinh(2*I + x)".into(), "atanh(2 + I*x)".into(), "floor(x)".into(), "acot(x)".into(), "atanh(1 + x)".into()] {
+            for e in [format!("log(-{} + I*x)", s), format!("sqrt(-{} + I*x)", s), "atan(2*I + x)".into(), "asin(2 + I*x)".into(), "asinh(2*I + x)".into(), "atanh(2 + I*x)".into()] {
                 assert_eq!(lim(&e, "0", d), "not found", "{} {:?}", e, d);
             }
         }
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Minus), "-I*pi");
         assert_eq!(lim("log(-2 + I*x)", "0", Dir::Plus), "log(2) + I*pi");
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Both), "not found");
+        // a jump or a pole from one side, for a real argument: that side's value
+        assert_eq!(lim("floor(x)", "0", Dir::Minus), "-1");
+        assert_eq!(lim("floor(x)", "0", Dir::Plus), "0");
+        assert_eq!(lim("floor(x)", "0", Dir::Both), "NaN");
+        assert_eq!(lim("acot(x)", "0", Dir::Minus), "-1/2*pi");
+        assert_eq!(lim("acot(x)", "0", Dir::Plus), "1/2*pi");
+        assert_eq!(lim("acot(x)", "0", Dir::Both), "NaN");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Minus), "+Infinity");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Plus), "not found");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Both), "not found");
         // off the cuts, or along them for a real argument: values
         assert_eq!(lim("atan(x + 1)", "0", Dir::Both), "1/4*pi");
         assert_eq!(lim("asin(x + 1)", "0", Dir::Both), "1/2*pi");

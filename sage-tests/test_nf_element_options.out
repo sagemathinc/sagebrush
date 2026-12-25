@@ -1,0 +1,7 @@
+None AttributeError
+t^3 - 2 t^3 - 2
+None AttributeError
+t^2 - 2 s^2 - 2
+a + 1 1/2*a^2 - 1/2 1/2*a^2 NameError
+False False TypeError
+[-zeta8^2]

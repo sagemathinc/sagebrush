@@ -12,11 +12,12 @@
 //   Recovery, on every load, before the notebook is shown: the intents above the record's j replayed in increasing j,
 //       from the record's revision r: one whose srev is r (or null) is the save whose T2 would have won next (chosen,
 //       r + 1), any other was refused.  The outcome is written by T2 alone, under the record's compare and swap:
-//         consistent  the record's own value, its j the history's J, its hash right: nothing;
+//         consistent  the record's own value, its j the history's J, its hash right, a version in the history (or the
+//                     history synced): nothing;
 //         stamped     the record's own value, its j or hash wrong: written again with j and the hash;
 //         rewritten   an interrupted save's value: the whole document, its hash and j;
-//       first, when the history's head isn't the chosen value, one version patching it there (best effort: never an
-//       intent, never authority), its committed j the record's.  Then the intents at or below are pruned.
+//       first, when the history's head isn't the chosen value, or a history not synced has no version, one version
+//       patching it there (best effort: never an intent, never authority), its committed j the record's.  Then the intents at or below are pruned.
 //   An edit counts as saved only once both T1 and T2 have completed; the catch-up version is never a saved one.
 //
 // The journal's rows are sync's reserved rows (journal-rows.js; sync-rows.js, F1, F2), each charged (F8).  Recovery
@@ -97,6 +98,7 @@ export function notebookKind(mod) {
     noun: "notebook",
     lockPrefix: "sagebrush-nb-writer:",
     sync: DOC_SYNC,
+    needsVersion: true,
     versionedOf,
     history: (patchStore) => new mod.NotebookHistory(patchStore),
     toRecords: (doc) => mod.toRecords(doc),

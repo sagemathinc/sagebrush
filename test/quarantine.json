@@ -32,78 +32,6 @@
   },
   {
     "suite": "web",
-    "name": "web/agents/test-agents-artifacts.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49087091738,
-      48261164741,
-      47780471422,
-      47627540628,
-      47498741452,
-      47297205831,
-      47067497924,
-      46842158148,
-      46850367067,
-      46607866904
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/board/test-board-follows-writes.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46847563584,
-      46833114726,
-      46776203072
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/history/test-history-d11.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47137223611,
-      47051469296
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/journal/test-merge-guard.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48907983550
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/latex/test-latex-page.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46316193870
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/latex/test-latex-tools.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47543685550
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/notebook/test-graph-states.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -133,46 +61,6 @@
     "expires": "2026-12-28",
     "evidence": [
       46243997922
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/page/test-focus-takeover.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48652474240
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/project/test-project-port.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49078034617
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/space/test-ground.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46832888115
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/space/test-xr.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47903442487
     ]
   },
   {
@@ -227,16 +115,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-notebook-agent-e2e.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48793252287
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-notebook-write-journal.mjs",
     "issue": 14392,
     "since": "2026-12-21",
@@ -267,16 +145,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-sync-e2e-panel.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47059695058
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-sync-reduce.mjs",
     "issue": 14392,
     "since": "2026-12-21",
@@ -287,35 +155,6 @@
       48258263323,
       48254180116,
       48007033374
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-browser.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47017326037
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-preview.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49053840293,
-      48936952584,
-      48915588983,
-      48793096416,
-      48838625429,
-      48785242953,
-      48405372897,
-      48309530947,
-      48149642003,
-      48220074374
     ]
   },
   {
@@ -336,18 +175,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47961056903
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-upload.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49214832568,
-      48810438703,
-      48518863372
     ]
   },
   {

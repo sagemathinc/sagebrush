@@ -1,0 +1,178 @@
+[2, 1, 1]
+[1, 0, 1]
+([(0, 1, None), (0, 2, None)], [2, 1, 1])
+([(1, 5, None), (2, 5, None)], [2, 1, 1])
+([(0, 2, None), (1, 2, None)], [2, 1, 1])
+([(0, 1, None), (1, 2, None)], [1, 2, 1])
+([('ax', 'bx', None), ('ax', 'cx', None)], [1, 2, 1])
+([('x', 'y', None), ('x', 'z', None)], [1, 2, 1])
+[(0, 1), (1, 2)]
+[(0, 1), (1, 2)]
+[(1, 2, 1), (0, 1, 10)]
+ValueError
+[1, 0]
+ValueError
+[[0, 1], [(0, 1, 10), (1, 2, 1)]]
+[(0, 1), (2, 1)]
+[(1, 0), (2, 0), (2, 1)]
+[('a', 'b'), ('c', 'a')]
+[(1, 2)]
+[(0, 1, None)]
+[(0, 1, None), (1, 2, None)]
+ValueError
+ValueError
+Multi-graph on 2 vertices
+[[3], [(0, 1, 3)], True]
+Multi-graph on 2 vertices
+[[3], [(0, 1, 3)], True]
+Multi-graph on 2 vertices
+[[3], [(0, 1, 3)], True]
+Multi-graph on 2 vertices
+[[4], [(0, 1, 4)], True]
+Graph on 3 vertices
+[[3], [(0, 1, [3]), (0, 2, 5)], False]
+Multi-graph on 2 vertices
+[[[3]], [(0, 1, [3])], True]
+0
+[3]
+False
+[[3], [3], [3], [3]]
+[3]
+ValueError
+[None, {}, None]
+[(0, 1, 0), (0, 2, ''), (0, 3, []), (0, 4, {5: 6})]
+{}
+[3, 3, [(0, 2, 3)]]
+1
+1
+ValueError
+[True, True, False, False]
+ValueError
+ValueError
+(True, True, False)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[True, True]
+[False, False, True]
+True
+[[0, None, 2], [0, None, 2], 2]
+[3, True, 3]
+[(0, 7, None), (2, 7, None)]
+(2, 0)
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+[(0, 1, None)]
+[(1, 0, None)]
+[(0, 1, None), (1, 2, None)]
+[(0, 1, None), (1, 2, None)]
+[(0, 1, None)]
+[(0, 1, None)]
+[('cat', 0, None)]
+[('cat', 0, None)]
+[((0, 1), 0, None)]
+[((0, 1), 0, None)]
+[('a', 'b', None)]
+[('a', 'b', None)]
+[('a', 'c', 't')]
+[('c', 'a', 't')]
+(3, [(0, 2, None)])
+(3, [(2, 0, None)])
+(4, [(2, 3, None)])
+(3, [(0, 2, 3)])
+(4, [('c', 'a', 't')])
+(4, [('a', 'b', None)])
+(4, [('cat', 2, 'L')])
+(2, [(0, 1, None)])
+(2, [(0, 1, 5)])
+(2, [(0, 1, 'L')])
+(4, [((0, 1, 2, 3), 2, None)])
+(3, [(0, 2, None)])
+([3, 4], None, 6)
+[False, False, False, True, True, False]
+[2, 2, 1, 1, 1]
+[[(0, 1, 4)], [(0, 1, 4)]]
+[[(0, 1, 4)], [(0, 1, 4)]]
+[[(0, 1, 4), (0, 3, 1), (1, 2, 5)], [(0, 1, 4), (0, 3, 1), (1, 2, 5)]]
+[[('a', 'b', 7)], [('a', 'b', 7)]]
+[[('a', 'b', 4)], [('a', 'b', 4)]]
+[(144, 1728), (12, 144), (9, 27)]
+True
+['0,10', '00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '1,10', '10', '10,0']
+[('a,bb', 'bb,a', 'a'), ('a,bb', 'bb,bb', 'bb'), ('aa', 'a,bb', 'bb'), ('aa', 'aa', 'a'), ('bb,a', 'a,bb', 'bb'), ('bb,a', 'aa', 'a'), ('bb,bb', 'bb,a', 'a'), ('bb,bb', 'bb,bb', 'bb')]
+['(1, 2),(1, 2)', '(1, 2),x', 'x,(1, 2)', 'xx']
+[',', ',a', 'a,', 'aa']
+ValueError
+ValueError
+[(0, 1, None), (1, 1, None)]
+ValueError
+ValueError
+[(0, 1, None), (1, 2, None)]
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+[(0, 1, None)]
+ValueError
+{0: [0], 1: [0, 1]}
+[(0, [0]), (1, [0, 2, 1]), (2, [0, 2])]
+[(0, [0]), (1, [0, 2, 1]), (2, [0, 2])]
+ValueError
+ValueError
+ValueError
+ValueError
+2
+[2, 1, 3, [2, 0]]
+[3, [(0, [2, 0]), (1, [2, 1]), (2, [2])]]
+[[0, 3, 6, 3, 6, 9, 6, 9, 12], [1, 0, 3, 4, 3, 6, 7, 6, 9], [2, 1, 0, 5, 4, 3, 8, 7, 6], [1, 4, 7, 0, 3, 6, 3, 6, 9], [2, 1, 4, 1, 0, 3, 4, 3, 6], [3, 2, 1, 2, 1, 0, 5, 4, 3], [2, 5, 8, 1, 4, 7, 0, 3, 6], [3, 2, 5, 2, 1, 4, 1, 0, 3], [4, 3, 2, 3, 2, 1, 2, 1, 0]]
+[1, [0, 1], 1]
+ValueError
+ValueError
+ValueError
+[0, [0], 0, 0]
+ValueError
+[0, 1, 2]
+[(0, [0]), (1, [0, 1])]
+[0, 1, 2]
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+[0, 1, 2]
+[(0, [0]), (1, [0, 1])]
+ValueError
+ValueError
+[0, 1, 2]
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+[0, 1, 2]
+ValueError
+[0, 1, 2]
+ValueError
+ValueError
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+ValueError
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+[0, 1, 2]
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+[0, 1, 2]
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+[0, 1, 2]
+ValueError
+[0, 1, 2]
+ValueError
+[0, 1, 2]
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]
+[0, 1, 2]
+[(0, [0]), (1, [0, 1]), (2, [0, 1, 2])]

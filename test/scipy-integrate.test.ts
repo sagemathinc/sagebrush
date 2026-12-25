@@ -9,7 +9,7 @@ import { join } from "node:path";
 // fill undefined rows and optional slots deterministically.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("odeint: an empty diagnostic grid raises before any callback", () => {
+test("odeint: an empty diagnostic grid has no intervals or callbacks (scipy#13281)", () => {
   assert.equal(py(`
 from scipy.integrate import odeint
 calls=[]
@@ -17,14 +17,13 @@ def rhs(y,t):
     calls.append(t)
     return [-.75*y[0]]
 print(odeint(rhs,1.25,[]).shape,len(calls))
-try:
-    odeint(rhs,1.25,[],full_output=True)
-except ValueError as exc:
-    print(type(exc).__name__,str(exc),len(calls))
-else:
-    raise RuntimeError("empty diagnostic grid was accepted")
+out,info=odeint(rhs,1.25,[],full_output=True)
+print(out.shape,len(calls))
+for key in ("hu","tcur","tolsf","tsw","nst","nfe","nje","nqu","mused"):
+    assert info[key].shape == (0,)
+assert info["message"].startswith("Nothing was done")
 print(odeint(rhs,1.25,[0.],full_output=True)[0].tolist(),len(calls))
-`), "(0, 1) 0\nValueError negative dimensions are not allowed 0\n[[1.25]] 0\n");
+`), "(0, 1) 0\n(0, 1) 0\n[[1.25]] 0\n");
 });
 
 test("odeint: a single NaN time preserves the initial row without callbacks", () => {

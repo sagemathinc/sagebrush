@@ -16,6 +16,7 @@ const MNRAS = {
   grl: "Geophys. Res. Lett.", jcp: "J. Chem. Phys.", jgr: "J. Geophys. Res.",
   jqsrt: "J. Quant. Spectrosc. Radiative Transfer", memsai: "Mem. Soc. Astron. Italiana", nphysa: "Nuclear Phys. A",
   physrep: "Phys. Rep.", physscr: "Phys. Scr.", planss: "Planet. Space Sci.", procspie: "Proc. SPIE",
+  jcap: "J. Cosmology Astropart. Phys.", nar: "New Astron. Rev.", icarus: "Icarus", rmxaa: "Rev. Mex. Astron. Astrofis.", cjaa: "Chinese J. Astron. Astrophys.",
 };
 // (as pdfLaTeX prints them with AASTeX 6.3.1 and 7.0.1, the same)
 const AASTEX = {
@@ -26,7 +27,7 @@ const AASTEX = {
   ssr: "SSRv", zap: "ZA", nat: "Nature", iaucirc: "IAUC", aplett: "Astrophys. Lett.", bain: "BAN", fcp: "FCPh",
   gca: "GeoCoA", grl: "Geophys. Res. Lett.", jcp: "JChPh", jgr: "J. Geophys. Res.", jqsrt: "JQSRT",
   memsai: "Mem. Soc. Astron. Italiana", nphysa: "NuPhA", physrep: "PhR", physscr: "PhyS",
-  planss: "Planet. Space Sci.", procspie: "Proc. SPIE",
+  planss: "Planet. Space Sci.", procspie: "Proc. SPIE", jcap: "JCAP", nar: "NewAR", icarus: "Icarus", rmxaa: "RMxAA", cjaa: "ChJA&A",
 };
 
 /** Called once by render.mjs installJournals: the journals' text, by class family ("mnras", "aastex"). */

@@ -41,16 +41,21 @@
 // refused before they authenticate count against a failure limit per IP (SYNC_PREAUTH); authenticated ones against
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
-import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { MAX_MARKS } from "../../sync-protocol/marks.ts";
+import { onAccountPurge, onAccountPurgeWaits, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
+import { joinOn, type CliEnv } from "./cli-on.ts";
+import type { SyncAccount as CloudAccount } from "./account.ts";
 import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
+import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -60,7 +65,7 @@ declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> 
   constructor(length: number);
 }
 
-export type Env = SyncEnv & ShareEnv & {
+export type Env = SyncEnv & ShareEnv & CliEnv & {
   /** a test seam: this account id's enable stops after its registration, as if its answer were held (CORR-A62-1) */
   SYNC_TEST_HOLD_ENABLE?: string;
   /** a test seam: registering this account id in D1 fails, as an outage would (CORR-00F-1) */
@@ -195,6 +200,18 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged'").bind(hash).first());
 }
 
+/** Sessions signed out: their feeds of the cloud drive end too (feed.ts), whether or not sync is on.  Never a reason to
+ * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
+async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
+  const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  try {
+    await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
+  } catch {
+    console.log(JSON.stringify({ code: "drive_feed_end_failed" }));
+  }
+}
+
 /**
  * Every session of an account revoked at sync, before sharing deletes them all (a sign-out everywhere, a disable): each
  * revocation lasts as long as its session could, its later end.  A session made while the revocations are awaited would
@@ -247,6 +264,7 @@ onSessionsEnded({
   },
   ended: async (shareEnv, account, sessions, before) => {
     const env = shareEnv as unknown as Env;
+    await endFeeds(env, account, await accountHash(account), sessions.map((s) => ({ session: s.session, expires: s.ends * 1000 })));
     const done = before instanceof Set ? (before as Set<string>) : new Set<string>();
     const left = sessions.filter((s) => !done.has(s.session));
     if (left.length === 0 || !env.SYNC_ACCOUNT || !env.SHARE_DB) return;
@@ -269,8 +287,20 @@ export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid:
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
+  // (its cloud volumes: their deletion begins now, and nothing here waits for it or fails with it, so the account's
+  // remotes and shares go in this same run.  The purge isn't done before they are: volumesLeft, below)
+  await volumesLeft(shareEnv, account).catch(() => true);
 };
 onAccountPurge(syncAccountPurge);
+/** Whether a deleted account still has cloud volumes (web/cloud/sync/volume.ts), each of which waits for the last upload
+ *  that could still land.  It has them deleted, so it is for an account's deletion only. */
+export const volumesLeft = async (shareEnv: ShareEnv, account: string): Promise<boolean> => {
+  const { SYNC_VOLUME } = shareEnv as unknown as VolumeEnv;
+  if (!SYNC_VOLUME) return false;
+  const owner = await accountHash(account);
+  return (await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
+};
+onAccountPurgeWaits(volumesLeft);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
@@ -290,6 +320,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
           return err(503, "busy", { message: "signing out didn't finish; try again" });
         }
       }
+      if (who) await endFeeds(env, who.id, await accountHash(who.id), [{ session: who.session, expires: who.expires * 1000 }]);
     }
     return null;
   }
@@ -350,7 +381,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // (the floors too, as /api/client-floor has them; when they can't be read the fields are absent, never zeros: the
     // status itself still answers, as an old page needs it to connect, and it ignores fields it doesn't know)
     const floors = await floorsNow(env).catch(() => null);
-    const r = json({ ...st, ...shown.fields, account, ...(floors ?? {}) });
+    // (marks: how many this server takes in hello (marks.ts): one that doesn't say so refuses a hello that has them)
+    const r = json({ ...st, ...shown.fields, account, marks: MAX_MARKS, ...(floors ?? {}) });
     if (testMode(env) && shown.read !== "skipped") r.headers.set("x-sync-test-sharing-read", shown.read);
     return r;
   }
@@ -464,7 +496,11 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers }), (v) => json(v, 201));
+      // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
+      // says which entry does)
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
+      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
@@ -472,23 +508,57 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
+    if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
-    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([A-Za-z0-9_.-]{1,128})$/);
+    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
+      // (where cloud volumes are off there are none to keep keys for)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
       if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["key_id", "epoch", "wrapped", "commit", "signer", "sig"], "volume key");
+        b = fields(JSON.parse(text), ["key_gen", "recipient_kind", "recipient_id", "alg", "sealed", "commitment", "signer", "sig"], "volume key");
       } catch {
-        return err(400, "invalid", { message: "send {key_id, epoch, wrapped, commit, signer, sig}" });
+        return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
-      return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+      // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
+      // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
+      const own = await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
+      if ("error" in own) return own.error.status === 410 ? gone() : err(404, "missing", { message: "no such volume" });
+      const put = await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b });
+      // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
+      if ("error" in put && put.error.detail?.reason === "deleted") return gone();
+      return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
+    // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
+    // sign-in was confirmed recently; cancelled from any of the person's sessions
+    if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
+      // (whether it is offered here at all, and the account a code is for: the page checks that it is its own)
+      if (joinOn(env) && m === "GET" && p === "/api/sync/v1/e2e/enroll-cli") return json({ account: who.id });
+      const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
+      if (!joinOn(env) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
+      const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
+      if (cancel) return answer(await codes.cliCancel({ account: who.id, bind, session: cancel[1] }), json);
+      if (!freshCovers(who.reauthMs)) return freshRefusal();
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const text = await readBounded(req, 1 << 10);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 10 });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["session", "access_hash"], "code");
+      } catch {
+        return err(400, "invalid", { message: "send {session, access_hash}" });
+      }
+      return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
+    }
+    // the new browsers waiting for one of the account's devices to answer (each finds the other by this, not by a typed id)
+    if (p === "/api/sync/v1/e2e/enroll" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eWaiting">).e2eWaiting({ account: who.id, bind }), json);
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
     if (mb && m === "POST") {

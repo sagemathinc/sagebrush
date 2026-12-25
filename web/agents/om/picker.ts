@@ -1,8 +1,10 @@
 // "Open model…": the picker for a chat's open model (open-model.ts), in the agent chooser of a chat in this browser
-// (the next UI, ?ui=next). Two ways, one tab each:
+// (the next UI, ?ui=next). Three ways, one tab each:
 //   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
 //     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
 //     weights) its Hugging Face card and licence; the person's key, kept only in this browser;
+//   - This browser (WebLLM): the pinned models (webllm/models.json, permissively licensed weights only), each with its
+//     download size, the GPU memory it needs and whether it likely fits this GPU; downloaded once, kept in this browser;
 //   - Your endpoint: any OpenAI-compatible URL (Ollama, LM Studio, vLLM, llama.cpp's server), a model id, an optional key.
 // Plain DOM; it resolves with the chosen model (no key in it), or null.
 // Read top to bottom at a person's pace (William, Dec 20: "Imagine the human slowly ... reading the modal from top to
@@ -12,6 +14,8 @@
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
+import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
+import { cacheState, items, totalBytes } from "./webllm/pins";
 import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
@@ -96,7 +100,7 @@ function style() {
   .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
   .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
   .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
-  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
+  .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
   .lp-opt.om-open-opt .om-on-pi { font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   ` }));
 }
@@ -132,27 +136,33 @@ export const allowedAlways = (): string[] => { try { const v = JSON.parse(localS
 const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
 /** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
  *  for this chat (the primary), or always for this model; × (or another row) picks another. */
-function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void) {
+function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void, toHost?: string) {
   at.querySelector(".om-train")?.remove();
   const b = (cls: string, t: string, a: "chat" | "model" | null, title = "") => { const x = el("button", { type: "button", className: cls, textContent: t, title }); x.onclick = (e) => { e.stopPropagation(); box.remove(); done(a); }; return x; };
   const no = b("om-train-no", "×", null, "Not this one");
   no.setAttribute("aria-label", "Not this one");
   const box = el("div", { className: "om-train" },
     el("span", { className: "om-train-text", textContent: "Its providers may train on your prompts.", title: "Fine for public data, such as big tables of mathematical data." }),
-    el("div", { className: "om-train-btns" }, b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model"), no));
+    el("div", { className: "om-train-btns" }, ...(toHost ? [b("om-train-model primary", `Allow it on ${toHost}`, "model")] : [b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model")]), no));
   box.onclick = (e) => e.stopPropagation();
   at.append(box);
 }
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
+ *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
+ *  kept in this browser, and it closes if the host is forgotten (`gone`).
  *  The models IN this browser: only while this tab is open; the key stays here. */
-export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null> {
+export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
+  const toHost = to?.host;
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
-    const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
+    // (closed: nothing holds on to it, or to a key typed in it)
+    const gone = () => close(null);
+    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; done(v); };
+    to?.gone.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -160,31 +170,34 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     // (every longer explanation, closed: what it is and does first, then the tab's own)
     const detBody = el("div", { className: "om-details-body" });
     const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
-    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. In this version it chats (with web search on OpenRouter); it can't read or change your files yet.";
+    const about = toHost ? `${toHost} runs it, with or without this page open. It reads and changes files in its chat's folder there; what more it may do is yours to say, in the chat's settings.` : "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
-    const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
     const cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
     const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
     // (Use gives the model of the tab shown, as it is now: never one an earlier tab's late callback chose)
     use.onclick = () => { const m = pick?.(); if (m && m.provider === tab) close(m); };
-    // (each drawing of a tab: its own pick setter, dead once another tab is drawn, so a catalogue that lands after the
-    //  person went to "Your endpoint" chooses nothing)
+    // (each tab's pane, drawn afresh, with its own pick setter, dead once another tab is drawn: what one that's no
+    //  longer shown finishes later (OpenRouter's catalogue, choosing the chat's model in it; the GPU's probe) never sets
+    //  the choice, nor presses Use)
     let drawn = 0;
     const draw = () => {
-      try { localStorage.setItem(LAST, tab); } catch {}
+      if (!toHost) try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
       const mine = ++drawn, live = () => mine === drawn && dlg.isConnected;
       setPick(null);
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
-      if (tab === "openrouter") drawOpenRouter(pane, now, sp, () => { if (live()) use.click(); }, det);
-      else drawEndpoint(pane, now, sp, det);
+      const go = () => { if (live()) use.click(); };
+      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det, toHost);
+      else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
+      else drawEndpoint(pane, now, sp, det, toHost);
     };
-    box.append(el("h2", { textContent: "Open model in this browser" }),
-      el("p", { className: "om-sub", textContent: "Runs in this tab. Your key stays in this browser." }),
+    box.append(el("h2", { textContent: toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+      el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
       tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
@@ -397,14 +410,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       key.keep();
       if (allow === "model" && !toHost) allowAlways(m.id);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
-    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
+    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
       const row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(m.id)}"]`) ?? list;
       const answer = (a: "chat" | "model" | null) => { asking = null; if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } };
       asking = { m, answer };
-      askTrain(row, shortName(m.name, m.id), answer);
+      askTrain(row, shortName(m.name, m.id), answer, toHost);
     } else pickWith(freeModel(m) ? "model" : null);
     if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
   };
@@ -454,7 +467,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       list.replaceChildren(...nodes);
     } else list.replaceChildren(...ms.slice(0, 300).map((m) => item(m)));
     if (ms.length > 300) list.append(el("p", { className: "om-note", textContent: `…and ${ms.length - 300} more: filter by name.` }));
-    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer); }
+    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer, toHost); }
   };
   q.oninput = fill; openOnly.onchange = fill;
   // (permissive only: each open model's licence looked up, a few at a time, then the list filtered)
@@ -473,7 +486,8 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       fill();
       // (the chat's model; a saved ":batch" choice as its base model, if listed)
       const was = now?.provider === "openrouter" ? cat!.find((m) => m.id === unbatch(now.model)) : undefined;
-      if (was) { if (!was.open) openOnly.checked = false; if (zeroPriced(was)) freeOnly.checked = true; fill(); choose(was); list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
+      // (only if the person hasn't chosen one meanwhile: a typed id)
+      if (was && !sel) { if (!was.open) openOnly.checked = false; if (zeroPriced(was)) freeOnly.checked = true; fill(); choose(was); list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
     }, (e) => { count.className = "om-err"; count.textContent = `OpenRouter's list didn't load (${String((e as Error)?.message ?? e).slice(0, 200)}). Type a model id in the filter and press Enter to use it as typed.`; });
   q.onkeydown = (e) => {
     if (e.key !== "Enter") return;
@@ -489,6 +503,54 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
 }
 
 
+const GB = (b: number) => `${(b / 1e9).toFixed(b < 1e9 ? 2 : 1)} GB`;
+/** This browser's models: on this computer's GPU, nothing of the conversation leaves the browser (the weights are
+ *  downloaded once, from Hugging Face, checked and kept here). Each row: its size, the GPU memory it needs and a fit
+ *  verdict for this GPU (WebGPU says no memory size, so a guess); a model that can't run here can't be chosen. */
+function drawWebLLM(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det) {
+  const state = el("p", { className: "om-note", textContent: "Checking this browser's GPU…" });
+  const list = el("div", { className: "om-list", role: "listbox" });
+  list.setAttribute("aria-label", "Models for this browser");
+  pane.replaceChildren(el("p", { className: "om-note", textContent: "On this computer's GPU: your conversation never leaves this browser." }), state, list);
+  det("Each model is downloaded once from Hugging Face (every file checked against its pinned sha256) and kept in this browser; nothing of your conversation is sent anywhere. Small models are much weaker than OpenRouter's large ones, and slower on a laptop. Only models whose weights are under a permissive licence (Apache-2.0 or MIT) are listed.");
+  void gpuInfo().then((g) => {
+    if (!pane.isConnected) return;
+    state.textContent = g.ok ? `WebGPU: ${g.vendor}${g.description ? ` (${g.description})` : ""}${g.integrated ? "; an integrated GPU (it shares the computer's memory)" : ""}${g.f16 ? "" : "; no shader-f16, which these models need"}.` : (g as { why: string }).why;
+    if (!g.ok) state.className = "om-err";
+    list.replaceChildren(...WEBLLM_MODELS.map((m) => {
+      const f = g.ok ? fitOf(m.vram_required_MB, g) : null;
+      const verdict = !g.ok || !g.f16 ? { v: "no", w: g.ok ? "needs shader-f16" : "no WebGPU here" } : { v: f!.verdict, w: f!.verdict === "fits" ? "likely fits this GPU" : f!.why };
+      const have = el("span", { className: "om-badge om-have", hidden: true, textContent: "downloaded" });
+      // (a downloaded model can be removed from this browser: its files deleted from the cache, after any step using it)
+      const rm = el("button", { type: "button", className: "om-rm", hidden: true, textContent: "Remove from this browser", title: `Delete ${m.label}'s ${GB(totalBytes(m))} from this browser (it's downloaded again if used)` });
+      rm.onclick = (e) => {
+        e.stopPropagation();
+        if (!confirm(`Remove ${m.label} (${GB(totalBytes(m))}) from this browser? It's downloaded again if a chat uses it.`)) return;
+        rm.disabled = true;
+        void withEngine(async () => {
+          const eng = theEngine();
+          if (eng.model === m.id) eng.terminate("the model was removed from this browser");
+          for (const it of items(m)) await (await caches.open(it.scope)).delete(it.url);
+        }).finally(() => cacheState(m).then((c) => { have.hidden = rm.hidden = c.files === 0; rm.disabled = false; if (c.files !== c.of) have.hidden = true; }, () => {}));
+      };
+      const d = el("div", { className: "om-item", role: "option" }, el("b", { textContent: m.label }), el("span", { className: "om-id", textContent: m.id }),
+        el("div", { className: "om-facts" }, `${GB(totalBytes(m))} download · ~${(m.vram_required_MB / 1024).toFixed(1)} GB of GPU memory · context up to ${m.context.toLocaleString()}`,
+          el("span", { className: "om-badge perm", textContent: m.licence, title: `The weights' licence (${m.base} on Hugging Face)` }), have,
+          el("span", { className: `om-badge ${verdict.v}`, textContent: verdict.v === "no" ? "can't run here" : verdict.v, title: verdict.w }), rm));
+      d.dataset.id = m.id;
+      d.setAttribute("aria-selected", String(now?.provider === "webllm" && now.model === m.id));
+      // (whether it's already in this browser: read from the Cache API alone, WebLLM not loaded)
+      void cacheState(m).then((c) => { have.hidden = c.files !== c.of; rm.hidden = c.files === 0; }, () => {});
+      d.onclick = () => {
+        for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x === d));
+        if (verdict.v === "no") { setPick(null, `${m.label} can't run in this browser: ${verdict.w}.`); return; }
+        setPick(() => ({ provider: "webllm", model: m.id, name: m.label, open: true, hf: m.base, licence: m.licence, ...(now?.provider === "webllm" && now.model === m.id && now.context ? { context: now.context } : {}) }), `${m.label} in this browser${verdict.v !== "fits" ? ` (${verdict.v}: ${verdict.w})` : ""}`);
+      };
+      return d;
+    }));
+  });
+}
+
 function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det, toHost?: string) {
   const was = now?.provider === "endpoint" ? now : null;
   const url = el("input", { type: "url", placeholder: "http://localhost:11434/v1", value: was?.base ?? "", spellcheck: false });
@@ -501,7 +563,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
   const refresh = () => {
     const okBase = endpointBase(url.value);
-    err.textContent = url.value.trim() && !okBase ? "The URL is the endpoint's base: https://, or http:// only to this computer or a private address (ending in /v1 as a rule)." : "";
+    err.textContent = url.value.trim() && !okBase ? `The URL is the endpoint's base: https://, or http:// only to ${toHost ? `${toHost} itself` : "this computer"} or a private address (ending in /v1 as a rule).` : "";
     if (!okBase || !model.value.trim()) return setPick(null);
     const base = okBase, id = model.value.trim().slice(0, 128);
     setPick(() => {

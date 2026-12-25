@@ -14,10 +14,13 @@ import katex from "katex";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+import { installBoxes, setKatex, installTables, installLengths, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { splitChunk } from "./split.ts";
 import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
+installBoxes(await import("./engine/boxes.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 installBeamer(await import("./engine/beamer.mjs"));
 installFigures(await import("./engine/figures.mjs"));
@@ -84,6 +87,11 @@ $\Huge x\ \small y\ \Large z$
   // (multicols' column-count and MathML's mathsize among them: \Huge in math, Codex's R0 r2 #1 and #2)
   const st = pieces(STRESS).join("");
   check("preview-sanitize-keeps-columns-and-math-sizes", /style="column-count:2"/.test(safePreviewHtml(st)) && /style="column-count:3"/.test(safePreviewHtml(st)) && /mathsize="2\.488em"/.test(safePreviewHtml(st)), null);
+  // (a width of a share and a fixed part, a sum: kept as the renderer writes it, nothing else in a calc())
+  const mixed = pieces("\\documentclass{article}\n\\newlength{\\tw}\n\\begin{document}\n\\setlength{\\tw}{\\dimexpr\\linewidth-10pt\\relax}\\begin{minipage}{\\tw}\\rule{\\tw}{1pt}\\end{minipage}\\rule{\\dimexpr.5\\linewidth-2em+3pt\\relax}{1pt}\n\\end{document}\n").join(""), lost = [];
+  const kept = safePreviewHtml(mixed, (w) => lost.push(w));
+  check("preview-sanitize-keeps-mixed-widths", !lost.length && /class="minipage va-c" style="width:calc\(100\.00% \+ -10\.00pt\)"/.test(kept) && /style="width:calc\(50\.00% \+ 3\.00pt \+ -2\.000em\)/.test(kept), [kept, lost]);
+  check("preview-sanitize-other-calcs-dropped", ["calc(var(--x) + 1pt)", "calc(1pt + url(x))", "calc(1pt * 2)", "calc((1pt + 1pt) + 1pt)", "calc(1pt + 1pt", "calc(1pt + 1pt) url(x)"].every((v) => safePreviewHtml('<span style="width:' + v + '">a</span>') === "<span>a</span>"), null);
   check("preview-sanitize-keeps-the-renderers-output", drops.length === 0 && bench.length >= 50 && n > 150 && svgs > 50 && maths > 20, { drops: drops.slice(0, 20), n, svgs, maths, bench: bench.length });
   check("preview-sanitize-stable", unstable.length === 0, unstable.slice(0, 10));
 }
@@ -112,6 +120,8 @@ const inert = (html) => whyActive(html) === null;
 
 // ---- a .tex that tries to make markup that runs: through the renderer and the pass, inert
 {
+  const box = pieces(String.raw`\documentclass{article}\usepackage{tcolorbox}\begin{document}\tcbox{Safe}\end{document}`).join("");
+  check("preview-sanitize-box-sizing", box.includes("box-sizing:border-box") && safePreviewHtml(box) === box, box);
   const TRIES = [
     String.raw`\href{javascript:alert(1)}{click}`, String.raw`\href{JaVaScRiPt:alert(1)}{click}`, String.raw`\href{ javascript:alert(1)}{x}`,
     String.raw`\href{java	script:alert(1)}{x}`, String.raw`\href{vbscript:msgbox(1)}{x}`, String.raw`\href{data:text/html,<script>alert(1)</script>}{x}`,
@@ -123,6 +133,8 @@ const inert = (html) => whyActive(html) === null;
     String.raw`\begin{tikzpicture}\node {<script>alert(1)</script>}; \node at (1,0) {$<img src=x onerror=alert(1)>$};\end{tikzpicture}`,
     String.raw`\begin{tikzpicture}\draw[red" onload="alert(1)] (0,0) -- (1,1);\end{tikzpicture}`,
     String.raw`\includegraphics{x" onerror="alert(1)}`, String.raw`\includegraphics{javascript:alert(1)}`,
+    String.raw`\begin{tcolorbox}[colframe={red;background:url(x)},width={2cm;position:fixed},title={<script>alert(1)</script>}]
+    \tcbox[halign={left;color:red},arc={4pt" onclick="x}]{safe}\end{tcolorbox}`,
     String.raw`\textcolor{red" onclick="alert(1)}{t}`, String.raw`\colorbox{red;background:url(javascript:alert(1))}{t}`,
     String.raw`$\href{javascript:alert(1)}{x}$`, String.raw`$\htmlClass{x" onclick="alert(1)}{y}$`, String.raw`$\url{javascript:alert(1)}$`,
     String.raw`\label{a" onclick="alert(1)}\ref{a" onclick="alert(1)}`, String.raw`\cite{k" onclick="alert(1)}`,
@@ -213,6 +225,13 @@ const inert = (html) => whyActive(html) === null;
   // (a display with nothing the page shows is an empty piece: never kept, so thousands of them in one update add no
   //  entries for each later piece to copy and join; Codex's R0 r2 #3)
   check("interact-outs-empty-not-kept", /if \(!h\) return; st\.parts = keepOuts\(st\.parts, h\)/.test(src), null);
+}
+
+// ---- opacity: a number from 0 to 1, nothing else
+{
+  const o = (v) => /opacity:([^;"]*)/.exec(safePreviewHtml('<span style="color:red;opacity:' + v + '">x</span>'))?.[1] ?? null;
+  const got = ["0", "1", "0.5", ".25", "1.5", "-1", "50%", "calc(1)", "var(--x)", "inherit", "0.5 !important", "1e-9"].map(o);
+  check("preview-opacity-a-number", JSON.stringify(got) === JSON.stringify(["0", "1", "0.5", ".25", ...Array(8).fill(null)]), got);
 }
 
 // ---- both places that put the preview into the page go through the pass

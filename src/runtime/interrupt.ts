@@ -37,6 +37,11 @@ export const INTR_FLUSH = 16; //    bit 4: the page asks for the output written 
 // thread can't clear it: a fresh Ctrl-C merged into a re-armed bit is taken
 // as that Stop)
 let lastTakeCollected = false, rearmed = false;
+// (how many Ctrl-Cs of INTR were taken this session: code that swallows the exceptions of a call into Python, as
+// NumPy's PyErr_Clear does, compares it before and after, so a real Stop taken inside, the KeyboardInterrupt it
+// raised, still propagates; a KeyboardInterrupt the Python code raised itself does not move it)
+let ctrlCTaken = 0;
+export const ctrlCTakenCount = (): number => ctrlCTaken;
 
 /** Take a pending flush request: bit 4 cleared, the others left; true if it was set. */
 export function takeFlush(intr: Int32Array = INTR): boolean {
@@ -82,7 +87,10 @@ export function ctrlCPending(intr: Int32Array = INTR): boolean {
 export function consumeCtrlC(intr: Int32Array = INTR): boolean {
   if ((intr[0] & INTR_CTRL_C) === 0) return false;
   const taken = (Atomics.and(intr, 0, ~INTR_CTRL_C) & INTR_CTRL_C) !== 0;
-  if (taken && intr === INTR) rearmed = lastTakeCollected = false;
+  if (taken && intr === INTR) {
+    rearmed = lastTakeCollected = false;
+    ctrlCTaken++;
+  }
   return taken;
 }
 

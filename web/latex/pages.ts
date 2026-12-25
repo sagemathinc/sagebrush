@@ -14,7 +14,7 @@ export type Ink = [number, number, boolean?];
  * A break inside a box TeX doesn't split (a minipage, a \parbox, a float, a table, a box) doesn't cut the document. */
 export function measurePage(page: Element): { h: number; cuts: [number, number][]; ink: Ink[]; lines: number[] } {
   const doc = page.ownerDocument, view = doc.defaultView!, r = page.getBoundingClientRect(), top = r.top;
-  const BOXES = ".minipage, .parbox, .mkbox, .mbox, .float, table, .tex-fbox, .picture, .multicols, .footnotes, .marginpar, .bcols";
+  const BOXES = ".minipage, .parbox, .mkbox, .mbox, .float, .algorithm, table, .tex-fbox, .picture, .multicols, .footnotes, .marginpar, .bcols";
   const cuts: [number, number][] = [];
   for (const e of page.querySelectorAll(".newpage")) {
     const box = e.parentElement ? e.parentElement.closest(BOXES) : null;
@@ -42,7 +42,7 @@ export function measurePage(page: Element): { h: number; cuts: [number, number][
   // (pictures, rules and boxed tables count however thin: a 0.3 pt rule, an empty ruled tabular)
   //  (solid: a cut never goes through one by any amount; a float, a figure with its caption, is one too, so the two are
   //   never parted)
-  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox, table, .float")) { const q = e.getBoundingClientRect(); if (q.width > 0 || q.height > 0) ink.push([q.top - top, Math.max(q.bottom, q.top + 1) - top, true]); }
+  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox, table, .float, .algorithm")) { const q = e.getBoundingClientRect(); if (q.width > 0 || q.height > 0) ink.push([q.top - top, Math.max(q.bottom, q.top + 1) - top, true]); }
   return { h: r.height, cuts, ink, lines };
 }
 
@@ -80,6 +80,9 @@ export function pageSlices(h: number, cuts: [number, number][], ph: number, most
           let best = -1, top = false;
           for (const p of lines.slice(0, line)) if (p > y + 0.5 && p <= e && p > best && !crosses(p) && drawn(y, p)) best = p;
           for (const [p] of ink) if (p > y + 0.5 && p <= e && p > best && !crosses(p) && drawn(y, p)) { best = p; top = true; }
+          // (nothing drawn before the first thing it crosses, as after a \vspace taller than the page: that thing starts
+          //  the next page, as TeX drops the space at a page's top)
+          if (best < 0) for (const [p] of ink) if (p > y + 0.5 && p <= e && (best < 0 || p < best) && !drawn(y, p)) { best = p; top = true; }
           if (best > 0) e = top ? Math.max(y + 1, Math.floor(best)) : Math.ceil(best);
           else if (line && lines[line - 1] > y) e = Math.ceil(lines[line - 1]);
         } else if (!ink && line && lines[line - 1] > y) e = Math.ceil(lines[line - 1]);

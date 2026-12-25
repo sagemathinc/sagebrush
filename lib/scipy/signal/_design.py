@@ -303,8 +303,9 @@ def tf2zpk(b, a):
     a, b = xp_promote(a, b, force_floating=True)
     k = b[0]
     b = b / b[0]
-    z = np.roots(b)
-    p = np.roots(a)
+    # (a constant polynomial has no roots, of its own dtype)
+    z = np.roots(b) if len(b) > 1 else np.zeros(0, b.dtype)
+    p = np.roots(a) if len(a) > 1 else np.zeros(0, a.dtype)
     return (z, p, k)
 
 
@@ -1629,7 +1630,8 @@ def _bessel_zeros(n):
     roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])
     if len(set(roots.tolist())) != n:
         _unsupported("Bessel design with unresolved polynomial roots")
-    return roots[np.argsort(roots.imag)]
+    # In the order of the poles 1 / root, from the largest imaginary part.
+    return roots[np.argsort(-(1 / roots).imag)]
 
 
 def _refine_bessel(z, coeffs):
