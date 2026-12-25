@@ -2,6 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
+import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
@@ -50,7 +51,7 @@ export type Host = {
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
-  download?: () => { name: string; text: string; type: string } | null;
+  download?: () => DownloadFile | null;
   /** Its own bar (a warning, a refusal, with its actions): shown whenever it is the host shown, and only then (ART-C5). */
   bar: Bar;
 };
@@ -120,14 +121,20 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
-export function saveDownload(f: { name: string; text: string; type: string } | null) {
+export async function saveDownload(f: DownloadFile | null) {
   if (!f) return;
-  const url = URL.createObjectURL(new Blob([f.text], { type: f.type }));
+  let text: string, but = "";
+  if (typeof f.text === "string") text = f.text;
+  else {
+    try { ({ text, but } = await f.text()); } catch (e) { return toast(`Not downloaded: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 5000); }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: f.type }));
   const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  if (but) toast(`Downloaded${but}`, 8000);
 }
 
 /** The pane of a thread closed, once each of its hosts has saved or kept its content. */

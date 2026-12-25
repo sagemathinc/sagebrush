@@ -326,29 +326,33 @@ function installIeee(proto, CMDS) {
     } };
     split(a);
     this.fieldThanks("author", () => {
-      const [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? (k > rows.keys().next().value ? "</span>" : "") + '<span style="' + rows.get(k) : "") + '<span class="auth">' + this.inline(p, ctx) + "</span>" + (rows.size && k === parts.length - 1 ? "</span>" : "")));
+      const [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? (k > rows.keys().next().value ? "</span>" : "") + '<span style="' + rows.get(k) : "") + '<span class="auth">' + this.inline(p, { ...ctx, ieeeBox: false }) + "</span>" + (rows.size && k === parts.length - 1 ? "</span>" : "")));
       this.meta.author = hs.join(""); this.meta.authors = hs; this.metaSage.author = keys;
     });
     this.meta.authN = 1; return j;
   };
-  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx } = proto;
-  // (the columns at the title: \onecolumn's or \twocolumn's, given before it, else the class's; a link's text is in the
-  //  title's line, a box's isn't)
+  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx, field, fieldThanks } = proto;
+  // (the columns at the title: \onecolumn's or \twocolumn's, given before it, else the class's; a link's text is where the
+  //  link is; \parbox's and \underline's is walked in the line's own context, but is a box's)
   for (const [k, nm] of [[1, "onecolumn"], [2, "twocolumn"]]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { this.ieeeCols = k; return f.apply(this, a); }; }
-  for (const nm of ["href", "hyperref", "hyperlink", "hypertarget"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { const was = this.ieeeLink; this.ieeeLink = true; try { return f.apply(this, a); } finally { this.ieeeLink = was; } }; }
+  for (const nm of ["href", "hyperref", "hyperlink", "hypertarget"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { this.ieeeLink = true; try { return f.apply(this, a); } finally { this.ieeeLink = false; } }; }
+  for (const nm of ["parbox", "underline"]) { const f = CMDS[nm]; CMDS[nm] = function (nodes, i, ctx, flow) { return f.call(this, nodes, i, this.ieee ? { ...ctx, ieeeBox: true } : ctx, flow); }; }
   // (an \IEEEmembership in a conference's title, author or note: its text, or nothing where the class leaves it out)
   const member = (R, s) => (s ? s.replace(/\u0001MB([^]*?)\u0001ME/g, locked(R) ? "" : "$1") : s);
   Object.assign(proto, {
     noNotes() { return this.ieee && locked(this); },
+    // (a box or minipage around the \title isn't one in it)
+    field(f, a, ctx) { return field.call(this, f, a, this.ieee ? { ...ctx, ieeeBox: false } : ctx); },
+    fieldThanks(...a) { this.ieeeMini = this.inMini ?? 0; return fieldThanks.apply(this, a); },
     // (in a title's field neither a \thanks nor a \footnote has a mark; a \footnote's text is kept behind \u0001F, for titleNotes; one inside
-    //  another note or a box (\mbox, a tabular, \textsuperscript) is lost; \u0001G before either's: one of a conference's membership)
+    //  another note is lost, one in a box (\mbox, a tabular, \parbox: \u0001X) too, unless \maketitle is in a minipage; a minipage's own is kept (\u0001M); \u0001G before either's: one of a conference's membership)
     sec(n, ctx, flow) {
       if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
       const within = this.ieeeNote; this.ieeeNote = true; let r; try { r = this.captured(() => this.citing(n.cmd === "thanks" ? [this.inTF[1]] : this.citeTo, () => this.inline(n.kids, ctx))); } finally { this.ieeeNote = within; }
-      const h = n.cmd === "thanks" ? r[0] : within || (ctx.ieeeBox && !this.ieeeLink) ? "" : "\u0001F" + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
+      const h = n.cmd === "thanks" ? r[0] : within ? "" : (this.inMini > this.ieeeMini ? "\u0001M" : ctx.ieeeBox ? "\u0001X" : "\u0001F") + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
     },
-    innerCtx(ctx, clear) { const c = innerCtx.call(this, ctx, clear); if (this.ieee) c.ieeeBox = true; return c; },
-    titleMark(...a) { titleMark.apply(this, a); this.titles[this.titles.length - 1].cols = this.ieeeCols; },
+    innerCtx(ctx, clear) { const c = innerCtx.call(this, ctx, clear); if (this.ieee) { c.ieeeBox = this.ieeeLink ? ctx.ieeeBox : true; this.ieeeLink = false; } return c; },
+    titleMark(...a) { titleMark.apply(this, a); Object.assign(this.titles[this.titles.length - 1], { cols: this.ieeeCols, mini: this.inMini }); },
     // (a title that is only a note is one)
     hasTitle(m) { return hasTitle.call(this, m) || (this.ieee && m.title != null); },
     titleHtml(m) { return titleHtml.call(this, this.ieee ? { ...m, title: member(this, m.title), author: member(this, m.author) } : m); },
@@ -359,7 +363,7 @@ function installIeee(proto, CMDS) {
       const one = ["technote", "peerreview", "peerreviewca"].some((o) => opt(this, o)) || (m.cols ? m.cols === 1 : opt(this, "onecolumn") && !opt(this, "twocolumn")), au = new Set(m.tf.author);
       const table = conf(this) || opt(this, "peerreviewca") || (opt(this, "transmag") && !opt(this, "technote"));
       const fs = [], ts = []; for (const [k] of this.thanksOrder(m)) {
-        let h = member(this, m.thanks[k]); if (m.tf.date?.includes(k)) continue; if (h.startsWith("\u0001G")) { if (locked(this)) continue; h = h.slice(2); } if (h.startsWith("\u0001F")) { if (one && !(table && au.has(k))) fs.push(h.slice(2)); } else if (h && !locked(this)) ts.push(h);
+        let h = member(this, m.thanks[k]); if (m.tf.date?.includes(k)) continue; if (h.startsWith("\u0001G")) { if (locked(this)) continue; h = h.slice(2); } const c = /^\u0001([FMX])/.exec(h)?.[1]; if (c) { if (c === "M" || (one && !(table && au.has(k)) && (c === "F" || m.mini))) fs.push(h.slice(2)); } else if (h && !locked(this)) ts.push(h);
       }
       const hs = [...fs, ...ts];
       return hs.length ? '<div class="thanks"><div>' + hs.join("</div><div>") + "</div></div>" : "";
