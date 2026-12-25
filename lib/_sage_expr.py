@@ -1263,6 +1263,8 @@ class Expression:
             # fraction over it.
             if op in ("==", "!=") and (hasattr(other, "_K") or _is_poly(other) or type(other).__name__ == "FractionFieldElement"):
                 return op == "!="
+            if op in ("==", "!=") and type(other).__name__ == "FractionFieldElement":
+                return NotImplemented  # (over AA, QQbar or GF(7): the fraction compares, a constant one as a number)
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
