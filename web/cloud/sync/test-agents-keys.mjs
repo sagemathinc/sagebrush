@@ -245,26 +245,35 @@ try {
   const code2 = await c.ev(`${DLG}.querySelector("pre").textContent`);
   // (nothing is opened or sent under the sheet or the list, however often My files looks again (it does when the browser is
   //  back online), nor by another tab: a browser that isn't removed yet could still open it)
-  const inCloud = async () => (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list({ prefix: "v/" })).objects.map((o) => o.key).sort().join();
+  const inCloud = async () => (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list()).objects.map((o) => `${o.key} ${o.etag}`).sort().join();
+  let n = 0;
   const before = await inCloud(), waits = async (P) => {
-    for (let i = 0; i < 4; i++) { await P.ev(`(dispatchEvent(new Event("online")), true)`); await sleep(1500); }
+    await P.send("Page.bringToFront"); // (a page behind another isn't drawn again)
+    for (let i = 0; i < 3; i++) { await P.ev(`(dispatchEvent(new Event("online")), true)`); await sleep(1500); }
+    await put(P, `/while-${++n}.txt`, "written meanwhile");
+    await sleep(3000);
     return { cloud: (await inCloud()) === before, first: await get(P, "/first.txt"), place: await P.ev(PLACE) };
   };
-  await put(c, "/while.txt", "written under the sheet");
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   await press(c, "I saved it");
   await title(c, "Your other browsers");
-  under.push(await waits(c), await waits(c1));
-  ok(under.every((x) => x.cloud && x.first === null && x.place?.label !== "My files"), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
+  under.push(await waits(c1), await waits(c));
+  ok(under.every((x) => x.cloud && x.first === null && /not syncing yet/.test(x.place?.text)), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
   const ticks = await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
   ok(code2 !== code && ticks.length >= 2 && ticks.every(Boolean) && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, all ticked, before anything opens", { ticks });
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
   await gone(c);
   ok((await get(c, "/first.txt")) === "from the first browser", "c: its files are there");
+  await c1.send("Page.bringToFront");
   await saved(c1, 60000);
+  await c.send("Page.bringToFront");
+  await note(c, /4 files are stored only in this browser/);
+  await act(c, "Move them to Cloud");
+  await c.until(`!/stored only/.test(${NOTE})`, 30000);
   for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
-  ok((await inCloud()) !== before && /saved/.test(await line(c)), "c: …and what was written meanwhile goes up, its other tab open too", { c: await line(c), c1: await line(c1) });
+  await saved(c);
+  ok((await inCloud()) !== before && /saved/.test(await line(c1)), "c: …and what was written meanwhile goes up once it's chosen, its other tab open too", { c: await line(c), c1: await line(c1) });
   await c1.send("Page.close");
   await title(a, "This browser was removed", 60000);
   ok((await get(a, "/first.txt")) === null, "a: removed with the rest, its copies gone");
@@ -278,7 +287,8 @@ try {
   await has(a, "doesn't open your files");
   ok(true, "a: the code used opens nothing any more");
   await press(a, "Cancel");
-  // (a new one, from the list)
+  // (a new one, from the list; asked about a meanwhile, whose request lasts ten minutes)
+  if ((await c.until(`${DLG}?.querySelector("h3")?.textContent === "Is this you?"`, 12000).then(() => true, () => false))) await press(c, "Not me");
   await c.until(`!${DLG}`);
   await menu(c, "Browsers and recovery…");
   await c.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 1`, 30000);
