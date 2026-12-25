@@ -91,16 +91,19 @@ export interface MatlabDispatcher {
 
 /** Compiling without a marker (auto.ts): SAGEBRUSH_AUTO_JIT=1, or _njit.auto(True) for the code compiled from then on. */
 export const auto = { on: typeof process !== "undefined" && process.env?.SAGEBRUSH_AUTO_JIT === "1" };
+/** False once a person has turned it off: the functions already compiled are the interpreter's as well (_njit.unmarked). */
+export const watch = { on: true };
 /** The interpreter runs a call to be compared with: nothing it calls runs compiled. */
 export const plain = { on: false };
 /** The unmarked functions it knows. */
 export const autos = new WeakMap<object, Dispatcher>();
 export const newDispatcher = (py: any): Dispatcher =>
   ({ py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, unfit: new Set(), bigints: 0, why: new Map() });
-/** The dispatcher of a function compiled code may call: a marked one, and with `auto` any ordinary Python function. */
+/** The dispatcher of a function compiled code may call: a marked one, and with `auto` any ordinary Python function.
+ *  Once a person has turned that off, a marked one only. */
 export function jitOf(f: any): Dispatcher | undefined {
-  const d = dispatchers.get(f) ?? autos.get(f);
-  if (d || !auto.on || typeof f !== "function" || !f.$pyfn || f.$self !== undefined || !f.$globals) return d;
+  const d = dispatchers.get(f) ?? (watch.on ? autos.get(f) : undefined);
+  if (d || !watch.on || !auto.on || typeof f !== "function" || !f.$pyfn || f.$self !== undefined || !f.$globals) return d;
   const made = newDispatcher(f);
   made.exact = true;
   autos.set(f, made);
