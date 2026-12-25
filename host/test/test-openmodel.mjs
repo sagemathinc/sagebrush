@@ -4,6 +4,7 @@
 // the session and a switch's handover), and the models.* verbs over the real transport (a key never comes back).
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
+import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
 import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
