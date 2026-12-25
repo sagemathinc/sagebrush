@@ -27,7 +27,7 @@ import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -252,6 +252,7 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
   const old = await detectOldSync(w);
   if (old.old) throw new OldSyncError(old.why ?? "", !!old.unreadable);
   await OLD_SYNC_HOOK.between?.();
+  let noted: number | undefined;
   for (;;) {
     const r = await inTx(w.ws, "meta", "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
@@ -260,6 +261,12 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { stale: true as const };
       // (EXACT-ONLY: without the marker, any sync meta written since the detection read is old sync state: refused)
       if ((await req(meta.get(PROTO_KEY))) !== PROTO && ((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true as const };
+      // (what was changed here while its lease wasn't live is noted first, a page a transaction, the last of it with the lease:
+      // from then on each save notes its own.  The server's log may be read as soon as the lease is there)
+      if (!cur || cur.off || cur.ns !== ns) {
+        const to = await noteSince(tx, ns, noted);
+        if (to !== null) return { noted: to };
+      }
       // (task #14: the namespace left queued for its ledger's deletion, the one taken out of the queue; a full queue:
       // nothing done, one cleanup step, and again (the compare-and-set read again in the next transaction))
       if (!(await queueObsolete(meta, cur?.ns, ns))) return null;
@@ -279,6 +286,10 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
     });
     if (!r) {
       await cleanObsoleteStep(w);
+      continue;
+    }
+    if ("noted" in r) {
+      noted = r.noted;
       continue;
     }
     if ("stale" in r) return null;
