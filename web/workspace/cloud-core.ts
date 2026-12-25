@@ -73,6 +73,9 @@ export interface Repo {
   snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
   list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;
   read(snap: Snapshot, path: string, fetch: Fetch): Promise<Bytes>;
+  /** Whether the snapshot has a file at `path` with exactly these bytes, by its list of chunks' SHA-256s: none of its data
+   *  is fetched. No such file: false. */
+  holds(snap: Snapshot, path: string, bytes: Bytes, fetch: Fetch): Promise<boolean>;
   diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]>;
   edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged>;
 }
@@ -86,4 +89,9 @@ export interface Core {
   createKey(passphrase: string, kdf?: { N: number; r: number; p: number }): Promise<Bytes>;
   /** Open a volume. Throws BadKey for the wrong passphrase or a key file that doesn't open. */
   open(config: Bytes, keyFile: Bytes, passphrase: string): Promise<Repo>;
+  /** A new volume with no key file: its config, and its key (64 bytes, restic's MasterKey), which the caller keeps, wrapped,
+   *  and clears here. */
+  newVolume(): Promise<{ config: Bytes; key: Bytes }>;
+  /** Open a volume by its key. Throws BadKey for another volume's. */
+  openWithKey(config: Bytes, key: Bytes): Promise<Repo>;
 }
