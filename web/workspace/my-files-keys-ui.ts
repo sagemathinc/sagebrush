@@ -434,7 +434,8 @@ export class KeysUI {
       // (a tab that opened offline, or doesn't sync, may not have looked for its keys yet)
       if (!this.keys.current && this.mf.view.vid && this.mf.view.state !== "locked") await this.keys.need();
       const d = this.keys.current;
-      if (!d) return;
+      // (in with the recovery code: which of the others stay is said first)
+      if (!d || (await this.keys.undecided())) return;
       const s = (await this.waiting(d)).find((x) => !this.answered.has(x) && !putOff(x));
       if (s) await this.answer(d, s);
     } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }

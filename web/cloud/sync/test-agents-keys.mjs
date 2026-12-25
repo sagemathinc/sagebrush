@@ -287,11 +287,16 @@ try {
   };
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   // (the page reloaded at the sheet: the list all the same; the code, which nobody saved, is asked for after)
-  // (behind a page that isn't Sagebrush's: asked once it's looked at. Its other tab in front would ask itself)
+  // (behind its other tab first, which looks for browsers that wait meanwhile: there is this one's own request, from before
+  //  it used the code. Then behind a page that isn't Sagebrush's: asked once it's looked at)
+  await c1.send("Page.bringToFront");
+  await load(c, 2);
+  await sleep(13000);
+  const first = await c1.ev(`${DLG}?.querySelector("h3")?.textContent ?? null`);
+  ok(first !== "Is this you?", "c: no browser that waits is asked about before it's said which others stay", first);
   const front = await browsers[2].tab();
   await front.send("Page.bringToFront");
-  await load(c, 2);
-  await sleep(3000);
+  await c1.ev(`(${DLG}?.close(), true)`);
   await c.send("Page.bringToFront");
   await title(c, "Your other browsers");
   await has(c, "Keep all");
