@@ -69,6 +69,7 @@ export const SPLITS = {
 //  timeout, as any without a median, and the row can go)
 export const ESTIMATES = {
   "web-hosts": { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 9.2, from: "its ten suites, 450 s on 4 CPUs, two at a time (five of them came from web-artifacts and web-runner-sync), and 1.6 minutes of setup, in web-runner-sync's run of Dec 24" },
+  "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
 };
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
