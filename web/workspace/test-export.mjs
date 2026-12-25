@@ -249,8 +249,12 @@ async function cancelRounds(label, once) {
 }
 /** In the page, before a Cancel: when it was clicked and shown (CANCEL_READY), what the page did meanwhile (a
  * loop of 10 ms runs from the click: a wait of its own as long as the Cancel's is the machine's), and the click. */
-const CANCEL_READY = `window.__trace = []; window.__clickAt = 0; window.__cancelledAt = 0; window.__timerAt = 0; window.__beat = []; clearInterval(window.__beatT); window.__since = []; window.__sinceO?.disconnect(); try { (window.__sinceO = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__since.push([e.startTime, e.duration]); })).observe({ type: "longtask" }); } catch {} window.__shownO?.disconnect(); (window.__shownO = new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); })).observe(document.body, { subtree: true, childList: true, characterData: true });`;
+const CANCEL_READY = `clearTimeout(window.__due); window.__due = 0; window.__trace = []; window.__clickAt = 0; window.__cancelledAt = 0; window.__timerAt = 0; window.__beat = []; clearInterval(window.__beatT); window.__since = []; window.__sinceO?.disconnect(); try { (window.__sinceO = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__since.push([e.startTime, e.duration]); })).observe({ type: "longtask" }); } catch {} window.__shownO?.disconnect(); (window.__shownO = new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); })).observe(document.body, { subtree: true, childList: true, characterData: true });`;
 const CANCEL_CLICK = `const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); (window.__trace ??= []).push([window.__clickAt, "click" + (b ? "" : ", NO Cancel button")]); window.__beat = [window.__clickAt]; window.__beatT = setInterval(() => { window.__beat.push(performance.now()); if (window.__cancelledAt) clearInterval(window.__beatT); }, 10); setTimeout(() => { window.__timerAt = performance.now(); }, 0); b?.click();`;
+/** In a hook called for each document: the click, `ms` after the first of them, once a round. (One set for each document
+ * outlived its round where the second began less than `ms` after the first: it then cancelled the next scenario's export,
+ * in its preflight, whose writing had no stop to record: "the export's own stop: -1 ms".) */
+const cancelAfter = (ms) => `if (window.__due) return; window.__due = setTimeout(() => { ${CANCEL_CLICK} }, ${ms});`;
 /** After every Cancel, each round's own: the export stopped, nothing was handed over, and the last export's status is
  * as it was `before` (lastStatus: its whole record, so a changed count or `partial` shows too, not only its time). */
 const lastStatus = () => ev(`${LAST}.then((l) => JSON.stringify(l ?? null))`);
@@ -1833,7 +1837,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(nb.over.length === 0, "…and each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(nb.bounds) + " ms of CPU time (D-3's exception; plain reads " + JSON.stringify(nb.plain) + " ms): " + JSON.stringify(nb.inside) + (nb.over.length ? ", over: " + JSON.stringify(nb.over) : ""));
     const cancelIn = async (label, hook) => {
       const m = await cancelRounds(label, async () => {
-        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
+        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/Near\\./.test(p) || window.__clickAt) return; ${cancelAfter(150)} }`);
         await ev(`(() => { ${CANCEL_READY} return 1; })()`);
         const before = await lastStatus();
         const r = await exportOnce(join(out, "ncx.zip"));
@@ -1908,7 +1912,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(wb.over.length === 0, "…each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(wb.bounds) + " ms of CPU time (plain reads " + JSON.stringify(wb.plain) + " ms): " + JSON.stringify(wb.inside) + (wb.over.length ? ", over: " + JSON.stringify(wb.over) : ""));
     const cancelIn = async (label, hook) => {
       const m = await cancelRounds(label, async () => {
-        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { ${CANCEL_CLICK} }, 150); }`);
+        await hooks(`${PHASES}${hook}: (p) => { ${SAW('"' + hook + ' " + p')} if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; ${cancelAfter(150)} }`);
         await ev(`(() => { ${CANCEL_READY} return 1; })()`);
         const before = await lastStatus();
         const x = await exportOnce(join(out, "nc2x.zip"));

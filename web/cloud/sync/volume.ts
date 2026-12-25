@@ -4,6 +4,9 @@
 // object's SHA-256, copies them all to keys not yet there, and then moves HEAD by a conditional PUT (compare-and-swap),
 // at generation base + 1.  A stale base, or a commit that lost the race, is answered 409 with HEAD as it is.
 //
+// The account's own object of this class ("own:<owner>") also holds its browsers' feed sockets, told of each commit
+// (feed.ts).
+//
 // DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the prune lease, the calls to sweep and
 // purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
@@ -11,6 +14,7 @@ import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
 import { LOC_SHARD, R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
 import { wireText } from "./wire.ts";
+import { VolumeFeed, ofAccount } from "./feed.ts";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
 /** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
@@ -359,12 +363,18 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   private deletes(): boolean {
     return this.env.CLOUD_DELETES === "1";
   }
-  /** The alarm set for the earliest job, unless it already comes sooner. */
-  private async arm(): Promise<void> {
+  /** When this object is next needed: for its earliest job, or for the first of the account's feeds to end (feed.ts),
+   *  whichever comes first; null for neither.  It has one alarm for both, so it is only ever set from here. */
+  private nextAlarm(): number | null {
     const due = (this.sql.exec("SELECT MIN(due) AS due FROM jobs").toArray()[0] as { due: number | null }).due;
-    if (due === null) return;
-    const now = Date.now(), at = Math.max(Number(due) - this.ahead, now + (this.deletes() ? 0 : VOLUME.sweepAgainMs)), set = await this.ctx.storage.getAlarm();
-    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+    const job = due === null ? Infinity : Math.max(Number(due) - this.ahead, Date.now() + (this.deletes() ? 0 : VOLUME.sweepAgainMs));
+    const at = Math.min(job, this.accountFeed.nextEnd());
+    return at === Infinity ? null : at;
+  }
+  /** The alarm set for then, unless it already comes sooner. */
+  private async arm(): Promise<void> {
+    const set = await this.ctx.storage.getAlarm(), at = this.nextAlarm();
+    if (at !== null && (set === null || set > at)) await this.ctx.storage.setAlarm(at);
   }
   /** Whether this object is an account's registry ("own:<owner>"), not a volume: only a registry has this table. */
   private isRegistry(): boolean {
@@ -372,13 +382,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   private async registryAlarm(): Promise<void> {
     this.volumesTable();
+    this.accountFeed.closeEnded();
     if (this.deletes()) {
       // (one set before the work, so a run that is cut off, however often, is still followed by another)
-      await this.ctx.storage.setAlarm(Date.now() + VOLUME.retryMs);
+      await this.ctx.storage.setAlarm(Math.min(Date.now() + VOLUME.retryMs, this.accountFeed.nextEnd()));
       await this.inTurn(() => this.runJobs());
-      await this.ctx.storage.deleteAlarm();
     }
-    await this.arm();
+    // (from what there is now: a feed whose end came while this ran is closed, a job or a feed that came is in it)
+    this.accountFeed.closeEnded();
+    const at = this.nextAlarm();
+    if (at === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(at);
   }
   /** The jobs that are due, one at a time (in turn: two runs at once could leave a kept volume claimable while the other
    *  run is still asking it to delete itself). */
@@ -412,6 +426,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if ("ok" in r ? r.ok.state === "deleted" || (r.ok.state === "kept" && r.ok.forget) : r.error.status === 403) {
       this.sql.exec("DELETE FROM jobs WHERE vid = ?", vid);
       this.sql.exec("DELETE FROM volumes WHERE vid = ?", vid);
+      this.accountFeed.forget(vid);
       return;
     }
     if ("ok" in r && r.ok.state === "kept") {
@@ -491,6 +506,15 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.set("own_vid", a.vid);
     return { ok: { vid: a.vid } };
   }
+
+  // ---- the account's feed (feed.ts), kept by the same "own:<owner>" object: its sockets are the only ones there, and a
+  // volume's own object has only those of its change feed (below)
+  private accountFeed_: VolumeFeed | null = null;
+  private get accountFeed(): VolumeFeed { return (this.accountFeed_ ??= new VolumeFeed(this.ctx, this.env, async () => { this.volumesTable(); await this.arm(); })); }
+  /** One of the account's volumes moved its HEAD (that volume's object, after a commit). */
+  async accountFeedMoved(a: { vid: string; generation: number }): Promise<void> { return this.accountFeed.moved(a); }
+  /** Sessions of the account signed out (server.ts): their feeds end. */
+  async accountFeedEnd(a: { sessions: { session: string; expires: number }[] }): Promise<void> { this.accountFeed.end(a); }
 
   /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
   async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {
@@ -679,6 +703,9 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       const ns = this.accounts();
       if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
+    // (…and the account's open browsers, on their feeds, without keeping this commit's answer waiting for them)
+    const feeds = this.env.SYNC_VOLUME;
+    if (feeds) this.ctx.waitUntil(feeds.get(feeds.idFromName("own:" + a.owner)).accountFeedMoved({ vid, generation: next.generation }).catch(() => {}));
     return { ok: { generation: next.generation } };
   }
 
@@ -828,6 +855,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   /** The feed's upgrade, from the Worker, which checked the origin, the session, the token and the device. */
   async fetch(req: Request): Promise<Response> {
+    if (req.headers.get("x-feed-account") !== null) return this.accountFeed.connect(req);
     const h = (k: string) => req.headers.get("x-cloud-" + k) ?? "";
     const no = (status: number, code: string) => Response.json({ error: { code, message: code } }, { status });
     const att: Feed = { account: h("account"), owner: h("owner"), device: h("device"), session: h("session"), until: Number(h("until")), generation: Number(h("since")), told: false, n: 0 };
@@ -857,14 +885,15 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }));
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": FEED_PROTOCOL } });
   }
-  async webSocketMessage(ws: WebSocket) {
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (ofAccount(ws)) return this.accountFeed.message(ws, raw);
     this.feedEnd(ws, FEED_CLOSED.bad, "the feed takes only ping");
   }
   async webSocketClose(ws: WebSocket) {
     try { ws.close(); } catch {}
   }
-  /** An object has one alarm: a registry's is its deletes' (above); a volume's is its feed's, where the first socket to
-   *  end has: it and any other past its token's end are closed. */
+  /** An object has one alarm: a registry's is its deletes' and its account's feeds' (above); a volume's is its feed's,
+   *  where the first socket to end has: it and any other past its token's end are closed. */
   async alarm(): Promise<void> {
     if (this.isRegistry()) return this.registryAlarm();
     for (const ws of this.feedOpen()) if (pastEnd(this.feedOf(ws).until)) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");

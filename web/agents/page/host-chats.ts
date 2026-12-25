@@ -89,6 +89,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
+    link.answers.add(() => void L.chats.recheck());
     link.busy ??= () => L.chats.chats.filter((c) => c.running).length;
     live.set(record.id, L);
     l = L;
@@ -102,7 +103,8 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
 }
 
 // (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
-const md = (src: string) => markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
+const md = (src: string, lines = false) => markdown(src, { lines, remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
+const mine = (src: string) => md(src, true);
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The window of one host's chats. */
@@ -208,11 +210,11 @@ export async function openHostChats(id: string) {
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md };
+    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine };
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");

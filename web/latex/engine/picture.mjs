@@ -1,7 +1,7 @@
 // Pictures, for the figures' chunk (engine/figures.mjs): the size of a TikZ node's text, and LaTeX's own picture environment
 // drawn as SVG. What they use of the renderer is given at install (render.mjs installFigures): a chunk is a bundle of its
 // own, and importing the renderer would carry a second copy of it.
-import { TikzError, designWidth } from "./tikz-shared.mjs";
+import { TIKZ_LIMITS, TikzError, designWidth, utf8Len } from "./tikz-shared.mjs";
 
 let D = null;
 /** What the renderer gives: texMath, KATEX_ERROR, tree() (KaTeX's layout, or null), dimPt, isCs, codeOf, and mathSrc and mathMacros (a formula as texMath draws it). */
@@ -20,7 +20,7 @@ export const charWidthRenders = { n: 0 };
 // (a node's text KaTeX can't typeset: marked as KaTeX's, so a picture's render without the math fix-ups asks for them,
 //  needMath, as a formula in the text does (#18158: a label's \abs{x} drawn only after a formula in the text had fetched them))
 function labelError(text) { const e = new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); e.katex = true; return e; }
-export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0 }) {
+export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0 }, refs = (s) => s) {
   const fam = FAMILY[font.family] || "text";
   let src = "", i = 0, buf = "";
   const flushText = () => { if (buf.trim()) src += "\\" + fam + "{" + buf + "}"; else if (buf) src += "\\ "; buf = ""; };
@@ -35,18 +35,42 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
     buf += c; i++;
   }
   flushText();
-  if (!src) return { html: "", w: 0, h: 0, d: 0 };
+  const n0 = src;
+  src = refs(src);
+  // (tikz.mjs: its limits on a line's and a picture's text hold with the references' in it, in UTF-8 bytes)
+  const more = src === n0 ? 0 : Math.max(0, utf8Len(src) - utf8Len(n0));
+  if (!src) return { html: "", w: 0, h: 0, d: 0, more };
   const { html, undef } = D.texMath(src, false, macros, macroSig, stats);
-  if (undef.length || html.includes(D.KATEX_ERROR)) throw labelError(text);
+  if (undef.length || html.includes(D.KATEX_ERROR)) throw labelError(refs(text));
   if (!D.tree()) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
-    return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
+    return { html, w: 5.5 * [...refs(text).replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5, more };
   }
   let tree;
   // (laid out as texMath drew it: the same source and macros, render.mjs's mathSrc and mathMacros)
   try { tree = D.tree()(D.mathSrc(src, macros), { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: D.mathMacros(macros) }); }
-  catch { throw labelError(text); }
-  return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
+  catch { throw labelError(refs(text)); }
+  return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth), more };
+}
+/** A renderer's method: the marks render.mjs tikzStr left for a \cite, \ref, \label or \nocite, as KaTeX's text (or nothing). */
+export function tikzRefs(s) {
+  let size = 0;
+  return s.replace(/\\[A-Za-z]+ *\{\ue001(\d+):((?:[^{}]|\{[^{}]*\})*)\}/g, (was, i, own) => {
+    let n = this.tikzNodes?.[i - 1];
+    if (!n) return was;
+    if (own) {
+      const [key, opt, pre] = own.split("\ue003").map((x) => x.replace(/(\\[A-Za-z@]+)\ue002/g, "$1 ").replace(/\ue002/g, "").replace(/[\ue100-\ue17f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe100)));
+      n = { ...n, key, ...(n.opt != null ? { opt } : {}), ...(n.pre != null ? { pre } : {}) };
+    }
+    this.tikzRef(n);
+    if (n.t === "L") return "";
+    n.names = this.nm;
+    if (n.as) this.aliases([n, ...n.kids], 0, { st: {} });
+    const t = "\\text{" + this.refTex(n) + "}";
+    // (a note can be long, and a \foreach repeats it: the line's limit holds for what is typeset)
+    if ((size += utf8Len(t)) > TIKZ_LIMITS.LABEL_TEXT) throw new TikzError("a line of a node's text over " + TIKZ_LIMITS.LABEL_TEXT / 1024 + " KiB");
+    return t;
+  });
 }
 const em = (v) => (typeof v === "string" && /em$/.test(v) ? parseFloat(v) || 0 : 0);
 function treeWidth(n, depth = 0) {

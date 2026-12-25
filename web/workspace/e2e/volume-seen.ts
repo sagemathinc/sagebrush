@@ -50,6 +50,13 @@ function read(s: IDBObjectStore, k: string, then?: (found: { v: unknown } | null
   return out;
 }
 
+/** Whether a key of any of the account's volumes was ever seen here. */
+export async function seenAny(account: string): Promise<boolean> {
+  if (typeof account !== "string" || !ACCOUNT.test(account)) throw new Error("not an account's id");
+  const s = (await open()).transaction(STORE, "readonly").objectStore(STORE);
+  return new Promise((ok, no) => { const r = s.count(IDBKeyRange.bound(`${account}/`, `${account}0`, false, true)); r.onsuccess = () => ok(r.result > 0); r.onerror = () => no(r.error); });
+}
+
 /** The first-seen commitments of one account's volumes. */
 export function firstSeen(account: string): FirstSeen {
   if (typeof account !== "string" || !ACCOUNT.test(account)) throw new Error("not an account's id");

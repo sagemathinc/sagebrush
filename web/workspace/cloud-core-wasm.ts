@@ -109,6 +109,7 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       return meta.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     },
     async read({ id }, path, fetch) { return (await call({ op: "read", id, path }, fetch)).bytes[0]; },
+    async holds({ id }, path, bytes, fetch) { return (await call<boolean>({ op: "holds", id, path }, fetch, [bytes])).meta; },
     async diff(base, head, fetch) {
       const { meta } = await call<DiffEntry[]>({ op: "diff", base: base?.id, head: head.id }, fetch);
       return meta.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -167,6 +168,15 @@ export const wasmCore: Core = {
   async open(config, keyFile, passphrase) {
     const call = await instance();
     await call({ op: "open" }, undefined, [enc.encode(passphrase), config, keyFile]);
+    return repository(call);
+  },
+  async newVolume() {
+    const { bytes: [config, key] } = await (await instance())({ op: "make" });
+    return { config, key };
+  },
+  async openWithKey(config, key) {
+    const call = await instance();
+    await call({ op: "openMaster" }, undefined, [key, config]);
     return repository(call);
   },
 };
