@@ -4724,7 +4724,11 @@ async function s5Reasons() {
   //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
   //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
   const NOT_HERE = { available: false, reason: "not_on_this_site", state: "off" }, ended = () => new Response("{}", { status: 401 });
-  for (const [what, status, off, me = () => Response.json({ account_id: "acct-reasons" })] of [
+  // (the page's own decision, not this file's client with no keys: the key routes can't be read, or the site has none)
+  const client = W.SYNC_E2E_HOOK.client;
+  delete W.SYNC_E2E_HOOK.client;
+  try {
+  for (const chain of [403, 404]) for (const [what, status, off, me = () => Response.json({ account_id: "acct-reasons" })] of [
     ["the site syncs nobody's files", NOT_HERE, true],
     ["the site syncs nobody's files, the session having ended", NOT_HERE, true, ended],
     ["the site syncs nobody's files, somebody else being signed in", NOT_HERE, true, () => Response.json({ account_id: "acct-other" })],
@@ -4754,7 +4758,7 @@ async function s5Reasons() {
     const o = W.SyncOwner.of(u, { origin: location.origin, clock: fakeClock(), fetch: async (url) => {
       const path = String(url).replace(/^https?:\/\/[^/]+/, "");
       if (path === "/api/share/me") return me();
-      if (path !== "/api/sync/v1/status") return new Response("{}", { status: 403 });
+      if (path !== "/api/sync/v1/status") return new Response("{}", { status: chain });
       asked++;
       return status === 401 ? ended() : status ? Response.json(status) : new Response("busy", { status: 503 });
     } });
@@ -4766,12 +4770,15 @@ async function s5Reasons() {
     await sleep(50);
     while (o.reconciling) await o.reconciling;
     const now = await W.readLife(u), v = o.view().s;
-    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here, and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
+    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here (key routes: ${chain}), and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
     if (off) check(v.used === true && W.sidebarLine(v) === "Sync off: " + W.REASON_WORDS.not_on_this_site && !o.retry, "reasons: …the foot says why, and nothing is tried again: " + J(W.sidebarLine(v)));
     if (off) check(pinned > 0 && held > 0 && await until(async () => (await pins()) === 0 && (await bytes()) === 0, 5000), "reasons: …a file deleted for good is no longer kept for its upload, nor its bytes: " + J([pinned, await pins(), held, await bytes()]));
     else check((await pins()) === pinned && pinned > 0 && held > 0 && (await bytes()) === held, "reasons: …and what waits for its upload is kept: " + J([pinned, await pins(), held, await bytes()]));
     check((await u.read("/kept.csv")).content.length === 70_000, "reasons: …this browser's files stay");
     o.destroy();
+  }
+  } finally {
+    W.SYNC_E2E_HOOK.client = client;
   }
 }
 
