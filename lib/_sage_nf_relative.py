@@ -62,6 +62,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             x = _sa().QQ(x)
         if type(x).__name__ == "MPolynomial" and x.is_constant():
             return self(x.constant_coefficient())
+        if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self) and not _tower_constant(x):
+            raise TypeError("%s is not a constant polynomial" % x)
         if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring()(1)):
             raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
         return self._element(self, super().__call__(x).lift())
@@ -112,6 +114,23 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         if sum(m for _, m in roots) != f.degree():
             raise NotImplementedError("eigenvalues over a relative number field outside the base field")
         return [(self(a), m) for a, m in roots]
+
+
+def _tower_over(x, S):
+    """Whether x is in a polynomial ring over a polynomial ring over S."""
+    B = x.parent()
+    while hasattr(B, "variable_name") and B is not S:
+        B = B.base_ring()
+    return B is S
+
+
+def _tower_constant(x):
+    """Whether x, a polynomial over a polynomial ring, has no variable."""
+    while hasattr(x, "degree") and hasattr(x, "variable_name"):
+        if x.degree() > 0:
+            return False
+        x = x[0]
+    return True
 
 
 def _relative_op(method, reflected):
@@ -204,6 +223,12 @@ class _RelativeElement(_RationalValue, QuotientElement):
             return NotImplemented
         return self._S(other) / self, self._S(0)
 
+    def _coerce(self, other):
+        # (v of M['u']['v'] was read as M's generator d, and d*v was d^2)
+        if type(other).__name__ == "_TowerPolynomial" and (_tower_over(other, self._S) or not _tower_constant(other)):
+            return None
+        return super()._coerce(other)
+
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
@@ -214,7 +239,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
         if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
             return False
         from _sage_poly import Polynomial
-        if isinstance(other, Polynomial) or _is_nf_polynomial(other):
+        if isinstance(other, Polynomial) or _is_nf_polynomial(other) or type(other).__name__ == "_TowerPolynomial":
             return other.degree() <= 0 and self == other[0]
         m = _sys.modules.get("_sage_mpoly")
         if m is not None and isinstance(other, m.MPolynomial):
