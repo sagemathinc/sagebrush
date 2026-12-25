@@ -23,6 +23,7 @@ import type { Bytes } from "./cloud-core";
 import type { Files, BaseStore } from "./cloud-volume";
 import { sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
+import { FIRST_REV, newIdent } from "./ident";
 import { kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
@@ -221,9 +222,12 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
       const e = await statFile(rel);
       return !e || (await mine(e));
     },
-    async adopt(rel, sha) {
-      const e = await statFile(rel);
-      if (e && !e.remote && !e.missing && (await shaOf(e)) === sha) await o.adopt?.(e);
+    ident: (rel) => newIdent(kindOf(at(rel))),
+    async adopt(rel, idents) {
+      const e = await statFile(rel), ident = e && identOf(e);
+      if (!e || e.remote || e.missing || !idents.includes(ident!)) return null;
+      await o.adopt?.(e);
+      return ident!;
     },
     async read(rel) {
       const e = await statFile(rel);
@@ -241,7 +245,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
       }
       return b;
     },
-    async write(rel, bytes, expect) {
+    async write(rel, bytes, expect, ident) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -255,7 +259,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
         return "unread";
       }
       // (the entry and the revision this write made: the alias below is of that revision's text, never of a later one)
-      let written: Entry, rev: number | null = null;
+      let written: Entry, rev: number;
       const e = await statFile(rel);
       if (e) {
         // (something of another kind has the name: what the volume has there isn't for this copy)
@@ -275,12 +279,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
         let made: Entry | null = null;
         try {
-          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content }); }))) return false;
+          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
           throw x;
         }
         written = made!;
+        rev = FIRST_REV;
         await o.adopt?.(written);
       }
       if (kind === "file") return true;
@@ -290,7 +295,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
       const a = load<Aliases>("aliases");
       delete a[rel];
       const r = await ws.read(p).catch(() => null);
-      const same = !!r && r.entry.ref === written.ref && r.entry.created === written.created && (rev !== null ? r.rev === rev : r.entry.updated === written.updated);
+      const same = !!r && r.entry.ref === written.ref && r.entry.created === written.created && r.rev === rev;
       if (same) {
         const local = await sha256(enc.encode(kind === "notebook" ? toIpynb(r!.content) : canonical(r!.content as BoardDoc))), remote = await sha256(bytes);
         if (local !== remote) a[rel] = { local, remote };

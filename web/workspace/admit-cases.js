@@ -285,6 +285,32 @@ async function cases(check) {
       await again("one"); const e = await f(); await again("two");
       check((await code(() => ag.write(p, enc("x"), { base: e.rev ?? 0 }))) === "conflict" && dec((await w.read(p)).content) === "two", `the same, for a file known from ${how}`);
     }
+    // (many agents share a page: whatever another of them was given of the new file, by a listing, a stat, a read or its own
+    //  create, the first one's write is still of the file it read. And the other goes on with the number it was given)
+    const other = w.forAgent("agent:other"), rev = (e) => e.rev ?? 0;
+    for (const who of [other, ag]) for (const [how, f] of [
+      ["listed", async () => rev((await who.list("/B")).find((e) => e.path === p))], ["asked about", async () => rev(await who.stat(p))], ["read", async () => (await who.read(p)).rev],
+      ["made", async () => { await w.remove(p); return rev(await who.create(p, { content: enc("two") })); }], ["wrote whole", async () => (await who.write(p, enc("two"))).rev],
+      ["renamed into place", async () => { await w.remove(p); await w.create("/B/new.txt", { content: enc("two") }); return rev(await who.rename("/B/new.txt", p)); }],
+      ["copied into place", async () => { await w.remove(p); await w.create("/B/src.txt", { content: enc("two") }); const e = await who.duplicate("/B/src.txt", p); await w.remove("/B/src.txt"); return rev(e); }],
+      ["put back from Trash", async () => { const t = await w.remove(p); return rev(await who.restore(t.path)); }],
+    ]) {
+      const what = `${who === ag ? "the same agents' connection" : "another agent"} ${how} the new file`;
+      await again("one"); const old = await ag.read(p); if (how === "wrote whole") await w.write(p, enc("one b"));
+      const at = how === "wrote whole" ? (await ag.read(p)).rev : old.rev;
+      await again("two"); const n = await f();
+      check((await code(() => ag.write(p, enc("one, edited"), { base: at }))) === "conflict" && dec((await w.read(p)).content) === "two", `${what}: a write of the file read before it is refused`);
+      const out = await who.write(p, enc("two, edited"), { base: n }).catch((e) => e);
+      check(dec((await w.read(p)).content) === "two, edited" && who.realRev(p, out.rev) === rev(await w.stat(p)), `…and one at the revision it was given is written: ${out.code ?? out.rev}`);
+      check((await code(() => who.write(p, enc("on"), { base: out.rev }))) === null && (await code(() => who.write(p, enc("x"), { base: n }))) === "conflict", "…on from that one too, once");
+    }
+    {
+      await again("one"); await ag.stat(p); await again("two");
+      const e = await ag.stat(p), l = (await ag.list("/B")).find((x) => x.path === p);
+      check(e.rev === l.rev && e.realRev === 0 && rev(await w.stat(p)) === 0, "a file given a number of its own: the same each time, the real one beside it, the file as it was");
+      check((await ag.rename(p, "/B/moved.txt", { expect: e })).path === "/B/moved.txt" && (await ag.rename("/B/moved.txt", p)) && (await code(() => ag.remove(p, e))) === null, "…and it is that file to a rename and a removal");
+      await w.create(p, { content: enc("two") });
+    }
     // (a page loaded since, which never gave the agent this file: one from before the page is written; one newer is not)
     const w2 = await W.Workspace.open({ name: "admit-cases", mainName: "admit-cases-main" }), ag2 = w2.forAgent("agent:test");
     const old = await w2.stat(p);
@@ -299,6 +325,15 @@ async function cases(check) {
     const c = await w.stat(p); await again("a third");
     check((await code(() => w.write(p, enc("x"), { base: c.rev ?? 0, fid: c.fid }))) !== null && dec((await w.read(p)).content) === "a third", "a save bound to the file read: refused for another at its path");
     w2.close();
+  }
+
+  // ---- a new file's identity, chosen by the page's sync before the file is made; never an agent's to choose
+  for (const [p, id, content] of [["/B/id.txt", "00112233445566aa", enc("a")], ["/B/id.ipynb", crypto.randomUUID(), { cells: [] }], ["/B/id.board.json", "0011223344aa", undefined]]) {
+    const e = await w.create(p, { ident: id, ...(content ? { content } : {}) }), r = await w.read(p), twice = await w.create(p.replace("id.", "id2."), { ident: id }).catch((x) => x);
+    check(W.identOf(e) === id && W.identOf(await w.stat(p)) === id && r.rev === (e.kind === "file" ? 0 : 1), `${p}: made as the identity given, at its first revision: ${r.rev}`);
+    check(twice.code === "storage" && !(await w.stat(p.replace("id.", "id2."))) && (await w.read(p)).rev === r.rev, `…and no second file as the same: ${twice.code}`);
+    const mine = await w.forAgent("agent:test").create(p.replace("id.", "id3."), { ident: "ffffffffffffffff" });
+    check(W.identOf(mine) !== "ffffffffffffffff", "an agent's create doesn't take one");
   }
   w.close();
 }
