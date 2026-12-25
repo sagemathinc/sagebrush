@@ -3582,7 +3582,7 @@ class FFMatrix:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
                 e = 0
-        e = int(e)
+        e = 0 if e is None else _ff._exponent(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if e < 0:
@@ -5100,7 +5100,7 @@ class FFVectorSpace:
     def __repr__(self):
         if not _field(self._base):
             if _poly_ring(self._base):
-                from _sage_matrix import _AmbientOther
+                from _sage_free_module import _AmbientOther
                 return repr(_AmbientOther(self._base, self._n))
             return "Ambient free module of rank %d over %r" % (self._n, self._base)
         return "Vector space of dimension %d over %r" % (self._n, self._base)

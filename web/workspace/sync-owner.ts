@@ -36,6 +36,7 @@ import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
 import { e2eStart, CONTENT_SEALED, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { readMyFiles, MY_FILES_REASON } from "./my-files-bind";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
 export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
@@ -68,7 +69,7 @@ export function startSync(w: Workspace, opts: ClientOptions = {}): SyncClient {
 }
 
 /** What the foot shows: the holder's snapshot, or this page's own client's status. */
-export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
+export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: SyncStatus["stays"]; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
 export type StatusMsg = { t: "status"; ns: string; epoch: number; gen: number; rev: number; snapshot: Snapshot };
 type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
@@ -284,7 +285,10 @@ export class SyncOwner {
 
   /** A lifecycle change made here (after its durable write): every tab told, this one reconciled. */
   nudge(kind: LifeKind) {
-    try { this.lifeCh?.postMessage({ kind }); } catch {}
+    // (a page whose owner was never started, or is suspended, has no channel open: one for this message)
+    const ch = this.lifeCh ?? (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name) : null);
+    try { ch?.postMessage({ kind }); } catch {}
+    if (ch !== this.lifeCh) ch?.close();
     if (kind !== "on") this.limit = null;
     void this.reconcile();
   }
@@ -437,6 +441,20 @@ export class SyncOwner {
       this.limit = null;
       this.holder = null;
       this.own = { state: "off", used: true, reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON };
+      this.changed();
+      return;
+    }
+    // (this browser's files are an account's My files copy (my-files-bind.ts): My files' own sync carries them, so this
+    //  one runs no client here, in any tab, whatever the lease says; one sync owns these files, never two. A record
+    //  that can't be read counts as bound: off, never both)
+    const mine = await readMyFiles(this.w).catch(() => "unreadable" as const);
+    if (mine !== null) {
+      if (this.client) await this.stopClient();
+      this.life = null;
+      this.limit = null;
+      this.holder = null;
+      this.clearRetry();
+      this.own = { state: "off", ...(d ? { used: true } : {}), reason: MY_FILES_REASON };
       this.changed();
       return;
     }
@@ -737,7 +755,7 @@ export class SyncOwner {
   }
 }
 
-const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
+const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.stays ? { stays: s.stays } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
 const utf8 = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
 /** The status message as published: within STATUS_PUB.maxBytes serialized, UTF-8, the whole message measured, its
  * envelope included (the hardening review's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half

@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as C from "../src/compile";
 import { keep, problems, tuning } from "../src/jit/auto";
-import { auto } from "../src/jit/state";
+import { auto, watch } from "../src/jit/state";
+import { notebookSession } from "../src/notebook-session";
 import { FloatBox } from "../src/runtime/object";
 
 // Functions compiled without a marker (src/jit/auto.ts, design/jit-auto.md). The generated programs run through it in
@@ -376,4 +377,45 @@ def after(a):
   } finally {
     Object.assign(tuning, old); auto.on = false; keep.report = report; C.R.jitProblem = say; problems.length = 0;
   }
+});
+
+test("%config Sagebrush.compile_loops turns it on and off in a notebook, off also for what is compiled already", async () => {
+  const msgs: any[] = [], s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  let id = 0;
+  const cell = async (code: string) => {
+    msgs.length = 0;
+    await s.handle({ id: ++id, code });
+    return msgs.filter(m => m.stream).map(m => m.text).join("");
+  };
+  const F = "def f(a):\n    s = 0.0\n    for x in a: s += x\n    return float(s)\n";
+  const runs = "n = _njit.stats(f)[0]; r = {f(a) for k in range(5)}; print(len(r), _njit.stats(f)[0] - n)";
+  try {
+    await s.ready;
+    assert.equal(await cell("%config Sagebrush.compile_loops"), "False\n", "off by default");
+    assert.equal(await cell("import numpy as np, _njit\na = np.arange(5000.) * 0.1\n%config Sagebrush.compile_loops = True"), "");
+    assert.equal(await cell("%config Sagebrush.compile_loops"), "True\n");
+    assert.equal(await cell(F), "");
+    assert.equal(await cell(runs), "1 5\n");
+    await cell("%config Sagebrush.compile_loops = False");
+    assert.equal(await cell(runs), "1 0\n", "the compiled function is Python's at once");
+    assert.equal(await cell(F + "for k in range(3): f(a)\nprint('f (not marked): 3' in _njit.report())"), "False\n", "a new one is not watched");
+    // from its line on, in one cell, both ways
+    const G = F.replace("f(a)", "g(a)"), counts = "def n(f):\n    try: return _njit.stats(f)[0]\n    except TypeError: return 'not watched'\n";
+    await cell(counts);
+    assert.equal(await cell(`${G}%config Sagebrush.compile_loops = True\n${F}print(f(a) == g(a), n(f), n(g))`), "True 1 not watched\n");
+    assert.equal(await cell(`${F}%config Sagebrush.compile_loops = False\n${G}print(f(a) == g(a), n(f), n(g))`), "True 0 not watched\n");
+    // a marked function calls an unmarked one: compiled with the setting on, and Python's as soon as it is off
+    const H = "@_njit.dispatcher\ndef h(a):\n    y = 0.0\n    for i in range(2): y += f(a)\n    return y\n";
+    const h = "k = _njit.stats(h)[0]; print(h(a) == 2 * f(a), _njit.stats(h)[0] - k)";
+    assert.equal(await cell(H + h), "True 0\n", "refused while it is off");
+    await cell(`%config Sagebrush.compile_loops = True\n${F}`);
+    assert.equal(await cell(h), "True 1\n");
+    await cell("%config Sagebrush.compile_loops = False");
+    assert.equal(await cell(h), "True 0\n", "a caller compiled before");
+    await cell("%config Sagebrush.compile_loops = True");
+    assert.equal(await cell(h), "True 1\n", "and on again");
+    await cell("%config Sagebrush.compile_loops = False");
+    assert.match(await cell("%config Sagebrush.compile_loops = 'no'"), /UsageError: %config Sagebrush\.compile_loops: give True or False, not 'no'/);
+    assert.match(await cell("%config Sagebrush.other = 1"), /Sagebrush\.compile_loops only; Sagebrush\.other = 1 is not used/);
+  } finally { auto.on = false; watch.on = true; }
 });
