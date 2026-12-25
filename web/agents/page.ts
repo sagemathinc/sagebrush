@@ -67,7 +67,8 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { fileOnWay, mdWanted, mountMd } from "./page/md-composer";
+import { mdWanted, mountMd } from "./page/md-composer";
+import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
 import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
@@ -266,7 +267,7 @@ const addLine = (chat: string, line: string) => {
   const conv = hostAgents?.nowId(chat) ?? chat;
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
-  if (draftOf === conv) { editor.add(join(editor.value)); putDraft(conv, editor.value, true); }
+  if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
   else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
@@ -281,7 +282,8 @@ const attachments = mountAttach({
   toast: (t) => toast(t, 6000),
   inText: "#editor .me",
   pictures: () => !!editor.addFiles,
-  ...(mdWanted() ? { saved: pictures.put, onWay: fileOnWay, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
+  onWay: filesAdding,
+  ...(mdWanted() ? { saved: pictures.put, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
   anyFile: (conv) => hasOpenModel(conv),
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),

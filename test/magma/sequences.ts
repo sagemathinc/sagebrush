@@ -166,6 +166,28 @@ test("finite field cat checks both the collection allowance and the free heap be
   assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
 });
 
+test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends the process", () => {
+  const { spawnSync } = require("node:child_process");
+  const need = 32769 * 48, reserve = 4 * 1024 * 1024;
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "F = m.GF(4)",
+    "x = F.K.gen()",
+    "S, one = m.MSeq([x] * 32768, F), m.MSeq([x], F)",
+    `for replacing, free in [(True, ${need + reserve}), (True, ${need + reserve - 1}), (False, ${need})]:`,
+    "    sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "    m._cat_credit = None",
+    "    try:",
+    "        print(len(m._cat(S, one, replacing=replacing)), m._cat_credit[1])",
+    "    except m.MagmaError as e:",
+    "        print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // (the credit left never counts the reserve: one set of slots for a saved copy)
+  assert.equal(r.stdout, `32769 ${32769 * 8}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
+});
+
 test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {
   const { spawnSync } = require("node:child_process");
   // Count only after import. Each real read forces two full collections.
@@ -414,15 +436,16 @@ test("finite field cat spends measured space and refreshes before refusing a cop
     "attempt()",
     // The peak is already reserved. Its unused copy slots cover 256
     // new elements (32768 * 8 / 1024). One byte short for the 257th.
+    // (a growing cat keeps the reserve, 4 MiB, free besides)
     "m._COLLECT_MAX = 4096",
-    "free = need + 1023",
+    "free = need + 1023 + m._CAT_RESERVE",
     "attempt(n, n - 1)",
-    "free = need + 257 * 48 - 1",
+    "free = need + 257 * 48 - 1 + m._CAT_RESERVE",
     "attempt(n + 257, n)",
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n1585200 1585199\n");
+  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n5779504 5779503\n");
 });
 
 test("finite field cat:= charges saved slots until the heap credit runs out", () => {
@@ -434,7 +457,7 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
     "F = m.GF(4)",
     "n = 32768",
     "S = m.MSeq([F.K.gen()] * n, F)",
-    "free = n * 48 + 1024",
+    "free = n * 48 + 1024 + m._CAT_RESERVE",
     "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
     "m._admit_field_cat(n, n - 1)",
     "free = 0",
@@ -449,5 +472,5 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48} 0\n`);
+  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48 + 4 * 1024 * 1024} 0\n`);
 });
