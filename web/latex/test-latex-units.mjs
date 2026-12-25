@@ -20,7 +20,7 @@ import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs"
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 import { PMap } from "./core/pmap.mjs";
-import { setKatex, installTables, installLengths, render, installBeamer, installExam, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, render, installBeamer, installExam, installBoxes, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
 // (a heading's afterskip by a length, with the lengths' code not there yet: asked for, no throw; checked below)
 const gapDoc = "\\documentclass{article}\\makeatletter\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{\\gap}{}}\\makeatother\\newlength{\\gap}\\setlength{\\gap}{-1em}\\begin{document}\\p{Title} Body.\\end{document}";
@@ -413,6 +413,11 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
 First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion{3}, last=\pointsofquestion{4}, missing=\pointsofquestion{9}.`),
     "Q=4, P=5, N=16, B=7. 1. (1 point) A 10. (a) (2 points) B i. (3 points) C α) (4 points) D β) E ii. (1 point (bonus)) F (b) (2 points (bonus)) G (c) H " +
     "2. (3 points (bonus)) I 1. (a) (1 point) J (b) (1 point (bonus)) K 3. (5 points) L 5. 4. M 0. First=10, second=1, third=5, last=0, missing=??.");
+  // A box in an exam question (pdfLaTeX, TeX Live 2023).
+  installBoxes(await import("./engine/boxes.mjs"));
+  const boxed = row("box", doc(String.raw`\begin{questions}\question[2] A\begin{tcolorbox}[title=Hint]B\end{tcolorbox}\end{questions}`,
+    "\\usepackage{tcolorbox}", ""), "1. (2 points) A Hint B");
+  check("exam-box-title", boxed.includes('class="tcb-title"'), boxed);
   const titles = row("titles", doc(String.raw`\begin{questions}
 \titledquestion{Stars}[2] A
 \question B\begin{parts}\part[3] C\end{parts}
