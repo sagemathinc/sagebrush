@@ -5,6 +5,7 @@
 // ci: checks.1 order=57 runner=bun
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
@@ -74,6 +75,18 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await swapped.c.closed).code === 4401 && !A.has(idOf(other.pub)), "another key's public key with this signature: 4401, and that id isn't registered");
 }
 {
+  // (?host=: the id the host names, as the hosted relay routes by; here optional, and checked when given)
+  const s = newSigner();
+  const named = await registerRaw(at(A), s, { want: true });
+  ok(named.ok?.t === "ok" && named.ok.id === idOf(s.pub), "a registration naming its own id (?host=): registered");
+  named.c.close();
+  const s2 = newSigner();
+  const misnamed = await registerRaw(at(A), s2, { want: idOf(newSigner().pub) });
+  ok(misnamed.ok === null && (await misnamed.c.closed).code === 4401 && !A.has(idOf(s2.pub)), "a registration naming another id than its key's: 4401, not registered", misnamed.c.closeInfo);
+  const r404 = await fetch(`${at(A).replace(/^ws/, "http")}/v1/host?host=NOT-AN-ID`);
+  ok(r404.status === 404, "a ?host= that isn't an id: 404", r404.status);
+}
+{
   const slow = relay({ limits: { registerMs: 300 } });
   const c = sock(`${at(slow)}/v1/host`);
   await c.json();
@@ -123,7 +136,9 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await bad.closed).code === 4401, "an accept signed by another key: 4401");
   const wrongOrigin = await acceptRaw(at(A), s, id, o1.pipe, "ws://elsewhere.example");
   ok((await wrongOrigin.closed).code === 4401, "an accept signed for another relay's origin: 4401");
-  const good = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
+  const wrongName = await acceptRaw(at(A), s, id, o1.pipe, A.origin, idOf(newSigner().pub));
+  ok((await wrongName.closed).code === 4401, "an accept whose URL names another host id (&host=): 4401, even signed right");
+  const good = await acceptRaw(at(A), s, id, o1.pipe, A.origin, id);
   await sleep(50);
   ok(good.closeInfo === null && c1.closeInfo === null, "the host's own accept, after those: the pipe is taken");
   const again = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
@@ -178,6 +193,37 @@ const B = relay({ origin: "ws://relay-b.example" });
   const revoked = await registerRaw(at(G), newSigner(), { token: "good-token-0123456789" });
   ok((await revoked.c.closed).code === 4403, "a token taken off the list: refused from then on, without a restart");
   yes.c.close();
+  // (the list itself can't be read, though it was before: nobody is let in on what it said, nobody is refused for good)
+  {
+    const bad = join(home, "tokens-bad.json"), old = "old-token-0123456789", gone = "new-token-0123456789";
+    writeState(bad, TOKENS, { tokens: [{ sha256: tokenHash(old), account: "acct-1" }] });
+    const B = relay({ admit: tokensAdmission(bad) }), sb = newSigner(), held = await registerRaw(at(B), sb, { token: old });
+    writeFileSync(bad, "{"); utimesSync(bad, 1, 1);
+    const codes = await Promise.all([old, gone].flatMap((tok) => [registerRaw(at(B), newSigner(), { token: tok }).then((r) => r.c.closed), connectRaw(at(B), idOf(sb.pub), tok).closed]).map(async (c) => (await c).code));
+    ok(held.ok?.t === "ok" && codes.every((c) => c === 4408), "a token list that can't be read now: hosts and clients, known before or not, are told to come again (4408)", codes);
+    writeState(bad, TOKENS, { tokens: [{ sha256: tokenHash(gone), account: "acct-1" }] });
+    ok((await registerRaw(at(B), newSigner(), { token: gone })).ok?.t === "ok", "…and once it's right, by what it says then");
+    // (its permission withdrawn: neither its text nor when that was written is another; root reads any)
+    if (process.getuid?.()) {
+      chmodSync(bad, 0);
+      const now = await Promise.all([registerRaw(at(B), newSigner(), { token: gone }).then((r) => r.c.closed), connectRaw(at(B), idOf(sb.pub), gone).closed]);
+      ok(now.every((c) => c.code === 4408), "a token list this may no longer read: come again (4408), not what it said before", now.map((c) => c.code));
+      chmodSync(bad, 0o600);
+      ok((await registerRaw(at(B), newSigner(), { token: gone })).ok?.t === "ok", "…and once it may again, by the list");
+    }
+    held.c.close();
+  }
+  // (a check that fails says nothing about who asked: come again, never "not admitted", and what's there stays)
+  let away = false;
+  const Q = relay({ admit: () => { if (away) throw new Error("the list can't be read"); return { account: "acct-1" }; } });
+  const sq = newSigner(), up = await registerRaw(at(Q), sq);
+  away = true;
+  const hq = await registerRaw(at(Q), newSigner()), cq = connectRaw(at(Q), idOf(sq.pub), "good-token-0123456789");
+  ok(up.ok?.t === "ok" && hq.ok === null && (await hq.c.closed).code === 4408 && (await cq.closed).code === 4408 && !/not admitted/.test(`${hq.c.closeInfo.reason} ${cq.closeInfo.reason}`), "an admission check that fails: a host and a client are told to try again (4408), not that they aren't admitted", [hq.c.closeInfo, cq.closeInfo]);
+  away = false;
+  const cq2 = connectRaw(at(Q), idOf(sq.pub), "good-token-0123456789");
+  ok((await up.c.json())?.t === "open" && up.c.closeInfo === null, "…the host registered before it still is, and is reached once the check works again");
+  cq2.close(); up.c.close();
   const slowAdmit = relay({ admit: () => new Promise((r) => setTimeout(() => r({ account: "x" }), 600)), limits: { registerMs: 200 } });
   const sa = await registerRaw(at(slowAdmit), newSigner());
   ok((await sa.c.closed).code === 4408, "an admission check slower than the deadline: closed, never registered late");

@@ -1,0 +1,538 @@
+[
+  {
+    "name": "scipy.fft.fft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Discrete Fourier transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import fft\nfft([1, 2, 3, 4])",
+        "expected": "array([10.-0.j, -2.+2.j, -2.-0.j, -2.-2.j])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ifft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse discrete Fourier transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ifft\nifft([1, 2, 3, 4])",
+        "expected": "array([ 2.5-0.j , -0.5-0.5j, -0.5-0.j , -0.5+0.5j])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.fft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Discrete Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import fft2\nfft2([[1, 2], [3, 4]])",
+        "expected": "array([[10.-0.j, -2.-0.j],\n       [-4.-0.j,  0.-0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ifft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse discrete Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ifft2\nifft2([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5-0.j, -0.5-0.j],\n       [-1. -0.j,  0. -0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.fftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Discrete Fourier transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import fftn\nfftn([[1, 2], [3, 4]])",
+        "expected": "array([[10.-0.j, -2.-0.j],\n       [-4.-0.j,  0.-0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ifftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse discrete Fourier transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ifftn\nifftn([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5-0.j, -0.5-0.j],\n       [-1. -0.j,  0. -0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.rfft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Real-input Fourier transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import rfft\nrfft([1, 2, 3, 4])",
+        "expected": "array([10.+0.j, -2.+2.j, -2.+0.j])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.irfft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Fourier transform of a half-spectrum to real samples along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import irfft\nirfft([1, 2, 3, 4])",
+        "expected": "array([ 2.5       , -0.66666667,  0.        , -0.16666667,  0.        ,\n       -0.66666667])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.rfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Real-input Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import rfft2\nrfft2([[1, 2], [3, 4]])",
+        "expected": "array([[10.+0.j, -2.+0.j],\n       [-4.+0.j,  0.+0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.irfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Fourier transform of a half-spectrum to real samples along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import irfft2\nirfft2([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5, -0.5],\n       [-1. ,  0. ]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.rfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Real-input Fourier transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import rfftn\nrfftn([[1, 2], [3, 4]])",
+        "expected": "array([[10.+0.j, -2.+0.j],\n       [-4.+0.j,  0.+0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.irfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Fourier transform of a half-spectrum to real samples along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import irfftn\nirfftn([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5, -0.5],\n       [-1. ,  0. ]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.hfft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Hermitian Fourier transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import hfft\nhfft([1, 2, 3, 4])",
+        "expected": "array([15., -4.,  0., -1.,  0., -4.])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ihfft",
+    "kind": "function",
+    "signature": "(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Hermitian Fourier transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ihfft\nihfft([1, 2, 3, 4])",
+        "expected": "array([ 2.5+0.j , -0.5-0.5j, -0.5+0.j ])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.hfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Hermitian Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import hfft2\nhfft2([[1, 2], [3, 4]])",
+        "expected": "array([[10., -2.],\n       [-4.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ihfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Hermitian Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ihfft2\nihfft2([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5+0.j, -0.5+0.j],\n       [-1. +0.j,  0. +0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.hfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Hermitian Fourier transform along multiple axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import hfftn\nhfftn([[1, 2], [3, 4]])",
+        "expected": "array([[10., -2.],\n       [-4.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ihfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Hermitian Fourier transform along multiple axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ihfftn\nihfftn([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5+0.j, -0.5+0.j],\n       [-1. +0.j,  0. +0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.dct",
+    "kind": "function",
+    "signature": "(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Discrete cosine transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import dct\ndct([1, 2, 3, 4], type=2, norm=\"ortho\")",
+        "expected": "array([ 5.        , -2.2304425 ,  0.        , -0.15851267])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.idct",
+    "kind": "function",
+    "signature": "(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Inverse discrete cosine transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import idct\nidct([1, 2, 3, 4], type=2, norm=\"ortho\")",
+        "expected": "array([ 4.38895517, -3.07192983,  1.07192983, -0.38895517])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.dst",
+    "kind": "function",
+    "signature": "(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Discrete sine transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import dst\ndst([1, 2, 3, 4], type=2, norm=\"ortho\")",
+        "expected": "array([ 4.61939766, -2.        ,  1.91341716, -1.        ])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.idst",
+    "kind": "function",
+    "signature": "(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Inverse discrete sine transform along one axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import idst\nidst([1, 2, 3, 4], type=2, norm=\"ortho\")",
+        "expected": "array([ 5.2304425 , -1.15851267,  0.84148733, -0.7695575 ])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.dctn",
+    "kind": "function",
+    "signature": "(x, type=2, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, orthogonalize=None)",
+    "summary": "Discrete cosine transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import dctn\ndctn([[1, 2], [3, 4]], type=2, norm=\"ortho\")",
+        "expected": "array([[ 5., -1.],\n       [-2.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.idctn",
+    "kind": "function",
+    "signature": "(x, type=2, s=None, axes=None, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Inverse discrete cosine transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import idctn\nidctn([[1, 2], [3, 4]], type=2, norm=\"ortho\")",
+        "expected": "array([[ 5.00000000e+00, -1.00000000e+00],\n       [-2.00000000e+00, -3.33066907e-16]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.dstn",
+    "kind": "function",
+    "signature": "(x, type=2, s=None, axes=None, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Discrete sine transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import dstn\ndstn([[1, 2], [3, 4]], type=2, norm=\"ortho\")",
+        "expected": "array([[ 5., -1.],\n       [-2.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.idstn",
+    "kind": "function",
+    "signature": "(x, type=2, s=None, axes=None, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
+    "summary": "Inverse discrete sine transform along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import idstn\nidstn([[1, 2], [3, 4]], type=2, norm=\"ortho\")",
+        "expected": "array([[ 5., -1.],\n       [-2., -0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.fftfreq",
+    "kind": "function",
+    "signature": "(n, d=1.0, *, xp=None, device=None)",
+    "summary": "Frequency bins in cycles per unit of sample spacing d.",
+    "examples": [
+      {
+        "code": "from scipy.fft import fftfreq\nfftfreq(4, d=0.5)",
+        "expected": "array([ 0. ,  0.5, -1. , -0.5])\n"
+      }
+    ],
+    "differs": [
+      "Only NumPy arrays are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.rfftfreq",
+    "kind": "function",
+    "signature": "(n, d=1.0, *, xp=None, device=None)",
+    "summary": "Nonnegative frequency bins for the real FFT, including Nyquist for an even length.",
+    "examples": [
+      {
+        "code": "from scipy.fft import rfftfreq\nrfftfreq(4, d=0.5)",
+        "expected": "array([0. , 0.5, 1. ])\n"
+      }
+    ],
+    "differs": [
+      "Only NumPy arrays are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.fftshift",
+    "kind": "function",
+    "signature": "(x, axes=None)",
+    "summary": "Move the zero frequency to the middle of each selected axis.",
+    "examples": [
+      {
+        "code": "from scipy.fft import fftshift\nfftshift([0, 1, 2, -2, -1])",
+        "expected": "array([-2, -1,  0,  1,  2])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ifftshift",
+    "kind": "function",
+    "signature": "(x, axes=None)",
+    "summary": "Undo fftshift along the selected axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ifftshift\nifftshift([-2, -1, 0, 1, 2])",
+        "expected": "array([ 0,  1,  2, -2, -1])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.next_fast_len",
+    "kind": "function",
+    "signature": "(target, real=False)",
+    "summary": "Smallest efficient transform length at least target. Set real=True for real transforms.",
+    "examples": [
+      {
+        "code": "from scipy.fft import next_fast_len\nnext_fast_len(13)",
+        "expected": "14\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.prev_fast_len",
+    "kind": "function",
+    "signature": "(target, real=False)",
+    "summary": "Largest efficient transform length at most target. Set real=True for real transforms.",
+    "examples": [
+      {
+        "code": "from scipy.fft import prev_fast_len\nprev_fast_len(13)",
+        "expected": "12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

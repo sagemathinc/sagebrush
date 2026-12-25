@@ -311,6 +311,18 @@ function listProfile(profile) {
   return `${names.length} profile entries: ${shown}${names.length > PROFILE_LIST_MAX ? ", ..." : ""}`;
 }
 
+/** The error of an expression that threw in a page (Runtime.evaluate's exceptionDetails), as a test should print it: the
+ * page's own message and stack, and the line of the expression it threw at. The details as JSON, cut short, end before
+ * the message.
+ * @param {{ text?: string, lineNumber?: number, columnNumber?: number, exception?: { description?: string, value?: unknown } }} details
+ * @param {string} expression */
+export function pageError(details, expression) {
+  const e = details.exception, line = details.lineNumber ?? 0, col = details.columnNumber ?? 0;
+  const said = e?.description ?? (e && "value" in e ? JSON.stringify(e.value) : details.text);
+  const src = expression.split("\n")[line] ?? "", from = Math.max(0, col - 200);
+  return new Error(`the page threw ${String(said).slice(0, 2000)}\n  at line ${line + 1}, column ${col + 1} of the expression: ${src.slice(from, col)} >>> ${src.slice(col, col + 200)}`);
+}
+
 /** A port free now (the system's choice), for a server that must be told one. */
 export function freePort() {
   const s = createServer();

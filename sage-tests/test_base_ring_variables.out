@@ -1,0 +1,623 @@
+--- a fraction and a coefficient
+q g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q t*g t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g+t (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q t+g (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g/t x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q t/g t*y/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g*F(t) t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g+1/t (x + 1/t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q 1/t*g 1/t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g-g*t 0 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g==t False :: <class 'bool'>
+q t*x/x==t True :: <class 'bool'>
+q t==t*x/x True :: <class 'bool'>
+q (1/y,x) x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q +t(1/y,x) (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q subs t :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q sum (x + (t + 1)*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g*3 3*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q x*t t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q x/t 1/t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q t/x t/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q P g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q P g+1/t (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q P u*g x^2/y^2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q P u==g True :: <class 'bool'>
+q X+u (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q u*X x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q X/u y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q X+g (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q g/X 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+q X==x/1 True :: <class 'bool'>
+z g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z t*g t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g+t (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z t+g (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g/t x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z t/g t*y/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g*F(t) t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g+1/t (x + 1/t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z 1/t*g 1/t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g-g*t 0 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g==t False :: <class 'bool'>
+z t*x/x==t True :: <class 'bool'>
+z t==t*x/x True :: <class 'bool'>
+z (1/y,x) x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z +t(1/y,x) (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z subs t :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z sum (x + (t + 1)*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g*3 3*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z x*t t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z x/t 1/t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z t/x t/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z P g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z P g+1/t (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z P u*g x^2/y^2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z P u==g True :: <class 'bool'>
+z X+u (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z u*X x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z X/u y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z X+g (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z g/X 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+z X==x/1 True :: <class 'bool'>
+f g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f t*g t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g+t (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f t+g (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g/t x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f t/g t*y/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g*F(t) t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g+1/t (x + 1/t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f 1/t*g 1/t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g-g*t 0 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g==t False :: <class 'bool'>
+f t*x/x==t True :: <class 'bool'>
+f t==t*x/x True :: <class 'bool'>
+f (1/y,x) x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f +t(1/y,x) (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f subs t :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f sum (x + (t + 1)*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g*3 3*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f x*t t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f x/t 1/t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f t/x t/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f P g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f P g+1/t (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f P u*g x^2/y^2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f P u==g True :: <class 'bool'>
+f X+u (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f u*X x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f X/u y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f X+g (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f g/X 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+f X==x/1 True :: <class 'bool'>
+k g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t*g t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g+t (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t+g (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g/t x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t/g t*y/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g*F(t) t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g+1/t (x + 1/t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 1/t*g 1/t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g-g*t 0 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g==t False :: <class 'bool'>
+k t*x/x==t True :: <class 'bool'>
+k t==t*x/x True :: <class 'bool'>
+k (1/y,x) x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k +t(1/y,x) (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k subs t :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k sum (x + (t + 1)*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g*3 3*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k x*t t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k x/t 1/t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t/x t/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k P g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k P g+1/t (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k P u*g x^2/y^2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k P u==g True :: <class 'bool'>
+k X+u (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k u*X x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k X/u y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k X+g (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k g/X 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k X==x/1 True :: <class 'bool'>
+c g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t*g t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g+t (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t+g (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g/t x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t/g t*y/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g*F(t) t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g+1/t (x + 1/t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c 1/t*g 1/t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g-g*t 0 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g==t False :: <class 'bool'>
+c t*x/x==t True :: <class 'bool'>
+c t==t*x/x True :: <class 'bool'>
+c (1/y,x) x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c +t(1/y,x) (x + t*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c subs t :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c sum (x + (t + 1)*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g*3 3*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c x*t t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c x/t 1/t*x :: Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t/x t/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c P g*t t*x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c P g+1/t (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c P u*g x^2/y^2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c P u==g True :: <class 'bool'>
+c X+u (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c u*X x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c X/u y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c X+g (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c g/X 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c X==x/1 True :: <class 'bool'>
+--- lowest terms over A[t]
+q x/(t*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q (x+1/t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q (t*x+y)/(t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q t*x/(t^2*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q (t^2*x+t)/(t*x+t*y) (t*x + 1)/(x + y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q (x+t)/(2*x+2*t) 1/2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q 1/t 1/t :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q den t :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q 3*t+1 x/((3*t + 1)*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+q 1/t*t True :: <class 'bool'>
+q (t*x+y)/t True :: <class 'bool'>
+q (2*x+4*y)/(2*x) (2*x + 4*y)/(2*x) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+z x/(t*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z (x+1/t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z (t*x+y)/(t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z t*x/(t^2*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z (t^2*x+t)/(t*x+t*y) (t*x + 1)/(x + y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z (x+t)/(2*x+2*t) 1/2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z 1/t 1/t :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z den t :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z 3*t+1 x/((3*t + 1)*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+z 1/t*t True :: <class 'bool'>
+z (t*x+y)/t True :: <class 'bool'>
+z (2*x+4*y)/(2*x) (x + 2*y)/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+f x/(t*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f (x+1/t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f (t*x+y)/(t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f t*x/(t^2*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f (t^2*x+t)/(t*x+t*y) (t*x + 1)/(x + y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f (x+t)/(2*x+2*t) 4 :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f 1/t 1/t :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f den t :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f 3*t+1 x/((3*t + 1)*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+f 1/t*t True :: <class 'bool'>
+f (t*x+y)/t True :: <class 'bool'>
+f (2*x+4*y)/(2*x) (2*x + 4*y)/(2*x) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+k x/(t*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (x+1/t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (t*x+y)/(t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t*x/(t^2*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (t^2*x+t)/(t*x+t*y) (t*x + 1)/(x + y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (x+t)/(2*x+2*t) 1/2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 1/t 1/t :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k den t :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 3*t+1 x/((3*t + 1)*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 1/t*t True :: <class 'bool'>
+k (t*x+y)/t True :: <class 'bool'>
+k (2*x+4*y)/(2*x) (2*x + 4*y)/(2*x) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+c x/(t*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (x+1/t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (t*x+y)/(t*y) (t*x + y)/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t*x/(t^2*y) x/(t*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (t^2*x+t)/(t*x+t*y) (t*x + 1)/(x + y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (x+t)/(2*x+2*t) 1/2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c 1/t 1/t :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c den t :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c 3*t+1 x/((3*t + 1)*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c 1/t*t True :: <class 'bool'>
+c (t*x+y)/t True :: <class 'bool'>
+c (2*x+4*y)/(2*x) (2*x + 4*y)/(2*x) :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+--- the base ring's fractions beside x and y
+q 1/t==x False :: <class 'bool'>
+q x==1/t False :: <class 'bool'>
+q 1/t!=x True :: <class 'bool'>
+q t/t==Q(1) True :: <class 'bool'>
+q Q(1)==t/t True :: <class 'bool'>
+q t/t==X(1) True :: <class 'bool'>
+q X(1)==t/t True :: <class 'bool'>
+q X(t)==t/1 True :: <class 'bool'>
+q t/t==x/x True :: <class 'bool'>
+q x/x==t/t True :: <class 'bool'>
+q t^2/t==t True :: <class 'bool'>
+q 1/x==1/t False :: <class 'bool'>
+q 1/x==x False :: <class 'bool'>
+q x/t==x/t True :: <class 'bool'>
+q x/t*t==x True :: <class 'bool'>
+q 1/t==s False :: <class 'bool'>
+q 1/t==1/2 False :: <class 'bool'>
+q t/t==1 True :: <class 'bool'>
+q t/t=='a' False :: <class 'bool'>
+q t/t==None False :: <class 'bool'>
+q X(t) t :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Rational Field
+q X(s) s :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Rational Field
+q t in X True :: <class 'bool'>
+q 1/t in X False :: <class 'bool'>
+q X(A[x]) x :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Rational Field
+q 1/t==z False :: <class 'bool'>
+q x/t+1/s 1/t*x + 1/s :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Rational Field
+q 1/s-1/s*x x :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Rational Field
+z 1/t==x False :: <class 'bool'>
+z x==1/t False :: <class 'bool'>
+z 1/t!=x True :: <class 'bool'>
+z t/t==Q(1) True :: <class 'bool'>
+z Q(1)==t/t True :: <class 'bool'>
+z t/t==X(1) True :: <class 'bool'>
+z X(1)==t/t True :: <class 'bool'>
+z X(t)==t/1 True :: <class 'bool'>
+z t/t==x/x True :: <class 'bool'>
+z x/x==t/t True :: <class 'bool'>
+z t^2/t==t True :: <class 'bool'>
+z 1/x==1/t False :: <class 'bool'>
+z 1/x==x False :: <class 'bool'>
+z x/t==x/t True :: <class 'bool'>
+z x/t*t==x True :: <class 'bool'>
+z 1/t==s False :: <class 'bool'>
+z 1/t==1/2 False :: <class 'bool'>
+z t/t==1 True :: <class 'bool'>
+z t/t=='a' False :: <class 'bool'>
+z t/t==None False :: <class 'bool'>
+z X(t) t :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Integer Ring
+z X(s) s :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Integer Ring
+z t in X True :: <class 'bool'>
+z 1/t in X False :: <class 'bool'>
+z X(A[x]) x :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Integer Ring
+z 1/t==z False :: <class 'bool'>
+z x/t+1/s 1/t*x + 1/s :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Integer Ring
+z 1/s-1/s*x x :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Integer Ring
+f 1/t==x False :: <class 'bool'>
+f x==1/t False :: <class 'bool'>
+f 1/t!=x True :: <class 'bool'>
+f t/t==Q(1) True :: <class 'bool'>
+f Q(1)==t/t True :: <class 'bool'>
+f t/t==X(1) True :: <class 'bool'>
+f X(1)==t/t True :: <class 'bool'>
+f X(t)==t/1 True :: <class 'bool'>
+f t/t==x/x True :: <class 'bool'>
+f x/x==t/t True :: <class 'bool'>
+f t^2/t==t True :: <class 'bool'>
+f 1/x==1/t False :: <class 'bool'>
+f 1/x==x False :: <class 'bool'>
+f x/t==x/t True :: <class 'bool'>
+f x/t*t==x True :: <class 'bool'>
+f 1/t==s False :: <class 'bool'>
+f 1/t==1/2 0 :: Integer Ring
+f t/t==1 True :: <class 'bool'>
+f t/t=='a' False :: <class 'bool'>
+f t/t==None False :: <class 'bool'>
+f X(t) t :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Finite Field of size 7
+f X(s) s :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Finite Field of size 7
+f t in X True :: <class 'bool'>
+f 1/t in X False :: <class 'bool'>
+f X(A[x]) x :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Finite Field of size 7
+f 1/t==z False :: <class 'bool'>
+f x/t+1/s 1/t*x + 1/s :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Finite Field of size 7
+f 1/s-1/s*x x :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Finite Field of size 7
+k 1/t==x False :: <class 'bool'>
+k x==1/t False :: <class 'bool'>
+k 1/t!=x True :: <class 'bool'>
+k t/t==Q(1) True :: <class 'bool'>
+k Q(1)==t/t True :: <class 'bool'>
+k t/t==X(1) True :: <class 'bool'>
+k X(1)==t/t True :: <class 'bool'>
+k X(t)==t/1 True :: <class 'bool'>
+k t/t==x/x True :: <class 'bool'>
+k x/x==t/t True :: <class 'bool'>
+k t^2/t==t True :: <class 'bool'>
+k 1/x==1/t False :: <class 'bool'>
+k 1/x==x False :: <class 'bool'>
+k x/t==x/t True :: <class 'bool'>
+k x/t*t==x True :: <class 'bool'>
+k 1/t==s False :: <class 'bool'>
+k 1/t==1/2 False :: <class 'bool'>
+k t/t==1 True :: <class 'bool'>
+k t/t=='a' False :: <class 'bool'>
+k t/t==None False :: <class 'bool'>
+k X(t) t :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k X(s) s :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t in X True :: <class 'bool'>
+k 1/t in X False :: <class 'bool'>
+k X(A[x]) x :: Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in t, s over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 1/t==z False :: <class 'bool'>
+k x/t+1/s 1/t*x + 1/s :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k 1/s-1/s*x x :: Multivariate Polynomial Ring in x, y over Fraction Field of Multivariate Polynomial Ring in t, s over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+--- numbers
+q ==1.5 False :: <class 'bool'>
+q 1.5== False :: <class 'bool'>
+q P(1)==1.0 True :: <class 'bool'>
+q ==1/2 False :: <class 'bool'>
+q +1.5 x + 1.50000000000000 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q (1,RR) 1 :: Univariate Polynomial Ring in t over Rational Field
+q (1,CC) 1 :: Univariate Polynomial Ring in t over Rational Field
+q (1,1/2) 1 :: Univariate Polynomial Ring in t over Rational Field
+q t*x(1,1/2) t :: Univariate Polynomial Ring in t over Rational Field
+q (1/2,1) 1/2 :: Univariate Polynomial Ring in t over Rational Field
+q (3,x) 3 :: Univariate Polynomial Ring in t over Rational Field
+q (1,QQbar) 1 :: Univariate Polynomial Ring in t over Rational Field
+z ==1.5 False :: <class 'bool'>
+z 1.5== False :: <class 'bool'>
+z P(1)==1.0 True :: <class 'bool'>
+z ==1/2 False :: <class 'bool'>
+z +1.5 x + 1.50000000000000 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+z (1,RR) 1 :: Univariate Polynomial Ring in t over Integer Ring
+z (1,CC) 1 :: Univariate Polynomial Ring in t over Integer Ring
+z (1,1/2) 1 :: Univariate Polynomial Ring in t over Integer Ring
+z t*x(1,1/2) t :: Univariate Polynomial Ring in t over Integer Ring
+z (1/2,1) 1/2 :: Univariate Polynomial Ring in t over Rational Field
+z (3,x) 3 :: Univariate Polynomial Ring in t over Integer Ring
+z (1,QQbar) 1 :: Univariate Polynomial Ring in t over Integer Ring
+f ==1/2 False :: <class 'bool'>
+f (1,RR) 1 :: Univariate Polynomial Ring in t over Finite Field of size 7
+f (1,CC) 1 :: Univariate Polynomial Ring in t over Finite Field of size 7
+f (1,1/2) 1 :: Univariate Polynomial Ring in t over Finite Field of size 7
+f t*x(1,1/2) t :: Univariate Polynomial Ring in t over Finite Field of size 7
+f (1/2,1) TypeError
+f (3,x) 3 :: Univariate Polynomial Ring in t over Finite Field of size 7
+f (1,QQbar) 1 :: Univariate Polynomial Ring in t over Finite Field of size 7
+k ==1.5 False :: <class 'bool'>
+k 1.5== False :: <class 'bool'>
+k P(1)==1.0 True :: <class 'bool'>
+k ==1/2 False :: <class 'bool'>
+k +1.5 x + 1.50000000000000 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+k (1,RR) 1 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (1,CC) 1 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (1,1/2) 1 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k t*x(1,1/2) t :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (1/2,1) 1/2 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (3,x) 3 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+k (1,QQbar) 1 :: Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+c ==1.5 False :: <class 'bool'>
+c 1.5== False :: <class 'bool'>
+c P(1)==1.0 True :: <class 'bool'>
+c ==1/2 False :: <class 'bool'>
+c +1.5 x + 1.50000000000000 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+c (1,RR) 1 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (1,CC) 1 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (1,1/2) 1 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c t*x(1,1/2) t :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (1/2,1) 1/2 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (3,x) 3 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c (1,QQbar) 1 :: Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+change Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+--- x of A[t][x] and of D[x,y]
+qq X==x True :: <class 'bool'>
+qq x==X True :: <class 'bool'>
+qq X!=y True :: <class 'bool'>
+qq X in S True :: <class 'bool'>
+qq x in True :: <class 'bool'>
+qq t*X in S False :: <class 'bool'>
+qq X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq y/X True :: <class 'bool'>
+qq x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq x/y==X False :: <class 'bool'>
+qq X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qq S(X) x :: Multivariate Polynomial Ring in x, y over Rational Field
+qq t+x TypeError
+qz X==x True :: <class 'bool'>
+qz x==X True :: <class 'bool'>
+qz X!=y True :: <class 'bool'>
+qz X in S True :: <class 'bool'>
+qz x in True :: <class 'bool'>
+qz t*X in S False :: <class 'bool'>
+qz X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz y/X True :: <class 'bool'>
+qz x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz x/y==X False :: <class 'bool'>
+qz X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+qz S(X) x :: Multivariate Polynomial Ring in x, y over Integer Ring
+qz t+x TypeError
+zq X==x True :: <class 'bool'>
+zq x==X True :: <class 'bool'>
+zq X!=y True :: <class 'bool'>
+zq X in S True :: <class 'bool'>
+zq x in True :: <class 'bool'>
+zq t*X in S False :: <class 'bool'>
+zq X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq y/X True :: <class 'bool'>
+zq x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq x/y==X False :: <class 'bool'>
+zq X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+zq S(X) x :: Multivariate Polynomial Ring in x, y over Rational Field
+zq t+x TypeError
+zz X==x True :: <class 'bool'>
+zz x==X True :: <class 'bool'>
+zz X!=y True :: <class 'bool'>
+zz X in S True :: <class 'bool'>
+zz x in True :: <class 'bool'>
+zz t*X in S False :: <class 'bool'>
+zz X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz y/X True :: <class 'bool'>
+zz x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz x/y==X False :: <class 'bool'>
+zz X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+zz S(X) x :: Multivariate Polynomial Ring in x, y over Integer Ring
+zz t+x TypeError
+zf X==x True :: <class 'bool'>
+zf x==X True :: <class 'bool'>
+zf X!=y True :: <class 'bool'>
+zf X in S True :: <class 'bool'>
+zf x in True :: <class 'bool'>
+zf t*X in S False :: <class 'bool'>
+zf X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf y/X True :: <class 'bool'>
+zf x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf x/y==X False :: <class 'bool'>
+zf X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+zf S(X) x :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zf t+x TypeError
+fz X==x True :: <class 'bool'>
+fz x==X True :: <class 'bool'>
+fz X!=y True :: <class 'bool'>
+fz X in S True :: <class 'bool'>
+fz x in True :: <class 'bool'>
+fz t*X in S False :: <class 'bool'>
+fz X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz y/X True :: <class 'bool'>
+fz x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz x/y==X False :: <class 'bool'>
+fz X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+fz S(X) x :: Multivariate Polynomial Ring in x, y over Integer Ring
+fz t+x TypeError
+ff X==x True :: <class 'bool'>
+ff x==X True :: <class 'bool'>
+ff X!=y True :: <class 'bool'>
+ff X in S True :: <class 'bool'>
+ff x in True :: <class 'bool'>
+ff t*X in S False :: <class 'bool'>
+ff X+y x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff y+X x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff X*x x^2 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff X-x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff t*X+y t*x + y :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff gcd(X,x) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff gcd(x,X) x :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff X/y x/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff y/X True :: <class 'bool'>
+ff x/y+X (x*y + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff X*(x/y) x^2/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff x/y==X False :: <class 'bool'>
+ff X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
+ff S(X) x :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+ff t+x TypeError
+--- rational numbers in characteristic p
+7 x+1/2 True :: <class 'bool'>
+7 1/2+x True :: <class 'bool'>
+7 x-1/2 True :: <class 'bool'>
+7 1/2-x True :: <class 'bool'>
+7 1/2*x True :: <class 'bool'>
+7 x/(1/2) True :: <class 'bool'>
+7 x+QQ(3) True :: <class 'bool'>
+7 p(1/2,1) True :: <class 'bool'>
+7 p(t,1/2) True :: <class 'bool'>
+7 subs True :: <class 'bool'>
+7 parent True :: <class 'bool'>
+7 sum True :: <class 'bool'>
+7 R(h)==1/2 True :: <class 'bool'>
+7 1/2==R(h) True :: <class 'bool'>
+7 R(h)==1/5 False :: <class 'bool'>
+7 in True :: <class 'bool'>
+7 R(1/2) True :: <class 'bool'>
+7 x/y+1/2 True :: <class 'bool'>
+7 (x/y)(1/2,1) True :: <class 'bool'>
+7 x==1/2 False :: <class 'bool'>
+9 x+1/2 True :: <class 'bool'>
+9 1/2+x True :: <class 'bool'>
+9 x-1/2 True :: <class 'bool'>
+9 1/2-x True :: <class 'bool'>
+9 1/2*x True :: <class 'bool'>
+9 x/(1/2) True :: <class 'bool'>
+9 x+QQ(3) True :: <class 'bool'>
+9 p(1/2,1) True :: <class 'bool'>
+9 p(t,1/2) True :: <class 'bool'>
+9 subs True :: <class 'bool'>
+9 parent True :: <class 'bool'>
+9 sum True :: <class 'bool'>
+9 R(h)==1/2 True :: <class 'bool'>
+9 1/2==R(h) True :: <class 'bool'>
+9 R(h)==1/5 True :: <class 'bool'>
+9 in True :: <class 'bool'>
+9 R(1/2) True :: <class 'bool'>
+9 x/y+1/2 True :: <class 'bool'>
+9 (x/y)(1/2,1) True :: <class 'bool'>
+9 x==1/2 False :: <class 'bool'>
+7s x+1/2 True :: <class 'bool'>
+7s 1/2+x True :: <class 'bool'>
+7s x-1/2 True :: <class 'bool'>
+7s 1/2-x True :: <class 'bool'>
+7s 1/2*x True :: <class 'bool'>
+7s x/(1/2) True :: <class 'bool'>
+7s x+QQ(3) True :: <class 'bool'>
+7s p(1/2,1) True :: <class 'bool'>
+7s p(t,1/2) True :: <class 'bool'>
+7s subs True :: <class 'bool'>
+7s parent True :: <class 'bool'>
+7s sum True :: <class 'bool'>
+7s R(h)==1/2 True :: <class 'bool'>
+7s 1/2==R(h) True :: <class 'bool'>
+7s R(h)==1/5 False :: <class 'bool'>
+7s in True :: <class 'bool'>
+7s R(1/2) True :: <class 'bool'>
+7s x/y+1/2 True :: <class 'bool'>
+7s (x/y)(1/2,1) True :: <class 'bool'>
+7s x==1/2 False :: <class 'bool'>
+big x+1/2 True :: <class 'bool'>
+big 1/2+x True :: <class 'bool'>
+big x-1/2 True :: <class 'bool'>
+big 1/2-x True :: <class 'bool'>
+big 1/2*x True :: <class 'bool'>
+big x/(1/2) True :: <class 'bool'>
+big x+QQ(3) True :: <class 'bool'>
+big p(1/2,1) True :: <class 'bool'>
+big p(t,1/2) True :: <class 'bool'>
+big subs True :: <class 'bool'>
+big parent True :: <class 'bool'>
+big sum True :: <class 'bool'>
+big R(h)==1/2 True :: <class 'bool'>
+big 1/2==R(h) True :: <class 'bool'>
+big R(h)==1/5 False :: <class 'bool'>
+big in True :: <class 'bool'>
+big R(1/2) True :: <class 'bool'>
+big x/y+1/2 True :: <class 'bool'>
+big (x/y)(1/2,1) True :: <class 'bool'>
+big x==1/2 False :: <class 'bool'>
+--- 1/p in characteristic p: no such number (Sage 10.10 crashes on these)
+x+1/7 ZeroDivisionError
+==1/7 False :: <class 'bool'>
+1/7 in False :: <class 'bool'>
+R(1/7) ZeroDivisionError
+p(1/7,1) ZeroDivisionError

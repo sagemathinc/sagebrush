@@ -61,11 +61,16 @@ test("roundSignificant(v, 5) is float('%.5g' % v), and formatFixed1Short is sage
 
 // The figures' bytes, as master made them before the numbers were native (each output's CRC-32 and length: the
 // runtime's zlib, where its hashlib's sha256 is Python's, slow): the display bundle, the saved page and SVG, and Jupyter's bundle, inline and as a page.
+// (The saved pages: as when they came to state their page policy.)
 const FIGURES = `
 import builtins, math, os, zlib
 import sage_plot3d as p3
 from sage_plot3d import line3d, point3d, sphere, text3d, plot3d
-h = lambda s: "%08x-%d" % (zlib.crc32(s.encode()), len(s))
+from _graphics import unshift_text
+def h(s):
+    # (its SVG's texts with the dominant-baseline their dy stands for, as the pinned master wrote them)
+    s = unshift_text(s)
+    return "%08x-%d" % (zlib.crc32(s.encode()), len(s))
 t = [i / 9 for i in range(600)]
 x = [3.25 * math.cos(v) for v in t]; y = [math.sin(2 * v) - 0.25 * v for v in t]; z = [v / 4 for v in t]
 x[40] = float("nan"); y[41] = -0.0; z[42] = 5e-324; x[43] = 123465.0; y[44] = 0.25; z[44] = -1e-300
@@ -129,13 +134,13 @@ for _ in range(2):
 
 const EXPECTED = [
   "lines vnd.sagebrush.scene3d+json=628976cb-27148 svg+xml=3b16183f-59268 html=5bb5ef8e-178058 plain=5a77a68d-17",
-  "lines saved cd0eca1e-178342 3b16183f-59268",
+  "lines saved 22b9406d-178863 3b16183f-59268",
   "lines jupyter svg+xml=3b16183f-59268 html=2dc1dd77-178058 plain=5a77a68d-17 []",
-  "lines jupyter html=a0c2f4a1-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349')]",
+  "lines jupyter html=a0c2f4a1-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870')]",
   "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=dd11c6af-205119 plain=5a77a68d-17",
-  "sage saved d2b8bf3b-205403 0a7cd29b-73364",
-  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349')]",
-  "sage jupyter html=eb62b19d-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349'), ('plot3d-v2-b3a1691f-9cb1-a3ca54a9aff4e1a6.html', 'b7bf4977-205410')]",
+  "sage saved 0fc72d8b-205924 0a7cd29b-73364",
+  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870')]",
+  "sage jupyter html=eb62b19d-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870'), ('plot3d-v2-b3a1691f-9cb1-a3ca54a9aff4e1a6.html', 'ca2dff37-205931')]",
   "",
 ].join("\n");
 

@@ -5,19 +5,9 @@
   "to": "/** An upstream over phase 1's Miniflare world (world.mjs boot): the same worker, seams on; sockets by Miniflare's dispatch. */"
  },
  {
-  "file": "web/cloud/sync/test-agent.mjs",
-  "from": "const units = execFileSync(\"bun\", [\"build\", join(here, \"test-agent-units.ts\"), \"--format\", \"esm\", \"--target\", \"node\"], { encoding: \"utf8\" });",
-  "to": "const units = execFileSync(\"bun\", [\"build\", join(here, \"../../sync/test-agent-units.ts\"), \"--format\", \"esm\", \"--target\", \"node\"], { encoding: \"utf8\" });"
- },
- {
   "file": "web/cloud/sync/test-floors.mjs",
   "from": "    const must = [\"sync/server.ts\", \"sync/account.ts\", \"sync/doc.ts\", \"site/src/index.ts\", \"site/src/prod.ts\"];",
   "to": "    const must = [\"cloud/sync/server.ts\", \"cloud/sync/account.ts\", \"cloud/sync/doc.ts\", \"cloud/site/src/index.ts\", \"cloud/site/src/prod.ts\"];"
- },
- {
-  "file": "web/cloud/sync/test-index.mjs",
-  "from": "const units = execFileSync(\"bun\", [\"build\", join(here, \"test-entries-units.ts\"), \"--format\", \"esm\", \"--target\", \"node\"], { encoding: \"utf8\" });",
-  "to": "const units = execFileSync(\"bun\", [\"build\", join(here, \"../../sync/test-entries-units.ts\"), \"--format\", \"esm\", \"--target\", \"node\"], { encoding: \"utf8\" });"
  },
  {
   "file": "web/cloud/sync/test-sync.mjs",

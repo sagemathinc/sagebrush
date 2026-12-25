@@ -1,0 +1,1205 @@
+Integer Ring & 3 Integer Ring
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Integer Ring ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Integer Ring ; 6 | Multivariate Polynomial Ring in x, y over Integer Ring
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Integer Ring ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Integer Ring ; 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Integer Ring
+    in True 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring & 0 Integer Ring
+    add x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+    sub x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; -x^2 - 10*y + 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Integer Ring ; 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+    in True 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring & 14 Integer Ring
+    add x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Integer Ring ; x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Integer Ring ; 17 | Multivariate Polynomial Ring in x, y over Integer Ring
+    sub x^2 + 10*y - 17 | Multivariate Polynomial Ring in x, y over Integer Ring ; -x^2 - 10*y + 17 | Multivariate Polynomial Ring in x, y over Integer Ring ; -11 | Multivariate Polynomial Ring in x, y over Integer Ring
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Integer Ring ; 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Integer Ring
+    in True 14 | Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring & 3 Rational Field
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; 6 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True TypeError
+Integer Ring & 1/2 Rational Field
+    add x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 7/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 7/2 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 7/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    in False TypeError
+Integer Ring & 1/7 Rational Field
+    add x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 22/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 22/7 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 22/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 20/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    in False TypeError
+Integer Ring & 3 Finite Field of size 7
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True TypeError
+Integer Ring & 0 Finite Field of size 7
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True TypeError
+Integer Ring & a Finite Field in a of size 7^2
+    add x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + (-a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (-a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in False TypeError
+Integer Ring & 3 Finite Field in a of size 7^2
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True TypeError
+Integer Ring & 3 Finite Field of size 5
+    add x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    sub x^2 - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    eq False ; False ; True
+    ne True ; True ; False
+    mul -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    in True TypeError
+Integer Ring & 5 Ring of integers modulo 6
+    add x^2 + 4*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; x^2 + 4*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    sub x^2 + 4*y + 4 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 4 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 5*x^2 + 2*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    in True TypeError
+Integer Ring & 3 Ring of integers modulo 14
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    sub x^2 + 10*y + 8 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 13*x^2 + 4*y + 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    in True TypeError
+Integer Ring & 10 Ring of integers modulo 49
+    add x^2 + 10*y + 7 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49 ; x^2 + 10*y + 7 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49 ; 13 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49
+    sub x^2 + 10*y + 36 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49 ; 48*x^2 + 39*y + 13 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49 ; 42 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 10*x^2 + 2*y + 19 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49 ; 10*x^2 + 2*y + 19 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 49
+    in True TypeError
+Integer Ring & b Finite Field in b of size 7^3
+    add x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    sub x^2 + 3*y + (-b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; -x^2 - 3*y + (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (-b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    eq False ; False ; False
+    ne True ; True ; True
+    mul b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    in False TypeError
+Integer Ring & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y + (-s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in False TypeError
+Integer Ring & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True TypeError
+Integer Ring & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add x^2 + 10*y + (i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; x^2 + 10*y + (i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; (i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    sub x^2 + 10*y + (-i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; -x^2 - 10*y + (i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; (-i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    eq False ; False ; False
+    ne True ; True ; True
+    mul i*x^2 + (10*i)*y + (-3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; i*x^2 + (10*i)*y + (-3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    in False TypeError
+Integer Ring & 1.414213562373095? Algebraic Field
+    add x^2 + 10*y - 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field ; x^2 + 10*y - 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    sub x^2 + 10*y - 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field ; -x^2 + (-10)*y + 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1.414213562373095?*x^2 + 14.14213562373095?*y - 4.242640687119285? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 1.414213562373095?*x^2 + 14.14213562373095?*y - 4.242640687119285? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    in False TypeError
+Integer Ring & 2 Algebraic Real Field
+    add x^2 + 10*y - 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; x^2 + 10*y - 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    sub x^2 + 10*y - 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; -x^2 - 10*y + 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    in True TypeError
+Rational Field & 3 Integer Ring
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; 6 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 3 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 0 Integer Ring
+    add x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 0 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 14 Integer Ring
+    add x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Rational Field ; 17 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 17 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 17 | Multivariate Polynomial Ring in x, y over Rational Field ; -11 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Rational Field ; 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 14 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 3 Rational Field
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Rational Field ; 6 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Rational Field
+    div 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Rational Field ; 3/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field ; 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 3 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 1/2 Rational Field
+    add x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 7/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 7/2 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 7/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Rational Field
+    div 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/2/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field ; 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 1/2 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 1/7 Rational Field
+    add x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Rational Field ; x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 22/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    sub x^2 + 10*y - 22/7 | Multivariate Polynomial Ring in x, y over Rational Field ; -x^2 - 10*y + 22/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 20/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Rational Field
+    div 7*x^2 + 70*y - 21 | Multivariate Polynomial Ring in x, y over Rational Field ; 1/7/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field ; 7*x^2 + 70*y - 21 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Multivariate Polynomial Ring in x, y over Rational Field
+    in True 1/7 | Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field & 3 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 0 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & a Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 3 Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 5 Ring of integers modulo 6
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 3 Ring of integers modulo 14
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & 10 Ring of integers modulo 49
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & b Finite Field in b of size 7^3
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False TypeError
+Rational Field & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y + (-s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div (1/2*s)*x^2 + (5*s)*y + (-3/2*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*s)*x^2 + (5*s)*y + (-3/2*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in False TypeError
+Rational Field & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True TypeError
+Rational Field & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add x^2 + 10*y + (i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; x^2 + 10*y + (i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; (i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    sub x^2 + 10*y + (-i - 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; -x^2 - 10*y + (i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; (-i + 3) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    eq False ; False ; False
+    ne True ; True ; True
+    mul i*x^2 + (10*i)*y + (-3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; i*x^2 + (10*i)*y + (-3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    div (-i)*x^2 + (-10*i)*y + (3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; i/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; (-i)*x^2 + (-10*i)*y + (3*i) | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I ; 0 | Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    in False TypeError
+Rational Field & 1.414213562373095? Algebraic Field
+    add x^2 + 10*y - 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field ; x^2 + 10*y - 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    sub x^2 + 10*y - 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field ; -x^2 + (-10)*y + 4.414213562373095? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 1.585786437626905? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1.414213562373095?*x^2 + 14.14213562373095?*y - 4.242640687119285? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 1.414213562373095?*x^2 + 14.14213562373095?*y - 4.242640687119285? | Multivariate Polynomial Ring in x, y over Algebraic Field
+    div 0.7071067811865475?*x^2 + 7.071067811865475?*y - 2.121320343559643? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 1.414213562373095?/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Algebraic Field ; 0.7071067811865475?*x^2 + 7.071067811865475?*y - 2.121320343559643? | Multivariate Polynomial Ring in x, y over Algebraic Field ; 0 | Multivariate Polynomial Ring in x, y over Algebraic Field
+    in False TypeError
+Rational Field & 2 Algebraic Real Field
+    add x^2 + 10*y - 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; x^2 + 10*y - 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    sub x^2 + 10*y - 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; -x^2 - 10*y + 5 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 1 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    div 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 2/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Algebraic Real Field ; 0 | Multivariate Polynomial Ring in x, y over Algebraic Real Field
+    in True TypeError
+Finite Field of size 7 & 3 Integer Ring
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & 0 Integer Ring
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & 14 Integer Ring
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & 3 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 1/2 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 1/7 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 3 Finite Field of size 7
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    div -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & 0 Finite Field of size 7
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    div ZeroDivisionError ; 0 | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; ZeroDivisionError ; ZeroDivisionError
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & a Finite Field in a of size 7^2
+    add x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + (-a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (-a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div (2*a - 2)*x^2 + (-a + 1)*y + (a - 1) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (2*a - 2)*x^2 + (-a + 1)*y + (a - 1) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in False TypeError
+Finite Field of size 7 & 3 Finite Field in a of size 7^2
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True TypeError
+Finite Field of size 7 & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 5 Ring of integers modulo 6
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 3 Ring of integers modulo 14
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & 10 Ring of integers modulo 49
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Finite Field of size 7 & b Finite Field in b of size 7^3
+    add x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    sub x^2 + 3*y + (-b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; -x^2 - 3*y + (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (-b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    eq False ; False ; False
+    ne True ; True ; True
+    mul b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    div (-2*b^2 + 2*b)*x^2 + (b^2 - b)*y + (-b^2 + b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; b/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (-2*b^2 + 2*b)*x^2 + (b^2 - b)*y + (-b^2 + b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    in False TypeError
+Finite Field of size 7 & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 1.414213562373095? Algebraic Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 7 & 2 Algebraic Real Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 3 Integer Ring
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 0 Integer Ring
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 14 Integer Ring
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 3 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 1/2 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 1/7 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 3 Finite Field of size 7
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 0 Finite Field of size 7
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div ZeroDivisionError ; 0 | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; ZeroDivisionError ; ZeroDivisionError
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & a Finite Field in a of size 7^2
+    add x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + (-a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (-a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div (2*a - 2)*x^2 + (-a + 1)*y + (a - 1) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (2*a - 2)*x^2 + (-a + 1)*y + (a - 1) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True a | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 3 Finite Field in a of size 7^2
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    div -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3/(x^2 + 3*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -2*x^2 + y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 5 Ring of integers modulo 6
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 3 Ring of integers modulo 14
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & 10 Ring of integers modulo 49
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 & b Finite Field in b of size 7^3
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 1.414213562373095? Algebraic Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field in a of size 7^2 & 2 Algebraic Real Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Integer Ring
+    add x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    sub x^2 - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    eq False ; False ; True
+    ne True ; True ; False
+    mul -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    in True -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5 & 0 Integer Ring
+    add x^2 + 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    sub x^2 + 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    in True 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5 & 14 Integer Ring
+    add x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    sub x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 + 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    eq False ; False ; False
+    ne True ; True ; True
+    mul -x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    in True -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5 & 3 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 1/2 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 1/7 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 0 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & a Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Finite Field of size 5
+    add x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    sub x^2 - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    eq False ; False ; True
+    ne True ; True ; False
+    mul -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2*x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    div 2*x^2 - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; (-2)/(x^2 + 2) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 2*x^2 - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+    in True -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5 & 5 Ring of integers modulo 6
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Ring of integers modulo 14
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 10 Ring of integers modulo 49
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & b Finite Field in b of size 7^3
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 1.414213562373095? Algebraic Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Finite Field of size 5 & 2 Algebraic Real Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 3 Integer Ring
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    sub x^2 + 10*y + 8 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 13*x^2 + 4*y + 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    in True 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+Ring of integers modulo 14 & 0 Integer Ring
+    add x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    sub x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 13*x^2 + 4*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    in True 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+Ring of integers modulo 14 & 14 Integer Ring
+    add x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    sub x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 13*x^2 + 4*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    in True 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+Ring of integers modulo 14 & 3 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 1/2 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 1/7 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 3 Finite Field of size 7
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True TypeError
+Ring of integers modulo 14 & 0 Finite Field of size 7
+    add x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    sub x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; -x^2 - 3*y + 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+    in True TypeError
+Ring of integers modulo 14 & a Finite Field in a of size 7^2
+    add x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y + (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + (-a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y + (a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; (-a + 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; False
+    ne True ; True ; True
+    mul a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; a*x^2 + (3*a)*y + (-3*a) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in False TypeError
+Ring of integers modulo 14 & 3 Finite Field in a of size 7^2
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; -x^2 - 3*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3*x^2 + 2*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+    in True TypeError
+Ring of integers modulo 14 & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 5 Ring of integers modulo 6
+    add x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    sub x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul x^2 + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    in True TypeError
+Ring of integers modulo 14 & 3 Ring of integers modulo 14
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    sub x^2 + 10*y + 8 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 13*x^2 + 4*y + 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+    in True 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14
+Ring of integers modulo 14 & 10 Ring of integers modulo 49
+    add x^2 + 3*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7 ; x^2 + 3*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7 ; 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7
+    sub x^2 + 3*y + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7 ; 6*x^2 + 4*y + 6 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7 ; 3*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 7
+    in True TypeError
+Ring of integers modulo 14 & b Finite Field in b of size 7^3
+    add x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; x^2 + 3*y + (b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    sub x^2 + 3*y + (-b - 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; -x^2 - 3*y + (b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; (-b + 3) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    eq False ; False ; False
+    ne True ; True ; True
+    mul b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3 ; b*x^2 + (3*b)*y + (-3*b) | Multivariate Polynomial Ring in x, y over Finite Field in b of size 7^3
+    in False TypeError
+Ring of integers modulo 14 & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 1.414213562373095? Algebraic Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 14 & 2 Algebraic Real Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 3 Integer Ring
+    add x^2 + 4*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; x^2 + 4*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    sub x^2 + 4*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3*x^2 + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    in True 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+Ring of integers modulo 6 & 0 Integer Ring
+    add x^2 + 4*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; x^2 + 4*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    sub x^2 + 4*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    in True 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+Ring of integers modulo 6 & 14 Integer Ring
+    add x^2 + 4*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; x^2 + 4*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    sub x^2 + 4*y + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 2*x^2 + 2*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 2*x^2 + 2*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    in True 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+Ring of integers modulo 6 & 3 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 1/2 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 1/7 Rational Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 3 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 0 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & a Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 3 Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 5 Ring of integers modulo 6
+    add x^2 + 4*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; x^2 + 4*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    sub x^2 + 4*y + 4 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 4 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 5*x^2 + 2*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 5*x^2 + 2*y + 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    in True 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+Ring of integers modulo 6 & 3 Ring of integers modulo 14
+    add x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    sub x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; 0 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    eq False ; False ; True
+    ne True ; True ; False
+    mul x^2 + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2
+    in True TypeError
+Ring of integers modulo 6 & 10 Ring of integers modulo 49
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & b Finite Field in b of size 7^3
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 1.414213562373095? Algebraic Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Ring of integers modulo 6 & 2 Algebraic Real Field
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    in False TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Integer Ring
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 0 Integer Ring
+    add x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 14 Integer Ring
+    add x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y + 11 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 17 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 17 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 17 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -11 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 14*x^2 + 140*y - 42 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Rational Field
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 1/2 Rational Field
+    add x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y - 5/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 7/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 7/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 7/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x^2 + 5*y - 3/2 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 2*x^2 + 20*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 1/7 Rational Field
+    add x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y - 20/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 22/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 22/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 22/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 20/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/7*x^2 + 10/7*y - 3/7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div 7*x^2 + 70*y - 21 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/7/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 7*x^2 + 70*y - 21 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 0 Finite Field of size 7
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & a Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Finite Field in a of size 7^2
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Finite Field of size 5
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 5 Ring of integers modulo 6
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Ring of integers modulo 14
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 10 Ring of integers modulo 49
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & b Finite Field in b of size 7^3
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    in False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & s Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y + (s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y + (-s - 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + (s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-s + 3) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; False
+    ne True ; True ; True
+    mul s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*x^2 + (10*s)*y + (-3*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div (1/2*s)*x^2 + (5*s)*y + (-3/2*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*s)*x^2 + (5*s)*y + (-3/2*s) | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & 3 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    add x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 10*y | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    sub x^2 + 10*y - 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -x^2 - 10*y + 6 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    eq False ; False ; True
+    ne True ; True ; False
+    mul 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*x^2 + 30*y - 9 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    div 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3/(x^2 + 10*y - 3) | Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/3*x^2 + 10/3*y - 1 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    in True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & i Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+    add TypeError ; TypeError ; TypeError
+    sub TypeError ; TypeError ; TypeError
+    eq False ; False ; False
+    ne True ; True ; True
+    mul TypeError ; TypeError
+    div TypeError ; TypeError ; TypeError ; TypeError
+    in False
+Rational Field 3 Integer Ring (1/3*x^2 + 10/3*y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Rational Field 9 | Multivariate Polynomial Ring in x, y over Rational Field False True
+Rational Field 0 Integer Ring ZeroDivisionError x^2 + 10*y - 3 | Multivariate Polynomial Ring in x, y over Rational Field 0 | Multivariate Polynomial Ring in x, y over Rational Field True True
+Rational Field 14 Integer Ring (1/14*x^2 + 5/7*y - 3/14, 0) 1 | Multivariate Polynomial Ring in x, y over Rational Field 196 | Multivariate Polynomial Ring in x, y over Rational Field False True
+Rational Field 3 Rational Field (1/3*x^2 + 10/3*y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Rational Field 9 | Multivariate Polynomial Ring in x, y over Rational Field False True
+Rational Field 1/2 Rational Field (2*x^2 + 20*y - 6, 0) 1 | Multivariate Polynomial Ring in x, y over Rational Field 1/4 | Multivariate Polynomial Ring in x, y over Rational Field False True
+Rational Field 1/7 Rational Field (7*x^2 + 70*y - 21, 0) 1 | Multivariate Polynomial Ring in x, y over Rational Field 1/49 | Multivariate Polynomial Ring in x, y over Rational Field False True
+Rational Field 3 Finite Field of size 7 TypeError TypeError TypeError TypeError TypeError
+Rational Field 0 Finite Field of size 7 TypeError TypeError TypeError TypeError TypeError
+Rational Field a Finite Field in a of size 7^2 TypeError TypeError TypeError TypeError TypeError
+Rational Field 3 Finite Field in a of size 7^2 TypeError TypeError TypeError TypeError TypeError
+Rational Field 3 Finite Field of size 5 TypeError TypeError TypeError TypeError TypeError
+Rational Field 5 Ring of integers modulo 6 TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 3 Integer Ring (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 False True
+Finite Field of size 7 0 Integer Ring ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 True True
+Finite Field of size 7 14 Integer Ring ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 True True
+Finite Field of size 7 3 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 1/2 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 1/7 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 3 Finite Field of size 7 (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 False True
+Finite Field of size 7 0 Finite Field of size 7 ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 True True
+Finite Field of size 7 a Finite Field in a of size 7^2 ((2*a - 2)*x^2 + (-a + 1)*y + (a - 1), 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field of size 7 3 Finite Field in a of size 7^2 (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field of size 7 3 Finite Field of size 5 TypeError TypeError TypeError TypeError TypeError
+Finite Field of size 7 5 Ring of integers modulo 6 TypeError TypeError TypeError TypeError TypeError
+Finite Field in a of size 7^2 3 Integer Ring (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field in a of size 7^2 0 Integer Ring ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 True True
+Finite Field in a of size 7^2 14 Integer Ring ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 True True
+Finite Field in a of size 7^2 3 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field in a of size 7^2 1/2 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field in a of size 7^2 1/7 Rational Field TypeError TypeError TypeError TypeError TypeError
+Finite Field in a of size 7^2 3 Finite Field of size 7 (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field in a of size 7^2 0 Finite Field of size 7 ZeroDivisionError x^2 + 3*y - 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 True True
+Finite Field in a of size 7^2 a Finite Field in a of size 7^2 ((2*a - 2)*x^2 + (-a + 1)*y + (a - 1), 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 (a - 3) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field in a of size 7^2 3 Finite Field in a of size 7^2 (-2*x^2 + y - 1, 0) 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 False True
+Finite Field in a of size 7^2 3 Finite Field of size 5 TypeError TypeError TypeError TypeError TypeError
+Finite Field in a of size 7^2 5 Ring of integers modulo 6 TypeError TypeError TypeError TypeError TypeError
+TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Rational Field'
+TypeError unsupported operand parent(s) for -: 'Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+TypeError unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Finite Field of size 5'
+TypeError unsupported operand parent(s) for //: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Rational Field'
+TypeError unsupported operand parent(s) for %: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Multivariate Polynomial Ring in x, y over Rational Field'
+TypeError unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+TypeError no common canonical parent for objects with parents: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Rational Field'
+TypeError no common canonical parent for objects with parents: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Finite Field of size 7'
+TypeError unsupported operand parent(s) for /: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Multivariate Polynomial Ring in x, y over Rational Field'
+ZeroDivisionError inverse of Mod(0, 7) does not exist
+ZeroDivisionError inverse of Mod(0, 7) does not exist
+ZeroDivisionError inverse of Mod(0, 7) does not exist
+TypeError self must be an integral domain
+TypeError self must be an integral domain
+Integer Ring [False, True, True, True, True, True, True, False]
+Rational Field [True, True, False, False, True, False, True, False]
+Finite Field of size 7 [False, True, True, False, False, True, True, False]
+Finite Field in a of size 7^2 [False, True, True, False, False, True, True, False]
+Finite Field of size 5 [False, True, False, False, False, False, True, False]
+Ring of integers modulo 14 [False, True, True, True, False, True, True, False]
+Ring of integers modulo 6 [False, True, False, True, False, False, True, False]
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? [True, True, False, False, True, False, True, False]
+(x, 3*x) (x, 3*x) (1/x, 3/x) (-2, 1)
+ZeroDivisionError inverse of Mod(0, 7) does not exist
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']

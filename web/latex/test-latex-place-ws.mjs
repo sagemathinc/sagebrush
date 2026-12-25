@@ -1,0 +1,67 @@
+// ci: checks.3 order=109 runner=bun
+// The LaTeX editor's workspace for a file of a place (web/latex/place-ws.ts: a host's folders, or My files, through the
+// Agents page): over a stand-in place (a Map of files with etags, or without them, as My files is), the terms the
+// editor's page uses: the document by its fid; a read's revision, and the same one for the same version; a write over
+// the revision read, and a conflict over another; create, and "exists"; nothing outside the document's folder; a change
+// told of a file, or of its folder, as an op for each file the page has looked at there.
+//   bun web/latex/test-latex-place-ws.mjs
+import { join } from "node:path";
+const { placeWorkspace } = await import(join(new URL(".", import.meta.url).pathname, "place-ws.ts"));
+let failures = 0, passes = 0;
+const ok = (c, msg, d) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && d !== undefined ? "  " + JSON.stringify(d).slice(0, 300) : "")); if (c) passes++; else failures++; };
+const enc = (t) => new TextEncoder().encode(t), dec = (b) => new TextDecoder().decode(b);
+const throws = async (p) => { try { await p; return null; } catch (e) { return e; } };
+
+/** A place: files by path, each with an etag (or none, `etags` false); its change listener; what it was asked. */
+function place(files, etags = true) {
+  let n = 0;
+  const f = new Map(Object.entries(files).map(([p, t]) => [p, { bytes: enc(t), etag: "e" + ++n }]));
+  const listeners = new Set(), asked = [];
+  const bridge = {
+    hello: async () => ({}),
+    read: async (p) => { asked.push(["read", p]); const x = f.get(p); return x ? { bytes: x.bytes, ...(etags ? { etag: x.etag } : {}) } : null; },
+    stat: async (p) => { asked.push(["stat", p]); const x = f.get(p); return x ? { size: x.bytes.length, ...(etags ? { etag: x.etag } : {}) } : null; },
+    write: async (p, bytes, o) => {
+      asked.push(["write", p]);
+      const x = f.get(p);
+      if (o.create && x) return { exists: true };
+      if (etags && o.etag && x && x.etag !== o.etag) return { conflict: true };
+      const etag = "e" + ++n;
+      f.set(p, { bytes, etag });
+      return etags ? { etag } : {};
+    },
+    list: async (p) => [...f.keys()].filter((k) => k.slice(0, k.lastIndexOf("/")) === p).map((k) => ({ name: k.split("/").pop(), kind: "file", size: f.get(k).bytes.length })),
+    act() {},
+    onChange: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
+  };
+  return { f, bridge, asked, tell: (p) => { for (const cb of listeners) cb(p); }, change: (p, t) => f.set(p, { bytes: enc(t), etag: "e" + ++n }) };
+}
+const DOC = "/home/u/paper/main.tex", FID = "0123456789abcdef";
+for (const etags of [true, false]) {
+  const what = etags ? "a host (etags)" : "My files (no etags)";
+  const P = place({ [DOC]: "\\documentclass{article}\\input{intro}", "/home/u/paper/intro.tex": "Intro.", "/home/u/secret.txt": "no" }, etags);
+  const ws = placeWorkspace(P.bridge, FID, { path: DOC, address: "lite:" + DOC, place: "lite", label: "lite", acts: [] });
+  const at = await ws.pathOfFile(FID);
+  ok(at.ok && at.path === DOC && at.entry.fid === FID && (await ws.pathOfFile("ffff")).ok === false, `${what}: the document by its fid, and nothing by another`, at);
+  const r1 = await ws.readUpTo(DOC, 1 << 20), r2 = await ws.readUpTo(DOC, 1 << 20);
+  ok(dec(r1.content).includes("documentclass") && r1.entry.fid === FID && r1.entry.rev === r2.entry.rev, `${what}: a read, its revision the same for the same version`, [r1.entry, r2.entry]);
+  const s1 = await ws.stat("/home/u/paper/intro.tex"), s2 = await ws.stat("/home/u/paper/intro.tex");
+  ok(s1 && s1.kind === "file" && s1.updated === s2.updated && s1.fid === s2.fid && (await ws.stat("/home/u/paper/none.tex")) === undefined, `${what}: a sibling's stat, the same twice; a missing one undefined`, [s1, s2]);
+  ok((await ws.stat("/home/u/secret.txt")) === undefined && (await throws(ws.readUpTo("/home/u/secret.txt", 99)))?.code === "forbidden" && (await throws(ws.write("/home/u/secret.txt", enc("x"), {})))?.code === "forbidden", `${what}: nothing outside the document's folder (stat, read, write)`);
+  ok((await throws(ws.readUpTo(DOC, 5)))?.code === "limit", `${what}: a read past its bound refused (limit)`);
+  const w = await ws.write(DOC, enc("mine"), { fid: FID, base: r1.entry.rev });
+  ok(dec(P.f.get(DOC).bytes) === "mine" && w.rev !== r1.entry.rev, `${what}: a write over the revision read: written, a new revision`, w);
+  const r3 = await ws.readUpTo(DOC, 1 << 20);
+  ok(r3.entry.rev === w.rev, `${what}: read again, its revision the write's`, [r3.entry.rev, w.rev]);
+  P.change(DOC, "theirs, written elsewhere");
+  const c = await throws(ws.write(DOC, enc("mine again"), { fid: FID, base: w.rev }));
+  ok(c?.code === "conflict" && dec(P.f.get(DOC).bytes) === "theirs, written elsewhere", `${what}: a write over a revision that isn't the place's now: a conflict, theirs kept`, c?.message);
+  ok((await throws(ws.createByPerson("/home/u/paper/intro.tex", { content: enc("x") })))?.code === "exists" && (await ws.createByPerson(DOC + ".comments.json", { content: enc("{}") })).path === DOC + ".comments.json", `${what}: create: "exists" for one there, made for one that isn't`);
+  const seen = [];
+  ws.watch((ch) => seen.push(...ch.ops.map((o) => o.path)));
+  P.tell("/home/u/paper/intro.tex");
+  P.tell("/home/u/paper");
+  ok(seen[0] === "/home/u/paper/intro.tex" && seen.includes(DOC) && seen.filter((p) => p === "/home/u/paper/intro.tex").length === 2 && !seen.includes("/home/u/secret.txt"), `${what}: a change of a file: its op; of its folder: one for each file looked at there`, seen);
+}
+console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
+process.exit(failures ? 1 : 0);

@@ -19,6 +19,16 @@
   "owner": "file formats/runtime",
   "row": "inv-32"
  },
+ "lib/_matlab_mat.py :: _array :: body = (_elem(miUINT32, struct.pack(\"<II\", 5 | ((fl | gl) << 8), nzmax)) + _elem(miINT32, _pack(\"i\", dims)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a MAT-file format field, load's bound on decompressed data and save -ascii's warning, moved with load and save into this module"
+ },
+ "lib/_matlab_mat.py :: _ascii :: _m.warning_(\"Attempt to write an unsupported data type to an ASCII file. Variable '%s' not written to file.\" % n) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a MAT-file format field, load's bound on decompressed data and save -ascii's warning, moved with load and save into this module"
+ },
  "lib/_matlab_mat.py :: _inflate :: at most budget bytes\"\"\" #0": {
   "class": "1",
   "owner": "file formats/runtime",
@@ -58,5 +68,20 @@
   "class": "1",
   "owner": "file formats/runtime",
   "row": "inv-32"
+ },
+ "lib/_matlab_mat.py :: entries :: budget -= len(inner) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a MAT-file format field, load's bound on decompressed data and save -ascii's warning, moved with load and save into this module"
+ },
+ "lib/_matlab_mat.py :: entries :: budget = MAX_INFLATED #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a MAT-file format field, load's bound on decompressed data and save -ascii's warning, moved with load and save into this module"
+ },
+ "lib/_matlab_mat.py :: entries :: inner = _inflate(payload, budget) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a MAT-file format field, load's bound on decompressed data and save -ascii's warning, moved with load and save into this module"
  }
 }

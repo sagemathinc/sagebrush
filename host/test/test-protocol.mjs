@@ -3,6 +3,7 @@
 //   bun host/test/test-protocol.mjs
 // ci: checks.1 order=50 runner=bun
 import { familyOf, negotiate, PROTOCOL, rangeOf, unwrapKey, wrapAad, wrapKey, WRAP_ALGS, WrapContextError } from "../src/protocol.ts";
+import { readFileSync } from "node:fs";
 import { check } from "./kit.mjs";
 
 const { ok, done } = check("protocol");
@@ -66,7 +67,7 @@ for (const [what, ctx] of [
   ["a missing key", { ...base, key: undefined }],
 ]) { let e = null; try { wrapAad(ctx); } catch (x) { e = x; } ok(e instanceof WrapContextError, `refused: ${what}`, e?.message); }
 // boundaries (a mutation sweep, Dec 20)
-ok(familyOf("ping") === null && familyOf("chat") === null, "a name with no dot that isn't a family itself: none");
+ok(familyOf("ping") === "P1" && familyOf("pong") === null && familyOf("chat") === null, "a name with no dot that isn't a family itself: none");
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 28)); } catch (x) { e = x; } ok(e instanceof WrapContextError && /too short/.test(e.message), "28 bytes: too short to be a wrap", e?.message); }
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 29)); } catch (x) { e = x; } ok(e && !(e instanceof WrapContextError), "29 bytes (format, nonce, tag): long enough to try, and then fails to open", e?.message); }
 // (review #4: ill-formed Unicode is refused, never encoded as U+FFFD)
@@ -78,4 +79,17 @@ for (const bits of [128, 192]) {
   let e2 = null; try { await unwrapKey(k, base, sealed); } catch (x) { e2 = x; }
   ok(e1 instanceof WrapContextError && e2 instanceof WrapContextError, `a ${bits}-bit AES-GCM key is refused for format 0x01 (wrap and unwrap)`, [e1?.message, e2?.message]);
 }
+// ---- the volume key's vector, shared with the page and the CLI (made by Node's crypto: test/e2e-vectors/gen-volume-key.mjs)
+{
+  const V = JSON.parse(readFileSync(new URL("../../web/workspace/e2e/vectors/volume-key.json", import.meta.url), "utf8"));
+  const un = (s) => new Uint8Array(Buffer.from(s, "hex"));
+  const keyOf = (c) => crypto.subtle.importKey("raw", un(c.kWrap), "AES-GCM", false, ["encrypt", "decrypt"]);
+  for (const c of V.cases) {
+    const { alg, ...ctx } = c.context;
+    ok(hex(wrapAad(ctx, alg)) === c.aad && hex(await unwrapKey(await keyOf(c), ctx, un(c.sealed))) === c.mk, `the volume-key vector, epoch ${c.epoch}: its context's encoding, and the key opens`);
+  }
+  const k = await keyOf(V.cases[0]), { alg: _, ...ctx } = V.cases[0].context;
+  for (const n of V.negatives) { let opened = false; try { await unwrapKey(k, ctx, un(n.sealed)); opened = true; } catch {} ok(!opened, `the volume-key vector: doesn't open when ${n.note}`); }
+}
+
 done();

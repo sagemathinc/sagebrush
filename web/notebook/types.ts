@@ -21,7 +21,7 @@ export interface Cell {
   outputs?: Output[];
   /** The prompt number. Reactive notebooks use the one-based code position, classic notebooks the run count. */
   n?: number | string | null;
-  attachments?: Record<string, Record<string, string>> | null;
+  attachments?: Record<string, Record<string, string | string[]>> | null;
   /** A code cell's last run time in ms (estimates of stale cells; the time
    * limit's choices after a reload).  In .ipynb: metadata.sagebrush.ms. */
   ms?: number | null;
@@ -108,6 +108,8 @@ export interface Notebook {
   saved(): Promise<void>;
   /** Saved and recorded here (a revert). A whole workspace write passes stored to preserve its supplied counts. */
   replace(doc: NotebookDoc, opts?: { stored?: boolean }): void;
+  /** A replacement that couldn't be saved undone: `was` shown again, but for what changed here since `wrote`, the document as it left it. */
+  takeBack(was: NotebookDoc, wrote: NotebookDoc): void;
   attach(store: Store): Promise<NotebookDoc>;
   detach(): void;
   setMeta(patch: object): void;

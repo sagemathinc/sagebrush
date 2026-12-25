@@ -15,8 +15,20 @@ mpmath were only ever run, as oracles, to produce the reference values in `tests
   the module. It uses $\Gamma(-m+\varepsilon) = \Gamma(1+\varepsilon) / (\varepsilon \prod_{j=1}^m (\varepsilon - j))$
   and the series for $\ln\Gamma(1+\varepsilon)$ in $\zeta(k)$ (A&S 6.1.33). The values of $\zeta(2), \dots, \zeta(12)$
   are the standard ones (A&S table 23.3).
-- $\Gamma(a, z)$ otherwise: Legendre's continued fraction (A&S 6.5.31), evaluated by the modified Lentz
-  method (Press, Teukolsky, Vetterling and Flannery, *Numerical Recipes*, 3rd ed., section 5.2).
+- $\Gamma(a, z)$ otherwise: Legendre's continued fraction (A&S 6.5.31, DLMF 8.9.2), $\Gamma(a, z) = z^a e^{-z} F$,
+  $F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - \cdots)))$ with $b_n = z + 2n + 1 - a$, $c_n = n(n - a)$, in two passes. The forward
+  one, $A_n = b_n A_{n-1} - c_n A_{n-2}$ (DLMF 3.10.5), finds the number of terms: by the determinant formula (DLMF
+  1.12(ii)) step $n$ changes $1/F$ by $-P_n/(A_{n-1}A_n)$, $P_n = c_1 \cdots c_n$, and what follows it is estimated by
+  $P_n c_{n+1}/(b_{n+1} - 2y)$, $y = c_{n+1}A_{n-1}/A_n$, for $A_n = 1$. The backward one, $Q_{n-1} = b_{n-1}Q_n -
+  c_n Q_{n+1}$, gives the value.
+- Late convergence, found in testing: the fixed points of $r = b_n - c_n/r$ are $(B \pm s)/2$ with $B = z - a + 2n$ and
+  $s^2 = (z - a)^2 + 4nz$. The convergents start along $s = z - a$, and $F$ belongs to $s \sim 2\sqrt{nz}$. Where
+  $\mathrm{Re}((z - a)\overline{\sqrt z}) < 0$, their differences fall, rise again and only then fall for good. In between the convergents
+  are near $F - \Gamma(a)z^{-a}e^z$ (seen numerically, not proved). Both passes are then run in double-double
+  arithmetic (sums and products of pairs by the steps of Algorithms 6 and 10 of Joldes, Muller and Popescu, ACM TOMS
+  44(2), 2017; written without the paper open, compared with it afterwards, and checked against exact rational
+  arithmetic on 150,000 random pairs, near-cancelling sums among them); where the first fall goes below a double's rounding, $\Gamma(a)z^{-a}e^z$ is added by Stirling's series
+  (DLMF 5.11.1), its exponent for small $d = (z - a)/a$ as $a(d - \ln(1 + d))$ by the power series.
 - Where the series hands over to the continued fraction ($|z| = |a|$) was measured against mpmath on
   the rays the L-series uses. The measurements are recorded in the module.
 

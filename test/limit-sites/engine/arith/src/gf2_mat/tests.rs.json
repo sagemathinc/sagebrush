@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/gf2_mat/tests.rs :: allowance_meter_and_stop :: assert_eq!(product_words(usize::MAX, 65, 1, 0), None); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(2) matrices)",
+  "reason": "Test assertion for packed size overflow or ledger refusal. It imposes no limit."
+ }
+}

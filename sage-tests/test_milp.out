@@ -19,3 +19,112 @@ MIPSolverException: HiGHS: Problem is infeasible
 MIPSolverException: HiGHS: Problem is infeasible
 MIPSolverException: HiGHS: Problem is unbounded or infeasible
 MIPSolverException: HiGHS: Problem is unbounded
+3.0
+3.0
+3.0
+3.0
+2.0
+[0, 1]
+0.0
+[0, 1]
+0.0
+[0, 1]
+MIPSolverException HiGHS: Problem is infeasible
+[0, 1]
+0.0
+ValueError min and max must not be specified for (in)equalities
+ValueError argument must be a linear function or constraint, got False
+ValueError argument must be a linear function or constraint, got [x_0 <= 0]
+ValueError inequality != is not allowed, use one of <=, ==, >=
+ValueError cannot mix equations and inequalities
+ValueError cannot mix equations and inequalities
+ValueError incorrectly chained inequality
+0 True
+1.0 True True
+0.0 0.0
+4.0
+-3.0 0.0
+True False
+True
+True 2.0
+True
+TypeError
+ValueError Exactly one of the available types has to be True
+IndexError 1 does not index a component of MIPVariable with 1 real component
+IndexError 0 does not index a component of MIPVariable with 0 real components
+x_0 [0, 1]
+[2, 3]
+[(None, ([0], [-1.0]), 0.0), (None, ([0], [1.0]), 1.0), (0.0, ([1, 0], [1.0, -1.0]), 0.0), (1.0, ([0], [1.0]), 1.0)]
+MIPSolverException HiGHS: Failed to add constraint
+ValueError min and max arguments are required to be constants
+ValueError min and max arguments are required to be constants
+ValueError invalid variable index 2
+4
+2.0
+1.0
+[2, 3]
+0.5
+[4, 5]
+0.25
+0.0
+AttributeError 'list' object has no attribute 'dict'
+0.0
+1.0
+2.0
+1.0
+None None [(None, ([0], [1.0]), None), (None, ([1], [1.0]), None)]
+1.0
+1
+[[], [], [1], [2], [3], []]
+[3]
+1.0 1.0
+1.0 1.0
+1.0 1.0
+4.0 4.0
+3.0
+2.0
+MIPSolverException HiGHS: Problem is infeasible
+2.0
+3.0
+2.0
+MIPSolverException HiGHS: Failed to add constraint
+MIPSolverException HiGHS: Failed to add constraint
+4.0
+0.99999998
+MIPSolverException HiGHS: Problem is infeasible
+1.0 1.0
+0.0
+2.0 [1.0, 1.0]
+[[0], [1], [], []]
+2
+3.0
+MIPSolverException HiGHS: Problem is infeasible
+MIPSolverException HiGHS: Problem is infeasible
+0.0
+0.0 4.0 0.0 0.0 None
+[(0.0, 1.0, True), (0.0, 1.0, True)]
+True True
+[0, 1] 0.0
+ValueError min and max arguments are required to be constants
+0.0
+0.0
+[0, 1] 1.0 [1.0, 0.0]
+[0, 1] 0.0 [0.0, 0.0]
+[0, 1] 0.0 [0.0, 0.0]
+[0, 1] 0.0 [0.0, 0.0]
+ValueError cannot mix equations and inequalities
+1.0
+KeyError 2*x_0
+KeyError 2*x_0
+KeyError 1 + x_0
+MIPSolverException HiGHS: Failed to set variable upper bound
+MIPSolverException HiGHS: Failed to set variable lower bound
+None 1.0 1.0
+0.0 0.0
+2.0
+0.0 2.0
+0.0 1.0
+0.0 2.0
+0.0
+MIPSolverException HiGHS: Problem is infeasible
+7.0

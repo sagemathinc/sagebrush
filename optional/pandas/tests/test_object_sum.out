@@ -1,0 +1,53 @@
+== int
+3
+== int.keep
+nan
+== whole
+3
+== whole.keep
+3
+== float
+3.5
+== float.keep
+nan
+== str
+'ab'
+== str.keep
+'ab'
+== str-none
+!! TypeError: can only concatenate str (not "int") to str
+== str-none.keep
+nan
+== none-str
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== none-str.keep
+nan
+== tuple
+(1, 2)
+== tuple.keep
+(1, 2)
+== tuple-none
+!! TypeError: can only concatenate tuple (not "int") to tuple
+== tuple-none.keep
+nan
+== bool
+2
+== bool.keep
+nan
+== all
+0
+== all.keep
+nan
+== big
+1000000000000000000000000000000
+== big.keep
+nan
+== empty
+0
+== empty.keep
+0
+== frame
+
+a     1
+b    xy
+dtype: object

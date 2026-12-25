@@ -1,0 +1,47 @@
+{
+ "engine/ap/src/fball.rs :: mag_up :: up_abs(mm.to_u64().map(|x| x as u128).unwrap_or(u128::MAX), e) #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mid_abs :: const MAX_WP: u64 = PREC3 as u64 - 8; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_i64 :: const MAX_WP: u64 = PREC as u64 - 8; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_i64 :: const MAX_WP: u64; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_wide :: let (a1, a0) = (a >> 64, a & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_wide :: let (b1, b0) = (b >> 64, b & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_wide :: let lo = (p00 & u64::MAX as u128) | (mid << 64); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: mul_wide :: let mid = (p00 >> 64) + (p01 & u64::MAX as u128) + (p10 & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/fball.rs :: three_limb_operations_enclose_the_exact_results :: let x = [u64::MAX, u64::MAX, (1u64 << 60) - 1]; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ }
+}

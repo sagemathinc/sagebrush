@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import operator as _operator
 import random as _random
 
 
@@ -630,6 +631,28 @@ class _Cartesian:
         return e
 
 
+def _count_range(number, name):
+    """(number, number) for an integer; a list or tuple (least, most) as it
+    was given, as in Sage (rounding 9/2 down to 4 would hide that it is too
+    many); ValueError for anything else (1.5 errors were 1), a residue such
+    as Mod(1, 4) too."""
+    if isinstance(number, (list, tuple)):
+        return number
+    try:
+        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+            _operator.index(number)
+            return (number, number)
+    except TypeError:
+        pass
+    raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
+
+
+def _random_number(ends):
+    """A random integer from ends[0] to ends[1]; a TypeError if one is no
+    integer (random.randint has a ValueError before Python 3.12)."""
+    return _random.randint(*map(_operator.index, ends))
+
+
 class StaticErrorRateChannel(Channel):
     """A channel adding a fixed number of errors (or a number in a range).
 
@@ -640,10 +663,9 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        if isinstance(number_errors, (list, tuple)):
-            number_errors = (int(number_errors[0]), int(number_errors[1]))
-        else:
-            number_errors = (int(number_errors), int(number_errors))
+        number_errors = _count_range(number_errors, "number_errors")
+        if number_errors[1] > space.dimension():
+            raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
         self._number_errors = number_errors
 
@@ -673,7 +695,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random_number(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -691,33 +713,38 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = int(number_errors)
-        self._nr = int(number_erasures)
+        self._ne = _count_range(number_errors, "number_errors")
+        self._nr = _count_range(number_erasures, "number_erasures")
         n = int(space.dimension())
+        if self._ne[1] + self._nr[1] > n:
+            raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
         Channel.__init__(self, space, _Cartesian([space, _sa().VectorSpace(_sa().GF(2), n)]))
 
     def _repr_(self):
-        return "Error-and-erasure channel creating %d errors and %d erasures of input space %s and output space %s" % (self._ne, self._nr, self._input_space, self._output_space)
+        return "Error-and-erasure channel creating %s errors and %s erasures of input space %s and output space %s" % (
+            format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
-        """The number of errors.
+        """The number of errors (or the range).
 
         EXAMPLES::
 
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_errors()
             (1, 1)
         """
-        return (self._ne, self._ne)
+        return self._ne
 
     def number_erasures(self):
-        """The number of erasures.
+        """The number of erasures (or the range).
 
         EXAMPLES::
 
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_erasures()
             (2, 2)
+            sage: channels.ErrorErasureChannel(GF(7)^5, 1, (0, 2)).number_erasures()
+            (0, 2)
         """
-        return (self._nr, self._nr)
+        return self._nr
 
     def transmit_unsafe(self, message):
         """Transmit (the received word, the erasure vector).
@@ -731,12 +758,13 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        pos = _random.sample(range(n), self._ne + self._nr)
+        errors, erasures = _random_number(self._ne), _random_number(self._nr)
+        pos = _random.sample(range(n), errors + erasures)
         nonzero = [x for x in _elements(F) if x != 0]
-        for i in pos[:self._ne]:
+        for i in pos[:errors]:
             w[i] = w[i] + _random.choice(nonzero)
         er = [0] * n
-        for i in pos[self._ne:]:
+        for i in pos[errors:]:
             w[i] = F(0)
             er[i] = 1
         return (_vector(F, w), _vector(_sa().GF(2), er))
@@ -1413,6 +1441,11 @@ class HammingCode(AbstractLinearCode):
     def __init__(self, base_field, order):
         if not isinstance(order, int):
             raise ValueError("order has to be a Sage Integer or a Python int")
+        if not base_field.is_field():
+            raise ValueError("'base_field' must be a field (and %s is not one)" % (base_field,) if base_field.is_finite()
+                             else "base_field has to be a finite field")
+        if not base_field.is_finite():
+            raise ValueError("base_field has to be a finite field")
         r, q = int(order), int(base_field.order())
         if r < 0:
             raise TypeError("no conversion of this rational to integer")
@@ -1433,6 +1466,10 @@ class HammingCode(AbstractLinearCode):
         F, r = self._base_field, self._order
         if not r:
             raise ValueError("n (=-1) must be nonnegative")
+        from _sage_frac import QuotientRing_
+        if isinstance(F, QuotientRing_):
+            # (GF(5)[x]/(x^2 + 2) as a quotient ring; GF(25) has them, as in Sage)
+            raise TypeError("unable to enumerate points over %s" % (F,))
         _admit_size(F, r, self._length, 2)  # columns and the transposed matrix
         q = int(F.order())
         els = _elements(F)
@@ -1462,6 +1499,14 @@ class HammingCode(AbstractLinearCode):
         if self._H is None:
             self._H = self._build_parity_check()
         return self._H
+
+    def __eq__(self, other):
+        # (known without the matrix, which a quotient ring has not)
+        if isinstance(other, HammingCode) and (self._base_field, self._order) == (other._base_field, other._order):
+            return True
+        return super().__eq__(other)
+
+    __hash__ = AbstractLinearCode.__hash__
 
     def minimum_distance(self, algorithm=None):
         """3.
@@ -2512,6 +2557,13 @@ class LinearRankMetricCode(AbstractLinearCode):
     def __init__(self, generator, sub_field=None, basis=None):
         G = generator
         F = G.base_ring()
+        if not F.is_field():
+            raise ValueError("'generator' must be defined on a field (not a ring)")
+        if sub_field is not None and not sub_field.is_field():
+            raise ValueError("'sub_field' must be a field (and %s is not one)" % (sub_field,))
+        if not F.is_finite() or sub_field is not None and (
+                not sub_field.is_finite() or sub_field.characteristic() != F.characteristic()):
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
         r = G.rank()
         if r < G.nrows():
@@ -2523,12 +2575,14 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._generator_matrix = G
         self._dimension = r
         p = int(F.characteristic())
-        self._sub = sub_field or _sa().GF(p)
+        self._sub = _sa().GF(p) if sub_field is None else sub_field
         q = int(self._sub.order())
         Q = int(F.order())
         m = 0
         while q ** m < Q:
             m += 1
+        if q ** m != Q:
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         self._m = m
         z = F.gen() if Q != q else F(1)
         # (the matrix form uses the power basis 1, z, ..., as Sage 10.10's does whatever basis is given: with
@@ -2740,14 +2794,28 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
+    if not isinstance(key, list):
+        raise TypeError("key must be a list")
+    # (the coefficients' common parent, that of their sum: 1 and GF(7)(1) meet in GF(7))
+    try:
+        P = _sa().parent(sum(key[1:], key[0]))
+        finite = P.is_field() and P.is_finite()
+    except (AttributeError, IndexError, TypeError):
+        finite = False
+    if not finite:
+        raise TypeError("universe of sequence must be a finite field")
+    # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
+    n = max(int(_sa()._index_value(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
     k = len(fill)
     s = list(fill)
-    while len(s) < int(n):
-        t = key[0] * s[-k]
+    # (a term's successor is computed with it, so that a key shorter than the
+    # fill is an error for every n > 0, as in Sage)
+    for i in range(n):
+        t = key[0] * s[i]
         for j in range(1, k):
-            t = t + key[j] * s[-k + j]
+            t = t + key[j] * s[i + j]
         s.append(t)
-    return s[:int(n)]
+    return s[:n]
 
 
 def lfsr_autocorrelation(L, p, k):
@@ -2759,7 +2827,11 @@ def lfsr_autocorrelation(L, p, k):
         sage: lfsr_autocorrelation(s, 15, 7), lfsr_autocorrelation(s, 15, 0)
         (4/15, 8/15)
     """
-    p, k = int(p), int(k)
+    if p is None or k is None:
+        raise TypeError("the period and the shift must be integers, not None")
+    p, k = int(_sa()._index_value(p)), int(_sa()._index_value(k))
+    if p <= 0:
+        return _sa().Integer(0)
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
     return _sa()._q(Fraction(tot, p))

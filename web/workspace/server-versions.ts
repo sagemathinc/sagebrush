@@ -38,5 +38,5 @@ export async function serverVersionBytes(v: Pick<ServerVersion, "sha256" | "size
 /** Restore `v` over the file shown (`e`, as it was shown): the server's bytes, checked, written by the workspace. */
 export async function restoreServerVersion(w: Workspace, e: Entry, v: ServerVersion, fetchImpl: typeof fetch = fetch): Promise<Entry> {
   const bytes = await serverVersionBytes(v, fetchImpl);
-  return (await w.write(e.path, bytes, { base: e.rev ?? 0, fid: e.fid })).entry;
+  return (await w.write(e.path, bytes, { base: e.rev ?? 0, fid: e.fid, over: true })).entry;
 }

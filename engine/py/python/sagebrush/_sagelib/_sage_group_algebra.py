@@ -8,7 +8,7 @@ import operator
 from fractions import Fraction
 from itertools import islice
 
-from sage_permgroup import (PermutationGroup, _GenericPermutationGroup, PermutationGroupElement, SymmetricGroup,
+from sage_permgroup import (_Generated, _Subgroup, PermutationGroup, PermutationGroupElement, SymmetricGroup,
                             AlternatingGroup, DihedralGroup, _Int, _ParentCache, _parse_cycles)
 from _sage_poly import QQ, ZZ
 from _sage_matrix import CC
@@ -36,6 +36,9 @@ def GroupAlgebra(G, R=ZZ):
     from _sage_ff import IntegerModRing_
     if not isinstance(G, PermutationGroup):
         raise NotImplementedError("expected a finite permutation group")
+    if G._labels is not None:
+        # The basis is written in the points 1..n.
+        raise NotImplementedError("group algebra of a permutation group on a domain other than 1..n")
     if R not in (ZZ, QQ, CC, _RR()) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
@@ -67,7 +70,7 @@ def _generators(G):
         return G.gen(0), G(list(range(n, 0, -1)))
     if isinstance(G, AlternatingGroup) and n >= 5:
         return G(tuple(range(1, n + n % 2))), G((n-2, n-1, n))
-    if type(G) is _GenericPermutationGroup or isinstance(G, DihedralGroup):
+    if type(G) is _Generated or isinstance(G, DihedralGroup):
         return tuple(sorted(set(G.gens())))
     return tuple(dict.fromkeys(G.gens()))
 
@@ -96,8 +99,7 @@ def _transversals(G):
                     reps.append(h*g)
         factors.append(reps)
         size += len(reps)
-        # (the automorphism group of a graph acts on its vertices, not 1..n)
-        H = H.stabilizer(H._labels[i] if hasattr(H, "_labels") else i+1)
+        H = H.stabilizer(i+1)
     return factors
 
 
@@ -222,8 +224,7 @@ def _basis_keys(G):
             v, t = a*b, r*a
             factors = [[G.one(), r.inverse()*v*r, v, r**2],
                        [G.one(), t.inverse(), t], [G.one(), b]]
-        elif ((type(G) is _GenericPermutationGroup or hasattr(G, "_labels"))
-              and gens and G.is_abelian()):
+        elif type(G) in (_Generated, _Subgroup) and gens and G.is_abelian():
             factors = _abelian_keys(G, gens)
             if factors and not isinstance(factors[0], list):
                 yield from factors
