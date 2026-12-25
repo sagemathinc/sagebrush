@@ -112,10 +112,6 @@ def _name(e):
     return e._s.partition(":")[2][:int(e._s[1:].partition(":")[0])] if e._s[:1] == "F" else ""
 
 
-def _contains_gamma(e):
-    return _name(e) in ("gamma", "factorial") or any(_contains_gamma(o) for o in e.operands())
-
-
 def _rational(e):
     """e as an exact rational number, or None."""
     p = _number(e)
@@ -661,6 +657,8 @@ class _Doubles:
                 raise _OutOfRange
             return _Fraction(b) ** n
         if not isinstance(b, complex) and not isinstance(n, complex) and b < 0 and n != _math.floor(n):
+            if self.exact:
+                raise _Mixed
             r, twice = self.power(-b, float(n)), 2 * n
             if twice == _math.floor(twice):
                 return complex(0, r if twice % 4 == 1 else -r)
@@ -685,7 +683,7 @@ class _Doubles:
             return lambda x: x
         if op == _POW:
             base, n = ops
-            if exact and not (isinstance(_python(base), float) or isinstance(_python(n), int)):
+            if exact and not (isinstance(_python(base), float) or isinstance(_python(n), int) or _exact(n)[1]):
                 raise _Mixed
             if base._s == "ce":
                 fn = self.function(n)
@@ -918,6 +916,14 @@ def _long_expand(e):
     return any(_long_expand(o) for o in e.operands())
 
 
+def _jumps(e, v):
+    """Is there a function of v in e that isn't known to be continuous, as floor?"""
+    if _has(e, v) and _name(e) not in ("", "sin", "cos", "tan", "arctan", "sinh", "cosh", "tanh", "log",
+                                       "erf", "abs", "gamma", "factorial", "binomial"):
+        return True
+    return any(_jumps(o, v) for o in e.operands())
+
+
 def _high_power(e, v):
     """Is there a power of v in e whose exponent is a number past MAX_DEGREE?"""
     ops = e.operands()
@@ -1032,23 +1038,14 @@ def sum_range(f, v, a, b, closes=None):
     keep = None if symbolic or free else _constants(fx, v)
     if floats and count <= MAX_POINTS and (free or not (symbolic and closes and closes(fx))):
         start = _python(a)
-        q = _rational(ax)
-        if (a_float and q is not None and q.denominator() != 1 and count <= CLOSED_POINTS
-                and keep == {"1"} and _contains_gamma(fx)):
-            # Sage's values of gamma are off in the last digit now and then:
-            # its sums can't be met by adding doubles, so round once
-            try:
-                r = _round_real(_add_up(fx, v, ax, count))
-            except _TooBig:
-                r = None
-            if r is not None:
-                return ("value", SR(r))
         near = start is None or not a_float or abs(start) + count < 2**53
         if near and (count <= CLOSED_POINTS or not _names(f, v) or not (closes and closes(fx))):
             try:
                 return ("value", _add_doubles(f, v, a, count))
             except (_OutOfRange, _Mixed, OverflowError):
-                exactly = count <= CLOSED_POINTS                # a few may be in range together
+                # a few may be in range together; but at the exact numbers behind
+                # doubles floor(10*v) can have another value
+                exactly = count <= CLOSED_POINTS and not _jumps(fx, v)
     if free:
         return ("value", _to_float(fx * count, None))
     finish = _finish(floats, keep)

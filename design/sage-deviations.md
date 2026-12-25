@@ -1297,6 +1297,7 @@ asks for an assumption, and Sagebrush gives the value, or names the reason.
 | `sum(2^k, k, -oo, I)` | `ValueError`, asks for an assumption | `2*2^I` |
 | `sum(k - 10^17, k, 10^17 + 0.0, 10^17 + 5)`, ends from $2^{53}$ on | `0`: doubles this large miss points | `15.0`: counted exactly |
 | `sum(0.1^k, k, 330, 340)` | `0`, or coefficients like `1e-323` | `ValueError`: too small for a float |
+| `sum(1e-200*k^(-80), k, 100, 1201)` | `0`: every term underflows | the sum, unevaluated |
 | `sum((-1)^k*k, k, 0.1, 2.1)` | an error: root of a negative float | the principal complex root |
 | `assume(n > 0); sum(x, k, 0, -n)` | the formula `-(n - 1)*x` | `0`: the range is empty |
 
