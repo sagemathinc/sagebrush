@@ -55,6 +55,8 @@ try {
   const pg = await client.call("memory.list", { max: 1 });
   const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
   ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
+  const newest = Math.max(...list.result.notes.map((n) => n.updated)), from = async (since) => (await client.call("memory.list", { since })).result?.notes.map((n) => n.updated);
+  ok((await from(1)).length === 2 && (await from(newest)).every((u) => u === newest) && !(await from(newest + 1)).length && (await client.call("memory.list", { since: 0 })).error?.code === -32602, "memory.list since a time: those made or changed from it on");
   ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");

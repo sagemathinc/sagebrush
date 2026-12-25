@@ -23,7 +23,7 @@ export type ViewOptions = { memory: Memory; /** the key of the tab's storage for
   /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
-export type View = { open(where?: { host?: string; fresh?: Fresh }): void; changed(): void; gone(): void };
+export type View = { open(where?: { host?: string; fresh?: Fresh }): void; changed(): void; gone(): void; shown(): boolean };
 
 const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"], ["profile", "about you", "About you"], ["fact", "fact", "Facts"], ["lesson", "lesson", "Lessons"], ["procedure", "how-to", "How-tos"], ["task", "task", "Tasks"], ["handoff", "handoff", "Handoffs"], ["brief", "brief", "Briefs"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
@@ -396,8 +396,8 @@ export function mountMemory(o: ViewOptions): View {
     said = `${notes.length.toLocaleString("en")} ${notes.length === 1 ? "note" : "notes"} in ${name}.${stay ? ` ${stay === 1 ? "One is" : `${stay} are`} marked to stay on ${stay === 1 ? "its" : "their"} host: keep the file to yourself.` : ""}${missing}`;
     draw();
   }
-  /** What a computer that can't show its notes says. */
-  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : h.has === undefined ? `Reading ${h.name}…` : null);
+  /** What a computer that can't show its notes says. (A close that gave no words has only a number, which says nothing.) */
+  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed && !/^closed \(\d+\)$/.test(h.failed) ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : h.has === undefined ? `Reading ${h.name}…` : null);
   function body(): Kid[] {
     const hosts = memory.all(), say = hosts.flatMap((h) => { const x = trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"))] : []; });
     const showMore = (n: number) => n > more && button(`Show more (${(n - more).toLocaleString("en")})`, "more", () => { more += SHOWN; draw(); });
@@ -465,9 +465,10 @@ export function mountMemory(o: ViewOptions): View {
   /** What changed, asked of each computer once it's there (and once again after it was away). */
   function readLogs() { for (const h of memory.all()) if (!h.on) logged.delete(h.id); else if (h.has && !logged.has(h.id)) { logged.add(h.id); void memory.log(h.id); } }
   return {
+    shown: () => win.shown,
     open(w) {
       only = w?.host ?? ""; log = false; said = ""; query = kind = ""; old = false; more = SHOWN; edits = "";
-      memory.sync();
+      memory.sync(true);
       if (w?.fresh) start(w.fresh.host, w.fresh.text);
       win.open();
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();

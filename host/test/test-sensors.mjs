@@ -40,6 +40,7 @@ const H0 = Date.parse("2026-12-21T00:00:00Z");
   ok(month.ok && nextRun(month.value, Date.parse("2027-02-01T00:00:00Z")) === Date.parse("2027-02-28T09:00:00Z"), "monthly on the 31st: a short month's last day");
   // (a look is quick: a zone's formatter made once, the day's past slots skipped)
   const wk = checkSchedule({ kind: "interval", minutes: 1, timezone: "America/New_York", days: [1, 2, 3, 4, 5] }, 1).value;
+  ok(describeSchedule(wk).startsWith("every minute on Mon"), "every minute, in words", describeSchedule(wk));
   const t0 = performance.now();
   for (let i = 0; i < 60; i++) nextRun(wk, Date.parse("2026-12-18T20:00:00Z") + i * 60_000);
   const ms = performance.now() - t0;

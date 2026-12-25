@@ -1,14 +1,16 @@
 // The Agents page (web/agents/page.ts): the memory of the person's computers (the next UI only). A window (memory/view.ts),
 // a file fetched when it's first opened: from the sidebar's Memory row, below Board's, from a host's own page (Memory…) and from Remember on one of the person's
-// messages in a chat there, or on the part of it they selected.
+// messages in a chat there, or on the part of it they selected. How many notes of agents wait for the person is said on the
+// way to it: beside the computer's name in the chat list, and on its page's button.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
-import { openMemory } from "../memory/data";
+import { openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
-import { hooks } from "./hooks";
+import { hooks, type HostButton, saysWaits } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { md, typeset } from "./render";
+import { renderSidebar } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -16,16 +18,36 @@ type Mod = typeof import("../memory/view");
 type View = import("../memory/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 
+const memory = openMemory({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed(), shown: () => !!view?.shown() });
+/** how many notes wait on each computer (counted as they change: the chat list asks at each word of an answer) */
+let counts = new Map<string, number>(), begun = false;
+function changed() {
+  view?.changed();
+  const was = counts;
+  counts = new Map(memory.all().map((h) => [h.id, waiting(h)]));
+  if (counts.size !== was.size || [...counts].some(([id, n]) => was.get(id) !== n)) {
+    renderSidebar();
+    // (a computer's page that is open: its button says it too)
+    for (const b of document.querySelectorAll<HTMLButtonElement>("dialog.host-page-dlg button[name]")) if (b.name === entry.label) b.textContent = saysWaits(entry, b.value);
+  }
+}
+const entry: HostButton = { label: "Memory…", run: (id) => void openMemoryWindow({ host: id }), waits: (id) => counts.get(id) ?? 0 };
+/** The computers' notes, from now on. */
+function begin() {
+  if (begun) return;
+  begun = true;
+  const sync = () => memory.sync();
+  onOurs.add(sync);
+  window.addEventListener(HOSTS_CHANGED, sync);
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
+  // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
+  window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
+  sync();
+}
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./memory.js", import.meta.url).href) as Promise<Mod>).then((m) => {
-    const memory = openMemory({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => view?.changed() });
-    const sync = () => memory.sync();
-    onOurs.add(sync);
-    window.addEventListener(HOSTS_CHANGED, sync);
-    window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
-    // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
-    window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
+    begin();
     return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS,
       // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
@@ -50,7 +72,9 @@ if (typeof window !== "undefined" && uiNext()) {
   onOurs.add(row); hooks.start.push(row);
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, row);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) row(); });
-  hooks.hostPanel.push({ label: "Memory…", run: (id) => void openMemoryWindow({ host: id }) });
+  hooks.hostPanel.push(entry);
+  // (a moment after the chats, which come first)
+  hooks.start.push(() => { setTimeout(begin, 2000); });
   hooks.entryNode.push((node, thread, e) => {
     const host = hostAgents?.about(thread.id)?.host;
     if (!host) return;
