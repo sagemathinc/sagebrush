@@ -395,7 +395,9 @@ try {
   await sleep(500);
 
   // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
-  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  // (the page before it is marked: on a slow machine it's still there a while after the reload is asked for. And the chat's
+  //  own agent is known once its menus are there)
+  const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
   await say("/clear");
