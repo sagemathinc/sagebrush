@@ -21,15 +21,15 @@ for figsize in [None, (4, 3)]:
 });
 
 test("a colorbar's tick labels on a 4x3-inch figure start right of its bar and end inside the canvas, as Matplotlib's", () => {
-  // (Matplotlib's labels from x=334.77 to 361.77 of 400; its bar 313.50-325.05: Sagebrush's start at the bar's edge and
-  // pad, 6 px, and the widest, '100', fits)
+  // (Matplotlib's labels from x=334.77 to 361.77 of 400; its bar 313.50-325.05: Sagebrush's too, 9.72 px from the bar's
+  // edge, and the widest, '100', fits)
   const out = run(["-c", `import matplotlib.pyplot as plt, re
 fig, ax = plt.subplots(figsize=(4, 3))
 fig.colorbar(ax.imshow([[0, 100], [100, 0]], aspect="auto"))
 s = fig._svg()
 bar = [float(v) for v in re.findall(r'(?:x|width)="([^"]*)"', re.findall(r"<image[^>]*>", s)[1])[:2]]
 xs = [float(x) for x in re.findall(r'<text x="([^"]*)"[^>]*text-anchor="start"[^>]*>[\\d.]+</text>', s)]
-print(round(bar[0], 2), round(bar[0] + bar[1], 2), len(xs) > 0 and all(round(x - (bar[0] + bar[1]), 2) == 6 for x in xs), max(xs) + 27 <= 400)`]);
+print(round(bar[0], 2), round(bar[0] + bar[1], 2), len(xs) > 0 and all(round(x - (bar[0] + bar[1]), 2) == 9.72 for x in xs), max(xs) + 27 <= 400)`]);
   assert.equal(out, "313.5 325.05 True True\n");
 });
 

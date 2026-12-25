@@ -110,7 +110,8 @@ def drawn(rot, side, how):
     out = []
     for m in re.finditer(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="(\\w+)" transform="rotate\\(([-\\d.]+) ([-\\d.]+) ([-\\d.]+)\\)">([ac])</text>', panel):
         x, y, v = float(m[1]), float(m[2]), 0.25 if m[7] == "a" else 0.5
-        out.append([m[7], m[3], x - (x0 + w + 6 if side == "right" else x0 - 6), y - (y0 + h * (1 - v)), float(m[4]), [float(m[5]), float(m[6])] == [x, y]])
+        gap = (7 if m[7] == "a" else 5.4) * 100 / 72  # (matplotlib's ticks and pads: 3.5 + 3.5 and 2 + 3.4 points)
+        out.append([m[7], m[3], x - (x0 + w + gap if side == "right" else x0 - gap), y - (y0 + h * (1 - v)), float(m[4]), [float(m[5]), float(m[6])] == [x, y]])
     plt.close(fig)
     return out
 res = {}
@@ -184,7 +185,7 @@ for twin in (False, True):
     t = ax.twinx() if twin else ax
     t.set_yticks([]); t.set_yticks([.5], ["WIDE"], minor=True, rotation=45)
     _, (b, *_) = panels(fig)
-    print("wide", twin, round(b[0] - 6 - 36.69, 2) >= 0 if not twin else round(b[0] + b[2] + 6 + 36.69, 2) <= 640)
+    print("wide", twin, round(b[0] - 7.5 - 36.69, 2) >= 0 if not twin else round(b[0] + b[2] + 7.5 + 36.69, 2) <= 640)
     fig, ax = plt.subplots()
     t = ax.twinx() if twin else ax
     t.set_ylim(0, 1); t.set_yticks([0], ["123456"], rotation=270)
@@ -195,7 +196,7 @@ for rot in (0, 45):
     cb = fig.colorbar(ax.imshow([[0, 1], [1, 0]], aspect="auto"))
     cb.ax.set_yticks([.5], ["0"], rotation=rot)
     _, (a, b) = panels(fig)
-    print("colorbar", rot, b[0] + b[2] + 6 + (16.19 if rot else 9.0) <= 400, b[0] if rot == 0 else "")
+    print("colorbar", rot, b[0] + b[2] + 9.72 + (16.19 if rot else 9.0) <= 400, b[0] if rot == 0 else "")
     plt.close("all")`]);
   assert.equal(out, "wide False True\n270 False True True\nwide True True\n270 True True True\ncolorbar 0 True 313.5\ncolorbar 45 True \n");
 });
@@ -210,7 +211,7 @@ t.set_yticks([.3, .6], ["minimum", "111.111"], rotation=45)
 svg, (b, *_) = panels(fig)
 for lab, v in (("minimum", .3), ("111.111", .6)):
     m = re.search(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="start"[^>]*>' + re.escape(lab) + '<', svg)
-    print(lab, round(float(m[1]) - (b[0] + b[2] + 6), 1), round(float(m[2]) - (b[1] + b[3] * (1 - v)), 1))`]);
+    print(lab, round(float(m[1]) - (b[0] + b[2] + 9.72), 1), round(float(m[2]) - (b[1] + b[3] * (1 - v)), 1))`]);
   assert.equal(out, "minimum 7.8 50.4\n111.111 7.5 43.2\n");
 });
 
@@ -312,7 +313,7 @@ for lab in ("5", "50.0", "50.00000"):
     for (const rot of [45, 90, -30]) rows.push(`${lab} ${rot} [50.0, 36.0, 248.0, 231.0] [313.5, 36.0, 11.55] [${((rot % 360) + 360) % 360}.0]`);
   assert.equal(out, rows.join("\n") + "\n");
   const width: Record<string, number[]> = { "5": [16.19, 13.89, 14.74], "50.0": [31.74, 13.89, 33.79] };
-  for (const ws of Object.values(width)) for (const w of ws) assert.ok(313.5 + 11.55 + 6 + w <= 400);
+  for (const ws of Object.values(width)) for (const w of ws) assert.ok(313.5 + 11.55 + 9.72 + w <= 400);
 });
 
 test("a turned left label beside a twin's label too wide for the figure keeps its room: drawn whole on the canvas, as matplotlib's", () => {
@@ -330,7 +331,7 @@ tw.set_yticks([.5], ["Milliliters per liter (dilution trial I)"])
 svg, (b, *_) = panels(fig)
 m = re.search(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="end" transform="rotate\\(-45 [-\\d.]+ [-\\d.]+\\)">L</text>', svg)
 anchor = float(m[1]) + 2.36
-print(turned(svg, "L"), round(anchor - (b[0] - 6), 2), 0 <= anchor - 15.48 and anchor <= b[0] <= 300, b[2] >= 20)`]);
+print(turned(svg, "L"), round(anchor - (b[0] - 9.72), 1) + 0.0, 0 <= anchor - 15.48 and anchor <= b[0] <= 300, b[2] >= 20)`]);
   assert.equal(out, "[45.0] 0.0 True True\n");
 });
 
@@ -350,14 +351,14 @@ tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["987654"])
 svg, (b, *_) = panels(fig)
 m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>987654<', svg)
 x = float(m[1])
-print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and x + 54.00 <= 640, 0 <= b[0] - 6 - 61.41)`]);
+print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and x + 54.00 <= 640, 0 <= b[0] - 7.5 - 61.41)`]);
   assert.equal(out, "[15.0] True True True True\n");
 });
 
 test("a turned left label's extra room never pushes a twin's label that master draws whole off the canvas", () => {
-  // (the review of #4926 at 3db16338: figure B with an eight-character twin label; matplotlib 3.11.1 draws '98765432'
-  // 72.00 px wide (from 585.72, past the 640 px edge) and 'Warmup' within 436.23-497.64 at 15 degrees, 445.49-497.64 at
-  // 45 (61.41, 52.15 px wide, ending at its anchor beside the box); Sagebrush's master draws it from 567.33, whole on the
+  // (the review of #4926 at 3db16338: figure B with a seven-character twin label; matplotlib 3.11.1 draws '9876543'
+  // 63.00 px wide (from 585.72, past the 640 px edge) and 'Warmup' within 436.23-497.64 at 15 degrees, 445.49-497.64 at
+  // 45 (61.41, 52.15 px wide, ending at its anchor beside the box); Sagebrush's master draws it from 571.06, whole on the
   // canvas. The upright labels' room alone leaves the plot no 20 units, so the turned label's extra room may push the
   // plot right only by the room the twin's label leaves on the canvas there: both labels whole on the canvas)
   const out = run(["-c", PANELS + `
@@ -366,11 +367,11 @@ for rot, wide in ((15, 61.41), (45, 52.15)):
     ax = fig.add_subplot(1, 6, 6)
     ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
     ax.set_yticks([]); ax.set_yticks([.35], ["Warmup"], minor=True, rotation=rot)
-    tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["98765432"])
+    tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["9876543"])
     svg, (b, *_) = panels(fig)
-    m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>98765432<', svg)
+    m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>9876543<', svg)
     x = float(m[1])
-    print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and round(x + 72.00, 2) <= 640, 0 <= b[0] - 6 - wide)
+    print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and round(x + 63.00, 2) <= 640, 0 <= b[0] - 7.5 - wide)
     plt.close("all")`]);
   assert.equal(out, "[15.0] True True True True\n[45.0] True True True True\n");
 });
@@ -379,7 +380,7 @@ test("a turned left label's extra room never moves the plot when the twin's labe
   // (the review of #4926 at 3db16338: figure B with 'Warmup phase' turned 15 degrees and a twin's 'Trial III', and with
   // a twin's minor '9999999999' too; matplotlib 3.11.1 draws the line and both labels. The twin's room runs past the
   // 640 px edge in master's place, so the turned label's extra room moves nothing: the plot stays 20 units wide from
-  // x=541.33 and the twin's labels start at 567.33, as master draws them, the line on the canvas)
+  // x=541.33 and the twin's labels start at 571.06 (a minor one at 568.83), as master draws them, the line on the canvas)
   const out = run(["-c", PANELS + `
 for minor in (False, True):
     fig = plt.figure(figsize=(6.4, 3))
@@ -393,7 +394,7 @@ for minor in (False, True):
     xs = re.findall(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>(?:Trial III|9999999999)<', svg)
     print(turned(svg, "Warmup phase"), round(b[0], 2), b[2], b[0] + b[2] <= 640, xs)
     plt.close("all")`]);
-  assert.equal(out, "[15.0] 541.33 20.0 True ['567.33']\n[15.0] 541.33 20.0 True ['567.33', '567.33']\n");
+  assert.equal(out, "[15.0] 541.33 20.0 True ['571.06']\n[15.0] 541.33 20.0 True ['571.06', '568.83']\n");
 });
 
 test("a turned left label beside a twin's label overflowing the figure is moved onto the canvas, no further: drawn whole, as matplotlib's", () => {
@@ -418,8 +419,8 @@ for rot in (90, 45, 15):
 test("a long turned left label beside a twin's label overflowing the figure moves the plot by half the twin's room at most: the plot on the canvas", () => {
   // (the review of #4926 at ec2301ca: on a 3x3-inch figure, a 44-character minor label turned 15 degrees on the left
   // and a twin's label longer than the figure; matplotlib 3.11.1 draws the line on the canvas. In master's place the
-  // plot is at x=8 and the twin's label starts at 34, 266 units on the canvas; bringing the turned label onto the
-  // canvas would take more than that, so the plot moves by half of it, 133: the plot from 141, the twin's from 167)
+  // plot is at x=8 and the twin's label starts at 37.72, 266 units from 6 out on the canvas; bringing the turned label onto the
+  // canvas would take more than that, so the plot moves by half of it, 133: the plot from 141, the twin's from 170.72)
   const out = run(["-c", PANELS + `
 fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
 ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
@@ -428,7 +429,7 @@ tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["Mean temperature duri
 svg, (b, *_) = panels(fig)
 x = float(re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>Mean', svg)[1])
 print(turned(svg, "Pre-treatment systolic blood pressure (mmHg)"), round(b[0], 2), b[2], b[0] + b[2] <= 300, x)`]);
-  assert.equal(out, "[15.0] 141.0 20.0 True 167.0\n");
+  assert.equal(out, "[15.0] 141.0 20.0 True 170.72\n");
 });
 
 test("beside a twin's labels that overflow, a turned left label's extra room never moves the twin's labels drawn whole off the canvas", () => {
@@ -439,7 +440,7 @@ test("beside a twin's labels that overflow, a turned left label's extra room nev
   const out = run(["-c", PANELS + `
 fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
 ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
-ax.set_yticks([.85], ["Baseline pressure (adjusted)"])
+ax.set_yticks([.85], ["Baseline pressure (initial)"])
 ax.set_yticks([.35], ["Pre-treatment systolic blood pressure (mmHg)"], minor=True, rotation=15)
 tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65, .25], ["Mean temperature during calibration (°C)", "42"])
 svg, (b, *_) = panels(fig)

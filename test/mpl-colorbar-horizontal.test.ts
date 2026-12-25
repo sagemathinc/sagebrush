@@ -133,7 +133,7 @@ for loc in ("top", "bottom"):
     svg = fig._svg()
     x, y = [float(v) for v in re.findall(r'<text x="([^"]*)" y="([^"]*)" text-anchor="end">1e\\u22128</text>', svg)[0]]
     ticks = [float(t) for t in re.findall(r'<text x="[^"]*" y="([^"]*)" text-anchor="middle">[0-5]</text>', svg)]
-    print(loc, x, 58 < y < 63 if loc == "top" else 424 < y < 441, y < min(ticks) - 10 if loc == "top" else y > 400)
+    print(loc, x, 56 < y < 59 if loc == "top" else 424 < y < 441, y < min(ticks) - 10 if loc == "top" else y > 400)
     plt.close(fig)`]);
   assert.equal(out, "top 576.0 True True\nbottom 576.0 True True\n");
 });

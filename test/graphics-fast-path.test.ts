@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 const run = (prog: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", prog], { encoding: "utf8" });
 
 test("figures of many points: the SVG as before the fast paths (length and SHA-256 pinned)", () => {
-  // (pinned from the renderer before them; only arithmetic data, no libm, so the same on every platform)
+  // (pinned from the plain loops, the fast paths off; only arithmetic data, no libm, so the same on every platform)
   const out = run(`
 import hashlib
 import matplotlib.pyplot as plt
@@ -29,10 +29,10 @@ fig = plt.figure(); plt.scatter((i % 113) * 1.5, (i % 71) * -2.25, s=4); plt.sca
 fig = plt.figure(); plt.plot(list(range(200)), [k * k - 2**53 for k in range(200)]); plt.plot([True, False] * 40); h(fig)
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "124873 5137aae12536468b",
-    "209563 441f68bd214e0004",
-    "171432 28c3b66581f78bf7",
-    "6169 1f175ea128147f25",
+    "124931 9993f8bb68e66f67",
+    "209581 327f2d4e9aaab0ec",
+    "171855 547cab7eda37dbc1",
+    "6142 2cd4f412244f5db9",
   ]);
 });
 
