@@ -304,6 +304,7 @@ class _driven:
         sess = self.seen.rill
         if isinstance(self.asked, Visible):
             value = value, sess.visible
+        waiting = False         # (whether the generator goes on after this; else it is closed, by Stop too)
         try:
             while True:
                 _RUNNING.append((self.seen, self.call))
@@ -316,14 +317,15 @@ class _driven:
                     _RUNNING.pop()
                 value = _at_hand(sess, step.promise) if isinstance(step, Force) else UNFORCED
                 if value is UNFORCED:
-                    self.asked = step
-                    return _asked(step)
+                    asked = _asked(step)
+                    self.asked, waiting = step, True
+                    return asked
                 sess.visible = True
                 if isinstance(step, Visible):
                     value = value, True
-        except BaseException:
-            self.steps.close()
-            raise
+        finally:
+            if not waiting:
+                self.steps.close()
         sess.visible = True
         raise StopIteration(_given(sess, result))
 
