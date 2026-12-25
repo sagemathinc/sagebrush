@@ -365,7 +365,7 @@ export function startHost(o: HostOptions) {
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
     registerXchatTools(tools, xchat);
     registerXchatVerbs(verbs, xchat);
-    memory.onChange((note) => transport?.notify("memory.note", { note }));
+    memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
     global.onChange((came) => transport?.notify("global.new", { ids: came.length > 200 ? [] : came.map((k) => k.id) }));
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)

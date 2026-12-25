@@ -7,6 +7,10 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dec, fingerprint, ID_RE, NOTES_MAX, openMemory, PROFILE_BUDGET, RATE_HARD, RATE_SOFT, STANDING_BUDGET } from "../src/memory/store.ts";
+import { registerMemoryTools } from "../src/tools/memory-tools.ts";
+import { ToolTable } from "../src/tools/table.ts";
+import { registerMemoryVerbs } from "../src/verbs/memory.ts";
+import { VerbTable } from "../src/verbs.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("memory");
@@ -175,7 +179,7 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     const [b, a] = last ? [mk(`run-${K}`, "B"), mk("run-key", "A")] : [mk("run-key", "A"), mk(`run-${K}`, "B")].reverse(), c = mk("run-text", `C ${K}`);
     learn();
     const st = M.standing(S);
-    ok(M.brief("run-key", S).note?.id === a.id && M.brief(`Run-${K}`, S).note?.id === b.id && ["- run-key: ", `- run-${K}: `].every((x) => st.includes(x)), "two briefs, one named after a key learned later: each found by its own name, both among the standing ones", st);
+    ok(M.brief("run-key", S).note?.id === a.id && M.brief(`Run-${K}`, S).note?.id === b.id && ["- run-key: ", "- run-[key]: "].every((x) => st.includes(x)) && !st.includes(K) && M.brief("run-[key]", S).note?.id === b.id, "two briefs, one named after a key learned later: each found by its name, both among the standing ones", st);
     const v2 = M.write({ kind: "brief", name: "run-key", description: "About key, v2" }, P);
     ok(v2.ok && v2.note.replaces === a.id && M.get(a.id).superseded_by === v2.note.id && !M.get(b.id).superseded_by, "…a new version of one replaces that one", v2);
     ok(!M.edit(b.id, { private: true }).ok && M.get(b.id).name === `run-${K}`, "…and the one with the key in its name isn't edited, never renamed");
@@ -193,6 +197,44 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     ok(r.made.length === 3 && r.masked === 2 && r.same === 1 && r.refused.length === 1 && NAMED.test(r.refused[0].why) && M.get(r.made[0]).body === "[key]" && M.get(r.made[2]).description.endsWith("y[key"), "notes from a file: masked and counted, one with a key in its name refused, one kept before its key was known still the same", r);
     await M.undoImport(r.entry);
     ok(M.get(r.made[0]).archived && M.changes().every((e) => !JSON.stringify(e).includes(K)), "…undone as one");
+  }
+  {
+    // (memory masks a known key as notes' bodies do)
+    const N = "Sprint-Key-7", low = N.toLowerCase(), group = `group:${low}`, me = `${low}-bot`, dir = join(home, "later-shown"), known = [], ran = [];
+    const last = (c) => ({ status: "ok", command: "x", at: t, fields: { title: `of ${c.repo ?? c.path}` } }), checker = { last, refresh: (cs) => ran.push(...cs), runAll: async (cs) => { ran.push(...cs); return new Map(); } };
+    const M = open(dir, { known: () => known, checker, handleExists: () => true, mayHandOff: () => true }), G = M.scopesFor([low]), T = new ToolTable(), V = new VerbTable(), by = { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } };
+    registerMemoryTools(T, M, checker, () => me, () => G); registerMemoryVerbs(V, M);
+    const mk = (x, who = P) => M.write({ body: "how it goes", ...x }, who).note, pr = (number) => ({ repo: `acme/${low}`, number });
+    const task = mk({ kind: "task", description: "Ship the zebra", pr: pr(4) }), brief = mk({ kind: "brief", name: `run-${low}`, description: "Run the zebra", body: `with ${N}` }), draft = mk({ kind: "brief", name: `${low}-two`, description: "Another zebra" }, A);
+    const own = mk({ kind: "fact", description: "Zebra of the group", scope: group, checks: [{ kind: "file-exists", path: `/data/${low}/z` }] }, A), old = mk({ kind: "fact", description: "Zebra once", scope: group }, A), next = mk({ kind: "fact", description: "Zebra now", scope: group, replaces: old.id }, A);
+    const rule = mk({ kind: "decision", description: `Zebras by ${N}`, scope: group }), who = mk({ kind: "profile", description: "About zebras", body: `they like ${N}` }), hand = mk({ kind: "handoff", description: "The zebra is yours", body: `${"z".repeat(1195)}${N}`, to: me }, { ...A, handle: `${low}-old` });
+    const lesson = mk({ kind: "lesson", description: "A zebra lesson", triggers: [`zebra ${N}`] });
+    M.change(brief.id, { approve: true }, P); M.change(task.id, { pinned: true }, P);
+    M.edit(lesson.id, { body: `not ${N}` });
+    const all = [task, brief, draft, own, old, next, rule, who, hand, lesson];
+    const read = async (n) => {
+      const v = (name, x = {}) => V.call(name, x, by).then((r) => { if (r.error) throw new Error(`${name}: ${r.error.message}`); return r.result; }), a = (name, x = {}) => T.call(B.conversation, name, x).then((r) => r.text);
+      return [await v("memory.list", { archived: true }), await v("memory.search", { query: "zebra", max: 100 }), await v("memory.changes"), await v("memory.write", { kind: "fact", description: `New ${n}`, scope: group }), await v("memory.edit", { id: hand.id, private: n === 1 }), await v("memory.change", { id: own.id, pinned: n === 1 }),
+        await v("memory.undo", { entry: M.edit(lesson.id, { description: `A zebra lesson, ${n}` }).entry.id }), await a("memory_index"), await a("memory_index", { kind: "brief" }), await a("memory_search", { query: "zebra" }), await a("memory_search", { query: "zebra", replaced: true }), ...await Promise.all(all.map((x) => a("memory_read", { id: x.id }))),
+        await a("memory_brief", { name: n === 1 ? `run-${low}` : "run-[key]" }), await a("memory_write", { kind: "fact", description: `Its ${n}`, scope: group }), await a("memory_write", { kind: "decision", description: "x", scope: group, replaces: own.id }),
+        M.standing(G), M.forTurn(`${n}`.repeat(16), "where is the zebra", G, { handle: me, index: true })].map((x) => (typeof x === "string" ? x : JSON.stringify(x)));
+    };
+    const files = () => onDisk(dir), had = await read(1), was = files();
+    known.push(N);
+    const pages = [M.shown(M.get(own.id)), M.shown(M.get(hand.id))];
+    ok(files() === was && M.get(own.id).scope === group && pages[0].scope === "group:[key]" && pages[0].checks[0].path === "/data/[key]/z" && pages[1].to === "[key]-bot" && pages[1].from === "[key]-old", "memory masks a known key as notes' bodies do: a note is kept as it was", pages);
+    const now = await read(2), has = (x) => x.toLowerCase().includes(low), left = now.map((x, i) => (has(x) ? [i, x.slice(Math.max(0, x.toLowerCase().indexOf(low) - 200), x.toLowerCase().indexOf(low) + 40)] : null)).filter(Boolean);
+    ok(had.filter(has).length === had.length - 1 && !left.length, "…for an agent and for the page", [left, had.map((x, i) => (has(x) ? null : [i, x.slice(0, 200)])).filter(Boolean)]);
+    ok(now.some((x) => x.includes('"run-[key]"')) && now.some((x) => x.includes("acme/[key]#4")) && now.some((x) => x.includes("scope: group:[key]")) && now.some((x) => x.includes("HANDOFF for you") && !x.includes("zS")) && now.some((x) => /^Brief "run-\[key\]"/.test(x) && x.includes("with [key]")), "…a brief is read by the name it's shown by", now);
+    ok(ran.some((c) => c.repo === `acme/${low}`) && ran.some((c) => c.path === `/data/${low}/z`) && ran.every((c) => !JSON.stringify(c).includes("[key]")), "…its checks run as before", ran);
+    ok(!M.search("sprint", G).some((x) => x.s > 0) && M.search("zebra", M.scopesFor([])).every((x) => x.n.scope !== group), "…who may read it is as it was", M.search("sprint", G).map((x) => x.why));
+    const v2 = (await T.call(A.conversation, "memory_write", { kind: "fact", description: "Zebra from now on", scope: "group:[key]", replaces: next.id })).text;
+    ok(/^Kept as .*\(fact, group:\[key\]\)/.test(v2) && M.get(next.id).superseded_by && M.get(M.get(next.id).superseded_by).scope === group, "…a new version of one is kept beside it", v2);
+    known.length = 0;
+    ok(M.shown(M.get(own.id)).scope === group, "…a key the host doesn't know any more is a word like others");
+    known.push(N, `run-${low}`, `${low}-two`);
+    const two = await T.call(B.conversation, "memory_brief", { name: "[key]" });
+    ok(M.shown(M.get(own.id)).scope === "group:[key]" && two.isError && /more than one brief/.test(two.text), "known again: masked again; two briefs shown by one name are read by their ids", two);
   }
   {
     // (a name is checked as it's kept)

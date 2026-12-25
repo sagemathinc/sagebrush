@@ -11,7 +11,7 @@
 //     it archives only notes its own conversation wrote; it changes a note by writing a new version (replaces).
 //   - nothing an agent types stamps a note: its id, time, author and source are the host's.
 // Notes never hold credentials (refused; a known key of 8 to 15 characters is masked in a note's text, and refused in its
-// names: `masked`, below). A private note never leaves this host (never global; part 2's messaging checks
+// names: `masked`, below; one learned later is masked in all that's shown of a note, its names too: `shownNote`). A private note never leaves this host (never global; part 2's messaging checks
 // what leaves for its words). A brief is given to an agent only as the person approved it (its fingerprint).
 // An agent's new version of a note supersedes the old one only when the old one is its own conversation's (the
 // person's, a confirmed, pinned or approved one, or another conversation's waits for the person to confirm it).
@@ -73,6 +73,13 @@ function maskedNote(n: Note, known: readonly string[]): Note {
   return m !== n && n.approved?.fingerprint === fingerprint(n) ? { ...m, approved: { ...n.approved, fingerprint: fingerprint(m) } } : m;
 }
 const scrubAll = (x: unknown, known: readonly string[]): unknown => typeof x === "string" ? scrubCredentials(x, known) : Array.isArray(x) ? x.map((y) => scrubAll(y, known)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, scrubAll(y, known)])) : x;
+/** A kept note as it's shown: a known key masked in what it's called and points at too, in the small letters of a name as
+ *  well (`low`). Only shown so: it's looked up, checked and written by the names it has. */
+function shownNote(n: Note, known: readonly string[], low: readonly string[]): Note {
+  const m = maskedNote(n, known), as: Record<string, unknown> = {};
+  for (const f of ["scope", "name", "to", "from", "pr", "checks"] as const) if (m[f] !== undefined) { const x = scrubAll(m[f], low); if (JSON.stringify(x) !== JSON.stringify(m[f])) as[f] = x; }
+  return Object.keys(as).length ? { ...m, ...as } : m;
+}
 /** An entry of the change log, masked. In a note it holds, a name with a key in it is masked too: an entry with one in a
  *  note as it was before isn't undone, so that name is never a note's. */
 function maskedEntry(e: LogEntry, known: readonly string[]): LogEntry {
@@ -219,6 +226,21 @@ export function openMemory(o: MemoryOptions) {
   const listeners: ((n: Note) => void)[] = [];
   const writesBy = new Map<string, number[]>(), alerted = new Map<string, number>();
 
+  /** The keys the host knows, looked up once for each thing that's asked (`fresh`, at the end), and the notes as they're
+   *  shown (shownNote), each made once and again only when a key learned since is in it. */
+  let keys: readonly string[] = [], low: readonly string[] = [], views = new WeakMap<Note, Note>();
+  const small = (l: readonly string[]) => [...new Set([...l, ...l.map((k) => k.toLowerCase())])];
+  function learn() {
+    const all = [...new Set(known().filter((k) => k.length >= 8))], had = new Set(keys), more = all.filter((k) => !had.has(k));
+    const gone = all.length - more.length < had.size;
+    if (!more.length && !gone) return;
+    keys = all; low = small(all);
+    if (gone) views = new WeakMap();
+    else { const l = small(more); for (const n of notes.values()) if (views.has(n) && inName(n, l)) views.delete(n); }
+  }
+  const shown = (n: Note): Note => { let m = views.get(n); if (!m) views.set(n, (m = shownNote(n, keys, low))); return m; };
+  const shownEntry = (e: LogEntry): LogEntry => { const m = maskedEntry(e, keys), as = (n: Note | null) => n && shownNote(n, keys, low); return { ...m, changes: m.changes.map((c) => ({ id: c.id, before: as(c.before), after: as(c.after) })) }; };
+
   /** Write a note's file (with the host's MAC), then keep it: memory changes only once the file is written. A known key in
    *  its text is masked here, whoever changes it and whenever it was kept; says whether there was one. A note that
    *  wasn't the host's stays so through every change of it, but those in which the person takes its words for their own:
@@ -286,7 +308,9 @@ export function openMemory(o: MemoryOptions) {
     const w = wordsOf(input);
     if (!w.ok) return w;
     const { kind, description, body, triggers, name } = w;
-    const scope = input.scope === undefined ? "host" : input.scope;
+    // (a new version's scope, as its note's is shown: the one it has)
+    const prior = typeof input.replaces === "string" ? notes.get(input.replaces) : undefined;
+    const scope = input.scope === undefined ? "host" : prior && input.scope === shown(prior).scope ? prior.scope : input.scope;
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return { ok: false, why: "scope is global, host or group:<tag>" };
     const ex = extras(input, kind);
     if (!ex.ok) return ex;
@@ -611,11 +635,23 @@ export function openMemory(o: MemoryOptions) {
 
   const reader = openReader({
     all: () => [...notes.values()], now, fingerprint,
-    checks: { line: (c, results) => renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath), refresh: (cs) => o.checker?.refresh(cs) },
+    checks: { line: (c, results) => scrubCredentials(renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath), low), refresh: (cs) => o.checker?.refresh(cs) },
+    shown,
+  });
+  /** What's asked of memory, with the keys the host knows now. */
+  const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
+  /** The same, its refusal or warning masked: it can say a group's name. */
+  const told = <A extends unknown[], T extends R<object>>(f: (...a: A) => T) => fresh((...a: A): T => {
+    const r = f(...a), x = r as { why?: string; warn?: string };
+    return { ...r, ...(x.why === undefined ? {} : { why: scrubCredentials(x.why, low) }), ...(x.warn === undefined ? {} : { warn: scrubCredentials(x.warn, low) }) } as T;
   });
 
   return {
-    ...reader, write, edit, undo, undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change, importNotes, adopt,
+    ...reader, search: fresh(reader.search), standing: fresh(reader.standing), given: fresh(reader.given), forTurn: fresh(reader.forTurn), brief: told(reader.brief), render: fresh(reader.render), line: fresh(reader.line), index: fresh(reader.index),
+    write: told(write), edit: told(edit), undo: told(undo), undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change: told(change), importNotes, adopt,
+    /** Notes, and entries of the change log, as whoever reads them is shown them. All that's given here otherwise (get,
+     *  all, changes, onChange, what a change made) is as it's kept, for the host itself. */
+    shown: fresh(shown), shownAll: fresh((l: readonly Note[]) => l.map(shown)), shownEntries: fresh((l: readonly LogEntry[]) => l.map(shownEntry)),
     get: (id: string) => notes.get(id),
     /** the gardener's rewrites (memory/gardener.ts), through the change log, undone exactly like the person's edits */
     garden: (summary: string, changes: LogEntry["changes"], key: string) => apply({ action: "garden", by: "gardener", summary, changes, key }),

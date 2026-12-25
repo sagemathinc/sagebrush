@@ -19,7 +19,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
 
 **Refused**
-- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused.
+- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused. One the host learns later is masked too.
 - A note over 16,000 characters.
 - A private note in the global scope: a global note is on every host and in the page ([global.md](global.md)).
 - A note past 5,000 for this host, or 5,000 for every host. Those put away or replaced aren't counted.

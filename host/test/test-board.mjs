@@ -254,6 +254,15 @@ const macKey = new Uint8Array(32).fill(7);
   const kept3 = await V2.call("board.decide", { post: b.get(g2).posts[0].id, keep: true }, by).then((r) => JSON.stringify(r)), M3 = JSON.stringify(M2.all());
   b = open();
   ok(!kept3.includes(N) && !M3.includes(N) && /@\[key\]-bot/.test(M3) && b.get(g1)?.done && !b.get(g1).untrusted && b.get(g2).posts[0].by.handle === "[key]-bot" && b.person.trouble() === null, "…a proposal of theirs is kept without it, and after a restart they're the host's own still", [kept3, M3]);
+  // (memory masks a known key as notes' bodies do: a proposal that was kept)
+  {
+    const V5 = new VerbTable(); registerBoardVerbs(V5, b, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+    const Q = "outsider-7", q = b.reply(old, { text: `Ask ${Q} first`, kind: "proposal" }, B, host).post.id, one = async () => (await V5.call("board.proposals", { show: "all" }, by)).result.proposals.find((x) => x.post.id === q).post;
+    const V4 = (await V5.call("board.decide", { post: q, keep: true }, by)).result, was = await one();
+    keys.push(Q);
+    const now = await one(), drop = (await V5.call("board.decide", { post: q, keep: false }, by)).result;
+    ok(V4.note.description === `Ask ${Q} first` && was.decided.words === `Ask ${Q} first` && now.text === "Ask [key] first" && now.decided.words === now.text && now.decided.holds && !now.decided.noRoom && drop.note.archived && !JSON.stringify([now, drop]).includes(Q), "memory masks a known key as notes' bodies do: a proposal that was kept", [was, now, drop]);
+  }
   // (a refusal that says the group: the one it's to be for now has left it)
   for (const key of ["sprint-8", "sprint-key-of-16"]) {
     const d = join(home, `board-left-${key.length}`), now1 = [], left = new Set(), at = `group:${key}`; mkdirSync(d);
