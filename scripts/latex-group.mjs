@@ -334,7 +334,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64 each)
   //  Dec 25, with the classes that number their own way (12,430 / 5,340 measured + 64)
   //  and with the counters' values followed, for the numbers TeX reads (24,507 / 9,526 measured + 64; lazy, so not in the main group)
-  LISTS: { label: "the LaTeX lists chunk", raw: 24571, gzip: 9590 },
+  //  Dec 25, start= in \setlist worked out, labels by the document's own macros (26,149 / 10,112 measured + 64)
+  LISTS: { label: "the LaTeX lists chunk", raw: 26213, gzip: 10176 },
   // (LaTeX's own programming commands, engine/internals.mjs, the worker's: \@startsection, \@for, a package's options, short
   //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
   INTERNALS: { label: "the LaTeX programming commands chunk", raw: 7907, gzip: 3068 },
