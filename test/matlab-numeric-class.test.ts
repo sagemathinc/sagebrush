@@ -189,3 +189,75 @@ test("normest of matrices with very small or large entries; trapz with a complex
     "trapz(1i, [1 2 4])", "trapz(single(1i), [1 2 4])", "trapz(2, [1 2 4])", "trapz([0 1i 2], [1 2 4])",
   ]), ["true", "true", "true", "true", "true", "[0 5]", "0+4.5i", "0+4.5i", "9", "6-1.5i"]);
 });
+
+test("straight data with four or more sites stays a line far outside it", () => {
+  assert.deepEqual(shown([
+    "[interp1(1:4,1:4,1e9,'spline') interp1(1:4,1:4,1e9,'pchip') interp1(1:4,1:4,1e9,'makima')]",
+    "[spline(1:4,1:4,1e9) spline(1:6,1:6,-1e9) spline(1:4,[1 1:4 1],1e9)]",
+    "[pchip(1:4,3:3:12,1e9) pchip(1:7,3:3:21,-1e9)]",
+    "spline(1:5,[1:5;2:2:10],1e9)", "spline(1:4,(1:4)*(1+2i),1e9)",
+    // (values that round: within the chord's own rounding)
+    "abs(spline((1:6)/10,(1:6)*.3,1e6)/3e6-1)<1e-12", "abs(pchip((0:4)*.3,3-(0:4)*.2,3e5)/(3-2e5)-1)<1e-12",
+    // (data that bends, however little, still does)
+    "abs(spline(0:4,(0:4).^2,100)-1e4)<1e-6", "spline(0:4,[0 1 2 3 4+2^-20],8)>8.00001",
+  ]), ["[1000000000 1000000000 1000000000]", "[1000000000 -1000000000 1000000000]", "[3000000000 -3000000000]",
+    "[1000000000;2000000000]", "1000000000+2000000000i", "true", "true", "true", "true"]);
+});
+
+test("a plane stays a plane far outside the grid of interp2, interp3 and interpn", () => {
+  assert.deepEqual(shown([
+    "interp2(2*(1:5)-3*(1:4)'+1,[1e6 1e6],[1e6 2.5],'spline')", "interpn(2*(1:5)-3*(1:4)'+1,[1e6 2.5],[1e6 1e6],'spline')",
+    "interp3(2*(1:5)-3*(1:4)'+reshape(1:6,1,1,6),1e6,1e6,1e6,'spline')",
+  ]), ["[-999999 1999993.5]", "[-999999 1999993.5]", "0"]);
+});
+
+test("straight data with sites very close together", () => {
+  assert.deepEqual(shown([
+    "pchip([0 1e-170],[0 1e-170],1)", "interp1([0 1e-310],[0 1e-310],1,'spline','extrap')", "interp1([0 1e-170],[0 1e-170],1,'makima')",
+    "spline([0 1e-170],[1 0 1e-170 1],1)", "spline((0:4)*1e-170,(0:4)*1e-170,1)", "pchip((0:4)*1e-170,0:4,6e-170)",
+    "interp1([0 1e-170],[0 1],2e-170,'spline')", "abs(spline((0:4)*1e-300,0:4,6e-300)-6)<1e-12",
+  ]), ["1", "1", "1", "1", "1", "6", "2", "true"]);
+});
+
+test("interp2 of integers: 'nearest' with a complex extrapolation value is a complex double", () => {
+  assert.deepEqual(shown(["interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5+1i)"]), ["[1+0i 5+1i]"]);
+  assert.deepEqual(classes(["interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5+1i)", "interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5)"]),
+    ["double", "int32"]);
+});
+
+test("hankel and toeplitz of two classes: that of the column then the row, and of the row then the column", () => {
+  assert.deepEqual(shown(["hankel(int16([300 400]),uint8([1 2]))", "toeplitz(int16([300 400]),uint8([1 2]))"]),
+    ["[300 400;400 2]", "[255 2;255 255]"]);
+  assert.deepEqual(lines([
+    "k = {'int8','int16','int32','int64','uint8','uint16','uint32','uint64','single','double'}; bad = 0;",
+    "for i = 1:10, for j = 1:10, c = cast([1 100], k{i}); r = cast([1 100], k{j});",
+    "bad = bad + ~strcmp(class(hankel(c, r)), class([c r])) + ~strcmp(class(toeplitz(c, r)), class([r c])); end, end, disp(bad)",
+  ]), ["0"]);
+});
+
+test("normest of values of very different sizes", () => {
+  const near = (a: string, v: string) => `abs(normest(${a})/${v}/sqrt(2)-1)<1e-6`;
+  assert.deepEqual(shown([
+    near("[1e150 -1e150;0 1e-150]", "1e150"), near("sparse([1e150 -1e150;0 1e-150])", "1e150"), near("[1e150i -1e150i;0 1e-150]", "1e150"),
+    near("[1e200 -1e200;0 1e-100]", "1e200"), near("[1 -1;0 1e-200]", "1"),
+  ]), ["true", "true", "true", "true", "true"]);
+});
+
+test("dependent single columns whose entries are subnormal", () => {
+  const { out, err } = run([
+    "for s = [1 1e-30 4e-40 1e-42], A = single([.1 .3; .2 .6; .7 2.1]*s); x = double(A \\ single([1;2;3]*s)); disp([x(1) == 0, norm(x) < 10]), end",
+  ]);
+  assert.deepEqual(out, ["1   1", "1   1", "1   1", "1   1"]);
+  assert.equal(err.match(/Rank deficient, rank = 1/g)?.length, 4, err);
+});
+
+test("rref near both ends of the range, for complex pivots and row sums that overflow", () => {
+  assert.deepEqual(shown([
+    "rref([1+1i 2;3 4i]*4e307)", "rref([1+1i 2;3 4i]*1e-310)", "rref([1e308+1e308i 1e308])", "rref([1.5e308 1.5e308;1 2]*.9)",
+    "rref([1+1i;2-1i]*1e-310)", "rref([1 2;3 4]*1e-310)",
+  ]), ["[1 0;0 1]", "[1 0;0 1]", "[1+0i 0.5-0.5i]", "[1 1;0 0]", "[1;0]", "[1 0;0 1]"]);
+});
+
+test("mkpp takes coefficients in an N-d array in element order", () => {
+  assert.deepEqual(shown(["getfield(mkpp(0:2,reshape(1:4,1,2,2)),'coefs')"]), ["[1 3;2 4]"]);
+});

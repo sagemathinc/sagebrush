@@ -91,10 +91,11 @@ def pascal_(n, k=0.0, *args):
     return _as_class(P, cls)
 
 
-def _built_class(c, r=None):
-    """the class of toeplitz's or hankel's matrix, made of c's and r's elements: an integer class first (r's, of two:
-    their pages accept integers and state no class for the result; Octave's), then single, else double"""
-    ks = [_m.class_(v) for v in (r, c) if v is not None]
+def _built_class(*parts):
+    """the class of toeplitz's or hankel's matrix, made of the elements of its arguments, joined in the order given: the
+    first integer class, then single, else double, as [a; b] has it (their pages accept integers and state no class for
+    the result; in Octave toeplitz joins r and c, hankel c and r)"""
+    ks = [_m.class_(v) for v in parts if v is not None]
     return next((k for k in ks if k in _m._INTS), "single" if "single" in ks else "double")
 
 
@@ -113,7 +114,7 @@ def toeplitz_(c, r=None):
     """toeplitz(c, r): c down the first column, r along the first row (c(1)
     winning, with a warning, when they differ); toeplitz(r): symmetric, or
     Hermitian for complex r"""
-    cls = _built_class(c, r)
+    cls = _built_class(r, c)
     if r is None:
         rr = _arr(c).reshape(-1)
         cc = np.conj(rr) if rr.dtype.kind == "c" else rr
@@ -438,12 +439,18 @@ def _cubic_coefs(x, y, d):
     h = np.diff(x)
     y = np.asarray(y)
     d = np.asarray(d)
+    if y.dtype.kind == "c" or d.dtype.kind == "c":
+        # (the real and imaginary parts apart: either may be a straight line)
+        return _m._cplx(_cubic_coefs(x, y.real, d.real), _cubic_coefs(x, y.imag, d.imag))
     delta = np.diff(y) / h
-    # (from the slopes' differences to delta: exactly 0 where the piece is a straight line, whose rounding errors would
-    # grow as the square and cube of the distance far outside the data)
-    c3 = ((d[:-1] - delta) + (d[1:] - delta)) / (h * h)
-    c2 = (2 * (delta - d[:-1]) + (delta - d[1:])) / h
-    return np.stack([c3, c2, d[:-1], y[:-1]], axis=1)
+    # (from the slopes' differences to the chord's, delta. Where both are within its rounding, 2^-49, the piece is the
+    # line: their errors would grow as the square and cube of the distance far outside the data)
+    e0, e1 = d[:-1] - delta, d[1:] - delta
+    near = 2.0 ** -49 * np.abs(delta)
+    line = (np.abs(e0) <= near) & (np.abs(e1) <= near)
+    e0, e1 = np.where(line, 0.0, e0), np.where(line, 0.0, e1)
+    # (divided by h twice: h^2 may underflow)
+    return np.stack([(e0 + e1) / h / h, -(2 * e0 + e1) / h, np.where(line, delta, d[:-1]), y[:-1]], axis=1)
 
 
 def _xy_data(x, y):
@@ -564,7 +571,7 @@ def _spline_pp(x, y):
             order = 3
             f12 = (yv[1] - yv[0]) / (X[1] - X[0])
             f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            f123 = (f23 - f12) / (X[2] - X[0])
+            f123 = (f23 - f12) / (X[2] - X[0]) if abs(f23 - f12) > 2.0 ** -49 * abs(f12) else 0.0
             rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
@@ -583,6 +590,10 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     n = X.size
     h = np.diff(X)
     delta = np.diff(y) / h
+    if s0 == s1 and np.all(delta == s0):
+        # (a straight line)
+        return np.full(n, s0)
+    h = np.array(_m._even_steps(h.tolist()))
     r = np.zeros(n, dtype=np.result_type(y.dtype, np.float64))
     r[0] = s0
     r[n - 1] = s1
@@ -701,14 +712,13 @@ def mkpp_(breaks, coefs, d=1.0):
     br = _arr(breaks).reshape(-1).astype(np.float64)
     dims = [_m._int_arg(float(k), "dimension") for k in _arr(d).reshape(-1).tolist()] or [1]
     dim = _m._prod(dims)
-    C = _mat(coefs)
+    C = _m._farr(coefs)
     pieces = br.size - 1
     if C.size % (pieces * dim):
         raise _err("The number of coefficients does not match the number of pieces and the dimension.")
     order = C.size // (pieces * dim)
-    if C.shape != (pieces * dim, order):
-        # (coefs of another shape, a vector say: taken in MATLAB's element order, down the columns, as reshape does)
-        C = C.T.reshape((order, pieces * dim)).T
+    # (coefs of another shape, a vector or an N-D array say: in MATLAB's element order, down the columns, as reshape does)
+    C = C.reshape((order, pieces * dim)).T
     return _pp(br, C, pieces, order, dims if len(dims) > 1 else dim, _m._float_class(breaks), _m._float_class(coefs))
 
 
@@ -836,8 +846,9 @@ def interp2_(*args):
     out[inside] = res[inside]
     out[~inside] = _math.nan if extrap is None else extrap
     r = _unmat(out.reshape(shape))
-    if vcls in _m._INTS:
-        # (V's elements in V's class; a query outside the grid, NaN, is that class's 0)
+    if vcls in _m._INTS and not isinstance(extrap, complex):
+        # (V's elements in V's class; a query outside the grid, NaN, is that class's 0. There are no complex integers:
+        # with a complex extrapolation value the result is double)
         return _m._finish(_m._farr(r), vcls)
     # (a single V gives a single result, as in MATLAB: linear and nearest computed in single; cubic and spline in
     # double, then rounded)
@@ -925,7 +936,11 @@ def _spline_slopes_along(g, V, k):
     rows = M.reshape((g.size, -1))
     with np.errstate(all="ignore"):
         d = _m._spline_slopes([float(x) for x in g], list(rows), lambda: _cubic_admit("spline", g.size, 1, 0, 1))
-    return np.moveaxis(np.stack(d).reshape(M.shape), 0, k)
+        d = np.stack(d)
+        delta = np.diff(rows, axis=0) / np.diff(g).reshape((-1, 1))
+        # (a straight line's slopes are its chords')
+        d = np.where((delta == delta[0]).all(axis=0), delta[0], d)
+    return np.moveaxis(d.reshape(M.shape), 0, k)
 
 
 def _spline_step(s, h, y0, y1, d0, d1):
@@ -933,6 +948,9 @@ def _spline_step(s, h, y0, y1, d0, d1):
     with np.errstate(all="ignore"):
         delta, u = (y1 - y0) / h, s / h
         r = y0 + s * (d0 + u * ((3 * delta - 2 * d0 - d1) + u * (d0 + d1 - 2 * delta)))
+        near = 2.0 ** -49 * np.abs(delta)
+        # (outside the cell, slopes within the chord's rounding: the line, as _cubic_coefs has it)
+        r = np.where(((s < 0) | (s > h)) & (np.abs(d0 - delta) <= near) & (np.abs(d1 - delta) <= near), y0 + s * delta, r)
         return np.where(s == h, y1 + 0 * r, r)
 
 

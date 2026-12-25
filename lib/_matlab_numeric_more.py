@@ -167,11 +167,14 @@ def rref_(nargout, a, tol=None):
     cls = _floating(a, "rref")
     A = _mat(a).astype(np.complex128 if _arr(a).dtype.kind == "c" else np.float64)
     m, n = A.shape
+    # (values near the ends of the range: over a power of two, which leaves the reduced form as it is)
+    s = _m._extreme(A, -900, 900)
+    A = _m._scale2(A, s) if s else A
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
         tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
     else:
-        tol = float(_scalar(tol))
+        tol = float(_m._scale2(np.array([float(_scalar(tol))]), s)[0])
     piv = []
     i = j = 0
     while i < m and j < n:
@@ -189,16 +192,23 @@ def rref_(nargout, a, tol=None):
         k += i
         if k != i:
             A[[i, k], j:] = A[[k, i], j:]
-        A[i, j:] = A[i, j:] / A[i, j]
-        for r in range(m):
-            if r != i:
-                A[r, j:] = A[r, j:] - A[r, j] * A[i, j:]
+        row = A[i, j:]
+        if A.dtype.kind == "c":
+            # (a complex quotient squares the pivot: a tiny one brought near 1 first)
+            row = _m._scale2(row, _m._extreme(row[:1], -400, 1024))
+        row = row / row[0]
+        f = A[:, j].copy()
+        f[i] = 0
+        A[:, j:] -= np.outer(f, row)
+        A[i, j:] = row
         if A.dtype.kind == "c":
             # (the pivot column is a column of the identity, exactly, as p/p = 1 makes a real one: a complex p/p may
             # round; a NaN stays)
-            for r in range(m):
-                if A[r, j] == A[r, j]:
-                    A[r, j] = r == i
+            c = A[:, j]
+            nan = np.isnan(c)
+            c = np.where(nan, c, 0)
+            c[i] = c[i] if nan[i] else 1
+            A[:, j] = c
         i += 1
         j += 1
     R = _m._finish(_m._contig(A.T), cls)

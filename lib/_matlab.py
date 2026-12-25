@@ -1472,7 +1472,8 @@ def _qr_solve(A, B, ka=0, near=False):
     near: A's values are single, a[j] = t[j] + e[j] with |e[j]| <= u |a[j]| in each entry, u = eps('single')/2, and the
     elimination is in double. If the exact column t[k] is the combination sum c[j] t[j] of the columns chosen before,
     then a[k] - sum c[j] a[j] = e[k] - sum c[j] e[j], so a[k]'s distance from their span, its norm below row j here,
-    is at most u (|a[k]| + sum |c[j]| |a[j]|), in 2-norms of A's own columns: neither the number of rows nor the
+    is at most u (|a[k]| + sum |c[j]| |a[j]|), in 2-norms of A's own columns (below 2^-126 an entry's rounding is up to
+    2^-150, half the spacing there, whatever its size): neither the number of rows nor the
     largest column enters. A column within that can't be told from a dependent one: it is left out, its variable 0,
     and the others go on. Any other column is independent of them, as the ones of a straight-line fit through 10000
     points are, however long and large their neighbours. Double's own cutoff holds too"""
@@ -1490,8 +1491,8 @@ def _qr_solve(A, B, ka=0, near=False):
     norms = _col_norms(R)
     r = None
     if near:
-        # (own: the columns' norms; C: each column's combination of the chosen ones; out: the columns left out)
-        own, C, out, tol, most = norms.copy(), np.zeros((k, n), dtype=dt), np.zeros(n, dtype=bool), 0.0, 0.0
+        # (own: the norms of the entries' roundings; C: each column's combination of the chosen ones; out: the columns left out)
+        own, C, out, tol, most = _col_norms(np.where(np.abs(A) < 2.0 ** -126, 2.0 ** -150, _EPS_SINGLE / 2 * np.abs(A))), np.zeros((k, n), dtype=dt), np.zeros(n, dtype=bool), 0.0, 0.0
     for j in range(k):
         if near:
             if j:
@@ -1499,7 +1500,7 @@ def _qr_solve(A, B, ka=0, near=False):
                 C[:j - 1, j:] -= np.outer(C[:j - 1, j - 1], c)
                 C[j - 1, j:] = c
             most = most or max(m, n) * _EPS * float(np.max(norms))
-            cut = _EPS_SINGLE / 2 * (own[j:] + own[:j] @ np.abs(C[:j, j:]))
+            cut = own[j:] * (j > 0) + own[:j] @ np.abs(C[:j, j:])
             while not np.all(out[j:]):
                 left = np.where(out[j:], -1.0, norms[j:])
                 q = int(np.argmax(left >= float(np.max(left)) * (1 - 1e-12)))
@@ -13826,6 +13827,7 @@ def _pchip_slopes(x, y):
     d = [0.0] * n
     if n == 2:
         return [delta[0], delta[0]]
+    h = _even_steps(h)
     for k in range(1, n - 1):
         if delta[k - 1] > 0 < delta[k] or delta[k - 1] < 0 > delta[k]:
             w1 = 2 * h[k] + h[k - 1]
@@ -13852,6 +13854,13 @@ def _pchip_slopes(x, y):
     return d
 
 
+def _even_steps(h):
+    """the steps h between sample points, for equations of slopes, which only their ratios enter: over a power of two
+    when they are all so small that a product of two would underflow"""
+    e = _math.frexp(max(h))[1]
+    return [_math.ldexp(v, -e) for v in h] if e < -300 else h
+
+
 def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
     dense solve, to admit its work)"""
@@ -13867,6 +13876,10 @@ def _spline_slopes(x, y, dense=None):
         return [d0 - c * h0, d0 + c * h0, d1 + c * h1]
     h = [x[k + 1] - x[k] for k in range(n - 1)]
     delta = [(y[k + 1] - y[k]) / h[k] for k in range(n - 1)]
+    if not isinstance(delta[0], np.ndarray) and delta.count(delta[0]) == n - 1:
+        # (a straight line; for rows of values at once, _spline_slopes_along sees to it)
+        return [delta[0]] * n
+    h = _even_steps(h)
     sub, diag, sup, r = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
     diag[0], sup[0] = h[1], h[0] + h[1]
     r[0] = ((h[0] + 2 * (h[0] + h[1])) * h[1] * delta[0] + h[0] ** 2 * delta[1]) / (h[0] + h[1])

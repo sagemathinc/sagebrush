@@ -815,7 +815,11 @@ def _hermite(x, y, d, q, k=None):
         # (outside the piece: in powers of t, whose coefficients are 0 for a piece that is a straight line; the basis
         # below has terms that grow as t^3 and cancel)
         s = (y[k + 1] - y[k]) / h
-        return (((d[k] - s) + (d[k + 1] - s)) * h * t + (2 * (s - d[k]) + (s - d[k + 1])) * h) * t * t + d[k] * h * t + y[k]
+        e0, e1 = d[k] - s, d[k + 1] - s
+        if max(abs(e0), abs(e1)) <= 2.0 ** -49 * abs(s):
+            # (slopes within the chord's rounding: the line, as _cubic_coefs has it)
+            return y[k] + (q - x[k]) * s
+        return ((e0 + e1) * h * t - (2 * e0 + e1) * h) * t * t + d[k] * h * t + y[k]
     h00 = (1 + 2 * t) * (1 - t) ** 2
     h10 = t * (1 - t) ** 2
     h01 = t * t * (3 - 2 * t)

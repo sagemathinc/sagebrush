@@ -2096,9 +2096,9 @@ def _normest_b(nargout, S, tol=None):
         r = _normest_b(2, _m._box(_m._farr(S)), tol)
         r[0] = _m._finish(np.array([[r[0]]]), "single")
         return r if nargout > 1 else r[0]
-    k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S), -459, 459)
+    k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S))
     if k:
-        # (S'(S x) would underflow or overflow: S times a power of two, exactly, and the estimate scaled back)
+        # (values near the ends of the range: S times a power of two, exactly, and the estimate scaled back)
         h = k // 2
         r = _normest_b(2, _m.times(_m.times(S, 2.0 ** h), 2.0 ** (k - h)), tol)
         r[0] = float(_m._scale2(np.array([r[0]]), -k)[0])
@@ -2133,7 +2133,8 @@ def _normest_b(nargout, S, tol=None):
         if abs(gamma - previous) <= tol * gamma or gamma == 0:
             break
         previous = gamma
-        z = mul(St, y)
+        # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
+        z = mul(St, y / gamma)
         nz = norm2(z)
         if nz == 0:
             break
