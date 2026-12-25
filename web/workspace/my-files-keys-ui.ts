@@ -146,6 +146,9 @@ function wrong(e: unknown): string {
   }
 }
 
+/** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
+type How = "chosen" | "auto" | "here";
+
 export class KeysUI {
   private box: Box | null = null;
   /** the last dialog there was */
@@ -213,9 +216,10 @@ export class KeysUI {
     } catch (e) { console.warn("my files: keys", e); }
   }
 
-  /** One dialog at a time in this browser (`here`: in this tab, whatever another one asks); `f` its flow, whose errors are
-   *  said in it. One closed whose flow is still ending is waited for: what is pressed as it goes isn't lost. */
-  private async flow(title: string, f: (b: Box) => Promise<void>, here = false): Promise<void> {
+  /** One dialog at a time in this browser; `f` its flow, whose errors are said in it. `how`: what the person chose is told
+   *  when another tab asks already ("auto", which nobody chose, isn't); "here", in this tab whatever another one asks. One closed
+   *  whose flow is still ending is waited for: what is pressed as it goes isn't lost. */
+  private async flow(title: string, f: (b: Box) => Promise<void>, how: How = "chosen"): Promise<void> {
     const going = this.box;
     if (going) {
       if (!going.closed) return;
@@ -224,10 +228,10 @@ export class KeysUI {
     }
     let ended = () => {};
     this.ended = new Promise((r) => { ended = r; });
-    try { await this.run(title, f, here); } finally { ended(); }
+    try { await this.run(title, f, how); } finally { ended(); }
   }
-  private async run(title: string, f: (b: Box) => Promise<void>, here: boolean): Promise<void> {
-    const run = async () => {
+  private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
+    const run = async (f: (b: Box) => Promise<void>) => {
       if (this.box) return;
       const b = (this.box = this.last = new Box(title));
       try { await f(b); } catch (e) {
@@ -237,16 +241,17 @@ export class KeysUI {
         }
       } finally { b.close(); this.box?.close(); this.box = null; this.changed(); }
     };
-    if (navigator.locks && !here) await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(); });
-    else await run();
+    if (!navigator.locks || how === "here") return run(f);
+    const free = await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(f); return !!l; });
+    if (!free && how === "chosen" && !this.box) await run(async (b) => void (await b.ask([p("My files is asking you something in another Sagebrush tab. Answer it there first.")], [{ label: "Close", primary: true }])));
   }
 
   /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. (Which other browsers
    *  stay, whenever it isn't said: it has no Not now) */
   private offer(v: MyFilesView) {
-    if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose();
+    if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose("auto");
     if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
-    const f = { setup: () => this.setUp(), approve: () => this.approve() }[v.need as "setup"];
+    const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
     if (!f) return;
     this.offered = true;
     const KEY = ASKED + v.need;
@@ -255,7 +260,7 @@ export class KeysUI {
   }
 
   // ---- the first browser
-  setUp(): Promise<void> {
+  setUp(how: How = "chosen"): Promise<void> {
     return this.flow("My files", async (b) => {
       const m = await this.keys.chunk(), id = await this.keys.id();
       let made: Awaited<ReturnType<typeof m.DeviceKeys.create>>;
@@ -267,7 +272,7 @@ export class KeysUI {
         if (codeOf(e) !== "exists") throw e;
         b.close();
         this.box = null;
-        setTimeout(() => void this.mf.unlock().then(() => this.approve()));
+        setTimeout(() => void this.mf.unlock().then(() => this.approve("auto")));
         return;
       }
       this.sheet = true;
@@ -277,7 +282,7 @@ export class KeysUI {
       if (await this.showCode(b, made.recoveryCode)) await this.saved(made.keys, made.confirm);
       b.say([p("Opening My files…")]);
       await opened;
-    });
+    }, how);
   }
   /** The person has `d`'s code. */
   private async saved(d: Device, confirm: () => Promise<void>) {
@@ -315,7 +320,7 @@ export class KeysUI {
   }
 
   // ---- this browser, approved from another one
-  approve(): Promise<void> {
+  approve(how: How = "chosen"): Promise<void> {
     return this.flow("Approve this browser", async (b) => {
       b.say([p("One moment…", "mfk-small")], [{ label: "Cancel", run: () => b.close() }]);
       const m = await this.keys.chunk(), id = await this.keys.id();
@@ -343,7 +348,7 @@ export class KeysUI {
         b.say([p("Opening My files…")], [], true);
         await this.mf.unlock();
       } finally { if (!last) await en.cancel().catch(() => {}); }
-    });
+    }, how);
   }
   private startOver(): Promise<void> {
     return this.flow("Start over?", async (b) => {
@@ -414,7 +419,7 @@ export class KeysUI {
     (this.box ?? b).say([p("Opening My files…")], [], true);
     await this.mf.unlock();
   }
-  private choose(): Promise<void> { return this.flow("Your other browsers", (b) => this.open(b)); }
+  private choose(how: How = "chosen"): Promise<void> { return this.flow("Your other browsers", (b) => this.open(b), how); }
   /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
    *  Whether any was asked to go. */
   private async others(b: Box, keys: Device): Promise<boolean> {
@@ -595,7 +600,7 @@ export class KeysUI {
         }
         await b.ask([p(`Added “${a.device.name}”. It opens your files now.`)], [{ label: "Done", primary: true }]);
       } finally { if (!sent) await a.cancel().catch(() => {}); }
-    });
+    }, "auto");
   }
   /** What was approved and waits for a confirmed sign-in: added, or not, by the person's word. */
   private async held(d: Device, box?: Box, session?: string) {
@@ -619,7 +624,7 @@ export class KeysUI {
       const yes = await b.ask([p(`You approved “${x.name}”, and it isn't added yet.`)], [{ label: "Don't add it" }, { label: "Add it", primary: true }]);
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
-    });
+    }, "auto");
   }
 
   // ---- the account's browsers, and its recovery code
@@ -735,7 +740,7 @@ export class KeysUI {
       const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
       const text = [r.wiped ? `${files(r.wiped)} that ${r.wiped === 1 ? "is" : "are"} in Cloud ${r.wiped === 1 ? "was" : "were"} deleted here.` : "", r.kept ? `${files(r.kept)} that may be only here ${r.kept === 1 ? "is" : "are"} kept.` : ""].filter(Boolean).join(" ");
       again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : []), ...(r.open?.length ? [p("Kept too, for they're still open in a tab:"), ...names(r.open)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
-    }, true).then(() => { if (again) void this.approve(); });
+    }, "here").then(() => { if (again) void this.approve(); });
   }
 
   /** Until `over`: this browser's copies are being deleted, by this tab or another, and nothing else is done here. */
@@ -743,7 +748,7 @@ export class KeysUI {
     void this.flow("One moment…", async (b) => {
       b.say([p("This browser's copies of files that are in Cloud are being deleted.")]);
       await over;
-    }, true);
+    }, "here");
   }
 
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
@@ -781,7 +786,7 @@ export class KeysUI {
       // (whoever signs in here next is asked afresh)
       try { for (const n of ["setup", "approve"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;
-    }, true);
+    }, "here");
     return out;
   }
 
