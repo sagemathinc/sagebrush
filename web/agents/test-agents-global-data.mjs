@@ -66,6 +66,19 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   carry.stop(); P.carry.stop(); clock.ahead = was;
 }
 
+{
+  // (no room in this browser: a host's records are asked for once, not again and again, and once more later)
+  const P = await browser(), r = said("note", nid(2), note({ description: "Waits for room" })), id = idOf(r), put = P.db.put, carry = openCarry(P.copy, 1500), asked = {};
+  const peer = { id: "hostA", call: async (m) => { asked[m] = (asked[m] ?? 0) + 1; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [id], more: false } : m === "global.take" ? { records: [r], left: 0 } : { took: [], had: 0, refused: [] } }; } };
+  P.db.put = async () => { throw new Error("no room"); };
+  await carry.met(peer); await new Promise((r) => setTimeout(r, 1100)); await carry.settled();
+  const first = { ...asked }, here = !!P.copy.get(id);
+  P.db.put = put;
+  for (let i = 0; i < 60 && !P.copy.get(id); i++) await new Promise((r) => setTimeout(r, 100));
+  ok(first["global.take"] === 1 && !here && P.copy.get(id), "no room here for what a host has: it isn't asked again at once, and later it's here", [first, asked]);
+  carry.stop(); P.carry.stop();
+}
+
 // ================= the Memory window's lists, of a host and of the page itself (memory/data.ts)
 {
   const later = (ms = 60) => new Promise((r) => setTimeout(r, ms)), n = (id, x = {}) => ({ id, kind: "fact", scope: "host", description: id, body: "", created: 1, updated: 1_000_000, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", ...x });

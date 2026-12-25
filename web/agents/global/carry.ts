@@ -32,9 +32,11 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
     let want = [...theirs].filter((id) => !copy.get(id) && !w.refused.has(id));
     while (want.length) {
       const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
-      const got = await copy.add(l, w.peer.id);
+      let got: Awaited<ReturnType<Copy["add"]>>;
+      // (what couldn't be stored, as where there's no room: later, not at once again)
+      try { got = await copy.add(l, w.peer.id); } catch (e) { later(w); throw e; }
       // (more later, though nothing new comes: an hour's limit)
-      if (got.refused.some((x) => x.later)) { clearTimeout(w.later); w.later = setTimeout(() => { if (peers.get(w.peer.id) === w) void go(w); }, laterMs); break; }
+      if (got.refused.some((x) => x.later)) { later(w); break; }
       for (const x of got.refused) if (x.id) w.refused.add(x.id);
       // (one it said it has and didn't give, or gave as another: not asked for again on this connection)
       const left = Number.isSafeInteger(r.left) && r.left > 0 && l.length > 0 ? ids.slice(-Math.min(r.left, ids.length - 1)) : [];
@@ -52,6 +54,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       await has((id) => took.has(id));
     }
   }
+  function later(w: With) { clearTimeout(w.later); w.later = setTimeout(() => { if (peers.get(w.peer.id) === w) void go(w); }, laterMs); }
   function go(w: With): Promise<void> {
     if (w.old) return w.run;
     if (w.again) return w.run;
@@ -59,7 +62,8 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
     return (w.run = w.run.then(async () => { w.again = false; if (peers.get(w.peer.id) !== w) return; try { await exchange(w); } catch (e) { if (!w.old) console.info(`global: ${w.peer.id}: ${(e as Error).message}`); } }));
   }
   let soon: ReturnType<typeof setTimeout> | undefined;
-  const off = copy.onChange(() => { clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
+  // (none by name: something went, which is nothing for a host)
+  const off = copy.onChange((ids) => { if (!ids.length) return; clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
   return {
     /** a host connected (or again: what it refused may be taken now) */
     met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(), again: false, refused: new Set() }; peers.set(peer.id, w); return go(w); },
