@@ -21,7 +21,7 @@ const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n")
 /** every text an agent was given, in order */
 const given = (agent) => agent === "claude" ? lines(process.env.STUB_REQUESTS).map((x) => x.text) : lines(process.env.STUB_LOG).filter((x) => x.turnStart).map((x) => x.turnStart.text);
 const FROM = "[From this host, not the person's words: ";
-const PERSON = /^\[From this host, not the person's words: the person stopped your last turn\. Don't take that work up again unless [^\]]*\]\n\n/;
+const PERSON = /^\[From this host, not the person's words: the person stopped (your last turn|an earlier turn of yours)\. Don't take that work up again unless [^\]]*\]\n\n/;
 const NOBODY = (why) => (t) => t.startsWith(`${FROM}your last turn was cut off because ${why}. Nobody stopped you, whatever your session says. Check what the commands it cut off did, then go on.]\n\n`);
 
 const pids = new Map();
@@ -56,6 +56,21 @@ for (const agent of ["claude", "codex"]) {
   ok(PERSON.test(t) && t.endsWith("]\n\nwhat now") && /unless their message here asks for it or goes on from it\./.test(t), `${agent}: …and the next turn begins with that`, t);
   ok(evs().filter((e) => e.method === "chat.message").at(-1).params.text === "what now", `${agent}: …which the log doesn't have as the person's words`);
   await only("said");
+
+  // ---- Stop, and then it's other agents that write: it stands until the person does
+  const HELD = (which) => (x) => x.startsWith(`${FROM}the person stopped ${which}, and hasn't written since. Don't take that work up again unless they ask.]\n\n`);
+  await running();
+  C.interrupt(id); await idle();
+  const a1 = await next("first", { from: "helper" }), a2 = await next("second", { from: "helper" });
+  ok(HELD("your last turn")(a1) && HELD("an earlier turn of yours")(a2), `${agent}: Stop, then two messages from another agent: each says the person stopped it`, [a1, a2]);
+  { const k = evs().length; say(work, { from: "helper" }); await until(() => evs().slice(k).some((e) => e.params.event?.type === "tool_call_started"), 15_000); }
+  C.stopAll(); await idle(); C = open(name);
+  { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "it's five" }); await until(() => given(agent).length > k); await idle(); t = given(agent).at(-1); }
+  ok(HELD("an earlier turn of yours")(t), `${agent}: …also with a wake, after a restart that ended another turn`, t);
+  t = await next("what now");
+  ok(PERSON.test(t) && t.includes("stopped an earlier turn of yours. ") && t.endsWith("]\n\nwhat now"), `${agent}: …until the person writes`, t);
+  t = await next("third", { from: "helper" });
+  ok(!t.includes(FROM), `${agent}: …and not after that`, t);
 
   // ---- its program ended by something else on this computer
   for (const sig of ["SIGTERM", "SIGKILL", "SIGINT"]) {
