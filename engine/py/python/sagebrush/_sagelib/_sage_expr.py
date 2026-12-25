@@ -2122,7 +2122,7 @@ class Expression:
         sign test that could expand the value)::
 
             sage: ((1 + x^2)/x^2).subs({x^2: 1 + (y + pi)^2000})  # sagebrush only (proved positive by its structure; Sage leaves 1/x^2)
-            ((y + pi)^2000 + 2)/((y + pi)^2000 + 1)
+            ((pi + y)^2000 + 2)/((pi + y)^2000 + 1)
             sage: var('z'); (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y) + cos(z) + I*sin(z))^20 - 1})
             z
             x^(-2)
@@ -2696,7 +2696,7 @@ class Expression:
         EXAMPLES::
 
             sage: exp(x).taylor(x, 0, 4), sin(x).taylor(x, pi, 3)
-            (1/24*x^4 + 1/6*x^3 + 1/2*x^2 + x + 1, 1/6*(x - pi)^3 - x + pi)
+            (1/24*x^4 + 1/6*x^3 + 1/2*x^2 + x + 1, pi + 1/6*(-pi + x)^3 - x)
             sage: (1/(x + 1)).taylor(x, oo, 2), x.taylor(x, 0, 0)
             (1/x - 1/x^2, 0)
             sage: y = var('y'); f = cos(x + y).taylor((x, 0), (y, 0), 2); bool(f == 1 - (x + y)^2/2)
@@ -6823,7 +6823,7 @@ _FUNCTION_DOCS = {
         sage: arcsec(2)
         arcsec(2)
         sage: arcsec(x).diff(x)  # sagebrush only (Sage's 1/(sqrt(x^2 - 1)*x) has the wrong sign for x < -1)
-        1/(sqrt(-1/x^2 + 1)*x^2)""",
+        1/(x^2*sqrt(-1/x^2 + 1))""",
     'arccsc': """The inverse cosecant (also acsc).
 
     EXAMPLES::
@@ -6831,7 +6831,7 @@ _FUNCTION_DOCS = {
         sage: arccsc(2)
         arccsc(2)
         sage: arccsc(x).diff(x)  # sagebrush only (Sage's -1/(sqrt(x^2 - 1)*x) has the wrong sign for x < -1)
-        -1/(sqrt(-1/x^2 + 1)*x^2)""",
+        -1/(x^2*sqrt(-1/x^2 + 1))""",
     'arctan2': """arctan2(y, x): the angle of the point (x, y) (also atan2).
 
     EXAMPLES::
@@ -9618,7 +9618,7 @@ def solve(f, *args, **kw):
         sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima')
         ([x == 1/6*pi], [sin(x) == cos(x)])
         sage: solve(sin(x) == 1/2, x)  # sagebrush only
-        [x == 2*pi*z1 + 1/6*pi, x == 2*pi*z2 + 5/6*pi]
+        [x == 1/6*pi + 2*pi*z1, x == 5/6*pi + 2*pi*z2]
         sage: solve(x^5 - x + 1 == 0, x, explicit_solutions=True)
         []
         sage: len(solve(sin(x) == cos(x), x, explicit_solutions=True))  # sagebrush only (Sage: 0)

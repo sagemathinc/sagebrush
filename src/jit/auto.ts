@@ -8,7 +8,8 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
-import { autos, newDispatcher, plain, type Dispatcher } from "./state";
+import { auto, autos, newDispatcher, plain, watch, type Dispatcher } from "./state";
+import { typeOf, unfit } from "./types";
 import type { Held } from "./emit-js";
 import type * as Jit from "./compiler";
 
@@ -27,6 +28,9 @@ const ASSUMED = 5;
 export const tuning = { hot: HOT, check: CHECK };
 let compiler: () => typeof Jit | null = () => null;
 export const setCompiler = (f: typeof compiler) => { compiler = f; };
+
+/** It has been asked for, and is there. */
+let ready = false;
 
 export class Hot {
   on = true;
@@ -48,16 +52,23 @@ export class Hot {
   }
   /** A call with these arguments: its result; true, the function's body runs and `leave` ends it; null, it just runs. */
   enter(args: any[]): { value: any } | true | null {
-    if (plain.on) return null;
+    if (plain.on || !watch.on) return null;
     if (this.ms < tuning.hot && !args.some(x => x instanceof NDArray && x.size > LARGE)) {
       // (the calls it makes of itself are part of this one)
       this.on = false;
       this.start = performance.now();
       return true;
     }
+    const { d } = this, before = d.deopts;
+    // (a call it would refuse for an argument does not load the compiler, nor make it read the function)
+    const at = ready && d.specs.size ? -1 : args.findIndex(x => typeOf(x) === null);
+    if (at >= 0) {
+      if (d.unfit.size < 4) d.unfit.add(unfit(d, args, at));
+      return this.miss();
+    }
     const jit = compiler();
     if (jit === null) return null;
-    const { d } = this, before = d.deopts;
+    ready = true;
     const t0 = performance.now(), check = tuning.check === Infinity ? Infinity : this.saved * tuning.check, kept: { held: Held | null } = { held: null };
     const r = jit.tryCall(d, args, make => {
       const t = performance.now() - t0;
@@ -76,7 +87,10 @@ export class Hot {
       return true;
     }
     if (d.deopts !== before) { this.on = false; return true; }
-    if (++this.misses >= MISSES && ![...d.specs.values()].some(s => s.code)) this.on = false;
+    return this.miss();
+  }
+  private miss(): null {
+    if (++this.misses >= MISSES && ![...this.d.specs.values()].some(s => s.code)) this.on = false;
     return null;
   }
   leave() {
@@ -135,7 +149,9 @@ const all = new Set<WeakRef<Hot>>();
 const remove = new FinalizationRegistry<WeakRef<Hot>>(ref => all.delete(ref));
 export const watched = () => [...all].map(r => r.deref()).filter((h): h is Hot => h !== undefined);
 
+// (code that can change the setting has the look in all its functions: one is watched as the setting is at its line)
 R.hot = (f: any) => {
+  if (!auto.on) return;
   const h = new Hot(f);
   f.$hot = h;
   const ref = new WeakRef(h);

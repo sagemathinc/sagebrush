@@ -1,0 +1,83 @@
+{
+ "lib/_magma_constructors.py :: AbelianGroup :: if isinstance(orders, MRange) and orders.size() > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_constructors.py :: _abelian_constructor :: return _m._unsupported(kind, pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The quotient or subgroup needs generators from the given abelian group."
+ },
+ "lib/_magma_constructors.py :: _abelian_hom :: if len(images) * len(B.invs) > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_constructors.py :: _abelian_hom :: return _m._unsupported(\"hom\", pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only generator images that respect the finite cyclic relations define a map."
+ },
+ "lib/_magma_constructors.py :: _abelian_hom :: return _m._unsupported(\"hom\", pos) #1": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only generator images that respect the finite cyclic relations define a map."
+ },
+ "lib/_magma_constructors.py :: _converted :: if isinstance(s, _m.MRange) and s.size() > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "Admit a range's length before its integers are put into the quotient ring"
+ },
+ "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only modelled parents and compatible generators are supported."
+ },
+ "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #1": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only modelled parents and compatible generators are supported."
+ },
+ "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #2": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only modelled parents and compatible generators are supported."
+ },
+ "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #3": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only modelled parents and compatible generators are supported."
+ },
+ "lib/_magma_constructors.py :: _hom_images :: return _m._unsupported(\"hom\", pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The domain, codomain and generator images must define a supported map."
+ },
+ "lib/_magma_constructors.py :: _ideal_or_quotient :: return _m._unsupported(kind, pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only integer and rational polynomial ideals with a modelled quotient are supported."
+ },
+ "lib/_magma_constructors.py :: _ideal_or_quotient :: return _m._unsupported(kind, pos) #1": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only integer and rational polynomial ideals with a modelled quotient are supported."
+ }
+}

@@ -1,4 +1,9 @@
 {
+ "lib/_sage_frac.py :: _integer_exponent :: raise NotImplementedError(\"the power %s of a fraction of polynomials in one variable is not available in sagebrush\" % n) #0": {
+  "class": "coverage",
+  "owner": "fraction fields and quotients",
+  "reason": "a root of a fraction of polynomials in one variable isn't written yet; no size limit"
+ },
  "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if name == \"is_maximal\": #0": {
   "class": "none",
   "owner": "number theory",
@@ -13,6 +18,11 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "A unit leading coefficient is an algebraic requirement for reduction over ZZ."
+ },
+ "lib/_sage_frac.py :: QuotientElement.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): '%s' and '%s'\" % (type(self).__name__, type(n).__name__)) #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "Sage's own TypeError where two parents have no common one, or for an exponent None or a string; refuses nothing for size"
  },
  "lib/_sage_frac.py :: QuotientRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",

@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
+import { withoutCutLine } from "../../chats/endings.ts";
 import { EMPTY_NUDGE, LAST_REPLY, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -67,16 +68,17 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
-      const t = textOfMsg(m);
+      // (the host's line on the turn before it was for that moment)
+      const t = withoutCutLine(textOfMsg(m));
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
-      if (t.startsWith(STEER_PREFIX)) { lines.push(`Person: ${t.slice(STEER_PREFIX.length).slice(0, 4000)}`); continue; }
+      if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
         // (an earlier handover: its lines and files carried on, then the message it brought)
         const at = t.lastIndexOf(HANDOVER_SPLIT), inner = t.slice(HANDOVER_HEAD.length, at), fm = FILES_LINE.exec(inner);
         const body = (fm ? inner.slice(0, fm.index) : inner).replace(/^\(earlier parts left out\)\n/, "");
         if (body.trim()) lines.push(body);
         if (fm && fm[1] !== "none") for (const f of fm[1].split(", ")) if (f) files.add(f);
-        const said = t.slice(at + HANDOVER_SPLIT.length);
+        const said = withoutCutLine(t.slice(at + HANDOVER_SPLIT.length));
         if (said.trim()) lines.push(`Person: ${said.slice(0, 4000)}`);
         continue;
       }
@@ -149,7 +151,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: () => void): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: (text: string) => string): Turn {
     const ac = new AbortController();
     const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
@@ -196,7 +198,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: () => void): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
     const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
@@ -249,8 +251,7 @@ export class OpenModelDriver {
     };
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
-    let text = handover + prompt;
-    handing?.();
+    let text = handover + (handing?.(prompt) ?? prompt);
     try {
       for (;;) {
         runs++;

@@ -2,6 +2,7 @@
 // is shared; what each op's result type is comes from the function's contract (src/jit/contract-*.ts), so NumPy's
 // promotion, MATLAB's and R's live there and nowhere else.
 
+import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./types";
 import {
   type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, OPAQUE, rpo, successors, tyKey, union,
 } from "./ir";
@@ -61,7 +62,7 @@ export interface Contract {
 export type Rules = Omit<Contract, "result"> & { result(inst: Inst, args: Ty[]): Ty | null };
 
 // (widening, design/jit.md §3.1: the lattice's only unbounded directions are tuples and unions)
-export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16, MAX_UNION = 8;
+export const MAX_UNION = 8;
 /** `t` widened: a tuple nested deeper than 4 or wider than 16, or a union of more than 8 members, is opaque. */
 export function widen(t: Ty, depth = 0): Ty {
   if (t.k === "tuple") {

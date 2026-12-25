@@ -324,9 +324,9 @@ class PolynomialRing_nf_:
         if type(x).__name__ in ("Vector", "FFVector"):
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
-        if isinstance(x, (list, tuple)):
-            from _sage_poly import _numbers
-            return Polynomial_nf(self, list(_numbers(x, self._base)))
+        if isinstance(x, (list, tuple, range)):
+            from _sage_poly import _coefficients
+            return Polynomial_nf(self, _coefficients(self._base, x))
         if isinstance(x, str):
             # (integer literals are field elements, so that '1/10' is exact,
             # not a float; the ring's variable wins over the field's
@@ -341,9 +341,12 @@ class PolynomialRing_nf_:
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
+        if type(x).__name__ == "FractionFieldElement" and (type(x._num).__name__ != "Polynomial_nf" or x._num._ring._base is self._base):
+            import _sage_frac
+            return _sage_frac._fraction_polynomial(self, x)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
-        return Polynomial_nf(self, [x])
+        return self([x])
 
     def __iter__(self):
         raise NotImplementedError("object does not support iteration")
@@ -805,7 +808,8 @@ class Polynomial_nf:
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
-        if _sage_nf._is_container(b):
+        from _sage_frac import _only_converts
+        if _only_converts(b, R) or _sage_nf._is_container(b):
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -910,6 +914,8 @@ class Polynomial_nf:
         return self.__mul__(b)
 
     def __pow__(self, e, mod=None):
+        if type(e) is _F:
+            raise TypeError("non-integral exponents not supported")
         e = _exact_int(e)
         if e < 0:
             raise ValueError("negative exponent")
@@ -1027,7 +1033,8 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
-        if _sage_nf._is_container(b):
+        from _sage_frac import _only_converts
+        if _only_converts(b, self._ring) or _sage_nf._is_container(b):
             return NotImplemented
         from _sage_poly import Polynomial
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:

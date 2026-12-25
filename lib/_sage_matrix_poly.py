@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _AmbientOther, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -226,22 +226,6 @@ def _series_ring(v):
     except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return None
     return R if type(R).__name__ == "SeriesRing_" else None
-
-
-def _space_elements(*args, **kwds):
-    raise NotImplementedError("the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)")
-
-
-class _FractionFieldSpace(_AmbientOther):
-    """VectorSpace(F, n) over a field F of fractions of polynomials: its ring
-    and dimension, not its elements."""
-
-    __call__ = __contains__ = __iter__ = _space_elements
-    zero = zero_vector = gen = gens = gens_dict = _space_elements
-    basis = basis_matrix = echelonized_basis = _space_elements
-    coordinates = coordinate_vector = linear_combination_of_basis = _space_elements
-    span = subspace = submodule = _space_elements
-    an_element = random_element = _space_elements
 
 
 def _symbolic_polynomial(x):

@@ -6,6 +6,7 @@
 // notebook's notices move nothing in it.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-behind.mjs      (SHOTS=dir: pictures)
+import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { CODE, file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
@@ -119,6 +120,28 @@ await suite(async ({ ev, seen, until, press, go, kernels, left, shot, nb, cell, 
   ok("NB-many", await left(4, 10000), "the fifth stopped too: of five that only wait, four stay, at once", await kernels());
   ok("NB-many-listed", await seen(`${books} === 4`, 5000), "…and four are listed", await ev(books));
   await shut();
+
+  // (one that's still being closed as its chat is shown again: opened anew there)
+  const D = await newChat("chat D");
+  await show("n6.ipynb");
+  await run("first");
+  await sleep(300);
+  await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
+  await sleep(1500);
+  await toChat(C); // (chat D left first)
+  await opened();
+  await run("first"); // (the one here was closed above)
+  await sleep(300);
+  await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
+  await sleep(1500);
+  await ev(`window.__hold = true`);
+  await toChat(A);
+  await ev(`(window.__hold = false, true)`);
+  await toChat(D);
+  ok("NB-back-closing", (await kernels()) > 4, "(it's still being closed)", await kernels());
+  await ev(`__free()`);
+  ok("NB-back-closed", await left(4, 10000) && await seen(`!!${nb} && !!${cell("first")}`, 5000), "one closed as its chat is shown again: opened there again", [await kernels(), await ev(`document.querySelector("#artifacts .pane-body")?.innerText.slice(0, 200)`)]);
+  await toChat(A);
 
   // ---- a notebook's notice is on the pane's lower edge: no cell moves as it comes
   // (its interpreter started: it goes on as its chat is left, whatever its file has no place for)
