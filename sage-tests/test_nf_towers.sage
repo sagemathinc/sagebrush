@@ -67,3 +67,16 @@ for q in [2*x^2-4, -3*x^2-1, x^2-QQ(1)/2]:
 # Coprime field discriminants give the extended discriminant ideal.
 W = NumberField([x^2+1,x^3-3], 'w')
 print(W.relative_discriminant(), W.relative_discriminant().norm())
+# The variable of M['u']['v'] is no element of M: with d^2 = 3, d*v is not 3.
+K.<a> = NumberField(x^2-2)
+M.<d> = K.extension(polygen(K)^2-3)
+S = M['u']['v']
+v = S.gen(); u = S.base_ring().gen()
+print(d*v, v*d, d+v, v-d, d*v^2, u*d, (a+d)*v)
+print(d == v, v == d, d != v, v in M, S(u) in M, M(S(d)) == d, M(S(a+d)), S(d) == d, d + S(1))
+print((d*v).parent() is S, (d+v).parent() is S)
+exception(lambda: M(v))
+# A number of K beside a constant of M['x,y'], in both orders.
+P = M['x,y']
+print(K(1) == P(1), P(1) == K(1), K(1) != P(1), P(1) in [K(1)], len({K(1), P(1)}))
+print(K(1/2) == P(1/2), P(1/2) == K(1/2), a == P(d), K(1) == P.gen(0), K.maximal_order()(1) == P(1))

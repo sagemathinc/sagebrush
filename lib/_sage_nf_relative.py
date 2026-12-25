@@ -62,8 +62,11 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             x = _sa().QQ(x)
         if type(x).__name__ == "MPolynomial" and x.is_constant():
             return self(x.constant_coefficient())
-        if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self) and not _tower_constant(x):
-            raise TypeError("%s is not a constant polynomial" % x)
+        if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self):
+            c = _tower_constant(x)
+            if c is None:
+                raise TypeError("%s is not a constant polynomial" % x)
+            return self(c)
         if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring()(1)):
             raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
         return self._element(self, super().__call__(x).lift())
@@ -125,12 +128,12 @@ def _tower_over(x, S):
 
 
 def _tower_constant(x):
-    """Whether x, a polynomial over a polynomial ring, has no variable."""
+    """The coefficient of x, a polynomial over polynomial rings, or None if x has a variable."""
     while hasattr(x, "degree") and hasattr(x, "variable_name"):
         if x.degree() > 0:
-            return False
+            return None
         x = x[0]
-    return True
+    return x
 
 
 def _relative_op(method, reflected):
@@ -225,7 +228,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
 
     def _coerce(self, other):
         # (v of M['u']['v'] was read as M's generator d, and d*v was d^2)
-        if type(other).__name__ == "_TowerPolynomial" and (_tower_over(other, self._S) or not _tower_constant(other)):
+        if type(other).__name__ == "_TowerPolynomial" and (_tower_over(other, self._S) or _tower_constant(other) is None):
             return None
         return super()._coerce(other)
 

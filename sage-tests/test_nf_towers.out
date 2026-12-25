@@ -49,3 +49,9 @@ True False
 x^4 - 14*x^2 + 9 b - 2*a -1/12*z^3 + 11/12*z a
 True False
 Fractional ideal (4) 64
+d*v d*v v + d v - d d*v^2 d*u (d + a)*v
+False False True False False True d + a True d + 1
+True True
+TypeError
+True True False True 1
+True True False False True
