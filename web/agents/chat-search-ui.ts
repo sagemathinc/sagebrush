@@ -9,6 +9,7 @@
 //     the host lanes. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
@@ -242,6 +243,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
           keep.add(p);
           if (!p.open) { p.open = true; opened.add(p); }
         }
+        // (a long code block folded to its first lines: opened as the person goes to a match in it, and left so)
+        else if (go && p.classList.contains("code-fold")) p.dispatchEvent(new Event("sb-unfold"));
       }
       for (const d of opened) if (!keep.has(d)) { d.open = false; opened.delete(d); }
       if (scroll) {
@@ -518,8 +521,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   input.oninput = () => { clearTimeout(typing); typing = setTimeout(run, 300); };
   input.onkeydown = (e) => {
     if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); run(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); }
   };
+  // (from any of its buttons too, as ✕'s title says)
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); api.close(); } });
   scope.onchange = () => run();
   const toggle = (b: HTMLButtonElement, k: "matchCase" | "wholeWord") => { opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); run(); };
   caseB.onclick = () => toggle(caseB, "matchCase");
@@ -544,10 +548,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (input.value.trim()) run();
     },
     close() {
+      // (the keyboard was in what goes: on the button that opens it again)
+      const had = box.contains(document.activeElement);
       box.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       o.list.hidden = false;
+      if (had) { btn.focus(); untilLetGo(); }
     },
     state: () => ({
       open: !box.hidden, scope: scope.value, query,

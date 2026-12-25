@@ -3,6 +3,7 @@
 import { BlockEditor } from "../../board/blocks";
 import type { UserEntry } from "./events";
 import { mountSmartPaste, type SmartPaste } from "./smart-paste";
+import { untilLetGo } from "./held-key";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -65,8 +66,23 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
   // (the send mode's menu: Send now or Queue, Note, and the keys; it closes on a choice, Escape or a click outside)
   const menu = $("#send-menu"), mode = $("#send-mode");
-  const showMenu = (on: boolean) => { menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
-  mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); };
+  // (the entry the keyboard is on: one that goes as the turn ends, say, leaves it to the first there is)
+  let at: HTMLElement | null = null;
+  menu.addEventListener("focusin", (e) => { at = e.target as HTMLElement; });
+  menu.addEventListener("focusout", (e) => { if (e.relatedTarget) at = null; });
+  new MutationObserver(() => { const on = document.activeElement; if (!menu.hidden && at?.hidden && (on === at || on === document.body)) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); }).observe(menu, { subtree: true, attributeFilter: ["hidden"] });
+  // (closed with the keyboard in it: back on its button)
+  const showMenu = (on: boolean) => { if (!on && menu.contains(document.activeElement)) { mode.focus(); untilLetGo(); } if (!on) at = null; menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
+  // (opened with a key: its first entry has the focus, and ↑ and ↓ move, as in a chat's ⋯ menu)
+  mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); if (e.detail === 0 && document.activeElement === mode && !menu.hidden) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); };
+  menu.addEventListener("keydown", (e) => {
+    // (the key that opened it, still held down, sends nothing)
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const bs = [...menu.querySelectorAll<HTMLElement>("button:not([hidden])")], i = bs.indexOf(document.activeElement as HTMLElement);
+    bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus();
+  });
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) showMenu(false); });
   // (first, and taken: an Escape that closes the menu doesn't also stop a running turn, as the status's popover does it)
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); showMenu(false); } }, true);

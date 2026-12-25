@@ -28,6 +28,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   messages: files("agents.json", "rates.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && list(p).every((c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
+  search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
