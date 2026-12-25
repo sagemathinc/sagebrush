@@ -23,8 +23,8 @@
   const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null), pos = (k) => { const v = Number(get(k)); return Number.isFinite(v) && v > 0 ? v : null; };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), $ = (s) => document.querySelector(s);
   // (the next UI as page/ui-flag.ts decides)
-  const ui = q.get("ui"), kept = get("sb-ui"), raw = get(KEY);
-  const next = ui === "next" || (ui !== "classic" && kept === "next");
+  const ui = q.get("ui"), kept = get("sb-ui"), raw = get(KEY), link = new URLSearchParams(location.hash.slice(1));
+  const next = ui === "next" || (ui !== "classic" && (kept === "next" || (link.has("pair") && link.has("host"))));
   const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all

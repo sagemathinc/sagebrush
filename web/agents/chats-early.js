@@ -7,7 +7,10 @@
 // Only for the next UI (page/ui-flag.ts's choice, as index.html's first script makes it): the classic page keeps its chats
 // in localStorage, and opens no database.
 (() => {
-  try { const u = new URLSearchParams(location.search).get("ui"); if (u === "classic" || (u !== "next" && localStorage.getItem("sb-ui") !== "next")) return; } catch { return; }
+  try {
+    const u = new URLSearchParams(location.search).get("ui"), h = new URLSearchParams(location.hash.slice(1));
+    if (u === "classic" || (u !== "next" && !(h.has("pair") && h.has("host")) && localStorage.getItem("sb-ui") !== "next")) return;
+  } catch { return; }
   performance.mark("sb-chats-early");
   try {
     const channel = new BroadcastChannel("sagebrush-agents-chats-v1"), heard = [];

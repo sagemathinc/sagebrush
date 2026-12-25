@@ -20,7 +20,7 @@ import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { linkOf } from "./host-live";
 import { versionLine } from "./host-update";
-import { uiNext } from "./ui-flag";
+import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
 
 declare const __SB_RELAYS__: string[] | undefined;
@@ -268,10 +268,29 @@ function askToPair(link: Pairing) {
     if (dropped || stop.signal.aborted) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
+    if (!uiNext() && !preview()) return pairedInClassic(r.record.name);
     toast(`Paired with ${r.record.name}.`, 2500);
     // (the next UI: on to a new chat there, under the host's own heading)
     hostAgents?.create(r.record.id);
   };
+  d.showModal();
+}
+
+/** Paired in a tab that has the classic page, which shows no host: the next UI from the next load on, and now in a tab of
+ *  its own. This one stays, with all that's open and running in it. */
+function pairedInClassic(host: string) {
+  chooseNext();
+  const d = dialog();
+  d.setAttribute("aria-labelledby", "sb-paired-t");
+  const h = Object.assign(document.createElement("h3"), { id: "sb-paired-t", textContent: `Paired with ${host}` });
+  const p = Object.assign(document.createElement("p"), { textContent: "Hosts are in the new Agents page. This tab stays as it is until you load it again." });
+  const button = (className: string, textContent: string, onclick: () => void) => Object.assign(document.createElement("button"), { type: "button", className, textContent, onclick });
+  const stay = button("sb-stay", "Stay here", () => d.close());
+  const next = button("sb-next primary", "Open the new page", () => { d.close(); window.open(`${location.pathname}?ui=next`, "_blank", "noopener"); });
+  next.autofocus = true;
+  const row = Object.assign(document.createElement("div"), { className: "row" });
+  row.append(stay, " ", next);
+  d.append(h, p, row);
   d.showModal();
 }
 
