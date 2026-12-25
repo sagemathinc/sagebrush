@@ -163,7 +163,7 @@ test("abelian subgroup equality includes the ambient group and agrees with set k
   assert.equal(session([
     ambient + " U := sub<A|A.1,A.2>; print #U,#A,U eq A;",
     subgroups + " print H eq J,H in [J],H in {J},#{H,J};",
-    "T := sub<H|H.1>; print A eq U, A in {U}, #{A,U}, J eq T,T in {J},#{H,J,T};",
+    "T := sub<H|H!(3*A.1)>; print A eq U, A in {U}, #{A,U}, J eq T,T in {J},#{H,J,T};",
     "B := AbelianGroup([4,4]); X := sub<B|B.1>; Y := sub<B|B.2>; print X eq Y,X in {Y},#{X,Y};",
   ]), "24 24 true\ntrue true true 1\ntrue true 1 true true 1\nfalse false 2\n");
 });
@@ -339,7 +339,7 @@ inverse]
 test("abelian groups print their invariants, and subgroups their generators in the supergroup (Magma 2.18-5)", () => {
   assert.equal(session([
     "A := AbelianGroup([6,4]); A; AbelianGroup([2,3]);",
-    "H := sub<A | 2*A.1>; H; sub<A | A.2, A.1>; quo<A | A.1>;",
+    "C := AbelianGroup([12]); H := sub<C | 8*C.1>; H; sub<A | A.2, A.1>; quo<C | 4*C.1>;",
     "h := hom<A -> A | [2*A.1, 3*A.2]>; h;",
   ]), `Abelian Group isomorphic to Z/2 + Z/12
 Defined on 2 generators
@@ -352,8 +352,8 @@ Relations:
     2*$.1 = 0
     3*$.2 = 0
 Abelian Group isomorphic to Z/3
-Defined on 1 generator in supergroup A:
-    H.1 = 2*A.1
+Defined on 1 generator in supergroup C:
+    H.1 = 4*C.1
 Relations:
     3*H.1 = 0
 Abelian Group isomorphic to Z/2 + Z/12
@@ -366,7 +366,7 @@ Abelian Group isomorphic to Z/4
 Defined on 1 generator
 Relations:
     4*$.1 = 0
-Mapping from: GrpAb: A to Abelian Group isomorphic to Z/4
+Mapping from: GrpAb: C to Abelian Group isomorphic to Z/4
 Defined on 1 generator
 Relations:
     4*$.1 = 0
@@ -464,4 +464,88 @@ test("a permutation group's quotient keeps orders, products and its map, and ref
   const out = session(["G := Sym(4); Q, f := quo<G | (1,2)(3,4), (1,3)(2,4)>;", ...shows]);
   assert.equal(out.match(/Runtime error/g)?.length, shows.length, out);
   assert.doesNotMatch(out, /TypeError|AttributeError|^\(|^true|^false/m);
+});
+
+// Elements of two subgroups meet in the symmetric group on the quotient's points: its order tells their number (Magma
+// 2.18-5: 6 6 6 for the first three, on its 3 points; ours was 720 for them). The elements themselves are the same.
+test("the symmetric group on a quotient's points is never shown, by a product's parent or a collection's universe", () => {
+  const start = "G := Sym(4); Q := quo<G | (1,2)(3,4),(1,3)(2,4)>; H := sub<Q|Q.1>; K := sub<Q|Q.2>; L := sub<H|H.1>;";
+  assert.equal(session([start, "print #Q, #Parent(H.1^2), Order(H.1*K.1), #sub<Q | H.1, K.1>, #{H.1, K.1, Q.1}, #Parent(L.1*H.1), H.1*K.1 in Q, H.1*K.1 eq Q.1*Q.2;"]),
+    "6 2 3 6 2 2 true true\n");
+  const shows = ["#Parent(H.1*K.1);", "#Universe([Q.1,H.1]);", "#Universe([H.1,K.1]);", "#Universe({K.1,H.1});", "Parent(H.1*K.1);", "Parent(H.1*K.1) eq Q;",
+    "Parent(H.1*K.1).1;", "#Parent((H.1,K.1));", "#{x : x in Parent(H.1*K.1)};", "IsEven(Q);", "IsAbelian(Parent(H.1*K.1));", "Index(Parent(H.1*K.1), Q);",
+    "[Q.1, Sym(6)!(1,2)];", "{Sym(6)!(1,2), Q.1};", "[Sym(3)!(1,2), Q.1];", "[Q.1] cat [Sym(6)!(1,2)];", "Index(Sym(6), Q);"];
+  const out = session([start, ...shows]);
+  assert.equal(out.match(/Runtime error/g)?.length, shows.length, out);
+  assert.doesNotMatch(out, /TypeError|AttributeError|^\(|^true|^false|^[0-9]/m);
+});
+
+// The answers of Magma 2.18-5 to the review's points; a refusal of Sagebrush's own is said to be one.
+const errors = (out: string) => out.replace(/\n(?=\S)(?!>>|Runtime|Argument)/g, " ").match(/(?:Runtime|User) error.*(?:\nArgument types.*)?/g) ?? [];
+
+test("elt< > reads its entries once, and a sequence only where Magma does (Magma 2.18-5)", () => {
+  assert.equal(session([
+    "P<x> := PolynomialRing(Rationals()); elt<P | [1,2]>; elt<P | 1,2>; elt<P | [2,3,4]>; elt<P | x>; elt<P | 3>;",
+    "A := AbelianGroup([4,6]); elt<A | 1,2>; F<w> := GF(9); elt<F | 1,2>; elt<F | [1,2]>; V := VectorSpace(GF(5),2); elt<V | 1,2>;",
+    "elt<Sym(4) | 2,1,4,3>;",
+  ]), "2*x + 1\n2*x + 1\n4*x^2 + 3*x + 2\nx\n3\nA.1 + 2*A.2\nw^3\nw^3\n(1 2)\n(1, 2)(3, 4)\n");
+  assert.deepEqual(errors(session(["A := AbelianGroup([4,6]); V := VectorSpace(GF(5),2); P<x> := PolynomialRing(Rationals());",
+    ...["elt<A | [1,2]>;", "elt<A | A.1>;", "elt<V | [1,2]>;", "elt<Sym(4) | [2,1,4,3]>;", "elt<Sym(4) | (1,2)>;", "elt<Sym(4) | 2,1,4,3,5>;", "elt<Integers() | [3]>;"]])), [
+    ...Array(3).fill("Runtime error in elt< ... >: Rhs arity (1) should be 2"),
+    ...Array(3).fill("Runtime error in elt< ... >: Not enough images given to constructor"), "Runtime error in elt< ... >: Bad arguments"]);
+});
+
+test("a quotient's elements and polynomials don't mix (Magma 2.18-5)", () => {
+  const start = "P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2-2>;";
+  assert.equal(session([start, "a cmpeq x; K!x; K![1,2]; a+1; 1/a; a^-2; [a] cat [1]; Eltseq(a); Type(a); BaseRing(K); a in K; 2 in K;"]),
+    "false\na\n2*a + 1\na + 1\n1/2*a\n1/2\n[\n    a,\n    1\n]\n[ 0, 1 ]\nRngUPolResElt\nRational Field\ntrue\ntrue\n");
+  const e = "RngUPolResElt", p = "RngUPolElt[FldRat]", bad = (op: string, x: string, y: string) => `Runtime error in '${op}': Bad argument types\nArgument types given: ${x}, ${y}`;
+  assert.deepEqual(errors(session([start, "a+x;", "a-x;", "x*a;", "a/x;", "a eq x;", "x eq a;", "a ne x;", "a div 2;", "a mod 2;", "x/a;", "[a,x];", "x in K;", "a in P;",
+    "Abs(a);", "R<b> := quo<P | x^2-1>; 1/(b-1);"])), [
+    bad("+", e, p), bad("-", e, p), bad("*", p, e), bad("/", e, p), bad("eq", e, p), bad("eq", p, e), bad("ne", e, p), bad("div", e, e), bad("mod", e, e),
+    `Runtime error in '/': Arguments are not compatible\nArgument types given: ${p}, ${e}`, "Runtime error in [ ... ]: No valid universe containing all elements",
+    "Runtime error in 'in': Bad argument types", "Runtime error in 'in': Bad argument types", `Runtime error in 'Abs': Bad argument types\nArgument types given: ${e}`,
+    "Runtime error in '/': Argument is not invertible"]);
+});
+
+test("an abelian group keeps the name of the variable it was made for (Magma 2.18-5)", () => {
+  assert.equal(session(["A := AbelianGroup([4,6]); B := A; A.1; H := sub<A | A.1, A.2>; A.1; H.1;",
+    "procedure p(G) K := G; _ := K; end procedure; p(A); A.1;"]), "A.1\nA.1\nA.1\nA.1\n");
+});
+
+test("subgroups and quotients of cyclic groups have Magma's generators (Magma 2.18-5)", () => {
+  assert.equal(session(["A := AbelianGroup([8]); H := sub<A | 6*A.1>; A!H.1; H!(6*A.1); H := sub<A | 4*A.1, 6*A.1>; A!H.1; Q,f := quo<A | 6*A.1>; f(3*A.1); #Q;"]),
+    "2*A.1\n3*H.1\n2*A.1\nQ.1\n2\n");
+});
+
+test("other subgroups and quotients of abelian groups refuse to show generators and coordinates, and answer the rest", () => {
+  const start = "A := AbelianGroup([4,6]); H := sub<A | A.1+A.2>; Q,f := quo<A | 2*A.1, 3*A.2>; J := sub<A | 2*A.1>;";
+  assert.equal(session([start, "#H, #Q, A.1+A.2 in H, A.1 in H, 5*A.1+A.2 eq A.1+A.2; Order(H!(A.1+A.2)); A!(H!(A.1+A.2)); Order(f(A.1+A.2)); f(2*A.1) eq f(3*A.2);",
+    "h := H!(A.1+A.2); h - A.2; h + J!(2*A.1); H subset A; J subset H; A!(H!(2*A.1+2*A.2));"]),
+    "12 6 true false true\n12\nA.1 + A.2\n6\ntrue\nA.1\n3*A.1 + A.2\ntrue\ntrue\n2*A.1 + 2*A.2\n");
+  const shows = ["H.1;", "H;", "H!(A.1+A.2);", "f(A.1);", "Q;", "Q.1;", "H![1];", "Eltseq(f(A.1));", "print [f(A.1)];", "Q<u> := quo<A | 2*A.1, 3*A.2>;"];
+  const out = session([start, ...shows]);
+  assert.equal(errors(out).length, shows.length, out);
+  for (const e of errors(out)) assert.match(e.replace(/\s+/g, " "), /Magma chooses for this subgroup or quotient/);
+});
+
+test("Magma's errors for operations abelian groups and ideals don't have, and what ideals do (Magma 2.18-5)", () => {
+  const start = "A := AbelianGroup([4,6]); Z := Integers(); I := ideal<Z | 6>; J := ideal<Z | 4>; P<x> := PolynomialRing(Rationals()); K := ideal<P | x^2>;";
+  assert.equal(session([start, "H := sub<A | 2*A.1>; H!(2*A.1) + A.1; Generator(I+J), Generator(I*J), Generator(I meet J), I subset J, ideal<Z | 12> subset J, Norm(I), IsPrime(I);",
+    "ideal<Z | ideal<Z | 1>, 2>; K cmpeq ideal<P | x^2>; K cmpeq K; Ngens(A), IsAbelian(A); Eltseq(A.1); V := VectorSpace(GF(5),3); g := hom<V->V | V.1,V.2,V.3>; g([1,2,3]);"]),
+    "3*A.1\n2 24 12 false true 6 false\nInteger Ring\nMapping from: RngInt: Z to RngInt: Z\nfalse\ntrue\n2 true\n[ 1, 0 ]\n(1 2 3)\n");
+  const given = (op: string, ...t: string[]) => `Runtime error in '${op}': Bad argument types\nArgument types given: ${t.join(", ")}`;
+  assert.deepEqual(errors(session([start, "A.1^2;", "A.1/2;", "A.1 div 2;", "Max(A.1,A.2);", "Max([A.1,A.2]);", "Sort([A.2,A.1]);", "IsZero(I);", "I.1;", "{K};", "[K] eq [K];", "Denominator(A);",
+    "Pi(A.1);"])), [
+    given("^", "GrpAbElt", "RngIntElt"), given("/", "GrpAbElt", "RngIntElt"), given("div", "GrpAbElt", "RngIntElt"), given("Max", "GrpAbElt", "GrpAbElt"),
+    "Runtime error in 'Max': Universe has no comparison algorithm", "Runtime error in 'Sort': No comparison algorithm for sequence elts",
+    given("IsZero", "RngInt"), given(".", "RngInt", "RngIntElt"), "Runtime error in { ... }: Invalid set universe (no hashing algorithm)",
+    "Runtime error in 'eq': No equality algorithm for sequence elements", given("Denominator", "GrpAb"), given("Pi", "GrpAbElt")]);
+});
+
+test("collections of quotients' and subgroups' elements meet in one structure (Magma 2.18-5)", () => {
+  assert.equal(session(["P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2-2>; #({a} join {1}), {a,1} meet {1}, {a,1} diff {1}, {a,1} sdiff {1};",
+    "print {1} subset {a,1}, {a} subset {1,2}, [a] eq [1], [K!1] eq [1], a notin {1}, a in {1,2}, K!2 in [1..3]; [2] cat [a];",
+    "A := AbelianGroup([4,6]); H := sub<A | 2*A.1>; print {H.1} join {A.1} eq {A.1,2*A.1}, {H.1} meet {2*A.1}, [H.1] cat [A.1], [H.1] eq [2*A.1];"])
+    .replace(/\s+/g, " "), "2 { 1 } { a } { a } true false false true true false true [ 2, a ] true { 2*A.1 } [ 2*A.1, A.1 ] true ");
 });

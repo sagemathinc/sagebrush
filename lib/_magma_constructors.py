@@ -5,7 +5,7 @@ from _magma import (Degree, GF, Generator, Integers, IsSubfield, MRange, MSeq, M
                     MinimalPolynomial, Zero, _MExtMap, _MFFVec, _MFFVecSpace,
                     _MFinField, _MPolyRingZQ, _MSubspace, _QQ, _ZZ, _bad_types, _coerce,
                     _collect_refusal, _eq, _ff_refuse, _ffm_new, _ffsub, _fun_poly_meta, _groups,
-                    _heap_admit, _int, _is_ff, _is_perm_group, _math, _mul, _multi, _num, _sa, _sfrac, _smat, _sp,
+                    _MMRefusal, _heap_admit, _int, _is_ff, _is_perm_group, _math, _mul, _multi, _num, _sa, _sfrac, _smat, _sp,
                     _vspace_admit)
 
 
@@ -47,13 +47,18 @@ class _AbElt:
         return hash(self._key())
 
     def __repr__(self):
+        self.A.show()
         return " + ".join(("%d*" % x if x > 1 else "") + self.A._gen_name(i)
                           for i, x in enumerate(self.v, 1) if x) or "0"
 
     def __add__(self, y):
-        if not isinstance(y, _AbElt) or y.A is not self.A:
-            raise _bad_types("+", (self, y))
-        return _AbElt(self.A, [x + t for x, t in zip(self.v, y.v)])
+        x = self
+        if y.A is not x.A:
+            A, _ = x.A._common_ambient(y.A)
+            if A is None:
+                raise _incompatible_types("+", self, y, None)
+            x, y = A._element(x), A._element(y)
+        return _AbElt(x.A, [c + t for c, t in zip(x.v, y.v)])
 
     def __neg__(self):
         return self * -1
@@ -62,8 +67,6 @@ class _AbElt:
         return self + (-y)
 
     def __mul__(self, k):
-        if not _int(k):
-            raise _bad_types("*", (self, k))
         return _AbElt(self.A, [x * k for x in self.v])
 
     __rmul__ = __mul__
@@ -73,7 +76,9 @@ def _ab_combination(B, cs, rows):
     return _AbElt(B, [sum(x * row[j] for x, row in zip(cs, rows)) for j in range(len(B.invs))])
 
 
-def _abelian_hom(A, B, images, pos):
+def _abelian_hom(A, B, images, pos, given=True):
+    if given:
+        A.show("hom< ... >")
     if len(images) != len(A.invs) or 0 in A.invs or 0 in B.invs:
         return _m._unsupported("hom", pos)
     if len(images) * len(B.invs) > _m._COLLECT_MAX:
@@ -87,23 +92,30 @@ def _abelian_hom(A, B, images, pos):
 def _abelian_constructor(kind, A, gens, pos):
     if len(gens) == 1 and isinstance(gens[0], _AbGroup):
         H = gens[0]
-        gens = [A._element(H._magma_gen(i)) for i in range(1, len(H.invs) + 1)] if 0 not in H.invs else [None]
+        gens = [A._element(H._gen(i)) for i in range(1, len(H.invs) + 1)] if 0 not in H.invs else [None]
     if len(gens) == 1 and isinstance(gens[0], MSeq):
         gens = gens[0]
-    if not all(isinstance(x, _AbElt) and x.A is A for x in gens):
+    gens = [A._element(x) if isinstance(x, _AbElt) else None for x in gens]  # (an element of a group above or below in A)
+    if None in gens:
         return _m._unsupported(kind, pos)
     n, k = len(A.invs), len(gens)
     if kind == "sub" and n and {tuple(int(i == j) for j in range(n)) for i in range(n)} <= {x.v for x in gens}:
         return _multi([A, _m._MNaturalMap(A, A, rule=lambda x: x)])  # (A itself, as Magma's)
+    if n == 1 and A.known:
+        return _cyclic_constructor(kind, A, _math.gcd(A.invs[0], *(x.v[0] for x in gens)), pos)
     if kind == "sub":
         gens = [x for i, x in enumerate(gens) if any(x.v) and x not in gens[:i]] if k <= 100 else gens
         k = len(gens)
+    # (a subgroup lies in the summands that its generators have coordinates in)
+    support = [j for j in range(n) if kind == "quo" or any(x.v[j] for x in gens)]
+    n = len(support)
+    _heap_admit(32 * (n + k) ** 2, "%s< ... > of an abelian group" % kind)  # (the transformations U and V)
     # Smith form D = U R V. Rows of R present the quotient, so x maps
     # to x V modulo D. The last k rows of U give all dependencies among
     # the original and added relations, hence a presentation of the subgroup.
     _smat._shape(n + k, n + k)
-    rows = [[d if i == j else 0 for j in range(n)] for i, d in enumerate(A.invs)]
-    D, U, V = _smat._smith_uv(rows + [x.v for x in gens], n)
+    rows = [[A.invs[i] if i == j else 0 for j in support] for i in support]
+    D, U, V = _smat._smith_uv(rows + [[x.v[j] for j in support] for x in gens], n)
     if kind == "sub":
         diagonal, change = D._rows, V._rows
         D, _, V = _smat._smith_uv([r[n:] for r in U._rows[n:]], k)
@@ -112,6 +124,8 @@ def _abelian_constructor(kind, A, gens, pos):
     ds = [int(r[i]) for i, r in enumerate(D._rows[:V.ncols()])]
     keep = [i for i, d in enumerate(ds) if d > 1]
     B = _AbGroup(ds)
+    # (one element of order 2, or none: there is nothing to choose)
+    B.known = B._magma_card() <= 2
     transform = [[int(r[i]) for i in keep] for r in V._rows]
     if kind == "sub":
         inverse = V.inverse()._rows if keep else []
@@ -119,9 +133,11 @@ def _abelian_constructor(kind, A, gens, pos):
         # First solve s D = x V, then t = s U. Its final k entries
         # multiply the supplied generators, before their basis change.
         def from_ambient(x):
-            s = []
+            s, v = [], [x.v[j] for j in support]
+            if any(x.v) and not any(v) or sum(map(bool, x.v)) != sum(map(bool, v)):
+                return None
             for j in range(n):
-                c = sum(a * int(r[j]) for a, r in zip(x.v, change))
+                c = sum(a * int(r[j]) for a, r in zip(v, change))
                 d = int(diagonal[j][j])
                 if c % d:
                     return None
@@ -132,10 +148,23 @@ def _abelian_constructor(kind, A, gens, pos):
         B.ambient, B.from_ambient = A, from_ambient
         vectors = [x.v for x in gens]
         B.images = [_ab_combination(A, [int(c) for c in inverse[i]], vectors) for i in keep]
-        f = _abelian_hom(B, A, B.images, pos)
+        f = _abelian_hom(B, A, B.images, pos, given=False)
     else:
         f = _m._MNaturalMap(A, B, rule=lambda x: _ab_combination(B, x.v, transform))
     return _multi([B, f])
+
+
+def _cyclic_constructor(kind, A, d, pos):
+    """sub or quo of the cyclic group A by the multiples of d, a divisor of its order: their generators are d*A.1 and
+    the image of A.1, as Magma's."""
+    n = A.invs[0]
+    if kind == "quo":
+        Q = _AbGroup([d])
+        return _multi([Q, _m._MNaturalMap(A, Q, rule=lambda x: _AbElt(Q, x.v if d > 1 else ()))])
+    H = _AbGroup([n // d])
+    H.ambient, H.images = A, [_AbElt(A, [d])] if d < n else []
+    H.from_ambient = lambda x: None if x.v[0] % d else _AbElt(H, [x.v[0] // d] if d < n else ())
+    return _multi([H, _abelian_hom(H, A, H.images, pos, given=False)])
 
 
 def _invariants(orders):
@@ -170,23 +199,39 @@ class _AbGroupKey:
 
 class _AbGroup:
     _magma_block = True  # printed on a line of its own after other values
+    known = True  # whether the generators are Magma's (_abelian_constructor)
+
+    def show(self, where=None):
+        """Before anything that shows this group's generators, or coordinates on them. For a subgroup or a quotient Magma
+        chooses them by no rule it documents: sub< A | A.1+A.2 > of AbelianGroup([4,6]) has H.1 = 3*A.1 + A.2."""
+        if not self.known:
+            raise _MMRefusal("the generators that Magma chooses for this subgroup or quotient of an abelian group, and so coordinates "
+                             "in it, are not supported yet: orders, membership, equality and the maps are", where)
 
     def __init__(self, invs, presented=False):
         # Keep the presentation of AbelianGroup([m,n,...]). Sorting it
         # would change the meaning of A.i. Other callers give invariants.
         self.invs = list(invs) if presented else sorted(d for d in invs if d > 1) + [0 for d in invs if d == 0]
-        self.name = "$"
         self.names = ()
 
     def _magma_names(self, names):
         if len(names) > len(self.invs):
             raise MagmaError("extra abelian group generator names are not supported yet")
-        self.names = names
+        self.show("'AssignNames'")
+        self.names = self.names or names  # (E<e,f> := C keeps C's own, as Magma's)
 
     def _gen_name(self, i):
-        return self.names[i - 1] if i <= len(self.names) else "%s.%d" % (self.name, i)
+        if i <= len(self.names):
+            return self.names[i - 1]
+        if _m._in_magma_function():
+            raise MagmaError("printing in a function an abelian group without generator names, or its elements, is not supported yet")
+        return "%s.%d" % (_m._global_name(self) or "$", i)
 
     def _magma_gen(self, i):
+        self.show("'.'")
+        return self._gen(i)
+
+    def _gen(self, i):
         if not _int(i) or not 1 <= i <= len(self.invs) or 0 in self.invs:
             raise MagmaError("this abelian group generator is not supported yet", "'.'")
         return _AbElt(self, [int(j == i) for j in range(1, len(self.invs) + 1)])
@@ -232,6 +277,8 @@ class _AbGroup:
         if y is not None:
             return y
         if 0 not in self.invs:
+            if x != 0 if _int(x) else isinstance(x, MSeq):
+                self.show("'!'")
             if _int(x) and (x == 0 or len(self.invs) == 1):
                 return _AbElt(self, [x] * len(self.invs))
             if isinstance(x, MSeq) and len(x) == len(self.invs) and all(_int(c) for c in x):
@@ -240,9 +287,6 @@ class _AbGroup:
             apart = self._common_ambient(x.A)[0] is None
             raise MagmaError("Could not find a covering module" if apart else "Result is not in the given structure", "'!'", True)
         raise MagmaError("this coercion into an abelian group is not supported yet")
-
-    def _magma_assigned(self, name):
-        self.name = name
 
     def _magma_card(self):
         if 0 in self.invs:
@@ -255,6 +299,7 @@ class _AbGroup:
     def __repr__(self):
         if not self.invs:
             return "Abelian Group of order 1"
+        self.show()
         above = ""
         if hasattr(self, "ambient"):
             name = _m._global_name(self.ambient)
@@ -275,6 +320,9 @@ def _qq_polynomials(R):
 class _MPolyQuotient(_sfrac.QuotientRing_):
     """Use the existing univariate quotient for reduction and arithmetic."""
 
+    # (two rings made apart are two, as Magma's, though of one modulus)
+    __eq__, __hash__ = object.__eq__, object.__hash__
+
     def __init__(self, R, f):
         self._R, self._f, self._name = R, f, "$.1"
         self._display = _MPolyRingZQ(R.base_ring(), self._name)
@@ -290,14 +338,144 @@ class _MPolyQuotient(_sfrac.QuotientRing_):
                 % (self._name, self._display(self._f.list())))
 
     def _magma_contains(self, x):
-        return _num(x) or isinstance(x, _sfrac.QuotientElement) and x.parent() is self
+        if isinstance(x, _sfrac.QuotientElement) and x.parent() is not self:
+            raise MagmaError("Arguments have no covering structure", "'in'")
+        if not _num(x) and not isinstance(x, _sfrac.QuotientElement):
+            raise MagmaError("Bad argument types", "'in'")
+        return True
 
     def _magma_coerce(self, x):
         if isinstance(x, _sfrac.QuotientElement) and x.parent() is self:
             return x
+        if isinstance(x, MSeq) and len(x) <= self._f.degree() and all(_num(c) for c in x):
+            return self(self._R(list(x)))
         if _num(x) or isinstance(x, _sp.Polynomial) and x.parent() is self._R:
             return self(x)
         raise MagmaError("this coercion into a polynomial quotient is not supported yet")
+
+
+def quotient_operand(op, a, b, pos):
+    """The operands of op, one of them an element of a polynomial quotient, both in it; Magma's error for all others."""
+    R = (a if isinstance(a, _sfrac.QuotientElement) else b).parent()
+    if not all(_num(x) or isinstance(x, _sfrac.QuotientElement) for x in (a, b)):
+        if op == "/" and isinstance(a, _sp.Polynomial):
+            raise _incompatible_types(op, a, b, pos)
+        raise _bad_types(op, (a, b), pos)
+    if any(not _num(x) and x.parent() is not R for x in (a, b)):
+        raise _incompatible_types(op, a, b, pos)
+    return [R(x) if _num(x) else x for x in (a, b)]
+
+
+def _incompatible_types(op, a, b, pos):
+    return MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % (_m._ext_type(a), _m._ext_type(b)), "'%s'" % op, True, pos)
+
+
+def binary(op, a, b, pos):
+    """a op b for the elements, groups and ideals made here; op also with := at its end."""
+    o = op[:-2] if op.endswith(":=") else op
+    if any(isinstance(x, _sfrac.QuotientElement) for x in (a, b)):
+        if o == "^" and not (isinstance(a, _sfrac.QuotientElement) and _int(b)):
+            if type(b) is _m._Fraction:  # (Magma puts it into the quotient first)
+                b = a.parent()(b)
+            raise _bad_types(op, (a, b), pos)
+        x, y = quotient_operand(op, a, b, pos)
+        if o in ("div", "mod"):
+            raise _bad_types(op, (x, y), pos)
+        if o == "/" or o == "^" and b < 0:
+            try:
+                inverse = ~(y if o == "/" else x)
+            except (ArithmeticError, ZeroDivisionError):
+                raise MagmaError("Argument is not invertible", "'%s'" % op, True, pos)
+            if o == "/":
+                return x * inverse
+            x, b = inverse, -b
+        if o == "^":
+            # Bound the coefficient growth from multiplying by the representative
+            # b times and reducing by the monic modulus at each step.
+            f, r = x.parent()._f, x.lift()
+            bits = b * (_fun_poly_meta(r)[3] + max(0, r.degree()) * _fun_poly_meta(f)[3])
+            _heap_admit(32 * f.degree() * (8 + (bits + 7) // 8), "A polynomial quotient power")
+            return x ** b
+        return x + y if o == "+" else x - y if o == "-" else x * y
+    if any(isinstance(x, _AbElt) for x in (a, b)):
+        both = isinstance(a, _AbElt) and isinstance(b, _AbElt)
+        if both and o in ("+", "-"):
+            if a.A is not b.A and a.A._common_ambient(b.A)[0] is None:
+                raise _incompatible_types(op, a, b, pos)
+            return a + b if o == "+" else a - b
+        if o == "*" and not both and (_int(a) or _int(b)):
+            return a * b
+        raise _bad_types(op, (a, b), pos)
+    if isinstance(a, _sfrac.PrincipalIdeal) and isinstance(b, _sfrac.PrincipalIdeal) and a.ring() is b.ring() and o in ("+", "*"):
+        f, g = a.gen(), b.gen()
+        return _ideal(a.ring(), f * g if o == "*" else _gcd(a.ring(), f, g))
+    raise MagmaError("this operation with %s is not supported yet"
+                     % ("an abelian group" if isinstance(a, _AbGroup) or isinstance(b, _AbGroup) else "an ideal"), "'%s'" % op, True, pos)
+
+
+def _gcd(R, f, g):
+    return _math.gcd(f, g) if R is _sp.ZZ else f.gcd(g)
+
+
+def _ideal(ring, f):
+    """The ideal f generates, the ring itself for a unit, as Magma's."""
+    if ring is not _sp.ZZ and f:
+        f = f.monic()
+    return (_ZZ if ring is _sp.ZZ else ring) if f == 1 else _MPrincipalIdeal(ring, f)
+
+
+def common_operands(a, b):
+    """The sets or sequences a and b with their elements in one structure, as Magma compares and combines them: numbers go into
+    the polynomial quotient of the other's elements, elements of two abelian groups into the group both lie in."""
+    firsts = [next((x for x in s if x is not _m._UNDEF), None) if not isinstance(s, _m.MRange) else s.a if s.size() else None for s in (a, b)]
+    R = next((x.parent() for x in firsts if isinstance(x, _sfrac.QuotientElement)), None)
+    if R is not None:
+        into = [R if _num(x) else None for x in firsts]
+    elif all(isinstance(x, _AbElt) for x in firsts) and firsts[0].A is not firsts[1].A:
+        common, _ = firsts[0].A._common_ambient(firsts[1].A)
+        into = [None if common is None or x.A is common else common._element for x in firsts]
+    else:
+        return a, b
+    return tuple(s if f is None else _converted(s, f) for s, f in zip((a, b), into))
+
+
+def _converted(s, f):
+    if isinstance(s, _m.MRange) and s.size() > _m._COLLECT_MAX:
+        raise _m._collect_refusal()
+    items = [x if x is _m._UNDEF else f(x) for x in (_m._ff_walk(s) if isinstance(s, _m.MSet) else s)]
+    return _m.MSet(items, s.kind) if isinstance(s, _m.MSet) else MSeq(items)
+
+
+def subset(a, b, pos):
+    """a subset b for two groups of one abelian group, or two ideals of one ring."""
+    if isinstance(a, _AbGroup) and isinstance(b, _AbGroup):
+        if a is b:
+            return True
+        common, _ = a._common_ambient(b)
+        if common is None:
+            return False
+        if 0 not in a.invs:
+            return all(b._magma_contains(a._gen(i)) for i in range(1, len(a.invs) + 1))
+    if isinstance(a, _sfrac.PrincipalIdeal) and isinstance(b, _sfrac.PrincipalIdeal) and a.ring() is b.ring():
+        f, g = a.gen(), b.gen()
+        return not f or bool(g) and not f % g
+    raise MagmaError("subset of these arguments is not supported yet", "'subset'", True, pos)
+
+
+def meet(a, b, pos):
+    if isinstance(a, _sfrac.PrincipalIdeal) and isinstance(b, _sfrac.PrincipalIdeal) and a.ring() is b.ring():
+        f, g = a.gen(), b.gen()
+        return _ideal(a.ring(), f * g // _gcd(a.ring(), f, g) if f and g else f * g)
+    raise MagmaError("meet of these arguments is not supported yet", "'meet'", True, pos)
+
+
+def order(a, b, op, pos):
+    """a lt b and the others: Magma orders neither abelian groups' elements nor their groups."""
+    if isinstance(a, _AbElt) and isinstance(b, _AbElt):
+        raise MagmaError("No comparison algorithm exists for given objects", "'%s'" % op, True, pos)
+    if isinstance(a, _AbElt) or isinstance(b, _AbElt):
+        raise _bad_types(op, (a, b), pos)
+    raise MagmaError("the order of these elements is not supported yet", "'%s'" % op, True, pos)
 
 
 class _MPrincipalIdeal(_sfrac.PrincipalIdeal):
@@ -310,7 +488,7 @@ class _MPrincipalIdeal(_sfrac.PrincipalIdeal):
 
 def _ideal_or_quotient(kind, R, gens, pos):
     ring = _sp.ZZ if R is _ZZ else R
-    gens = [g.gen() if isinstance(g, _sfrac.PrincipalIdeal) and g.ring() is ring else g
+    gens = [g.gen() if isinstance(g, _sfrac.PrincipalIdeal) and g.ring() is ring else 1 if g is R else g
             for g in (gens[0] if len(gens) == 1 and isinstance(gens[0], MSeq) else gens)]
     if R is _ZZ and all(_int(g) for g in gens):
         I = ring.ideal(*gens or [0])
@@ -320,9 +498,7 @@ def _ideal_or_quotient(kind, R, gens, pos):
         return _m._unsupported(kind, pos)
     f = I.gen()
     if kind == "ideal":
-        if R is not _ZZ and f:
-            f = f.monic()
-        I = R if f == 1 else _MPrincipalIdeal(ring, f)
+        I = _ideal(ring, f)
         # (over the integers the inclusion too, as Magma's)
         return _multi([I, _m._MNaturalMap(I, R, rule=lambda x: x)]) if R is _ZZ else I
     if R is _ZZ and f >= 2:
@@ -406,11 +582,27 @@ def _group_built(kind, first, gens, pos, params):
             raise MagmaError("Parameter 'Optimize' is not defined for this function", None, True, pos)
         raise MagmaError("sub< ... > with the parameter %s is not supported yet" % name, "sub< ... >", True, pos)
     if kind == "elt":
-        if _is_perm_group(first) and len(gens) == 1 and not _int(gens[0]):
+        listed = len(gens) == 1 and isinstance(gens[0], MSeq)
+        if _is_perm_group(first) and (listed or len(gens) != first.n):
+            raise MagmaError("Not enough images given to constructor", "elt< ... >", True, pos)
+        if listed and (isinstance(first, (_MFinField, _MPolyQuotient)) or _qq_polynomials(first)):
+            gens = list(gens[0])  # (vectors and abelian groups count the sequence as one entry)
+        size = (first.n if isinstance(first, (_MFFVecSpace, _MSubspace)) and hasattr(first, "n") else len(first.invs) if isinstance(first, _AbGroup)
+                else None)
+        if size is not None and len(gens) != size:
+            raise MagmaError("Rhs arity (%d) should be %d" % (len(gens), size), "elt< ... >", True, pos)
+        if _qq_polynomials(first) and len(gens) == 1 and not listed and isinstance(gens[0], _sp.Polynomial):
             return _coerce(first, gens[0], pos)
-        if (isinstance(first, (_MFFVecSpace, _MFinField, _AbGroup)) or isinstance(first, _MSubspace) and first.ff
+        if isinstance(first, _MFinField) and len(gens) == 1 and _int(gens[0]):
+            return _coerce(first, gens[0], pos)
+        if _qq_polynomials(first) and not all(_num(c) for c in gens):
+            k = next(i for i, c in enumerate(gens, 1) if not _num(c))
+            raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % k, "elt< ... >", True, pos)
+        if (isinstance(first, (_MFFVecSpace, _MFinField, _AbGroup, _MPolyQuotient)) or isinstance(first, _MSubspace) and first.ff
                 or _is_perm_group(first) or _qq_polynomials(first)):
             return _coerce(first, MSeq(gens), pos)
+        if first is _ZZ and listed:
+            raise MagmaError("Bad arguments", "elt< ... >", True, pos)
         if first is _ZZ and len(gens) == 1 and _int(gens[0]):
             return gens[0]
         return _m._unsupported(kind, pos)
@@ -446,3 +638,4 @@ def _group_built(kind, first, gens, pos, params):
 _m._AbGroup = _AbGroup
 _m._AbElt = _AbElt
 _m._MPolyQuotient = _MPolyQuotient
+_m._MADE = (_AbGroup, _AbElt, _sfrac.QuotientElement, _sfrac.PrincipalIdeal)

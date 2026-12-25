@@ -34,6 +34,17 @@
   "owner": "Magma compatibility",
   "reason": "Only generator images that respect the finite cyclic relations define a map."
  },
+ "lib/_magma_constructors.py :: _converted :: if isinstance(s, _m.MRange) and s.size() > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "Admit a range's length before its integers are put into the quotient ring"
+ },
  "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #0": {
   "class": "coverage",
   "owner": "Magma compatibility",

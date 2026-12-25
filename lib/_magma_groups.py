@@ -117,6 +117,8 @@ def gens_of(G):
         return list(G.gens)
     if isinstance(G, _MDihedralGroup):
         return [p.images for p in G._gens()]
+    if isinstance(G, _QuotientSym):
+        show_points(G)
     return _sym_gens(G.n)
 
 
@@ -274,7 +276,7 @@ def show_points(x):
     """Before anything that shows the points of a group or permutation: refused where a quotient acts on them, which
     Magma chooses by no rule it documents (three for Sym(4) by its normal subgroup of order 4)."""
     if quotient_above(x.G if isinstance(x, _MPerm) else x) is not None:
-        raise MagmaError("the points on which Magma lets a quotient of a permutation group act, and so its elements as permutations, "
+        raise _m._MMRefusal("the points on which Magma lets a quotient of a permutation group act, and so its elements as permutations, "
                          "are not supported yet: orders, products, membership and the map are")
 
 
@@ -315,6 +317,37 @@ def above(G, H):
     return False
 
 
+class _QuotientSym(_MSymGroup):
+    """The symmetric group on the points of a quotient, in which elements of two of its subgroups meet.  Its degree, and
+    so its order, generators and everything else but its elements' own values, are the points' (show_points)."""
+
+    def __init__(self, G):
+        _MSymGroup.__init__(self, G.n)
+        self.quotient = quotient_above(G)
+
+    def _refuse(self, *args):
+        show_points(self)
+
+    __repr__ = __iter__ = _magma_card = _magma_gen = _refuse
+    __hash__ = _MSymGroup.__hash__
+
+    def __eq__(self, other):
+        # (the two on one quotient's points are one group; whether a subgroup is all of it, its degree tells)
+        if other is self or isinstance(other, _QuotientSym) and other.quotient is self.quotient:
+            return True
+        if is_group(other):
+            show_points(self)
+        return False
+
+    def _magma_coerce(self, x):
+        if isinstance(x, _MPerm):
+            same_points(self, x.G)
+            return _MPerm(self, x.images)
+        if type(x) is int and x == 1:
+            return self._identity()
+        show_points(self)
+
+
 def _sym_over(G, H):
     """The Sym(n) that G and H, two groups of degree n, meet in: G or H when it is one, else the one either was made in, else a new one."""
     for K in (G, H):
@@ -325,15 +358,14 @@ def _sym_over(G, H):
             if isinstance(K, _MSymGroup):
                 return K
             K = getattr(K, "up", None)
-    S = _MSymGroup(G.n)
-    S.quotient = quotient_above(G)
-    return S
+    return _MSymGroup(G.n) if quotient_above(G) is None else _QuotientSym(G)
 
 
 def cover(G, H):
     """The parent of g*h, g in G and h in H, two groups of one degree, as Magma 2.18-5's: the larger one when the
     other was made as its subgroup, at any depth; else Sym(n), for two subgroups of one group too, and for two
     groups made apart that are eq (but two Sym(n) are one)."""
+    same_points(G, H)
     if G is H or isinstance(G, _MSymGroup) or (_m._is_sym(G) and H == G) or above(G, H):
         return G
     return H if above(H, G) else _sym_over(G, H)
@@ -342,6 +374,7 @@ def cover(G, H):
 def gather(U, H):
     """The universe of a collection over the group U that elements of H are put with, as Magma 2.18-5's: U when H is
     U or was made directly in U (sub< U | ... >), else Sym(n), even when H is further down in U."""
+    same_points(U, H)
     if U is H or isinstance(U, _MSymGroup) or (_m._is_sym(U) and H == U) or getattr(H, "up", None) is U:
         return U
     return _sym_over(U, H)
@@ -368,6 +401,8 @@ def collected(items, kind, comp, pos=None):
     for k, x in enumerate(items):
         if x is not _m._UNDEF:
             x = _m._cyc_value(x)
+            if isinstance(x, _MPerm) and U is not None:
+                same_points(U, x.G)  # (before their degrees are compared)
             if not isinstance(x, _MPerm) or (U is not None and x.G.n != U.n):
                 U = None
             elif U is None:
@@ -410,6 +445,8 @@ def pair_universe(a, b, message, op, pos):
     """The group the collections a and b, one of them over one, meet in: the one's when the other is empty with no
     universe; Magma's error (message) when the other is over another degree or no group."""
     U, V = universe(a), universe(b)
+    if U is not None and V is not None:
+        same_points(U, V)
     if U is not None and V is not None and U.n == V.n:
         return gather(U, V)
     if (U is None) != (V is None):
@@ -427,6 +464,8 @@ def member(x, s, U, op, pos):
             x = U._magma_coerce(x)
         except MagmaError:
             x = None
+    if x is not None:
+        same_points(U, x.G)
     if x is None or x.G.n != U.n:
         raise MagmaError(_NONE_IN_COMMON, "'%s'" % op, True, pos)
     return x in s if isinstance(s, MSet) else any(y is not _m._UNDEF and x.images == y.images for y in s)
@@ -709,6 +748,7 @@ def stabilizer(G, x, name="Stabilizer"):
 def index(G, H):
     """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
     at the call."""
+    same_points(G, H)
     if G.n != H.n:
         raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
     # (a group's index in itself, the one object: 1, no order learned; else G's order is learned first, then H's only
@@ -731,6 +771,7 @@ def derived_subgroup(G):
 
 def is_even(G):
     """Whether every element of G is an even permutation: its generators are."""
+    show_points(G)
     return all(_MPerm(G, g)._sign() == 1 for g in _used(G))
 
 

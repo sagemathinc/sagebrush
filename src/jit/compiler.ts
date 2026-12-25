@@ -12,6 +12,7 @@ import { Refusal, plain, refuse } from "./infer";
 import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
+import { unfit } from "./types";
 import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
@@ -189,7 +190,6 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   return spec;
 }
 
-const array = (x: NDArray) => x.ro ? "a read-only array" : `a ${x.ndim}-D array of ${x.dt.name}`;
 // Python scalars and arrays as a small number, so that a call of a function of
 // a few of them finds its specialization without making its types. Zero: the
 // general way.
@@ -225,8 +225,7 @@ export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
     if (!ts.every((t): t is Ty => t !== null)) {
       // For the report: the first such calls say which argument it was.
       if (d.python < 16 && d.unfit.size < 4) {
-        const at = ts.indexOf(null), x = args[at], name = d.py.$sig?.args[at] ?? "an argument";
-        d.unfit.add(`${name} is ${x instanceof NDArray ? array(x) : `of type ${Obj.typeName(x)}`}, which is not supported`);
+        d.unfit.add(unfit(d, args, ts.indexOf(null)));
       }
       return;
     }

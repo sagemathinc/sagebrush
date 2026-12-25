@@ -7,7 +7,8 @@
 // words typed stay over a redraw, another thread and a reload; an agent's markup makes no element of its own; Back, a file
 // or a chat leaves the board; a phone's list and thread; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-board.mjs
-import { spawn, spawnSync } from "node:child_process";
+import "../own-home.mjs";
+import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,17 +26,6 @@ const ok = (id, cond, msg, detail) => {
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : ""}`);
 };
-
-// (run again with an empty home of its own, removed after: the hosts look in ~/.claude and ~/.codex, and keep files in
-//  ~/.sagebrush-host-private, which are otherwise those of the person running this. A new process, as Bun's homedir() is
-//  what HOME was when it started)
-if (!process.env.SB_BOARD_TEST_HOME) {
-  const own = mkdtempSync(join(tmpdir(), "sb-agents-boardown-")), env = { ...process.env, HOME: own, SB_BOARD_TEST_HOME: own };
-  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
-  const run = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env });
-  if (process.env.KEEP !== "1") rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  process.exit(run.status ?? 1);
-}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
