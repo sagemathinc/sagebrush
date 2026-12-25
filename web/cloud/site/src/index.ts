@@ -26,6 +26,15 @@ import { publicSignedWriteRefusal } from "../../share/signer.ts";
 // it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
 export { SignerGate } from "../../keys/signer-gate.ts";
 
+/** The answer for a file that isn't here, never kept by a browser: _headers' rules are applied to it as to any other, so
+ *  one asked for while a deploy goes round, at a name kept for good, would stay missing there for good. */
+const missing = (r: Response): Response => {
+  if (r.status !== 404) return r;
+  const headers = new Headers(r.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(r.body, { status: 404, statusText: r.statusText, headers });
+};
+
 // Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
 // the site's own publishing; web/atlas stays in the tree).  The share
 // API (/auth/, /api/share/, /api/admin/) is web/share/server.ts, on where
@@ -85,7 +94,7 @@ export default {
     // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
     const gh = handleGhPage(request, url, env as any);
     if (gh) return gh;
-    return env.ASSETS.fetch(request);
+    return missing(await env.ASSETS.fetch(request));
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
   // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its

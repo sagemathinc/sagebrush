@@ -631,22 +631,27 @@ def polynomial_power_mod(a, k, m):
         -2*u
     """
     import sage_all as sa
-    if isinstance(m, (int, _F)) and not m:
+    if not m:
         raise ZeroDivisionError("modulus must be nonzero")
     R = (a + m).parent() if a is not m else a.parent()
     one = R(1)
     if type(one).__name__ not in sa._UNIVARIATE:
         return None
+    trivial = m == 1  # (before it is converted: 7 is 1 over GF(9), and a^0 is 1 there)
     a, m = R(a), R(m)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
-    if m == one:
+    if trivial:
         return R(0)
     if type(one).__name__ == "Polynomial_ff":
         pow(one, 1, m)  # (a leading coefficient that is no unit: refused for every exponent)
     k = int(sa.Integer(k))
     if k < 0:
         a, k = a.inverse_mod(m), -k
+    if k > 1:
+        from _sage_nt_more import _admit_power_mod
+        a = a % m
+        _admit_power_mod(a, k, m)  # (the memory the powers can take)
     if type(one).__name__ != "Polynomial":
         return pow(a, k, m) if k else one
     r, a = one, a % m
@@ -692,8 +697,11 @@ def polynomial_inverse_mod(self, m):
         n = abs(m._c[0])
         if n == 1:
             return R(0)
-        u = PolynomialRing(sa.Zmod(n), name)(self).inverse_mod(0)
-        return R([c - n if 2 * c > n else c for c in map(int, u.list())])
+        from _sage_nt_more import _poly_inverse_mod_integer
+        try:
+            return _poly_inverse_mod_integer(self, n)
+        except ZeroDivisionError:
+            raise refusal from None  # (a constant that is no unit)
     S = PolynomialRing(QQ, name, _internal=True)
     g, s, t = S(self).xgcd(S(m))
     if g.degree() != 0:
@@ -724,4 +732,6 @@ def polynomial_inverse_mod(self, m):
         if all(c % k == 0 for c in m._c[1:]):
             # (m is a unit c modulo k: 1 - m/c is a multiple of k)
             return R([c // self._c[0] for c in (1 - m * pow(m._c[0], -1, k))._c])
-    raise NotImplementedError("inverse_mod over ZZ where the reduced inverse over QQ is not integral")
+    # (another lift of the inverse over QQ, by a multiple of m, where one is found)
+    from _sage_nt_more import _poly_inverse_mod
+    return _poly_inverse_mod(self, m)
