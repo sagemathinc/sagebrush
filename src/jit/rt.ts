@@ -11,7 +11,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
-import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
+import { NDArray, admitWork, empty, copy as ndCopy, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
 import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
@@ -38,7 +38,7 @@ interface Gen { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number 
  * compiled call tree, so a callee's stores and draws are undone with its caller's).
  */
 export interface Ctx {
-  /** (array data, index, old value) triples: stores into arrays the call did not make. */
+  /** (array data, index, old value or values from there) triples: stores into arrays the call did not make. */
   log: any[] | null;
   /** Past the log's bound: each such array's data as it was then. */
   snaps: Map<any, any> | null;
@@ -46,23 +46,41 @@ export interface Ctx {
   gens: Map<Gen, { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }> | null;
   /** The bytes of the snapshots taken, admitted as working memory (admitWork). */
   snapBytes: number;
+  /** The elements `piece` has kept. */
+  pieces: number;
   /** Set while the interrupt is raised, so that it passes on, not rolled back. */
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
   bigints: number;
+  /** Set once a compiled function has called another: a store that ends its function may not end the call. */
+  deep?: boolean;
+  /** What else a rollback has to put back, newest last. */
+  undo?: (() => void)[];
+  /** The random states whose generator this call has replaced. */
+  seeded?: Set<any>;
   /** When the first of them came, if `timed`. */
   timed: boolean;
   since: number;
 }
 /** One operation past 2**53 more. */
 export const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
+/** Old values of elements that are `step` apart. */
+class Strided {
+  constructor(readonly v: any, readonly step: number) {}
+}
 export function rollback(c: Ctx): void {
-  if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
+  // (newest first: two views can share memory)
+  if (c.snaps !== null) for (const [d, copy] of [...c.snaps].reverse()) d.set(copy);
   const log = c.log;
-  if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) log[k][log[k + 1]] = log[k + 2];
+  if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) {
+    const was = log[k + 2];
+    if (typeof was !== "object") log[k][log[k + 1]] = was;
+    else if (was instanceof Strided) for (let i = 0, p = log[k + 1]; i < was.v.length; i++, p += was.step) log[k][p] = was.v[i];
+    else log[k].set(was, log[k + 1]);
+  }
   if (c.gens !== null) {
     for (const [g, s] of c.gens) {
       g.key.set(s.key);
@@ -71,12 +89,26 @@ export function rollback(c: Ctx): void {
       g.gauss = s.gauss;
     }
   }
+  while (c.undo?.length) c.undo.pop()!();
+  c.seeded = undefined;
   c.log = c.snaps = c.gens = null;
-  c.snapBytes = 0;
+  c.snapBytes = c.pieces = 0;
 }
 
 /** The log's bound, in entries; past it each logged array is copied whole (`snaps`). */
 export const LOG_LIMIT = 65536;
+
+/**
+ * Calls a function of the runtime that can warn. A warning is the interpreter's to give: it would be given again if the
+ * call were undone later.
+ */
+export function asked<T>(f: () => T): T {
+  if (NS.prints()) return bail("np.errstate that prints");
+  const w = R.importModule("warnings"), warn = w.warn;
+  w.warn = STOP;
+  try { return f(); } finally { w.warn = warn; }
+}
+const STOP = Obj.builtin(() => bail("a warning"), "warn");
 
 // ------------------------------------------------------------------ boxing
 
@@ -104,7 +136,8 @@ function classify(x: any, depth: number): Ty | null {
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
-        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
+        // (elements that are not aligned, or of the other byte order, are read through a DataView: the interpreter's)
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || warnsOnWrite(x) || !ArrayBuffer.isView(x.data)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
@@ -144,7 +177,11 @@ const whole = (x: any) => rational() !== undefined && Obj.typeOf(x) === QQ && Ob
  */
 export function unboxValue(t: Ty, x: any, wide = true): any {
   if (wide && typeof x === "bigint" && tyKey(t) === "int:py") return x;
-  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i], wide)) : unbox(tyKey(t), x);
+  if (t.k !== "tuple") return unbox(tyKey(t), x);
+  // (made of nulls first, so that it keeps a NaN's bits)
+  const r: any[] = t.els.map(() => null);
+  t.els.forEach((e, i) => { r[i] = unboxValue(e, x[i], wide); });
+  return r;
 }
 export function unbox(k: string, x: any): any {
   switch (k) {
@@ -436,6 +473,25 @@ export const H = {
     admitWork(c.snapBytes, "the JIT's rollback snapshots");
     c.snaps!.set(d, d.slice());
   },
+  /** `n` elements, `step` apart, about to be stored over: kept, or of a small array, and once such pieces add up to an array, each array whole. */
+  piece(c: Ctx, d: any, k: number, n: number, step: number): void {
+    // (elements far apart cost several times what a copy of the whole array costs for each of its own)
+    if (c.snaps !== null || d.length <= 4096 || (c.pieces += step === 1 ? n : 4 * n) > d.length) return H.keep(c, d);
+    const log = (c.log ??= []);
+    if (step === 1) { log.push(d, k, d.slice(k, k + n)); return; }
+    const v = new d.constructor(n);
+    for (let i = 0, p = k; i < n; i++, p += step) v[i] = d[p];
+    log.push(d, k, new Strided(v, step));
+  },
+  /** An array about to be stored into as a whole: its data kept the first time in this call. */
+  keep(c: Ctx, d: any): void {
+    if (c.snaps === null) {
+      c.snaps = new Map();
+      const log = c.log ?? [];
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
+    }
+    if (!c.snaps.has(d)) H.snap(c, d);
+  },
   /** A random generator about to be drawn from: its state kept the first time in this call. */
   gen(c: Ctx, g: Gen): Gen {
     const gens = (c.gens ??= new Map());
@@ -458,7 +514,7 @@ export const H = {
    * Whether NumPy's iterator runs down the columns of these operands: it then keeps their result in column order, and
    * a later sum adds in that order (numpy.ts iterAxisOrder, for two axes).
    */
-  columns(shape: number[], xs: NDArray[]): boolean {
+  columns(shape: number[], xs: { shape: number[]; strides: number[]; ndim: number }[]): boolean {
     let down = false;
     if (shape.length === 2) for (const x of xs) {
       const across = x.shape[x.ndim - 1] === 1 ? 0 : Math.abs(x.strides[x.ndim - 1]);
@@ -490,6 +546,8 @@ export const H = {
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
     if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
+    // (NumPy reads it through a buffer: summed 8,192 elements at a time)
+    if (NS.unaligned(a)) bail("a sum of an array that is not aligned");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
     const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
@@ -508,23 +566,58 @@ export const H = {
     }
     if ((up && down) || most * a.size > 1e308) bail("a sum that overflows, or of both infinities");
   },
-  meanF(a: NDArray): number {
+  /** A sum of integers in any order, exact while their sizes add up to at most 2**53 - 1. (NumPy adds them as floats.) */
+  exactSum(c: Ctx, a: NDArray): number {
+    const d = a.data, w = a.shape[a.ndim - 1], step = a.strides[a.ndim - 1], m = a.ndim === 2 ? a.shape[0] : 1;
+    let r = 0, size = 0;
+    for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
+      if (INTR[0] & 17) H.intr(c);
+      for (let j = 0, q = p; j < w; j++, q += step) { r += d[q]; size += Math.abs(d[q]); }
+    }
+    return size > SAFE ? bail("a mean of integers whose sum is past 2**53") : r + 0;
+  },
+  meanF(c: Ctx, a: NDArray): number {
     const n = a.size;
-    return n === 0 ? bail("mean of an empty array") : H.sumF(a) / n;
+    return n === 0 ? bail("mean of an empty array") : (a.dt === D.float64 ? H.sumF(a) : H.exactSum(c, a)) / n;
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
     if (!H.packed(a)) bail("a strided sum");
+    if (a.dt === D.bool) return H.sumB(c, a.data as unknown as Uint8Array, a.offset, a.size);
     const d = a.data, o = a.offset, n = a.size;
+    // (while the sizes add up to at most 2**53 - 1, every partial sum is exact)
+    let r = 0, size = 0;
+    for (let k = 0; k < n;) {
+      if (INTR[0] & 17) H.intr(c);
+      for (const end = Math.min(n, k + 0x10000); k < end; k++) {
+        const v = d[o + k];
+        r += v;
+        size += Math.abs(v);
+      }
+      if (size > SAFE) return H.sumBig(c, a);
+    }
+    return r + 0;
+  },
+  sumBig(c: Ctx, a: NDArray): number {
     let r = 0;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < a.size; k++) {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
-      const v = d[o + k];
-      if (a.dt === D.bool && v > 1) bail("noncanonical boolean sum");
-      r += v;
+      r += a.data[a.offset + k];
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }
     return r + 0;
+  },
+  sumB(c: Ctx, d: Uint8Array, o: number, n: number): number {
+    let r = 0, all = 0;
+    for (let k = 0; k < n;) {
+      if (INTR[0] & 17) H.intr(c);
+      for (const end = Math.min(n, k + 0x10000); k < end; k++) {
+        const v = d[o + k];
+        r += v;
+        all |= v;
+      }
+    }
+    return all > 1 ? bail("noncanonical boolean sum") : r;
   },
 };
 export type Helpers = typeof H;
