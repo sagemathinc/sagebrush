@@ -24,7 +24,8 @@
 //   RELAY_URL        where: the relay's origin, wss://...
 //   RELAY_HMAC       that relay's own key, never DEV's
 //   RELAY_LIMIT      tokens a minute per account; without this binding nobody gets one
-// A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.
+// A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.  One whose settings are
+// there and malformed gives nobody a token either; its GET is a 503, for that is no answer about the account.
 //   GET /api/relay/token    {"may": true or false}: may this account use it?  No token is made
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
@@ -123,6 +124,8 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
     const from = req.headers.get("sec-fetch-site");
     if (from !== null && from !== "same-origin") return no(403);
     const who = await relayAccess(req, env, ctx, deps);
+    // (a setting that isn't right says nothing of the account: an error, and the page keeps the answer it had)
+    if (who === 503) return no(503);
     return Response.json({ may: typeof who !== "number" && who.id !== "proto" }, { headers: { "cache-control": "no-store" } });
   }
   if (req.method !== "POST") return no(405, { ...cors, allow: "POST" });
@@ -166,6 +169,9 @@ const relayKey = (env: RelayTokenEnv): Uint8Array | null => {
   }
 };
 
+/** Whether production's settings are all there, right or not. */
+const set = (env: RelayTokenEnv) => /[^\s,]/.test(env.RELAY_ACCOUNTS ?? "") && !!env.RELAY_HMAC && !!env.RELAY_URL && !!env.RELAY_LIMIT;
+
 type Deps = { sessionOf?: SessionOf; nowS?: () => number };
 
 /** Production's /api/relay/token (above), or null for another path. */
@@ -184,8 +190,9 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   const site = req.headers.get("sec-fetch-site");
   if (site !== null && site !== (linux ? "same-site" : "same-origin")) return no(403, cors);
   const accounts = listed(env), key = relayKey(env), host = relayHost(env);
-  // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at)
-  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return say(get ? { may: false } : { relay: null });
+  // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at.  A malformed one
+  //  says nothing of who may: for GET it's an error, and the page keeps the answer it had)
+  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
   const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
   const who = await sessionOf(req, env, ctx);
   if (get) return say({ may: !!who && accounts.has(who.id) });

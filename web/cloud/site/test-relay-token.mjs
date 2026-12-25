@@ -44,7 +44,8 @@ ok(r?.status === 405 && r.headers.get("allow") === "POST", "PUT: 405");
 const may = async (headers, deps = as(ALICE), e = env) => { const x = await handleRelayToken(req({ method: "GET", headers }), e, undefined, deps); return x.status === 200 ? `${await x.text()} ${x.headers.get("cache-control")} ${[...x.headers.keys()].some((k) => k.startsWith("access-control-"))}` : x.status; };
 const YES = `{"may":true} no-store false`, NO = `{"may":false} no-store false`;
 ok(await may({ "sec-fetch-site": "same-origin" }) === YES && await may({ origin: SITE }) === YES, "GET from this site: {may: true} for an account that would get a token, and no token");
-ok(await may({}, as(null)) === NO && await may({}, as(ALICE, null)) === NO && await may({}, as("proto")) === NO && await may({}, as(ALICE), { ...env, RELAY_EMAIL_DOMAIN: "not a domain" }) === NO, "  ...{may: false} not signed in, with no verified address, for the relay's own test account, or with a malformed setting");
+ok(await may({}, as(null)) === NO && await may({}, as(ALICE, null)) === NO && await may({}, as("proto")) === NO, "  ...{may: false} not signed in, with no verified address, or for the relay's own test account");
+ok(await may({}, as(ALICE), { ...env, RELAY_EMAIL_DOMAIN: "not a domain" }) === 503, "  ...and with a malformed setting an error, which is no answer about the account");
 for (const h of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { "sec-fetch-site": "none" }]) ok(await may(h) === 403, `GET with ${JSON.stringify(h)}: 403`);
 ok(await may({ origin: "https://evil.example" }) === 405, "GET with another site's Origin: not answered");
 r = await handleRelayToken(req({ headers: { "sec-fetch-site": "same-origin" } }), env, undefined, as(ALICE));
@@ -186,7 +187,9 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
     "DEV's setting alone": { RELAY_HMAC: on.RELAY_HMAC, RELAY_EMAIL_DOMAIN: "example.com" },
   })) {
     const d = watched(ALICE), g = await json(await p("GET", e, d)), t = await json(await p("POST", e, d));
-    ok(g.may === false && t.relay === null && !("token" in t) && d.looked === 0, `production, ${what}: no relay, and no session is looked at`, { g, t });
+    // (off: {may: false}. Settings that are all there with one of them malformed: an error, which is no answer about the account)
+    const off = /^(nothing|no |only commas|DEV)/.test(what);
+    ok((off ? g.may === false : g === 503) && t.relay === null && !("token" in t) && d.looked === 0, `production, ${what}: no relay, and no session is looked at; GET ${off ? "says no" : "is an error"}`, { g, t });
   }
   ok((await json(await p("GET"))).may === true && (await json(await p("GET", on, as(CAROL)))).may === false && (await json(await p("GET", on, as(null)))).may === false, "GET: true for a listed account, false for another and signed out");
   ok(calls.length === 0 && !("token" in (await json(await p("GET")))), "  ...and it makes no token");
