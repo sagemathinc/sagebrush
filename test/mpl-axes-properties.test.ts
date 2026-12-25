@@ -651,7 +651,7 @@ a[0, 0].set(title="t", xlabel="x", xlim=(0, 1)); a[0, 0].legend(["q"]); a[0, 0].
 late = ("_axes_props", "_errorbar", "_fill_between", "_quiver")
 seen = lambda: [m for m in late if "matplotlib." + m in sys.modules]
 print(seen())
-a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); a[0, 0].quiver([1, 2], [1, 2]); a[0, 0].set_xmargin(0.1)
+a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); a[0, 0].quiver([1, 2], [1, 2]); a[0, 0].set_xbound(0, 1)
 print(seen())`);
   assert.deepEqual(out.trimEnd().split("\n").slice(-2), ["[]", "['_axes_props', '_errorbar', '_fill_between', '_quiver']"]);
 });

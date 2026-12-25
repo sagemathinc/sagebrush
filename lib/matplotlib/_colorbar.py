@@ -185,15 +185,15 @@ class Colorbar:
                 # (its label where matplotlib's is: below the strip 2 px further than an Axes' x label is drawn here,
                 # above it where an x label above is drawn, #4881)
                 self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
-                cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
-                                  "_colorbar": True,
+                cax._hold(x=(lo, hi), y=(0.0, 1.0))
+                cax._opts.update({"margins": 0, "yticks": [], "_colorbar": True,
                                   "xlabel_pad": self._label_shift + (float(cax._opts.get("_xlabelpad", 4)) - 4) * PT})
             else:
-                cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
-                                  "yaxis_side": "right", "_colorbar": True})
+                cax._hold(x=(0.0, 1.0), y=(lo, hi))
+                cax._opts.update({"margins": 0, "xticks": [], "yaxis_side": "right", "_colorbar": True})
         else:
             s = "y" if across else "x"
-            cax._opts.update({a + "min": ends[0], a + "max": ends[1], s + "min": 0.0, s + "max": 1.0})
+            cax._hold(**{a: ends, s: (0.0, 1.0)})
         if scale:
             # (the long axis's scale: log for a log norm; a colorbar axes reused, its earlier bar's log scale not kept)
             cax._opts.pop(a + "warp", None)
@@ -260,13 +260,13 @@ class Colorbar:
                 if min(abs(v) for v in L[i::step]) < min(abs(v) for v in ticks):
                     ticks = L[i::step]
         a, opts = self._long(), self.ax._opts
-        keep = {k: opts.get(k) for k in (a + "min", a + "max")}
+        keep = self.ax._shown(a)
         if ticks is not None:
             # (boundaries that decrease have places on no scale: their ticks not drawn)
             self.set_ticks(ticks, [""] * len(ticks) if self._bounds and self._bounds[0] > self._bounds[-1] else None)
         if listed:
             self.set_ticks(norm.boundaries.tolist(), minor=True)
-        opts.update(keep)
+        opts["_" + a + "view"] = keep
 
     def _boundary_bands(self, boundaries, values):
         """the boundaries of the bar's bands inside its extensions, a color for each, from boundaries=, values= or a
@@ -330,7 +330,10 @@ class Colorbar:
         if self._strip not in self.ax._prims:
             return
         a = self._long()
-        self.ax._opts[a + "min"], self.ax._opts[a + "max"] = lo, hi
+        # (the bar's limits set, as matplotlib's _draw_all sets them: an inverted axis stays so)
+        was = self.ax._shown(a)
+        self.ax._set_lim(a, *((hi, lo) if was[0] > was[1] else (lo, hi)))
+        self.ax._set_lim("y" if a == "x" else "x", 0, 1)
         strip = self._strip
         strip.options["what"] = "colorbar from %s to %s" % (_short(lo), _short(hi))
         if a == "x":
