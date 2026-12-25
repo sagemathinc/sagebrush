@@ -234,3 +234,17 @@ row("unlabelled-order", lambda: [g.edges(sort=True, labels=False) for g in graph
 row("unlabelled-first", lambda: [next(graphs(n)).size() for n in [8, 9, 12]])
 row("unlabelled-loop", lambda: sorted(next(g for g in graphs(8) if g.size() == 3).degree()))
 row("unlabelled-count", lambda: len(list(graphs(7))))
+
+# Too many edges within one part of a graph, or a search in one part beside others.
+def tied(g, h, *ties):
+    u = g.disjoint_union(h)
+    u.add_edges([((0, a), (1, b)) for a, b in ties])
+    return u
+
+def less(n):
+    g = graphs.CompleteGraph(n)
+    g.delete_edge(0, 1)
+    return g
+
+row("parts-edges", lambda: [colouring(g) for g in [tied(K(9), K(2)), tied(tied(K(9), K(9)), K(2)), tied(K(10), K(2)), tied(P, graphs.CubeGraph(3)), tied(graphs.CycleGraph(5), graphs.CycleGraph(6))]])
+row("tied-edges", lambda: [colouring(g) for g in [tied(less(9), K(2), (0, 0)), tied(less(9), less(9), (0, 0), (1, 1)), tied(less(10), less(10), (0, 0), (1, 1)), tied(less(8), less(8), (0, 0))]])

@@ -109,3 +109,5 @@ unlabelled-order [[], [(0, 3)], [(0, 3), (1, 3)], [(0, 3), (1, 3), (2, 3)], [(0,
 unlabelled-first [0, 0, 0]
 unlabelled-loop [0, 0, 0, 0, 1, 1, 1, 3]
 unlabelled-count 1044
+parts-edges [(9, True, True, True), (9, True, True, True), (9, True, True, True), (4, True, True, True), (3, True, True, True)]
+tied-edges [(9, True, True, True), (9, True, True, True), (9, True, True, True), (7, True, True, True)]
