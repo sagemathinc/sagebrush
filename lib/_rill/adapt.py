@@ -1363,7 +1363,7 @@ LATER = {
     "tail_tukey": "dist-ranks", "quantile_tukey": "dist-ranks", "wilcoxon_tail": "dist-ranks",
     "signrank_tail": "dist-ranks", "gamma_ratio": "dist-t", "beta_ratio": "dist-t", "transform": "fourier",
     "gradient": "calculus", "exponential": "random", "sample_places": "sample", "factor_lu": "linear",
-    "svd_values": "decomp", "design_matrix": "formulas", "coef_table": "lm", "summary_value": "means",
+    "svd_values": "decomp", "eigen_pairs": "decomp", "solve_qr": "decomp", "design_matrix": "formulas", "coef_table": "lm", "summary_value": "means",
     "summary_counts": "means", "summary_parts": "means", "str_number": "numbers", "match_pattern": "patterns",
     "text_width": "plots", "draw": "plots",
     "replace_part": "part-assign", "groups_of": "verbs", "with_groups": "verbs", "signal": "conditions",

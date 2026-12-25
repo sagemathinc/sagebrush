@@ -2,7 +2,7 @@
 
 ## Round 11
 * **Complex `solve()` (X1 to X6).** Doubles for real and imaginary part, the pivot with the largest |Re| + |Im|, the complex estimate; singular matrices as for real ones (S6h).
-* **qr objects (Q1 to Q4).** The Householder vectors are applied to `b`, then one substitution; both forms, LINPACK's and LAPACK's.
+* **qr objects, `eigen()` above size 2.** `solve_qr()` and `eigen_pairs()` of the part `decomp`; whether a matrix counts as symmetric is decided here.
 * **Complex `eigen()`, size 1 and 2 (Z1 to Z5).** Hermitian: a turn makes the element beside the diagonal real, then the real problem; the length is formed as LAPACK does, since its last bit decides signs at trace 0. Otherwise the quadratic equation in fractions, the root rounded once.
 
 `linear.py`, in four layers (`symmetric.py` has the test for a symmetric or Hermitian matrix, one for this part and `decomp`; `kernels.py` calls the engine): reading arguments, triangular and LU arithmetic, the condition check, the 2 by 2 eigenproblem. The arrangement follows the definitions; nothing is arranged after R.
@@ -88,7 +88,6 @@ Higham's book is named above for orientation, from memory; it wasn't opened and 
 ## Round 17
 **One test for symmetric and Hermitian (point 2 of ANSWERS.md, after round 17).** `looks_symmetric` takes the elements of a real or a complex matrix; conjugating a real number changes nothing, so nothing in it asks for the kind.
 
-**Parts of a qr object (Q6).** The kind of each part is asked before anything else is read from it.
 
 ## Round 18 (from ANSWERS.md, after round 17)
 **Symmetric or not, decided with exact numbers (Z2h to Z2k).** `_Apart` holds the pairs that differ as fractions: the squares of the lengths of the differences and of the elements. Its questions compare one sum of square roots with another, and `_compare_lengths` answers all of them. One root on each side: the squares. Two against one: squared twice. More: each root between two fractions 240 bits apart. No quotient, no scale and no order of steps is left that could matter.
@@ -97,4 +96,3 @@ Higham's book is named above for orientation, from memory; it wasn't opened and 
 
 **det() at the lower end (D4q).** `_in_doubt` is the one place that says when the pivots of a regular matrix can't be trusted; det() and determinant() both ask it. det() may still answer 0 if `_vanishes` shows that the exact determinant rounds to 0: first by a bound that costs n^2, then up to order 16 by elimination in whole numbers.
 
-**The order of the columns in a qr object (Q1a)** is asked after the rank, since a rank below the smaller extent is an error whatever the order.

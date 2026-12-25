@@ -26,7 +26,7 @@ function run(cmd: string, args: string[]): Promise<{ status: number | null; out:
 test("the author's tests", { timeout: 400000, concurrency: true }, async (t) => {
   // (--few: every 41st pair of odd values and the shorter loops; without it python3 runs them all)
   const files: [string[], string[]][] = [
-    [["test_cases.py"], ["recorded cases: 118  the same: 102  only our part of the case run, and the same: [39, 41, 79, 92]"]],
+    [["test_cases.py"], ["recorded cases: 118  the same: 103  only our part of the case run, and the same: [39, 41, 79, 92]"]],
     [["test_choices.py", "checks", "--few"], ["checks: 194, failed: 0 []"]],
     [["test_choices.py", "odd", "--few"], ["5132 calls with odd values, 0 Python exceptions", "failed: 0 []"]],
     [["test_round18.py"], ["checks: 20, failed: 0 []"]],

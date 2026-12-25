@@ -335,7 +335,7 @@ Q1 = qrx([-4.58257569495583983, .21821789023599239, .87287156094396956, -1.09108
 ok("Q1 qr object (q2.qrform)", near(solve(Q1, vec([1, 2, 3])).data, [1.88235294117646856, .47058823529411764, -.64705882352941069]))
 Q2 = qrx([-8.8317609, .1445947, .5060816, -1.2455047, -2.9066678, -.2035852, -4.5291081, .2205363, .6622260], 3, 3, 3, [1.566139, 1.920405, 0], [3, 2, 1], useLAPACK=T)
 ok("Q2 qr object of LAPACK (q2.qrform)", near(solve(Q2, vec([1, 2, 3])).data, [1.8823529, .4705882, -.6470588], 1e-6))
-ok("Q3 errors of qr objects (q1.qr, q2.qr2)", msg(solve, qrx([1] * 6, 3, 2, 2, [1, 1])) == "only square matrices can be inverted" and msg(solve, qrx([1] * 4, 2, 2, 1, [1, 1])) == "singular matrix 'a' in 'solve'" and msg(solve, Q1, vec([1, 2])) == "'qr' and 'y' must have the same number of rows" and ends(NotSupported, solve, Q1, vec([1, None, 2])))
+ok("Q3 errors of qr objects (q1.qr, q2.qr2)", msg(solve, qrx([1] * 6, 3, 2, 2, [1, 1])) == "only square matrices can be inverted" and msg(solve, qrx([1] * 4, 2, 2, 1, [1, 1])) == "singular matrix 'a' in 'solve'" and msg(solve, Q1, vec([1, 2])) == "'qr' and 'y' must have the same number of rows" and solve(Q1, vec([1, None, 2])).data == [0, 0, 0])
 ok("S7m tol of other kinds (q1.tol, q8.c2icplx)", ends(RError, solve, P2, tol=num("0.9", "character")) and all(solve(P2, tol=v).data for v in (lst(num(.9)), s.RFunction(), num(1j, "complex"), RList([]))) and value("solve", P2, vec([1, 2]), num("a", "character"))[1] == ["NAs introduced by coercion"] and ends(RError, solve, P2, tol=fc))
 ok("Z1 to Z5 complex eigen (q1.ceig, q2.herm, q2.cgen, q4.modtie)", near(eig(cx([2, 1j, -1j, 3], 2)).data[1].data, [-.525731112119133, -.85065080835204j, -.85065080835204, .525731112119133j]) and near(eig(cx([1 + 1j, 2, 3, 4 - 1j], 2)).data[0].data, [5.2473785 - .545975j, -.2473785 + .545975j], 1e-7) and near(eig(cx([1 + 1j, 2, 3, 4 - 1j], 2)).data[1].data, [.5196467 + .1891427j, .8331821, .9144773, -.3802331 - .1383985j], 1e-7) and eig(cx([1j, 0, 0, 1j], 2)).data[1].data == [1, 0, 0, 1] and ends(NotSupported, eig, cx([1, 1j, 1j, 1], 2)) and eig(num(1j, "complex")).data[0].data == [1j])
 ok("Z3 rounding at trace 0 (q4.herm0)", near(eig(cx([1, 3 + 4j, 3 - 4j, -1], 2)).data[1].data, [-.773342, -.380393 - .507191j, .633989, -.464005 - .618674j], 1e-5) and near(eig(cx([1, 1j, -1j, -1], 2)).data[1].data, [-.92388, -.382683j, -.382683, .92388j], 1e-5))
@@ -351,7 +351,7 @@ def frame(**c): return RList([vec(v) for v in c.values()], {"names": s.chr_(list
 QN = qr([4, 2, 7, 6], 2, 2, ["a", "b"])
 two = solve(QN, frame(p=[1, 3], q=[2, 3])); one = solve(QN, frame(p=[1, 3]))
 ok("Q3a a data frame beside a qr object (q12.qrdf, q12b.qrnames)", near(two.data, [-1.5, 1, -.9, .8]) and dn(two) == [["a", "b"], NULL] and near(one.data, [-1.5, 1]) and "dim" not in one.attrs and one.attrs["names"].data == ["a", "b"] and msg(solve, QN, frame(p=[1, 2, 3])) == "'qr' and 'y' must have the same number of rows")
-ok("Q5 a solution beyond the range", ends(NotSupported, solve, qrx([1e-10], 1, 1, 1, [0]), vec([1e308])))
+ok("Q5 a solution beyond the range", solve(qrx([1e-10], 1, 1, 1, [0]), vec([1e308])).data == [math.inf])
 ok("S6f the text at a tiny tol", "number" not in msg(solve, mat([1 / 3, 1, 2 / 3, 2], 2), tol=num(1e-300)) and msg(solve, mat(range(1, 10), 3)).startswith("Lapack") + msg(solve, mat(range(1, 10), 3)).startswith("system") == 1)
 def vectors(*d, **k): return eig(cx(d, 2), **k).data[1].data
 small = vectors(0j, 1, 0, 0)
@@ -501,7 +501,7 @@ ok("Z4e equally long elements are refused, in a triangle too", all(ends(NotSuppo
 UE = 2. ** -52; plain = lambda b, c, a=1., d=3.: eig(mat([a, b, c, d], 2)).data[1].data; sy = lambda b, c, a=1., d=3.: eig(mat([a, b, c, d], 2), symmetric=T).data[1].data; un = lambda b, c, a=1., d=3.: eig(mat([a, b, c, d], 2), symmetric=F).data[1].data
 two = [2., 1., 1., 3.]; parts = lambda **k: RList([{**dict(qr=mat(two, 2), rank=s.int_([2]), qraux=vec([1, 1]), pivot=s.int_([1, 2])), **k}[n] for n in ("qr", "rank", "qraux", "pivot")], {"names": s.chr_(["qr", "rank", "qraux", "pivot"]), "class": s.chr_(["qr"])})
 listed = RList([num(e) for e in two], {"dim": s.int_([2, 2])})
-ok("Q6 parts of a qr object of another kind are refused", all(ends(NotSupported, call, "solve", parts(**{n: v}), *b) for n in ("qr", "rank", "qraux", "pivot") for v in (listed, NULL, s.RFunction(), s.REnvironment(), RList([]), df, chars("a")) for b in ((), (vec([1, 2]),))) and len(solve(parts()).data) == 4)
+ok("Q6 parts of a qr object of another kind are an error", all(ends(RError, call, "solve", parts(**{n: v}), *b) for n in ("qr", "rank", "qraux", "pivot") for v in (listed, NULL, s.RFunction(), s.REnvironment(), RList([]), df, chars("a")) for b in ((), (vec([1, 2]),))) and len(solve(parts()).data) == 4)
 ok("G13 diag() of an array; one extent is taken", ends(RError, diag, RVector("integer", list(range(1, 9)), {"dim": s.int_([2, 2, 2])})) and diag(RVector("double", [1., 2.], {"dim": s.int_([2])})).data == [1, 0, 0, 2])
 ok("E22b eigen() of a list", "default method" in msg(eig, RList([num(1)])) and "non-square" in msg(eig, RList([num(1), num(2)])) and "default method" in msg(eig, listed))
 def both_ways(lo, hi, f):

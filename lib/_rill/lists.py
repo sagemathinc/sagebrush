@@ -31,7 +31,8 @@ def _only_names(v, what, plain_read=False):
     """Refused unless v has no attributes but names; with plain_read (for $ and [[) a class of PLAIN_READ is accepted too."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
-        if plain_read and set(v.attrs) <= {"names", "class"} and cls is not None and set(cls.data) <= PLAIN_READ:
+        # (useLAPACK: what qr(LAPACK = TRUE) gives)
+        if plain_read and set(v.attrs) <= {"names", "class", "useLAPACK"} and cls is not None and set(cls.data) <= PLAIN_READ:
             return
         raise NotSupported("%s of a list with attributes other than names" % what)
 

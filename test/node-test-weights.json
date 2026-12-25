@@ -705,6 +705,7 @@
  "dist/test/rill-mutants.test.js": 2.1,
  "dist/test/rill-names.test.js": 2.4,
  "dist/test/rill-notebook.test.js": 11.8,
+ "dist/test/rill-part-decomp.test.js": 69.0,
  "dist/test/rill-part-linear.test.js": 97.9,
  "dist/test/rill-part-matrices.test.js": 63.7,
  "dist/test/rill-part-means.test.js": 28.5,

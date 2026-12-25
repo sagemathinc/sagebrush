@@ -1124,7 +1124,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         return
     if isinstance(v, RList):
         cls = v.attrs.get("class") if v.attrs else None
-        if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) in (["eigen"], ["det"], ["qr"]) \
+        if cls is not None and set(v.attrs) - {"useLAPACK"} == {"names", "class"} \
+                and list(cls.data) in (["eigen"], ["det"], ["qr"]) \
                 and all(isinstance(e, RVector) for e in v.data):
             _print_decomposition(sess, v, cls, opts, digits)
         else:
@@ -1191,6 +1192,9 @@ def _print_decomposition(sess, v, cls, opts, digits):
         sess.write_out(_list_tag(v.attrs["names"].data[i], i) + "\n")
         print_value(sess, e, digits)
         sess.write_out("\n")
+    if "useLAPACK" in v.attrs:
+        sess.write_out('attr(,"useLAPACK")\n')
+        print_value(sess, v.attrs["useLAPACK"], digits)
     sess.write_out('attr(,"class")\n')
     print_value(sess, cls, digits)
 
@@ -1233,8 +1237,9 @@ def _print_classed(sess, v, digits):
         print_value(sess, v.attrs["class"])
 
 
-# (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
-MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+# (the attributes of a model matrix and of chol(pivot = TRUE) beyond dim and dimnames, which print.default shows after
+# the matrix, R 4.5.3)
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts", "pivot", "rank")
 
 
 def _print_with_attributes(sess, v, digits):
@@ -1715,7 +1720,6 @@ dot_pretty_ = _lazy("pretty", ".pretty")
 nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
-chol_ = _lazy("mat", "chol")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
 format_date_ = _lazy("dates", "format.Date")
@@ -1975,7 +1979,6 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
-    "chol": Closure("x", DOTS, required=("x",)),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
     # (merge.data.frame's formals: merge() of anything else is refused)
     "merge": Closure("x", "y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups",
@@ -2190,7 +2193,6 @@ BUILTINS["options"] = options
 # matrices (mat.py)
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
-BUILTINS["chol"] = chol_
 BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
@@ -2464,7 +2466,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default"),
+           "chol": ("chol", "chol.default"), "qr": ("qr", "qr.default"), "kappa": ("kappa", "kappa.default"),
            "pretty": ("pretty", "pretty.default"),
            "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),

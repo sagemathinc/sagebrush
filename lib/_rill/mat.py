@@ -1,11 +1,11 @@
-"""Matrices (design/rill.md §4): cbind, rbind, chol, outer and the printing of matrices.  parts/matrices/ has matrix(), t()
-and the products, parts/linear/ has solve() and what goes with it.
+"""Matrices (design/rill.md §4): cbind, rbind, outer and the printing of matrices.  parts/matrices/ has matrix(), t()
+and the products, parts/linear/ solve() and what goes with it, parts/decomp/ the decompositions.
 
 A matrix is an atomic vector with a "dim" attribute of two extents, its elements in column order, and an
 optional "dimnames" attribute, a list of the row names and the column names (each a character vector or
 NULL).  What each builtin returns, warns and refuses is R 4.5.3's (rill-tests/mat/).
 
-chol() and outer() use engine/nd's kernels through the runtime's native modules: no numpy package is imported.
+outer() uses engine/nd's kernels through the runtime's native modules: no numpy package is imported.
 Every result's size is reserved before it is built (§8.5).
 """
 
@@ -63,14 +63,6 @@ def _atomic(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
         raise NotSupported("%s of a value with attributes other than names, dim and dimnames" % what)
-
-
-def _array(vals, nr, nc):
-    """A float64 array of a column-ordered R vector (NA as 0: NA is decided by the caller)."""
-    import array
-    import _numpy
-    buf = array.array("d", [0.0 if e is None else float(e) for e in vals])
-    return _numpy.frombuffer(buf.tobytes(), "float64").reshape((nc, nr)).T
 
 
 # ---------------------------------------------------------------- cbind(), rbind()
@@ -162,95 +154,6 @@ def bind(sess, call, args, cols):
         oth = RVector("character", other.data) if other is not None else None
         rn, cn = (oth, lab) if cols else (lab, oth)
         return _make(t, out, nr, nc, rn, cn)
-
-
-# ---------------------------------------------------------------- chol
-
-def _method_error(message, call):
-    """An error R raises inside the method its generic dispatches to: the dispatch table (base.METHODS) names
-    the method in the header and lists the frames on Rscript's "Calls:" line."""
-    return RError(message, call)
-
-
-def _square(v, call, method, what="'a'", finite=True):
-    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it. NA, NaN and Inf
-    entries are refused, unless finite is False (the caller then refuses them with _finite)."""
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
-        if isinstance(v, RVector) and v.type == "complex":
-            raise NotSupported("complex matrices in solve, det and chol")
-        raise NotSupported("solve, det and chol of this kind of value")
-    _atomic(v, method)
-    d = dims(v) or (len(v.data), 1)
-    if method == "solve.default" and d[0] == 0:
-        # (R 4.5.3 checks for no rows before squareness: solve(matrix(0, 0, 2)) is "'a' is 0-diml")
-        raise _method_error("'a' is 0-diml", call)
-    if d[0] != d[1] and not (d == (1, 1)):
-        if method == "determinant.matrix":
-            raise RError("'x' must be a square matrix", call)
-        if method == "chol.default":
-            raise _method_error("'a' must be a square matrix", call)
-        raise _method_error("%s (%d x %d) must be square" % (what, d[0], d[1]), call)
-    if finite:
-        _finite(v, method)
-    return d[0], v.data
-
-
-def _finite(v, method):
-    if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
-        # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
-        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
-
-
-def _finite_upper(data, nr, k, method):
-    """_finite of the upper triangle (diagonal included) of the leading k x k block of a column-major matrix with
-    nr rows: chol() reads only it (as chol2inv() does), so R 4.5.3 ignores an NA, NaN or Inf below the diagonal."""
-    if any(e is None or e != e or e in (float("inf"), float("-inf"))
-           for e in (data[j * nr + i] for j in range(k) for i in range(j + 1))):
-        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method)
-
-
-def _no_linpack(a, call, method=True):
-    """R's error for the LINPACK argument, defunct since R 3.1.0, whatever its value."""
-    if "LINPACK" in a:
-        msg = "the LINPACK argument has been defunct since R 3.1.0"
-        raise _method_error(msg, call) if method else RError(msg, call)
-
-
-def chol(sess, call, args):
-    """chol(x): the upper triangular R with t(R) %*% R == x, from x's upper triangle; engine/nd's Cholesky."""
-    import _nplinalg
-    a = dict(args)
-    x = a["x"]
-    _no_linpack(a, call)
-    if dims(x) is None:
-        raise NotSupported("chol() of a vector")
-    n, data = _square(x, call, "chol.default", finite=False)
-    if n == 0:
-        raise _method_error("'a' must have dims > 0", call)
-    if "pivot" in a:
-        # (read as as.integer reads it, after the shape checks and before the entries, R 4.5.3: "0.9", -0.5 and
-        # 0+1i are 0, false, the last with its warning; 1.9 is 1; NA, 2, -1, text that isn't a number and a value
-        # past the integer range are invalid)
-        from .base import _integer_scalar
-        e, warning = _integer_scalar(a["pivot"])
-        if warning:
-            sess.warn(warning, Lang(sym("chol.default"), call.args))
-        if e not in (0, 1):
-            raise _method_error("invalid 'pivot' value", call)
-        if e:
-            raise NotSupported("chol(pivot = TRUE)")
-    _finite_upper(data, n, n, "chol")
-    # (the result; the mirrored copy, its array and the factor)
-    with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
-        # (the upper triangle, mirrored: R reads only it)
-        sym_ = [float(data[max(i, j) * n + min(i, j)]) for j in range(n) for i in range(n)]
-        lower, order = _nplinalg.cholesky(_array(sym_, n, n), True)
-        if order:
-            raise _method_error("the leading minor of order %d is not positive" % order, call)
-        # R = t(L): column-ordered R is L's row order
-        out = lower.ravel().tolist()
-        rn, cn = dimnames(x)
-        return _make("double", out, n, n, rn, cn)
 
 
 # ---------------------------------------------------------------- outer
@@ -512,7 +415,6 @@ def _as_cplx(e, t):
 ENTRIES = {
     "cbind": lambda sess, call, args: bind(sess, call, args, True),
     "rbind": lambda sess, call, args: bind(sess, call, args, False),
-    "chol": chol,
     "outer": outer,
     # (X %o% Y is outer(X, Y))
     "%o%": lambda sess, call, args: _outer_op(sess, call, args),

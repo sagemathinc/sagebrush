@@ -1,4 +1,5 @@
-"""solve, chol2inv, det, determinant, diag, diag<- and eigen (size 1 and 2) for Rill.
+"""solve, chol2inv, det, determinant, diag, diag<- and eigen for Rill; above size 2 eigen()'s numbers, and solve() for
+a "qr" object, are the part decomp's.
 
 DESIGN.md explains the arrangement; the marks S1, C1, ... are the rows of BASIS.md."""
 import cmath
@@ -9,8 +10,8 @@ import math
 import operator
 import re
 
-from ...adapt import (NULL, NotSupported, RError, RList, RVector, force, has_class, is_df, is_factor, matmul,
-                      reserve, to_strings)
+from ...adapt import (NULL, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
+                      matmul, reserve, solve_qr, to_strings)
 from .kernels import factor_lu
 from .symmetric import looks_symmetric
 
@@ -789,7 +790,7 @@ def solve(sess, call, args):
     got = _given(args, "a", "b", "tol", "LINPACK")
     a = force(got["a"])
     if has_class(a, "qr"):
-        return _solve_qr(a, got, sess, call)
+        return solve_qr(sess, call, [(name, got[name]) for name in ("a", "b") if name in got])
     a, n = _solve_a(a, call)
     rows_a, cols_a = _dim_names(a)
     if "b" not in got and len(_dims(a) or ()) < 2:
@@ -948,91 +949,6 @@ def _complex_by_parts(cols, b, tol, call):
     r = 1 / _complex_estimate(solved(_identity(n, 1 + 0j))) / norm if tol > 0 else 0.0
     _judge_complex(r, zero, singular, tol, call)
     return solved(b)
-
-
-# ---------------------------------------------------------------- a qr object as 'a' (Q1 to Q4)
-
-ROWS_OF_QR = "'qr' and 'y' must have the same number of rows"
-ODD_ORDER = "solve() for a qr object whose 'pivot' isn't in an order that qr() makes"
-
-
-def _solve_qr(q, got, sess, call):
-    parts = {n: v for n, v in zip(getattr(_attr(q, "names"), "data", []), q.data)} \
-        if isinstance(q, RList) else {}
-    m, aux, rank, order = (parts.get(n) for n in ("qr", "qraux", "rank", "pivot"))
-    dims = _dims(m) if isinstance(m, RVector) and m.type == "double" else None      # Q6
-    if dims is None or len(dims) != 2 or not all(
-            isinstance(v, RVector) and v.type in ("integer", "double") and None not in v.data
-            for v in (aux, rank, order)) or len(rank.data) != 1 or \
-            sorted(order.data) != list(range(1, dims[1] + 1)) or len(aux.data) < min(dims):
-        raise NotSupported("solve() for such a qr object")
-    n, p = dims
-    if "b" not in got and n != p:                                           # Q3
-        raise RError("only square matrices can be inverted", call)
-    k = min(n, p)
-    if rank.data[0] < k:
-        raise RError("singular matrix 'a' in 'solve'", call)
-    lapack = _first_truth(_attr(q, "useLAPACK")) is True
-    if not lapack and any(i > j for i, j in zip(order.data, order.data[1:k])):      # Q1a
-        raise NotSupported(ODD_ORDER)
-    names, vector = _dim_names(m)[1], False
-    names_b, width, frame = None, n, None
-    if "b" in got:
-        given = force(got["b"])
-        if given is NULL:
-            raise RError(NO_VECTOR, call)
-        if is_df(given):                                                    # Q3a
-            frame, given = given, _from_data_frame(given)
-            if given is None:
-                if len(_attr(frame, "row.names").data) != n:
-                    raise RError(ROWS_OF_QR, call)
-                raise NotSupported("solve() for a qr object with a data frame of such columns")
-            given.attrs.pop("dimnames", None)
-        dims_b = _dims(given)
-        vector = dims_b is None or len(dims_b) != 2
-        held = isinstance(given, (RVector, RList))
-        if not held:
-            raise RError("'b' must be numeric", call)
-        nb, width = (len(given.data), 1) if vector else dims_b
-        b = [_float(e) for e in _numbers(given, sess, None)]
-        if nb != n:                                                         # O1
-            raise RError(ROWS_OF_QR, call)
-        names_b = None if vector else _dim_names(given)[1]
-    else:
-        b = [float(i == j) for j in range(n) for i in range(n)]
-    data = _floats(m)
-    aux = _floats(aux)
-    if not all(map(math.isfinite, data + aux + b)):                         # Q4
-        raise NotSupported("solve() for a qr object with missing or infinite values")
-    cols, x = _columns(data, n, p), []
-    for c in _columns(b, n, width):
-        for j in range(k):                                                  # Q1, Q2
-            if lapack:
-                v, over = [1.0] + cols[j][j + 1:], aux[j]
-            else:
-                v = [aux[j]] + cols[j][j + 1:]
-                over = 1.0 / aux[j] if aux[j] and j < n - 1 else 0.0
-            f = _sum(list(map(mul, v, c[j:]))) * over
-            c[j:] = [e - f * g for e, g in zip(c[j:], v)]
-        z = [0.0] * p
-        for i in range(k - 1, -1, -1):
-            if cols[i][i] == 0:
-                raise RError("singular matrix 'a' in 'solve'", call)
-            z[i] = _over(c[i] - _sum([cols[j][i] * z[j] for j in range(i + 1, k)]), cols[i][i])
-        placed = [0.0] * p
-        for i, e in zip(order.data, z):
-            placed[int(i) - 1] = e
-        x += placed
-    if not all(map(math.isfinite, x)):                                      # Q5
-        raise NotSupported("solve() where the result leaves the range of the numbers")
-    if names is not None:
-        names = [e for _, e in sorted(zip(order.data, names))]
-    if frame is not None and 1 in (p, width):                     # Q3a
-        return RVector("double", x, None if names is None or p == 1 != width else
-                       {"names": RVector("character", names)})
-    if vector:
-        return RVector("double", x, None if names is None else {"names": RVector("character", names)})
-    return _matrix("double", x, p, width, names, names_b)
 
 
 def _solution(cols, b_columns, tol, call):
@@ -1994,7 +1910,8 @@ def eigen(sess, call, args):
         raise RError("infinite or missing values in 'x'", call)
     only, symmetric = _flags(got, call)
     if n > 2:
-        raise NotSupported("eigen() of a matrix larger than 2 by 2")
+        symmetric = looks_symmetric(data, n) if symmetric is None else symmetric
+        return _eigen_list(*eigen_pairs(call, data, n, symmetric, only), n, only)
     if n == 1:
         values, vectors = [data[0]], [1.0]
         kind = "double"
@@ -2038,12 +1955,12 @@ def _complex_eigen(x, got, call):
     if not all(map(cmath.isfinite, data)):
         raise RError("infinite or missing values in 'x'", call)
     only, symmetric = _flags(got, call)
-    if n > 2:
-        raise NotSupported("eigen() of a matrix larger than 2 by 2")
     if any(math.isinf(_length(e)) for e in data):                           # Z3b
         raise NotSupported("eigen() with an element whose length is beyond the largest number")
     if symmetric is None:
         symmetric = looks_symmetric(data, n)                                # Z2a
+    if n > 2:
+        return _eigen_list(*eigen_pairs(call, data, n, symmetric, only), n, only)
     if n == 1:
         return _eigen_list("double" if symmetric else "complex",
                            [data[0].real if symmetric else data[0]], "complex", [1 + 0j], 1, only)
