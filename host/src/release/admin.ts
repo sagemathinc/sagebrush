@@ -12,7 +12,7 @@
 //   - `sagebrush-host install` over a running host (restart): the version it placed in versions/, or the same one again
 //     for new options, started the same way as an upgrade: drained first, then with the same health check and rollback.
 //   - An upgrade (or a rollback) drains: no new messages are taken (chat.send says the host is restarting), the running
-//     turns end ("idle") or are interrupted ("now"); then bin/current switches, the pending upgrade is written
+//     turns end ("idle") or are cut off ("now"); then bin/current switches, the pending upgrade is written
 //     (upgrade.ts: the new version has MAX_ATTEMPTS starts to come up healthy), and the host exits with RESTART_CODE for
 //     its service to start the new one. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
 //     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the

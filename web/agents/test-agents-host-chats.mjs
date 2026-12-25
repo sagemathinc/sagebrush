@@ -5,13 +5,14 @@
 // chat named by it in the list and in the address, and not among this browser's own chats; the caret kept in the box; a
 // file attached saved on the host; the host's page; the chat's agent and model; ＋ New chat asks where; a chat in this
 // browser and back; a reload shows the chat before the host answers; Stop; a chat renamed, pinned and deleted there; the
+// host dead in the middle of a reply: the reply says so, and Retry sends the message again; the
 // host stopped: its chats still shown, a message then said not to have gone and kept in the box; started again; forgotten:
 // its section gone. In the classic UI: none of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-chats.mjs
 import "../own-home.mjs";
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -277,6 +278,27 @@ try {
   ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
   } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(() => {}); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
   }
+
+  // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
+  const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button.retry")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  await say("slow cut off");
+  await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
+  const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
+  cpSync(folder, then, { recursive: true });
+  H.stop();
+  rmSync(folder, { recursive: true }); cpSync(then, folder, { recursive: true });
+  await until(`!document.querySelector("#threads .thost .conn.on")`);
+  H = startHost({ ...hostOpts, port: hostPort });
+  await click("#threads .thost .thost-name"); // (reached at once, not when it's next tried)
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 25000);
+  await ev(`(document.querySelector("dialog.host-page-dlg")?.close(), true)`);
+  ok("HC-cut", await seen(`${last}.innerText.includes(${JSON.stringify(CUT)}) && !/Error|Working|Interrupted/.test(${last}.innerText) && ${retry}?.textContent === "Retry" && ${turns(6)}`), "the host died in the middle of a reply: the reply says it was cut off, never at work, with Retry", await ev(`${last}.innerText`));
+  await box(); await send("Input.insertText", { text: "still typing" });
+  const [x, y] = await ev(`(() => { const b = ${retry}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+  ok("HC-retry", await seen(`${turns(7)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button.retry")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
+  ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
+  await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });
 
   // ---- the classic UI: none of it, with the host still paired
   await go(`${origin}/agents/?speed=20&ui=classic`);

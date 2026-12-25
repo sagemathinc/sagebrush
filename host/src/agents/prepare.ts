@@ -5,7 +5,7 @@
 //     before the agent is given anything, or {state: "failed", text}, and the turn ends as an error with no other words.
 //     (A page from before `program` shows the text and the percent.)
 //   - Interrupted, the turn ends at once; the install goes on, for the next one.
-//   - Left (the host stops), it says nothing: its log ends with it still waiting, and the next start takes it up again
+//   - Left (the host stops), it says no more: its log ends with it still waiting, and the next start takes it up again
 //     (chats.ts resume).
 import { agentName, type AgentKind, type AgentPrograms, type InstallError, type Progress } from "./programs.ts";
 import type { Emit, Turn } from "./turn.ts";
@@ -48,9 +48,9 @@ export type Waiting = Turn & { readonly waiting: boolean; leave(): void };
  *  it has said that it started. `emit` answers whether the event was kept. `held`: whether it may not begin just now (the
  *  host is about to stop). */
 export function preparedTurn(id: string, program: string, emit: (e: Record<string, unknown>) => boolean, ready: Prepare, begin: (emit: Emit) => Turn, o: { again?: boolean; held?: () => boolean } = {}): Waiting {
-  let real: Turn | null = null, over = false, finish!: (outcome: string) => void;
+  let real: Turn | null = null, over = false, told = false, finish!: (outcome: string) => void;
   const done = new Promise<string>((r) => (finish = r));
-  const say: Emit = (e) => { if (!over && !real) emit(e); };
+  const say: Emit = (e) => { if (!over && !real) { told = true; emit(e); } };
   const end = (outcome: string) => { if (over || real) return; emit({ type: "turn_finished", outcome }); over = true; finish(outcome); };
   const at = Date.now();
   if (!o.again) emit({ type: "turn_started" });
@@ -79,6 +79,11 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     canSteer: () => real?.canSteer() ?? false,
     steer: (text, read) => real?.steer(text, read) ?? false,
     interrupt() { if (real) real.interrupt(); else end("interrupted"); },
-    leave() { if (!real) over = true; },
+    leave() {
+      if (real || over) return;
+      // (nothing was said of an install yet: said now, so that the next start knows its agent was given nothing)
+      if (!told && !o.again) emit({ type: "model_prep", state: "load", program, step: "start", text: `Starting ${program}` });
+      over = true;
+    },
   };
 }

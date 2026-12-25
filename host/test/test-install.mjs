@@ -180,6 +180,8 @@ for (const how of ["stopped", "killed"]) {
   writeFileSync(join(lc, "live.jsonl"), all.slice(0, cut + 1).join("\n") + "\n");
   H = start(`${on}-cut`); await sleep(500);
   ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was about to be given it isn't run again");
+  const its = turnEvents(H, a.id).filter((e) => e.turn === turn).slice(-2);
+  ok(its.map((e) => e.code ?? e.outcome).join() === "host_stopped,error" && await until(() => times(`behind ${how}`) === 2), "…and says that the host stopped; what was behind it runs", its);
   H.stop();
 }
 {

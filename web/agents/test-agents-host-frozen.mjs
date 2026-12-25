@@ -45,12 +45,13 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 let H = startHost({ ...hostOpts, port: 0 });
 
 // (the line to it: while `frozen`, what's sent into any of its connections lies there, and comes out when it's let go)
-let frozen = false;
+// (`mute`: only what the host says lies there: it gets everything)
+let frozen = false, mute = false;
 const held = [];
-const thaw = () => { frozen = false; for (const f of held.splice(0)) f(); };
+const thaw = () => { frozen = mute = false; for (const f of held.splice(0)) f(); };
 const line = createServer({ allowHalfOpen: true }, (a) => {
-  const b = dialTcp({ port: H.transport.loopbackPort, host: "127.0.0.1", allowHalfOpen: true }), on = (f) => (frozen ? held.push(f) : f());
-  a.on("data", (d) => on(() => b.write(d))); b.on("data", (d) => on(() => a.destroyed || a.write(d)));
+  const b = dialTcp({ port: H.transport.loopbackPort, host: "127.0.0.1", allowHalfOpen: true }), on = (f) => (frozen ? held.push(f) : f()), back = (f) => (mute ? held.push(f) : on(f));
+  a.on("data", (d) => on(() => b.write(d))); b.on("data", (d) => back(() => a.destroyed || a.write(d)));
   a.on("end", () => on(() => b.end())); b.on("end", () => on(() => a.end())); a.on("close", () => on(() => b.end()));
   a.on("error", () => {}); b.on("error", () => {});
 });
@@ -174,6 +175,19 @@ try {
   ok("HZ-reload-doubt", await seen(inDoubt("over a reload"), 8000) && !/over a reload/.test(await ev(inBox)), "on its way as the page is loaded again: in the chat, in doubt", { log: await ev(log), box: await ev(inBox) });
   thaw();
   ok("HZ-reload-once", await seen(turns(4), 60000) && (await sleep(800), once("over a reload") === 1) && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("over a reload")).length`)) === 1, "…connected again: it ran once, and is there once", said(A));
+  // ---- an answer to the agent's question that the host has, its own answer lost
+  await watch();
+  const asks = `document.querySelector("#ask-drawer .ask")`;
+  await H.tools.call(A, "ask_person", { questions: [{ question: "Red or blue?", options: ["Red", "Blue"] }] });
+  if (!(await seen(`!!document.querySelector("#host-ask button")`, 10000))) throw new Error(`the question isn't shown: ${await ev(`document.body.innerText`)}`);
+  await click("#host-ask button");
+  await until(`[...(${asks}?.querySelectorAll(".ask-opt") ?? [])].length === 2`, 8000);
+  await ev(`([...${asks}.querySelectorAll(".ask-opt")].find((b) => /Blue/.test(b.innerText)).click(), true)`);
+  mute = true;
+  await ev(`(${asks}.querySelector(".ask-send").click(), true)`);
+  ok("HZ-answer-doubt", await seen(`/No answer from lab box yet: it may have arrived/.test(${asks}?.querySelector(".ask-note")?.innerText ?? "")`, 40000) && once("Blue") === 1 && !(await ev(`window.__said`)).length, "an answer the host has, but nothing heard of it: never said to be not sent", { note: await ev(`${asks}?.innerText`), said: said(A), not: await ev(`window.__said`) });
+  thaw();
+  ok("HZ-answer-once", await seen(`!${asks} || document.querySelector("#ask-drawer").hidden`, 60000) && (await sleep(500), once("Blue") === 1), "…heard again: the question is answered, once", { said: said(A), asks: await ev(`${asks}?.innerText`) });
 
   // ---- taken back, and the page loaded again before the host could be told
   const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;

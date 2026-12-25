@@ -702,6 +702,18 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
 async function takeBack(l: Live, id: string, mid: string) { const r = await l.chats.takeBack(id, mid); if (r) toast(toldWords(l.record.name, r.was), 6000); }
 /** …or sends it again. (Refused: why; it stays there while the host's log is read.) */
 async function sendAgain(l: Live, id: string, mid: string) { const r = await l.chats.sendAgain(id, mid); if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }
+/** the chats where a message is being sent again (a second press sends no second one) */
+const resending = new Set<string>();
+const mayResend = (id: string) => { const l = hostOf(id); return !!l?.link.client && !resending.has(id) && !l.chats.telling(id) && !updatesOf(l.link).holds() && !remote(id)?.running(); };
+/** A message sent again, as a new one: its reply was cut off, or failed. What's in the chat's box stays there. */
+async function resend(id: string, text: string) {
+  const l = hostOf(id);
+  if (!l || !mayResend(id)) return;
+  resending.add(id);
+  const mid = l.chats.idFor(id, text), free = hold(id, text, mid);
+  // (no answer: it stays in the chat, in doubt, like any other)
+  try { const r = await l.chats.send(id, text, { id: mid }); if ("failed" in r) toast(`Not sent again: ${r.failed}`, 6000); } finally { free(); resending.delete(id); redraw(); }
+}
 /** chats whose message waits for their host's connection, or for its update: the one last sent there */
 const waits = new Map<string, { text: string; mode: UserEntry["mode"]; /** the turn it's guidance for */ turn?: string }>();
 /** A message to a host that isn't connected: it stays in the box while the host is reached, and goes then if it's still
@@ -1089,14 +1101,7 @@ const hostAgents: import("./state").HostAgents = {
     // (already tried again, from another browser say: its turn is on its way here)
     else if (!r && l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn")?.turn_id === turn) toast("Nothing is waiting there. Send your message again.", 5000);
   },
-  dontGoOn(id, turn) {
-    const l = hostOf(id);
-    if (!l?.chats.mayGoOn(id, turn)) return null;
-    return async () => {
-      const no = (await ensure(l)) ? await l.chats.dontGoOn(id, turn.turn_id) : `${l.record.name} can't be reached`;
-      toast(no === null ? "Stopped: its agent won't go on with this unless you ask." : `Not stopped: ${no}.`, 5000);
-    };
-  },
+  mayResend, resend,
   settings,
   use(chat) {
     const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), agent = dr ? dr.choice.agent : summaryOf(id)?.agent, modes = agent && l?.chats.modes[agent];
@@ -1360,7 +1365,7 @@ if (typeof window !== "undefined" && uiNext()) {
     waiting: (id) => hostOf(id)?.chats.waiting(id) ?? [],
     async whole(id) { const l = hostOf(id); if (!l) return { failed: "that chat is no longer here" }; return l.link.client ? l.chats.questions(id) : { failed: "not connected" }; },
     async answer(id, q, text, mid) { const l = hostOf(id); if (!l || !(await ensure(l))) return { failed: `${l?.record.name ?? "its host"} can't be reached now` }; return l.chats.answer(id, q, text, mid); },
-    async dismiss(id, q) { const l = hostOf(id); return l && (await ensure(l)) ? l.chats.dismiss(id, q) : `${l?.record.name ?? "its host"} can't be reached now`; },
+    async dismiss(id, q) { const l = hostOf(id); return l && (await ensure(l)) ? l.chats.dismiss(id, q) : { failed: `${l?.record.name ?? "its host"} can't be reached now` }; },
     attach: attachTo,
     attaching: (id, on) => hostAgents.attaching(id, on),
     who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: x.agent, host: x.host }; },

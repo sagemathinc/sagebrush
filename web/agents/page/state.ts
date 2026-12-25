@@ -80,8 +80,9 @@ export type HostAgents = {
   running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, tried again */
   retry(id: string, turn: string): Promise<void>;
-  /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
-  dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
+  mayResend(id: string): boolean;
+  resend(id: string, text: string): Promise<void>;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */

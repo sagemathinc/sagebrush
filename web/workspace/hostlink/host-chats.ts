@@ -19,9 +19,8 @@
 //   too big for the connection is asked for again in smaller pages, and one that still fails is said (problem()).
 // - The thread is drawn as the page draws its own: a steer the agent took shows inside its turn, where it went in; a
 //   message Stop dropped (the host's "dropped" receipt) is shown as not sent; a steer that ran as its own turn, or
-//   whose turn ended, is settled; each turn names the agent the host says ran it; a turn the host never finished (it
-//   stopped while the turn ran) ends when the next one starts, or as the host's list says so (`cut`). A turn that was cut
-//   off says who by; the last one, not by the person, can still be stopped (dontGoOn).
+//   whose turn ended, is settled; each turn names the agent the host says ran it; a turn that ran as the host stopped or
+//   died is ended by the host, saying so (one an older host left without an end, when the next one starts).
 // - An agent's questions to the person (ask_person) are the host's: which are open is what its list says (in short;
 //   questions() has them whole), and one closes only by its own answer or by being dismissed. A host from before each
 //   question had an id says only the last one's words (`asking`), which the person's next message answers.
@@ -131,6 +130,8 @@ export const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.
 
 /** Why a call didn't give a result, in words. */
 export const why = (r: Reply) => r.error?.message ?? (r.closed ? `the host's connection closed (${r.closed.reason || r.closed.code})` : r.timeout ? "the host didn't answer in time" : "no answer");
+/** Whether a call went and its answer never came: it may have been done. */
+const noAnswer = (r: Reply): { unsure?: true } => (!r.error && !r.unsent && (r.timeout || r.closed) ? { unsure: true } : {});
 
 export class HostChats {
   chats: ChatSummary[] = [];
@@ -246,15 +247,16 @@ export class HostChats {
     return Array.isArray(qs) ? qs.filter(isQuestion) : { failed: why(r) };
   }
   /** The person's answer to one question; `id`: the answer's own, the same again to send it again harmlessly. "closed":
-   *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. */
-  async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
+   *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. `unsure`: it went,
+   *  and got no answer, so the host may have it. */
+  async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string; unsure?: true }> {
     const no = await this.unsettled(conversation);
     if (no !== null) return { failed: no };
     const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
-    return state ? { state } : { failed: why(r) };
+    return state ? { state } : { failed: why(r), ...noAnswer(r) };
   }
-  /** A question closed without an answer: the agent hears it with its next message. */
-  async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+  /** A question closed without an answer: the agent hears it with its next message. null: it is. */
+  async dismiss(conversation: string, question: string): Promise<{ failed: string; unsure?: true } | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : { failed: why(r), ...noAnswer(r) }; }
 
   /** What the conversation's agent waits to be allowed, whole, in the order asked. */
   async approvals(conversation: string): Promise<Approval[] | { failed: string }> {
@@ -801,8 +803,8 @@ function dropped(u: UserEntry) {
 }
 /** A turn the host's log never finished: ended, with why. */
 function unfinished(turn: Turn, time: number) {
-  turn.outcome = "error"; turn.state = "error"; turn.finished = time; turn.cut ??= { by: "nobody" };
-  turn.error ??= { code: "unfinished", message: "This turn didn't finish: the host stopped while it ran." };
+  turn.outcome = "error"; turn.state = "error"; turn.finished = time;
+  turn.error ??= { code: "host_stopped", message: "The host stopped while this ran, so the reply was cut off." };
   for (const tool of Object.values(turn.tools)) if (tool.status === "running") tool.status = "unknown";
 }
 

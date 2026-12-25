@@ -241,7 +241,8 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` installs the version downloaded; right after an install, or to not wait for the
   hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no new messages
-  are taken, and the running turns end (or, with `--now`, are interrupted). Then `bin/current` switches to the new
+  are taken, and the running turns end (or, with `--now`, are cut off: what waits in their chats runs once the host is
+  back). Then `bin/current` switches to the new
   version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
   switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing
   would start it again. While it drains, the version it's going to isn't pruned; an upgrade and a rollback never turn

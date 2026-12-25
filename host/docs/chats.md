@@ -86,15 +86,22 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
-**Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
-(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
-so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
+**Interrupting** ends the running turn and drops what was queued.
+
+**When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
+stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
+once: what was queued, a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
+(`delivered`, no `read`). Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
+(`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
+more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
+If it's then given up, or fails, and the host goes on, so does what waited.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
-level the turn started with. That last, which no event says, is in the conversation's `waiting.json` (readable by the
-host's user only) for as long as the turn waits, or until it's tried again; it's never in the log. If the install
+level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
+conversation's `waiting.json` (readable by the host's user only) for as long as something waits; never in the log. If the install
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
 person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but

@@ -536,11 +536,16 @@ esac`);
   ok(r.code === 0 && /Started: sagebrush-host 0\.1\.2/.test(r.out) && s.pid !== pid2 && args().includes("--origin=https://two.example") && !args().includes("one.example") && kid.spawnargs.includes("--origin=https://two.example"), "install again: once the turn ends it restarts, with the new options (new origins replace the old)", { out: r.out, args: args() });
   await again();
   ok(await turn("t2"), "(another turn)");
+  await cl2.call("chat.send", { conversation: chat, id: "t3", text: "what waits" });
   const pid3 = (await st()).pid;
   r = await inst(H, ["install", "--name-host", "-desk", "--now"]);
   s = await st();
   ok(r.code === 0 && s.pid !== pid3 && args().includes("--name=-desk"), "with --now: the turn is stopped and the host restarts at once (a name that starts with a dash is a name)", { out: r.out, s });
   rmSync(hold, { force: true });
+  await again();
+  const log = async () => (await cl2.call("chat.events", { conversation: chat, after: 0, max: 1000 })).result.events.map((e) => e.params);
+  const ran = await until(async () => { const l = await log(); return l.some((e) => e.event?.type === "text_delta" && /reply to: what waits$/.test(e.event.text)) && l.at(-1).event?.type === "turn_finished" && l; }, 10_000, 100);
+  ok(ran && ran.filter((e) => e.event?.type === "turn_error").map((e) => e.event.code).join() === "host_stopped" && !ran.some((e) => e.state === "dropped"), "…its turn says that the host stopped, and what waited behind it runs once the host is back", (ran || await log()).slice(-8));
 
   // (a port given is kept)
   const P2 = await freePort();
