@@ -84,12 +84,14 @@ export function isPrivate(ip: string): boolean {
 export type Net = { address: string; netmask: string };
 /** May this host send its connection checks to `ip`? A public address; or a private one on a network this host is on
  *  itself (`nets`: its interfaces). So an offer can't have it knock on the doors of networks behind it, nor on its own:
- *  never loopback, link-local, multicast or broadcast, nor an address that stands for another (6to4, Teredo). */
-export function mayReach(ip: string, nets: readonly Net[]): boolean {
+ *  never loopback, link-local, multicast or broadcast, nor an address that stands for another (6to4, Teredo). The same rule
+ *  is the page's, for what a host gives it; a page isn't told its device's networks (`nets` null), so there any private
+ *  address may be one of them. */
+export function mayReach(ip: string, nets: readonly Net[] | null): boolean {
   const a = ipOf(ip);
   if (!a) return false;
-  const on = (test: (own: number[], mask: number[]) => boolean) => nets.some((n) => { const own = ipOf(n.address), mask = ipOf(n.netmask); return !!own && !!mask && own.length === a.length && mask.length === a.length && test(own, mask); });
-  const beside = () => on((own, mask) => a.every((x, i) => (x & mask[i]) === (own[i] & mask[i])));
+  const on = (test: (own: number[], mask: number[]) => boolean) => !!nets && nets.some((n) => { const own = ipOf(n.address), mask = ipOf(n.netmask); return !!own && !!mask && own.length === a.length && mask.length === a.length && test(own, mask); });
+  const beside = () => !nets || on((own, mask) => a.every((x, i) => (x & mask[i]) === (own[i] & mask[i])));
   if (a.length === 8) {
     if (isPrivate(ip)) return beside();
     return (a[0] & 0xe000) === 0x2000 && a[0] !== 0x2002 && !(a[0] === 0x2001 && (a[1] === 0 || a[1] === 0xdb8));
@@ -99,5 +101,5 @@ export function mayReach(ip: string, nets: readonly Net[]): boolean {
   if (on((own, mask) => a.every((x, i) => (x & mask[i]) === (own[i] & mask[i])) && mask[3] < 254 && (a.every((x, i) => (x & ~mask[i] & 255) === (~mask[i] & 255)) || a.every((x, i) => (x & ~mask[i] & 255) === 0)))) return false;
   return isPrivate(ip) ? beside() : true;
 }
-/** …and to this port: nothing well-known (a name server, a time server) is ever sent anything. */
+/** …and to this port, either side: nothing well-known (a name server, a time server) is ever sent anything. */
 export const mayUse = (port: number) => port >= 1024;

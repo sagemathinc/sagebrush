@@ -18,6 +18,7 @@
 //   After {timeout} or {closed} a call may have been done or not; with `unsent`, or after an error, it wasn't.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
+import { mayUse } from "../../../host/src/link/direct-offer.ts";
 import type { DeviceKey } from "./device-key";
 import type { DirectSocket } from "./direct";
 import { linkEpoch, trackLink } from "./sign-out";
@@ -272,8 +273,8 @@ export function hello(c: HostClient, o: { code?: string; name?: string } = {}): 
 }
 
 /** What a host's hello says of its own port (host/src/verbs/device.ts): where it listens on its own device, and, false, that
- *  it doesn't take this page there. */
+ *  it doesn't take this page there. (A well-known port is never one: null.) */
 export function portOf(r: Reply): { port: number; refused: boolean } | null {
   const l = (r.result as { loopback?: { port?: unknown; page?: unknown } } | undefined)?.loopback;
-  return l && Number.isInteger(l.port) && (l.port as number) > 0 && (l.port as number) < 65536 ? { port: l.port as number, refused: l.page === false } : null;
+  return l && Number.isInteger(l.port) && mayUse(l.port as number) && (l.port as number) < 65536 ? { port: l.port as number, refused: l.page === false } : null;
 }

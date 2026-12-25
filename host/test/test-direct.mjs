@@ -41,6 +41,7 @@ const ok = watchdog(c0.ok), done = c0.done;
   const nets = [{ address: "192.168.1.20", netmask: "255.255.255.0" }, { address: "10.4.0.9", netmask: "255.255.0.0" }, { address: "fd00:1:2:3::9", netmask: "ffff:ffff:ffff:ffff::" }];
   const yes = ["8.8.8.8", "192.168.1.77", "10.4.200.1", "2607:f8b0::1", "fd00:1:2:3::55"], never = ["192.168.2.77", "192.168.1.255", "192.168.1.0", "10.5.0.1", "172.17.0.2", "100.64.0.1", "127.0.0.1", "0.0.0.0", "169.254.169.254", "224.0.0.251", "255.255.255.255", "::1", "::", "fe80::1", "ff02::1", "fd00:1:2:4::55", "::ffff:127.0.0.1", "2002:7f00:1::1", "2001::1", "64:ff9b::7f00:1", "x.local"];
   ok(yes.every((a) => mayReach(a, nets)), "the host may send its checks to public addresses and to its own networks", yes.filter((a) => !mayReach(a, nets)));
+  ok(yes.every((a) => mayReach(a, null)) && mayReach("172.17.0.2", null) && ["127.0.0.1", "0.0.0.0", "169.254.169.254", "224.0.0.251", "255.255.255.255", "::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "2002:7f00:1::1", "x.local"].every((a) => !mayReach(a, null)), "…a page, which isn't told its networks: to private addresses too, and to none of the rest");
   ok(never.every((a) => !mayReach(a, nets)), "…and never to another private network, this device, or everybody on a network", never.filter((a) => mayReach(a, nets)));
   const opt = (...a) => { try { return runOptions(a).direct; } catch (e) { return e.message; } };
   ok(opt() === "on" && opt("--direct=local") === "local" && opt("--direct=off") === undefined && /on, local or off/.test(opt("--direct=maybe")), "--direct: on, unless it says local or off", [opt(), opt("--direct=maybe")]);
@@ -150,6 +151,18 @@ ok(A.hello.result?.direct === "local", "a host that takes direct connections say
   };
   const strangers = [await checks(1, "nobody:x"), await checks(1, `${ufrag}:x`), await checks(1, `${ufrag}:x`, "another password, of 22+"), await checks(1, "nobody:x", pwd)];
   ok(strangers.join() === "0,0,0,0", "a stranger's connection check gets no answer, and none of the host's own checks", strangers);
+  // (one seen on its way, sent again: from where it came it is answered as before, as a check that got no answer is sent
+  //  again; from elsewhere never, nor does it count among the addresses)
+  {
+    const made = new Message(methods.BINDING, classes.REQUEST).setAttribute("USERNAME", `${ufrag}:x`).setAttribute("PRIORITY", 1).addMessageIntegrity(Buffer.from(pwd)).addFingerprint().bytes;
+    const socks = Array.from({ length: 80 }, () => createSocket("udp4")), back = socks.map(() => 0);
+    socks.forEach((s, i) => s.on("message", (b) => { if ((b[0] & 1) === 1) back[i]++; }));
+    socks[0].send(made, port.port, port.ip); await sleep(300);
+    for (const s of socks) s.send(made, port.port, port.ip);
+    await sleep(500);
+    for (const s of socks) s.close();
+    ok(back[0] === 2 && back.slice(1).every((n) => n === 0), "…the same check from another address isn't answered, and from its own it is", back);
+  }
   const own = [await checks(1, `${ufrag}:x`, pwd), await checks(100, `${ufrag}:x`, pwd)];
   ok(own[0] === 1 && own[1] > 50 && own[1] < 64, "…one with the password does, from so many addresses at most", own);
   ok((await d.client.call("chat.echo", { text: "on" })).result?.said === "on", "…and the connection goes on");

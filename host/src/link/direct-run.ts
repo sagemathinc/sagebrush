@@ -22,6 +22,8 @@ const PAST_WINDOW = 1 << 20;
 const GATHER_MS = 1500, LAST_MS = 300;
 /** Addresses a page's checks may come from, of one connection: its networks', and a new one each time a router renews its. */
 const FROM_MAX = 64;
+/** Checks remembered of one connection, the newest: hours of them. */
+const CHECKS_MAX = 20_000;
 /** Errors nobody caught, after which it starts afresh. */
 const ERRORS_MAX = 50;
 
@@ -29,8 +31,9 @@ export async function runDirect() {
   // (its output is the host's: no library writes there)
   for (const k of ["log", "info", "debug", "warn", "error", "trace"] as const) console[k] = () => {};
   const { parseMessage, RTCPeerConnection, StunProtocol } = await import("werift");
-  /** `mine`: what the page was told to show in its checks; `from`: where they came from */
-  type Held = { pc: RTCPeerConnection; dc?: RTCDataChannel; mine?: { ufrag: string; pwd: Buffer }; from: Set<string> };
+  /** `mine`: what the page was told to show in its checks; `from`: where they came from; `seen`: each
+   *  check's own number, and where it came from */
+  type Held = { pc: RTCPeerConnection; dc?: RTCDataChannel; mine?: { ufrag: string; pwd: Buffer }; from: Set<string>; seen: Map<string, string> };
   const all = new Map<number, Held>();
   // (the library answers a connection check, and checks back, whoever sent it: here only one made with the password of the
   //  answer that the page was given reaches it)
@@ -43,7 +46,12 @@ export async function runDirect() {
       const name = parseMessage(b)?.getAttributeValue("USERNAME"), ufrag = typeof name === "string" ? name.split(":")[0] : "";
       const p = [...all.values()].find((x) => x.mine?.ufrag === ufrag), at = from.join(" ");
       if (!p || !parseMessage(b, p.mine!.pwd) || (!p.from.has(at) && p.from.size >= FROM_MAX)) return;
+      // (a check goes out again from where it was sent: the same one from elsewhere is a copy)
+      const id = b.toString("latin1", 4, 20), was = p.seen.get(id);
+      if (was !== undefined && was !== at) return;
       p.from.add(at);
+      p.seen.delete(id); p.seen.set(id, at);
+      if (p.seen.size > CHECKS_MAX) p.seen.delete(p.seen.keys().next().value!);
     }
     take.call(this, b, from);
   };
@@ -58,7 +66,7 @@ export async function runDirect() {
   async function offer(n: number, side: Side, stun: boolean) {
     // (without a server it would ask one of its own choosing, unless told not to)
     const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: STUN }] : [], iceUseDefaultStunServer: false, iceStunGatherTimeout: GATHER_MS, maxMessageSize: MAX_MESSAGE });
-    const p: Held = { pc, from: new Set() };
+    const p: Held = { pc, from: new Set(), seen: new Map() };
     all.set(n, p);
     pc.connectionStateChange.subscribe((s: string) => { if (s === "failed" || s === "closed") end(n); });
     pc.onDataChannel.subscribe((c) => {

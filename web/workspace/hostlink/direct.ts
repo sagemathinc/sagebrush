@@ -6,7 +6,7 @@
 //   - a data channel closes without a word, so the host sends a text with the code and the reason before;
 //   - one that broke isn't noticed for many seconds, so `onquiet` is told when something was sent and nothing at all came
 //     back for a while, or the browser says that it lost the other side.
-import { isPrivate, MAX_MESSAGE, readSide, sdpOf, sideOf, STUN, type DirectMode, type Side } from "../../../host/src/link/direct-offer.ts";
+import { isPrivate, MAX_MESSAGE, mayReach, mayUse, readSide, sdpOf, sideOf, STUN, type DirectMode, type Side } from "../../../host/src/link/direct-offer.ts";
 import { deviceKey, type DeviceKey } from "./device-key";
 import { connectHost, hello, type ConnectOptions, type HostClient, type Reply } from "./host-client";
 import type { HostRecord } from "./hosts";
@@ -125,7 +125,8 @@ export async function offerDirect(c: Pick<HostClient, "call">, mode: DirectMode)
     const answer = await c.call("link.offer", sideOf(pc.localDescription!.sdp), ANSWER_MS);
     if (!answer.result || linkEpoch() !== epoch) return null;
     const said: Side = readSide(answer.result), all = !asks || (await localNetwork()) === "granted";
-    const side = all ? said : { ...said, candidates: said.candidates.filter((x) => !isPrivate(x.ip)) };
+    // (where this browser sends its checks: by the rule the host has for the page's)
+    const side = { ...said, candidates: said.candidates.filter((x) => mayUse(x.port) && mayReach(x.ip, null) && (all || !isPrivate(x.ip))) };
     await pc.setRemoteDescription({ type: "answer", sdp: sdpOf("answer", side) });
     const opened = await within(OPEN_MS, (done) => void open.then(done));
     if (!asks) asks = await heldBack(pc, side.candidates.map((x) => x.ip).filter(isPrivate)).catch(() => false);

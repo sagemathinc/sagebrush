@@ -27,6 +27,8 @@ its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`)
   Some networks (a university's, say) use public addresses inside: those count as public here, so a paired browser can have
   the host send its checks to a machine there, too. `--direct off` is the way to rule that out.
 - **How many**: 6 offers a minute from a device and 20 in all; 8 connections of a device and 32 in all.
+- **Where the browser sends its**: the page gives it the host's addresses by the same rule. It isn't told the networks its
+  device is on, so any private address may be one of them.
 - **What listens**: nothing, until an offer is taken. A connection that isn't up in 10 seconds is closed, and so is an
   attempt whose relay connection closes. Removing a device ends its connections and attempts at once.
 - **What runs**: the WebRTC library ([werift](https://github.com/shinyoshiaki/werift-webrtc), MIT) reads what anybody on

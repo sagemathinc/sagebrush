@@ -333,6 +333,13 @@ const rec = hostRecords(storage)[0];
     ok((await openDirect(rec, relay(answer), "on", { device: opts.device })) === null && made.at(-1).closed, `…${what}: none, and nothing left open`);
   const other = await openDirect({ ...rec, key: b64u(x25519.getPublicKey(x25519.utils.randomSecretKey())) }, relay(yes), "on", { device: opts.device });
   ok(other === null && made.at(-1).closed, "…what answers there without the host's pinned key: none");
+  {
+    const c = (ip, port = 5000) => ({ ip, port, priority: 9, type: "host" });
+    const g = await openDirect(rec, relay({ result: { ...side, candidates: [c("127.0.0.1"), c("169.254.169.254"), c("::1"), c("fe80::1"), c("224.0.0.251"), c("10.9.9.9", 53), c("10.9.9.9", 5001), c("203.0.113.9", 6000)] } }), "on", { device: opts.device });
+    const to = [...made.at(-1).remote.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+ \d+)/gm)].map((m) => m[1]).join();
+    ok(to === "10.9.9.9 5001,203.0.113.9 6000", "…of what a host gives, this browser goes to no address or port that the host wouldn't go to", to);
+    g?.client.close();
+  }
   // (a browser that asks the person before it goes to an address of their network: seen by what it lists)
   {
     const perms = navigator.permissions; let may = "prompt", lists = [];
@@ -361,7 +368,7 @@ const rec = hostRecords(storage)[0];
   const o = await openHost(rec, opts);
   ok("client" in o && o.hello.result?.paired === "known", "reconnecting by the device key alone, through the relay", o);
   ok("relay" in o.way && portOf(o.hello)?.port === H.loopbackPort && !portOf(o.hello).refused, "…it says which way it came, and the host its own port", { way: o.way, hello: o.hello });
-  ok([{ port: 0 }, { port: 70000 }, { port: "80" }, { port: 1.5 }, null, 7].every((loopback) => portOf({ result: { loopback } }) === null) && portOf({}) === null, "…a port that isn't one is none");
+  ok([{ port: 0 }, { port: 22 }, { port: 70000 }, { port: "80" }, { port: 1.5 }, null, 7].every((loopback) => portOf({ result: { loopback } }) === null) && portOf({}) === null, "…a port that isn't one is none");
   {
     const s = memStorage(), old = { ...rec, port: undefined };
     s.setItem("sb-hosts-v1", JSON.stringify([old, { ...rec, id: "b".repeat(26) }]));
