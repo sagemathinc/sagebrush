@@ -411,25 +411,17 @@
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
-  #editor > .mb { min-height: 28px; } /* (a press under one line of text is in it too) */
+  /* (its text as high drawn as it was typed: leaving the box moves nothing) */
+  #editor .mb-block:first-child > :first-child { margin-top: 0; } #editor .mb-block:last-child > :last-child { margin-bottom: 0; }
   .composer { position: relative; }
-  /* (the grip on its top edge: page/composer-size.ts) */
-  #composer-grip { position: absolute; left: 50%; top: -6px; width: 96px; margin-left: -48px; height: 13px; cursor: row-resize; touch-action: none; z-index: 2; }
-  #composer-grip::after { content: ""; position: absolute; left: 30px; right: 30px; top: 7px; height: 4px; border-radius: 2px; background: #cfcabb; }
-  #composer-grip:hover::after, #composer-grip.on::after, #composer-grip:focus-visible::after { background: #8d887a; }
-  #composer-grip:focus-visible { outline: none; }
-  .composer .row #md-format { font-weight: 700; padding-bottom: 8px; }
-  .composer .row #md-format[aria-expanded="true"] { background: var(--side); color: var(--ink); }
-  .composer .row #md-plain { flex: 0 1 auto; min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 6px 8px; border-radius: 8px; white-space: nowrap; }
-  .composer .row #md-plain:hover, .composer .row #md-plain[aria-pressed="true"] { background: var(--side); color: var(--ink); }
-  .composer .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-  .composer .row .grow { flex: 1; }
+  .composer .row { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+  .composer .row .grow { flex: 1; } .composer .row #stop { height: 32px; padding-top: 0; padding-bottom: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .composer .row button.icon, .composer .row #mic { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 20px; line-height: 1; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
   .composer .row #mic { font-size: 16px; }
   .composer .row button.icon:hover, .composer .row #mic:hover { background: var(--side); color: var(--ink); }
-  .composer .row #send-mode { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 6px 8px; border-radius: 8px; }
-  .composer .row #send-mode::after { content: " ▾"; font-size: 11px; }
+  .composer .row #send-mode { display: inline-flex; align-items: center; height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 0 8px; border-radius: 8px; }
+  .composer .row #send-mode::after { content: "▾"; font-size: 11px; margin-left: 4px; }
   .composer .row #send-mode:hover, .composer .row #send-mode[aria-expanded="true"] { background: var(--side); color: var(--ink); }
   .composer .row #send { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
   .composer .row #send::after { content: "↑"; font-size: 18px; font-weight: 700; }
@@ -513,12 +505,13 @@
   /* (the notebook's popups, appended to the body, above the pane: fixed at z-index 20 in full screen and below 900 px) */
   body.agents-host .sbnb-menu, body.agents-host .sbnb-completer, body.agents-host .sbnb-dropline, body.agents-host .sbnb-tip { z-index: 40; }
   .pane-host { flex: 1; overflow: auto; min-height: 0; }
+  .pane-host:has(.nb-artifact) { scrollbar-gutter: stable; }
   .pane-host[hidden] { display: none; }
   .pane-bar[hidden] { display: none; } /* (else display: flex below beats [hidden]: an empty strip, BAC-7) */
   /* (under what's shown, so nothing in it moves as the bar comes or goes) */
   .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; order: 1; border-top: 1px solid var(--line); background: #fff7e6; }
   .pane-bar.refused, .pane-bar.gone { background: #fdecea; }
-  .pane-bar button { font-size: 12px; }
+  .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; } /* (at its end: they stay as its words change) */
   /* (Open, at the head's right: the artifact's file on its own page, in a new tab, #1614) */
   .pane-head .open-full { flex: none; margin: 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
   .pane-head .open-full:hover { background: var(--side); }
@@ -570,7 +563,7 @@
   dialog.nb-ask .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } dialog.nb-ask button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
   dialog.nb-ask button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; } dialog.nb-ask button:disabled { opacity: .55; cursor: default; }
   #close-running menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
-  .pane-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .pane-head { display: flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 45px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--bg); }
   .tabs { display: flex; gap: 2px; overflow-x: auto; margin-right: auto; }
   .tab { border: 0; background: none; padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; font-size: 14px; }
   .tab.on { background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 550; }
@@ -614,13 +607,17 @@
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
   /* (dictation, #1791: the mic by Send, red while listening, and what is being heard) */
   #mic { cursor: pointer; }
-  #mic.rec { background: #b3261e; border-color: #b3261e; color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
+  .composer .row #mic.rec { background: #b3261e; border-color: #b3261e; color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
   @keyframes mic-pulse { 50% { opacity: .65; } }
   @media (prefers-reduced-motion: reduce) { #mic.rec { animation: none; } }
-  .mic-ask { font-size: 12px; max-width: 46ch; }
+  /* (over the chat, just above the composer: neither the question nor what's heard moves the box or its buttons; the
+     buttons at its foot stay where they are while the words grow) */
+  .mic-ask, .mic-status { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 13; box-sizing: border-box; display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 13px; }
+  :is(.mic-ask, .mic-status)[hidden] { display: none; } :is(.mic-ask, .mic-status) > :first-child { flex: 1; min-width: 0; } :is(.mic-ask, .mic-status) button { flex: none; }
   .mic-ask button { font-size: 12px; }
+  .mic-words { max-height: 5.5em; overflow-y: auto; }
   .mic-status .link { border: 0; background: none; color: var(--accent2); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
-  .mic-status { font-size: 12px; color: var(--muted); max-width: 52ch; max-height: 5.5em; overflow-y: auto; }
+  .mic-status { color: var(--muted); }
   .mic-status .mic-heard { color: var(--ink); }
   .mic-status .mic-heard.hint { color: var(--muted); }
   .icon { border: 0; background: none; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 16px; color: var(--muted); }
@@ -874,7 +871,8 @@
   /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its
      classes are its own, so the classic page draws as it did). The prototype's rules, then this page's own ==== */
   .ft { font-size: 13.5px; user-select: none; outline: none; }
-  .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 6px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 4px; min-height: 22px; outline: none; }
+  /* (every row as high, one of words too: what takes its place moves nothing below) */
+  .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; box-sizing: border-box; padding: 2px 2px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 0 0 4px; min-height: 25px; outline: none; }
   .ft-row:hover { background: rgba(0,0,0,.05); }
   .ft-row.sel { background: rgba(26,115,232,.12); } .ft-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent2, #1a73e8); }
   .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
@@ -899,10 +897,11 @@
   .ft-count { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; } .ft-name.has-count { flex: 0 1 auto; } /* "huge (100,000 items)" */
   .ft-slot { cursor: default; } .ft-slot .ft-name { color: var(--muted); } .ft-pad { pointer-events: none; } /* a large folder's rows not fetched yet; the spacers around the rows drawn */
   .ft-place { margin-top: 6px; } .ft-place .ft-name { font-weight: 650; flex: 0 1 auto; } .ft-place .ft-root { flex: 1; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ft-status { flex: 0 0 100%; padding-left: 34px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .ft-status { flex: 0 0 100%; padding-left: 34px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-head .ft-status { flex: 0 1000 auto; min-width: 3em; padding: 0; line-height: 16px; } /* (a place's: beside its name) */
   .ft-dot { width: 7px; height: 7px; border-radius: 50%; background: #9a978d; flex: none; } .ft-dot.on { background: #2e9d4f; } .ft-dot.wait { background: #d9a400; }
   .ft-acts { display: none; gap: 1px; } .ft-row:hover .ft-acts, .ft-row:focus-within .ft-acts, .ft-row.sel .ft-acts { display: flex; }
-  .ft-act { border: 0; background: none; cursor: pointer; padding: 0 4px; font-size: 13px; color: var(--muted); border-radius: 4px; line-height: 18px; } .ft-act:hover { background: rgba(0,0,0,.08); color: var(--ink); }
+  .ft-act { border: 0; background: none; cursor: pointer; padding: 0 3px; font-size: 13px; color: var(--muted); border-radius: 4px; line-height: 18px; } .ft-act:hover { background: rgba(0,0,0,.08); color: var(--ink); }
   .ft-note .ft-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2, #1a73e8); text-decoration: underline; cursor: pointer; }
   .ft-note { cursor: default; color: var(--muted); font-size: 12.5px; font-style: italic; } .ft-note:hover { background: none; }
   .ft-input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent2, #1a73e8); border-radius: 4px; outline: none; }
@@ -920,7 +919,7 @@
   .ft-act.ft-more::before { content: "⋯"; font-weight: 700; }
   @media (hover: none), (pointer: coarse) { .ft-row .ft-acts { display: flex; } .ft-row:not(.sel) .ft-acts .ft-act:not(.ft-more) { display: none; } }
   /* (the tree scrolls in its own box, the Files section's body holding it; its transfers' strip at that box's foot) */
-  body.ui-next nav.side #side-files .sec-b > .ft-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 6px; }
+  body.ui-next nav.side #side-files .sec-b > .ft-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 2px 0 6px; }
   /* (a place's row: its heading takes the room its buttons leave, cut short rather than pushing them to a line of their
      own (a Cloud volume's "Cloud (mock): Research"); only its status line wraps) */
   .ft-place .ft-name { flex: 1 1 0; } .ft-place .ft-root:empty { display: none; }
@@ -1022,10 +1021,19 @@
   /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
   .hnb-bar.sbnb-bar { padding: 6px 2px; margin: 0; z-index: 5; }
   /* (under it: where it runs, the kernel's state, saved or not) */
-  .hnb-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-  .hnb-where { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .hnb-saved { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .hnb-line { display: flex; gap: 8px; align-items: center; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  /* (one line, whatever it says: the cells under it stay where they are) */
+  .hnb-where, .hnb-link, .hnb-saved { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hnb-saved { margin-left: auto; } .hnb-where { flex-shrink: 0; max-width: 60%; }
   .hnb .hnb-b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-  .hnb .hnb-kstate { font: inherit; font-size: 12px; line-height: 1.5; display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .hnb .hnb-kstate { font: inherit; font-size: 12px; line-height: 1.5; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 8em; padding: 1px 10px 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  /* (a cell's line for "running… 2.1 s", "stale" or its time keeps its room while it's empty) */
+  .nb-root .cell:not(.markdown, .raw) .time { min-height: calc(1lh + 2px); font-variant-numeric: tabular-nums; } .nb-root .cell:not(.markdown, .raw) .time:empty { display: block; }
+  /* (read only while its place is away: the room of the Run buttons and of "+ Code + Text" stays, so no cell moves) */
+  @media screen {
+    .hnb ~ .nb-artifact > .nb-root.readonly .cells:has(.n.position) .cell { grid-template-columns: auto minmax(0, 1fr); }
+    .hnb ~ .nb-artifact > .nb-root.readonly .cells:has(.n.position) .gutter { min-width: calc(var(--gutter) + 36px); padding-left: 40px; }
+    .hnb ~ .nb-artifact > .nb-root.readonly .addend { display: flex; visibility: hidden; }
+  }
   .hnb-kstate::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9aa09b; flex: none; }
   .hnb-kstate[data-state="idle"]::before { background: #2f7d3a; }
   .hnb-kstate[data-state="busy"]::before { background: #c27c0e; animation: pulse 1.2s infinite; } .hnb-kstate[data-state="starting"]::before { background: #2a6fb0; animation: pulse 1.2s infinite; }
@@ -1265,8 +1273,8 @@
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
-    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Add a host</button></div>
-    <!-- (the 3D view, where this page offers it (page/home.ts unhides it): your files as a space to walk or fly through) -->
+    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button type="button" id="sb-hosts-home" title="Use Claude Code or Codex on a machine of yours from here" hidden>Add a host</button></div>
+    <!-- (the 3D view, where this page offers it (first-paint.js and page/home.ts unhide it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
     <p id="home-open" hidden></p>
     <p class="hint">Files you open here, from the file list on the left, are open on their own. Open one while a chat is shown and it opens beside that chat instead, so you can ask its agent about it.</p>

@@ -50,10 +50,13 @@ export function renderHeader() {
   who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}` : "";
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  if (!waits && !on) who.title = "";
   if (waits) {
     // (as it is)
   } else if (on) {
-    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
+    who.title = on.state === "on" ? "" : on.words;
+    // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
+    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {

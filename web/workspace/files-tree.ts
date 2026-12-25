@@ -584,6 +584,8 @@ export function createFiles(hooks: TreeHooks) {
   const bgQueue: [string, string][] = [];
   let bgRunning = false, settledAt = Date.now() + 1500;
   function bgLoad(place: string, path: string) {
+    // (this browser's own: nothing to wait for, so its rows are there from the start)
+    if (placeOf(place)?.pl.kind === "browser") return void load(place, path);
     if (!bgQueue.some(([a, b]) => a === place && b === path)) bgQueue.push([place, path]);
     if (!bgRunning) void (async () => {
       bgRunning = true;
@@ -734,8 +736,9 @@ export function createFiles(hooks: TreeHooks) {
 
   function entriesOf(place: string, path: string, off: boolean): Entry[] | "loading" | { error: string } | null {
     const l = lists.get(k(place, path));
-    if (off || !l) { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
-    return l === "loading" ? "loading" : "error" in l ? l : l.entries;
+    // (offline, or its listing not come yet: as last seen, so nothing below it moves meanwhile)
+    if (off || !l || l === "loading") { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
+    return "error" in l ? l : l.entries;
   }
   function buildRows(): Row[] {
     const out: Row[] = [];
@@ -786,14 +789,14 @@ export function createFiles(hooks: TreeHooks) {
       const lt = lists.get(k(place, path));
       if (lt && typeof lt === "object" && "truncated" in lt && lt.truncated) out.push({ key: k(place, path) + "\u0001more", place, path, kind: "note", depth, name: "(more not shown)", off });
     };
-    // each place: its top, its files, and its Trash (while it's live and has one)
+    // each place: its top, its files, and its Trash, where it has one (offline too, so that nothing below moves)
     for (const pl of hooks.places()) {
       const off = pl.state !== "connected";
       const key = k(pl.place, "/");
       out.push({ key, place: pl.place, path: "/", kind: "place", depth: 0, name: pl.label, off });
       if (!open.has(key)) continue;
       children(pl.place, "/", 1, off);
-      if (!off && pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
+      if (pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
     }
     // (the file shown beside the chat: its row highlighted)
     const sh = hooks.shown?.();
@@ -1030,7 +1033,7 @@ export function createFiles(hooks: TreeHooks) {
       // (a place the person can't change files in (Cloud, for now): no "+", no upload)
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
-      const st = el("div", `ft-status${r.off ? " off" : ""}`, statusOf(r));
+      const st = el("span", `ft-status${r.off ? " off" : ""}`, statusOf(r));
       { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
       d.append(st);
     }

@@ -575,6 +575,8 @@ function drawn(l: Live, id: string) {
 /** A chat's thread: what this browser kept of it at once, then the host's. */
 function load(l: Live, id: string): Promise<void> { const p = loadIt(l, id).finally(() => { if (loads.get(id) === p) loads.delete(id); }); loads.set(id, p); return p; }
 const loads = new Map<string, Promise<void>>();
+/** The chats whose copy here has been looked for. */
+const read = new Set<string>();
 async function loadIt(l: Live, id: string) {
   if (!looked.has(id)) {
     looked.add(id);
@@ -588,6 +590,7 @@ async function loadIt(l: Live, id: string) {
     }
   }
   // (drawn by the page: a click on it has asked already (show))
+  read.add(id);
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
@@ -1120,6 +1123,7 @@ const hostAgents: import("./state").HostAgents = {
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model }, at = stateOf(l);
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
+  reading: (id) => opening?.id === id || (!!hostOf(id) && !read.has(id)),
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   async retry(id, turn) {
@@ -1217,7 +1221,9 @@ const hostAgents: import("./state").HostAgents = {
     if (left) keepDrafts();
     return [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
-      const mine = l.chats.chats.filter((c) => c.last || !made.has(c.id)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      // (one being made there now is in the list once, though its host has it already)
+      const making = (c: ChatSummary) => its.some((d) => d.making && (d.made ? d.made === c.id : !c.last && c.title === d.thread.title));
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });

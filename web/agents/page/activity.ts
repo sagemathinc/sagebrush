@@ -164,7 +164,7 @@ if (typeof window !== "undefined" && uiNext()) {
   mine.onclick = wakes.onclick = () => chat();
   review.onclick = () => chat(true);
   hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip, wakes); });
-  hooks.start.push(() => { $("#side-agents .sec-hrow").append(side); sync(); });
+  hooks.start.push(() => { $("#side-agents .sec-h").after(side); sync(); });
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
   hooks.notebooks.push(changed);

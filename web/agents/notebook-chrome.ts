@@ -8,7 +8,7 @@
 // files, TimeTravel (where this page keeps one), Python's files (where the kernel is this chrome's), the kernel's
 // details and Help.
 import { renderFileMenu, menuGroup } from "../workspace/filemenu";
-import { BAR_TEXT, LANG_NAME, MODES, MODE_TITLE, fitBar, mayChangeLanguage, menuOf, notebookBar, reactiveAbout, reactiveControls, runOrStop } from "../notebook-bar";
+import { BAR_TEXT, LANG_NAME, MODES, MODE_TITLE, fitBar, labelAuto, mayChangeLanguage, menuOf, notebookBar, reactiveAbout, reactiveControls, runOrStop } from "../notebook-bar";
 import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
@@ -97,9 +97,13 @@ export function notebookChrome(o: {
   const T = notebookBar({ modes: MODES });
   const bar = T.bar;
   bar.classList.add("hnb-bar");
+  // (there from the start, so the bar stays as it is once the notebook is loaded: only then is it known to be reactive)
+  T.autorun.hidden = T.runStale.hidden = false;
+  T.runStale.disabled = true;
+  labelAuto(T.autorun);
   // (under it: where it runs, the kernel's state (its details from it), and saved or not)
   const line = el("div", "hnb-line");
-  const where = el("span", "hnb-where"), saved = el("span", "hnb-saved", "");
+  const where = el("span", "hnb-where"), linkEl = el("span", "hnb-link"), saved = el("span", "hnb-saved", "");
   const runsIn = () => o.runsIn?.() ?? "this browser";
   const kbtn = Object.assign(el("button", "hnb-kstate"), { type: "button" }) as HTMLButtonElement;
   kbtn.setAttribute("aria-haspopup", "dialog");
@@ -108,7 +112,8 @@ export function notebookChrome(o: {
   kpop.setAttribute("role", "dialog");
   kpop.setAttribute("aria-label", "The kernel");
   kpop.hidden = true;
-  line.append(where, kbtn, saved);
+  // (the connection's word after the kernel's state, which it doesn't move)
+  line.append(where, kbtn, linkEl, saved);
   const warnEl = el("div", "hnb-warn");
   warnEl.hidden = true;
   const docDlg = makeDocDialog();
@@ -118,7 +123,7 @@ export function notebookChrome(o: {
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);
   const folder = o.path.replace(/\/[^/]*$/, "") || "/";
   let kstatus = "", alive = true, running = 0;
-  const showWhere = () => { where.title = o.whereTitle?.() ?? ""; where.textContent = `${o.where()}${kstatus ? ` · ${kstatus}` : ""}`; };
+  const showWhere = () => { where.title = o.whereTitle?.() ?? ""; where.textContent = o.where(); linkEl.textContent = linkEl.title = kstatus; };
   showWhere();
   // ---- the kernel's state: from the kernel's status (loading…, ready, error: …) and the cells running; an error keeps
   //      its whole text, shown in its details
@@ -497,7 +502,7 @@ export function notebookChrome(o: {
   return {
     top,
     warning: warnEl,
-    saved: (t) => { saved.textContent = t; },
+    saved: (t) => { saved.textContent = saved.title = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
     mode: () => showMode(o.comp()?.mode ?? "python"),

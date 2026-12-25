@@ -10,15 +10,16 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
-import { fileMode } from "./home";
 import { space3dHere } from "./files";
+import { fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { lastOpen, renderArtifacts } from "./pane";
 import { drawAbove, loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
-import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, pageAgent } from "./state";
+import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** What first-paint.js leaves on the window. */
@@ -221,6 +222,7 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   if (F) F.over = F.done = true;
   if (F?.next && uiNext() && !fresh) void takeNew(state.current);
   document.body.classList.remove("first");
+  void letPane();
   if (offered) await offered.catch(() => {});
   settling = false;
   settled();
@@ -230,6 +232,21 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   soLong();
   ready = true;
   soon();
+}
+
+/** The pane beside the chat, open as the page was left: it stays, empty, till what's kept of a host's chat (its files too)
+ *  has been read, so the chat has its width from the first frame (page/pane.ts asks; `file`: it has one to show). */
+let paneWas = !!F?.next && !!F.chat && is("has-artifact");
+export function paneHeld(file: boolean) {
+  if (file || fileMode || state.current !== F?.chat) paneWas = false;
+  return paneWas;
+}
+async function letPane() {
+  for (const t0 = Date.now(); paneWas && Date.now() - t0 < 3000 && hostAgents?.reading(state.current); ) await new Promise((r) => setTimeout(r, 30));
+  if (!paneWas) return;
+  paneWas = false;
+  if (openArtifact === null) setOpenArtifact(lastOpen(current()));
+  renderArtifacts();
 }
 
 // ---- the record

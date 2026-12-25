@@ -77,7 +77,9 @@ export function mountDictation(h: DictationHost) {
   const heardEl = el("span", { className: "mic-heard" });
   const off = el("button", { type: "button", className: "link", textContent: DICTATION_COPY.turnOff });
   const discard = el("button", { type: "button", className: "link", textContent: DICTATION_COPY.discard });
-  status.append(label, " ", heardEl, " ", discard, " · ", off);
+  const wordsBox = el("span", { className: "mic-words" });
+  wordsBox.append(label, " ", heardEl);
+  status.append(wordsBox, discard, off);
   h.before.before(btn, ask, status);
 
   let rec: Recognition | null = null;
@@ -98,6 +100,8 @@ export function mountDictation(h: DictationHost) {
     status.hidden = !listening;
     heardEl.textContent = !listening ? "" : written(interim ? [...heard, { text: interim, after: gap ?? 0 }] : heard, lang, h.draft(conv), false) || (/^en\b/i.test(lang) ? DICTATION_COPY.marks : "");
     heardEl.classList.toggle("hint", listening && !heard.length && !interim);
+    // (the last words heard are in sight)
+    wordsBox.scrollTop = wordsBox.scrollHeight;
   }
   function start() {
     if (rec) return; // (one at a time)

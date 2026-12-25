@@ -604,7 +604,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
   const btn = iconButton("sb-cs-btn", "Search chats (Ctrl+Shift+F)", "Search chats");
   btn.setAttribute("aria-expanded", "false");
-  o.head.insertBefore(btn, o.head.children[1] ?? null);
+  // (at the end: a button that comes later, once a host is there, comes before it and doesn't move it)
+  o.head.append(btn);
   const input = el("input", { type: "search", placeholder: "Search chats", spellcheck: false, autocomplete: "off" });
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");

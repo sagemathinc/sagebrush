@@ -358,11 +358,13 @@ const preview = () => { try { return localStorage.getItem("sb-hosts-preview") ==
 // (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
 //  then are, and "Add a host" among Home's buttons where the page has a Home; the classic UI: Hosts in the header)
 function entry(id: string, at: Element | null, text: string, title: string, cls = "") {
-  if (!at || document.getElementById(id)) return;
-  const b = document.createElement("button");
+  const there = document.getElementById(id) as HTMLButtonElement | null;
+  if (!at || there?.onclick) return;
+  const b = there ?? document.createElement("button");
   b.id = id; b.type = "button"; b.className = cls; b.textContent = text; b.title = title;
   b.onclick = openHostsDialog;
-  at.append(b);
+  // (Home's is in the page's markup, first-paint.js: it holds its place from the start)
+  if (there) b.hidden = false; else at.append(b);
 }
 hooks.headerRender.push(() => {
   // (a chat with no agent of the person's: the way to one, in the header's popover)
