@@ -440,7 +440,8 @@ export function openModels(d: OMDeps) {
       const ask = (id: string, title: string, summary: string, words: { buttons?: "two"; allow?: string; deny?: string; allowed?: string; denied?: string } = {}) => new Promise<boolean>((resolve) => {
         if (ac.signal.aborted) return resolve(false);
         emit({ type: "attention", id, kind: "question", state: "open", title, summary, ...words });
-        const onAbort = () => answerIt(false);
+        // (the turn stopped before an answer: the card says "No answer", as the person chose neither of its buttons)
+        const onAbort = () => { if (pending.delete(id)) resolve(false); };
         const answerIt = (go: boolean) => { if (!pending.has(id)) return; pending.delete(id); ac.signal.removeEventListener("abort", onAbort); emit({ type: "attention", id, kind: "question", state: go ? "approved" : "denied", title, summary, ...words }); resolve(go); };
         pending.set(id, answerIt);
         ac.signal.addEventListener("abort", onAbort);

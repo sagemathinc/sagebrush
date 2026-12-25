@@ -10,6 +10,7 @@ import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
 import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
+import { changedRuns, fastPull, payload, reviewed, switchOn } from "./changed-suites.mjs";
 import { FAST_SHARDS, SHARDS, pathShards } from "./node-test-shards.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
@@ -183,7 +184,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-artifacts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -620,23 +621,19 @@ const prLight = event === "pull_request" && !trainPr && process.env.CI_PR_LIGHT 
 // PR CI fast (the checked-in switch .github/pr-ci-fast, exactly "true"; ci.yml's changes job names the file in
 // CI_PR_FAST_FILE, so the replays in test/ci-paths.test.ts, which don't, keep today's selection): an ordinary pull
 // request runs only the gates (changes, census, records, checks, size-base and the size gate, the modules' build when
-// its changes need one) and one node-tests shard of five, and nothing else, full-tier paths included; every change
+// its changes need one), some of node-tests' shards and the browser suites it changes itself (scripts/changed-suites.mjs),
+// and nothing else, full-tier paths included; every change
 // reaches master only inside a train (a batch/* pull request), whose run is the full path-selected set, and the hourly
 // run on next is the whole suite.  A pull request labelled full-ci still runs everything it selected.  (The
 // coordinator's decision, Dec 11 2026, under William's goal of 200 merges a day at under $100 a day: about 22 job-minutes
 // a head instead of about 176)
-const fastSwitch = (() => {
-  const f = process.env.CI_PR_FAST_FILE;
-  if (!f) return false;
-  // (exactly "true" on the first line, a CRLF ending allowed; no other spacing)
-  try { return readFileSync(f, "utf8").split("\n")[0].replace(/\r$/, "") === "true"; } catch { return false; }
-})();
+const fastSwitch = switchOn(process.env.CI_PR_FAST_FILE);
 // (into master only: a pull request into another base (track/r, say) merges on its own run, so it keeps today's
 // selection; and a fast run reports its aggregate as ci-fast, never the required ci (ci.yml's ci job), so a fast pull
 // request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
-const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
+const prFast = fastPull({ event, base: process.env.GITHUB_BASE_REF, headRef, labels, on: fastSwitch });
 // (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
 // changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
 // coordinator, Dec 21 2026.  An ordinary pull request into master is light and fast at once, so it is decided once, here,
@@ -663,6 +660,9 @@ if (prFast) {
   outputs.engine_cpython = matches(sageAuditPaths);
   outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
+  // (and a pull request that changes a browser suite runs that file, of whatever job: the web-runner job does it, with
+  // the changed suites in place of its own list, scripts/changed-suites.mjs.  A new suite's first run was a train's)
+  outputs.web_runner = changedRuns(files, headers, suiteRoot).length > 0;
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
@@ -696,7 +696,10 @@ outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) 
 // (under PR CI fast without R, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1
 // alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
 // Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
-if (prFast && !matches(RILL_SHARD_PATHS)) {
+// (and all of them in the run that the label reviews-complete starts: its reviews are done and a train is next)
+const allReviewed = prFast && reviewed(labels, payload());
+if (allReviewed) outputs.node_tests_shards = JSON.stringify(allShards);
+else if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
   try { extra = pathShards(files); } catch { extra = allShards; }
   outputs.node_tests_shards = JSON.stringify([...new Set([...FAST_SHARDS, ...extra])].sort((a, b) => a - b));
@@ -742,7 +745,7 @@ export const SHADOW_MAP = [
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {
@@ -780,12 +783,14 @@ outputs.shadow_plan = JSON.stringify(plan);
 //  53 examples and browser notebook group, a lib/_sage_padic change's WebKit worker test))
 export const PLAN_NEVER_SKIP = ["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"];
 // (a full-tier run (full=true: a full-tier path, the full-ci label, ...) gets no plan at all (Codex on #11957))
-export function planSkip(ev, p, env, lbls, fullTier) {
+// (chosen: the jobs a fast pull request was given by what it changes or by its label: its changed suites', all the shards')
+export function planSkip(ev, p, env, lbls, fullTier, chosen = []) {
   if (ev !== "pull_request" || env.CI_PATH_AWARE !== "true" || lbls.includes("full-ci") || fullTier || !p.mapped) return "";
-  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j));
+  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j) && !chosen.includes(j));
   return skip.length ? `,${skip.join(",")},` : "";
 }
-outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull));
+outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull),
+  [...(prFast && outputs.web_runner ? ["web-runner"] : []), ...(allReviewed ? ["node-tests"] : [])]);
 // engine-native under full-ci (the coordinator's ruling (d), Dec 14 2026): a pull request labelled full-ci ran the
 // native addon's whole CI (three legs, GitHub's runners only: not on the runner list, #7784/#7917) whatever it changed,
 // and with 124 full-ci pull requests that crowded master's own GitHub-runner jobs out for an hour.  Native and wasm differ

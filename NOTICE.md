@@ -36,6 +36,12 @@ Copyright (c) 2001 Python Software Foundation. See
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
+- `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
+  changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
+  made over `lib/_io_text.py`'s incremental codecs.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -450,6 +456,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### SciPy (BSD 3-Clause)
+
+The linear algebra tutorial and docstring examples in
+`test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
+2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
 
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
@@ -1457,6 +1467,12 @@ stacked; rewritten in plain Python.
 bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
 label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
 refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
+`lib/matplotlib/pyplot.py`'s limits (`Axes._request`, `_unstale`, `autoscale_view`, `_autoscale_axis`, `_set_lim`,
+`margins` and what they use) follow matplotlib 3.11.1's `_AxesBase` (`_request_autoscale_view`, `_unstale_viewLim`,
+`autoscale_view`, `margins`, `set_xmargin`, `cla`) and `Axis._set_lim`, and `lib/_graphics.py`'s
+`_mpl_log_autoscale_fixed` its log locator's `nonsingular` for an axis with fixed ticks: which axes are stale, what
+autoscales them, sticky edges and the Axes sharing them. The changes made: rewritten in plain Python for Sagebrush's
+primitives, without units.
 `lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
@@ -1518,6 +1534,9 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
+sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
+messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
@@ -1891,6 +1910,10 @@ its first version, so it is not covered: it is not ported unless she also
 gives permission. Nothing else in PSAGE is covered.
 
 ### LAPACK 3.12 (modified BSD)
+
+`src/runtime/scipy_qr.ts` implements single and double precision real and
+complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
+including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference

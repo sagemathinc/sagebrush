@@ -1,7 +1,8 @@
 // The verbs of cross-chat reading and search (P6, part 3; xchat/xchat.ts), for the person's clients.
 //   xchat.get {}                              -> {agents}
 //   xchat.set {agents}                        -> {agents}   (agents may read other chats on this host)
-//   xchat.search {query, max?}                -> {hits, more, timedOut}   (the person's: every chat)
+//   xchat.search {query, max?}                -> {hits, more, timedOut, unread?}   (the person's: every chat;
+//                                                unread: those whose logs can't be read to their end)
 // The host is the isolation boundary: there's no per-chat hiding (a separate host keeps one agent's work from another).
 import { ERR } from "../protocol.ts";
 import { obj, str, VerbError, type VerbTable } from "../verbs.ts";

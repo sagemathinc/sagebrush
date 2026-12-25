@@ -5,7 +5,7 @@ import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { R } from "../runtime/index";
 import { type Ty, arr, tuple, tyKey } from "./ir";
-import { refuse } from "./infer";
+import { plain, refuse } from "./infer";
 import { PY_BOOL, PY_INT } from "./contract-python";
 import { QQ_INT, integral } from "./contract-sage";
 import { type Ctx, bail, wider } from "./rt";
@@ -45,6 +45,7 @@ const METHODS: Record<string, Sig> = {
   is_power_of: [PY_BOOL, 1], is_even: [PY_BOOL, 0], is_odd: [PY_BOOL, 0], is_one: [PY_BOOL, 0], is_zero: [PY_BOOL, 0], is_unit: [PY_BOOL, 0],
   divides: [PY_BOOL, 1],
 };
+export const isIntMethod = (name: string) => Object.hasOwn(METHODS, name);
 // Lists of integers a for loop can go through. (primes() makes them one at a time, perhaps without an end.)
 const LISTS = new Set(["prime_range", "divisors", "prime_divisors"]);
 const LIST_METHODS = new Set(["divisors", "prime_divisors", "digits", "bits"]);
@@ -162,18 +163,18 @@ export function sageCall(name: string, value: any, ts: Ty[]): Resolution {
   const method = value === null;
   const table = method ? METHODS : FUNCTIONS;
   const n = method ? ts.length - 1 : ts.length;
-  if (!Object.hasOwn(table, name) || !table[name].slice(1).includes(n)) return refuse(`calling ${name} with ${n} arguments`);
+  if (!Object.hasOwn(table, name) || !table[name].slice(1).includes(n)) return refuse(`a call of ${name} like this one is not supported`);
   const [ty] = table[name];
   // (in QQ the gcd and lcm of whole numbers are theirs in ZZ, as Rationals)
   const inQQ = !method && (name === "gcd" || name === "lcm") && ts.some(t => tyKey(t) === "int:qq");
-  if (!ts.every(t => tyKey(t) === "int:py" || (inQQ && tyKey(t) === "int:qq"))) return refuse("arguments to " + name);
+  if (!ts.every(t => tyKey(t) === "int:py" || (inQQ && tyKey(t) === "int:qq"))) return refuse(`${name} of ${ts.map(plain).join(" and ")} is not supported`);
   if (method) {
-    try { Obj.getattr(0, name); } catch { return refuse("the method " + name); }
+    try { Obj.getattr(0, name); } catch { return refuse(`the method ${name} is not supported`); }
   }
   // Of two integers Sage's gcd and lcm are math's, unless they are large enough for the engine.
-  const plain = !method && (name === "gcd" || name === "lcm") ? library()._math?.[name] : undefined;
+  const ofMath = !method && (name === "gcd" || name === "lcm") ? library()._math?.[name] : undefined;
   const call: Direct = (c: Ctx, ...xs: any[]) => {
-    const r = checked(ty, method ? Obj.callObj(Obj.getattr(xs[0], name), xs.slice(1)) : Obj.callObj(plain && xs.every(small) ? plain : value, xs));
+    const r = checked(ty, method ? Obj.callObj(Obj.getattr(xs[0], name), xs.slice(1)) : Obj.callObj(ofMath && xs.every(small) ? ofMath : value, xs));
     if (typeof r === "bigint") wider(c);
     return r;
   };
@@ -183,13 +184,13 @@ export function sageCall(name: string, value: any, ts: Ty[]): Resolution {
 
 /** ZZ(x), Integer(x) and QQ(x) of an integral x: the same number, of the other type. */
 export function convert(name: string, ts: Ty[]): Resolution {
-  if (ts.length !== 1 || !integral(ts[0])) return refuse("arguments to " + name);
+  if (ts.length !== 1 || !integral(ts[0])) return refuse(`${name} of ${ts.map(plain).join(" and ")} is not supported`);
   return { op: "cast", ty: name === "QQ" ? QQ_INT : PY_INT };
 }
 
 /** floor(a/b), ceil(a/b) and int(a/b) of integers: the quotient need not be whole. */
 export function quotient(how: string, ts: Ty[]): Resolution {
-  if (!ts.every(integral)) return refuse(`${how} of this quotient`);
+  if (!ts.every(integral)) return refuse(`${how} of a quotient of ${ts.map(plain).join(" and ")} is not supported`);
   const run: Direct = (c: Ctx, a: any, b: any) => {
     a = typeof a === "boolean" ? +a : a;
     b = typeof b === "boolean" ? +b : b;
@@ -220,9 +221,9 @@ export const power: Direct = (c: Ctx, a: any, b: any) => {
 /** The list a for loop goes through, as an array of ints that only the loop sees. */
 export function listed(name: string, value: any, ts: Ty[]): Resolution {
   const method = value === null;
-  if (!(method ? LIST_METHODS : LISTS).has(name) || !ts.length || ts.length > 2 || !ts.every(t => tyKey(t) === "int:py")) return refuse("a loop over " + name);
+  if (!(method ? LIST_METHODS : LISTS).has(name) || !ts.length || ts.length > 2 || !ts.every(t => tyKey(t) === "int:py")) return refuse(`a loop over ${name} of ${ts.map(plain).join(" and ")} is not supported`);
   if (method) {
-    try { Obj.getattr(0, name); } catch { return refuse("the method " + name); }
+    try { Obj.getattr(0, name); } catch { return refuse(`the method ${name} is not supported`); }
   }
   return { ty: arr(PY_INT, 1), imm: (_: Ctx, ...xs: any[]) => {
     const r = method ? Obj.callObj(Obj.getattr(xs[0], name), xs.slice(1)) : Obj.callObj(value, xs);
