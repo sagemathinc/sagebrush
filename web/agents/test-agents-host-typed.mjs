@@ -223,6 +223,23 @@ try {
   await box(); await send("Input.insertText", { text: `long start ${"word ".repeat(15000)}long end` }); await sleep(500);
   await pick(mine); await pick(E);
   ok("HT-long", await ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`), "a very long text in the box, another chat opened and back: all there", await ev(`document.querySelector("#editor").innerText.length`));
+  const longIn = () => ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`);
+  const unkept = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n?.checkVisibility() ? n.textContent : ""; })()`);
+  const quiet = await unkept();
+  await go(`${origin}/agents/?speed=20&chat=${mine}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await pick(E);
+  ok("HT-long-reload", quiet === "" && await longIn(), "…and over a reload", { quiet, n: await ev(`document.querySelector("#editor").innerText.length`) });
+  // (one too long even so: said at the box, there only, and not once it's short again)
+  const all = (t) => ev(`(() => { const b = document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")); b.focus(); b.value = ${t}; b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await all(`"long start " + "word ".repeat(110000) + "long end"`); await sleep(1500);
+  const tells = await unkept();
+  await pick(mine);
+  const there = await unkept();
+  await pick(E);
+  const again = await unkept();
+  await all(`"short"`); await sleep(600);
+  ok("HT-too-long-said", /too long to be kept/.test(tells) && there === "" && again === tells && (await unkept()) === "", "one too long to be kept: said at the box as it's typed, in its chat, until it's shorter", { tells, there, again, now: await unkept() });
   await ev(`(document.querySelector('#threads .thread[data-thread="${E}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
   await until(`!!document.querySelector(".tmenu")`, 3000);
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete").click(), true)`);

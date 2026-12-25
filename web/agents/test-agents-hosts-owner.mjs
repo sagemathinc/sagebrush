@@ -191,6 +191,17 @@ try {
     answer = hold();
     await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
     ok((await early()) === "", "…and kept once", await early());
+    // (and one that takes none of it, before the answer: said at the box)
+    await seed();
+    answer = hold();
+    await typed("kept so far", async (T) => {
+      const say = () => T.ev(`(() => { const n = document.querySelector("#draft-unkept"); return n?.checkVisibility() ? n.textContent : ""; })()`), quiet = await say();
+      await T.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-host-early-v1") throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`);
+      await T.send("Input.insertText", { text: " and no more" }); await new Promise((r) => setTimeout(r, 200));
+      ok(quiet === "" && /storage is full/.test(await say()), "typed before the answer into a storage that is full: said at the box", [quiet, await say()]);
+      answer(); await seen(T, `!document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700));
+      ok(await say() === "", "…until it's in the draft", await say());
+    });
     // (a storage that takes no draft: the words stay where they are, for the next page)
     await seed();
     answer = hold();
