@@ -59,6 +59,11 @@ out (the body is repeated for each item), `assert`, default and keyword argument
 without a value carries a flag, and the call is rolled back if it is read then. If a global or a called function is
 rebound, the signature is compiled again.
 
+Arrays and numbers of float32 and int32 keep their type, as in NumPy: a Python number beside a float32 becomes one, an
+int32 beside a float32 gives a float64, and each float32 result is rounded once. A result past float32's or int32's
+range rolls the call back, as NumPy warns, raises or wraps there. Refused: `//` and `%` of float32, and a number that
+is Python's on one path and NumPy's on another beside an array of these types.
+
 What a compiled function promises is equal values of the same types. It does not promise that two equal numbers, or
 tuples, are one object: `y = x + 1.0; return y, y` can give two equal floats, and `return x` a float equal to the
 argument. Only `is` and `id()` show this, and an `np.float64` NaN, which is found by `in` only as the same object:
