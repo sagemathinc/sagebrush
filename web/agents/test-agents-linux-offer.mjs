@@ -571,10 +571,11 @@ try {
   ok("LO-dev", site.asked.includes("https://linux-dev.sagebrush.space/linux/frame") && !site.asked.some((a) => a.includes("//linux.sagebrush.space")), "DEV: its own Linux origin, never production's", site.asked);
   // ---- looked at again, or a sign-out over in another tab, while the page's modules still load: nothing is called that isn't there yet
   {
-    const before = exceptions.length, early = `(() => { let n = 0; const go = () => {
-      if (document.querySelector("#editor .mb")) { window.__early = n; return; }
-      n++; document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("online")); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-leaving", newValue: null }));
-      setTimeout(go); }; setTimeout(go); })()`;
+    // (the page waits for the chats there when they weren't read before it: as it goes to read them, the events come)
+    const before = exceptions.length, early = `(() => { window.__early = 0; const go = () => { window.__early++;
+      document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("online")); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-leaving", newValue: null })); };
+      Object.defineProperty(window, "__sbChatsEarlyValue", { get: () => undefined, set() {} });
+      Object.defineProperty(window, "__sbChatsEarly", { get() { queueMicrotask(go); return undefined; }, set() {} }); })()`;
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: early });
     await open(PROD); await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     const told = exceptions.splice(before);
