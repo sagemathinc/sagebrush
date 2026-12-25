@@ -124,11 +124,6 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
  },
- "lib/_matlab_data.py :: _moving_prod :: out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
- },
  "lib/_matlab_data.py :: _moving :: res = np.minimum(res, v) if stat == \"min\" else np.maximum(res, v) #0": {
   "class": "none",
   "owner": "matlab",
@@ -138,6 +133,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
+ "lib/_matlab_data.py :: _moving_prod :: out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
  },
  "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
   "class": "none",
@@ -263,6 +263,11 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
+ },
+ "lib/_matlab_data.py :: normalize_ :: np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: rounding held inside normalize's range [a, b]; not a limit"
  },
  "lib/_matlab_data.py :: rescale_ :: \"\"\"R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default) #0": {
   "class": "none",

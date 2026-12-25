@@ -32,6 +32,8 @@ function checks(lines: string[]) {
     "function varargout = grid(varargin)\n[a, b, c] = ndgrid(varargin{:}); varargout = {class(a), class(b), class(c), c};\nend\n" +
     "function r = steps(x)\ns = x; p = x; for k = 2:numel(x), s(k) = s(k-1) + x(k); p(k) = p(k-1)*x(k); end\n" +
     "r = isequal(cumsum(x), s) && isequal(cumprod(x), p) && sum(x, 'native') == s(end) && prod(x, 'native') == p(end);\nend\n" +
+    "function r = parts(x, ab, n, c, s)\n[N, C, S] = normalize(x, 'range', ab);\n" +
+    "r = all(abs(N - n) <= 1e-15*max(abs(ab))) && abs(C - c) <= 1e-15*max(abs(x)) && abs(S - s) <= 1e-15*s;\nend\n" +
     "function r = classes(varargin)\n[a, b, c] = grid(varargin{:}); r = [a ' ' b ' ' c];\nend\n"), "");
 }
 
@@ -52,6 +54,10 @@ test("gradient and del2: complex spacings and coordinates", () => {
     "isequal(gradient([1 4 9], 2), [1.5 2 2.5]) && isequal(gradient([1 4 9], complex(2, 0)), [1.5 2 2.5])",
     // (a complex spacing without an imaginary part is the real one, for infinite and NaN data too)
     "isequaln(del2([1 Inf 3 4 5], complex(2, 0)), [-Inf -Inf Inf 0 -Inf]) && isequaln(gradient([1 NaN 3 4], complex(2, 0)), [NaN 0.5 NaN 0.5])",
+    // (spacings next to the largest double)
+    "near(gradient([0 1e308], 1e308+1e308i), [0.5-0.5i 0.5-0.5i], 1e-15) && near(gradient([0 1e308 1e308], 1e308), [1 0.5 0], 1e-15)",
+    "isequal(divergence([-1 0; -1 0]*1.5e308, [0 0; 1 1], [-1 0; -1 0]*1.5e308, zeros(2)), ones(2))",
+    "near(del2([0 1e308 0], 1e308+1e308i)*2^1000, [1 1 1]*2.5e-309i*2^1000, 1e-20)",
   ]);
 });
 
@@ -61,6 +67,8 @@ test("linspace: end points whose distance is past the largest double", () => {
     "near(linspace(-1.7e308, 1.7e308, 5)/1e308, [-1.7 -0.85 0 0.85 1.7], 1e-15)",
     "all(isfinite(linspace(realmax, -realmax))) && isequal(linspace(realmax, -realmax, 2), [realmax -realmax])",
     "isequal(linspace(complex(-1e308, 1), complex(1e308, 3), 3), [complex(-1e308, 1) 2i complex(1e308, 3)])",
+    "isequal(linspace(complex(1, -1e308), complex(3, 1e308), 3), [complex(1, -1e308) 2 complex(3, 1e308)])",
+    "isequal(imag(linspace(complex(-1e308, 2^-1074), complex(1e308, 2^-1074), 3)), [1 1 1]*2^-1074)",
   ]);
 });
 
@@ -80,6 +88,17 @@ test("complex division at the ends of the double range and by infinite values", 
     "isequal((1e200+1e-130i)^-2, 0) && isequal([1e200+1e-130i 2i].^-2, [0 -0.25])",
     "isequal([1+1i 1 2i]./[0 complex(Inf,1) 1i], [complex(Inf,Inf) 0 2])",
     "(3+4i)/(1-2i) == -1+2i && isequal(single(3+4i)./single(1-2i), single(-1+2i))",
+    // (both parts of a quotient or power, however far apart: exact arithmetic)
+    "real(complex(2^1020, 2^-1074)/(2^-1020*1i))*2^54 == 1 && imag((2^1000)/complex(2^100, 2^-1000))*2^200 == -1",
+    "isequal(imag([2^1000 1]./complex([2^100 1], [2^-1000 1])).*[2^200 1], [-1 -0.5]) && isequal(complex(2^-1000, 2^-1000)./[complex(1, 1) 1i], [2^-1000 complex(2^-1000, -2^-1000)])",
+    "near([complex(3.82434569430925e-309, 5.143241314494083e302) 1]./[complex(-1.265e-321, 2806.824787937123) 1], [complex(1.83240554829007e299, -8.257164125269233e-26) 1], 1e285)",
+    "all(abs(imag([complex(3.82434569430925e-309, 5.143241314494083e302) 1]./[complex(-1.265e-321, 2806.824787937123) 1]) - [-8.257164125269233e-26 0]) < 1e-40)",
+    "isequal(complex(Inf, Inf)/complex(0, 2^-1074), complex(Inf, -Inf)) && isequaln(complex(Inf, 1)./[complex(2^-1074, -1) complex(Inf, 1)], [complex(Inf, Inf) complex(NaN, NaN)])",
+    "complex(2^343, 2^-500)^-3*2^1023 == 2^-6 && complex(2^514, 2^-500)^-2*2^1023 == 2^-5 && complex(2^-400, 2^-1000)^-2 == complex(2^800, -2^201)",
+    "isequal([complex(2^343, 2^-500) 2i].^-3*2^1023, [2^-6 0.125i*2^1023]) && complex(2^500, 2^-600)^3 == complex(Inf, 3*2^400)",
+    // (mpmath, 40 digits)
+    "near(sec(715i)*2^1000, 6.032195868267e-311*2^1000, 1e-21) && near(csc(715i)*2^1000, -6.032195868267e-311i*2^1000, 1e-21)",
+    "near(sec([1-715i 0])*2^1000, [complex(cos(1), -sin(1))*6.032195868267e-311 1]*2^1000, 1e-21) && near(csc([1-715i pi/2])*2^1000, [complex(sin(1), cos(1))*6.032195868267e-311 1]*2^1000, 1e-21)",
   ]);
 });
 
@@ -112,6 +131,12 @@ test("integer sums and products in their own class saturate at each step", () =>
     // (int64's least value, reached by saturation)
     "prod(int64([2^32 -2^32]), 'native') == intmin('int64') && isequal(cumprod(int64([-2^32 2^32])), [int64(-2^32) intmin('int64')])",
     "prod(int64([2^32 -2^32 0]), 'native') == 0 && prod(int64([2^32; -2^32]), [1 2], 'native') == intmin('int64')",
+    "sum(int8(-128), 'native', 'double') == -128 && prod(int8(-128), 'native', 'double') == -128 && cumsum(intmin('int64'), 3) == intmin('int64')",
+    // (rows that saturate among rows that do not; a product passing 1 only by the factors above it; a clamp far past the class)
+    "same(sum(int8([1 100 2; 2 100 3; 3 -100 4]), 'native'), int8([6 27 9])) && same(cumsum(int8([1 100 2; 2 100 3; 3 -100 4])), int8([1 100 2; 3 127 5; 6 27 9]))",
+    "same(prod(int8([2 64 3; 2 4 1; 0 -1 5]), 'native'), int8([0 -127 15])) && same(cumprod(int8([1 0 64; 1 5 4; 1 -7 -1])), int8([1 0 64; 1 0 127; 1 0 -127]))",
+    "same(prod(int8([100 2 0 100 2]), 'native'), int8(0)) && same(prod(int64([2^52 4 0]), 'native'), int64(0))",
+    "steps(int8([100*ones(1, 400) zeros(1, 3) -3*ones(1, 400) 5])) && steps(int8([2*ones(1, 700) -1]))",
     // (long rows and many rows, against a loop of integer steps)
     "steps(int8(mod((1:900).^2, 201) - 100)) && steps(int8(mod((1:900).^2, 5) - 2)) && steps(int32(mod((1:900).^2, 201) - 100)*int32(2e7))",
     "isequal(cumsum(repmat(int8([100; 100; -100]), 1, 200)), repmat(int8([100; 127; 27]), 1, 200)) && isequal(sum(repmat(int8([100; 100; -100]), 1, 200), 'native'), repmat(int8(27), 1, 200))",
@@ -125,6 +150,8 @@ test("ndgrid keeps the class of each vector", () => {
   checks([
     "strcmp(classes(single([1 2]), 1:2, int8([3 4])), 'single double int8') && strcmp(classes(uint8(1:2)), 'uint8 uint8 uint8')",
     "same(ndgrid(int8([1 2])), int8([1; 2])) && isequal(ndgrid([1 2i]), [1; 2i])",
+    "ndgrid(intmin('int64')) == intmin('int64') && meshgrid(intmin('int64')) == intmin('int64') && same(meshgrid(single([1 2])), single([1 2; 1 2]))",
+    "same(ndgrid([true false]), [1; 0]) && same(ndgrid('ab'), [97; 98]) && same(meshgrid('ab'), [97 98; 97 98])",
   ]);
   assert.equal(run("[x, y] = ndgrid(single([1 2]), int8([3 4])); disp([class(x) ' ' class(y)]), disp([double(x) double(y)])"),
     "single int8\n     1     1     3     4\n     2     2     3     4\n");
@@ -139,6 +166,10 @@ test("complex fill values of the moving statistics and fillmissing", () => {
     // (a window inside the data has no complex factor or term: Inf stays Inf)
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', 1i), [2i Inf Inf Inf 20i])",
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', complex(Inf, 2)), [complex(Inf, 4) Inf Inf Inf complex(Inf, 40)])",
+    // (the fill values' power alone past the range; more of them than 2^53)
+    "movprod(0, 3, 'Endpoints', 1e200i) == 0 && near(movprod(1e-200, 3, 'Endpoints', 1e200i)/1e200, -1, 1e-15) && isequal(movprod([1 1], [1e16 0], 'Endpoints', 1i), [1 -1i])",
+    "isequal(movprod([1i 2 3], [1 0], 'Endpoints', 2i), [-2 2i 6]) && isequaln(movprod([1 NaN 3], 3, 'Endpoints', 2i), [NaN NaN NaN]) && isequal(movprod([2^600 2^600 2^-600], 5, 'Endpoints', 2^-400*1i), [-1 -1 -1]*2^-200)",
+    "isnan(movvar(NaN, 3, 'omitnan', 'Endpoints', complex(0, Inf))) && isnan(movstd(NaN, 3, 'omitnan', 'Endpoints', Inf)) && movvar(NaN, 3, 'omitnan', 'Endpoints', 2i) == 0",
     // (a NaN in either part is a missing value: left out, or NaN in the windows that reach outside)
     "isequal(movprod([2 3 4], 3, 'omitnan', 'Endpoints', complex(NaN, 1)), [6 24 12]) && isequal(movprod([2 3 4], 3, 'omitnan', 'Endpoints', complex(1, NaN)), [6 24 12])",
     "isequaln(movprod([2 3 4], 3, 'Endpoints', complex(NaN, 1)), [NaN 24 NaN]) && isequal(movsum([2 3 4], 3, 'omitnan', 'Endpoints', complex(NaN, 1)), [5 9 7])",
@@ -147,6 +178,7 @@ test("complex fill values of the moving statistics and fillmissing", () => {
     "near(movvar([1 2 3], 3, 'Endpoints', 1i), [4/3 1 8/3], 1e-15)",
     "isequal(fillmissing([1 NaN 3], 'constant', 2i), [1 2i 3]) && isequal(fillmissing([1 NaN; NaN 3], 'constant', [1i 2]), [1 2; 1i 3])",
     "isequal(fillmissing([1 NaN], 'constant', 5, 'EndValues', 2i), [1 2i]) && isequal(fillmissing([1 NaN 3 NaN], 'linear', 'EndValues', 2i), [1 2 3 2i])",
+    "isequal(fillmissing([1 NaN 3 NaN], 'linear', 'EndValues', complex(2, 0)), [1 2 3 2]) && isreal(fillmissing([1 NaN], 'constant', 5, 'EndValues', complex(2, 0)))",
     "same(fillmissing(single([1 NaN]), 'constant', 2i), single([1 2i])) && same(fillmissing([1 NaN 3], 'constant', 2), [1 2 3])",
     // (integers have no missing elements: nothing to fill)
     "same(fillmissing(int8([1 2]), 'constant', complex(5, 0)), int8([1 2])) && same(fillmissing(int8([1 2]), 'constant', 2i), int8([1 2]))",
@@ -163,6 +195,8 @@ test("normalize 'range' of a range past the largest double, and legendre of degr
   checks([
     "isequal(normalize([-1 0 1]*1e308, 'range'), [0 0.5 1]) && isequal(normalize([1 2 3], 'range', [-1e308 1e308]), [-1e308 0 1e308])",
     "isequal(normalize([-1e308 1; 1e308 2], 'range'), [0 0; 1 1])",
+    "parts([-1e308 1 1e308], [-1e308 1e308], [-1e308 1 1e308], 0, 1) && parts([1 2 3], [-1e308 1e308], [-1e308 0 1e308], 2, 1e-308) && parts([1 2 3], [0 2], [0 1 2], 1, 1)",
+    "parts([-1e308 0 1e308], [-1e308 1], [-1e308 -5e307 1], 1e308, 2)",
     "isequal(legendre(1, 1e-17), [1e-17; -1]) && isequal(legendre(1, [-1 1e-12 1]), [-1 1e-12 1; 0 -1 0])",
     "near(legendre(1, 1e-17, 'norm'), [1e-17*sqrt(1.5); sqrt(0.75)], 1e-16) && isequal(legendre(1, single(1e-17), 'sch'), [single(1e-17); 1])",
   ]);
@@ -198,6 +232,7 @@ test("erfinv and erfcinv: within 2 units in the last place in every part of the 
     "isequaln(erfinv([0 1 -1 2 NaN]), [0 Inf -Inf NaN NaN]) && isequaln(erfcinv([1 0 2 -1 NaN]), [0 Inf -Inf NaN NaN]) && 1/erfinv(-0) == -Inf",
     "isequaln(erfinv(repmat([0 1 -1 2 NaN], 1, 9)), repmat([0 Inf -Inf NaN NaN], 1, 9)) && isequaln(erfcinv(repmat([1 0 2 -1 NaN], 1, 9)), repmat([0 Inf -Inf NaN NaN], 1, 9))",
     "isa(erfinv(single(0.5)), 'single') && isempty(erfinv([]))",
+    "isequal(1./erfinv([-0 linspace(0.1, 0.9, 60)](1)), -Inf) && isequal(1./erfinv(-zeros(1, 60)), -Inf(1, 60))",
     // (one at a time these take ten minutes)
     "isequal(size(erfinv(linspace(-1, 1, 1e6))), [1 1e6])",
   ]);

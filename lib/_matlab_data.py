@@ -242,8 +242,16 @@ def filter2_(h, X, shape=None):
 
 # ------------------------------------------------------------------ gradient, del2
 
+def _in_range(x):
+    """coordinates x next to the largest double scaled down, so that their differences stay in the range, with the power
+    of 2 they are scaled by; others as they are, with 1.0"""
+    if x.size and max(np.max(np.abs(x.real)), np.max(np.abs(x.imag))) > 2.0 ** 940:
+        return x * 2.0 ** -60, 2.0 ** -60
+    return x, 1.0
+
+
 def _spacing(args, axes, shape):
-    """each axis's coordinates, from gradient's and del2's spacing arguments:
+    """each axis's coordinates, with the power of 2 they are scaled by, from gradient's and del2's spacing arguments:
     none (1), one for every axis, or one per axis (x's first: dimension 2)"""
     if len(args) not in (0, 1, len(axes)):
         raise _err("Invalid inputs: the number of spacing values must be 1 or the number of dimensions.")
@@ -256,10 +264,11 @@ def _spacing(args, axes, shape):
             raise _err("Spacing values must be numeric.")
         if np.iscomplexobj(H) and not np.any(H.imag):
             H = H.real  # (complex(2, 0) as 2: complex arithmetic would make NaN of an infinite difference)
+        H, s = _in_range(H)
         if H.size == 1:
-            out.append(np.arange(n, dtype=np.float64) * H[0])
+            out.append((np.arange(n, dtype=np.float64) * H[0], s))
         elif H.size == n:
-            out.append(H)
+            out.append((H, s))
         else:
             raise _err("The length of a spacing vector must match the size of F in its dimension.")
     return out
@@ -273,17 +282,18 @@ def _grad_axes(M):
     return [1, 0] + list(range(2, M.ndim))
 
 
-def _grad1(F, x):
-    """the derivative along axis 0 at coordinates x: central differences inside, one-sided at the ends"""
+def _grad1(F, x, s):
+    """the derivative along axis 0 at coordinates x / s: central differences inside, one-sided at the ends"""
     n = F.shape[0]
     G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 2:
         return G
     x = x.reshape((-1,) + (1,) * (F.ndim - 1))
-    G[0] = (F[1] - F[0]) / (x[1] - x[0])
-    G[-1] = (F[-1] - F[-2]) / (x[-1] - x[-2])
+    F = F if s == 1.0 else F * s
+    G[0] = _m._div(F[1] - F[0], x[1] - x[0])
+    G[-1] = _m._div(F[-1] - F[-2], x[-1] - x[-2])
     if n > 2:
-        G[1:-1] = (F[2:] - F[:-2]) / (x[2:] - x[:-2])
+        G[1:-1] = _m._div(F[2:] - F[:-2], x[2:] - x[:-2])
     return G
 
 
@@ -296,18 +306,18 @@ def gradient_(nargout, F, *h):
     coords = _spacing(h, axes, M.shape)
     outs = []
     for ax, x in list(zip(axes, coords))[:max(nargout, 1)]:
-        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), x), 0, ax)
+        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), *x), 0, ax)
         outs.append(_out(G, _cls(F)))
     return outs if nargout > 1 else outs[0]
 
 
 def _extrapolate(xe, xa, ga, xb, gb):
     """the line through (xa, ga) and (xb, gb), at xe"""
-    return ga + (xe - xa) * (gb - ga) / (xb - xa)
+    return ga + _m._div((xe - xa) * (gb - ga), xb - xa)
 
 
-def _del2_1(F, x):
-    """del2's term along axis 0: half the second derivative, by centered
+def _del2_1(F, x, s):
+    """del2's term along axis 0, at coordinates x / s: half the second derivative, by centered
     differences at the interior points; at the two ends, as MATLAB documents,
     the interior's second differences extrapolated linearly (from the two
     nearest; with one interior point, its value; with none, 0, as Octave's)"""
@@ -318,7 +328,8 @@ def _del2_1(F, x):
     shp = (-1,) + (1,) * (F.ndim - 1)
     h = np.diff(x).reshape(shp)
     # (the three-point second derivative, halved: ((F+ - F)/h+ - (F - F-)/h-) / (h- + h+))
-    G[1:-1] = ((F[2:] - F[1:-1]) / h[1:] - (F[1:-1] - F[:-2]) / h[:-1]) / (h[:-1] + h[1:])
+    F = F if s == 1.0 else F * s * s
+    G[1:-1] = _m._div(_m._div(F[2:] - F[1:-1], h[1:]) - _m._div(F[1:-1] - F[:-2], h[:-1]), h[:-1] + h[1:])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:
@@ -336,7 +347,7 @@ def del2_(U, *h):
     coords = _spacing(h, axes, M.shape)
     L = np.zeros(M.shape, dtype=M.dtype)
     for ax, x in zip(axes, coords):
-        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), x), 0, ax)
+        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), *x), 0, ax)
     return _out(L / max(M.ndim, 2), _cls(U))
 
 
@@ -1110,6 +1121,9 @@ def _moving(A, kb, kf, stat, w, omit, ends):
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
     if isinstance(ends, complex) and np.isnan(ends):
         ends = _math.nan  # (a missing value, whatever its other part)
+    if stat == "prod" and isinstance(ends, complex) and np.isfinite(ends) and A.size and not (np.iscomplexobj(A) and np.any(np.isinf(A))):
+        from _matlab_extremes import moving_prod
+        return moving_prod(A, kb, kf, omit, ends)
     if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
         return _moving_prod(A, kb, kf, omit, ends)
     real = not np.iscomplexobj(A)
@@ -1220,7 +1234,7 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 # MATLAB's, though their mean may not round back to that value; equal infinities stay NaN)
                 first = np.full(A.shape, v, dtype=A.dtype) if vnum else np.zeros(A.shape, dtype=A.dtype)
                 seen = np.full(A.shape, bool(vnum))
-                same = np.ones(A.shape, dtype=bool)
+                same = np.full(A.shape, not vnum or bool(np.isfinite(v)))
                 for o in offs:
                     S, ok = shifted(o)
                     use = ok & ~np.isnan(S)
@@ -1277,7 +1291,7 @@ def _moving(A, kb, kf, stat, w, omit, ends):
 
 
 def _moving_prod(A, kb, kf, omit, v):
-    """_moving's product for real data and a complex v outside it: each window's product of the data, real (a complex
+    """_moving's product for real data and a complex v with an infinite part outside it: each window's product of the data, real (a complex
     one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
     L = A.shape[0]
     P = _moving(A, kb, kf, "prod", 0, omit, "shrink")
@@ -1714,15 +1728,21 @@ def normalize_(nargout, A, *args):
             # an infinity; C and S such that N = (A - C) ./ S, S 1 for constant data)
             flat = hi == lo
             N = a + (F - lo) / (hi - lo) * (b - a)
-            if np.any(np.isinf(hi - lo)) or _math.isinf(b - a):
+            Sc = (hi - lo) / (b - a)
+            C = lo - a * Sc
+            wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
+            if np.any(wide) or _math.isinf(b - a) and _math.isfinite(a) and _math.isfinite(b):
                 # (finite extrema, or a and b, so far apart that their difference overflows: halves)
-                t = np.where(np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi), (F / 2 - lo / 2) / (hi / 2 - lo / 2),
-                             (F - lo) / (hi - lo))
-                N = a * (1 - t) + b * t if _math.isinf(b - a) and _math.isfinite(a) and _math.isfinite(b) else a + t * (b - a)
+                t = np.where(wide, (F / 2 - lo / 2) / (hi / 2 - lo / 2), (F - lo) / (hi - lo))
+                N = a * (1 - t) + b * t if _math.isinf(b - a) else a + t * (b - a)
+                Sc = (hi / 2 - lo / 2) / (b / 2 - a / 2)
+                C = 2 * (lo / 2 - a * (Sc / 2))
+                # (both: by C and S, which keep an element far smaller than the extrema)
+                N = np.where(wide & np.isfinite(C) & np.isfinite(Sc) & (F != lo) & (F != hi),
+                             np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N)
             const = _math.nan if _math.isinf(a) or _math.isinf(b) else a
             N = np.where(flat & ~np.isnan(F), const, N)
-            Sc = np.where(flat, 1.0, (hi - lo) / (b - a))
-            C = np.where(flat, lo - const, lo - a * Sc)
+            Sc, C = np.where(flat, 1.0, Sc), np.where(flat, lo - const, C)
         else:
             D = F - C
             if np.iscomplexobj(D) and not np.iscomplexobj(Sc):
@@ -1824,7 +1844,7 @@ def _field(args, fname):
 
 def _dd(F, axis, x):
     """F's derivative along axis at coordinates x: central differences inside, one-sided at the ends (gradient's)"""
-    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x), 0, axis)
+    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), *_in_range(x)), 0, axis)
 
 
 @_bs("divergence")

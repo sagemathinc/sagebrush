@@ -1,6 +1,6 @@
-"""Integer sums and products that saturate at each step, and complex quotients at the ends of the double range:
-loaded by _matlab on first use, an integer class's sum(..., 'native'), prod(..., 'native'), cumsum or cumprod, or a
-complex division that may have lost an element."""
+"""Integer sums and products that saturate at each step, and complex quotients and whole powers at the ends of the double
+range: loaded on first use, an integer class's sum(..., 'native'), prod(..., 'native'), cumsum or cumprod, a complex
+division that may have lost a part of an element, or sec and csc of a complex number."""
 
 import math as _math
 
@@ -9,43 +9,224 @@ import numpy as np
 import _matlab as _m
 
 
+# (powers of 2 by exponent, from 2^-1000)
+_POWERS = 2.0 ** np.arange(-1000.0, 1001.0)
+
+
+def _scaled(x, k):
+    """x .* 2.^k for whole k of any size, rounded once (the large factor last)"""
+    k = np.clip(k, -4000, 4000).astype(np.int64)
+    last = np.clip(k, -1000, 1000)
+    k = k - last
+    while np.any(k):
+        step = np.clip(k, -1000, 1000)
+        x, k = x * _POWERS[step + 1000], k - step
+    return x * _POWERS[last + 1000]
+
+
+def _exponent(x):
+    """a whole e with 2^e next to |x|, at most a factor of 2 away; -9999 for 0"""
+    x = np.abs(x)
+    return np.where(x == 0, -9999.0, np.floor(np.log2(np.where(x == 0, 1.0, x))))
+
+
+def _far(*parts):
+    """where one of the parts is not 0 and outside [2^-340, 2^340]: within them no step of a division leaves the range"""
+    out = False
+    for v in parts:
+        v = np.abs(v)
+        out = out | ~((v > 2.0 ** -340) & (v < 2.0 ** 340) | (v == 0))
+    return out
+
+
 def divide_again(A, B, r):
     """r = A ./ B with the elements computed again that _matlab._div_extremes describes, where its first look found that
     there may be such an element"""
-    # (t - t is NaN where r is not finite; a result of 0 counts only beside a denominator past 2^1023; a zero denominator
-    # has numpy's result already)
+    # (only a result with a part outside [2^-60, 2^60]; a zero denominator has numpy's result already)
     A, B = np.broadcast_arrays(A, B)
-    t = (r.real + r.imag).reshape(-1)
-    t = t - t
-    at = np.nonzero(t != t)[0]
-    c, d = np.abs(B.real).reshape(-1), np.abs(B.imag).reshape(-1)
-    if not (np.max(c) < 2.0 ** 1023 and np.max(d) < 2.0 ** 1023):
-        huge = np.nonzero((c >= 2.0 ** 1023) | (d >= 2.0 ** 1023))[0]
-        at = np.unique(np.concatenate((at, huge[r.reshape(-1)[huge] == 0])))
-    at = at[(c[at] != 0) | (d[at] != 0)]
-    if not at.size:
+    p, q = r.real * r.real, r.imag * r.imag
+    w = p + q
+    at = np.nonzero(((w + w / (p * q) < 2.0 ** 120) == False).reshape(-1))[0]  # noqa: E712  (true for NaN)
+    a, b = A.reshape(-1)[at], B.reshape(-1)[at]
+    redo = _far(a.real, a.imag, b.real, b.imag) & (b != 0)
+    if not np.any(redo):
         return r
+    at, a, b = at[redo], a[redo], b[redo]
     shape, r = r.shape, np.array(r).reshape(-1)
-    a, b, q = A.reshape(-1)[at], B.reshape(-1)[at], r[at]
-    m = np.maximum(np.abs(b.real), np.abs(b.imag))
-    n = np.maximum(np.abs(a.real), np.abs(a.imag))
-    redo = (m != 0) & np.isfinite(m) & np.isfinite(n)
-    sa = np.where(n >= 2.0 ** 1000, 2.0 ** -10, np.where(n < 2.0 ** -900, 2.0 ** 200, 1.0))
-    sb = np.where(m >= 2.0 ** 1000, 2.0 ** -100, np.where(m < 2.0 ** -960, 2.0 ** 200, 1.0))
-    z = _m._cplx(a.real * sa, a.imag * sa) / _m._cplx(b.real * sb, b.imag * sb)
-    re_, im = np.where(redo, z.real * (sb / sa), q.real), np.where(redo, z.imag * (sb / sa), q.imag)
-    lost = np.isnan(re_) & np.isnan(im)
+    q = r[at]
+    finite = np.isfinite(a.real) & np.isfinite(a.imag) & np.isfinite(b.real) & np.isfinite(b.imag)
+    if np.any(finite):
+        q[finite] = _divide_scaled(a[finite], b[finite])
+    re_, im = np.array(q.real), np.array(q.imag)
+    lost = np.isnan(re_) & np.isnan(im) & ~finite
     if np.any(lost):
         unit = lambda t: np.copysign(np.where(np.isinf(t), 1.0, 0.0), t)
         whole = lambda z: np.isfinite(z.real) & np.isfinite(z.imag)
         some = lambda z: np.isinf(z.real) | np.isinf(z.imag)
-        for here, by, p, s, c, d in (
-                (lost & some(b) & whole(a), 0.0, 0.25 * a.real, 0.25 * a.imag, unit(b.real), unit(b.imag)),
-                (lost & some(a) & whole(b), _math.inf, unit(a.real), unit(a.imag), 0.25 * b.real, 0.25 * b.imag)):
-            re_ = np.where(here, by * (p * c + s * d), re_)
-            im = np.where(here, by * (s * c - p * d), im)
+        # (the signs alone: a sum of two finite products with 1, -1 or 0 that overflows has the right one)
+        here, c, d = lost & some(b) & whole(a), unit(b.real), unit(b.imag)
+        re_ = np.where(here, np.copysign(0.0, a.real * c + a.imag * d), re_)
+        im = np.where(here, np.copysign(0.0, a.imag * c - a.real * d), im)
+        here, p, s = lost & some(a) & whole(b), unit(a.real), unit(a.imag)
+        re_ = np.where(here, _math.inf * (p * b.real + s * b.imag), re_)
+        im = np.where(here, _math.inf * (s * b.real - p * b.imag), im)
     r[at] = _m._cplx(re_, im)
     return r.reshape(shape)
+
+
+def _divide_scaled(a, b):
+    """a ./ b of finite complex vectors, b without a 0: both scaled by powers of 2 so that the larger part is next to 1,
+    which changes no digit of the division, and the quotient scaled back"""
+    ea = np.maximum(_exponent(a.real), _exponent(a.imag))
+    eb = np.maximum(_exponent(b.real), _exponent(b.imag))
+    ar, ai, br, bi = _scaled(a.real, -ea), _scaled(a.imag, -ea), _scaled(b.real, -eb), _scaled(b.imag, -eb)
+    z = _m._cplx(ar, ai) / _m._cplx(br, bi)
+    re_, im = _scaled(z.real, ea - eb), _scaled(z.imag, ea - eb)
+    # (a part more than 2^900 times smaller than the other: (ac + bd)/(c^2 + d^2) and (bc - ad)/(c^2 + d^2), each number
+    # with an exponent of its own)
+    tiny = lambda t: (t != 0) & (np.abs(t) < 2.0 ** -900)
+    thin = tiny(ar) | tiny(ai) | tiny(br) | tiny(bi) | (ar == 0) & (a.real != 0) | (ai == 0) & (a.imag != 0) \
+        | (br == 0) & (b.real != 0) | (bi == 0) & (b.imag != 0)
+    if np.any(thin):
+        parts = [t[thin] for t in (a.real, a.imag, b.real, b.imag)]
+        e = [_exponent(t) for t in parts]
+        m = [_scaled(t, -k) for t, k in zip(parts, e)]
+        den, eb = (br * br + bi * bi)[thin], eb[thin]
+
+        def two(i, j, k, l, sign):
+            f, g = e[i] + e[j], e[k] + e[l]
+            top = np.maximum(f, g)
+            s = _scaled(m[i] * m[j], f - top) + sign * _scaled(m[k] * m[l], g - top)
+            return _scaled(s / den, top - 2 * eb)
+        re_[thin], im[thin] = two(0, 2, 1, 3, 1.0), two(1, 2, 0, 3, -1.0)
+    return _m._cplx(re_, im)
+
+
+def sec_csc(A, sine):
+    """1 ./ cos(A), or (sine) 1 ./ sin(A), of a complex A. Far from the real axis the cosine is e^(|y| -+ ix)/2 and passes
+    the largest double before its reciprocal passes the smallest: 2 e^-|y| (cos x +- i sin x) there"""
+    r = _m._div(np.ones((1, 1)), np.sin(A) if sine else np.cos(A))
+    x, y = A.real, A.imag
+    far = np.abs(y) > 700
+    if np.any(far):
+        h, s = np.exp(-np.abs(y) / 2), np.copysign(1.0, y)
+        c, d = np.cos(x), np.sin(x)
+        re_, im = (d, -s * c) if sine else (c, s * d)
+        r = np.where(far, _m._cplx(2 * h * re_ * h, 2 * h * im * h), r)
+    return r
+
+
+# ---- whole powers without a range: a real number as (m, e), the integers of m 2^e, m of at most 300 bits
+
+def _wide(x):
+    m, d = x.as_integer_ratio()
+    return m, 1 - d.bit_length()
+
+
+def _wide_sum(x, y, sign=1):
+    (m, e), (n, f) = x, y
+    gap = m.bit_length() + e - n.bit_length() - f
+    if not n or m and gap > 700:
+        g = e
+    elif not m or gap < -700:
+        m, g = sign * n, f
+    else:
+        g = min(e, f)
+        m = (m << e - g) + sign * (n << f - g)
+    k = max(m.bit_length() - 300, 0)
+    return m >> k, g + k
+
+
+def _wide_times(z, w):
+    """the product of two complex numbers, each a pair of (m, e)"""
+    (a, b), (c, d) = z, w
+    by = lambda x, y: (x[0] * y[0], x[1] + y[1])
+    return _wide_sum(by(a, c), by(b, d), -1), _wide_sum(by(a, d), by(b, c))
+
+
+def _wide_power(z, n):
+    """z^n for a pair z and a whole n >= 1"""
+    p = None
+    while n:
+        if n & 1:
+            p = z if p is None else _wide_times(p, z)
+        n >>= 1
+        if n:
+            z = _wide_times(z, z)
+    return p
+
+
+def _narrow(x):
+    """the double next to m 2^e: 0 or Inf with its sign past the range"""
+    m, e = x
+    top = m.bit_length() + e
+    if not m or top < -1080:
+        return _math.copysign(0.0, m)
+    if top > 1024:
+        return _math.copysign(_math.inf, m)
+    try:
+        return float(m << e) if e >= 0 else m / (1 << -e)
+    except OverflowError:
+        return _math.copysign(_math.inf, m)
+
+
+def whole_power(z, n):
+    """z^n of a finite complex z that is not 0, for a whole n that is not 0: each part rounded once"""
+    re_, im = _wide_power((_wide(z.real), _wide(z.imag)), abs(n))
+    if n < 0:
+        # (1/w = conj(w)/|w|^2)
+        d, f = _wide_sum((re_[0] ** 2, 2 * re_[1]), (im[0] ** 2, 2 * im[1]))
+        over = lambda m, e: ((m << 700) // d, e - f - 700)
+        re_, im = over(*re_), over(-im[0], im[1])
+    return complex(_narrow(re_), _narrow(im))
+
+
+def moving_prod(A, kb, kf, omit, v):
+    """the product of each window [i-kb, i+kf] down axis 0 of A, a finite complex v standing for each position outside the
+    data: mantissas and exponents apart, so that only the product itself can pass the range"""
+    L = A.shape[0]
+    missing = np.isnan(A)
+    A = np.where(missing, 1.0, A)
+    size = lambda t: np.maximum(_exponent(t.real), _exponent(t.imag)) if np.iscomplexobj(t) else _exponent(t)
+    e = np.where(np.isfinite(A) & (A != 0), size(np.where(np.isfinite(A), A, 1.0)), 0.0)
+    scaled = lambda t, k: _m._cplx(_scaled(t.real, k), _scaled(t.imag, k)) if np.iscomplexobj(t) else _scaled(t, k)
+    M = scaled(A, -e)
+    P, E, nan = np.ones(A.shape, dtype=A.dtype), np.zeros(A.shape), np.zeros(A.shape, dtype=bool)
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        for k, o in enumerate(range(-min(kb, L - 1), min(kf, L - 1) + 1)):
+            i, j = max(0, -o), min(L, L - o)
+            P[i:j] = P[i:j] * M[i + o:j + o]
+            E[i:j] += e[i + o:j + o]
+            nan[i:j] |= missing[i + o:j + o]
+            if k % 400 == 399:
+                t = np.where(np.isfinite(P) & (P != 0), size(np.where(np.isfinite(P), P, 1.0)), 0.0)
+                P, E = scaled(P, -t), E + t
+        # (the fill values' power at each position, from the last one with fewer)
+        counts = {}
+        for i in range(L):
+            k = max(kb - i, 0) + max(kf - (L - 1 - i), 0)
+            if k:
+                counts.setdefault(k, []).append(i)
+        w, f = np.tile([1.0, 0.0], (L, 1)), np.zeros((L, 2))
+        v, p, last = (_wide(v.real), _wide(v.imag)), None, 0
+        for k in sorted(counts):
+            step = _wide_power(v, k - last)
+            p, last = step if p is None else _wide_times(p, step), k
+            for h, (m, x) in enumerate(p):
+                b = m.bit_length()
+                w[counts[k], h], f[counts[k], h] = _narrow((m, -b)), float(max(min(x + b, 10 ** 15), -10 ** 15)) if m else -1e15
+        # (a part of the power that is 0 stays 0 beside an infinite product)
+        part = lambda t, h: np.where(w[:, h:h + 1] == 0, 0.0, _scaled(t * w[:, h:h + 1], E + f[:, h:h + 1]))
+        if np.iscomplexobj(P):
+            # (the two terms of each part added before they are scaled back)
+            top = np.max(f, axis=1, keepdims=True)
+            c, d = (_scaled(w[:, h:h + 1], f[:, h:h + 1] - top) for h in (0, 1))
+            re_, im = _scaled(P.real * c - P.imag * d, E + top), _scaled(P.real * d + P.imag * c, E + top)
+        else:
+            re_, im = part(P, 0), np.where(np.isnan(P), 0.0, part(P, 1))
+    if not omit:
+        re_, im = np.where(nan, _math.nan, re_), np.where(nan, 0.0, im)
+    return _m._cplx(re_, im)
 
 
 def int_running(A, ax, cls, times, last):
@@ -95,7 +276,7 @@ def _exact_run(row, lo, hi, times, last):
     for v in row:
         t = min(max(t * int(v) if times else t + int(v), lo), hi)
         # (int64's least value as one below it, which _int_round knows to have saturated)
-        out.append(float(t) if t > lo or lo == 0 else 2.0 * lo)
+        out.append(float(t) if t > lo or hi < 2 ** 53 or lo == 0 else 2.0 * lo)
     return out[-1] if last else out
 
 

@@ -221,6 +221,11 @@ def repelem_(x, *args):
     return Char(out) if t is Char else _box(out)
 
 
+def _grid_vector(v):
+    """a grid vector's elements, as they are stored in the classes a grid keeps, single and the integers, else as double"""
+    return (_arr(v) if class_(v) == "single" or class_(v) in _m._INTS else _m._farr(v)).reshape(-1)
+
+
 @_bi("meshgrid")
 def meshgrid_n(nargout, x, y=None, z=None):
     # (each grid is copies of its own coordinate vector, so of that vector's class, single or
@@ -229,23 +234,19 @@ def meshgrid_n(nargout, x, y=None, z=None):
         # (the page's three-output forms are meshgrid(x) and meshgrid(x, y, z))
         raise _err("Not enough input arguments.", "MATLAB:minrhs")
     y = y if y is not None else x
-    def kept(v, a):
-        c = class_(v)
-        return _m._finish(_m._farr(a), c) if c == "single" or c in _m._INTS else a
-    xv = _m._farr(x).reshape(-1)
-    yv = _m._farr(y).reshape(-1)
+    xv, yv = _grid_vector(x), _grid_vector(y)
     if nargout <= 2 and z is None:
-        X = kept(x, _m._unmat(np.tile(xv.reshape((1, -1)), (yv.size, 1))))
-        Y = kept(y, _m._unmat(np.tile(yv.reshape((-1, 1)), (1, xv.size))))
+        X = _m._unmat(np.tile(xv.reshape((1, -1)), (yv.size, 1)))
+        Y = _m._unmat(np.tile(yv.reshape((-1, 1)), (1, xv.size)))
         return X if nargout <= 1 else [X, Y]
     z = z if z is not None else x
-    zv = _m._farr(z).reshape(-1)
+    zv = _grid_vector(z)
     # MATLAB size: numel(y)-by-numel(x)-by-numel(z); stored with the axes reversed
     shape = (zv.size, xv.size, yv.size)
     X = np.broadcast_to(xv.reshape((1, -1, 1)), shape)
     Y = np.broadcast_to(yv.reshape((1, 1, -1)), shape)
     Z = np.broadcast_to(zv.reshape((-1, 1, 1)), shape)
-    return [kept(x, _box(np.array(X))), kept(y, _box(np.array(Y))), kept(z, _box(np.array(Z)))][:max(1, nargout)]
+    return [_box(np.array(X)), _box(np.array(Y)), _box(np.array(Z))][:max(1, nargout)]
 
 
 @_bi("ndgrid")
@@ -254,18 +255,17 @@ def ndgrid_(nargout, *vs):
     if not vs:
         raise _err("Not enough input arguments.")
     # (each grid is copies of its own vector, so of that vector's class, as meshgrid's)
-    kept = lambda k, a: _m._finish(_m._farr(a), class_(vs[k])) if class_(vs[k]) == "single" or class_(vs[k]) in _m._INTS else a
     if len(vs) == 1:
         if nargout <= 1:
             # (one grid vector and one output: a 1-D grid, numel(x1)-by-1)
-            return kept(0, _m._unmat(_m._farr(vs[0]).reshape((-1, 1))))
+            return _m._unmat(_grid_vector(vs[0]).reshape((-1, 1)))
         vs = vs * nargout
-    vecs = [_m._farr(v).reshape(-1) for v in vs]
+    vecs = [_grid_vector(v) for v in vs]
     if len(vecs) == 2:
         xv, yv = vecs
         X = np.tile(xv.reshape((-1, 1)), (1, yv.size))
         Y = np.tile(yv.reshape((1, -1)), (xv.size, 1))
-        return kept(0, _m._unmat(X)) if nargout <= 1 else [kept(0, _m._unmat(X)), kept(1, _m._unmat(Y))]
+        return _m._unmat(X) if nargout <= 1 else [_m._unmat(X), _m._unmat(Y)]
     dims = [v.size for v in vecs]
     nd = len(dims)
     shape = tuple(reversed(dims))
@@ -274,7 +274,7 @@ def ndgrid_(nargout, *vs):
         # (MATLAB's dimension k is the stored array's axis nd-1-k)
         ax = nd - 1 - k
         a = v.reshape(tuple(dims[k] if i == ax else 1 for i in range(nd)))
-        out.append(kept(k, _box(np.tile(a, tuple(1 if i == ax else shape[i] for i in range(nd))))))
+        out.append(_box(np.tile(a, tuple(1 if i == ax else shape[i] for i in range(nd)))))
     return out[0] if nargout <= 1 else out[:nargout]
 
 

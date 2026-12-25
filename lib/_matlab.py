@@ -874,27 +874,23 @@ def _div(A, B):
 
 def _div_extremes(A, B, r):
     """r = A ./ B for a complex B, the elements computed again that numpy's division (Smith's: by c + d (d / c), the
-    larger part of the denominator c) spoils: a result of 0 for a denominator past 2^1023, where that sum overflows,
-    and one that is not finite though both operands are, since an intermediate value left the double range, divided
-    again with both scaled by powers of 2, which changes no digit; and an infinite operand that made both parts NaN, by
-    the rule of the C standard (Annex G), as _cmul follows it for a product: a finite value over an infinite one is 0,
-    an infinite one over a finite one infinite"""
-    # (first whether there may be such an element, at little cost beside the division's: an Inf or NaN shows in the sum
-    # of the results, a sum that overflowed only looks again; no element is lost to a large denominator where no real
-    # part is 0, and a denominator from 2^512 shows in the sum of the squares)
+    larger part of the denominator c) spoils: finite operands whose quotient has a wrong part because a step left the
+    double range, divided again scaled by powers of 2, which changes no digit; and an infinite operand
+    that made both parts NaN, by the rule of the C standard (Annex G), as _cmul follows it for a product: a finite value
+    over an infinite one is 0, an infinite one over a finite one infinite"""
+    # (first whether there may be such an element, at little cost beside the division's: none where every part of the
+    # quotient is between 2^-60 and 2^60, unless both operands are next to the smallest doubles)
     if B.size == 1 and r.size == 1:
-        z, b = r.item(), B.item()
-        if _math.isfinite(z.real) and _math.isfinite(z.imag) and abs(b.real) < 2.0 ** 1023 and abs(b.imag) < 2.0 ** 1023:
+        a, b = A.item(), B.item()
+        if all(t == 0 or 2.0 ** -340 < abs(t) < 2.0 ** 340 for t in (a.real, a.imag, b.real, b.imag)):
             return r
     else:
-        t = r.real
-        s = float(t.sum()) + float(r.imag.sum())
-        if s - s == 0.0:
-            if t.all():
-                return r
-            c, d = B.real.reshape(-1), B.imag.reshape(-1)
-            if _math.isfinite(c @ c) and _math.isfinite(d @ d):
-                return r
+        p, q = r.real, r.imag
+        p, q = p * p, q * q
+        s = p + q
+        # (s / (p q) is 1/p + 1/q)
+        if float(s.sum()) < 2.0 ** 120 and float((s / (p * q)).sum()) < 2.0 ** 120:
+            return r
     from _matlab_extremes import divide_again
     return divide_again(A, B, r)
 
@@ -934,15 +930,13 @@ def _cpow_int(A, B, r):
         inv.real, inv.imag = re, im  # (re + 1j * im would lose a -0 imaginary part)
         # (an infinite base, whose powers may have NaN parts, to a negative power is 0)
         inv = np.where(np.isinf(A.real) | np.isinf(A.imag), 0.0, inv)
-        # (a finite base whose power, or c + d q above, passed the largest double has lost it: 0 there, though the result
-        # may be a small double. NaN, for _matlab_cpow.rescue to compute it, unless it is far below the smallest double or
-        # rescue refuses the base, one part being 2^-800 of the other: then it is 0)
+        # (a finite base whose power, or c + d q above, left the double range has lost it or one of its parts: NaN, for
+        # _matlab_cpow.rescue to compute it, but 0 where it is far below the smallest double)
         a1, a2 = np.abs(A.real), np.abs(A.imag)
-        a1, a2 = np.maximum(a1, a2), np.minimum(a1, a2)
-        far = np.abs(B) * np.log2(np.where(a1 > 0, a1, 1.0)) >= 1080
-        thin = (a2 != 0) & (a2 < a1 * 2.0 ** -800)
-        inv = np.where((inv == 0) & np.isfinite(a1) & ~far & ~thin, np.nan, inv)
-        inv = np.where(np.isnan(inv) & np.isfinite(a1) & far & thin, 0.0, inv)
+        a1, a2, n = np.maximum(a1, a2), np.minimum(a1, a2), np.abs(B)
+        a1, a2 = np.log2(np.where(a1 > 0, a1, 1.0)), np.where(a2 > 0, np.log2(np.where(a2 > 0, a2, 1.0)), a1)
+        lost = (inv == 0) | np.isnan(inv) | ((n - 1) * a1 + a2 < -1010) | (a2 - a1 < -1010)
+        inv = np.where(lost & np.isfinite(A) & (A != 0), np.where(n * a1 >= 1080, 0.0, np.nan), inv)
         acc = np.where(B < 0, inv, acc)
     return np.where(m, acc, r), m
 
@@ -6698,14 +6692,13 @@ def linspace_(a, b, n=100.0):
         return _finish(np.array([[x2]]), cls)
     # (admitted first: the index vector, the points and the class's copy)
     with _made((1, n), (16 if cplx else 8) // (2 if cls == "single" else 1), native=16 if cplx else 8, copies=3):
-        # (end points so far apart that x2 - x1 overflows: a quarter of each, and the points times 4)
-        d = x2 - x1
-        s = 1.0 if _math.isfinite(d.real) and _math.isfinite(d.imag) else 4.0
-        h = (x2 / s - x1 / s) / (n - 1) if s != 1.0 else d / (n - 1)
-        y = x1 / s + np.arange(n, dtype=np.float64) * h
-        if s != 1.0:
-            y = y * s
-            y[0] = x1
+        def points(p, q):
+            # (end points so far apart that q - p overflows: a quarter of each, and the points times 4)
+            t, d = np.arange(n, dtype=np.float64), q - p
+            return p + t * (d / (n - 1)) if np.isfinite(d) else (p / 4 + t * ((q / 4 - p / 4) / (n - 1))) * 4
+        # (such complex ones part by part)
+        y = points(x1, x2) if np.isfinite(x2 - x1) or not cplx else _cplx(points(x1.real, x2.real), points(x1.imag, x2.imag))
+        y[0] = x1
         y[-1] = x2
         return _finish(y.reshape((n, 1)), cls)
 
@@ -7252,9 +7245,12 @@ def _sind(A):
     return _sincosd(A)[0]
 
 
-def _recip(C):
-    """1 ./ C, for a complex C at the ends of the double range too"""
-    return _div(np.ones((1, 1)), C) if C.dtype.kind == "c" else 1 / C
+def _sec_csc(A, sine):
+    """1 ./ cos(A), or (sine) 1 ./ sin(A), a complex A by _matlab_extremes"""
+    if A.dtype.kind != "c":
+        return 1 / (np.sin(A) if sine else np.cos(A))
+    from _matlab_extremes import sec_csc
+    return sec_csc(A, sine)
 
 
 def _cosd(A):
@@ -7287,8 +7283,8 @@ _unary("acosh", np.arccosh, lambda A: A < 1)
 # (for real x outside [-1, 1], MATLAB's atanh is odd: atanh(-3) = -0.3466 - 1.5708i, the
 # conjugate of what the complex -3 + 0i gives)
 _unary("atanh", np.arctanh, lambda A: np.abs(A) > 1, real_fix=lambda A, r: np.where(A < -1, np.conj(r), r))
-_unary("sec", lambda A: _recip(np.cos(A)))
-_unary("csc", lambda A: _recip(np.sin(A)))
+_unary("sec", lambda A: _sec_csc(A, False))
+_unary("csc", lambda A: _sec_csc(A, True))
 _unary("cot", lambda A: 1 / np.tan(A))
 _unary("sind", _sind)
 _unary("cosd", _cosd)
@@ -8141,11 +8137,17 @@ def _nan_flags(args):
 def sum_(x, *args):
     if type(x) is float and not args:
         return x
-    if class_(x) in _INTS and any(_istext(a) and _text(a).lower() == "native" for a in args):
+    if _native_int(x, args):
         return _reduce(x, args, lambda A, ax: _int_running(A, ax, class_(x), False, True), "sum")
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: np.sum(np.where(np.isnan(A), 0, A), axis=ax), "sum")
     return _reduce(x, args, lambda A, ax: np.sum(A, axis=ax), "sum")
+
+
+def _native_int(x, args):
+    """whether a sum or product of x is computed in its integer class"""
+    t = [_text(a).lower() for a in args if _istext(a)] if class_(x) in _INTS else ()
+    return "native" in t and "double" not in t
 
 
 def _int_running(*args):
@@ -8265,7 +8267,7 @@ def _cmul_arr(A, B, single):
 
 @_bs("prod")
 def prod_(x, *args):
-    if class_(x) in _INTS and any(_istext(a) and _text(a).lower() == "native" for a in args):
+    if _native_int(x, args):
         return _reduce(x, args, lambda A, ax: _int_running(A, ax, class_(x), True, True), "prod", 1.0)
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: _prod_axis(np.where(np.isnan(A), 1, A), ax), "prod", 1.0)
@@ -8588,7 +8590,7 @@ def _cum(x, args, f, name):
     elif "omitnan" in flags:
         A = np.where(np.isnan(A), 1.0 if name == "cumprod" else 0.0, A)
     if dim > A.ndim:
-        return _finish(A.copy(), oc)
+        return _finish(A.copy(), oc) if cls not in _INTS else cp(x)
     ax = A.ndim - dim
     if "reverse" in flags:
         r = np.flip(f(np.flip(A, axis=ax), ax), axis=ax)
@@ -13295,13 +13297,13 @@ _CMATH = {"sqrt": _cmath.sqrt, "exp": _cmath.exp, "log": _cmath.log, "log10": _c
           "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _expm1c(z),
           "sin": _cmath.sin, "cos": _cmath.cos, "tan": _cmath.tan, "asin": _cmath.asin, "acos": _cmath.acos, "atan": _cmath.atan,
           "sinh": _cmath.sinh, "cosh": _cmath.cosh, "tanh": _cmath.tanh, "asinh": _cmath.asinh, "acosh": _cmath.acosh,
-          "atanh": _cmath.atanh, "sec": lambda z: _recip1(_cmath.cos(z)), "csc": lambda z: _recip1(_cmath.sin(z)), "cot": lambda z: 1 / _cmath.tan(z)}
+          "atanh": _cmath.atanh, "sec": lambda z: _recip1(z, _cmath.cos), "csc": lambda z: _recip1(z, _cmath.sin), "cot": lambda z: 1 / _cmath.tan(z)}
 
 
-def _recip1(w):
-    """1 / w of a complex w, a w at the ends of the double range as the array form does it"""
-    m = max(abs(w.real), abs(w.imag))
-    return 1 / w if 1e-280 < m < 1e300 or m == 0 else complex(_recip(np.array([[w]])).reshape(-1)[0])
+def _recip1(z, f):
+    """1 / f(z), f cmath's cos or sin, at the ends of the double range as the array form does it"""
+    w = f(z) if abs(z.imag) < 650 else 0.0
+    return 1 / w if max(abs(w.real), abs(w.imag)) > 1e-280 or z == 0 else complex(_sec_csc(np.array([[z]]), f is _cmath.sin).item())
 
 
 def _expm1c(z):
