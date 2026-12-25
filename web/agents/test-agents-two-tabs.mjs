@@ -162,11 +162,12 @@ try {
       if (text) await T.draft(text);
       else {
         await T.until(`!document.body.classList.contains("first") && !!document.activeElement?.closest("#editor")?.querySelector("textarea")`);
-        sent = await T.ev(`document.querySelector("#editor textarea").value.trim()`);
+        // (all of the box, not only the paragraph being written)
+        sent = await box(T);
         if (!sent) throw new Error("nothing in the box to send");
       }
       for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
-      await T.until(`!!${row(sent)}`);
+      await T.until(`[...document.querySelectorAll('.user')].some((u) => u.textContent.replace(/\\s+/g, "").includes(${JSON.stringify(sent.replace(/\s+/g, ""))}))`);
     };
     const goTo = async (T, id) => { await front(T); await T.until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await T.until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}"`); await sleep(200); };
     const tab = async () => { const T = await B.tab(); await T.navigate(`${site}/agents/?ui=next&chat`); await T.until(`!!document.querySelector("#editor")`); return T; };
