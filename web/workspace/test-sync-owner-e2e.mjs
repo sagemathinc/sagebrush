@@ -112,9 +112,10 @@ try {
   const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING, NOT_HERE: S.NOT_HERE, SETUP_NEEDED: S.SETUP_NEEDED })`);
 
   // ---- the routes off: no client, asked through the owner's fetch and origin; the chunk never fetched
+  // (what waits is the limit of one question beside it, whether the site syncs anybody's files at all: no next try)
   {
     const r = await P.ev(`(async () => { const s = await owned(); return { ...s, asked: asked.filter((u) => u.includes("/e2e/")), loads: window.chunkLoads ?? 0, store: (await indexedDB.databases()).some((d) => d.name === "sagebrush-e2e-v1") }; })()`);
-    ok(!r.client && r.own.state === "off" && r.own.reason === S.NOT_HERE && r.waiting.length === 0 && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
+    ok(!r.client && r.own.state === "off" && r.own.reason === S.NOT_HERE && r.retries === 0 && J(r.waiting) === J([15000]) && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
       "the E2E routes off (404, read through the owner's fetch at its origin): no client, sync isn't available on this site, and the E2E chunk not fetched", r);
     ok(r.store === false, "and checking this browser's E2E state made no E2E store (a browser with none keeps none)", r);
   }
@@ -164,14 +165,17 @@ try {
   }
 
   // ---- given decisions: refused (final) and unreadable (tried again)
+  // (what waits after an unreadable one: the next try, and beside it the owner's question whether the site syncs at all,
+  // which this page's fetch never answers: neither the reason nor the next try waits for it)
+  const RETRY_AND_ASK = [2000, 15000];
   {
     await load();
     const f = await P.ev(`owned({ e2eStart: async () => ({ kind: "blocked", reason: S.FORKED, retry: false }) })`);
     ok(!f.client && f.own.reason === S.FORKED && f.waiting.length === 0, "a refused chain (forked): no client, the reason shown, and no try again", f);
     await load();
     const u = await P.ev(`(async () => { let calls = 0; const s = await owned({ e2eStart: async () => (++calls === 1 ? { kind: "blocked", reason: S.UNREADABLE, retry: true } : { kind: "sealed", e2e: { keys: {}, kit: {} }, recoveryUnconfirmed: false }) }); const waits = s.waiting; fire(waits[0]); for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; return { first: s, waits, then: state(), calls }; })()`);
-    ok(!u.first.client && u.first.own.reason === S.UNREADABLE && u.waits.length === 1 && u.then.client && u.calls === 2 && u.then.retries === 1,
-      "keys that can't be checked: no client and the reason, then tried again after the owner's wait, and the client starts once they can be", u);
+    ok(!u.first.client && u.first.own.reason === S.UNREADABLE && J(u.waits) === J(RETRY_AND_ASK) && u.then.client && u.calls === 2 && u.then.retries === 1,
+      "keys that can't be checked: no client and the reason at once, though the site never says whether it syncs at all; then tried again after the owner's wait, and the client starts once they can be", u);
   }
 
   // ---- a decision that hangs: given up after the owner's wait (askMs), no client, tried again
@@ -185,7 +189,7 @@ try {
       const s = await p;
       return { fired, ...s };
     })()`);
-    ok(r.fired >= 1 && !r.client && r.own.reason === S.UNREADABLE && r.waiting.length === 1,
+    ok(r.fired >= 1 && !r.client && r.own.reason === S.UNREADABLE && J(r.waiting) === J(RETRY_AND_ASK),
       "a start decision that hangs is given up after the owner's wait: no client, the reason, and a try again waiting", r);
   }
 

@@ -128,7 +128,8 @@ export class DocSync {
    * (that same hold's: an older timer never lifts a newer hold) or, for `readonly`, the next connection */
   readonly held = new Map<string, number>();
   private holds = 0;
-  /** how often in a row a notebook's keys couldn't be read (KEY_TRIES) */
+  /** how often in a row a notebook's keys couldn't be read (KEY_TRIES), counted apart for what comes ("in <id>") and what goes
+   * ("out <id>"), until a whole page is opened, or a whole batch sealed */
   private unread = new Map<string, number>();
   /** the notebooks to be pulled though their synced history hasn't started here (`changed`), until that is done: one held,
    * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
@@ -279,10 +280,10 @@ export class DocSync {
   }
   // (a patch that can't be sealed or opened stops the notebook; but not for keys that couldn't be read just now, which a
   // moment without a network does: held, and asked again as after a refusal that passes, KEY_TRIES times in a row)
-  private noKey(id: string, e: unknown, conn: number): false {
-    const code = (e as { code?: string })?.code, n = (this.unread.get(id) ?? 0) + 1;
+  private noKey(id: string, e: unknown, conn: number, way: "in" | "out"): false {
+    const code = (e as { code?: string })?.code, k = `${way} ${id}`, n = (this.unread.get(k) ?? 0) + 1;
     if (code === KEYS_UNREAD && n <= KEY_TRIES) {
-      if (conn === this.conn) this.unread.set(id, n);
+      if (conn === this.conn) this.unread.set(k, n);
       this.refused(id, { code: "busy" }, conn);
       return false;
     }
@@ -347,9 +348,8 @@ export class DocSync {
         if (this.opts.keys) {
           try {
             b = await sealSlice(this.opts.keys, { doc: id, epoch, client: slot.client, cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [] }, plain);
-            this.unread.delete(id);
           } catch (e) {
-            return this.noKey(id, e, conn);
+            return this.noKey(id, e, conn, "out");
           }
         }
         if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
@@ -358,6 +358,7 @@ export class DocSync {
         parts.push(b);
         envs.push({ cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [], size: b.length });
       }
+      this.unread.delete(`out ${id}`);
       const body = new Uint8Array(bytes);
       let at = 0;
       for (const p of parts) { body.set(p, at); at += p.length; }
@@ -466,11 +467,10 @@ export class DocSync {
           const k = envs.length + ws.length, w = { cseq: at.next + k, id: `${(ms + k).toString(36).padStart(11, "0")}_${client}`, parents: [] as string[] };
           try {
             const b = await sealSlice(this.opts.keys!, { doc, epoch, client, ...w }, p);
-            this.unread.delete(id);
             ws.push({ ...w, size: b.length });
             bs.push(b);
           } catch (e) {
-            return void this.noKey(id, e, conn);
+            return void this.noKey(id, e, conn, "out");
           }
         }
         const size = bs.reduce((n, b) => n + b.length, 0);
@@ -481,6 +481,7 @@ export class DocSync {
         envs.push(...ws);
         sent.push(r);
       }
+      this.unread.delete(`out ${id}`);
       const body = new Uint8Array(bytes);
       for (let i = 0, to = 0; i < parts.length; to += parts[i++].length) body.set(parts[i], to);
       if (!this.live(id, conn)) return;
@@ -610,9 +611,8 @@ export class DocSync {
             if (!Number.isSafeInteger(e.cseq)) return this.stop(id, "e2e", "a sealed patch's envelope has no cseq", conn);
             try {
               bytes = await openSlice(this.opts.keys, whereOf(doc, epoch, e), bytes);
-              this.unread.delete(id);
             } catch (err) {
-              return this.noKey(id, err, conn);
+              return this.noKey(id, err, conn, "in");
             }
           }
           // (a piece of a carried patch: all of them in this batch, one after another)
@@ -638,6 +638,7 @@ export class DocSync {
         }
         if (got.length) return this.stop(id, "invalid", "the pieces of a patch aren't all there, in order", conn);
       }
+      this.unread.delete(`in ${id}`);
       const next = { epoch, after: v.state.seq, recv: v.state.recv, chain: hex(v.state.chain) };
       // (its patches are carried here, whoever began it: this device's are too from now on, as the server knows none of
       // them by its own id)
