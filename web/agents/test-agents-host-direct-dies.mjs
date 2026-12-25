@@ -75,7 +75,18 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   await sleep(1000);
   const every = (await all()).sort((a, b) => a - b);
   ok("HDD-fast", died === 3 && every.join() === Array.from({ length: n }, (_, i) => i + 1).join() && n > 20, "sent as fast as can be while the ways die: none is lost, and none is there twice", { died, n, got: every.length, lost: Array.from({ length: n }, (_, i) => i + 1).filter((x) => !every.includes(x)), twice: every.filter((x, i) => every[i - 1] === x) });
-  await ev(`(document.querySelector("#editor textarea")?.select(), true)`); await K.send("Input.insertText", { text: "" });
+  // (what is in the box again there would go with a later message: taken out, also when the box isn't being edited)
+  const box = `document.querySelector("#editor").innerText.trim()`;
+  for (let i = 0; i < 20 && (await ev(box)); i++) {
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await K.seen(`!!document.querySelector("#editor textarea")`, 5000);
+    }
+    await ev(`(() => { const t = document.querySelector("#editor textarea"); t?.focus(); t?.select(); document.execCommand("delete"); return true; })()`);
+    await sleep(200);
+  }
+  ok("HDD-box", (await ev(box)) === "", "(the box is empty for what follows)", await ev(box));
 
   // ---- the relay gone, the direct way up; then the reverse; then neither
   await again();
