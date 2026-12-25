@@ -923,6 +923,10 @@ try {
   const made = () => H.chats.list().find((c) => /about this file/.test(c.title));
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-first-reload", await seen(`/second third/.test(${artText})`, 10000), "…and after a reload at once", await ev(artText));
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload

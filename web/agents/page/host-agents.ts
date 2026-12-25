@@ -526,10 +526,11 @@ function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS
 const titleOf = (c: ChatSummary) => c.title || "New chat";
 function leave(to?: string) { if (to && session.chat(to)) state.current = to; else { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; } if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
-const keeping = new Map<string, ReturnType<typeof setTimeout>>();
+const keeping = new Map<string, { timer: ReturnType<typeof setTimeout>; now: () => void }>();
 function keep(l: Live, id: string) {
   if (keeping.has(id) || l.chats.work === undefined) return;
-  keeping.set(id, setTimeout(() => { keeping.delete(id); if (live.get(l.record.id) !== l) return; const k = l.chats.kept(id); if (k?.last) cache.put(l.record.id, id, k); }, 1000));
+  const now = () => { clearTimeout(keeping.get(id)?.timer); keeping.delete(id); if (live.get(l.record.id) !== l) return; const k = l.chats.kept(id); if (k?.last) cache.put(l.record.id, id, k); };
+  keeping.set(id, { timer: setTimeout(now, 1000), now });
 }
 /** The files of a chat put where they are: a path is in the folder the agents work in, which the host names, and one in a
  *  folder chosen for the chat comes by its whole path (`file`); one outside
@@ -1419,7 +1420,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); if (e.key === HOST_NEW && begun) yielded(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
-  window.addEventListener("pagehide", () => { keepDrafts(true); keepSent(); });
+  window.addEventListener("pagehide", () => { keepDrafts(true); keepSent(); for (const k of [...keeping.values()]) k.now(); });
   // (also as it's shown again after a while in the browser's memory, where it heard nothing)
   window.addEventListener("storage", (e) => { if (e.key === HOST_SENT) hearSent(); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) hearSent(); });

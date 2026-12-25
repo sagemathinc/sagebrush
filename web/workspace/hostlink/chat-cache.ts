@@ -29,6 +29,8 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
   }).catch((e) => { db = null; throw e; }));
   const run = async <T>(mode: IDBTransactionMode, f: (chats: IDBObjectStore, seen: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const t = (await open()).transaction(["chats", "seen"], mode), q = f(t.objectStore("chats"), t.objectStore("seen"));
+    // (committed at once: a page going away doesn't wait for the answer, and a write left open would be undone)
+    if (mode === "readwrite") t.commit?.();
     return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
   };
   return {
@@ -98,7 +100,7 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
           const r = await rows.get(x.host, x.chat);
           if (!r || !r.json.includes(has)) continue;
           const t = JSON.parse(r.json) as Thread;
-          if (Array.isArray(t?.artifacts) && f(t) && linkEpoch() === epoch) await rows.put({ ...r, json: JSON.stringify(t) });
+          if (Array.isArray(t?.artifacts) && f(t) && linkEpoch() === epoch) await rows.put({ ...r, json: JSON.stringify(t) }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
         }
       } catch {}
     },
