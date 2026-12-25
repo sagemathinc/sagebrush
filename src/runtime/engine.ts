@@ -152,6 +152,13 @@ function engine(): Engine {
   // (a native session never makes a wasm instance: a call that reached here without asking native() first is a
   //  missed route, and fails in words rather than running half the session on another engine)
   if (NATIVE) throw new Error("internal: the wasm engine was asked for in a native session");
+  if (busy !== null && inCall === 0) {
+    if (E === null || E === busy) {
+      retire(busy);
+      callEnded(true);
+    }
+    busy = null;
+  }
   return E ?? createInstance();
 }
 
@@ -399,11 +406,16 @@ let nextId = 1, liveId = 0;
 let creating = 0;
 /** Engine calls in progress (creation needs none). */
 let inCall = 0;
+/** The instance a call is using, from before its first step to after its last; else null.  Set and cleared by plain
+ * assignments, which need no stack: a call that ended early (the stack ran out in it, or in the clean-up after it) leaves
+ * its instance here, in no known state, and the next one retires it (engine). */
+let busy: Engine | null = null;
 /** The open host handles of this domain (O_host, by count) and their bytes. */
 let oHost = 0, oHostBytes = 0;
 
-/** Add to R_ret, exactly or fail closed (an inexact sum is a fault). */
+/** Add to R_ret, exactly or fail closed (an inexact sum is a fault); once (a retirement cut short is done again). */
 function addPending(id: number, p: Pending) {
+  if (pending.has(id)) return;
   pending.set(id, p);
   if (retiredSum + p.bytes > MAX_SAFE) overflow = fault = true;
   else retiredSum += p.bytes;
@@ -899,6 +911,7 @@ export function engineCall(request: string): string {
   // into the engine's memory: no request-sized copy outside it (plan F4
   // r4 §2a: a 1024 x 1024 echelon request is 20 MiB); otherwise as before
   let n = request.length;
+  busy = e;
   let p = e.sb_alloc(n);
   if (new TextEncoder().encodeInto(request, new Uint8Array(e.memory.buffer, p, n)).read !== n) {
     e.sb_free(p, n);
@@ -917,11 +930,13 @@ export function engineCall(request: string): string {
     const why = panicOf(e, err);
     retire(e);
     callEnded(true);
+    busy = null;
     throw why;
   }
   inCall--;
   callEnded(false);
   e.sb_free(p, n);
+  busy = null;
   return new TextDecoder().decode(new Uint8Array(e.memory.buffer, r, e.sb_reply_len()));
 }
 
@@ -945,6 +960,7 @@ export function symCall(request: string): string {
   const e = engine();
   pushShare(e);
   const req = new TextEncoder().encode(request);
+  busy = e;
   const p = e.sb_alloc(req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
@@ -952,6 +968,7 @@ export function symCall(request: string): string {
   try {
     r = e.sb_sym_call(p, req.length);
   } catch (err) {
+    inCall--;
     // an error or an interrupt trapped: read the error (an engine call that
     // may grow the memory: before D_i is frozen; after the panic record,
     // which that call could overwrite), then retire the instance
@@ -963,15 +980,16 @@ export function symCall(request: string): string {
     } catch {
       // the instance is gone
     }
-    inCall--;
     retire(e);
     callEnded(true);
+    busy = null;
     if (msg) return msg;
     throw why;
   }
   inCall--;
   callEnded(false);
   e.sb_free(p, req.length);
+  busy = null;
   return new TextDecoder().decode(new Uint8Array(e.memory.buffer, r, e.sb_reply_len()));
 }
 
@@ -982,6 +1000,7 @@ export function mpCall(req: Uint8Array): Uint8Array {
   if (n) return nativeCall(n, () => n.mpCall(req)); // (a fresh Uint8Array over its own ArrayBuffer)
   const e = engine();
   pushShare(e);
+  busy = e;
   const p = e.sb_alloc(req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
@@ -994,11 +1013,13 @@ export function mpCall(req: Uint8Array): Uint8Array {
     const why = panicOf(e, err);
     retire(e);
     callEnded(true);
+    busy = null;
     throw why;
   }
   inCall--;
   callEnded(false);
   e.sb_free(p, req.length);
+  busy = null;
   return new Uint8Array(e.memory.buffer, r, e.sb_reply_len()).slice();
 }
 
@@ -1011,6 +1032,7 @@ export function binCall(req: Uint8Array): Uint8Array | null {
   const e = engine();
   if (!e.sb_bin_call) return null;
   pushShare(e);
+  busy = e;
   const p = e.sb_alloc(req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
@@ -1022,11 +1044,13 @@ export function binCall(req: Uint8Array): Uint8Array | null {
     inCall--;
     retire(e);
     callEnded(true);
+    busy = null;
     throw err;
   }
   inCall--;
   callEnded(false);
   e.sb_free(p, req.length);
+  busy = null;
   return new Uint8Array(e.memory.buffer, r, e.sb_reply_len()).slice();
 }
 
@@ -1157,6 +1181,7 @@ function pieceViews<T>(pieces: T[], sizeOf: (x: T) => number, viewOf: (x: T) => 
 
 /** binCallPieces on engine e, copying in runs of `chunk` bytes. */
 function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: number): Uint8Array[] {
+  busy = e;
   const p = e.sb_alloc(total);
   try {
     let at = 0;
@@ -1175,6 +1200,7 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
     }
   } catch (err) {
     e.sb_free(p, total);
+    busy = null;
     throw err;
   }
   let r: number;
@@ -1186,11 +1212,13 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
     inCall--;
     retire(e);
     callEnded(true);
+    busy = null;
     throw err;
   }
   inCall--;
   callEnded(false);
   e.sb_free(p, total);
+  busy = null;
   const len = e.sb_reply_len();
   const out: Uint8Array[] = [];
   for (let i = 0; i < len; i += chunk) {
@@ -1258,10 +1286,12 @@ export function hostReserve(what: string, bytes: number): HostHandle | { memory:
   const e = engine();
   if (typeof e.sb_reserve !== "function") throw new Error("internal error: this engine has no host reservations");
   const w = new TextEncoder().encode(what);
+  busy = e;
   const p = w.length ? e.sb_alloc(w.length) : 0;
   if (w.length) new Uint8Array(e.memory.buffer, p, w.length).set(w);
   const h = e.sb_reserve(p, w.length, bytes);
   if (w.length) e.sb_free(p, w.length);
+  busy = null;
   if (h > 0) {
     oHost++;
     oHostBytes += bytes;
@@ -1394,7 +1424,7 @@ export const retireTest = {
   }),
   /** Forget all retirement state (between tests). */
   reset() {
-    E = null;
+    E = busy = null;
     liveId = 0;
     frames = null;
     clockSlot = 0;
