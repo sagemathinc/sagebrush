@@ -33,7 +33,7 @@ _DEFAULT = (0.27, 0.45, 0.9)  # "automatic": a lighter blue than pure blue, whic
 # Rewritten from public sources: CSS Color Module Level 4 (W3C, 17 Dec 2026), sections 5.2 and 6.1;
 # Sage 10.10's reference manual (sage/plot/colors, plot3d/texture, plot3d/shapes2) and its printed answers.
 _COLOR_EXTRA = {"automatic": "#add8e6"}  # Sage's one name beyond CSS
-_COLOR_DIGITS = frozenset("0123456789abcdefABCDEF")
+_COLOR_LETTERS = frozenset("abcdefABCDEF")
 _COLOR_SHOWN = 100  # characters of the input in an error text
 
 
@@ -104,7 +104,7 @@ def _color_hex(s):
     d = s[1:]
     if len(d) not in (3, 6):
         raise ValueError("color hex string (= '" + _color_text(d) + "') must have length 3 or 6")
-    if not _COLOR_DIGITS.issuperset(d):
+    if not all(c in _COLOR_LETTERS or c.isdecimal() for c in d):  # (decimal digits of any script, as Sage)
         raise ValueError("color hex string '" + s + "' may contain only the digits 0-9 and a-f")
     if len(d) == 3:
         d = d[0] * 2 + d[1] * 2 + d[2] * 2
@@ -1506,7 +1506,7 @@ def _pp(p, default):
 def _surface(verts, faces, p, gopts, what="surface", zcolor=None):
     cmap = p.pop("cmap", p.pop("colormap", None))
     color = p.pop("color", p.pop("rgbcolor", None))
-    if isinstance(color, str) and color in ("viridis", "rainbow", "gray", "hot", "coolwarm", "jet"):
+    if isinstance(color, str) and color in ("viridis", "rainbow", "hot", "coolwarm", "jet"):  # ('gray' is a color)
         cmap, color = color, None
     colors = None
     if cmap:
@@ -1810,7 +1810,7 @@ def sphere(center=(0, 0, 0), size=1, **options):
     def pt(t, ph):
         return (cx + r * math.cos(t) * math.sin(ph), cy + r * math.sin(t) * math.sin(ph), cz + r * math.cos(ph))
     verts, faces = _grid(pt, nu, nv, 0.0, 2 * math.pi, 0.0, math.pi)
-    p.setdefault("color", "blue")
+    p.setdefault("color", p.pop("rgbcolor", "blue"))
     return _surface(verts, faces, p, gopts, "sphere")
 
 
@@ -1881,7 +1881,9 @@ def text3d(txt, pos, **options):
         Graphics3d Object
     """
     gopts, p = _split(options)
-    return Graphics3d([Text3(txt, _finite3(pos), color=p.pop("color", None))], **gopts)
+    color = p.pop("color", p.pop("rgbcolor", None))
+    _rgb(color)  # (a wrong color is an error here, '' and () too)
+    return Graphics3d([Text3(txt, _finite3(pos), color=color)], **gopts)
 
 
 def polygon3d(points, **options):

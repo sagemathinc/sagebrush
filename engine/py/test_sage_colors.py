@@ -203,8 +203,13 @@ def check(rgb, css, default):
     for s in ["", "ff", "abcd", "12345", "1234567", "ff000080", "fff ", " fff", "#ffff"]:
         fails("#" + s, ValueError, "color hex string (= '" + s + "') must have length 3 or 6")
     for s in ["#ggg", "#12345g", "#123xyz", "#+1+2+3", "#-1-2-3", "# 1 2 3", "#1 2 3 ", "#1_1", "#1_1_1_",
-              "#\u0661\u0662\u0663", "#\uff11\uff12\uff13", "#ff\n"]:
+              "#\u00b2\u00b2\u00b2", "#ff\n"]:
         fails(s, ValueError, "color hex string '" + s + "' may contain only the digits 0-9 and a-f")
+
+    # (decimal digits of any script: Sage's answers)
+    for s, want in [("#\u0661\u0662\u0663", "#112233"), ("#\uff11\uff12\uff13", "#112233"), ("#1\uff12f", "#1122ff"),
+                    ("#\u0661\u0662\u0663\u0664\u0665\u0666", "#123456")]:
+        same(s, rgb(want), ascii(s))
 
     # Tuples and lists: length, then entries from left to right
     for c in [(), [], (1,), (1, 0), [1, 0], (1, 0, 0, 0, 0), ("a", 0), ["red"], (None, 0), ([1], {}), ({1: "a"}, {2})]:
@@ -274,6 +279,33 @@ def check(rgb, css, default):
     return count[0]
 
 
+def check_plots(p3):
+    """The same colors through the plot functions: a color's name is never taken for a colormap."""
+    count = 0
+    want = (0.5019607843137255, 0.5019607843137255, 0.5019607843137255)
+    square = [(0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 1)]
+    for name in ("gray", "grey"):
+        for key in ("color", "rgbcolor"):
+            for draw in (lambda **o: p3.sphere(**o), lambda **o: p3.polygon3d(square, **o),
+                         lambda **o: p3.plot3d(lambda x, y: x + y, (0, 1), (0, 1), plot_points=5, **o)):
+                shape = draw(**{key: name}).all()[0]
+                assert shape.color() == want and shape.colors is None, (name, key, shape.color())
+                count += 1
+    for name in ("viridis", "rainbow", "gray", "hot", "coolwarm", "jet"):
+        assert p3.sphere(cmap=name).all()[0].colors is not None, name
+        count += 1
+    for bad in ("", (), "nosuch"):
+        try:
+            p3.text3d("a", (0, 0, 0), color=bad)
+        except ValueError:
+            count += 1
+        else:
+            raise AssertionError("text3d took %r" % (bad,))
+    for key in ("color", "rgbcolor"):
+        assert p3.text3d("a", (0, 0, 0), **{key: "gray"}).all()[0].color() == want, key
+    return count + 2
+
+
 def main():
     try:
         import sagebrush.sage  # the native wheel: it puts the library on the path  # noqa: F401
@@ -282,7 +314,7 @@ def main():
     import sage_plot3d
     from _graphics import CSS_COLORS
 
-    count = check(sage_plot3d._rgb, CSS_COLORS, sage_plot3d._DEFAULT)
+    count = check(sage_plot3d._rgb, CSS_COLORS, sage_plot3d._DEFAULT) + check_plots(sage_plot3d)
     print("test_sage_colors: %d checks passed" % count)
 
 

@@ -952,7 +952,7 @@ class Figure:
                 if c is None:
                     continue
                 try:
-                    return _rgb(c.lower() if isinstance(c, str) else c)  # (Plotly's names in any case)
+                    return _rgb(c.strip().lower() if isinstance(c, str) else c)  # (Plotly takes any case, and spaces around)
                 except (ValueError, TypeError):
                     continue
             return None
