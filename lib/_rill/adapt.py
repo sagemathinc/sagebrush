@@ -290,24 +290,77 @@ def _given(sess, result):
     return result
 
 
-def _driven(steps, seen, call):
-    """A part's generator as the evaluator's: each thing it yields evaluated, its value handed back."""
-    value = None
-    try:
-        while True:
-            _RUNNING.append((seen, call))
-            try:
-                step = steps.send(value)
-            except StopIteration as end:
-                seen.rill.visible = True
-                return _given(seen.rill, end.value)
-            finally:
-                _RUNNING.pop()
-            value = yield _asked(step)
-            if isinstance(step, Visible):
-                value = value, seen.rill.visible
-    finally:
-        steps.close()
+class _driven:
+    """A part's generator as the evaluator's Callback takes it: each thing it yields is handed to the evaluator, and
+    its value back.  Not a generator itself: in the browser's and the command line's engine one generator that runs
+    another costs 0.15 ms a call."""
+    __slots__ = ("steps", "seen", "call", "asked")
+
+    def __init__(self, steps, seen, call):
+        self.steps, self.seen, self.call, self.asked = steps, seen, call, None
+
+    def send(self, value):
+        """The next thing for the evaluator, given the value of the last; StopIteration with the function's value."""
+        sess = self.seen.rill
+        if isinstance(self.asked, Visible):
+            value = value, sess.visible
+        try:
+            while True:
+                _RUNNING.append((self.seen, self.call))
+                try:
+                    step = self.steps.send(value)
+                except StopIteration as end:
+                    result = end.value
+                    break
+                finally:
+                    _RUNNING.pop()
+                value = _at_hand(sess, step.promise) if isinstance(step, Force) else UNFORCED
+                if value is UNFORCED:
+                    self.asked = step
+                    return _asked(step)
+                sess.visible = True
+                if isinstance(step, Visible):
+                    value = value, True
+        except BaseException:
+            self.steps.close()
+            raise
+        sess.visible = True
+        raise StopIteration(_given(sess, result))
+
+    def close(self):
+        self.steps.close()
+
+
+def _at_hand(sess, promise):
+    """The value of what a Force asks for if there is nothing to evaluate, else UNFORCED: a value, a promise evaluated
+    before, a constant, or a variable whose value is there.  It is what the evaluator would give, without the way
+    through its loop; all that can print, warn, fail or run code of the program goes that way."""
+    if not isinstance(promise, Promise):
+        return promise
+    inner = promise.inner
+    if inner.value is not UNFORCED:
+        return inner.value
+    if inner.forcing or inner.interrupted or sess.depth + 1 >= sess.options["expressions"]:
+        # (each has a message of the evaluator's, or may have)
+        return UNFORCED
+    expr = inner.expr
+    if isinstance(expr, _Literal):
+        value = expr.value
+    elif isinstance(expr, (RVector, RList, RClosure, RBuiltin)) or expr is NULL:
+        value = expr
+    elif isinstance(expr, Sym):
+        # (a name of `...`, ..1 or ..., and a variable inside with() or a model's data are looked up elsewhere)
+        if expr.name.startswith("..") or sess.scopes or sess.data_columns is not None:
+            return UNFORCED
+        value = sess._binding(expr.name, inner.env)[0]
+        if isinstance(value, _Promise):
+            value = value.value
+        if value is None or value is MISSING or value is UNFORCED:
+            return UNFORCED
+    else:
+        return UNFORCED
+    inner.value = value
+    return value
 
 
 # ---------------------------------------------------------------- what a generator yields, and arguments not evaluated

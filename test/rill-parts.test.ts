@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,8 @@ const FORM = join(ROOT, "test", "rill-parts", "form");
 /** Runs a Python program beside a copy of lib/_rill that has the part "form" (or the files `change` makes of it). */
 function beside<T>(use: (run: (program: string) => string, dir: string) => T, change?: (dir: string) => void): T {
   const dir = mkdtempSync(join(tmpdir(), "rill-parts-"));
+  const remove = () => rmSync(dir, { recursive: true, force: true });
+  let later = false;
   try {
     cpSync(join(ROOT, "lib", "_rill"), join(dir, "_rill"), { recursive: true, filter: (p) => !p.endsWith("__pycache__") });
     const parts = join(dir, "_rill", "parts");
@@ -24,14 +26,17 @@ function beside<T>(use: (run: (program: string) => string, dir: string) => T, ch
     cpSync(join(FORM, "part_form"), join(parts, "form"), { recursive: true });
     appendFileSync(join(parts, "names", "__init__.py"), "\nfrom . import form\n");
     change?.(dir);
-    return use((program) => {
+    const result = use((program) => {
       writeFileSync(join(dir, "program.py"), `import _rill\nassert _rill.__file__.startswith(${JSON.stringify(dir)}), _rill.__file__\n${program}`);
       const r = spawnSync(process.execPath, [CLI, "program.py"], { cwd: dir, encoding: "utf8", timeout: 120000 });
       assert.equal(r.status, 0, r.stdout + r.stderr);
       return r.stdout;
     }, dir);
+    // (an asynchronous use keeps the folder until it has ended)
+    later = result instanceof Promise;
+    return later ? (result as Promise<unknown>).finally(remove) as T : result;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (!later) remove();
   }
 }
 
@@ -83,6 +88,84 @@ test("a part's functions, replacement functions, methods and values behave as Ri
   beside((run) => {
     const got = outputs(run, CASES.map(([src]) => src));
     for (const [i, [src, want]] of CASES.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (forces() forces each argument twice and says whether it was evaluated before and after; shows() asks for visibility.
+// Recorded while every Force went through the evaluator: a value at hand has to come out the same)
+const FORCED: [string, string][] = [
+  ["k <- 2; v <- forces(1, 'a', NULL, k, k + 1, sum)", "x False True 1\nNone False True \"a\"\nNone False True -\nNone False True 2\nNone False True 3\nNone False True -\nx True True 1\nNone True True \"a\"\nNone True True -\nNone True True 2\nNone True True 3\nNone True True -\n"],
+  ["forces({ cat('once\\n'); 5 })", "once\nx False True 5\nx True True 5\n[1] 5\n"],
+  ["f <- function(a, b, ...) { a; forces(a, b, ...) }; k <- 1; f(k + 1, { cat('once\\n'); 2 }, k)", "x False True 2\nonce\nNone False True 2\nNone False True 1\nx True True 2\nNone True True 2\nNone True True 1\n[1] 1\n"],
+  ["k <- 1; forces(k, k <- 5, k); f <- function(a) { k <<- 9; forces(a) }; f(k)", "x False True 1\nNone False True 5\nNone False True 5\nx True True 1\nNone True True 5\nNone True True 5\n[1] 5\nx False True 9\nx True True 9\n[1] 9\n"],
+  ["shows(1, invisible(1), k <- 3, k); f <- function(a) { a; shows(a) }; f(invisible(1))", "[1]  TRUE  TRUE FALSE  TRUE FALSE  TRUE  TRUE  TRUE\n[1] TRUE TRUE\n"],
+  ["forces(as.integer('x'))", "x False True NA_integer_\nx True True NA_integer_\n[1] NA\nWarning message:\nIn forces(as.integer(\"x\")) : NAs introduced by coercion\n"],
+  ["forces(1, nosuch)", "x False True 1\nError: object 'nosuch' not found\n"],
+  ["f <- function(a) forces(a); f()", "Error in f() : argument \"a\" is missing, with no default\nCalls: f -> forces\n"],
+  ["f <- function(a = a) forces(a); f()", "Error in f() : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> forces\n"],
+  ["f <- function(...) forces(..1, ...); f(3, 4)", "x False True 3\nNone True True 3\nNone False True 4\nx True True 3\nNone True True 3\nNone True True 4\n[1] 4\n"],
+  ["forces(T, pi)", "x False True TRUE\nNone False True 3.14159265358979\nx True True TRUE\nNone True True 3.14159265358979\n[1] 3.141593\n"],
+  ["delayedAssign('d', { cat('late\\n'); 8 }); forces(d)", "late\nx False True 8\nx True True 8\n[1] 8\n"],
+  ["with(list(k = 7), forces(k)); k <- 2; with(list(z = 7), forces(k))", "x False True 7\nx True True 7\n[1] 7\nx False True 2\nx True True 2\n[1] 2\n"],
+  ["p <- 0; f <- function(a) { tryCatch(a, error = function(e) cat('caught\\n')); forces(a) }; f({ p <- p + 1; if (p < 2) stop('no'); p })", "caught\nx False True 2\nx True True 2\n[1] 2\nWarning message:\nIn forces(a) : restarting interrupted promise evaluation\n"],
+  ["options(expressions = 50); f <- function(n) if (n > 0) f(n - 1) else forces(1, n); f(3); f(40)", "x False True 1\nNone False True 0\nx True True 1\nNone True True 0\n[1] 0\nError: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+];
+
+test("an argument forced by a part has the value, effects, warnings, errors and visibility the evaluator gives it", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, FORCED.map(([src]) => src));
+    for (const [i, [src, want]] of FORCED.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+test("what a part has reserved is given back after an error in a forced argument, and after Stop", { timeout: 240000 }, () => {
+  beside((run) => {
+    assert.equal(run(`from _rill import adapt, mem
+def quiet(text):
+    pass
+def stop(text):
+    raise KeyboardInterrupt
+for src, write in (("forces(1, 2)", quiet), ("forces(1, nosuch)", quiet), ("forces(1, stop('no'))", quiet), ("forces(1, 2)", stop), ("forces({ cat('a'); 1 })", stop)):
+    try:
+        _rill.run(src, write, quiet)
+        end = "ended"
+    except KeyboardInterrupt:
+        end = "stopped"
+    print(end, mem._open[0], len(adapt._RUNNING))
+`), "ended 0 0\nended 0 0\nended 0 0\nstopped 0 0\nstopped 0 0\n");
+  });
+});
+
+test("Stop (SIGINT) ends a part that goes on forcing its argument, a constant, a name or a call", { timeout: 240000 }, async () => {
+  await beside(async (_, dir) => {
+    await Promise.all(["1", "k", "k + 1"].map((arg, i) => new Promise<void>((resolve, reject) => {
+      const file = `stop${i}.py`;
+      writeFileSync(join(dir, file), `import sys, _rill\nsys.stderr.write(_rill.__file__ + "\\n")\n_rill.run("k <- 1; idle(${arg}); cat('finished')")\n`);
+      const p = spawn(process.execPath, [CLI, file], { cwd: dir });
+      let out = "", err = "", sent = false;
+      p.stdout.on("data", (d: Buffer) => (out += d));
+      p.stderr.on("data", (d: Buffer) => {
+        err += d;
+        if (!sent && err.includes("started")) {
+          sent = true;
+          setTimeout(() => p.kill("SIGINT"), 300);
+        }
+      });
+      // (only so that a hang fails instead of stalling the suite)
+      const guard = setTimeout(() => p.kill("SIGKILL"), 100000);
+      p.on("close", (_code, signal) => {
+        clearTimeout(guard);
+        try {
+          assert.ok(err.startsWith(dir), err);
+          assert.equal(signal, "SIGINT", `${arg}: ${err}`);
+          assert.equal(out, "", arg);
+          assert.doesNotMatch(err, /Traceback|File "/, arg);
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    })));
   });
 });
 
@@ -171,7 +254,7 @@ console.log(JSON.stringify(${JSON.stringify(texts)}.map(partNames)));`], { encod
   };
   const [form, split] = read([readFileSync(join(FORM, "names.py"), "utf8"), 'add("dist-t", load, "df dt "\n    "pf", values="e")']);
   assert.deepEqual(form.map((x) => x.join(":")), ["builtin:clamp", "builtin:written", "builtin:twice", "builtin:mark", "builtin:mark<-", "builtin:settings",
-    "builtin:hidden", "builtin:cell", "method:print.marked", "method:mark<-.marked", "method:summary.marked", "value:golden"]);
+    "builtin:hidden", "builtin:cell", "builtin:forces", "builtin:shows", "builtin:idle", "method:print.marked", "method:mark<-.marked", "method:summary.marked", "value:golden"]);
   assert.deepEqual(split.map((x) => x.join(":")), ["builtin:df", "builtin:dt", "builtin:pf", "value:e"]);
   assert.deepEqual(read(['add("a", load, NAMES)', 'add("a", load, "b")\nadd("c", load, "d")', 'add("a", load, "b" + c)', "x = 1", 'add("a", load, f"b")']), [null, null, null, null, null]);
 });
