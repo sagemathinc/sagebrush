@@ -380,7 +380,7 @@
   "owner": "symbolic engine",
   "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
  },
- "lib/_sage_expr.py :: _integer_if_constant.refined :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_expr.py :: _integer_if_constant.refined :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError): #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"

@@ -6386,6 +6386,9 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if name in ("floor", "ceil") and len(args) == 1 and _algebraic(args[0]) and args[0]._is_real():
+            from _sage_qqbar import AA
+            return getattr(AA(args[0]), name)()  # (exact; a real element of QQbar has no such method, as in Sage)
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:
@@ -7070,9 +7073,9 @@ def _integer_if_constant(r, which):
         for bits in precisions:
             try:
                 iv = RealIntervalField(bits)(c)
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                # (a function without an interval, or a non-real constant: floor(4*I + 3)
-                # stays symbolic, as in Sage)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError):
+                # (a function without an interval, one too large for the memory, exp(-10^20), or a
+                # non-real constant: floor(4*I + 3) stays symbolic, as in Sage)
                 return None
             lo, hi = iv.lower(), iv.upper()
             a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())

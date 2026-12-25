@@ -4993,6 +4993,15 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_hash(re, im):
+    """The hash of a complex number whose parts hash as re and im: Python's rule, so that equal numbers of CC,
+    ComplexField(p), CDF, Python's complex and QQbar hash alike."""
+    import sys
+    h = (re + sys.hash_info.imag * im) & 0xFFFFFFFFFFFFFFFF
+    h -= (h >> 63) << 64
+    return -2 if h == -1 else h
+
+
 def _complex_compare(z, o, op):
     """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
     parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
@@ -5164,7 +5173,7 @@ class ComplexNumberMP:
         # differ across parents; a known difference, B1320)
         if self._im == 0:
             return hash(self._re)
-        return hash((self._re, self._im))
+        return _complex_hash(hash(self._re), hash(self._im))
 
     def _c(self, o):
         if isinstance(o, ComplexNumberMP):
@@ -5367,6 +5376,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            return NotImplemented
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
@@ -6442,6 +6453,8 @@ class RealIntervalField_:
                     r = r * self._tree(a, count, depth + 1)
                 return r
             if op is o.pow and len(args) == 2:
+                if args[0]._s == "ce":
+                    return self._tree(args[1], count, depth + 1).exp()
                 e = _tree_q(args[1])
                 if e is None or e.denominator not in (1, 2) or abs(e.numerator) > 1000:
                     raise _NoTree()
@@ -6452,6 +6465,8 @@ class RealIntervalField_:
                     b = b.sqrt()
                 n = e.numerator
                 return b ** n if n >= 0 else 1 / (b ** -n)
+            if len(args) == 1 and x._op()[0] == "fun:exp":
+                return self._tree(args[0], count, depth + 1).exp()
             if getattr(op, "__name__", None) == "sqrt" and len(args) == 1:
                 b = self._tree(args[0], count, depth + 1)
                 if b._lo < 0:
@@ -6707,6 +6722,50 @@ class RealIntervalElement:
         return self.str()
 
     __str__ = __repr__
+
+    def simplest_rational(self):
+        """The rational of least denominator contained in this interval."""
+        from _sage_cf import simplest_closed
+        return simplest_closed(self._lo, self._hi)
+
+    def exp(self):
+        """An outward enclosure of the exponential, monotone on this interval.
+
+        EXAMPLES::
+
+            sage: RIF(1/3).exp(), exp(RIF(-3)), RIF(0).exp()
+            (1.395612425086090?, 0.04978706836786394?, 1)
+            sage: import _capacity; saved_hf = _capacity.heap_figure  # sagebrush only
+            sage: _capacity.heap_figure = lambda: 4 * 10^6  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     RIF(5 * 10^5).exp()
+            ....: except MemoryError as e:
+            ....:     print(str(e).splitlines()[1].split(" needs")[0])
+            Enclosing an exponential
+            sage: _capacity.heap_figure = saved_hf; _capacity.heap_figure is saved_hf  # sagebrush only
+            True
+        """
+        lo, hi = self._exp_point(self._lo, "RNDD"), self._exp_point(self._hi, "RNDU")
+        return self._F_._mk(lo, hi)
+
+    def _exp_point(self, q, rnd):
+        """e^q for an end q, rounded down (rnd 'RNDD') or up ('RNDU') to the
+        field's precision, admitted first (exp's doctest)."""
+        from _capacity import heap_figure
+        from _memguard import memory_guard
+        # A rational endpoint needs a numerator or denominator of about
+        # |q|/log(2) bits, plus the field precision; the squarings hold
+        # several such numbers at once: measured, about 2 bytes per unit of
+        # |q| (202 MB at |q| = 10^8, 1212 MB at 6*10^8), so 3 are admitted.
+        p = self._F_._prec
+        need = 3 * math.ceil(abs(q)) + p
+        limit = heap_figure() // 4
+        if need > limit:
+            raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
+        # (e^q rounded once, down for the lower end and up for the upper one, as
+        # MPFI: a sum in interval arithmetic took 5 s at 8000 bits)
+        R = RealField_(max(p, abs(q.numerator).bit_length()), rnd)
+        return R(q).exp()._q()
 
     def str(self, style=None):
         """The interval as text: style 'question' (2.?) or 'brackets'
