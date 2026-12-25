@@ -4,12 +4,14 @@
 // (sign-out.ts), in the bar where the page has it.
 import { pairLink } from "../pair-link";
 import { hostLinkAuth } from "../../agents/page/hosts";
+import { linkOf } from "../../agents/page/host-live";
+import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
 import { chatCache } from "./chat-cache";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
-import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
+import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
 import { askOwner, FORGET_MARK, forgetHosts, linkEpoch, ownerAsked } from "./sign-out";
 
@@ -39,6 +41,9 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   records: () => hostRecords(),
   plant: (r: HostRecord) => keepHost(r),
   epoch: () => linkEpoch(),
+  unplant: (id: string) => forgetHostRecord(id),
+  /** how many here are told of news about each host's version */
+  told: () => hostRecords().map((r) => updatesOf(linkOf(r)).told.size).join(),
   /** who is signed in was asked, and the page hasn't read the answer yet */
   asking: () => ownerAsked(),
   forget: () => forgetHosts(),
