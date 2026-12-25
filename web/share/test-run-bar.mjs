@@ -153,20 +153,22 @@ const countPrompts = (P) => P.ev("(() => { window.__opened = 0; const d = docume
 // (nothing run or asked of the interpreter any more, and Run all there to press: a file a run wrote, or a line it printed,
 // is there before that run ends)
 const idle = (P) => P.until("(() => { const k = window.sagebrush.kernel, b = document.querySelector('#runall'); return k.ready && ![...k.pending.values()].some((p) => !p.ahead) && !k.reactive?.busy && !b.hidden && !!b.offsetParent; })()");
-// (`code` run, the interpreter's messages held in delivery until __release(), and its ask then come and waiting there:
-// whether the hold still stands then, and that run is under way, else a case that holds an ask shows nothing. The run
-// before is over first: its end, held too, would keep Run all hidden until the kernel gives the hold up, after 10 s, and
-// the ask then opens the prompt, as it should. And that run defines no name: an edited cell's names are forgotten in a
-// step of its own, held in its place)
+// (`code` run, the interpreter's messages held in delivery until release(), and its ask then come and waiting there. The
+// run before is over first: its end, held too, would keep Run all hidden until the kernel gives the hold up, and the ask
+// then opens the prompt, as it should. And that run defines no name: an edited cell's names are forgotten in a step of its
+// own, held in its place. The hold may last 60 s, not the kernel's 10, for a slow machine)
 async function runHeld(P, code) {
   await idle(P);
   await setCode(P, code);
   await countPrompts(P);
-  await P.ev("(() => { const k = window.sagebrush.kernel, w = k.worker, on = w.onmessage; window.__asked = 0; if (!w.__counted) w.onmessage = (e) => { if (e.data?.fsAsk !== undefined) window.__asked++; return on.call(w, e); }; w.__counted = true; k.holdMessages(new Promise((r) => (window.__release = r))); return 1; })()");
+  await P.ev(`(() => { const k = window.sagebrush.kernel, w = k.worker, on = w.onmessage; window.__asked = 0; if (!w.__counted) w.onmessage = (e) => { if (e.data?.fsAsk !== undefined) window.__asked++; return on.call(w, e); }; w.__counted = true; const hold = { is: "held" }, end = (how) => () => { if (hold.is === "held") hold.is = how; }; window.__hold = hold; k.on("holdStalled", end("given up")); k.on("restart", end("interpreter replaced")); globalThis.__sbHoldMs = 60000; k.holdMessages(new Promise((r) => (window.__release = r))); delete globalThis.__sbHoldMs; return 1; })()`);
   await P.press("#runall");
   await P.until("window.__asked === 1", 30000);
-  return P.ev(`(() => { const k = window.sagebrush.kernel; return k.held !== null && [...k.runs.values()].some((r) => r.code === ${JSON.stringify(code)}); })()`);
+  await P.ev(`(() => { const k = window.sagebrush.kernel; if (k.held === null || ![...k.runs.values()].some((r) => r.code === ${JSON.stringify(code)})) window.__hold.is = "not this run's"; return 1; })()`);
 }
+// (what is held let go: how the hold was until this very moment, "held", else what ended it. A case that holds an ask shows
+// nothing if it came before what the case does meanwhile)
+const release = (P) => P.ev("(() => { const { is } = window.__hold; window.__release(); return is; })()");
 const genOf = (P) => P.ev("window.sagebrush.kernels.get(window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current'))?.generation?.() ?? null");
 // (SEC H2: a change asked about, the ask held in delivery, while a permission that doesn't touch this interpreter's
 // trees is granted and then taken away again (another tab): when the ask arrives it predates a permission change, so
@@ -176,16 +178,16 @@ const genOf = (P) => P.ev("window.sagebrush.kernels.get(window.sagebrush.noteboo
 async function heldAcrossUndo(P, path, label, atEnd = false) {
   await idle(P);
   if (atEnd) await P.ev("(() => { const epoch = 2 ** 31 - 2; window.sagebrush.files.raiseEpoch(epoch); window.sagebrush.kernel.setPolicy({ epoch, state: 'scoped', trees: window.sagebrush.permissions().grants.write.stored }); return 1; })()");
-  const held = await runHeld(P, `try:\n    open('${path}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
+  await runHeld(P, `try:\n    open('${path}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
   const granted = await grantsEdit(P, "(w) => [...w, '/unrelated']");
   const undone = await grantsEdit(P, "(w) => w.filter((t) => t !== '/unrelated')");
   await sleep(300);
-  await P.ev("(window.__release(), 1)");
+  const held = await release(P);
   await P.until("/refused|wrote|restarted/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
   await sleep(500);
   const st = { ...(await state(P)), opened: await P.ev("window.__opened") };
   const wrote = await P.ev(`${W}.stat(${JSON.stringify(path)}).then((e) => !!e, () => false)`);
-  ok(held && granted.includes('"/unrelated"') && !undone.includes('"/unrelated"') && st.opened === 0 && !st.prompt && (atEnd ? /restarted|refused PermissionError/ : /refused PermissionError/).test(st.outs[0]) && !wrote, `${label}. an ask held in delivery while an unrelated folder is granted and taken away again: on arrival answered no, no prompt ever opened, the run refused, nothing written: ` + J({ held, opened: st.opened, prompt: st.prompt, out: st.outs[0], wrote }));
+  ok(held === (atEnd ? "interpreter replaced" : "held") && granted.includes('"/unrelated"') && !undone.includes('"/unrelated"') && st.opened === 0 && !st.prompt && (atEnd ? /restarted/ : /refused PermissionError/).test(st.outs[0]) && !wrote, `${label}. an ask held in delivery while an unrelated folder is granted and taken away again: on arrival answered no, no prompt ever opened, the run refused, nothing written: ` + J({ held, opened: st.opened, prompt: st.prompt, out: st.outs[0], wrote }));
 }
 async function revokedStaysAway(P, A, B, label, kept) {
   const q = JSON.stringify;
@@ -365,13 +367,13 @@ try {
   await revokedStaysAway(S, "/sub", "/rr", "4g", false);
 
   // ---- 4h. held in delivery, and a Stop before it arrives: answered no, no prompt, nothing written (SEC H2)
-  const held4h = await runHeld(S, "try:\n    open('/rv/b.txt', 'w').write('hi')\n    print('wrote')\nexcept BaseException as e:\n    print('refused', type(e).__name__)");
+  await runHeld(S, "try:\n    open('/rv/b.txt', 'w').write('hi')\n    print('wrote')\nexcept BaseException as e:\n    print('refused', type(e).__name__)");
   await S.ev("(window.sagebrush.kernel.interrupt(), 1)");
-  await S.ev("(window.__release(), 1)");
+  const held4h = await release(S);
   await S.until("/refused|wrote|Stopped|Interrupt/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
   await sleep(500);
   const s4h = { ...(await state(S)), opened: await S.ev("window.__opened") };
-  ok(held4h && s4h.opened === 0 && !s4h.prompt && !/wrote/.test(s4h.outs[0]) && !(await S.ev(`${W}.stat("/rv/b.txt").then((e) => !!e, () => false)`)), "4h. an ask held in delivery, a Stop before it arrives: no prompt ever opened, nothing written: " + J({ held: held4h, opened: s4h.opened, prompt: s4h.prompt, out: s4h.outs[0] }));
+  ok(held4h === "held" && s4h.opened === 0 && !s4h.prompt && !/wrote/.test(s4h.outs[0]) && !(await S.ev(`${W}.stat("/rv/b.txt").then((e) => !!e, () => false)`)), "4h. an ask held in delivery, a Stop before it arrives: no prompt ever opened, nothing written: " + J({ held: held4h, opened: s4h.opened, prompt: s4h.prompt, out: s4h.outs[0] }));
 
   // ---- 4i. held in delivery across a grant elsewhere and its undoing (SEC H2)
   await heldAcrossUndo(S, "/rv/c.txt", "4i");
@@ -440,14 +442,14 @@ try {
   await revokedStaysAway(R, "/rsub", "/rr2", "7b", true);
   // (SEC H2 in the runner, where a narrowing keeps the interpreter and moves the epoch: an ask held in delivery while the
   // permissions narrow arrives asked under an epoch that's over: answered no, no prompt, nothing written)
-  const held7c = await runHeld(R, "try:\n    open('/rv2/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)");
+  await runHeld(R, "try:\n    open('/rv2/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)");
   const narrowed7c = await grantsEdit(R, "(w) => w.filter((t) => t !== '/rr2')");
   await sleep(300);
-  await R.ev("(window.__release(), 1)");
+  const held7c = await release(R);
   await R.until("/refused|wrote|restarted/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
   await sleep(500);
   const s7c = { ...(await state(R)), opened: await R.ev("window.__opened") };
-  ok(held7c && !/\/rr2"/.test(narrowed7c) && s7c.opened === 0 && !s7c.prompt && /refused PermissionError/.test(s7c.outs[0]) && !(await R.ev(`${W}.stat("/rv2/a.txt").then((e) => !!e, () => false)`)), "7c. in the runner, an ask held in delivery while the permissions narrow: on arrival answered no, no prompt ever opened, the same run refused, nothing written: " + J({ held: held7c, opened: s7c.opened, prompt: s7c.prompt, out: s7c.outs[0] }));
+  ok(held7c === "held" && !/\/rr2"/.test(narrowed7c) && s7c.opened === 0 && !s7c.prompt && /refused PermissionError/.test(s7c.outs[0]) && !(await R.ev(`${W}.stat("/rv2/a.txt").then((e) => !!e, () => false)`)), "7c. in the runner, an ask held in delivery while the permissions narrow: on arrival answered no, no prompt ever opened, the same run refused, nothing written: " + J({ held: held7c, opened: s7c.opened, prompt: s7c.prompt, out: s7c.outs[0] }));
   // (7d: the same in the runner)
   await heldAcrossUndo(R, "/rv2/d.txt", "7d");
   // (7e: the same at the epoch's end)
