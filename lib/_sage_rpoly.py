@@ -995,6 +995,7 @@ class PolynomialInexact:
         r = self._divided(other, False, "quo_rem")
         if r is NotImplemented:
             _refuse_types(self, other)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), _sa().parent(other)))
         return r
 
     def divides(self, other):
@@ -1011,6 +1012,7 @@ class PolynomialInexact:
         p = self._operands(other, False, "divides")
         if p is None:
             _refuse_types(self, other)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), _sa().parent(other)))
         a, b = p
         return not b if not a else not b._quo_rem(a)[1]
 

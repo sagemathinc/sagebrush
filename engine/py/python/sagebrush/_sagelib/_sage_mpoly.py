@@ -8119,16 +8119,16 @@ class MPolynomialIdeal:
             _limit = _parents.coefficient_index(_limit)
         self._over_field("normal_basis")
         R = self._ring
+        lms = self._leading_exponents()
         if degree is not None:
             degree = int(_sa().ZZ(degree))
             if degree >= 0:
-                return PolynomialSequence(R, self._standard_monomials([g._leading()[0] for g in G], degree))
+                return PolynomialSequence(R, self._standard_monomials(lms, degree))
         d = self.dimension()
         if d < 0:
             return PolynomialSequence(R, [])
         if d != 0:
             raise ValueError("the ideal is not zero-dimensional")
-        lms = self._leading_exponents()
         n = R._n
         bounds = []
         for i in range(n):
