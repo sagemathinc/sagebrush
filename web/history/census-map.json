@@ -189,7 +189,7 @@
    "class": "EXEMPT",
    "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row"
   },
-  "workspace/sync-rebuild.ts|1|return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
@@ -276,6 +276,14 @@
   "workspace/sync-confirmed.ts|1|const step = await held(() => inTx(w.ws, stores, \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a confirmed page applied through applyView: each change with logServer()"
+  },
+  "workspace/sync-confirmed.ts|1|const v = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+   "class": "TOKEN",
+   "why": "what a view couldn't place, applied again through applyView: each change with logServer()"
+  },
+  "workspace/sync-client.ts|1|return inTx(this.w.ws, META, \"readwrite\", (tx) => unplaced(tx.objectStore(META), ns));": {
+   "class": "NOT-SOURCE",
+   "why": "meta only"
   },
   "workspace/sync-client.ts|1|await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",

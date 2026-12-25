@@ -805,8 +805,9 @@ export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: 
   for (let tries = 0; ; tries++) {
     try {
       await runReplay(w, page.ns);
-      if (page.ops.length) await applyConfirmed(w, page.ns, page.ops, {
-        after: page.after,
+      // (with no ops too: a large move a page before began is ended by it)
+      await applyConfirmed(w, page.ns, page.ops, {
+        after: page.ops.length ? page.after : undefined,
         sealed: page.sealed,
         docKeys: page.docKeys,
         onLarge: async (tx, large) => {
