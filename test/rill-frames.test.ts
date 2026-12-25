@@ -82,6 +82,66 @@ test("a frame says whether the program wrote its call, and has the note and the 
   ]);
 });
 
+test("sess.running has every running call of the program's functions, the oldest first", { timeout: 240000 }, () => {
+  check([
+    ["running(); f <- function() running(); f(); g <- function(a) f(); g(1); local(f())", "character(0)\n[1] \"f()\"\n[1] \"g(1)\" \"f()\" \n[1] \"f()\"\n"],
+    // (a call in an argument evaluated late: the function that evaluates it is running)
+    ["f <- function() running(); g <- function(x) { 1; x }; h <- function(y) g(y); h(f()); g(running())", "[1] \"h(f())\" \"g(y)\"   \"f()\"   \n[1] \"g(running())\"\n"],
+    ["f <- function(n) if (n) f(n - 1) else running(); f(2); f <- function(n) if (n) Recall(n - 1) else calls_running(); f(3)", "[1] \"f(2)\"     \"f(n - 1)\" \"f(n - 1)\"\n[1] 4 1 0\n"],
+    // (a function Rill runs; sapply() and do.call() themselves have no entry)
+    ["f <- function(i) running(); g <- function() cat(sapply(1, f), sep = ' | '); g(); cat('\\n'); do.call(f, list(1)); do.call('f', list(1)); run_noted(f, 1)",
+      "g() | ~FUN(X[[i]], ...)\n[1] \"~-\"\n[1] \"~-\"\n[1] \"~run_noted(f, 1)\"\n"],
+    // (outside the evaluator's loop too: sess.apply, a replacement function)
+    ["f <- function() running(); g <- function() call_by(f); g(); h <- function() { x <- 1; seen(x) <- f; x }; h()", "[1] \"g()\" \"~-\" \n[1] \"h()\" \"~-\" \n"],
+    // (an error, a return() and a jump in the middle, and the list after it)
+    ["f <- function() stop('e'); g <- function() { a <- tryCatch(f(), error = function(e) 'x'); b <- caught(f()); running() }; g(); f <- function() leap(1); g <- function() { escape(f()); running() }; g(); running()",
+      "[1] \"g()\"\n[1] \"g()\"\ncharacter(0)\n"],
+    ["f <- function() stop('e'); g <- function() caught_then(f(), running()); g(); k <- function() { sapply(1:2, function(i) return(i)); running() }; k()", "[1] \"g()\"\n[1] \"k()\"\n"],
+    // (exit code: its function still runs)
+    ["f <- function() { on.exit(print(running())); 1 }; g <- function() f(); g(); start_quiet(); f <- function() { leaving(print(running())); stop('e') }; caught(g())",
+      "[1] \"g()\" \"f()\"\n[1] 1\n[1] \"g()\" \"f()\"\n[1] \"caught e\"\n"],
+    ["options(expressions = 500000); f <- function(n) if (n == 0) calls_running() else f(n - 1); f(5000)", "[1] 5001    1    0\n"],
+  ]);
+});
+
+test("formal_pairs has each formal with its default as written, unevaluated", { timeout: 240000 }, () => {
+  check([
+    ["f <- function(x, y = x + 1, ..., z = c('a', 'b'), w = NULL, v = { cat('no'); 2 }) { y <- 0; cat(defaults(), sep = ' | ') }; f(3, z = 1)",
+      "x=- | y=x + 1 | ...=- | z=c(\"a\", \"b\") | w=NULL | v={\n    cat(\"no\")\n    2\n}"],
+    ["(function() defaults())(); sapply(1, function(i, j = 2) defaults()[2])", "character(0)\n[1] \"j=2\"\n"],
+  ]);
+});
+
+test("a function the user gave is named in an error by the name its Run has; without one all is as before", { timeout: 240000 }, () => {
+  check([
+    ["run_named(function(x) stop('boom'), 1)", "Error in f : boom\nCalls: run_named -> f\n"],
+    ["run_named_plain(function(x) stop('boom'), 1)", "Error in f : boom\nCalls: run_named_plain -> f\n"],
+    ["run_plain(function(x) stop('boom'), 1)", "Error in (function (x)  : boom\nCalls: run_plain -> <Anonymous>\n"],
+    // (inside a function of the program; an error under a call of its own keeps that; one in a function f calls)
+    ["g <- function() run_named(function(x) stop('boom'), 1); g()", "Error in f : boom\nCalls: g -> run_named -> f\n"],
+    ["run_named(function(x) log('a'), 1)", "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: run_named -> f\n"],
+    ["h <- function(y) stop('in h'); run_named(function(x) h(x), 1)", "Error in h(x) : in h\nCalls: run_named -> f -> h\n"],
+    ["h <- function(y) y; run_named(function(x) h(stop('late')), 1)", "Error in f : late\nCalls: run_named -> f -> h\n"],
+    // (arguments that don't match; one that is missing; a name of the user's own)
+    ["run_named(function() 1, 5)", "Error in f : unused argument (5)\nCalls: run_named\n"],
+    ["run_named(function(x, y) x + y, 1)", "Error in f : argument \"y\" is missing, with no default\nCalls: run_named -> f\n"],
+    ["mine <- function(x) stop('boom'); run_named(mine, 1)", "Error in f : boom\nCalls: run_named -> f\n"],
+    // (one name inside another; a function of Rill or of a part that was given)
+    ["run_named(function(x) run_named(function(y) stop('in'), x), 1)", "Error in f : in\nCalls: run_named -> f -> run_named -> f\n"],
+    ["run_named(log, 'a')", "Error in f : non-numeric argument to mathematical function\nCalls: run_named\n"],
+    ["run_named(sapply, 1, function(i) stop('s'))", "Error in FUN(X[[i]], ...) : s\nCalls: run_named -> f -> lapply -> FUN\n"],
+    ["with(data.frame(u = 1), run_named(log, 'a'))", "Error in f : non-numeric argument to mathematical function\nCalls: with -> with.default -> eval -> eval -> run_named\n"],
+    ["with(data.frame(u = 1), run_named_simple(log, 'a'))", "Error in f : non-numeric argument to mathematical function\nCalls: with -> with.default -> eval -> eval\n"],
+    ["with(data.frame(u = 1), log('a'))", "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: with -> with.default -> eval -> eval\n"],
+    ["run_named(solve_for, function(x) 'a', 1)", "Error in f : f gave no number\nCalls: run_named\n"],
+    // (the part's own error keeps its call, and so does a warning; the call the frame has is the one given)
+    ["solve_for(function(x) 'a', 1)", "Error in solve_for(function(x) \"a\", 1) : f gave no number\n"],
+    ["run_named(function(x) as.integer('a'), 1)", "[1] NA\nWarning message:\nIn run_named(function(x) as.integer(\"a\"), 1) : NAs introduced by coercion\n"],
+    ["run_named(function(x) call_shown(), 1); caught(run_named(function(x) stop('boom'), 1)); tryCatch(run_named(function(x) stop('b'), 1), error = function(e) conditionMessage(e))",
+      "[1] \"run_named(function(x) call_shown(), 1)\"\n[1] \"caught boom\"\n[1] \"b\"\n"],
+  ]);
+});
+
 const LEAVE = "start_leaving(); f <- function(x) { leaving(cat('f1 ')); leaving(cat('f2')); x }; g <- function(x) { leaving(cat('g')); f(x) }; ";
 
 test("what a part left in a frame runs at its end: a return, return(), an error, a jump", { timeout: 240000 }, () => {

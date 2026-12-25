@@ -23,6 +23,8 @@ INF = math.inf
 EMPTY = MISSING
 # (the longest vector: what Rill's own functions take, base.INT_MAX)
 length_limit = 2 ** 31 - 1
+# (a Frame's own size, for the reservation of sess.running)
+FRAME_BYTES = 200
 
 
 # ---------------------------------------------------------------- registration
@@ -134,6 +136,14 @@ class View:
         raise NotSupported(Sentence("Sagebrush's R can't measure the session's user and system time here"))
 
     @property
+    def running(self):
+        """The Frames of the program's functions that run now, the oldest first, one evaluating an argument among them:
+        a tuple, made from the evaluator's stacks each time it is asked for.  Rill's own functions have none."""
+        found = [k for konts in self.rill.stacks for k in konts if k[0] in ("closure", "closure_exit")]
+        with reserve(len(found), "list", extra_bytes=FRAME_BYTES * len(found)):
+            return tuple([Frame(k[1], k[2], self.rill) for k in found])
+
+    @property
     def path(self):
         """The environments between the global one and base, in search()'s order, a list that may be changed."""
         from .envs import search_path
@@ -193,7 +203,9 @@ def run(joined, sess, call, args):
         here.ended = True
         _RUNNING.pop()
     if hasattr(result, "send"):
-        shown = getattr(call, "written", call) if isinstance(spec.signature, Closure) else None
+        # (under a name a Run gave, the call itself, which has it)
+        named = getattr(call, "formal", None) is not None
+        shown = None if not isinstance(spec.signature, Closure) else call if named else getattr(call, "written", call)
         return Callback(_driven(result, seen, call), preserve_visibility=True, frame_call=shown, jumps=True)
     return _given(seen.rill, result)
 
@@ -301,11 +313,13 @@ class Eval:
 
 
 class Run:
-    """yield Run(function, args, note, call): the value of the function for these pairs (name or None, value or
-    Promise); its frame, if the program wrote the function, has this .note and .call, which its errors name."""
+    """yield Run(function, args, note, call, name): the value of the function for these pairs (name or None, value or
+    Promise); its frame, if the program wrote the function, has this .note and .call, which its errors name.  name: for
+    a function the user gave, the formal it came in under ("f" of uniroot()); its errors then have that name after
+    "Error in" and on the "Calls:" line, and no call."""
 
-    def __init__(self, function, args, note=None, call=None):
-        self.function, self.args, self.note, self.call = function, args, note, call
+    def __init__(self, function, args, note=None, call=None, name=None):
+        self.function, self.args, self.note, self.call, self.name = function, args, note, call, name
 
 
 class Force:
@@ -394,7 +408,7 @@ def _asked(step):
         return Callback.in_environment(step.expression, step.env, step.own_return)
     if isinstance(step, Run):
         args = [(name, v.inner if isinstance(v, Promise) else v) for name, v in step.args]
-        return Callback.run(step.function, args, step.note, step.call if isinstance(step.call, Lang) else None)
+        return Callback.run(step.function, args, step.note, step.call if isinstance(step.call, Lang) else None, step.name)
     raise NotSupported("what this function asked of the evaluator")
 
 
@@ -547,6 +561,11 @@ class Frame:
     @property
     def formals(self):
         return list(self.inner.closure.signature.formals)
+
+    @property
+    def formal_pairs(self):
+        """The formals in order as pairs (name, default): the expression as written, or MISSING without one."""
+        return list(self.inner.closure.definition.args[0][1].items)
 
     @property
     def caller(self):

@@ -73,6 +73,48 @@ def run_plain(sess, call, args):
     return (yield Run(args[0][1], args[1:]))
 
 
+def running(sess, call, args):
+    """The calls that run, the oldest first, "~" before one that Rill made."""
+    shown = sess.running
+    assert type(shown) is tuple and shown == sess.running
+    return chr_([("" if f.by_program else "~") + ("-" if f.call is None else deparse(f.call)) for f in shown])
+
+
+def calls_running(sess, call, args):
+    """How many calls run; the innermost of them, for a call in its body, is frame(sess)."""
+    shown = sess.running
+    return int_([len(shown), sum(1 for f in shown if f == frame(sess)), sum(1 for f in shown if f.note == "set")])
+
+
+def defaults(sess, call, args):
+    """The formals of the innermost function as name=default, "-" for one without."""
+    f = _mine(sess)
+    assert [name for name, _ in f.formal_pairs] == f.formals
+    f.formal_pairs.clear()
+    return chr_(["%s=%s" % (name, "-" if d is EMPTY else deparse(d)) for name, d in f.formal_pairs])
+
+
+def run_named(sess, call, args):
+    return (yield Run(args[0][1], args[1:], None, call, "f"))
+
+
+def run_named_plain(sess, call, args):
+    return (yield Run(args[0][1], args[1:], name="f"))
+
+
+def run_named_simple(sess, call, args):
+    """The same in a function like R's primitives, which are no frame of their own."""
+    return (yield from run_named(sess, call, args))
+
+
+def solve_for(sess, call, args):
+    """f at `at`, and an error of its own where that isn't a number."""
+    value = yield Run(args[0][1], [(None, args[1][1])], None, call, "f")
+    if not isinstance(value, RVector) or value.type != "double":
+        raise RError("f gave no number", call)
+    return value
+
+
 def call_by(sess, call, args):
     return sess.apply(args[0][1], [])
 

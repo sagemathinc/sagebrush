@@ -173,12 +173,13 @@ class _ErrorCondition:
 
 
 class _RunCall(ShownCall):
-    """The call a part's Run makes: shown is the call its frame has, note that frame's note."""
-    __slots__ = ("note",)
+    """The call a part's Run makes: shown is the call its frame has, note that frame's note, formal the name an error
+    gives the function (Session._call_context), or None."""
+    __slots__ = ("note", "formal")
 
-    def __init__(self, fn, args, shown, note):
+    def __init__(self, fn, args, shown, note, formal=None):
         ShownCall.__init__(self, fn, args, shown)
-        self.note = note
+        self.note, self.formal = note, formal
 
 
 class Callback:
@@ -202,9 +203,10 @@ class Callback:
         return ShownCall(target, _given(args), shown)
 
     @staticmethod
-    def run(target, args, note, shown):
-        """target applied to args for a part: a closure's frame has this note and the call shown."""
-        return _RunCall(target, _given(args), shown, note)
+    def run(target, args, note, shown, formal=None):
+        """target applied to args for a part: a closure's frame has this note and the call shown; an error names the
+        function formal."""
+        return _RunCall(target, _given(args), shown, note, formal)
 
     @staticmethod
     def in_environment(expr, env, returns=False):
@@ -1096,15 +1098,20 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
-            err.call = self.frame.call
+        running = self.frame.call if self.frame is not None else None
+        if err.call is None or getattr(running, "formal", None) is not None and err.call is running.shown:
+            err.call = running
+        if getattr(err.call, "formal", None) is not None:
+            # (a function a part was given and ran under a name: the name alone, in place of the call)
+            err.call = sym(err.call.formal)
         frames = []
         for k in konts:
             if k[0] in ("closure", "closure_exit"):
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
+                frames.append(getattr(frame.call, "formal", None) or
+                              getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 frames.extend(_aliased(k[1].frame_call, k[1].frame_names
                                        or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
@@ -1519,7 +1526,7 @@ class Session:
                 given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
                 if len(given) < len(plan):
                     e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
-                        _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown)
+                        _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown, e.formal)
                     plan = [plan[j] for j in given]
             elif not spec.empty and any(v is MISSING for _, v in e.args):
                 raise NotSupported("an empty argument")
@@ -1841,12 +1848,12 @@ class _AliasCall(ShownCall):
     builtin's frame on the "Calls:" line ("r", "FUN", "<Anonymous>"), and shown, the call its caller made, which
     an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
     black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
-    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
-    __slots__ = ("alias",)
+    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list").  formal: a _RunCall's."""
+    __slots__ = ("alias", "formal")
 
-    def __init__(self, name, args, alias, shown=None):
+    def __init__(self, name, args, alias, shown=None, formal=None):
         ShownCall.__init__(self, sym(name), args, shown)
-        self.alias = alias
+        self.alias, self.formal = alias, formal
 
     @property
     def written(self):
@@ -1857,7 +1864,10 @@ class _AliasCall(ShownCall):
 
 def _named_call(name, call):
     """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
-    if isinstance(call, ShownCall) and call.shown is not None:
+    formal = getattr(call, "formal", None)
+    if formal is not None:
+        alias, shown = formal, call.shown
+    elif isinstance(call, ShownCall) and call.shown is not None:
         alias, shown = getattr(call.shown.fn, "name", "<Anonymous>"), call.shown
     elif isinstance(call.fn, Sym):
         alias, shown = call.fn.name, call
@@ -1865,7 +1875,7 @@ def _named_call(name, call):
         alias, shown = "<Anonymous>", None
     if alias == name and shown is call:
         return Lang(sym(name), call.args)
-    return _AliasCall(name, call.args, alias, shown)
+    return _AliasCall(name, call.args, alias, shown, formal)
 
 
 def _aliased(e, names):

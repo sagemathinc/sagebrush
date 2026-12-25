@@ -22,6 +22,7 @@ import _memguard
 from . import mem
 from .eval import NotSupported, RError, Sentence, Session, Shortened
 from .parse import ParseError, Parser
+from .values import Sym
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
 # rill-tests/errfmt/test_1.R); longer, the message goes on the next line, indented
@@ -37,9 +38,11 @@ def _error_text(message, call, frames=None, scipen=None):
     if call is None:
         return "Error: " + message
     head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
+    # (a Sym: the name alone of a function a part ran under a name, Session._call_context)
+    named = call if isinstance(call, Sym) else (getattr(call, "shown", None) or call).fn
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
+    if frames and not (len(frames) == 1 and getattr(named, "name", None) == frames[0]):
         text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
 
