@@ -361,6 +361,67 @@ try {
     await B.close(); await A.release(); await A.until(REAL); A.me = null;
   }
 
+  // ---- kept by the browser for Back: a newer page's record stays
+  {
+    await seed(A, CHATS, { ...WIDE, "sb-ui": "next" });
+    await A.go(URL_("beta"), REAL); await sleep(2500);
+    const [kept, after] = await A.ev(`(async () => {
+      localStorage.removeItem("${KEY}"); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      const kept = localStorage.getItem("${KEY}"); localStorage.setItem("${KEY}", "a newer page's");
+      await new Promise((r) => setTimeout(r, 1500));
+      // (left again, with nothing done in it)
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      return [kept, localStorage.getItem("${KEY}")];
+    })()`);
+    ok("FP-held", /"chat":"beta"/.test(kept ?? "") && after === "a newer page's", "a page kept for Back writes its record as it goes, and none after", [kept?.slice(0, 200), after?.slice(0, 200)]);
+  }
+
+  // ---- a browser that keeps nothing, Back from its cache: the page stays while something typed or said is in it alone, and
+  //      says so; with nothing in it, it loads afresh
+  {
+    const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === "/agents/") { Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }); for (const s of ["localStorage", "sessionStorage"]) Object.defineProperty(window, s, { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } }); }` });
+    const back = () => A.ev(`(window.__old = 1, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
+    const SAID = `window.__old && !document.querySelector("#older-copy").hidden && /isn't saved/.test(document.querySelector("#older-copy").textContent)`;
+    const open = async (ui) => {
+      await A.go(BLANK, "true");
+      await A.go(`/agents/?ui=${ui}&speed=20`, `!document.body.classList.contains('first') && !!document.querySelector('#editor .mb')`);
+      // (the next UI starts at Home: its chat, then its box)
+      if (ui === "next") await A.click("#threads .thread");
+      await A.until(`document.querySelector("#editor").getClientRects().length > 0`);
+      await A.click("#editor");
+    };
+    for (const ui of ["next", "classic"]) {
+      await open(ui);
+      await A.type("only in this page");
+      const typed = await A.until(`/only in this page/.test(document.querySelector("#editor textarea")?.value ?? "")`, 5000);
+      await back();
+      const said = await A.until(SAID, 8000);
+      await sleep(1500);
+      const now = await A.ev(`({ same: !!window.__old, box: document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText })`);
+      ok(`FP-denied-back-${ui}`, typed && said && now.same && /only in this page/.test(now.box), "a browser that keeps nothing: back from its cache the page stays with what was typed, and says it isn't saved", { typed, said, ...now });
+    }
+    // (the classic page's chats, stored in this page alone: the save done, and one still waiting as it goes)
+    for (const [id, wait] of [["FP-denied-back-chat", 1000], ["FP-denied-back-chat-now", 0]]) {
+      await open("classic");
+      await A.type("said in this page"); for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+      const sent = await A.until(`/said in this page/.test(document.querySelector("#log").innerText)${wait ? ` && !/Working/.test(document.querySelector("#log").innerText)` : ""}`, 15000);
+      await sleep(wait);
+      await back();
+      const said = await A.until(SAID, 8000);
+      await sleep(1500);
+      const now = await A.ev(`({ same: !!window.__old, log: document.querySelector("#log").innerText.slice(0, 200) })`);
+      ok(id, sent && said && now.same && /said in this page/.test(now.log), "the same for a chat of the classic page", { sent, said, ...now });
+    }
+    for (const ui of ["next", "classic"]) {
+      await open(ui);
+      await sleep(600);
+      await back();
+      ok(`FP-denied-back-${ui}-none`, await A.until(`!window.__old && !!document.querySelector('#editor .mb')`, 8000), "with nothing typed or said it loads afresh", await A.ev(`document.querySelector("#older-copy").innerText`).catch(String));
+    }
+    await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await A.go(BLANK, "true");
+  }
+
   // ---- a host's chats: how many, never whose
   {
     const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
