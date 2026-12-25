@@ -422,7 +422,7 @@ section("tex-boxes", () => {
     check("doubled-tip-" + (d || "default"), bad.length === 0, bad);
   }
   // (a Triangle: its outline's corners and its picture's height, read off the same PDFs)
-  { const got = LW.map((w) => { const h = draw("\\draw[line width=" + w + "pt,>=Triangle,->] (0,0) -- (2,0);"), p = /<marker[^>]*><path d="M(\S+) (\S+)L(\S+) 0L(\S+) (\S+)Z"/.exec(h)?.slice(1).map(Number), b = /data-box="([^"]*)"/.exec(h)[1].split(" ").map(Number); return p && [p[2] - p[0], p[4], b[3] - b[1]]; });
+  { const got = LW.map((w) => { const h = draw("\\draw[line width=" + w + "pt,>=Triangle,->] (0,0) -- (2,0);"), p = /<marker[^>]*><path d="M(\S+) 0L(\S+) (\S+)L(\S+) (\S+)Z"/.exec(h)?.slice(1).map(Number), b = /data-box="([^"]*)"/.exec(h)[1].split(" ").map(Number); return p && [p[0] - p[1], p[2], b[3] - b[1]]; });
     const want = [[2.985, 1.77, 4.14], [3.633, 2.19, 5.58], [4.28, 2.61, 7.02], [4.927, 3.03, 8.46]];
     check("triangle-tip", got.every((g, k) => g?.every((x, j) => Math.abs(x - want[k][j]) < 0.016)), got); }
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
@@ -1794,10 +1794,10 @@ section("olive", () => {
       ["over-every-path", String.raw`[every path/.style={draw opacity=0}]\draw[opacity=1,->] ` + L, "-/1 | -/1"], ["then-draw", String.raw`\draw[opacity=.5,draw opacity=.2] ` + L, "-/0.2"], ["draw-then", String.raw`\draw[draw opacity=.2,opacity=.5] ` + L, "-/0.5"],
       ["fill-then", String.raw`\draw[fill opacity=.2,opacity=.5,fill] ` + L, "0.5/0.5"], ["then-fill", String.raw`\draw[opacity=.5,fill opacity=.2,fill] ` + L, "0.2/0.5"], ["draw-over-every-path", String.raw`[every path/.style={opacity=.3}]\draw[draw opacity=1,fill] ` + L, "0.3/1"],
       ["scope", String.raw`\begin{scope}[draw opacity=.2]\draw[opacity=.7] ` + L + String.raw`\draw ` + L + String.raw`\end{scope}`, "-/0.7 -/0.2"],
-      ...["stealth", "latex"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 -/- | 1/-"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 -/- | 0/-"]]),
-      ...["Stealth", "Latex", "Triangle"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 -/- | 1/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 -/- | 0/1"]]),
-      ...[["to", " -/-"], ["|", ""]].flatMap(([t, over]) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0" + over + " | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1" + over + " | -/1"]]),
-      ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 -/- | 0.3/-"],
+      ...["stealth", "latex"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/-"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/-"]]),
+      ...["Stealth", "Latex", "Triangle"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/1"]]),
+      ...["to", "|"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | -/1"]]),
+      ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 | 0.3/-"],
     ]) { const got = both(b); check("opacity-" + n, got === want, got); }
   }
   // ---- the picture's box, pdflatex's own (arrows.meta loaded), in pt: a tip's length and a doubled one's; a segment of no
@@ -2081,8 +2081,8 @@ section("olive", () => {
   }
   // (a tip turned round: its wide end at the line's end, the line stopping at its point; bars as they are)
   {
-    const h = draw(String.raw`\draw[>->] (0,0)--(3,0);`), line = /<path d="M(\S+),\S+L(\S+),/.exec(h)?.slice(1).map(Number), turned = (b) => { try { return (draw(b).match(/matrix\(-1 0 0 1 -[\d.]+ 0\)/g) || []).length; } catch (e) { return e.why; } };
-    check("reversed-line-stops", Math.abs(line[0] - 2.28) < 0.02 && Math.abs(line[1] - 85.56) < 0.02, line);
+    const h = draw(String.raw`\draw[>->] (0,0)--(3,0);`), line = /<path d="M(\S+),\S+L(\S+),/.exec(h)?.slice(1).map(Number);
+    check("reversed-line-stops", Math.abs(line[0] - 2.28) < 0.02 && Math.abs(line[1] - 85.16) < 0.02, line);
 // (and where the line stops before or inside a tip that shows it, in the line's coordinates, as pdflatex draws it)
     for (const [n, tip, w, a, want] of [
       ["Stealth", "Stealth", 0.4, ">-<", [4.13, 52.78]], ["Stealth-wide", "Stealth", 1.2, ">-<", [6.39, 50.51]], ["Stealth-forward", "Stealth", 0.4, "->>>", [0, 53.83]], ["Stealth-both", "Stealth", 1.2, "<<->>", [5.18, 51.73]],
@@ -2107,26 +2107,49 @@ section("olive", () => {
       const reach = Math.min(a === "->" ? wide : p[0][0], 99) + (outlined ? w / 2 : 0) + 0.01;
       check("head-" + [tip, w, a, see].join("-"), got.every((v, k) => Math.abs(v - want[k]) < 0.02) && Math.abs(100 - x0 - line) < 0.03 && (tip === "stealth" && a === "-<" ? true : 100 - x0 <= reach) && whole === (outlined && see === "opacity=.5") && !/transform/.test(tag), [got, 100 - x0, tag]);
     }
-    const got = [">-", "-<", ">->", ">>-", "<-", "->", "->>>", ">=Stealth,>-<", ">=|,>-<"].map((a) => turned(String.raw`\draw[` + a + "] (0,0)--(3,0);"));
-    check("reversed-turned", got.join() === "1,1,1,2,0,0,0,0,0", got);
+    // (every tip and where its line stops, as pdflatex draws them, without arrows.meta and with it: the line's end, the tip's
+    //  wide end, its point and its half width, in pt behind the path's end)
+    for (const [lib, tip, rows] of [
+      ["", "", [[0.2, 0.33, 1.35, 0.08, 1.36], [0.4, 0.46, 1.66, 0.16, 1.6], [1.2, 0.96, 2.88, 0.48, 2.56]]], ["", "stealth", [[0.2, 1.7, 2.72, 0, 1.36], [0.4, 2, 3.2, 0, 1.6], [1.2, 3.2, 5.12, 0, 2.56]]],
+      ["", "latex", [[0.2, 3.06, 3.4, 0, 1.27], [0.4, 3.6, 4, 0, 1.5], [1.2, 5.76, 6.4, 0, 2.4]]], ["", "|", [[0.2, 0.15, 0.1, 0.1, 2.3], [0.4, 0.3, 0.2, 0.2, 2.6], [1.2, 0.9, 0.6, 0.6, 3.8]]],
+      ["m", "", [[0.2, 0.2, 1.94, 0.1, 2.04], [0.4, 0.4, 2.28, 0.2, 2.4], [1.2, 1.2, 3.64, 0.6, 3.85]]], ["m", "Stealth", [[0.2, 2.55, 3.58, 0.28, 1.24], [0.4, 3.08, 4.15, 0.57, 1.35], [1.2, 5.18, 6.46, 1.71, 1.8]]],
+      ["m", "Latex", [[0.2, 3.8, 3.8, 0.41, 1.29], [0.4, 4.6, 4.6, 0.82, 1.45], [1.2, 7.8, 7.8, 2.47, 2.11]]], ["m", "Triangle", [[0.2, 2.92, 2.87, 0.21, 1.56], [0.4, 3.49, 3.39, 0.4, 1.77], [1.2, 5.78, 5.48, 1.2, 2.61]]], ["m", "|", [[0.2, 0.15, 0.1, 0.1, 1.8], [0.4, 0.3, 0.2, 0.2, 2.1], [1.2, 0.9, 0.6, 0.6, 3.3]]],
+    ]) for (const [w, ...want] of rows) {
+      const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib && "\\usetikzlibrary{arrows.meta}"}\begin{document}\begin{tikzpicture}\draw[${tip && ">=" + tip + ","}->,line width=${w}pt] (0,0)--(100pt,0);\end{tikzpicture}\end{document}`, { cold: true }).chunks.join(""), tag = /<marker[^>]*>(<path [^>]*>)/.exec(h)[1];
+      const [, by, l] = /refX="(\S+)"[^]*<path d="M\S+L(\S+),\S+" fill="none" stroke="rgb/.exec(h).map(Number), e = l - by, q = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [-m[1], +m[2]]), half = Math.max(...q.map((x) => x[1]));
+      const g = [e - l, q.find((x) => x[1] === half)[0], Math.min(...q.map((x) => x[0])), half];
+      check("tip " + [lib, tip, w].join(" "), g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, want]);
+    }
     // (opaque turned heads at thin and thick lines, as pdflatex paints them: their wide end, point and half width, as above)
     for (const [tip, w, want] of [["Stealth", 0.2, [0.32, 3.62, 1.24]], ["Stealth", 1.2, [1.94, 6.69, 1.8]], ["Latex", 0.2, [0.1, 3.49, 1.29]], ["stealth", 0.2, [0, 2.72, 1.36]], ["latex", 0.2, [0, 3.4, 1.27]],
       ["", 0.2, [0.1, 1.94, 2.04]], ["", 1.2, [0.6, 3.64, 3.85]], ["to", 0.2, [0.08, 1.35, 1.36]], ["to", 1.2, [0.48, 2.88, 2.56]]]) {
-      const tag = /<marker[^>]*>(<path [^>]*>)/.exec(draw(String.raw`\draw[${tip && ">=" + tip + ","}>-,line width=${w}pt](0,0)--(2,0);`))[1], m = /matrix\(-1 0 0 1 (\S+) 0\)/.exec(tag);
-      const p = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((q) => [m ? +q[1] - m[1] : -q[1], +q[2]]), half = Math.max(...p.map((q) => q[1]));
+      const tag = /<marker[^>]*>(<path [^>]*>)/.exec(draw(String.raw`\draw[${tip && ">=" + tip + ","}>-,line width=${w}pt](0,0)--(2,0);`))[1];
+      const p = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((q) => [-q[1], +q[2]]), half = Math.max(...p.map((q) => q[1]));
       const g = [p.find((q) => q[1] === half)[0], Math.max(...p.map((q) => q[0])), half];
       check("reversed-head-" + tip + w, g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, tag]);
     }
     // (a curve whose first control point is its start, its last one its end, both: as pdflatex shortens them)
     for (const [o, c, want] of [[">-", "(0,0) and (1,1)", [2.92, 2.92, 28.45, 28.45, 28.45, 28.45, 56.91, 0]], ["-<", "(1,1) and (2,0)", [0, 0, 28.45, 28.45, 56.91, 0, 53.99, 2.92]], [">-", "(0,0) and (0,0)", [4.13, 0, 56.91, 0, 0, 0, 56.91, 0]],
-      [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 56.91, 0]]]) {
+      [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 54.73, 2.18]]]) {
       const hc = draw(String.raw`\draw[>=Stealth,${o}] (0,0) .. controls ${c} .. (2,0);`), bx = boxOf(hc), n = /<path d="(M[^"]*)"/.exec(hc.slice(hc.indexOf("</defs>") + 1))[1].match(/-?[\d.]+/g).map(Number).map((v, k) => (k % 2 ? bx[3] - v : v + bx[0]));
       check("reversed-curve " + o + c, n.length === 8 && n.every((v, k) => Math.abs(v - want[k]) < 0.03), n);
     }
-    // (two tips on a line shorter than one needs, either turned: TeX turns the other round, so it is named; 3.1pt is enough here)
-    const short = ([a, w, l]) => named(String.raw`\draw[>=Stealth,${a},line width=${w}pt] (0,0)--(${l}pt,0);`) !== null;
-    const sh = [[">->", 1.2, 3], ["<-<", 1.2, 3], [">->", 0.4, 3], [">->", 0.4, 3.1], [">->", 1.2, 6], [">-|", 1.2, 0.8], [">-|", 1.2, 3], [">-", 1.2, 3], ["<->", 1.2, 3]].map(short);
-    check("reversed-short-named", sh.join() === "true,true,true,false,false,true,false,false,false", sh);
+    // (a line shorter than its end's tip needs turns round, the start's tip with it; rounded corners first, then the tips, one
+    //  on the last piece of the rounded path: the painted line, the picture's box, and the way each tip's line goes, as pdflatex's)
+    for (const [lib, o, b, box, line, marks] of [
+      ["m", ">=Stealth,<->", "(0,0)--(3pt,0)", [-4.8, -1.8, 3.2, 1.8], "-3.08 0 -0.08 0", "0 0 -1 0 0 0 3 0"], ["m", ">=Stealth,>->,line width=1.2pt", "(0,0)--(3pt,0)", [-8.4, -3.15, 3.6, 3.15], "-6.39 0 -2.18 0", "0 0 -1 0 0 0 3 0"],
+      ["m", ">=Stealth,<-<,line width=1.2pt", "(0,0)--(3pt,0)", [-8.4, -3.15, 3.6, 3.15], "-5.18 0 -3.39 0", "0 0 -1 0 0 0 3 0"], ["m", ">=Stealth,<->", "(0,0)--(2pt,1pt)", [-5.1, -3.76, 2.2, 1.2], "-2.75 -1.38 -0.75 -0.38", "0 0 -0.89 -0.45 0 0 2 1"],
+      ["m", ">=Stealth,|->", "(0,0)--(2pt,0)", [-2.8, -2.3, 2.2, 2.3], "-0.3 0 -1.08 0", "0 0 -1 0 0 0 2 0"], ["", ">=stealth,<->", "(0,0)--(0,1.5pt)", [-0.2, -0.2, 0.2, 1.7], "0 -2 0 -0.5", "0 0 0 -1 0 0 0 1.5"],
+      ["", ">=latex,->,rounded corners=5pt", "(0,0)--(20pt,0)--(20pt,4pt)", [-0.2, -0.2, 20.2, 4.2], "0 0 15 0 17.76 0 20 2.24 20 5 20 7.6", "20 5 20 4"], ["", ">=latex,<-,rounded corners=10pt", "(0,8pt)--(0,0)--(30pt,0)", [-0.2, -0.2, 30.2, 8.2], "0 11.6 0 10 0 4.48 4.48 0 10 0 30 0", "0 8 0 10"],
+      ["m", ">=Stealth,->,rounded corners=5pt", "(0,0)--(20pt,0)--(20pt,4pt)", [-0.2, -0.2, 21.8, 8.8], "0 0 15 0 17.76 0 20 2.24 20 5 20 7.08", "20 5 20 4"], ["", ">=latex,->,rounded corners=2pt", "(0,0)--(20pt,0)--(20pt,8pt)", [-0.2, -0.2, 20.2, 8.2], "0 0 18 0 19.1 0 20 0.9 20 2 20 4.4", ""],
+    ]) {
+      const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib && "\\usetikzlibrary{arrows.meta}"}\begin{document}\begin{tikzpicture}\draw[${o}] ${b};\end{tikzpicture}\end{document}`, { cold: true }).chunks.join(""), bx = boxOf(h);
+      const got = [...h.slice(h.lastIndexOf("</marker>")).matchAll(/ d="([^"]*)"/g)].map((m) => m[1].match(/-?[\d.]+/g).map((v, k) => (k % 2 ? bx[3] - v : +v + bx[0])));
+      check("tips-placed " + o + " " + b, [box, line, marks].every((w, k) => ((g, e) => g.length === e.length && g.every((v, q) => Math.abs(v - e[q]) < 0.03))(k ? got[k - 1] ?? [] : bx, Array.isArray(w) ? w : w ? w.split(" ").map(Number) : [])), [bx, got]);
+    }
+    // (a path that clips with a tip clips where it is written; a plot's tip is on its last piece alone, not the plot again)
+    const cl = draw(String.raw`\path[clip,draw,->,>=latex] (0,0)--(20pt,0)--(20pt,20pt);`); check("clip-with-a-tip", /<clipPath[^>]*><path d="M0.2,20.2L20.2,20.2L20.2,0.2"/.test(cl), cl);
+    const plot = (a) => draw(String.raw`\draw[${a}domain=0:300,samples=600,smooth] plot (\x/100,{sin(\x)});`).length; check("tip-on-a-plot-is-small", plot("->,") - plot("") < 1200, [plot("->,"), plot("")]);
     // (a tip turned round by name, or as the default tip, is the short form's; twice is not at all: the same pages by pdflatex)
     for (const [a, b] of [["-{Stealth[reversed]}", ">=Stealth,-<"], ["{Latex[reversed]}-", ">=Latex,>-"], ["{Triangle[reversed]}-{Triangle[reversed]}", ">=Triangle,>-<"], ["-{ Latex [ reversed ] }", ">=Latex,-<"], ["arrows={-{Latex[reversed]}}", ">=Latex,-<"], ["-{latex[reversed]}", ">=latex,-<"],
       [">={Stealth[reversed]},->", ">=Stealth,-<"], [">={Stealth[reversed]},-<", ">=Stealth,->"], [">={Latex[reversed]},<<->>", ">=Latex,>>-<<"], ["-{Stealth[reversed,reversed]}", ">=Stealth,->"]]) {
@@ -2140,7 +2163,7 @@ section("olive", () => {
       check("curve-end " + o, [from, -from, 0, 0, 0, 0, -to, -to].every((x, i) => Math.abs(x - d[i]) < 0.03), d);
     }
     { const n = ends(">=latex,-<", " (0,0)--(0.15,0);"); check("short-end", Math.abs(n[2] - n[0] - 4.268 + 0.64) < 0.03, n); }
-    const why = [String.raw`\draw[>=Stealth,>-<,line width=1.2pt] (0,0)--(0.15,0);`, String.raw`\draw[-<] (0,0);`].map(named);
+    const why = [String.raw`\draw[-<] (0,0);`].map(named);
     check("reversed-named", why.every((w) => /reversed arrow tip/.test(w ?? "")), why);
     const src = String.raw`\draw[->>>] (0,0)--(3,0);`, three = [...(named(src) ? "" : draw(src)).matchAll(/translate\(-([\d.]+) 0\)/g)].map((m) => m[1]);
     check("tripled-gaps", three.join() === "4.96,2.48", three);

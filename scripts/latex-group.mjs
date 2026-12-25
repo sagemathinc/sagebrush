@@ -247,7 +247,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
   //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 77863, gzip: 30045 },
+  //  77,355 / 29,961: Dec 25, every arrow tip drawn from pdflatex's measurements, the approximate shapes gone (77,291 / 29,897
+  //  measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 77355, gzip: 29961 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))

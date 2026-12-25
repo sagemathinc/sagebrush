@@ -1273,7 +1273,7 @@ class Picture {
     // (this path's own extent, padded by half its line width and its arrow tips, then merged into the picture's)
     let bx = null;
     const P = (p) => { checkPt(p = apply(m, p)); bx = bx ? [Math.min(bx[0], p[0]), Math.min(bx[1], p[1]), Math.max(bx[2], p[0]), Math.max(bx[3], p[1])] : [p[0], p[1], p[0], p[1]]; return p; };
-    const dOf = (ss) => (st.rounded ? roundCorners(ss, st.rounded) : ss).map((s) => s[0] + s.slice(1).map((p) => xy(checkPt(p))).join(" ")).join("");
+    const dOf = (ss) => ss.map((s) => s[0] + s.slice(1).map((p) => xy(checkPt(p))).join(" ")).join("");
     // (rounded on the page, whatever the picture's scale; the box is the path's before its corners are rounded: as pgf's.
     //  In a circle or an ellipse, not an arc, TeX's box leaves out a curve's first control point when its x is within the
     //  picture's box so far, or, when the path is drawn, its own; every other curve's points all count (pdflatex 3.1.11a,
@@ -1284,35 +1284,40 @@ class Picture {
     // (tips only on an open path, at its last part's two ends: none on one with a closed part. One with no direction, of a
     //  last part that is only a move, or where its first or last segment has no length, points up the page, as pgf's; but
     //  down at the start of a last part of one such segment that has a tip at its end too)
-    const last = segs.findLastIndex((s) => s[0] === "M"), tail = page.slice(Math.max(0, last)), tips = [], ends = page.slice(); let far = null;
+    const way = st.rounded ? roundCorners(page, st.rounded) : page, last = Math.max(0, way.findLastIndex((s) => s[0] === "M")), tail = way.slice(last), tips = [], ends = way.slice(), one = tail.length === 2 && tail[1][0] === "L";
+    // (on: the tips drawn on the path itself, each forward of its shortened end; else on an unpainted one, marks)
+    let far = 0, on = last === 0, marks = [];
     if (st.doDraw && !segs.some((s) => s[0] === "Z")) for (const start of [false, true]) {
       const name = start ? st.arrows.start : st.arrows.end, [tip, meta, n, rev] = this.tipOf(name, st);
       if (!tip) continue;
-      const E = start ? tail[0][1] : tail.at(-1).at(-1), at = tail[1] && tangent(tail, start), up = at ? 0 : start && tail.length === 2 && st.arrows.end ? -1 : 1;
-      tips.push({ name, start, E, up });
-      // (the line stops inside a turned tip and a see-through one: its end is moved back along its direction there, a curve's
-      //  other points staying, however short it is, as pdflatex's; a turned one isn't drawn where the path has no direction,
-      //  nor two tips, either turned, on a line so short that one end's moves its end past the other: TeX turns that one)
-      const see = tip !== "bar" && Math.min(st.fop ?? 1, st.dop ?? 1) < 1, s = SHAFT[tip + (meta ? "" : "0")], b = s[rev ? 2 : 0] + s[rev ? 3 : 1] * st.lw;
-      const past = start && at && tail.length === 2 && tail[1][0] === "L" && far && far.b >= Math.hypot(tail[1][1][0] - E[0], tail[1][1][1] - E[1]);
-      if ((rev && !at) || (past && (rev || far.rev))) fail("a reversed arrow tip (>- or -<) on a path with no direction or too short for its tips isn't drawn by the preview yet");
-      if (!start) far = { b, rev };
-      const k = start ? Math.max(0, last) : page.length - 1, put = (j, q) => { ends[j] = Object.assign(q, { smooth: ends[j].smooth, ell: ends[j].ell }); };
-      if ((rev || see) && at && !past) put(k, [...ends[k].slice(0, -1), [E[0] - at[0] * b, E[1] - at[1] * b]]);
+      const E = start ? tail[0][1] : tail.at(-1).at(-1), sh = SHAFT[tip + (meta ? "" : "0")], b = sh[rev ? 2 : 0] + sh[rev ? 3 : 1] * st.lw;
+      const way1 = tail[1] && tangent(tail, start), size = way1 && one ? Math.hypot(tail[1][1][0] - tail[0][1][0], tail[1][1][1] - tail[0][1][1]) : Infinity;
+      // (the line stops inside its tip: its end is moved back along its direction there, a curve's other points staying,
+      //  however short it is; one so short that its end's tip moves that past its start is turned round before the start's
+      //  is put on it, that tip with it: as pdflatex's)
+      const past = start && far >= size, dir = past ? [-way1[0], -way1[1]] : way1, up = dir ? 0 : start && tail.length === 2 && st.arrows.end ? -1 : 1;
+      tips.push({ name, start, E, up, b });
+      if (rev && !dir) fail("a reversed arrow tip (>- or -<) on a path with no direction isn't drawn by the preview yet");
+      const k = start ? last : way.length - 1, put = (j, q) => { ends[j] = Object.assign(q, { smooth: ends[j].smooth, ell: ends[j].ell }); }, back = (by) => [E[0] - dir[0] * by, E[1] - dir[1] * by];
+      if (dir) put(k, [...ends[k].slice(0, -1), back(b)]);
       // (a curve whose first control point is its start: the next one that isn't in its place, as pdflatex's when it has a tip there)
-      if (start && at && tail[1][0] === "C" && same(tail[1][1], E)) put(k + 1, ["C", same(tail[1][2], E) ? tail[1][3] : tail[1][2], ...ends[k + 1].slice(2)]);
+      if (start && dir && tail[1][0] === "C" && same(tail[1][1], E)) put(k + 1, ["C", same(tail[1][2], E) ? tail[1][3] : tail[1][2], ...ends[k + 1].slice(2)]);
+      const seg = start ? tail[1] : tail.at(-1);
+      on &&= !!dir && seg[0] === "L" && b + far < (one ? size : Math.hypot(seg[1][0] - tail.at(start ? 0 : -2).at(-1)[0], seg[1][1] - tail.at(start ? 0 : -2).at(-1)[1]));
+      if (!start && one) far = b;
+      if (marks) marks = dir ? (start && !past && marks.length && tail.length === 2 ? marks : start ? [["M", E], past ? ["L", back(1)] : seg, ...marks] : [["M", tail.at(-2).at(-1)], seg]) : null;
       if (!meta) continue;
-      const [ux, uy] = at || [0, up], len = tipGap(tip, meta, st.lw), h = tipSize(tip, st.lw).hw + st.lw / 2;
+      const [ux, uy] = dir || [0, up], len = tipGap(tip, meta, st.lw), h = tipHalf(tip, st.lw) + st.lw / 2;
       // (its box: across at its back, or for a tip of lines a line width before that, and at a doubled one's
       //  end; a turned one's is at its front)
       const w = isLine(tip) ? st.lw : 0;
-      for (const back of rev ? [0, (n - 1) * len + w] : [n * len, len - w]) for (const k of [h, -h]) { const x = E[0] - ux * back + uy * k, y = E[1] - uy * back - ux * k; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)]; }
+      for (const [back, k] of (rev ? [0, (n - 1) * len + w] : [n * len, len - w]).flatMap((v) => [[v, h], [v, -h]]).concat(rev ? [[n * len, 0]] : [])) { const x = E[0] - ux * back + uy * k, y = E[1] - uy * back - ux * k; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)]; }
     }
     const d = dOf(ends);
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips, tail: tips.length ? dOf(tail) : d });
-    if (st.clipPath) this.addClip(d, st);
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips, on, tail: !tips.length || on ? d : dOf(marks ?? tail) });
+    if (st.clipPath) this.addClip(dOf(way), st);
   }
   // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
   // clipped by the outer one). rect: the clip's region when it and every clip around it are rectangles on the axes (an
@@ -1339,10 +1344,9 @@ class Picture {
     return [tip, wide, m[2].length > 1 ? m[2].length : n, !!m[1] !== !!turned && tip !== "bar"];
   }
   // (a filled tip is as see-through as a filling, its rim, arrows.meta's, as the line; the others as the line)
-  marker(name, color, st) {
+  marker(name, color, st, by) {
     const [tip, meta, n, rev] = this.tipOf(name, st), { lw, dop, fop } = st;
-    const line = isLine(tip), key = [tip, color, fmtNum(lw), n, tipGap(tip, meta, lw), line ? dop : fop, !line && meta && (tip === "tri" || dop !== fop) ? dop : "", rev ? 1 : "",
-      rev || (!line && Math.min(dop, fop) < 1) ? (meta ? "" : "0") : "-"].join("|");
+    const line = isLine(tip), key = [tip, color, fmtNum(lw), n, tipGap(tip, meta, lw), line ? dop : fop, !line && dop !== fop ? dop : "", rev ? 1 : "", meta ? "" : "0", by ? fmtNum(by) : 0].join("|");
     if (!this.markers.has(key)) this.markers.set(key, "tk" + ++this.R.idn);
     return "url(#" + this.markers.get(key) + ')"';
   }
@@ -1399,8 +1403,8 @@ class Picture {
       //  own, for SVG would turn it along the path)
       const over = (d, t) => '<path d="' + d + '" fill="none" stroke="none"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "") + t + "/>";
       let on = "", apart = "";
-      for (const { name, start, E, up } of p.tips) {
-        const t = '="' + this.marker(name, stroke, st);
+      for (const { name, start, E, up, b } of p.tips) {
+        const t = '="' + this.marker(name, stroke, st, p.on ? b : 0);
         if (up) apart += over("M" + X(E[0]) + "," + fmtNum(y1 - E[1] + up / 10) + "L" + X(E[0]) + "," + Y(E[1]), " marker-end" + t);
         else on += (start ? " marker-start" : " marker-end") + t;
       }
@@ -1580,13 +1584,9 @@ function outline(nd, rounded) {
 }
 
 // ------------------------------------------------------------------ helpers
-// an arrow tip's half width (across the line) and how far its wide end is set back from the point, in pt, for a line
-// width: TeX's own sizes, measured (pdflatex, TikZ 3.1: at 0.4 pt and 1.6 pt; linear in the line width between)
-function tipSize(tip, lw) {
-  if (tip === "tri") return { hw: 1.35 + 1.3 * lw, back: 2.338 + 3.118 * lw };
-  const t = { to: [1.677, 1.806, 2.08], stealth: [1.125, 1.1875, 3.6], latex: [1.125, 1.1875, 3.6], bar: [1.5, 1.5, 0] }[tip] || [1.677, 1.806, 2.08];
-  return { hw: t[0] + t[1] * lw, back: t[2] * (lw / 0.4) ** 0.5 };
-}
+// an arrow tip's half width in its box (across the line), in pt, for a line width (pdflatex, TikZ 3.1: at 0.4 pt and 1.6 pt;
+// linear in the line width between)
+const tipHalf = (tip, lw) => { const [a, b] = { to: [1.677, 1.806], tri: [1.35, 1.3], bar: [1.5, 1.5] }[tip] ?? [1.125, 1.1875]; return a + b * lw; };
 // a tip's length in its box, and how far behind a doubled one's head the second is, in pt: measured (pdflatex, TikZ
 // 3.1.11a, at 0.2 to 3 pt), exactly linear in the line width; arrows.meta's tips, then the legacy ones
 const tipGap = (tip, meta, lw) => { const [a, b] = tip === "bar" ? [0, 1] : (meta ? { to: [1.6, 2.2], tri: [2.338, 3.118] }[tip] ?? [3, 4.5] : { to: [1.05, 1.925], stealth: [2.24, 2.4], latex: [2.8, 3] }[tip]); return a + b * lw; };
@@ -1807,8 +1807,7 @@ function roundCorners(segs, r) {
 }
 // an arrow tip as an SVG marker, its size following the line width (markerUnits strokeWidth), its colour the stroke's
 // (in the picture's units, pt, not the stroke's: TeX's tips grow as a + b·lw, not in proportion to the line, so each is
-//  drawn from tipSize, the numbers the box uses: half width hw, the wide end `back` behind the end point)
-// (a see-through one, its line ending inside it, is drawn as measured, for the two to meet. HEADS, at a line width w, in pt:
+//  drawn as measured, its line ending inside it, for the two to meet. HEADS, the filled ones, at a line width w, in pt:
 //  its wide end a + b·w behind the end point, its point c·w behind, half as wide as d + e·w; turned round, its wide end f·w
 //  behind; then a stealth's notch, or how a latex curves. arrows.meta's have an outline of the line's width as well)
 const HEADS = { latex: [3, 4, 2.06, 1.125, 0.817, 0.5, 0.123, 0.078, 0.663, 0.52], latex0: [2.8, 3, 0, 1.05, 1.125, 0, 0.267, 0.133, 0.7, 0.533],
@@ -1822,31 +1821,23 @@ function headPath(tip, legacy, lw, rev) {
   return "M" + T + "L" + up + (tip === "stealth" ? "L" + P(k[0] + k[1] * lw, 0) : "") + "L" + down + "Z";
 }
 // (n heads, each gap behind the one before; op: the line's or the filling's opacity, rim: the opacity of a filled tip's
-//  outline when that is painted apart, or ""; rev: turned round, its wide end in front)
-function markerSvg(id, tip, color, w, n, gap, op, rim, rev, seen) {
-  // (a turned one of two arms: as long and wide as measured, arrows.meta's or the legacy one's, thinner; its point `at` behind the end)
-  const lw = +w, arm = rev && tip === "to", old = seen === "0", { hw, back } = arm ? (old ? { hw: 1.12 + 1.2 * lw, back: 1.05 + 1.125 * lw } : { hw: 1.677 + 1.806 * lw, back: 1.6 + 1.2 * lw }) : tipSize(tip, lw), at = old ? 1.05 + 1.525 * lw : 1.6 + 1.7 * lw, f = fmtNum, ink = (k, o) => " " + k + '="' + color + '"' + (o < 1 ? " " + k + '-opacity="' + f(+o) + '"' : "");
-  const pen = ' stroke-width="' + (arm && old ? f(0.8 * lw) : w) + '"', join = ' stroke-linejoin="round"', line = ' fill="none"' + ink("stroke", op) + pen + ' stroke-linecap="round"' + join + "/>";
-  const fill = ink("fill", op) + (rim && ink("stroke", rim) + pen + (tip === "tri" ? "" : join)) + "/>";
-  // (`to`: two arms curving into the end point, as the legacy tip)
-  const arms = "M" + f(-back) + " " + f(-hw) + "C" + f(-back * 0.73) + " " + f(-hw * 0.39) + " " + f(-back * 0.3) + " " + f(-hw * 0.11) + " 0 0C" + f(-back * 0.3) + " " + f(hw * 0.11) + " " + f(-back * 0.73) + " " + f(hw * 0.39) + " " + f(-back) + " " + f(hw);
-  const p = rim ? 0 : lw / 2, H = hw + p, B = back + p;
-  const shapes = {
-    to: '<path d="' + arms + '"' + line,
-    stealth: '<path d="M' + f(-B) + " " + f(-H) + "L" + f(p) + " 0L" + f(-B) + " " + f(H) + "L" + f(-B * 0.72) + ' 0Z"' + fill,
-    latex: '<path d="M' + f(-B) + " " + f(-H) + "C" + f(-B * 0.55) + " " + f(-H * 0.62) + " " + f(-B * 0.15) + " " + f(-H * 0.2) + " " + f(p) + " 0C" + f(-B * 0.15) + " " + f(H * 0.2) + " " + f(-B * 0.55) + " " + f(H * 0.62) + " " + f(-B) + " " + f(H) + 'Z"' + fill,
-    // (a triangle and its outline, mitred: with it `back` long)
-    tri: '<path d="M' + f(lw - back) + " " + f(0.25 * lw - hw) + "L" + f(-lw / 2) + " 0L" + f(lw - back) + " " + f(hw - 0.25 * lw) + 'Z"' + fill,
-    bar: '<path d="M0 ' + f(-hw) + "L0 " + f(hw) + '"' + ink("stroke", op) + pen + ' stroke-linecap="square"/>',
-  };
+//  outline when that is another, or ""; rev: turned round, its wide end in front; old: "0" for a legacy tip, else ""; by: how far
+//  before the tip's place the line it is on ends)
+function markerSvg(id, tip, color, w, n, gap, op, rim, rev, old, by) {
+  const lw = +w, f = fmtNum, ink = (k, o) => " " + k + '="' + color + '"' + (o < 1 ? " " + k + '-opacity="' + f(+o) + '"' : ""), width = (v) => ' stroke-width="' + f(v) + '"';
+  // (`to`: two arms curving into its point, `at` behind the line's end, or behind where a turned one's starts)
+  const hw = old ? 1.12 + 1.2 * lw : 1.677 + 1.806 * lw, back = old ? 1.05 + 1.125 * lw : 1.6 + 1.2 * lw, at = (rev ? back : 0) + (old ? 0.4 : 0.5) * lw;
+  let shape;
+  const bar = (old ? 2 : 1.5) + 1.5 * lw, [p, q, t, v] = old ? [0.932, 0.625, 0.2, 0.0625] : [0.816, 0.4, 0.411, 0.117], arm = (x, y) => f((rev ? back : -back) * x - at) + " " + f(hw * y);
+  if (tip === "to") shape = '<path d="M' + arm(1, -1) + "C" + arm(p, -q) + " " + arm(t, -v) + " " + arm(0, 0) + "C" + arm(t, v) + " " + arm(p, q) + " " + arm(1, 1) + '" fill="none"' + ink("stroke", op) + width(old ? 0.8 * lw : lw) + ' stroke-linecap="round" stroke-linejoin="round"/>';
+  else if (tip === "bar") shape = '<path d="M' + f(-lw / 2) + " " + f(-bar) + "L" + f(-lw / 2) + " " + f(bar) + '"' + ink("stroke", op) + width(lw) + ' stroke-linecap="square"/>';
   // (its outline and its inside as see-through as each other: painted as one)
-  if (seen !== "-" && !arm) shapes[tip] = '<path d="' + headPath(tip, seen, lw, rev) + '"' + (seen ? ink("fill", op) : (rim && rim !== op ? ink("fill", op) + ink("stroke", rim) : ink("fill", 1) + ink("stroke", 1) + ' opacity="' + f(+op) + '"') + pen + SHARP) + "/>";
+  else shape = '<path d="' + headPath(tip, old, lw, rev) + '"' + (old ? ink("fill", op) : (rim ? ink("fill", op) + ink("stroke", rim) : ink("fill", 1) + ink("stroke", 1) + (op < 1 ? ' opacity="' + f(+op) + '"' : "")) + width(lw) + SHARP) + "/>";
   let heads = "";
   for (let k = n - 1; k >= 0; k--) {
-    const t = [k ? "translate(-" + f(k * gap) + " 0)" : "", arm && "matrix(-1 0 0 1 " + f(-at) + " 0)"].filter(Boolean).join(" ");
-    heads += t ? shapes[tip].replace("<path ", '<path transform="' + t + '" ') : shapes[tip];
+    heads += k ? shape.replace("<path ", '<path transform="translate(-' + f(k * gap) + ' 0)" ') : shape;
   }
-  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + heads + "</marker>";
+  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="' + (-by || 0) + '" refY="0" orient="auto-start-reverse" overflow="visible">' + heads + "</marker>";
 }
 
 /** The picture's SVG (in a span.tikz), or throws TikzError naming what the preview doesn't draw. `styles`: the
