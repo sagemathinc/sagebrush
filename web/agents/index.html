@@ -799,6 +799,9 @@
   #home .explore3d b { font-size: 16px; } #home .explore3d span { font-size: 13px; color: #b9c6d8; }
   #home .explore3d:hover, #home .explore3d:focus-visible { border-color: #7fb7ff; outline: none; box-shadow: 0 0 0 3px rgba(127,183,255,.25); }
   #home .hint { color: var(--muted); font-size: 14px; }
+  #home .bar-here > .sbag-bar.docked { margin: 18px 0 0; }
+  nav.side .bar-side { display: none; } nav.side .bar-side:empty { margin-top: -8px; } nav.side .bar-side > .sbag-bar.docked { margin: 0; max-width: 100%; }
+  @media (min-width: 901px) { body.file-main.has-artifact:not(.side-collapsed) nav.side .bar-side { display: block; } }
   #home-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 18px; color: var(--muted); font-size: 14px; } #home-open[hidden] { display: none; }
   #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: #4a6b49; cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
@@ -1079,6 +1082,8 @@
     </section>
     <button id="files-big" type="button" title="Your files and notebooks, in the file browser" hidden>Files…</button>
     <div class="foot sbver" id="sbversion" hidden></div>
+    <!-- (what an agent of yours may do here, for a file open on its own (page/home.ts), which has no row for it) -->
+    <div class="bar-side" data-sbag-slot="0"></div>
     <!-- (the account, at the sidebar's foot: Sign in, or your initial with its menu; hidden where the site has no accounts:
          web/workspace/account.ts, as the notebook page and the board have it) -->
     <div id="acctslot" class="side-acct" hidden></div>
@@ -1182,6 +1187,8 @@
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
     <p id="home-open" hidden></p>
     <p class="hint">Files you open here, from the file list on the left, are open on their own. Open one while a chat is shown and it opens beside that chat instead, so you can ask its agent about it.</p>
+    <!-- (what an agent of yours may do here, where Home is what's shown: never over a button) -->
+    <div class="bar-here" data-sbag-slot="1"></div>
   </section>
 </div>
 <div id="toast" hidden></div>

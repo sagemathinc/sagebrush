@@ -2,14 +2,14 @@
 // A chat nobody answers yet, on the new Agents page (page/no-agent.ts), in headless Chromium on the built page: no made-up
 // answer; the empty chat says in one line how to start, with a press for each way; a message sent stays in the box, and the
 // ways are shown; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
-// it was and gets no more of it; an open model chosen, the line is gone. The stand-in is there for
-// tests on this device alone, and on the old page as before.
+// it was and gets no more of it; an open model chosen, the line is gone; an agent connected, its bar
+// covers nothing. The stand-in is there for tests on this device alone, and on the old page as before.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-no-agent.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
-import { browser } from "./a14-cases.mjs";
+import { browser, fakeAgent, pair } from "./a14-cases.mjs";
 
 const { ok, done } = check("agents-no-agent");
 let dist;
@@ -95,6 +95,27 @@ try {
   await P.ev(`(async () => { localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify({ current: "c-om", threads: [old, model] }))}); return true; })()`);
   await go("?ui=next&chat=c-om");
   ok(await seen(`/tiny/.test(document.querySelector("#who").innerText)`) && !(await P.ev(`document.body.classList.contains("no-agent")`)) && /Ask anything/.test(await text("#empty")), "a chat with an open model: its name, no line, and it may be sent to", [await text("#who"), await text("#empty")]);
+
+  // ---- an agent connected: what it may do here is said in a place of its own, wherever the page is
+  await go("?ui=next&home");
+  const A = fakeAgent({ name: "Claude" });
+  try {
+    await pair(P, A, origin, "page");
+    const bar = (w, h) => P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }).then(() => P.ev(`new Promise((r) => setTimeout(() => {
+      const b = document.querySelector(".sbag-bar"), q = b.getBoundingClientRect(), nav = document.querySelector("nav.side");
+      const over = [...document.querySelectorAll("button, a, [contenteditable], textarea, .side-acct")].filter((e) => !b.contains(e) && !e.contains(b) && e.checkVisibility({ visibilityProperty: true })).filter((e) => { const x = e.getBoundingClientRect(); return x.width && x.left < q.right && x.right > q.left && x.top < q.bottom && x.bottom > q.top; }).map((e) => e.id || e.textContent.trim().slice(0, 40));
+      r({ docked: b.classList.contains("docked"), at: b.parentElement.closest("#home") ? "Home" : nav.contains(b) ? "side" : b.parentElement.closest("main") ? "chat" : b.parentElement.tagName, seen: q.width > 40 && q.left >= 0 && q.right <= innerWidth, over });
+    }, 400))`));
+    await P.ev(`(document.querySelector("#brand").click(), true)`);
+    await seen(`document.body.classList.contains("home-empty")`);
+    for (const [w, h] of [[1400, 900], [390, 844]]) { const x = await bar(w, h); ok(x.docked && x.at === "Home" && x.seen && !x.over.length, `a connected agent, on Home, ${w} wide: what it may do is in Home's own row, over nothing`, x); }
+    await bar(1400, 900);
+    await P.ev(`(document.querySelector('#home [data-home="notebook"]').click(), true)`);
+    await seen(`document.body.classList.contains("has-artifact") && !!document.querySelector("#artifacts iframe, #artifacts .cell, #artifacts .tab")`);
+    const f = await bar(1400, 900);
+    ok(f.docked && f.at === "side" && f.seen && !f.over.length, "…with a file open on its own: in the side panel, over nothing", f);
+    await P.send("Emulation.clearDeviceMetricsOverride");
+  } finally { A.stop?.(); }
 
   // ---- the stand-in: for tests on this device, and nowhere else on the new page
   const answers = async () => { await write("What can you do?"); await enter(); return seen(`document.querySelectorAll("#log .turn").length > 0`, 3000); };
