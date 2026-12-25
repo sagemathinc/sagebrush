@@ -10,7 +10,7 @@
 //
 // Each document's current generation is asked for once per chain head, and minted at most once at a time; a
 // generation's CEK is unwrapped once. A failure caches nothing, and DocSync stops the notebook on it ("e2e").
-import type { DocKeys, KeyGeneration } from "./doc-seal.ts";
+import { KEYS_UNREAD, type DocKeys, type KeyGeneration } from "./doc-seal.ts";
 import type { EpochKeys } from "./e2e/keys.ts";
 import { mintDocCek, unwrapDocCek, type CekPlace } from "./e2e/doc-cek.ts";
 import { hex } from "./e2e/bytes.ts";
@@ -36,8 +36,15 @@ export function docKeys(src: { epochs: AccountEpochs; declarations: DocDeclarati
   const opened = new Map<string, Promise<CryptoKey>>();
 
   const keysOf = async (n: number): Promise<EpochKeys> => {
-    const k = await epochs.epochKeys(n);
-    if (!k) throw new Error(`e2e: this device doesn't hold epoch ${n}'s keys`);
+    let k: EpochKeys | null = null, why = "";
+    try {
+      k = await epochs.epochKeys(n);
+    } catch (e) {
+      // (the network's failures only: keys that don't verify are refused as before)
+      if (!(e instanceof TypeError) && !/^(Timeout|Abort|Network)Error$/.test((e as Error)?.name ?? "")) throw e;
+      why = `: ${(e as Error).message}`;
+    }
+    if (!k) throw Object.assign(new Error(`e2e: this device doesn't hold epoch ${n}'s keys${why}`), { code: KEYS_UNREAD });
     return k;
   };
   const place = (d: { document: string; cekId: string; keyEpoch: number }): CekPlace => ({ account, document: d.document, cekId: d.cekId, keyEpoch: d.keyEpoch });

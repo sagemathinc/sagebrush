@@ -87,7 +87,7 @@ if (CLOUD) {
 } else ref = new ReferenceServer();
 // (each device's session, as its Cookie header's name=value)
 const signIn = async () => (CLOUD ? await cloud.signIn(ACCOUNT) : `${SESSION_COOKIE}=${ref.signIn(ACCOUNT)}`);
-const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), N: await signIn(), P: await signIn(), R2: await signIn(), Q: await signIn() };
+const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), L: await signIn(), N: await signIn(), P: await signIn(), R2: await signIn(), Q: await signIn() };
 // (sync on for the account, as its first device's enable does: off, the server refuses every hello `readonly`)
 const enabled = await (CLOUD ? cloud.enable(sessions.A) : ref.fetch(new Request("http://ref/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions.A } }))).then((r) => r.json());
 if (enabled.state !== "active") { emit.enableFail(enabled); process.exit(1); }
@@ -1534,7 +1534,7 @@ try {
   // K. The same with each device's own key provider (doc-keys.ts, as a page gives one): fixture epochs, and one
   // declaration store the devices share (the front's, standing for the sealed index). H and I hold epochs 1 and 2;
   // J holds only epoch 1. No device is given a generation: each comes from the store.
-  const KFILLS = { 1: 0x51, 2: 0x52 };
+  const KFILLS = { 1: 0x51, 2: 0x52, 3: 0x53 };
   const Hd = await device("H"), Id = await device("I"), Jd = await device("J");
   await Hd.call("useDocKeys", E2E_ACCT, KFILLS);
   await Id.call("useDocKeys", E2E_ACCT, KFILLS);
@@ -1580,9 +1580,31 @@ try {
   await Jd.call("connect", "J", ACCOUNT);
   await Jd.call("kick", NK, true);
   await Jd.call("idle");
+  check(!(await Jd.call("stopped"))[NK], "K-3: …not stopped at the first try: the keys may only not be had yet");
+  // (asked again a few times, then stopped)
+  for (let i = 0; i < 100 && !(await Jd.call("stopped"))[NK]; i++) await sleep(100);
   const [js3, jr3] = [await Jd.call("stopped"), await Jd.call("record", NK)];
   check(js3[NK]?.code === "e2e" && /epoch 2's keys/.test(js3[NK]?.detail ?? "") && !(jr3?.codes ?? "").includes("SECRET-K2"), "K-3: a device without epoch 2's keys refuses the notebook's epoch-2 slice (e2e), and never shows that edit: " + J(js3[NK]));
-  for (const d of [Hd, Id, Jd]) await d.call("disconnect");
+  // K-4: keys that can't be read for a moment (no answer): the notebook isn't stopped, neither sending nor receiving, and
+  // goes on by itself
+  const Ld = await device("L");
+  await Ld.call("useDocKeys", E2E_ACCT, KFILLS);
+  await Ld.call("setChain", "h2", 2);
+  await Ld.call("connect", "L", ACCOUNT);
+  await Ld.call("unreadNext", 4);
+  await Ld.call("kick", NK, true);
+  const now4 = async (d) => (await d.call("record", NK).catch(() => null))?.codes ?? "";
+  for (let i = 0; i < 100 && !(await now4(Ld)).includes("SECRET-K2"); i++) await sleep(100);
+  const [ls4, lr4, left4] = [await Ld.call("stopped"), await now4(Ld), await Ld.call("unreadLeft")];
+  check(!ls4[NK] && lr4 === J([["a", "SECRET-K2"], ["b", "SECRET-I1"]]) && left4 === 0, "K-4: keys not read for a moment: the notebook is asked for again, and comes: " + J([ls4[NK], lr4, left4]));
+  // (a new epoch, whose keys the next sealing asks for)
+  for (const d of [Hd, Ld]) await d.call("setChain", "h3", 3);
+  await Ld.call("open", NK);
+  await Ld.call("unreadNext", 3);
+  check(await Ld.call("edit", NK, [["a", "SECRET-K2"], ["b", "SECRET-L4"]]) === true, "K-4: L's edit saved");
+  for (let i = 0; i < 100 && !(await now4(Hd)).includes("SECRET-L4"); i++) await sleep(100);
+  check((await now4(Hd)).includes("SECRET-L4") && !(await Ld.call("stopped"))[NK] && (await Ld.call("unreadLeft")) === 0, "K-4: …and one that couldn't be sealed at once goes: " + J([await now4(Hd), (await Ld.call("stopped"))[NK], await Ld.call("unreadLeft")]));
+  for (const d of [Hd, Id, Jd, Ld]) await d.call("disconnect");
 
   progress("case C");
   // C. A cleared notebook, opened on a device that has never synced it: the server's seq keeps counting across a
