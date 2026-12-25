@@ -134,19 +134,35 @@ bounded on Cloudflare").
 
 `smoke.mjs` checks the relay on the live site: a token, a host that registers with it, a pairing from the page, a call, the
 token's revoke, and that a socket which never says anything is closed at its deadline (10 s) and not later, which Miniflare
-can't show for Cloudflare. It cleans up after itself, and prints the query for the metering (`relay_usage`), to run in the
-site's database.
+can't show for Cloudflare. It cleans up after itself.
 
-On DEV, signed in as the end-to-end check's account, with a headless Chrome as the person's browser:
+**The metering** (`relay_usage`) is in the site's database, which the check can't read. Run this there before the check and
+again after it: `pipes` must have grown by at least the number the check prints, and both byte counts must have grown.
 
-    DEV_AUTH_TOKEN=... CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs
+    SELECT COALESCE(SUM(pipes), 0) AS pipes, COALESCE(SUM(bytes_up), 0) AS bytes_up, COALESCE(SUM(bytes_down), 0) AS bytes_down
+    FROM relay_usage WHERE account_id = '5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5'
+
+That's DEV's check account. For a person's own, `account_id = (SELECT account_id FROM relay_tokens WHERE id = '...')` with
+the id of the token they made. It adds up all the account's days, so a run across midnight UTC counts the same.
+
+On DEV, a person dispatches `cloud-dev.yml` with mode `dev-probe` and probe `host-relay`. It signs in as the end-to-end
+check's account for five minutes (`dev-session.mjs`, the only one that has DEV's sign-in token), runs the check with a
+headless Chrome as the person's browser, and signs out. A session longer than that, or a sign-out that isn't answered
+with 200, fails the run:
+
+    DEV_AUTH_TOKEN=... node web/cloud/hostrelay/dev-session.mjs open FILE
+    SMOKE_SESSION=FILE CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs
+    node web/cloud/hostrelay/dev-session.mjs close FILE
 
 On production, where there is no test sign-in (and on DEV without its token), with a person whose account is on the list:
 
 1. Signed in on `https://sagebrush.space`, they make a relay token (`POST /api/relay/v1/tokens` with `{"label": "smoke
    test"}`, from the site's own page).
-2. They run it with that token in the environment, open the pairing link it prints in the same browser, and press Pair:
+2. They run it with that token in the environment, open the pairing link it prints in a private window (signed in
+   there with that account), press Pair, and close the window:
 
        SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link
 
+   Paired in a usual browser instead, that browser keeps a host that no longer exists: under Hosts on the Agents page,
+   press Forget beside "relay smoke test".
 3. They revoke the token (`POST /api/relay/v1/tokens/revoke` with its `id`).
