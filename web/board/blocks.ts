@@ -38,7 +38,7 @@ const BLANK = /^[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const MATH = /^ {0,3}(\$\$|\\\[)/;
 const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
-const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+|(?=\n)|$)/;
 const QUOTE = /^ {0,3}>/;
 const starts = (l: string) => FENCE.test(l) || MATH.test(l) || HEADING.test(l) || ITEM.test(l) || QUOTE.test(l);
 
@@ -382,7 +382,8 @@ export class BlockEditor {
       else if (at < from || !v || (at === from && (left || at < end || words.endsWith("\n")))) { above = changed(above, at, 0, words); left ||= !v; }
       else under(at - end, 0, words);
     }
-    if (back) {
+    // (what's written in was taken out whole: that is the empty one now, and one is enough)
+    if (back && !(left && own && !own.src)) {
       // (what's written in is one of those above it, or below)
       const all = own ? [...above, own, ...below] : above, k = back.last ? all.length : back.over ? all.indexOf(back.over) + 1 : 0, w = own ? all.indexOf(own) : -1;
       if (k || !back.over) {
@@ -407,6 +408,7 @@ export class BlockEditor {
     this.active = written ? this.blocks.indexOf(written) : -1;
     this.kept = !!written;
     this.offset = undefined;
+    for (let k = 1; k < this.blocks.length; k++) this.part(k - 1);
     // (only what came or went is drawn: the box never leaves the page, which would end its focus)
     this.views = this.blocks.map((b) => views.get(b) ?? this.view(b));
     const here = new Set<Element>(this.views);
@@ -521,6 +523,8 @@ export class BlockEditor {
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
     this.views.splice(i, 1, ...views);
+    this.part(i - 1); // (blank lines at its ends may have been all there was between them)
+    this.part(i + now.length - 1);
     if (now.length !== 1) this.o.onChange?.(this.value);
     return keep > i ? keep + now.length - 1 : keep;
   }
@@ -534,7 +538,7 @@ export class BlockEditor {
       if (i && !now[0].src) { const { sep } = now.shift()!; this.blocks[i - 1].sep += sep; if (e?.own === this.blocks[i - 1]) e.sep += sep; }
       const last = now[now.length - 1];
       if (e && e.own === this.blocks[i + 1]) last.sep = apart((e.sep = last.sep + e.sep));
-      else if (i < this.blocks.length - 1) last.sep += b.sep;
+      else if (i < this.blocks.length - 1 || b.sep) last.sep += b.sep; // (Enter: the new one isn't there yet)
       else { last.src += last.sep; last.sep = ""; }
     }
     this.blocks.splice(i, 1, ...now);
@@ -552,8 +556,28 @@ export class BlockEditor {
     fitHeight(this.ta);
   }
 
+  // The words above and below where blocks k and k+1 meet show as two blocks, so they are two in the text as well: a
+  // paragraph written right under a list item, say, is no part of it.
+  private part(k: number) {
+    const bs = this.blocks, e = this.empty, r = e && !e.own.src ? bs.indexOf(e.own) : -1;
+    let i = k, j = k + 1;
+    while (i >= 0 && !bs[i].src.trim()) i--;
+    while (j < bs.length && !bs[j].src.trim()) j++;
+    if (i < 0 || j >= bs.length) return;
+    // (the empty one to write in is no part of the text)
+    let gap = /\s*$/.exec(bs[i].src)![0];
+    for (let m = i; m < j; m++) gap += (m > i ? bs[m].src : "") + (m === r ? "" : m + 1 === r ? e!.sep : bs[m].sep);
+    gap += /^\s*/.exec(bs[j].src)![0];
+    if (/\n[ \t]*\n/.test(gap) || (gap.includes("\n") && (kindOf(bs[j].src.trimStart()) !== "paragraph" || /code|math|heading/.test(kindOf(splitBlocks(bs[i].src).at(-1)!.src))))) return;
+    const at = i + 1 === r ? e! : bs[i];
+    at.sep = apart(at.sep);
+    this.offset = undefined;
+  }
   private input() {
-    this.blocks[this.active].src = this.ta.value;
+    const i = this.active;
+    this.blocks[i].src = this.ta.value;
+    this.part(i - 1);
+    this.part(i);
     this.came = false;
     this.paint();
     this.o.onChange?.(this.value);
@@ -677,6 +701,7 @@ export class BlockEditor {
       a.sep = b.sep;
       this.blocks.splice(j + 1, 1);
       this.active = -1;
+      this.part(j);
       this.renderAll();
       this.activate(j, Infinity);
       this.o.onChange?.(this.value);
@@ -687,6 +712,8 @@ export class BlockEditor {
     a.sep = b.sep;
     this.blocks.splice(j + 1, 1);
     this.active = -1;
+    this.part(j - 1);
+    this.part(j);
     this.renderAll();
     this.activate(j, at);
     this.o.onChange?.(this.value);

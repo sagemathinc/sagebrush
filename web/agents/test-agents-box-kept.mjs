@@ -43,6 +43,29 @@ async function random(seed, steps) {
     ed.blocks.slice(0, ed.active).forEach((b, i) => { if (b !== e?.own) k += b.src.length + (e && ed.blocks[i + 1] === e.own ? e.sep : b.sep).length; });
     return k;
   };
+  /** two blocks that show as two are two in the text: null, or the first pair that isn't (after code that isn't closed: a line break) */
+  const joined = (t) => {
+    let k = 0, up = null;
+    for (const { src } of ed.blocks) {
+      const w = src.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
+      if (!w.trim()) continue;
+      const at = t.indexOf(w, k), gap = t.slice(k, at);
+      if (at < 0 || gap.trim()) return ["not there", src];
+      if (up !== null && !(gap.includes("\n") && (cuts(up + gap + w) === cuts(up) + cuts(w) || cuts(`${up}\n\nq`) === cuts(up)))) return [up, gap, w];
+      k = at + w.length; up = w;
+    }
+    return null;
+  };
+  /** `got` is `want`; or, where nothing in that would keep the block written in (`lo` to `hi`) and the next one two, that with a blank line there */
+  const apart = (got, want, lo, hi) => {
+    if (got === want) return true;
+    // (every place among the blanks at either end)
+    const at = [lo, hi].map((i) => {
+      const up = /\s*$/.exec(want.slice(0, i))[0].length, down = /^\s*/.exec(want.slice(i))[0].length;
+      return i <= up || i + down === want.length || /\n[ \t]*\n/.test(want.slice(i - up, i + down)) ? [[i, ""]] : Array.from({ length: up + down + 1 }, (_, k) => i - up + k).flatMap((k) => [[k, ""], [k, "\n"], [k, "\n\n"]]);
+    });
+    return at[0].some(([i, x]) => at[1].some(([j, y]) => i <= j && got === want.slice(0, i) + x + want.slice(i, j) + y + want.slice(j)));
+  };
   ed.focusAt(0);
   for (let n = 0; n < steps; n++) {
     const v = ed.value, k = rnd(14), F = ed.field, was = F?.value, s = F?.selectionStart, e = F?.selectionEnd, at = F ? place() : null;
@@ -51,7 +74,7 @@ async function random(seed, steps) {
       const t = pick(["a", "b", " ", "a", "  ", "\n", "go"]);
       log.push(["type", t, s, e]);
       document.execCommand(t === "\n" ? "insertLineBreak" : "insertText", false, t);
-      if (at !== null) { const want = v.slice(0, at + s) + t + v.slice(at + e); if (ed.value !== want) return bad("typed", want); }
+      if (at !== null) { const want = v.slice(0, at + s) + t + v.slice(at + e); if (!apart(ed.value, want, at, at + was.length + t.length - (e - s))) return bad("typed", want); }
       else if (F.value !== t || ed.value.length < v.length + t.length || ed.value.length > v.length + t.length + 4) return bad("typed in the empty one");
     } else if (k === 4 && F) {
       const a = rnd(was.length + 1), b = rnd(2) ? a : rnd(was.length + 1);
@@ -61,11 +84,21 @@ async function random(seed, steps) {
       const a = s === e ? s - 1 : s;
       log.push(["delete", a, e]);
       document.execCommand("delete");
-      if (e - a < was.length && ed.value !== v.slice(0, at + a) + v.slice(at + e)) return bad("deleted");
+      if (e - a < was.length && !apart(ed.value, v.slice(0, at + a) + v.slice(at + e), at, at + was.length - (e - a))) return bad("deleted");
     } else if (k === 6 && F && s === was.length && s === e) {
+      const item = /^[ \t]*([-*+]|\d+[.)])(?=[ \t\n]|$)/.exec(was)?.[1], bare = item && was.trim() === item;
       log.push(["enter"]);
-      F.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-      if (!ed.value.startsWith(at === null ? "" : v.slice(0, at).trimEnd())) return bad("enter");
+      // (in code that isn't closed it's the browser's, a line break, which a made event doesn't do)
+      if (F.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))) { if (ed.value !== v) return bad("enter in code"); continue; }
+      // (the whole text: a paragraph more there, or an item, blanks at the ends aside)
+      const want = at === null ? v : bare ? v.slice(0, at) + v.slice(at + was.length) : `${v.slice(0, at)}${item ? was.replace(/(?:\n[ \t]*)+$/, "") : was}${item && ed.field.value ? `\n${ed.field.value}` : "\n\n"}${v.slice(at + was.length)}`;
+      const parts = (t) => t.split(/\n(?:[ \t]*\n)+|\n(?=[ \t]*(?:[-*+]|\d+[.)])(?:\s|$))/).map((l) => l.trim()).filter(Boolean).join("\n\n");
+      if (parts(ed.value) !== parts(want)) return bad("enter", want);
+    } else if (k === 6 && F && !s && !e && ed.active) {
+      log.push(["backspace", was]);
+      F.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+      const words = (t) => t.replace(/[\s#-]+/g, "");
+      if (words(ed.value) !== words(v)) return bad("backspace");
     } else if (k === 7) {
       const i = rnd(ed.views.length);
       log.push(["to", i]);
@@ -95,12 +128,14 @@ async function random(seed, steps) {
       const inside = !gone && at !== null && a > at && a < at + was.length, hit = gone && at !== null && a < at + was.length && a + gone > at;
       ed.putBeside(a, gone, w);
       const want = inside ? `${v.slice(0, at)}${w.replace(/^\n+|\n+$/g, "")}\n\n${v.slice(at)}` : v.slice(0, a) + w + v.slice(a + gone);
-      if (ed.value !== want) return bad("put", want);
+      if (inside ? !apart(ed.value, want, at, v.length) : ed.value !== want) return bad("put", want);
       if (F && (ed.field !== F || document.activeElement !== F)) return bad("the field");
       if (F && !hit && (F.value !== was || F.selectionStart !== s || F.selectionEnd !== e)) return bad("the selection", [F.value, F.selectionStart, F.selectionEnd]);
       if (ed.el.children.length !== ed.blocks.length || [...ed.el.children].some((c, i) => c !== ed.views[i]) || (F && ed.views[ed.active] !== F.parentNode)) return bad("what's shown");
-      if (rnd(4) === 0) { F?.blur(); if (ed.value !== want) return bad("left after it"); if (rnd(3)) ed.focus(rnd(2) ? "end" : "start"); }
+      if (rnd(4) === 0) { const now = ed.value; F?.blur(); if (ed.value !== now) return bad("left after it"); if (rnd(3)) ed.focus(rnd(2) ? "end" : "start"); }
     }
+    const one = joined(ed.value);
+    if (one) return bad("two blocks, one in the text", one);
     if (n % 40 === 0) await new Promise((r) => setTimeout(r, 0));
   }
   return null;
@@ -114,7 +149,7 @@ const B = await browser();
 try {
   const P = await B.tab(), H = hands(P);
   await P.ev(`(document.body.innerHTML = '<div id="editor"></div>', window.__mb = URL.createObjectURL(new Blob([${J(code)}], { type: "text/javascript" })), true)`);
-  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor }) => { const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
+  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor, splitBlocks }) => { window.cuts = (t) => splitBlocks(t).length; const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
   const put = (at, gone, words = "") => P.ev(`(ed.putBeside(${at}, ${gone}, ${J(words)}), true)`);
   const value = () => P.ev(`ed.value`), blur = () => P.ev(`(document.activeElement.blur(), ed.value)`);
   const select = (a, b, way = "forward") => P.ev(`(${FIELD}.setSelectionRange(${a}, ${b}, ${J(way)}), true)`);
@@ -146,6 +181,25 @@ try {
   ok((await value()) === "msg\n\nmine\n\n  X" && (await blur()) === "msg\n\nmine\n\n  X", "a new paragraph's own spaces are there once", await value());
   await start("mine", 4); await H.key("Enter"); await H.key("Enter"); await put(0, 0, "first\n\n"); await put(5, 0, "\n\nsecond"); await H.type("X");
   ok((await value()) === "first\n\nsecond\n\nmine\n\n\n\nX" && (await blur()) === (await value()), "empty paragraphs made with Enter stay", await value());
+  for (const [what, v, at, w] of [["before them", "mine", 4, "one.\n\n"], ["below them", "", 0, "one."]]) {
+    await start(v, at); await put(0, 0, w); if (!v) await H.type("mine"); await H.key("Enter"); await H.type("X");
+    ok((await value()) === "one.\n\nmine\n\nX" && (await blur()) === "one.\n\nmine\n\nX", `Enter as words had come, in a paragraph begun ${what}: a new one`, await value());
+  }
+  await start("- a", 3); await H.key("Enter"); await H.key("Enter"); await H.type("b");
+  ok((await value()) === "- a\n\nb" && (await blur()) === "- a\n\nb", "a list ended with Enter in an empty item: what's typed then is a paragraph of its own", await value());
+  await start("- a", 3); await H.key("Enter"); await H.key("Backspace"); await H.key("Backspace"); await H.type("b");
+  ok((await value()) === "- a\n\nb" && (await blur()) === "- a\n\nb", "…or with Backspace", await value());
+  await start("- a", 3); await H.key("Enter"); await H.type("b"); await H.key("Enter"); await H.type("c");
+  ok((await value()) === "- a\n- b\n- c", "…and a list's items stay right under each other", await value());
+  await start("-\nab", 4); await H.key("Enter"); await H.type("X");
+  ok((await value()) === "-\nab\n- X", "…and one whose words begin on its second line has a next one too", await value());
+  for (const [first, want] of [["gone.", "X\n\nmine"], ["mine", "gone.\n\nX"]]) {
+    await start("", 0); await put(0, 0, "mine"); await put(0, 0, "gone.\n\n"); await P.ev(`(ed.activate(ed.blocks.findIndex((b) => b.src === ${J(first)}), 1e9), true)`);
+    await put(first === "gone." ? 0 : 5, first === "gone." ? 7 : 6, ""); await H.type("X");
+    ok((await value()) === want && (await blur()) === want, `two messages back, "${first}" pressed and then gone: what's typed is a paragraph of its own`, await value());
+  }
+  await start("- apples", 8); await put(0, 0, "msg\n\n"); await H.key("Enter"); await H.type("oranges");
+  ok((await value()) === "msg\n\n- apples\n- oranges" && (await blur()) === "msg\n\n- apples\n- oranges", "Enter in a list as words had come: the next item, on a line of its own", await value());
   await start("", 0); await H.type("\nnew"); await put(0, 0, "returned\n\n");
   ok((await value()) === "returned\n\n\nnew" && (await blur()) === "returned\n\n\nnew", "line breaks typed at a block's start stay, also once it's left", await value());
   await start("", 0); await H.type("\n"); await put(0, 0, "one.\n\n"); await H.type("X");
@@ -375,6 +429,15 @@ await withHostLine(async (T) => {
   const h3 = await sentAs();
   ok(h3 === "first\n\nsecond\n\nmine\n\n\n\nX", "…and the empty paragraphs made with Enter are sent", h3);
 
+  // (what shows as two is two: in the draft kept, and in what is sent)
+  /** (once `last`, typed last, is in it) */
+  const stored = async (last) => { const at = `(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${J(c)}] ?? "")`; await T.run(1000); await T.seen(`${at}.includes(${J(last)})`, 5000); return P.ev(at); };
+  for (const [mine, next, want] of [["mine", "next", "msg\n\nmine\n\nnext"], ["- apples", "oranges", "msg\n\n- apples\n- oranges"]]) {
+    await away("msg"); await H.type(mine); await refuse(1); await H.key("Enter"); await H.type(next);
+    const d = await stored(next), h = await sentAs();
+    ok(d === want && h === want, `Enter once a message is back, after "${mine}": what's typed then is apart from it, kept and sent`, [d, h]);
+  }
+
   // (one taken back, which had arrived after all: it leaves the box from above what's being typed)
   let late = null;
   T.at["chat.send"] = (_, real) => new Promise((r) => { late = () => r(real()); });
@@ -395,6 +458,87 @@ await withHostLine(async (T) => {
   got = await box();
   ok(there && in1 === "gone." && left && got.trimEnd() === "mine" && await same(P), "a message taken back that had arrived leaves the box between two keys: what's typed stays", { there, in1, left, got });
   await empty();
+  // (two sent: the second refused, the first taken back and pressed, and then it had arrived after all)
+  const lates = [], tolds = [], md = false;
+  T.at["chat.send"] = (raw, real) => new Promise((r) => lates.push({ text: raw.text, real: () => r(real()), refuse: () => r({ error: { code: -32000, message: "not now" } }) }));
+  T.at["chat.cancel"] = (_, real) => new Promise((r) => tolds.push(() => r(real())));
+  for (const [i, t] of ["gone.", "mine"].entries()) { await write(); await H.type(t); await H.key("Enter", 8); for (const t0 = Date.now(); lates.length <= i && Date.now() - t0 < 10_000; ) await sleep(10); }
+  lates[1].refuse(); await T.seen(`/mine/.test(document.querySelector("#editor").innerText)`, 5000);
+  await T.run(60_000, `!!${back}`); await P.ev(`(${back}?.click(), true)`);
+  const there2 = await T.seen(`/gone\\./.test(document.querySelector("#editor").innerText)`, 5000);
+  const on = await P.ev(`(() => { const r = [...document.querySelectorAll("#editor .mb-block")].find((b) => b.innerText.trim() === "gone.").getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) { await P.send("Input.dispatchMouseEvent", { type, ...on, button: "left", clickCount: 1 }); await sleep(30); }
+  lates[0].real(); for (const t = Date.now(); !tolds.length && Date.now() - t < 5000; ) await sleep(20);
+  tolds.forEach((f) => f());
+  const left2 = await T.seen(`!/gone\\./.test(document.querySelector("#editor").innerText)`, 10_000);
+  await H.type("X");
+  const d2 = await stored("X"), shows2 = (await box()).split(/\n{2,}/).filter((t) => t.trim()).join("\n\n"), h2b = await sentAs();
+  ok(there2 && left2 && ["X\n\nmine", "mine\n\nX"].includes(shows2) && d2.trim() === shows2 && h2b === shows2, "one taken back, pressed, and then there after all: what's typed is apart from the message beside it, as it shows, kept and sent", { there2, left2, shows2, d2, h2b });
+  // (at random: typed, Enter, Backspace, pressed, while messages come back, are taken back, and arrive after all. What the
+  //  box shows as so many paragraphs and list items are those in the draft kept and in what is sent, in that order)
+  {
+    const lines = (t) => t.split("\n").map((l) => l.replace(/^[\s\u2022-]+/, "").trim()).filter(Boolean);
+    const parts = (t) => t.split(/\n(?:[ \t]*\n)+|\n(?=[ \t]*-(?: |$))/).map((l) => l.replace(/^[\s-]+/, "").trim()).filter(Boolean);
+    const shown = async () => lines(await box()), flat = (l) => l.join("");
+    const without = (l, x) => { const i = l.indexOf(x); return [...l.slice(0, i), ...l.slice(i + 1)]; };
+    let x = (SEED * 2654435761 + 99) >>> 0, wrong = null, n = 0, steps = 0;
+    const rnd = (k) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % k; };
+    for (let round = 0; round < Math.max(6, Math.min(40, ROUNDS / 10)) && !wrong; round++) {
+      const log = [], bad = (why, more) => { wrong ??= { round, why, log: log.slice(-12), ...more }; };
+      const press = async () => { const i = rnd(8); await P.ev(md ? `(() => { const l = [...${FIELD}.children], e = l[${i} % l.length], r = document.createRange(); ${FIELD}.focus(); r.selectNodeContents(e); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); })()`
+        : `(() => { const l = [...document.querySelectorAll("#editor .mb > *")], e = l[${i} % l.length]; if (!e.querySelector("textarea")) e.click(); const f = ${FIELD}; f.focus(); f.setSelectionRange(1e6, 1e6); })()`); };
+      /** something the person does, and what the box shows then */
+      const hand = async () => {
+        const k = rnd(9), was = await shown();
+        if (!await P.ev(`!!${FIELD} && document.activeElement === ${FIELD}`)) { await write(); log.push("write"); }
+        if (k < 3) {
+          const w = `${rnd(5) ? "" : "- "}w${++n}z`;
+          log.push(w);
+          await H.type(w);
+          const now = await shown(), t = lines(w)[0], at = now.findIndex((l) => l.includes(t)), rest = now[at]?.replace(w, "").replace(t, "").trim();
+          if (at < 0 || (now.length === was.length ? was.some((l, i) => l !== (i === at ? rest : now[i])) : flat(without(now, now[at])) !== flat(was))) bad("typed", { was, now });
+        } else if (k < 6) { log.push("Enter"); await H.key("End"); await H.key("Enter"); const now = await shown(); if (now.join("|") !== was.join("|")) bad("Enter", { was, now }); }
+        else if (k < 7) { log.push("Backspace"); await H.key("Backspace"); const now = await shown(); if (flat(was).replace(/\s/g, "").length - flat(now).replace(/\s/g, "").length > 1) bad("Backspace", { was, now }); }
+        else { log.push("press"); await press(); const now = await shown(); if (now.join("|") !== was.join("|")) bad("a press", { was, now }); }
+        steps++;
+      };
+      const texts = Array.from({ length: 4 }, () => `${rnd(4) ? "" : "- "}m${++n}z`);
+      lates.length = tolds.length = 0;
+      T.at["chat.send"] = (raw, real) => new Promise((r) => lates.push({ text: raw.text, real: () => r(real()), refuse: () => r({ error: { code: -32000, message: "not now" } }) }));
+      for (const [i, t] of texts.entries()) { await write(); await H.type(t); await H.key("Enter", 8); for (const t0 = Date.now(); lates.length <= i && Date.now() - t0 < 10_000; ) await sleep(10); }
+      const waiting = [...lates], coming = async (l, was) => {
+        const t = lines(l.text)[0];
+        for (const t0 = Date.now(); !(await shown()).includes(t) && Date.now() - t0 < 5000; ) await sleep(20);
+        const now = await shown();
+        if (without(now, t).join("|") !== was.join("|")) bad("come back", { t, was, now });
+      };
+      for (let i = 0; i < 2; i++) { for (let j = rnd(4); j--; ) await hand(); const [l] = waiting.splice(rnd(waiting.length), 1), was = await shown(); log.push(`refused ${l.text}`); l.refuse(); await coming(l, was); }
+      const doubts = (k) => `[...document.querySelectorAll("#log button")].filter((b) => b.textContent === "Take back").length === ${k}`;
+      await T.run(60_000, doubts(2));
+      for (const [k, l] of waiting.entries()) {
+        for (let j = rnd(4); j--; ) await hand();
+        const was = await shown(), told = tolds.length;
+        log.push(`taken back ${l.text}`);
+        await T.seen(doubts(2 - k), 5000); // (the one before is gone from the chat)
+        await P.ev(`(${back}?.click(), true)`); await coming(l, was);
+        for (let j = rnd(4); j--; ) await hand();
+        const t = lines(l.text)[0], mid = await shown(), arrives = rnd(3) > 0 && mid.includes(t) && !l.text.startsWith("-"); // (an item written on below is the person's by then)
+        if (arrives) { log.push(`arrived ${l.text}`); l.real(); }
+        for (const t0 = Date.now(); tolds.length <= told && Date.now() - t0 < 5000; ) await sleep(20);
+        tolds.slice(told).forEach((f) => f());
+        // (one that reaches the host only once it knows it was taken back: nothing comes of it)
+        if (!arrives) { l.real(); await sleep(50); const now = await shown(); if (now.join("|") !== mid.join("|")) bad("late, and taken back", { t, was: mid, now }); }
+        if (arrives) { for (const t0 = Date.now(); (await shown()).includes(t) && Date.now() - t0 < 5000; ) await sleep(20); const now = await shown(); if (without(mid, t).join("|") !== now.join("|")) bad("arrived after all", { t, was: mid, now }); }
+      }
+      for (let j = rnd(5); j--; ) await hand();
+      await write(); const end = `e${++n}z`; await H.type(end);
+      const now = await shown(), kept = parts(await stored(end)), went = parts(await sentAs() ?? "");
+      if (kept.join("|") !== now.join("|") || went.join("|") !== now.join("|")) bad("not what the box shows", { now, kept, went });
+      await empty();
+    }
+    ok(!wrong, "at random, messages refused, taken back, there after all, between a person's keys: what shows as so many paragraphs and items is so in the draft and in what is sent", wrong);
+    if (!wrong) console.log(`     (${steps} things done by the person)`);
+  }
   delete T.at["chat.cancel"];
   hold();
   sent = await ten("then");
