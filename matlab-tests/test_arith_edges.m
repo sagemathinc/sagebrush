@@ -72,6 +72,7 @@ A = [2 4; -9 -10]; N = A + 4*eye(2);
 show(norm(A^0.25 - (1+1i)*(eye(2) - N/16)) < 1e-12); show(norm(A^0.5 - 1i*[0.5 -1; 2.25 3.5]) < 1e-12);
 show(norm(A^1i - (-4)^1i*(eye(2) - 1i*N/4)) < 1e-12); show(norm(A^-1.5 * A^1.5 - eye(2)) < 1e-12);
 H = [-2 1+1i; 1-1i -2]; show(abs(norm(H^1i) - exp(-pi)) < 1e-14); show(norm(H^0.5 - 1i*sqrtm(-H)) < 1e-12);
+B = [1 1 0; 0 1 1; 1 0 1]; B = B*[-4 1 0; 0 -4 1; 0 0 -4]/B; X = sqrtm(B); L = logm(B); show([norm(X*X - B) norm(expm(L) - B)] < 1e-5); show(abs([trace(X) - 6i, trace(L) - log(64) - 3i*pi]) < 1e-4);
 X = [1 2i; 3 1]; D = [-1-1e-5i 2]; show(norm((X*diag(D)/X)^0.3 - X*diag(D.^0.3)/X) < 1e-10);
 % single ranges of one element; ranges that end just before or after a step
 show(single(1):single(0.5):single(1+2^-22)); show(single(1000000):single(1.5):single(1000001.375)); show(1:0.5:1+2^-52);
@@ -95,3 +96,12 @@ function refused(f)
     if isempty(e.identifier), fprintf('refused: %s\n', e.message); else, fprintf('refused: %s\n', e.identifier); end
   end
 end
+% fractional powers with eigenvalues near the cut: a double one at -4-0.25i, a normal matrix's pair, a pair beside a double -1
+C = {[2 4; -9 -10] - 0.25i*eye(2), [-1 8e-15; -8e-15 -1], blkdiag([0 1; -1 -2], [-1 0.05; -0.05 -1])};
+for k = 1:3, P = C{k}^0.5; show([round(real(trace(P))*1e4) round(imag(trace(P))*1e4)]); show(norm(P*P - C{k}) < 1e-9); end
+% a double -1 beside -1-1/128 (its pair is further apart than a double one's alone), a reflection with sensitive eigenvalues
+% -1 and 1, and its conjugate: powers, sqrtm and logm have the angle pi, by A = X^2 = expm(L) and the traces of the exact X, L
+r = 1 + 1/128; C = {[0 0 -r; 1 0 -(1+2*r); 0 1 -(2+r)], [-1-24i 24; 24-2i 1+24i], [-1+24i 24; 24+2i 1-24i]};
+warning('off', 'all');
+for k = 1:3, A = C{k}; P = {A^0.5, sqrtm(A), logm(A)}; show([norm(P{1}^2 - A) norm(P{2}^2 - A) norm(expm(P{3}) - A)] < 1e-9 * norm(A)); show(round(1e4 * [imag(trace(P{1})) imag(trace(P{2})) imag(trace(P{3}))])); end
+warning('on', 'all');

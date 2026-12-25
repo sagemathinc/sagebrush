@@ -734,6 +734,15 @@ def _unperm(F, p):
     return np.array(np.array(F[q])[:, q])
 
 
+def _off_cut(A, w, exact=None):
+    """(w, t) for the branch cut of log and sqrt (_matlab._cut_turn) where rounding left an eigenvalue in the third
+    quadrant, else (w, 0): a double one at -4 comes out as a pair about the axis, whose square roots are 2i and -2i. exact: eig's eigenvalues, if known"""
+    w = np.asarray(w, dtype=np.complex128)
+    if not np.any((np.real(w) < 0) & (np.imag(w) < 0)):
+        return w, 0.0
+    return _m._cut_turn(A, w, np.linalg.eig(A)[0] if exact is None else exact)
+
+
 def _finish_real(F, A, real):
     """F as the result for A: real when A is real and f(A) is real in exact arithmetic (real), F's imaginary
     parts then rounding errors"""
@@ -761,6 +770,8 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
         w, V = np.linalg._eig(A)
         w = np.asarray(w).astype(np.complex128)
         V = np.asarray(V).astype(np.complex128)
+        if cut and np.all(np.isfinite(w)):
+            w, _t = _off_cut(A, w, w)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
     if not cplx and cut and _neg_real(w):
@@ -792,10 +803,17 @@ def sqrtm(nargout, x):
         Q, T = _triangular_form(A)
         lam = np.array(np.diag(T))
         singular = bool(np.any(lam == 0))
+        # (T turned by the angle t, so that no eigenvalue is at the cut; its root turned back by t / 2)
+        w, t = _off_cut(A, lam)
+        if t:
+            lam = w
+            T = T * _cmath.exp(-1j * t)
         Z = None
         if singular:
             Z = _zeros_together(T)
         R = _back(Q, _sqrtm_tri(T), Z)
+        if t:
+            R = R * _cmath.exp(0.5j * t)
         X = _box(np.array(_finish_real(R, A, not _neg_real(lam)).T))
     X = _as_input(X, x)
     if singular and nargout < 2:
@@ -919,12 +937,20 @@ def _logm(A):
     negative real axis)"""
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
-    if np.any(lam == 0):
+    singular = np.any(lam == 0)
+    w, t = _off_cut(A, lam)
+    if t:
+        # (log(A) = log(exp(-i t) A) + i t, with no eigenvalue at the cut)
+        lam = w
+        T = T * _cmath.exp(-1j * t)
+    if singular:
         F, Z, ok, _t = _parlett(T, _deriv_log, _close_log, _EPS, 250)
         F = _back(Q, F, Z)
     else:
         F, ok = _logm_tri(T)
         F = _back(Q, F)
+    if t:
+        F = F + 1j * t * np.eye(A.shape[0])
     return _finish_real(F, A, not _neg_real(lam)), ok, _on_cut(lam)
 
 
