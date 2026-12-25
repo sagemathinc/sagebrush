@@ -424,6 +424,9 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
+            if not rev and _np.is_rational(other):
+                # (a Sage Rational: as the scalar's array of no dimensions takes it)
+                return getattr(array(self), py or "__mul__")(other)
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -460,6 +463,8 @@ def _arith(cls):
     rfd, rrm = _binop("floor_divide", True, "__rfloordiv__"), _binop("remainder", True, "__rmod__")
     def divmod_(f, g, rev=False):
         def h(self, o):
+            if not rev and type(o) not in _NO_HOOK and _np.is_rational(o):
+                return array(self).__divmod__(o)
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
                 return r
@@ -1667,6 +1672,9 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             elif dtype.kind in "biufc":
                 # (an empty array reads no value)
                 fill_value = 0 if 0 in dims else _np.array(fill_value, dtype)
+    if given and dtype.kind == "U" and _np.is_rational(fill_value):
+        # (a Sage Rational: the text NumPy's array of it holds, '0.5'; an array with no elements reads no value)
+        fill_value = "" if 0 in dims else _np.array(fill_value, dtype).item()
     if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
             and (isinstance(fill_value, dict) or not hasattr(type(fill_value), "__getitem__")) \
             and not hasattr(fill_value, "__array__") and dtype.kind in ("U", "S"):

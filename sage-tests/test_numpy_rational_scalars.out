@@ -1,0 +1,2086 @@
+# a NumPy number on the left: as an array of no dimensions
+i8 + h -> 2.5 float64
+i8 - h -> 1.5 float64
+i8 * h -> 1.0 float64
+i8 / h -> 4.0 float64
+i8 // h -> 4.0 float64
+i8 % h -> 0.0 float64
+i8 divmod h -> (4.0 float64, 0.0 float64)
+i8 == h -> False bool
+i8 != h -> True bool
+i8 < h -> False bool
+i8 <= h -> False bool
+i8 > h -> True bool
+i8 >= h -> True bool
+i8 ** h -> 1.4142135623730951 float64
+i8 + q -> -0.3333333333333335 float64
+i8 - q -> 4.333333333333334 float64
+i8 * q -> -4.666666666666667 float64
+i8 / q -> -0.8571428571428571 float64
+i8 // q -> -1.0 float64
+i8 % q -> -0.3333333333333335 float64
+i8 divmod q -> (-1.0 float64, -0.3333333333333335 float64)
+i8 == q -> False bool
+i8 != q -> True bool
+i8 < q -> False bool
+i8 <= q -> False bool
+i8 > q -> True bool
+i8 >= q -> True bool
+i8 + z -> 6 int64
+i8 - z -> -2 int64
+i8 * z -> 8 int64
+i8 / z -> 0.5 float64
+i8 // z -> 0 int64
+i8 % z -> 2 int64
+i8 divmod z -> (0 int64, 2 int64)
+i8 == z -> False bool
+i8 != z -> True bool
+i8 < z -> True bool
+i8 <= z -> True bool
+i8 > z -> False bool
+i8 >= z -> False bool
+i8 ** z -> 16 int64
+i8 + o -> 2 int64
+i8 - o -> 2 int64
+i8 * o -> 0 int64
+i8 / o -> inf float64
+i8 // o -> 0 int64
+i8 % o -> 0 int64
+i8 divmod o -> (0 int64, 0 int64)
+i8 == o -> False bool
+i8 != o -> True bool
+i8 < o -> False bool
+i8 <= o -> False bool
+i8 > o -> True bool
+i8 >= o -> True bool
+i8 ** o -> 1 int64
+i8 == w -> False bool
+i8 != w -> True bool
+i8 < w -> True bool
+i8 <= w -> True bool
+i8 > w -> False bool
+i8 >= w -> False bool
+i8 + big -> 1180591620717411303426 Rational
+i8 - big -> -1180591620717411303422 Rational
+i8 * big -> 2361183241434822606848 Rational
+i8 / big -> 1/590295810358705651712 Rational
+i8 // big -> 1/590295810358705651712 Rational
+i8 divmod big -> TypeError
+i8 == big -> False bool
+i8 != big -> True bool
+i8 < big -> True bool
+i8 <= big -> True bool
+i8 > big -> False bool
+i8 >= big -> False bool
+i4 + h -> 3.5 float64
+i4 - h -> 2.5 float64
+i4 * h -> 1.5 float64
+i4 / h -> 6.0 float64
+i4 // h -> 6.0 float64
+i4 % h -> 0.0 float64
+i4 divmod h -> (6.0 float64, 0.0 float64)
+i4 == h -> False bool
+i4 != h -> True bool
+i4 < h -> False bool
+i4 <= h -> False bool
+i4 > h -> True bool
+i4 >= h -> True bool
+i4 ** h -> 1.7320508075688772 float64
+i4 + q -> 0.6666666666666665 float64
+i4 - q -> 5.333333333333334 float64
+i4 * q -> -7.0 float64
+i4 / q -> -1.2857142857142856 float64
+i4 // q -> -2.0 float64
+i4 % q -> -1.666666666666667 float64
+i4 divmod q -> (-2.0 float64, -1.666666666666667 float64)
+i4 == q -> False bool
+i4 != q -> True bool
+i4 < q -> False bool
+i4 <= q -> False bool
+i4 > q -> True bool
+i4 >= q -> True bool
+i4 + z -> 7 int64
+i4 - z -> -1 int64
+i4 * z -> 12 int64
+i4 / z -> 0.75 float64
+i4 // z -> 0 int64
+i4 % z -> 3 int64
+i4 divmod z -> (0 int64, 3 int64)
+i4 == z -> False bool
+i4 != z -> True bool
+i4 < z -> True bool
+i4 <= z -> True bool
+i4 > z -> False bool
+i4 >= z -> False bool
+i4 ** z -> 81 int64
+i4 + o -> 3 int64
+i4 - o -> 3 int64
+i4 * o -> 0 int64
+i4 / o -> inf float64
+i4 // o -> 0 int64
+i4 % o -> 0 int64
+i4 divmod o -> (0 int64, 0 int64)
+i4 == o -> False bool
+i4 != o -> True bool
+i4 < o -> False bool
+i4 <= o -> False bool
+i4 > o -> True bool
+i4 >= o -> True bool
+i4 ** o -> 1 int64
+i4 == w -> False bool
+i4 != w -> True bool
+i4 < w -> True bool
+i4 <= w -> True bool
+i4 > w -> False bool
+i4 >= w -> False bool
+i4 + big -> 1180591620717411303427 Rational
+i4 - big -> -1180591620717411303421 Rational
+i4 * big -> 3541774862152233910272 Rational
+i4 / big -> 3/1180591620717411303424 Rational
+i4 // big -> 3/1180591620717411303424 Rational
+i4 divmod big -> TypeError
+i4 == big -> False bool
+i4 != big -> True bool
+i4 < big -> True bool
+i4 <= big -> True bool
+i4 > big -> False bool
+i4 >= big -> False bool
+i1 + h -> 7.5 float64
+i1 - h -> 6.5 float64
+i1 * h -> 3.5 float64
+i1 / h -> 14.0 float64
+i1 // h -> 14.0 float64
+i1 % h -> 0.0 float64
+i1 divmod h -> (14.0 float64, 0.0 float64)
+i1 == h -> False bool
+i1 != h -> True bool
+i1 < h -> False bool
+i1 <= h -> False bool
+i1 > h -> True bool
+i1 >= h -> True bool
+i1 ** h -> 2.6457513110645907 float64
+i1 + q -> 4.666666666666666 float64
+i1 - q -> 9.333333333333334 float64
+i1 * q -> -16.333333333333336 float64
+i1 / q -> -3.0 float64
+i1 // q -> -3.0 float64
+i1 % q -> -4.440892098500626e-16 float64
+i1 divmod q -> (-3.0 float64, -4.440892098500626e-16 float64)
+i1 == q -> False bool
+i1 != q -> True bool
+i1 < q -> False bool
+i1 <= q -> False bool
+i1 > q -> True bool
+i1 >= q -> True bool
+i1 + z -> 11 int64
+i1 - z -> 3 int64
+i1 * z -> 28 int64
+i1 / z -> 1.75 float64
+i1 // z -> 1 int64
+i1 % z -> 3 int64
+i1 divmod z -> (1 int64, 3 int64)
+i1 == z -> False bool
+i1 != z -> True bool
+i1 < z -> False bool
+i1 <= z -> False bool
+i1 > z -> True bool
+i1 >= z -> True bool
+i1 ** z -> 2401 int64
+i1 + o -> 7 int64
+i1 - o -> 7 int64
+i1 * o -> 0 int64
+i1 / o -> inf float64
+i1 // o -> 0 int64
+i1 % o -> 0 int64
+i1 divmod o -> (0 int64, 0 int64)
+i1 == o -> False bool
+i1 != o -> True bool
+i1 < o -> False bool
+i1 <= o -> False bool
+i1 > o -> True bool
+i1 >= o -> True bool
+i1 ** o -> 1 int64
+i1 == w -> False bool
+i1 != w -> True bool
+i1 < w -> True bool
+i1 <= w -> True bool
+i1 > w -> False bool
+i1 >= w -> False bool
+i1 + big -> 1180591620717411303431 Rational
+i1 - big -> -1180591620717411303417 Rational
+i1 * big -> 8264141345021879123968 Rational
+i1 / big -> 7/1180591620717411303424 Rational
+i1 // big -> 7/1180591620717411303424 Rational
+i1 divmod big -> TypeError
+i1 == big -> False bool
+i1 != big -> True bool
+i1 < big -> True bool
+i1 <= big -> True bool
+i1 > big -> False bool
+i1 >= big -> False bool
+u1 + h -> 3.5 float64
+u1 - h -> 2.5 float64
+u1 * h -> 1.5 float64
+u1 / h -> 6.0 float64
+u1 // h -> 6.0 float64
+u1 % h -> 0.0 float64
+u1 divmod h -> (6.0 float64, 0.0 float64)
+u1 == h -> False bool
+u1 != h -> True bool
+u1 < h -> False bool
+u1 <= h -> False bool
+u1 > h -> True bool
+u1 >= h -> True bool
+u1 ** h -> 1.7320508075688772 float64
+u1 + q -> 0.6666666666666665 float64
+u1 - q -> 5.333333333333334 float64
+u1 * q -> -7.0 float64
+u1 / q -> -1.2857142857142856 float64
+u1 // q -> -2.0 float64
+u1 % q -> -1.666666666666667 float64
+u1 divmod q -> (-2.0 float64, -1.666666666666667 float64)
+u1 == q -> False bool
+u1 != q -> True bool
+u1 < q -> False bool
+u1 <= q -> False bool
+u1 > q -> True bool
+u1 >= q -> True bool
+u1 + z -> 7 int64
+u1 - z -> -1 int64
+u1 * z -> 12 int64
+u1 / z -> 0.75 float64
+u1 // z -> 0 int64
+u1 % z -> 3 int64
+u1 divmod z -> (0 int64, 3 int64)
+u1 == z -> False bool
+u1 != z -> True bool
+u1 < z -> True bool
+u1 <= z -> True bool
+u1 > z -> False bool
+u1 >= z -> False bool
+u1 ** z -> 81 int64
+u1 + o -> 3 int64
+u1 - o -> 3 int64
+u1 * o -> 0 int64
+u1 / o -> inf float64
+u1 // o -> 0 int64
+u1 % o -> 0 int64
+u1 divmod o -> (0 int64, 0 int64)
+u1 == o -> False bool
+u1 != o -> True bool
+u1 < o -> False bool
+u1 <= o -> False bool
+u1 > o -> True bool
+u1 >= o -> True bool
+u1 ** o -> 1 int64
+u1 == w -> False bool
+u1 != w -> True bool
+u1 < w -> True bool
+u1 <= w -> True bool
+u1 > w -> False bool
+u1 >= w -> False bool
+u1 + big -> 1180591620717411303427 Rational
+u1 - big -> -1180591620717411303421 Rational
+u1 * big -> 3541774862152233910272 Rational
+u1 / big -> 3/1180591620717411303424 Rational
+u1 // big -> 3/1180591620717411303424 Rational
+u1 divmod big -> TypeError
+u1 == big -> False bool
+u1 != big -> True bool
+u1 < big -> True bool
+u1 <= big -> True bool
+u1 > big -> False bool
+u1 >= big -> False bool
+u8 + h -> 5.5 float64
+u8 - h -> 4.5 float64
+u8 * h -> 2.5 float64
+u8 / h -> 10.0 float64
+u8 // h -> 10.0 float64
+u8 % h -> 0.0 float64
+u8 divmod h -> (10.0 float64, 0.0 float64)
+u8 == h -> False bool
+u8 != h -> True bool
+u8 < h -> False bool
+u8 <= h -> False bool
+u8 > h -> True bool
+u8 >= h -> True bool
+u8 ** h -> 2.23606797749979 float64
+u8 + q -> 2.6666666666666665 float64
+u8 - q -> 7.333333333333334 float64
+u8 * q -> -11.666666666666668 float64
+u8 / q -> -2.142857142857143 float64
+u8 // q -> -3.0 float64
+u8 % q -> -2.0000000000000004 float64
+u8 divmod q -> (-3.0 float64, -2.0000000000000004 float64)
+u8 == q -> False bool
+u8 != q -> True bool
+u8 < q -> False bool
+u8 <= q -> False bool
+u8 > q -> True bool
+u8 >= q -> True bool
+u8 + z -> 9.0 float64
+u8 - z -> 1.0 float64
+u8 * z -> 20.0 float64
+u8 / z -> 1.25 float64
+u8 // z -> 1.0 float64
+u8 % z -> 1.0 float64
+u8 divmod z -> (1.0 float64, 1.0 float64)
+u8 == z -> False bool
+u8 != z -> True bool
+u8 < z -> False bool
+u8 <= z -> False bool
+u8 > z -> True bool
+u8 >= z -> True bool
+u8 ** z -> 625.0 float64
+u8 + o -> 5.0 float64
+u8 - o -> 5.0 float64
+u8 * o -> 0.0 float64
+u8 / o -> inf float64
+u8 // o -> inf float64
+u8 % o -> nan float64
+u8 divmod o -> (inf float64, nan float64)
+u8 == o -> False bool
+u8 != o -> True bool
+u8 < o -> False bool
+u8 <= o -> False bool
+u8 > o -> True bool
+u8 >= o -> True bool
+u8 ** o -> 1.0 float64
+u8 == w -> False bool
+u8 != w -> True bool
+u8 < w -> True bool
+u8 <= w -> True bool
+u8 > w -> False bool
+u8 >= w -> False bool
+u8 + big -> 1180591620717411303429 Rational
+u8 - big -> -1180591620717411303419 Rational
+u8 * big -> 5902958103587056517120 Rational
+u8 / big -> 5/1180591620717411303424 Rational
+u8 // big -> 5/1180591620717411303424 Rational
+u8 divmod big -> TypeError
+u8 == big -> False bool
+u8 != big -> True bool
+u8 < big -> True bool
+u8 <= big -> True bool
+u8 > big -> False bool
+u8 >= big -> False bool
+f8 + h -> 2.0 float64
+f8 - h -> 1.0 float64
+f8 * h -> 0.75 float64
+f8 / h -> 3.0 float64
+f8 // h -> 3.0 float64
+f8 % h -> 0.0 float64
+f8 divmod h -> (3.0 float64, 0.0 float64)
+f8 == h -> False bool
+f8 != h -> True bool
+f8 < h -> False bool
+f8 <= h -> False bool
+f8 > h -> True bool
+f8 >= h -> True bool
+f8 ** h -> 1.224744871391589 float64
+f8 + q -> -0.8333333333333335 float64
+f8 - q -> 3.8333333333333335 float64
+f8 * q -> -3.5 float64
+f8 / q -> -0.6428571428571428 float64
+f8 // q -> -1.0 float64
+f8 % q -> -0.8333333333333335 float64
+f8 divmod q -> (-1.0 float64, -0.8333333333333335 float64)
+f8 == q -> False bool
+f8 != q -> True bool
+f8 < q -> False bool
+f8 <= q -> False bool
+f8 > q -> True bool
+f8 >= q -> True bool
+f8 + z -> 5.5 float64
+f8 - z -> -2.5 float64
+f8 * z -> 6.0 float64
+f8 / z -> 0.375 float64
+f8 // z -> 0.0 float64
+f8 % z -> 1.5 float64
+f8 divmod z -> (0.0 float64, 1.5 float64)
+f8 == z -> False bool
+f8 != z -> True bool
+f8 < z -> True bool
+f8 <= z -> True bool
+f8 > z -> False bool
+f8 >= z -> False bool
+f8 ** z -> 5.0625 float64
+f8 + o -> 1.5 float64
+f8 - o -> 1.5 float64
+f8 * o -> 0.0 float64
+f8 / o -> inf float64
+f8 // o -> inf float64
+f8 % o -> nan float64
+f8 divmod o -> (inf float64, nan float64)
+f8 == o -> False bool
+f8 != o -> True bool
+f8 < o -> False bool
+f8 <= o -> False bool
+f8 > o -> True bool
+f8 >= o -> True bool
+f8 ** o -> 1.0 float64
+f8 == w -> False bool
+f8 != w -> True bool
+f8 < w -> True bool
+f8 <= w -> True bool
+f8 > w -> False bool
+f8 >= w -> False bool
+f8 + big -> 1.1805916207174113e+21 float
+f8 - big -> -1.1805916207174113e+21 float
+f8 * big -> 1.770887431076117e+21 float
+f8 / big -> 1.2705494208814505e-21 float
+f8 // big -> 0.0 float
+f8 divmod big -> TypeError
+f8 == big -> False bool
+f8 != big -> True bool
+f8 < big -> True bool
+f8 <= big -> True bool
+f8 > big -> False bool
+f8 >= big -> False bool
+f4 + h -> 0.6000000014901161 float64
+f4 - h -> -0.3999999985098839 float64
+f4 * h -> 0.05000000074505806 float64
+f4 / h -> 0.20000000298023224 float64
+f4 // h -> 0.0 float64
+f4 % h -> 0.10000000149011612 float64
+f4 divmod h -> (0.0 float64, 0.10000000149011612 float64)
+f4 == h -> False bool
+f4 != h -> True bool
+f4 < h -> True bool
+f4 <= h -> True bool
+f4 > h -> False bool
+f4 >= h -> False bool
+f4 ** h -> 0.3162277683729184 float64
+f4 + q -> -2.2333333318432174 float64
+f4 - q -> 2.4333333348234496 float64
+f4 * q -> -0.23333333681027096 float64
+f4 / q -> -0.04285714349576405 float64
+f4 // q -> -1.0 float64
+f4 % q -> -2.2333333318432174 float64
+f4 divmod q -> (-1.0 float64, -2.2333333318432174 float64)
+f4 == q -> False bool
+f4 != q -> True bool
+f4 < q -> False bool
+f4 <= q -> False bool
+f4 > q -> True bool
+f4 >= q -> True bool
+f4 + z -> 4.100000001490116 float64
+f4 - z -> -3.899999998509884 float64
+f4 * z -> 0.4000000059604645 float64
+f4 / z -> 0.02500000037252903 float64
+f4 // z -> 0.0 float64
+f4 % z -> 0.10000000149011612 float64
+f4 divmod z -> (0.0 float64, 0.10000000149011612 float64)
+f4 == z -> False bool
+f4 != z -> True bool
+f4 < z -> True bool
+f4 <= z -> True bool
+f4 > z -> False bool
+f4 >= z -> False bool
+f4 ** z -> 0.00010000000596046462 float64
+f4 + o -> 0.10000000149011612 float64
+f4 - o -> 0.10000000149011612 float64
+f4 * o -> 0.0 float64
+f4 / o -> inf float64
+f4 // o -> inf float64
+f4 % o -> nan float64
+f4 divmod o -> (inf float64, nan float64)
+f4 == o -> False bool
+f4 != o -> True bool
+f4 < o -> False bool
+f4 <= o -> False bool
+f4 > o -> True bool
+f4 >= o -> True bool
+f4 ** o -> 1.0 float64
+f4 == w -> False bool
+f4 != w -> True bool
+f4 < w -> True bool
+f4 <= w -> True bool
+f4 > w -> False bool
+f4 >= w -> False bool
+f4 + big -> 1.1805916207174113e+21 float
+f4 - big -> -1.1805916207174113e+21 float
+f4 * big -> 1.1805916383095973e+20 float
+f4 / big -> 8.470329598760748e-23 float
+f4 // big -> 0.0 float
+f4 divmod big -> TypeError
+f4 == big -> False bool
+f4 != big -> True bool
+f4 < big -> True bool
+f4 <= big -> True bool
+f4 > big -> False bool
+f4 >= big -> False bool
+c16 + h -> (1.5+2j) complex128
+c16 - h -> (0.5+2j) complex128
+c16 * h -> (0.5+1j) complex128
+c16 / h -> (2+4j) complex128
+c16 // h -> TypeError
+c16 % h -> TypeError
+c16 divmod h -> TypeError
+c16 == h -> False bool
+c16 != h -> True bool
+c16 < h -> False bool
+c16 <= h -> False bool
+c16 > h -> True bool
+c16 >= h -> True bool
+c16 ** h -> (1.272019649514069+0.7861513777574233j) complex128
+c16 + q -> (-1.3333333333333335+2j) complex128
+c16 - q -> (3.3333333333333335+2j) complex128
+c16 * q -> (-2.3333333333333335-4.666666666666667j) complex128
+c16 / q -> (-0.42857142857142855-0.8571428571428571j) complex128
+c16 // q -> TypeError
+c16 % q -> TypeError
+c16 divmod q -> TypeError
+c16 == q -> False bool
+c16 != q -> True bool
+c16 < q -> False bool
+c16 <= q -> False bool
+c16 > q -> True bool
+c16 >= q -> True bool
+c16 + z -> (5+2j) complex128
+c16 - z -> (-3+2j) complex128
+c16 * z -> (4+8j) complex128
+c16 / z -> (0.25+0.5j) complex128
+c16 // z -> TypeError
+c16 % z -> TypeError
+c16 divmod z -> TypeError
+c16 == z -> False bool
+c16 != z -> True bool
+c16 < z -> True bool
+c16 <= z -> True bool
+c16 > z -> False bool
+c16 >= z -> False bool
+c16 ** z -> (-7-24j) complex128
+c16 + o -> (1+2j) complex128
+c16 - o -> (1+2j) complex128
+c16 * o -> 0j complex128
+c16 / o -> (inf+infj) complex128
+c16 // o -> TypeError
+c16 % o -> TypeError
+c16 divmod o -> TypeError
+c16 == o -> False bool
+c16 != o -> True bool
+c16 < o -> False bool
+c16 <= o -> False bool
+c16 > o -> True bool
+c16 >= o -> True bool
+c16 ** o -> (1+0j) complex128
+c16 == w -> False bool
+c16 != w -> True bool
+c16 < w -> True bool
+c16 <= w -> True bool
+c16 > w -> False bool
+c16 >= w -> False bool
+c16 + big -> (1.1805916207174113e+21+2j) complex
+c16 - big -> (-1.1805916207174113e+21+2j) complex
+c16 * big -> (1.1805916207174113e+21+2.3611832414348226e+21j) complex
+c16 / big -> (8.470329472543003e-22+1.6940658945086007e-21j) complex
+c16 // big -> TypeError
+c16 divmod big -> TypeError
+c16 == big -> False bool
+c16 != big -> True bool
+c16 < big -> TypeError
+c16 <= big -> TypeError
+c16 > big -> TypeError
+c16 >= big -> TypeError
+c8 + h -> (0.5+2j) complex128
+c8 - h -> (-0.5+2j) complex128
+c8 * h -> 1j complex128
+c8 / h -> 4j complex128
+c8 // h -> TypeError
+c8 % h -> TypeError
+c8 divmod h -> TypeError
+c8 == h -> False bool
+c8 != h -> True bool
+c8 < h -> True bool
+c8 <= h -> True bool
+c8 > h -> False bool
+c8 >= h -> False bool
+c8 ** h -> (1+0.9999999999999998j) complex128
+c8 + q -> (-2.3333333333333335+2j) complex128
+c8 - q -> (2.3333333333333335+2j) complex128
+c8 * q -> (-0-4.666666666666667j) complex128
+c8 / q -> (-0-0.8571428571428571j) complex128
+c8 // q -> TypeError
+c8 % q -> TypeError
+c8 divmod q -> TypeError
+c8 == q -> False bool
+c8 != q -> True bool
+c8 < q -> False bool
+c8 <= q -> False bool
+c8 > q -> True bool
+c8 >= q -> True bool
+c8 + z -> (4+2j) complex128
+c8 - z -> (-4+2j) complex128
+c8 * z -> 8j complex128
+c8 / z -> 0.5j complex128
+c8 // z -> TypeError
+c8 % z -> TypeError
+c8 divmod z -> TypeError
+c8 == z -> False bool
+c8 != z -> True bool
+c8 < z -> True bool
+c8 <= z -> True bool
+c8 > z -> False bool
+c8 >= z -> False bool
+c8 ** z -> (16+0j) complex128
+c8 + o -> 2j complex128
+c8 - o -> 2j complex128
+c8 * o -> 0j complex128
+c8 / o -> (nan+infj) complex128
+c8 // o -> TypeError
+c8 % o -> TypeError
+c8 divmod o -> TypeError
+c8 == o -> False bool
+c8 != o -> True bool
+c8 < o -> False bool
+c8 <= o -> False bool
+c8 > o -> True bool
+c8 >= o -> True bool
+c8 ** o -> (1+0j) complex128
+c8 == w -> False bool
+c8 != w -> True bool
+c8 < w -> True bool
+c8 <= w -> True bool
+c8 > w -> False bool
+c8 >= w -> False bool
+c8 + big -> (1.1805916207174113e+21+2j) complex
+c8 - big -> (-1.1805916207174113e+21+2j) complex
+c8 * big -> 2.3611832414348226e+21j complex
+c8 / big -> 1.6940658945086007e-21j complex
+c8 // big -> TypeError
+c8 divmod big -> TypeError
+c8 == big -> False bool
+c8 != big -> True bool
+c8 < big -> TypeError
+c8 <= big -> TypeError
+c8 > big -> TypeError
+c8 >= big -> TypeError
+b1 + h -> 1.5 float64
+b1 - h -> 0.5 float64
+b1 * h -> 0.5 float64
+b1 / h -> 2.0 float64
+b1 // h -> 2.0 float64
+b1 % h -> 0.0 float64
+b1 divmod h -> (2.0 float64, 0.0 float64)
+b1 == h -> False bool
+b1 != h -> True bool
+b1 < h -> False bool
+b1 <= h -> False bool
+b1 > h -> True bool
+b1 >= h -> True bool
+b1 ** h -> 1.0 float64
+b1 + q -> -1.3333333333333335 float64
+b1 - q -> 3.3333333333333335 float64
+b1 * q -> -2.3333333333333335 float64
+b1 / q -> -0.42857142857142855 float64
+b1 // q -> -1.0 float64
+b1 % q -> -1.3333333333333335 float64
+b1 divmod q -> (-1.0 float64, -1.3333333333333335 float64)
+b1 == q -> False bool
+b1 != q -> True bool
+b1 < q -> False bool
+b1 <= q -> False bool
+b1 > q -> True bool
+b1 >= q -> True bool
+b1 + z -> 5 int64
+b1 - z -> -3 int64
+b1 * z -> 4 int64
+b1 / z -> 0.25 float64
+b1 // z -> 0 int64
+b1 % z -> 1 int64
+b1 divmod z -> (0 int64, 1 int64)
+b1 == z -> False bool
+b1 != z -> True bool
+b1 < z -> True bool
+b1 <= z -> True bool
+b1 > z -> False bool
+b1 >= z -> False bool
+b1 ** z -> 1 int64
+b1 + o -> 1 int64
+b1 - o -> 1 int64
+b1 * o -> 0 int64
+b1 / o -> inf float64
+b1 // o -> 0 int64
+b1 % o -> 0 int64
+b1 divmod o -> (0 int64, 0 int64)
+b1 == o -> False bool
+b1 != o -> True bool
+b1 < o -> False bool
+b1 <= o -> False bool
+b1 > o -> True bool
+b1 >= o -> True bool
+b1 ** o -> 1 int64
+b1 == w -> False bool
+b1 != w -> True bool
+b1 < w -> True bool
+b1 <= w -> True bool
+b1 > w -> False bool
+b1 >= w -> False bool
+b1 + big -> 1180591620717411303425 Rational
+b1 - big -> -1180591620717411303423 Rational
+b1 * big -> 1180591620717411303424 Rational
+b1 / big -> 1/1180591620717411303424 Rational
+b1 // big -> 1/1180591620717411303424 Rational
+b1 divmod big -> TypeError
+b1 == big -> False bool
+b1 != big -> True bool
+b1 < big -> True bool
+b1 <= big -> True bool
+b1 > big -> False bool
+b1 >= big -> False bool
+i80 + h -> 0.5 float64
+i80 - h -> -0.5 float64
+i80 * h -> 0.0 float64
+i80 / h -> 0.0 float64
+i80 // h -> 0.0 float64
+i80 % h -> 0.0 float64
+i80 divmod h -> (0.0 float64, 0.0 float64)
+i80 == h -> False bool
+i80 != h -> True bool
+i80 < h -> True bool
+i80 <= h -> True bool
+i80 > h -> False bool
+i80 >= h -> False bool
+i80 ** h -> 0.0 float64
+i80 + q -> -2.3333333333333335 float64
+i80 - q -> 2.3333333333333335 float64
+i80 * q -> -0.0 float64
+i80 / q -> -0.0 float64
+i80 // q -> -0.0 float64
+i80 % q -> -0.0 float64
+i80 divmod q -> (-0.0 float64, -0.0 float64)
+i80 == q -> False bool
+i80 != q -> True bool
+i80 < q -> False bool
+i80 <= q -> False bool
+i80 > q -> True bool
+i80 >= q -> True bool
+i80 + z -> 4 int64
+i80 - z -> -4 int64
+i80 * z -> 0 int64
+i80 / z -> 0.0 float64
+i80 // z -> 0 int64
+i80 % z -> 0 int64
+i80 divmod z -> (0 int64, 0 int64)
+i80 == z -> False bool
+i80 != z -> True bool
+i80 < z -> True bool
+i80 <= z -> True bool
+i80 > z -> False bool
+i80 >= z -> False bool
+i80 ** z -> 0 int64
+i80 + o -> 0 int64
+i80 - o -> 0 int64
+i80 * o -> 0 int64
+i80 / o -> nan float64
+i80 // o -> 0 int64
+i80 % o -> 0 int64
+i80 divmod o -> (0 int64, 0 int64)
+i80 == o -> True bool
+i80 != o -> False bool
+i80 < o -> False bool
+i80 <= o -> True bool
+i80 > o -> False bool
+i80 >= o -> True bool
+i80 ** o -> 1 int64
+i80 == w -> False bool
+i80 != w -> True bool
+i80 < w -> True bool
+i80 <= w -> True bool
+i80 > w -> False bool
+i80 >= w -> False bool
+i80 + big -> 1180591620717411303424 Rational
+i80 - big -> -1180591620717411303424 Rational
+i80 * big -> 0 Rational
+i80 / big -> 0 Rational
+i80 // big -> 0 Rational
+i80 divmod big -> TypeError
+i80 == big -> False bool
+i80 != big -> True bool
+i80 < big -> True bool
+i80 <= big -> True bool
+i80 > big -> False bool
+i80 >= big -> False bool
+nan + h -> nan float64
+nan - h -> nan float64
+nan * h -> nan float64
+nan / h -> nan float64
+nan // h -> nan float64
+nan % h -> nan float64
+nan divmod h -> (nan float64, nan float64)
+nan == h -> False bool
+nan != h -> True bool
+nan < h -> False bool
+nan <= h -> False bool
+nan > h -> False bool
+nan >= h -> False bool
+nan + q -> nan float64
+nan - q -> nan float64
+nan * q -> nan float64
+nan / q -> nan float64
+nan // q -> nan float64
+nan % q -> nan float64
+nan divmod q -> (nan float64, nan float64)
+nan == q -> False bool
+nan != q -> True bool
+nan < q -> False bool
+nan <= q -> False bool
+nan > q -> False bool
+nan >= q -> False bool
+nan + z -> nan float64
+nan - z -> nan float64
+nan * z -> nan float64
+nan / z -> nan float64
+nan // z -> nan float64
+nan % z -> nan float64
+nan divmod z -> (nan float64, nan float64)
+nan == z -> False bool
+nan != z -> True bool
+nan < z -> False bool
+nan <= z -> False bool
+nan > z -> False bool
+nan >= z -> False bool
+nan + o -> nan float64
+nan - o -> nan float64
+nan * o -> nan float64
+nan / o -> nan float64
+nan // o -> nan float64
+nan % o -> nan float64
+nan divmod o -> (nan float64, nan float64)
+nan == o -> False bool
+nan != o -> True bool
+nan < o -> False bool
+nan <= o -> False bool
+nan > o -> False bool
+nan >= o -> False bool
+nan == w -> False bool
+nan != w -> True bool
+nan < w -> False bool
+nan <= w -> False bool
+nan > w -> False bool
+nan >= w -> False bool
+nan + big -> nan float
+nan - big -> nan float
+nan * big -> nan float
+nan / big -> nan float
+nan // big -> nan float
+nan divmod big -> TypeError
+nan == big -> False bool
+nan != big -> True bool
+nan < big -> False bool
+nan <= big -> False bool
+nan > big -> False bool
+nan >= big -> False bool
+# a NumPy number on the right: the Rational's own operator, as before
+h + i8 -> 5/2 Rational
+h - i8 -> -3/2 Rational
+h * i8 -> 1 Rational
+h / i8 -> 1/4 Rational
+h // i8 -> 1/4 Rational
+h divmod i8 -> (1/4 Rational, 0 int)
+h == i8 -> False bool
+h != i8 -> True bool
+h < i8 -> True bool
+h <= i8 -> True bool
+h > i8 -> False bool
+h >= i8 -> False bool
+q + i8 -> -1/3 Rational
+q - i8 -> -13/3 Rational
+q * i8 -> -14/3 Rational
+q / i8 -> -7/6 Rational
+q // i8 -> -7/6 Rational
+q divmod i8 -> (-7/6 Rational, 0 int)
+q == i8 -> False bool
+q != i8 -> True bool
+q < i8 -> True bool
+q <= i8 -> True bool
+q > i8 -> False bool
+q >= i8 -> False bool
+z + i8 -> 6 Rational
+z - i8 -> 2 Rational
+z * i8 -> 8 Rational
+z / i8 -> 2 Rational
+z // i8 -> 2 Rational
+z divmod i8 -> (2 Rational, 0 int)
+z == i8 -> False bool
+z != i8 -> True bool
+z < i8 -> False bool
+z <= i8 -> False bool
+z > i8 -> True bool
+z >= i8 -> True bool
+o + i8 -> 2 Rational
+o - i8 -> -2 Rational
+o * i8 -> 0 Rational
+o / i8 -> 0 Rational
+o // i8 -> 0 Rational
+o divmod i8 -> (0 Rational, 0 int)
+o == i8 -> False bool
+o != i8 -> True bool
+o < i8 -> True bool
+o <= i8 -> True bool
+o > i8 -> False bool
+o >= i8 -> False bool
+w + i8 -> 9007199254740995 Rational
+w - i8 -> 9007199254740991 Rational
+w * i8 -> 18014398509481986 Rational
+w / i8 -> 9007199254740993/2 Rational
+w // i8 -> 9007199254740993/2 Rational
+w divmod i8 -> (9007199254740993/2 Rational, 0 int)
+w == i8 -> False bool
+w != i8 -> True bool
+w < i8 -> False bool
+w <= i8 -> False bool
+w > i8 -> True bool
+w >= i8 -> True bool
+big + i8 -> 1180591620717411303426 Rational
+big - i8 -> 1180591620717411303422 Rational
+big * i8 -> 2361183241434822606848 Rational
+big / i8 -> 590295810358705651712 Rational
+big // i8 -> 590295810358705651712 Rational
+big divmod i8 -> (590295810358705651712 Rational, 0 int)
+big == i8 -> False bool
+big != i8 -> True bool
+big < i8 -> False bool
+big <= i8 -> False bool
+big > i8 -> True bool
+big >= i8 -> True bool
+h + i4 -> 7/2 Rational
+h - i4 -> -5/2 Rational
+h * i4 -> 3/2 Rational
+h / i4 -> 1/6 Rational
+h // i4 -> 1/6 Rational
+h divmod i4 -> (1/6 Rational, 0 int)
+h == i4 -> False bool
+h != i4 -> True bool
+h < i4 -> True bool
+h <= i4 -> True bool
+h > i4 -> False bool
+h >= i4 -> False bool
+q + i4 -> 2/3 Rational
+q - i4 -> -16/3 Rational
+q * i4 -> -7 Rational
+q / i4 -> -7/9 Rational
+q // i4 -> -7/9 Rational
+q divmod i4 -> (-7/9 Rational, 0 int)
+q == i4 -> False bool
+q != i4 -> True bool
+q < i4 -> True bool
+q <= i4 -> True bool
+q > i4 -> False bool
+q >= i4 -> False bool
+z + i4 -> 7 Rational
+z - i4 -> 1 Rational
+z * i4 -> 12 Rational
+z / i4 -> 4/3 Rational
+z // i4 -> 4/3 Rational
+z divmod i4 -> (4/3 Rational, 0 int)
+z == i4 -> False bool
+z != i4 -> True bool
+z < i4 -> False bool
+z <= i4 -> False bool
+z > i4 -> True bool
+z >= i4 -> True bool
+o + i4 -> 3 Rational
+o - i4 -> -3 Rational
+o * i4 -> 0 Rational
+o / i4 -> 0 Rational
+o // i4 -> 0 Rational
+o divmod i4 -> (0 Rational, 0 int)
+o == i4 -> False bool
+o != i4 -> True bool
+o < i4 -> True bool
+o <= i4 -> True bool
+o > i4 -> False bool
+o >= i4 -> False bool
+w + i4 -> 9007199254740996 Rational
+w - i4 -> 9007199254740990 Rational
+w * i4 -> 27021597764222979 Rational
+w / i4 -> 3002399751580331 Rational
+w // i4 -> 3002399751580331 Rational
+w divmod i4 -> (3002399751580331 Rational, 0 int)
+w == i4 -> False bool
+w != i4 -> True bool
+w < i4 -> False bool
+w <= i4 -> False bool
+w > i4 -> True bool
+w >= i4 -> True bool
+big + i4 -> 1180591620717411303427 Rational
+big - i4 -> 1180591620717411303421 Rational
+big * i4 -> 3541774862152233910272 Rational
+big / i4 -> 1180591620717411303424/3 Rational
+big // i4 -> 1180591620717411303424/3 Rational
+big divmod i4 -> (1180591620717411303424/3 Rational, 0 int)
+big == i4 -> False bool
+big != i4 -> True bool
+big < i4 -> False bool
+big <= i4 -> False bool
+big > i4 -> True bool
+big >= i4 -> True bool
+h + i1 -> 15/2 Rational
+h - i1 -> -13/2 Rational
+h * i1 -> 7/2 Rational
+h / i1 -> 1/14 Rational
+h // i1 -> 1/14 Rational
+h divmod i1 -> (1/14 Rational, 0 int)
+h == i1 -> False bool
+h != i1 -> True bool
+h < i1 -> True bool
+h <= i1 -> True bool
+h > i1 -> False bool
+h >= i1 -> False bool
+q + i1 -> 14/3 Rational
+q - i1 -> -28/3 Rational
+q * i1 -> -49/3 Rational
+q / i1 -> -1/3 Rational
+q // i1 -> -1/3 Rational
+q divmod i1 -> (-1/3 Rational, 0 int)
+q == i1 -> False bool
+q != i1 -> True bool
+q < i1 -> True bool
+q <= i1 -> True bool
+q > i1 -> False bool
+q >= i1 -> False bool
+z + i1 -> 11 Rational
+z - i1 -> -3 Rational
+z * i1 -> 28 Rational
+z / i1 -> 4/7 Rational
+z // i1 -> 4/7 Rational
+z divmod i1 -> (4/7 Rational, 0 int)
+z == i1 -> False bool
+z != i1 -> True bool
+z < i1 -> True bool
+z <= i1 -> True bool
+z > i1 -> False bool
+z >= i1 -> False bool
+o + i1 -> 7 Rational
+o - i1 -> -7 Rational
+o * i1 -> 0 Rational
+o / i1 -> 0 Rational
+o // i1 -> 0 Rational
+o divmod i1 -> (0 Rational, 0 int)
+o == i1 -> False bool
+o != i1 -> True bool
+o < i1 -> True bool
+o <= i1 -> True bool
+o > i1 -> False bool
+o >= i1 -> False bool
+w + i1 -> 9007199254741000 Rational
+w - i1 -> 9007199254740986 Rational
+w * i1 -> 63050394783186951 Rational
+w / i1 -> 9007199254740993/7 Rational
+w // i1 -> 9007199254740993/7 Rational
+w divmod i1 -> (9007199254740993/7 Rational, 0 int)
+w == i1 -> False bool
+w != i1 -> True bool
+w < i1 -> False bool
+w <= i1 -> False bool
+w > i1 -> True bool
+w >= i1 -> True bool
+big + i1 -> 1180591620717411303431 Rational
+big - i1 -> 1180591620717411303417 Rational
+big * i1 -> 8264141345021879123968 Rational
+big / i1 -> 1180591620717411303424/7 Rational
+big // i1 -> 1180591620717411303424/7 Rational
+big divmod i1 -> (1180591620717411303424/7 Rational, 0 int)
+big == i1 -> False bool
+big != i1 -> True bool
+big < i1 -> False bool
+big <= i1 -> False bool
+big > i1 -> True bool
+big >= i1 -> True bool
+h + u1 -> 7/2 Rational
+h - u1 -> -5/2 Rational
+h * u1 -> 3/2 Rational
+h / u1 -> 1/6 Rational
+h // u1 -> 1/6 Rational
+h divmod u1 -> (1/6 Rational, 0 int)
+h == u1 -> False bool
+h != u1 -> True bool
+h < u1 -> True bool
+h <= u1 -> True bool
+h > u1 -> False bool
+h >= u1 -> False bool
+q + u1 -> 2/3 Rational
+q - u1 -> -16/3 Rational
+q * u1 -> -7 Rational
+q / u1 -> -7/9 Rational
+q // u1 -> -7/9 Rational
+q divmod u1 -> (-7/9 Rational, 0 int)
+q == u1 -> False bool
+q != u1 -> True bool
+q < u1 -> True bool
+q <= u1 -> True bool
+q > u1 -> False bool
+q >= u1 -> False bool
+z + u1 -> 7 Rational
+z - u1 -> 1 Rational
+z * u1 -> 12 Rational
+z / u1 -> 4/3 Rational
+z // u1 -> 4/3 Rational
+z divmod u1 -> (4/3 Rational, 0 int)
+z == u1 -> False bool
+z != u1 -> True bool
+z < u1 -> False bool
+z <= u1 -> False bool
+z > u1 -> True bool
+z >= u1 -> True bool
+o + u1 -> 3 Rational
+o - u1 -> -3 Rational
+o * u1 -> 0 Rational
+o / u1 -> 0 Rational
+o // u1 -> 0 Rational
+o divmod u1 -> (0 Rational, 0 int)
+o == u1 -> False bool
+o != u1 -> True bool
+o < u1 -> True bool
+o <= u1 -> True bool
+o > u1 -> False bool
+o >= u1 -> False bool
+w + u1 -> 9007199254740996 Rational
+w - u1 -> 9007199254740990 Rational
+w * u1 -> 27021597764222979 Rational
+w / u1 -> 3002399751580331 Rational
+w // u1 -> 3002399751580331 Rational
+w divmod u1 -> (3002399751580331 Rational, 0 int)
+w == u1 -> False bool
+w != u1 -> True bool
+w < u1 -> False bool
+w <= u1 -> False bool
+w > u1 -> True bool
+w >= u1 -> True bool
+big + u1 -> 1180591620717411303427 Rational
+big - u1 -> 1180591620717411303421 Rational
+big * u1 -> 3541774862152233910272 Rational
+big / u1 -> 1180591620717411303424/3 Rational
+big // u1 -> 1180591620717411303424/3 Rational
+big divmod u1 -> (1180591620717411303424/3 Rational, 0 int)
+big == u1 -> False bool
+big != u1 -> True bool
+big < u1 -> False bool
+big <= u1 -> False bool
+big > u1 -> True bool
+big >= u1 -> True bool
+h + u8 -> 11/2 Rational
+h - u8 -> -9/2 Rational
+h * u8 -> 5/2 Rational
+h / u8 -> 1/10 Rational
+h // u8 -> 1/10 Rational
+h divmod u8 -> (1/10 Rational, 0 int)
+h == u8 -> False bool
+h != u8 -> True bool
+h < u8 -> True bool
+h <= u8 -> True bool
+h > u8 -> False bool
+h >= u8 -> False bool
+q + u8 -> 8/3 Rational
+q - u8 -> -22/3 Rational
+q * u8 -> -35/3 Rational
+q / u8 -> -7/15 Rational
+q // u8 -> -7/15 Rational
+q divmod u8 -> (-7/15 Rational, 0 int)
+q == u8 -> False bool
+q != u8 -> True bool
+q < u8 -> True bool
+q <= u8 -> True bool
+q > u8 -> False bool
+q >= u8 -> False bool
+z + u8 -> 9 Rational
+z - u8 -> -1 Rational
+z * u8 -> 20 Rational
+z / u8 -> 4/5 Rational
+z // u8 -> 4/5 Rational
+z divmod u8 -> (4/5 Rational, 0 int)
+z == u8 -> False bool
+z != u8 -> True bool
+z < u8 -> True bool
+z <= u8 -> True bool
+z > u8 -> False bool
+z >= u8 -> False bool
+o + u8 -> 5 Rational
+o - u8 -> -5 Rational
+o * u8 -> 0 Rational
+o / u8 -> 0 Rational
+o // u8 -> 0 Rational
+o divmod u8 -> (0 Rational, 0 int)
+o == u8 -> False bool
+o != u8 -> True bool
+o < u8 -> True bool
+o <= u8 -> True bool
+o > u8 -> False bool
+o >= u8 -> False bool
+w + u8 -> 9007199254740998 Rational
+w - u8 -> 9007199254740988 Rational
+w * u8 -> 45035996273704965 Rational
+w / u8 -> 9007199254740993/5 Rational
+w // u8 -> 9007199254740993/5 Rational
+w divmod u8 -> (9007199254740993/5 Rational, 0 int)
+w == u8 -> False bool
+w != u8 -> True bool
+w < u8 -> False bool
+w <= u8 -> False bool
+w > u8 -> True bool
+w >= u8 -> True bool
+big + u8 -> 1180591620717411303429 Rational
+big - u8 -> 1180591620717411303419 Rational
+big * u8 -> 5902958103587056517120 Rational
+big / u8 -> 1180591620717411303424/5 Rational
+big // u8 -> 1180591620717411303424/5 Rational
+big divmod u8 -> (1180591620717411303424/5 Rational, 0 int)
+big == u8 -> False bool
+big != u8 -> True bool
+big < u8 -> False bool
+big <= u8 -> False bool
+big > u8 -> True bool
+big >= u8 -> True bool
+h + f8 -> 2.0 float64
+h - f8 -> -1.0 float64
+h * f8 -> 0.75 float64
+h / f8 -> 0.3333333333333333 float64
+h // f8 -> 0.0 float64
+h divmod f8 -> (1/3 Rational, 0 int)
+q + f8 -> -0.8333333333333335 float64
+q - f8 -> -3.8333333333333335 float64
+q * f8 -> -3.5 float64
+q / f8 -> -1.5555555555555556 float64
+q // f8 -> -2.0 float64
+q divmod f8 -> (-14/9 Rational, 0 int)
+z + f8 -> 5.5 float64
+z - f8 -> 2.5 float64
+z * f8 -> 6.0 float64
+z / f8 -> 2.6666666666666665 float64
+z // f8 -> 2.0 float64
+z divmod f8 -> (8/3 Rational, 0 int)
+o + f8 -> 1.5 float64
+o - f8 -> -1.5 float64
+o * f8 -> 0.0 float64
+o / f8 -> 0.0 float64
+o // f8 -> 0.0 float64
+o divmod f8 -> (0 Rational, 0 int)
+w + f8 -> 9007199254740994.0 float64
+w - f8 -> 9007199254740990.0 float64
+w * f8 -> 1.3510798882111488e+16 float64
+w / f8 -> 6004799503160661.0 float64
+w // f8 -> 6004799503160661.0 float64
+w divmod f8 -> (6004799503160662 Rational, 0 int)
+big + f8 -> 1.1805916207174113e+21 float64
+big - f8 -> 1.1805916207174113e+21 float64
+big * f8 -> 1.770887431076117e+21 float64
+big / f8 -> 7.870610804782742e+20 float64
+big // f8 -> 7.870610804782742e+20 float64
+big divmod f8 -> (2361183241434822606848/3 Rational, 0 int)
+h + f4 -> 0.6 float32
+h - f4 -> 0.4 float32
+h * f4 -> 0.05 float32
+h / f4 -> 5.0 float32
+h // f4 -> 4.0 float32
+q + f4 -> -2.2333333 float32
+q - f4 -> -2.4333332 float32
+q * f4 -> -0.23333333 float32
+q / f4 -> -23.333332 float32
+q // f4 -> -24.0 float32
+z + f4 -> 4.1 float32
+z - f4 -> 3.9 float32
+z * f4 -> 0.4 float32
+z / f4 -> 40.0 float32
+z // f4 -> 39.0 float32
+o + f4 -> 0.1 float32
+o - f4 -> -0.1 float32
+o * f4 -> 0.0 float32
+o / f4 -> 0.0 float32
+o // f4 -> 0.0 float32
+w + f4 -> 9.007199e+15 float32
+w - f4 -> 9.007199e+15 float32
+w * f4 -> 9.0071994e+14 float32
+w / f4 -> 9.007199e+16 float32
+w // f4 -> 9.007199e+16 float32
+big + f4 -> 1.1805916e+21 float32
+big - f4 -> 1.1805916e+21 float32
+big * f4 -> 1.1805916e+20 float32
+big / f4 -> 1.1805916e+22 float32
+big // f4 -> 1.1805916e+22 float32
+h + c16 -> (1.5+2j) complex128
+h - c16 -> (-0.5-2j) complex128
+h * c16 -> (0.5+1j) complex128
+h / c16 -> (0.1-0.2j) complex128
+h // c16 -> TypeError
+h divmod c16 -> TypeError
+q + c16 -> (-1.3333333333333335+2j) complex128
+q - c16 -> (-3.3333333333333335-2j) complex128
+q * c16 -> (-2.3333333333333335-4.666666666666667j) complex128
+q / c16 -> (-0.46666666666666673+0.9333333333333335j) complex128
+q // c16 -> TypeError
+q divmod c16 -> TypeError
+z + c16 -> (5+2j) complex128
+z - c16 -> (3-2j) complex128
+z * c16 -> (4+8j) complex128
+z / c16 -> (0.8-1.6j) complex128
+z // c16 -> TypeError
+z divmod c16 -> TypeError
+o + c16 -> (1+2j) complex128
+o - c16 -> (-1-2j) complex128
+o * c16 -> 0j complex128
+o / c16 -> 0j complex128
+o // c16 -> TypeError
+o divmod c16 -> TypeError
+w + c16 -> (9007199254740992+2j) complex128
+w - c16 -> (9007199254740991-2j) complex128
+w * c16 -> (9007199254740992+1.8014398509481984e+16j) complex128
+w / c16 -> (1801439850948198.5-3602879701896397j) complex128
+w // c16 -> TypeError
+w divmod c16 -> TypeError
+big + c16 -> (1.1805916207174113e+21+2j) complex128
+big - c16 -> (1.1805916207174113e+21-2j) complex128
+big * c16 -> (1.1805916207174113e+21+2.3611832414348226e+21j) complex128
+big / c16 -> (2.3611832414348227e+20-4.7223664828696455e+20j) complex128
+big // c16 -> TypeError
+big divmod c16 -> TypeError
+h + c8 -> (0.5+2j) complex64
+h - c8 -> (0.5-2j) complex64
+h * c8 -> 1j complex64
+h / c8 -> -0.25j complex64
+h // c8 -> TypeError
+h divmod c8 -> TypeError
+q + c8 -> (-2.3333333+2j) complex64
+q - c8 -> (-2.3333333-2j) complex64
+q * c8 -> (-0-4.6666665j) complex64
+q / c8 -> 1.1666666j complex64
+q // c8 -> TypeError
+q divmod c8 -> TypeError
+z + c8 -> (4+2j) complex64
+z - c8 -> (4-2j) complex64
+z * c8 -> 8j complex64
+z / c8 -> -2j complex64
+z // c8 -> TypeError
+z divmod c8 -> TypeError
+o + c8 -> 2j complex64
+o - c8 -> -2j complex64
+o * c8 -> 0j complex64
+o / c8 -> 0j complex64
+o // c8 -> TypeError
+o divmod c8 -> TypeError
+w + c8 -> (9.007199e+15+2j) complex64
+w - c8 -> (9.007199e+15-2j) complex64
+w * c8 -> 1.8014399e+16j complex64
+w / c8 -> -4.5035996e+15j complex64
+w // c8 -> TypeError
+w divmod c8 -> TypeError
+big + c8 -> (1.1805916e+21+2j) complex64
+big - c8 -> (1.1805916e+21-2j) complex64
+big * c8 -> 2.3611832e+21j complex64
+big / c8 -> -5.902958e+20j complex64
+big // c8 -> TypeError
+big divmod c8 -> TypeError
+h + i80 -> 1/2 Rational
+h - i80 -> 1/2 Rational
+h * i80 -> 0 Rational
+h / i80 -> ZeroDivisionError
+h // i80 -> ZeroDivisionError
+h divmod i80 -> ZeroDivisionError
+h == i80 -> False bool
+h != i80 -> True bool
+h < i80 -> False bool
+h <= i80 -> False bool
+h > i80 -> True bool
+h >= i80 -> True bool
+q + i80 -> -7/3 Rational
+q - i80 -> -7/3 Rational
+q * i80 -> 0 Rational
+q / i80 -> ZeroDivisionError
+q // i80 -> ZeroDivisionError
+q divmod i80 -> ZeroDivisionError
+q == i80 -> False bool
+q != i80 -> True bool
+q < i80 -> True bool
+q <= i80 -> True bool
+q > i80 -> False bool
+q >= i80 -> False bool
+z + i80 -> 4 Rational
+z - i80 -> 4 Rational
+z * i80 -> 0 Rational
+z / i80 -> ZeroDivisionError
+z // i80 -> ZeroDivisionError
+z divmod i80 -> ZeroDivisionError
+z == i80 -> False bool
+z != i80 -> True bool
+z < i80 -> False bool
+z <= i80 -> False bool
+z > i80 -> True bool
+z >= i80 -> True bool
+o + i80 -> 0 Rational
+o - i80 -> 0 Rational
+o * i80 -> 0 Rational
+o / i80 -> ZeroDivisionError
+o // i80 -> ZeroDivisionError
+o divmod i80 -> ZeroDivisionError
+o == i80 -> True bool
+o != i80 -> False bool
+o < i80 -> False bool
+o <= i80 -> True bool
+o > i80 -> False bool
+o >= i80 -> True bool
+w + i80 -> 9007199254740993 Rational
+w - i80 -> 9007199254740993 Rational
+w * i80 -> 0 Rational
+w / i80 -> ZeroDivisionError
+w // i80 -> ZeroDivisionError
+w divmod i80 -> ZeroDivisionError
+w == i80 -> False bool
+w != i80 -> True bool
+w < i80 -> False bool
+w <= i80 -> False bool
+w > i80 -> True bool
+w >= i80 -> True bool
+big + i80 -> 1180591620717411303424 Rational
+big - i80 -> 1180591620717411303424 Rational
+big * i80 -> 0 Rational
+big / i80 -> ZeroDivisionError
+big // i80 -> ZeroDivisionError
+big divmod i80 -> ZeroDivisionError
+big == i80 -> False bool
+big != i80 -> True bool
+big < i80 -> False bool
+big <= i80 -> False bool
+big > i80 -> True bool
+big >= i80 -> True bool
+h + nan -> nan float64
+h - nan -> nan float64
+h * nan -> nan float64
+h / nan -> nan float64
+h // nan -> nan float64
+h divmod nan -> ValueError
+q + nan -> nan float64
+q - nan -> nan float64
+q * nan -> nan float64
+q / nan -> nan float64
+q // nan -> nan float64
+q divmod nan -> ValueError
+z + nan -> nan float64
+z - nan -> nan float64
+z * nan -> nan float64
+z / nan -> nan float64
+z // nan -> nan float64
+z divmod nan -> ValueError
+o + nan -> nan float64
+o - nan -> nan float64
+o * nan -> nan float64
+o / nan -> nan float64
+o // nan -> nan float64
+o divmod nan -> ValueError
+w + nan -> nan float64
+w - nan -> nan float64
+w * nan -> nan float64
+w / nan -> nan float64
+w // nan -> nan float64
+w divmod nan -> ValueError
+big + nan -> nan float64
+big - nan -> nan float64
+big * nan -> nan float64
+big / nan -> nan float64
+big // nan -> nan float64
+big divmod nan -> ValueError
+# a NumPy bool on the right: % and divmod refused
+h % np.True_ -> TypeError
+q % np.True_ -> TypeError
+z % np.True_ -> TypeError
+o % np.True_ -> TypeError
+w % np.True_ -> TypeError
+big % np.True_ -> TypeError
+divmod(h, np.True_) -> TypeError
+divmod(q, np.True_) -> TypeError
+divmod(z, np.True_) -> TypeError
+divmod(o, np.True_) -> TypeError
+divmod(w, np.True_) -> TypeError
+divmod(big, np.True_) -> TypeError
+# bits and shifts
+np.int64(2) & h -> TypeError
+np.int64(2) & z -> 0 int64
+np.int64(2) | h -> TypeError
+np.int64(2) | z -> 6 int64
+np.int64(2) ^ h -> TypeError
+np.int64(2) ^ z -> 6 int64
+np.int64(2) << h -> TypeError
+np.int64(2) << z -> 32 int64
+np.int64(2) >> h -> TypeError
+np.int64(2) >> z -> 0 int64
+np.uint8(2) & h -> TypeError
+np.uint8(2) & z -> 0 int64
+np.uint8(2) | h -> TypeError
+np.uint8(2) | z -> 6 int64
+np.uint8(2) ^ h -> TypeError
+np.uint8(2) ^ z -> 6 int64
+np.uint8(2) << h -> TypeError
+np.uint8(2) << z -> 32 int64
+np.uint8(2) >> h -> TypeError
+np.uint8(2) >> z -> 0 int64
+np.True_ & h -> TypeError
+np.True_ & z -> 0 int64
+np.True_ | h -> TypeError
+np.True_ | z -> 5 int64
+np.True_ ^ h -> TypeError
+np.True_ ^ z -> 5 int64
+np.True_ << h -> TypeError
+np.True_ << z -> 16 int64
+np.True_ >> h -> TypeError
+np.True_ >> z -> 0 int64
+np.float64(2) & z -> TypeError
+np.complex128(2) | z -> TypeError
+# numbers on both sides of 2^53
+np.int64(1) + QQ(2**53-1) -> 9007199254740992 int64
+np.int64(-1) + QQ(2**53) -> 9007199254740991 int64
+np.int64(0) + QQ(2**53) -> 9007199254740992 int64
+np.int64(2) - QQ(2**53) -> -9007199254740990 int64
+np.float64(1) + QQ(2**53) -> 9007199254740992.0 float64
+np.int64(2) == w -> False bool
+np.int64(2) < w -> True bool
+np.int64(2) + b -> 9223372036854775810 Rational
+np.int64(2) * b -> 18446744073709551616 Rational
+np.float64(2) + b -> 9.223372036854776e+18 float
+np.True_ + b -> 9223372036854775809 Rational
+np.int64(2) < b -> True bool
+divmod(np.int64(2), b) -> TypeError
+# the plain bool, int and float
+True + h -> 3/2 Rational
+h + True -> 3/2 Rational
+I(2) + h -> 5/2 Rational
+h + I(2) -> 5/2 Rational
+h // True -> 1/2 Rational
+# fractions.Fraction as before
+np.int64(2) + F -> 5/2 Fraction
+np.int64(2) * F -> 1 Fraction
+np.int64(2) - F -> 3/2 Fraction
+np.int64(2) // F -> 4 int
+np.float64(1.5) + F -> 2.0 float
+np.float64(1.5) * F -> 0.75 float
+# np.full, a text dtype: the text of NumPy's array
+np.full(I(2), h, dtype='U') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), q, dtype='U') -> ['-', '-'] <U1 (2,) str_
+np.full(I(2), z, dtype='U') -> ['4', '4'] <U1 (2,) str_
+np.full(I(2), o, dtype='U') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), w, dtype='U') -> ['9', '9'] <U1 (2,) str_
+np.full(I(2), b, dtype='U') -> ValueError
+np.full(I(2), big, dtype='U') -> ValueError
+np.full(I(2), 1/QQ(3), dtype='U') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), h, dtype='U1') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), q, dtype='U1') -> ['-', '-'] <U1 (2,) str_
+np.full(I(2), z, dtype='U1') -> ['4', '4'] <U1 (2,) str_
+np.full(I(2), o, dtype='U1') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), w, dtype='U1') -> ['9', '9'] <U1 (2,) str_
+np.full(I(2), b, dtype='U1') -> ValueError
+np.full(I(2), big, dtype='U1') -> ValueError
+np.full(I(2), 1/QQ(3), dtype='U1') -> ['0', '0'] <U1 (2,) str_
+np.full(I(2), h, dtype='U3') -> ['0.5', '0.5'] <U3 (2,) str_
+np.full(I(2), q, dtype='U3') -> ['-2.', '-2.'] <U3 (2,) str_
+np.full(I(2), z, dtype='U3') -> ['4', '4'] <U3 (2,) str_
+np.full(I(2), o, dtype='U3') -> ['0', '0'] <U3 (2,) str_
+np.full(I(2), w, dtype='U3') -> ['900', '900'] <U3 (2,) str_
+np.full(I(2), b, dtype='U3') -> ValueError
+np.full(I(2), big, dtype='U3') -> ValueError
+np.full(I(2), 1/QQ(3), dtype='U3') -> ['0.3', '0.3'] <U3 (2,) str_
+np.full(I(2), h, dtype='U25') -> ['0.5', '0.5'] <U25 (2,) str_
+np.full(I(2), q, dtype='U25') -> ['-2.3333333333333335', '-2.3333333333333335'] <U25 (2,) str_
+np.full(I(2), z, dtype='U25') -> ['4', '4'] <U25 (2,) str_
+np.full(I(2), o, dtype='U25') -> ['0', '0'] <U25 (2,) str_
+np.full(I(2), w, dtype='U25') -> ['9007199254740993', '9007199254740993'] <U25 (2,) str_
+np.full(I(2), b, dtype='U25') -> ValueError
+np.full(I(2), big, dtype='U25') -> ValueError
+np.full(I(2), 1/QQ(3), dtype='U25') -> ['0.3333333333333333', '0.3333333333333333'] <U25 (2,) str_
+np.full(I(0), h, dtype='U3') -> [] <U3 (0,)
+np.full(I(0), w, dtype='U3') -> [] <U3 (0,)
+np.full(I(0), b, dtype='U3') -> [] <U3 (0,)
+np.full(I(0), big, dtype='U3') -> [] <U3 (0,)
+np.full((), h, dtype='U3') -> '0.5' <U3 () str_
+np.full((), z, dtype='U3') -> '4' <U3 () str_
+np.full((), b, dtype='U3') -> ValueError
+np.full((I(1), I(2)), h, dtype='U3', order='F') -> [['0.5', '0.5']] <U3 (1, 2) str_
+np.full_like(np.arange(I(2)), h, dtype='U3') -> ['0.5', '0.5'] <U3 (2,) str_
+np.full_like(np.arange(I(2)), b, dtype='U3') -> ValueError
+np.full_like(np.array(['ab', 'c']), h) -> ['0.', '0.'] <U2 (2,) str_
+np.full_like(np.array(['ab', 'c']), q) -> ['-2', '-2'] <U2 (2,) str_
+np.full_like(np.array(['ab', 'c']), b) -> ValueError
+np.full_like(np.array(['abcd', 'c']), h) -> ['0.5', '0.5'] <U4 (2,) str_
+np.full(I(2), h) -> [0.5, 0.5] float64 (2,) float64
+np.full(I(2), z) -> [4, 4] int64 (2,) int64
+np.full(I(2), h, dtype=int) -> [0, 0] int64 (2,) int64
+np.full(I(2), h, dtype=object) -> [0.5, 0.5] object (2,) float
+np.full(I(2), F, dtype='U3') -> ['1/2', '1/2'] <U3 (2,) str_
+# stored into an empty selection
+U1 [0:0] = h -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = h -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = h -> ['1', '1'] <U1 (2,) str_
+U1 [mask] = h -> ['1', '1'] <U1 (2,) str_
+U1 [1, 1:1] = h -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = q -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = q -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = q -> ['1', '1'] <U1 (2,) str_
+U1 [mask] = q -> ['1', '1'] <U1 (2,) str_
+U1 [1, 1:1] = q -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = z -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = z -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = z -> ['1', '1'] <U1 (2,) str_
+U1 [mask] = z -> ['1', '1'] <U1 (2,) str_
+U1 [1, 1:1] = z -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = o -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = o -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = o -> ['1', '1'] <U1 (2,) str_
+U1 [mask] = o -> ['1', '1'] <U1 (2,) str_
+U1 [1, 1:1] = o -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = w -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = w -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = w -> ['1', '1'] <U1 (2,) str_
+U1 [mask] = w -> ['1', '1'] <U1 (2,) str_
+U1 [1, 1:1] = w -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = big -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = big -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = big -> ValueError
+U1 [mask] = big -> ValueError
+U1 [1, 1:1] = big -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+U1 [0:0] = b -> ['1', '1'] <U1 (2,) str_
+U1 [2:1] = b -> ['1', '1'] <U1 (2,) str_
+U1 [[]] = b -> ValueError
+U1 [mask] = b -> ValueError
+U1 [1, 1:1] = b -> [['1', '1'], ['1', '1']] <U1 (2, 2) str_
+int8 [0:0] = h -> [1, 1] int8 (2,) int8
+int8 [2:1] = h -> [1, 1] int8 (2,) int8
+int8 [[]] = h -> [1, 1] int8 (2,) int8
+int8 [mask] = h -> [1, 1] int8 (2,) int8
+int8 [1, 1:1] = h -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = q -> [1, 1] int8 (2,) int8
+int8 [2:1] = q -> [1, 1] int8 (2,) int8
+int8 [[]] = q -> [1, 1] int8 (2,) int8
+int8 [mask] = q -> [1, 1] int8 (2,) int8
+int8 [1, 1:1] = q -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = z -> [1, 1] int8 (2,) int8
+int8 [2:1] = z -> [1, 1] int8 (2,) int8
+int8 [[]] = z -> [1, 1] int8 (2,) int8
+int8 [mask] = z -> [1, 1] int8 (2,) int8
+int8 [1, 1:1] = z -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = o -> [1, 1] int8 (2,) int8
+int8 [2:1] = o -> [1, 1] int8 (2,) int8
+int8 [[]] = o -> [1, 1] int8 (2,) int8
+int8 [mask] = o -> [1, 1] int8 (2,) int8
+int8 [1, 1:1] = o -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = w -> [1, 1] int8 (2,) int8
+int8 [2:1] = w -> [1, 1] int8 (2,) int8
+int8 [[]] = w -> [1, 1] int8 (2,) int8
+int8 [mask] = w -> [1, 1] int8 (2,) int8
+int8 [1, 1:1] = w -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = big -> [1, 1] int8 (2,) int8
+int8 [2:1] = big -> [1, 1] int8 (2,) int8
+int8 [[]] = big -> OverflowError
+int8 [mask] = big -> OverflowError
+int8 [1, 1:1] = big -> [[1, 1], [1, 1]] int8 (2, 2) int8
+int8 [0:0] = b -> [1, 1] int8 (2,) int8
+int8 [2:1] = b -> [1, 1] int8 (2,) int8
+int8 [[]] = b -> OverflowError
+int8 [mask] = b -> OverflowError
+int8 [1, 1:1] = b -> [[1, 1], [1, 1]] int8 (2, 2) int8
+uint8 [0:0] = h -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = h -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = h -> [1, 1] uint8 (2,) uint8
+uint8 [mask] = h -> [1, 1] uint8 (2,) uint8
+uint8 [1, 1:1] = h -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = q -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = q -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = q -> [1, 1] uint8 (2,) uint8
+uint8 [mask] = q -> [1, 1] uint8 (2,) uint8
+uint8 [1, 1:1] = q -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = z -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = z -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = z -> [1, 1] uint8 (2,) uint8
+uint8 [mask] = z -> [1, 1] uint8 (2,) uint8
+uint8 [1, 1:1] = z -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = o -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = o -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = o -> [1, 1] uint8 (2,) uint8
+uint8 [mask] = o -> [1, 1] uint8 (2,) uint8
+uint8 [1, 1:1] = o -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = w -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = w -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = w -> [1, 1] uint8 (2,) uint8
+uint8 [mask] = w -> [1, 1] uint8 (2,) uint8
+uint8 [1, 1:1] = w -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = big -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = big -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = big -> OverflowError
+uint8 [mask] = big -> OverflowError
+uint8 [1, 1:1] = big -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+uint8 [0:0] = b -> [1, 1] uint8 (2,) uint8
+uint8 [2:1] = b -> [1, 1] uint8 (2,) uint8
+uint8 [[]] = b -> OverflowError
+uint8 [mask] = b -> OverflowError
+uint8 [1, 1:1] = b -> [[1, 1], [1, 1]] uint8 (2, 2) uint8
+int64 [0:0] = h -> [1, 1] int64 (2,) int64
+int64 [2:1] = h -> [1, 1] int64 (2,) int64
+int64 [[]] = h -> [1, 1] int64 (2,) int64
+int64 [mask] = h -> [1, 1] int64 (2,) int64
+int64 [1, 1:1] = h -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = q -> [1, 1] int64 (2,) int64
+int64 [2:1] = q -> [1, 1] int64 (2,) int64
+int64 [[]] = q -> [1, 1] int64 (2,) int64
+int64 [mask] = q -> [1, 1] int64 (2,) int64
+int64 [1, 1:1] = q -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = z -> [1, 1] int64 (2,) int64
+int64 [2:1] = z -> [1, 1] int64 (2,) int64
+int64 [[]] = z -> [1, 1] int64 (2,) int64
+int64 [mask] = z -> [1, 1] int64 (2,) int64
+int64 [1, 1:1] = z -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = o -> [1, 1] int64 (2,) int64
+int64 [2:1] = o -> [1, 1] int64 (2,) int64
+int64 [[]] = o -> [1, 1] int64 (2,) int64
+int64 [mask] = o -> [1, 1] int64 (2,) int64
+int64 [1, 1:1] = o -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = w -> [1, 1] int64 (2,) int64
+int64 [2:1] = w -> [1, 1] int64 (2,) int64
+int64 [[]] = w -> [1, 1] int64 (2,) int64
+int64 [mask] = w -> [1, 1] int64 (2,) int64
+int64 [1, 1:1] = w -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = big -> [1, 1] int64 (2,) int64
+int64 [2:1] = big -> [1, 1] int64 (2,) int64
+int64 [[]] = big -> OverflowError
+int64 [mask] = big -> OverflowError
+int64 [1, 1:1] = big -> [[1, 1], [1, 1]] int64 (2, 2) int64
+int64 [0:0] = b -> [1, 1] int64 (2,) int64
+int64 [2:1] = b -> [1, 1] int64 (2,) int64
+int64 [[]] = b -> OverflowError
+int64 [mask] = b -> OverflowError
+int64 [1, 1:1] = b -> [[1, 1], [1, 1]] int64 (2, 2) int64
+uint64 [0:0] = h -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = h -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = h -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = h -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = h -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = q -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = q -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = q -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = q -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = q -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = z -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = z -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = z -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = z -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = z -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = o -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = o -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = o -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = o -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = o -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = w -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = w -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = w -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = w -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = w -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = big -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = big -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = big -> OverflowError
+uint64 [mask] = big -> OverflowError
+uint64 [1, 1:1] = big -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+uint64 [0:0] = b -> [1, 1] uint64 (2,) uint64
+uint64 [2:1] = b -> [1, 1] uint64 (2,) uint64
+uint64 [[]] = b -> [1, 1] uint64 (2,) uint64
+uint64 [mask] = b -> [1, 1] uint64 (2,) uint64
+uint64 [1, 1:1] = b -> [[1, 1], [1, 1]] uint64 (2, 2) uint64
+float32 [0:0] = h -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = h -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = h -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = h -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = h -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = q -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = q -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = q -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = q -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = q -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = z -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = z -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = z -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = z -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = z -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = o -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = o -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = o -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = o -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = o -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = w -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = w -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = w -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = w -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = w -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = big -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = big -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = big -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = big -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = big -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float32 [0:0] = b -> [1.0, 1.0] float32 (2,) float32
+float32 [2:1] = b -> [1.0, 1.0] float32 (2,) float32
+float32 [[]] = b -> [1.0, 1.0] float32 (2,) float32
+float32 [mask] = b -> [1.0, 1.0] float32 (2,) float32
+float32 [1, 1:1] = b -> [[1.0, 1.0], [1.0, 1.0]] float32 (2, 2) float32
+float64 [0:0] = h -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = h -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = h -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = h -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = h -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = q -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = q -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = q -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = q -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = q -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = z -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = z -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = z -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = z -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = z -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = o -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = o -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = o -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = o -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = o -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = w -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = w -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = w -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = w -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = w -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = big -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = big -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = big -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = big -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = big -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+float64 [0:0] = b -> [1.0, 1.0] float64 (2,) float64
+float64 [2:1] = b -> [1.0, 1.0] float64 (2,) float64
+float64 [[]] = b -> [1.0, 1.0] float64 (2,) float64
+float64 [mask] = b -> [1.0, 1.0] float64 (2,) float64
+float64 [1, 1:1] = b -> [[1.0, 1.0], [1.0, 1.0]] float64 (2, 2) float64
+bool [0:0] = h -> [True, True] bool (2,) bool
+bool [2:1] = h -> [True, True] bool (2,) bool
+bool [[]] = h -> [True, True] bool (2,) bool
+bool [mask] = h -> [True, True] bool (2,) bool
+bool [1, 1:1] = h -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = q -> [True, True] bool (2,) bool
+bool [2:1] = q -> [True, True] bool (2,) bool
+bool [[]] = q -> [True, True] bool (2,) bool
+bool [mask] = q -> [True, True] bool (2,) bool
+bool [1, 1:1] = q -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = z -> [True, True] bool (2,) bool
+bool [2:1] = z -> [True, True] bool (2,) bool
+bool [[]] = z -> [True, True] bool (2,) bool
+bool [mask] = z -> [True, True] bool (2,) bool
+bool [1, 1:1] = z -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = o -> [True, True] bool (2,) bool
+bool [2:1] = o -> [True, True] bool (2,) bool
+bool [[]] = o -> [True, True] bool (2,) bool
+bool [mask] = o -> [True, True] bool (2,) bool
+bool [1, 1:1] = o -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = w -> [True, True] bool (2,) bool
+bool [2:1] = w -> [True, True] bool (2,) bool
+bool [[]] = w -> [True, True] bool (2,) bool
+bool [mask] = w -> [True, True] bool (2,) bool
+bool [1, 1:1] = w -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = big -> [True, True] bool (2,) bool
+bool [2:1] = big -> [True, True] bool (2,) bool
+bool [[]] = big -> [True, True] bool (2,) bool
+bool [mask] = big -> [True, True] bool (2,) bool
+bool [1, 1:1] = big -> [[True, True], [True, True]] bool (2, 2) bool
+bool [0:0] = b -> [True, True] bool (2,) bool
+bool [2:1] = b -> [True, True] bool (2,) bool
+bool [[]] = b -> [True, True] bool (2,) bool
+bool [mask] = b -> [True, True] bool (2,) bool
+bool [1, 1:1] = b -> [[True, True], [True, True]] bool (2, 2) bool
+complex128 [0:0] = h -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = h -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = h -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = h -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = h -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = q -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = q -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = q -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = q -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = q -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = z -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = z -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = z -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = z -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = z -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = o -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = o -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = o -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = o -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = o -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = w -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = w -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = w -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = w -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = w -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = big -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = big -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = big -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = big -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = big -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+complex128 [0:0] = b -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [2:1] = b -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [[]] = b -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [mask] = b -> [(1+0j), (1+0j)] complex128 (2,) complex128
+complex128 [1, 1:1] = b -> [[(1+0j), (1+0j)], [(1+0j), (1+0j)]] complex128 (2, 2) complex128
+object [0:0] = h -> [1, 1] object (2,) int
+object [2:1] = h -> [1, 1] object (2,) int
+object [[]] = h -> [1, 1] object (2,) int
+object [mask] = h -> [1, 1] object (2,) int
+object [1, 1:1] = h -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = q -> [1, 1] object (2,) int
+object [2:1] = q -> [1, 1] object (2,) int
+object [[]] = q -> [1, 1] object (2,) int
+object [mask] = q -> [1, 1] object (2,) int
+object [1, 1:1] = q -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = z -> [1, 1] object (2,) int
+object [2:1] = z -> [1, 1] object (2,) int
+object [[]] = z -> [1, 1] object (2,) int
+object [mask] = z -> [1, 1] object (2,) int
+object [1, 1:1] = z -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = o -> [1, 1] object (2,) int
+object [2:1] = o -> [1, 1] object (2,) int
+object [[]] = o -> [1, 1] object (2,) int
+object [mask] = o -> [1, 1] object (2,) int
+object [1, 1:1] = o -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = w -> [1, 1] object (2,) int
+object [2:1] = w -> [1, 1] object (2,) int
+object [[]] = w -> [1, 1] object (2,) int
+object [mask] = w -> [1, 1] object (2,) int
+object [1, 1:1] = w -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = big -> [1, 1] object (2,) int
+object [2:1] = big -> [1, 1] object (2,) int
+object [[]] = big -> [1, 1] object (2,) int
+object [mask] = big -> [1, 1] object (2,) int
+object [1, 1:1] = big -> [[1, 1], [1, 1]] object (2, 2) int
+object [0:0] = b -> [1, 1] object (2,) int
+object [2:1] = b -> [1, 1] object (2,) int
+object [[]] = b -> [1, 1] object (2,) int
+object [mask] = b -> [1, 1] object (2,) int
+object [1, 1:1] = b -> [[1, 1], [1, 1]] object (2, 2) int
+# into an array with no elements
+empty('int64', h, 'fill') -> [] int64 (0,)
+empty('int64', h, 'flat') -> [] int64 (0,)
+empty('int64', h, '...') -> [] int64 (0,)
+empty('int64', w, 'fill') -> [] int64 (0,)
+empty('int64', w, 'flat') -> [] int64 (0,)
+empty('int64', w, '...') -> [] int64 (0,)
+empty('int64', b, 'fill') -> OverflowError
+empty('int64', b, 'flat') -> OverflowError
+empty('int64', b, '...') -> [] int64 (0,)
+empty('float64', h, 'fill') -> [] float64 (0,)
+empty('float64', h, 'flat') -> [] float64 (0,)
+empty('float64', h, '...') -> [] float64 (0,)
+empty('float64', w, 'fill') -> [] float64 (0,)
+empty('float64', w, 'flat') -> [] float64 (0,)
+empty('float64', w, '...') -> [] float64 (0,)
+empty('float64', b, 'fill') -> [] float64 (0,)
+empty('float64', b, 'flat') -> [] float64 (0,)
+empty('float64', b, '...') -> [] float64 (0,)
+# into something: as before
+store(slice(I(0), I(1)), h) -> [0, 8] int64 (2,) int64
+store(slice(I(0), I(1)), z) -> [4, 8] int64 (2,) int64
+store(slice(I(0), I(1)), b) -> OverflowError
+store([I(0)], h) -> [0, 8] int64 (2,) int64
+store([I(0)], b) -> OverflowError
+store(I(5), h) -> IndexError
+store([I(5)], h) -> IndexError
+# an object array and a Rational
+obj + h -> [1.5, 5.5] object (2,) float
+obj + q -> [-1.3333333333333335, 2.6666666666666665] object (2,) float
+obj + z -> [5, 9] object (2,) int
+obj + o -> [1, 5] object (2,) int
+obj + w -> [9007199254740994, 9007199254740998] object (2,) int
+obj + b -> [9223372036854775809, 9223372036854775813] object (2,) Rational
+obj - h -> [0.5, 4.5] object (2,) float
+obj - q -> [3.3333333333333335, 7.333333333333334] object (2,) float
+obj - z -> [-3, 1] object (2,) int
+obj - o -> [1, 5] object (2,) int
+obj - w -> [-9007199254740992, -9007199254740988] object (2,) int
+obj - b -> [-9223372036854775807, -9223372036854775803] object (2,) Rational
+obj * h -> [0.5, 2.5] object (2,) float
+obj * q -> [-2.3333333333333335, -11.666666666666668] object (2,) float
+obj * z -> [4, 20] object (2,) int
+obj * o -> [0, 0] object (2,) int
+obj * w -> [9007199254740993, 45035996273704965] object (2,) int
+obj * b -> [9223372036854775808, 46116860184273879040] object (2,) Rational
+obj / h -> [2.0, 10.0] object (2,) float
+obj / q -> [-0.42857142857142855, -2.142857142857143] object (2,) float
+obj / z -> [0.25, 1.25] object (2,) float
+obj / w -> [1.1102230246251564e-16, 5.551115123125782e-16] object (2,) float
+obj / b -> [1/9223372036854775808, 5/9223372036854775808] object (2,) Rational
+obj // h -> [2.0, 10.0] object (2,) float
+obj // q -> [-1.0, -3.0] object (2,) float
+obj // z -> [0, 1] object (2,) int
+obj // w -> [0, 0] object (2,) int
+obj // b -> [1/9223372036854775808, 5/9223372036854775808] object (2,) Rational
+obj % h -> [0.0, 0.0] object (2,) float
+obj % q -> [-1.3333333333333335, -2.0000000000000004] object (2,) float
+obj % z -> [1, 1] object (2,) int
+obj % w -> [1, 5] object (2,) int
+obj ** h -> [1.0, 2.23606797749979] object (2,) float
+obj ** q -> [1.0, 0.023392141905702924] object (2,) float
+obj ** z -> [1, 625] object (2,) int
+obj ** o -> [1, 1] object (2,) int
+h + obj -> [1.5, 5.5] object (2,) float
+q + obj -> [-1.3333333333333335, 2.6666666666666665] object (2,) float
+z + obj -> [5, 9] object (2,) int
+o + obj -> [1, 5] object (2,) int
+w + obj -> [9007199254740994, 9007199254740998] object (2,) int
+b + obj -> [9223372036854775809, 9223372036854775813] object (2,) Rational
+h - obj -> [-0.5, -4.5] object (2,) float
+q - obj -> [-3.3333333333333335, -7.333333333333334] object (2,) float
+z - obj -> [3, -1] object (2,) int
+o - obj -> [-1, -5] object (2,) int
+w - obj -> [9007199254740992, 9007199254740988] object (2,) int
+b - obj -> [9223372036854775807, 9223372036854775803] object (2,) Rational
+h * obj -> [0.5, 2.5] object (2,) float
+q * obj -> [-2.3333333333333335, -11.666666666666668] object (2,) float
+z * obj -> [4, 20] object (2,) int
+o * obj -> [0, 0] object (2,) int
+w * obj -> [9007199254740993, 45035996273704965] object (2,) int
+b * obj -> [9223372036854775808, 46116860184273879040] object (2,) Rational
+h / obj -> [0.5, 0.1] object (2,) float
+q / obj -> [-2.3333333333333335, -0.4666666666666667] object (2,) float
+z / obj -> [4.0, 0.8] object (2,) float
+o / obj -> [0.0, 0.0] object (2,) float
+w / obj -> [9007199254740992.0, 1801439850948198.5] object (2,) float
+b / obj -> [9223372036854775808, 9223372036854775808/5] object (2,) Rational
+h // obj -> [0.0, 0.0] object (2,) float
+q // obj -> [-3.0, -1.0] object (2,) float
+z // obj -> [4, 0] object (2,) int
+o // obj -> [0, 0] object (2,) int
+w // obj -> [9007199254740993, 1801439850948198] object (2,) int
+b // obj -> [9223372036854775808, 9223372036854775808/5] object (2,) Rational
+h ** obj -> [0.5, 0.03125] object (2,) float
+q ** obj -> [-2.3333333333333335, -69.16460905349797] object (2,) float
+z ** obj -> [4, 1024] object (2,) int
+o ** obj -> [0, 0] object (2,) int
+w ** obj -> [9007199254740993, 59285549689505924966959490748576359428444537811220383251229243960740955335688193] object (2,) int
+b ** obj -> [9223372036854775808, 66749594872528440074844428317798503581334516323645399060845050244444366430645017188217565216768] object (2,) Rational
+obj + big -> [1180591620717411303425, 1180591620717411303429] object (2,) Rational
+big + obj -> [1180591620717411303425, 1180591620717411303429] object (2,) Rational
+obj == z -> [False, False] bool (2,) bool
+obj < z -> [True, False] bool (2,) bool
+obj0 + h -> 5.5 float
+h + obj0 -> 5.5 float
+obj0 * z -> 20 int
+z - obj0 -> -1 int
+obj0 + b -> 9223372036854775813 Rational
+obj & z -> [0, 4] object (2,) int
+z | obj -> [5, 5] object (2,) int
+obj << z -> [16, 80] object (2,) int
+obj & h -> TypeError
+divmod(obj, h) -> TypeError
+divmod(obj, b) -> TypeError
+divmod(h, obj) -> TypeError
+np.array([None]) + h -> TypeError
+np.array([], dtype=object) + h -> [] object (0,)
+np.array([[h, z]], dtype=object) + z -> [[9/2, 8]] object (1, 2) Rational
+np.array([[h, z]], dtype=object) * h -> [[0.25, 2.0]] object (1, 2) float
+np.add(obj, h) -> [1.5, 5.5] object (2,) float
+np.multiply(z, obj) -> [4, 20] object (2,) int
+np.divide(obj, b) -> [1/9223372036854775808, 5/9223372036854775808] object (2,) Rational
+np.subtract(obj0, h) -> 4.5 float
+np.maximum(obj, z) -> [4, 5] object (2,) int
+inplace(obj.copy(), operator.iadd, h) -> ([1.5, 5.5] object (2,) float, True bool)
+inplace(obj.copy(), operator.imul, z) -> ([4, 20] object (2,) int, True bool)
+inplace(obj.copy(), operator.isub, b) -> ([-9223372036854775807, -9223372036854775803] object (2,) Rational, True bool)
+inplace(obj0.copy(), operator.iadd, h) -> (5.5 object () float, True bool)

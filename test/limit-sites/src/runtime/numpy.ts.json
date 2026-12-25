@@ -544,6 +544,16 @@
   "owner": "NumPy shim",
   "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
  },
+ "src/runtime/numpy.ts :: once :: if (isO(a) && isRational(o)) unsupportedInput(\"divmod\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError, divmod having no loop for objects: an object array beside a Sage Rational, in NumPy's words"
+ },
+ "src/runtime/numpy.ts :: once :: if (isO(a) && isRational(o)) unsupportedInput(\"divmod\"); #1": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError, divmod having no loop for objects: an object array beside a Sage Rational, in NumPy's words"
+ },
  "src/runtime/numpy.ts :: once :: if ((isO(items) && !isO(o)) || pastInt64(items)) unsupportedInput(\"divmod\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
