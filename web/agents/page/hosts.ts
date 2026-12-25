@@ -112,12 +112,21 @@ function hostsList(d: HTMLDialogElement) {
   }
 }
 
+/** Another tab changed the hosts: those it forgot go from the list, the others' rows stay as they are (a Forget under
+ *  way, the focus, a version line). One added there shows when the list is opened again, or at once if this one is empty. */
+function dropGone(d: HTMLDialogElement) {
+  const box = d.querySelector(".sb-hosts-list") as HTMLElement | null, here = new Set(hostRecords().map((h) => h.id));
+  for (const row of box?.querySelectorAll<HTMLElement>("[data-id]") ?? []) if (!here.has(row.dataset.id!)) row.remove();
+  // (being asked whose they are: drawn when that's answered)
+  if (box && !box.querySelector("[data-id]") && !(here.size && ownerAsked())) hostsList(d);
+}
+
 // (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that. And when another tab changed the
 //  hosts: this tab may hear of its sign-out before its own view of the storage has it, and have drawn the old list)
 if (typeof window !== "undefined") {
-  const redraw = () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); };
-  window.addEventListener(HOSTS_FORGOTTEN, redraw);
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) redraw(); });
+  const each = (f: (d: HTMLDialogElement) => void) => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) f(d); };
+  window.addEventListener(HOSTS_FORGOTTEN, () => each(hostsList));
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) each(dropGone); });
 }
 
 /** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site

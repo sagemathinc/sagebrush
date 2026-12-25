@@ -271,6 +271,31 @@ try {
     ok(await seen(T, `/isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
     await A.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(recs)})`);
     ok(await seen(T, `/lab box/.test(document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")?.textContent ?? "")`, 5000), "S-0: …and back");
+    // (other hosts come and go in the other tab, with a Forget under way here (its key's look-up unanswered), and the focus)
+    {
+      const rec = (id, name) => JSON.stringify({ id, name, key: "A".repeat(43), port: 9, paired: 1 }), two = H2.keys.id, three = two.slice(0, -1) + (two.endsWith("a") ? "b" : "a");
+      const inT = async (n) => seen(T, `h.records().length === ${n}`, 5000);
+      await A.ev(`h.plant(${rec(two, "box two")})`); await inT(2);
+      await T.ev(`(() => { document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click(); document.getElementById("sb-hosts-btn").click(); })()`);
+      ok(await seen(T, `document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item").length === 2`, 5000), "S-0: opened again: both hosts");
+      const before = await T.ev(`(() => {
+        const row = (n) => [...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].find((x) => x.textContent.includes(n));
+        window.rows = { lab: row("lab box"), two: row("box two") };
+        const real = indexedDB.open; indexedDB.open = () => ({});
+        rows.two.querySelector(".sb-forget").click();
+        rows.lab.querySelector(".sb-chats").focus();
+        return new Promise((r) => setTimeout(() => { indexedDB.open = real; r({ says: rows.two.querySelector(".sb-forget").textContent, told: h.told() }); }, 500));
+      })()`);
+      let came = 0;
+      for (let i = 0; i < 5; i++) { await A.ev(`h.plant(${rec(three, "box three")})`); if (await inT(3)) came++; await A.ev(`h.unplant(${JSON.stringify(three)})`); if (await inT(2)) came++; }
+      await new Promise((r) => setTimeout(r, 200));
+      const now = await T.ev(`(() => { const f = rows.two.querySelector(".sb-forget"); return { forget: [rows.two.isConnected, f.disabled, f.textContent].join(), told: h.told(), focus: rows.lab.isConnected && document.activeElement === rows.lab.querySelector(".sb-chats") }; })()`);
+      ok(came === 10 && before.says === "Forgetting…" && now.forget === "true,true,Forgetting…", "S-0: another host comes and goes five times in the other tab: a Forget under way here stays so", { came, before, now });
+      ok(/^[1-9]/.test(before.told) && now.told === before.told, "S-0: …each host's version line is still the one there was", { before, now });
+      ok(now.focus, "S-0: …and the focus stays where it was", now);
+      await A.ev(`h.unplant(${JSON.stringify(two)})`);
+      ok(await seen(T, `!rows.two.isConnected && rows.lab.isConnected`, 5000), "S-0: a host forgotten in the other tab goes from the list, alone");
+    }
     // (Sign out, from the account menu)
     ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
     const n = A.loads;
