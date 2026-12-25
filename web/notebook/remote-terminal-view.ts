@@ -28,7 +28,7 @@ const SEQUENCES = /^(\x1b(\[M[^]{3}|\[(?!M)[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1
 
 /**
  * xterm in `body`, as every terminal here draws one: the safe options (web/term/xterm-view.ts), copy and paste keys,
- * pastes as plain text, keys sent while a replay draws, and the fit to its box.  The caller disconnects the observer
+ * pastes as plain text, what's typed or pasted sent while a replay draws, and the fit to its box.  The caller disconnects the observer
  * and disposes the terminal.
  */
 export function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void; input: (data: string | Uint8Array) => void; replaying?: () => boolean; onResize: (rows: number, cols: number) => void }): { term: Terminal; fit: FitAddon; observer: ResizeObserver } {
