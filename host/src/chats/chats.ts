@@ -914,8 +914,14 @@ export class Chats {
       try { return cut + this.o.augment(l.meta, text, plain) + tell; } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); return cut + plain + tell; }
     };
     try {
-      const run = (to: Emit) => (given = true, ready && (this.ungiven.delete(chat), this.tidyWaits(l)), this.driver(agent).turn(chat, turnId, make(), to, account ?? sub(), make, handing));
-      t = ready ? preparedTurn(turnId, agent === "open" ? "" : agentName(agent), emit, ready, run, { again: !!again, held: () => this.hurried }) : run(emit);
+      // (what says that it waits goes first: a host killed after this must not give it again)
+      const off = () => {
+        const u = this.ungiven.get(chat)!;
+        this.ungiven.delete(chat);
+        try { this.keepWaits(l); return true; } catch { this.ungiven.set(chat, u); return false; }
+      };
+      const run = (to: Emit) => (given = true, this.driver(agent).turn(chat, turnId, make(), to, account ?? sub(), make, handing));
+      t = ready ? preparedTurn(turnId, agent === "open" ? "" : agentName(agent), emit, ready, run, { again: !!again, held: () => this.hurried, off }) : run(emit);
     }
     catch (e) { this.cutSaid.delete(turnId); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }

@@ -172,6 +172,7 @@ export function startHost(o: HostOptions) {
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
@@ -329,7 +330,7 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, modelChoices({ codexBin: binSoon("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log);
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
@@ -466,6 +467,8 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
+  // (which programs are here: asked now, so the first message needn't wait for it)
+  for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
   const garden = makeGardener({ mem: memory, checker, log });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);

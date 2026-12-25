@@ -279,6 +279,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
 // ---- the computer's own, the only one: signing it out while a chat works on it
 {
   const K = start({ dir: join(home, "own") }), x = K.chats.create("claude", "own");
+  await K.programs.findAsync("claude");
   K.chats.send(x.id, { id: "m", text: "slow work" });
   let m = ""; try { await K.accounts.signOut("claude", "default"); } catch (e) { m = e.message; }
   ok(/in use/.test(m) && existsSync(join(defaults, "claude", "secret")), "the computer's own sign-in is in use too while a chat works on it", m);

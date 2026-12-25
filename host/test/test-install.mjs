@@ -444,7 +444,7 @@ for (const how of ["stopped", "killed", "failed"]) {
   fresh(); R.limit = 1_000_000; H.chats.send(a.id, { id: "m2", text: "/compact" }); await partWay(H, a.id);
   const on = join(home, "i11-2"), log = join(on, "chats", a.id, "live.jsonl"); cpSync(join(home, "i11"), on, { recursive: true });
   const lines = readFileSync(log, "utf8").split("\n"), cut = lines.findIndex((x) => x.includes('"state":"started"'));
-  ok(cut > 0 && lines.slice(0, cut).some((x) => x.includes('"load"')), "(cut there)");
+  ok(cut > 0 && lines[cut - 1].includes('"turn_started"'), "(cut there)"); // (its program was still being looked for)
   writeFileSync(log, lines.slice(0, cut).join("\n") + "\n");
   H.chats.interrupt(a.id); H.stop(); fresh();
   for (let k = 0; k < 2; k++) { H = start("i11-2"); await until(() => since(n).length === 2); await quiet(H, a.id); H.stop(); }
