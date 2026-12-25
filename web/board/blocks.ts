@@ -99,6 +99,46 @@ export function joinBlocks(bs: Block[]): string {
   return bs.map((b, i) => b.src + (i < bs.length - 1 ? b.sep : "")).join("");
 }
 
+// A text as blocks that are all of it: what's before the first is an empty one's, and after the last is its space.
+function cut(text: string): Block[] {
+  const bs = splitBlocks(text), lead = bs.length ? /^(?:[ \t]*\n)*/.exec(text)![0] : text;
+  if (bs.length) bs[bs.length - 1].sep = text.slice(lead.length + joinBlocks(bs).length);
+  return lead ? [{ src: "", sep: lead }, ...bs] : bs;
+}
+const whole = (bs: Block[]) => bs.map((b) => b.src + b.sep).join("");
+// Blocks (the space after the last one counts) with `gone` characters taken out at `at` and `words` put there. Those it
+// isn't in stay the same ones; only where it isn't between two of them is anything cut anew.
+function changed(bs: Block[], at: number, gone: number, words: string): Block[] {
+  const from: number[] = [], end: number[] = [], to = at + gone;
+  let k = 0;
+  for (const b of bs) { from.push(k); end.push(k + b.src.length); k += b.src.length + b.sep.length; }
+  from.push(k);
+  if (gone && !words) {
+    const i = from.indexOf(at), j = from.indexOf(to), e = end.indexOf(at), z = end.indexOf(to);
+    if (i >= 0 && j > i) return [...bs.slice(0, i), ...bs.slice(j)];
+    if (e >= 0 && z > e) { bs[e].sep = bs[z].sep; return [...bs.slice(0, e + 1), ...bs.slice(z + 1)]; }
+  } else if (!gone && words.trim()) {
+    const i = from.indexOf(at), e = end.indexOf(at), now = cut(words);
+    if (i >= 0 && words.endsWith("\n") && now[0].src) return [...bs.slice(0, i), ...now, ...bs.slice(i)];
+    if (e >= 0 && words.startsWith("\n")) {
+      const sep = bs[e].sep;
+      bs[e].sep = now.shift()!.sep;
+      now[now.length - 1].sep += sep;
+      return [...bs.slice(0, e + 1), ...now, ...bs.slice(e + 1)];
+    }
+  }
+  let i = bs.findIndex((b, x) => at <= from[x + 1]), j = bs.findIndex((b, x) => to <= from[x + 1]);
+  if (i < 0) i = 0;
+  const t = whole(bs.slice(i, j + 1)), now = cut(t.slice(0, at - (from[i] ?? 0)) + words + t.slice(to - (from[i] ?? 0)));
+  if (i && now[0] && !now[0].src) bs[i - 1].sep += now.shift()!.sep;
+  return [...bs.slice(0, i), ...now, ...bs.slice(j + 1)];
+}
+// (with a blank line in it, so that what's on its two sides are blocks of their own)
+function apart(sep: string) {
+  if (!sep.endsWith("\n")) sep += "\n";
+  return /\n[ \t]*\n/.test(sep) ? sep : `${sep}\n`;
+}
+
 // how much of a text is after its last line that isn't blank
 const ends = (t: string) => { let i = t.length; while (i && "\n\t ".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? 0 : t.length - j; };
 
@@ -156,6 +196,8 @@ export class BlockEditor {
   private pre = document.createElement("pre");
   private ta = document.createElement("textarea");
   private pressed = false; // a block pressed, its click to come
+  private over: ReturnType<typeof setTimeout> | undefined; // …let go
+  private press: { v: HTMLElement | null; x: number; y: number; in: number } | null = null; // …which one, and where
 
   constructor(value: string, private o: BlockEditorOptions) {
     addStyle();
@@ -176,11 +218,15 @@ export class BlockEditor {
     // written; it is shown again only once the click is done, so that nothing
     // moves under the pointer between the press and the click.
     this.el.addEventListener("pointerdown", (e) => {
-      if (!(e.target as Element).closest?.(".mb-block")) return;
+      const v = (e.target as Element).closest?.(".mb-block") as HTMLElement | null;
+      this.press = this.o.keepEmpty ? { v, x: e.clientX, y: e.clientY, in: v ? e.clientY - v.getBoundingClientRect().top : 0 } : null;
+      if (!v && this.press && this.box.contains(e.target as Node)) this.press.v = this.box;
+      if (!v && !(this.press && e.target === this.el)) return;
       this.pressed = true;
+      clearTimeout(this.over); // (the one before's: it would end this one)
       // (no click came: shown again if the focus went elsewhere; a touch's
       // mouse events, and its click, come a little after it ends)
-      addEventListener("pointerup", () => setTimeout(() => {
+      addEventListener("pointerup", () => this.over = setTimeout(() => {
         if (this.pressed && !this.el.contains(document.activeElement)) this.deactivate();
         this.pressed = false;
       }, 400), { once: true });
@@ -188,17 +234,31 @@ export class BlockEditor {
     this.el.addEventListener("click", (e) => {
       this.pressed = false;
       if ((e.target as Element).closest?.("a")) e.preventDefault();
-      const v = (e.target as Element).closest?.(".mb-block") as HTMLElement | null, i = v ? this.views.indexOf(v) : -1;
-      if (i >= 0) this.activate(i, { x: e.clientX, y: e.clientY });
+      let v = (e.target as Element).closest?.(".mb-block") as HTMLElement | null, y = e.clientY;
+      // (in a message box: the block pressed, though words that came have moved it from under the pointer; between two,
+      //  the nearer one. Not as text is selected across them)
+      const p = this.press;
+      this.press = null;
+      if (p?.v === this.box) return; // (in the field: it's the field's own)
+      if (p && Math.hypot(p.x - e.clientX, p.y - e.clientY) < 4) {
+        if (!p.v && !v) return this.focus({ x: e.clientX, y });
+        if (p.v && p.v !== v && this.views.includes(p.v)) { v = p.v; y = v.getBoundingClientRect().top + p.in; }
+      }
+      const i = v ? this.views.indexOf(v) : -1;
+      if (i >= 0) this.activate(i, { x: e.clientX, y });
     });
     this.renderAll();
   }
 
-  /** The Markdown (without an empty block that's only there to write in below what the page put in: see putBeside). */
-  get value() { return joinBlocks(this.spare ? this.blocks.slice(0, -1) : this.blocks); }
-  private get spare() { const b = this.blocks.at(-1)!; return this.blocks.length > 1 && this.hole?.own === b && !b.src.trim(); }
+  /** The Markdown (without the empty block that putBeside keeps to write in, while it's empty). */
+  get value() {
+    const e = this.empty, i = e && !e.own.src ? this.blocks.indexOf(e.own) : -1;
+    return i < 0 ? joinBlocks(this.blocks) : joinBlocks(this.blocks.slice(0, i)) + e!.sep + joinBlocks(this.blocks.slice(i + 1));
+  }
   set value(v: string) {
     this.active = -1;
+    this.empty = null;
+    this.kept = false;
     this.blocks = splitOne(v);
     this.keepEnd(this.blocks, v);
     this.renderAll();
@@ -225,6 +285,8 @@ export class BlockEditor {
    *  caret at the same words, whatever changed around it or in it.  `to`: where a place in the text as it was is in `v`. */
   follow(v: string, to: Places) {
     if (this.active < 0) { this.value = v; return; }
+    this.empty = null;
+    this.kept = false;
     const ta = this.ta, from = this.fieldOffset, was = ta.value;
     let s = to.near(from), z = Math.max(s, to.near(from + was.length));
     const caret = to.range(from + ta.selectionStart, from + ta.selectionEnd);
@@ -247,56 +309,14 @@ export class BlockEditor {
       if (!ends(was)) z -= blank[1];
       if (!/^[ \t]*\n/.test(was)) s += blank[0];
     }
-    const src = v.slice(s, z);
-    this.came = true;
-    this.around(v.slice(0, s), src, v.slice(z));
-    if (src === was) return;
-    // (a selection that isn't all in this block is none)
-    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
-    ta.value = src;
-    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
-    this.paint();
-  }
-
-  /** The page puts words in it, or takes some out (`v`: all of its text then), while a person may be writing in it: told
-   *  to nobody, and the field they write in isn't touched, so it keeps its focus, its caret or selection, its undo and
-   *  what an input method is composing. `at`: on which side of theirs, so that words like their own aren't taken for
-   *  them. An empty block being written is below what comes, so what's typed next isn't in the middle of it. */
-  putBeside(v: string, at: "before" | "after" = "after") {
-    if (v === this.value) return;
-    if (this.active < 0) { this.value = v; return; }
-    const all = joinBlocks(this.blocks);
-    const was = this.ta.value, from = this.fieldOffset, end = from + was.length, by = v.length - all.length, most = Math.min(all.length, v.length);
-    // (how much of the text there was is as it was, at its start and at its end)
-    const start = (max: number) => { let n = 0; while (n < max && all[n] === v[n]) n++; return n; };
-    const tail = (max: number) => { let n = 0; while (n < max && all[all.length - 1 - n] === v[v.length - 1 - n]) n++; return n; };
-    let p = 0, z = 0;
-    if (at === "before") { z = tail(most); p = start(most - z); } else { p = start(most); z = tail(most - p); }
-    const rest = all.length - z, up = all.slice(0, from).trimEnd(), down = all.slice(end).trimStart();
-    if (!was.trim() && !all.slice(end).trim()) this.around(v, was, "");
-    else if (from >= rest) this.around(v.slice(0, from + by), was, v.slice(end + by));
-    else if (v.startsWith(up) && !v.slice(up.length, Math.max(up.length, v.length - down.length)).trim() && v.slice(up.length).endsWith(down)) {
-      // (all of it taken out: an empty block there, so what's typed next isn't in another's words)
-      this.came = true;
-      this.around(up, "", v.slice(up.length));
-      this.ta.value = "";
-      this.paint();
-    } else {
-      // (the block as it was, what is after it changed; or changed itself: the caret at the same place in it)
-      const place = (k: number) => (k <= p ? k : k >= rest ? k + by : p);
-      this.follow(v, { at: place, near: place, range: (s, e) => [place(s), place(e)] });
-    }
-  }
-
-  /** The block being written, its text now `src`, between the blocks of `up` and those of `down`. */
-  private around(up: string, src: string, down: string) {
+    const src = v.slice(s, z), up = v.slice(0, s), down = v.slice(z);
     const above = splitBlocks(up), below = splitBlocks(down);
-    this.keepEnd(below, down);
     // (an empty one has a blank line on both sides, so that what is typed in it is a block of its own)
     const apart = (sep: string) => (src.trim() || /\n[ \t]*\n/.test(sep) ? sep : "\n\n");
     const gap = [up.slice(/^(?:[ \t]*\n)*/.exec(up)![0].length + joinBlocks(above).length), /^(?:[ \t]*\n)*/.exec(down)![0]];
     if (above.length) above[above.length - 1].sep = apart(gap[0]);
     const own: Block = { src, sep: below.length ? apart(gap[1]) : "" };
+    this.came = true;
     // (left empty, it goes, and the text is the one that came: what's between the two around it then)
     this.hole = src.trim() ? null : { own, sep: above.length && below.length ? gap[0] + src + gap[1] : "" };
     // (a block that says what one said is that one, as it's drawn; the box never leaves the page, which would end its focus)
@@ -310,8 +330,98 @@ export class BlockEditor {
     this.box.before(...before);
     this.box.after(...after);
     this.views = [...before, this.box, ...after];
-    this.ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
+    ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
+    if (src === was) return;
+    // (a selection that isn't all in this block is none)
+    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
+    ta.value = src;
+    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
+    this.paint();
   }
+
+  /** The page takes `gone` characters out of the text (`value`) at `at`, or puts `words` there, while the person may be
+   *  writing in it: told to nobody. The block they write in is told by its place alone, never by what it says, and its
+   *  field isn't touched unless it's in what goes: it keeps its focus, its caret or selection, its blanks, its undo and
+   *  what an input method is composing. Words that would land inside it are put above it. In a box with nothing in it, and
+   *  where the block that goes was, there is an empty one to write in, so what's typed next is in nobody else's words:
+   *  it stays, so nothing moves under a press, and is no part of the text while it's empty. */
+  putBeside(at: number, gone: number, words: string) {
+    const v = this.value, ta = this.ta, views = new Map(this.blocks.map((b, i) => [b, this.views[i]])), written = this.blocks[this.active] ?? null;
+    let e = this.empty && !this.empty.own.src && this.blocks.includes(this.empty.own) ? this.empty : null, bs = [...this.blocks];
+    // (another empty one than the block written in is out of the way meanwhile; it stands below what comes)
+    let back: { own: Block; over?: Block; last: boolean } | null = null;
+    if (e && written && e.own !== written) {
+      const i = bs.indexOf(e.own), over = bs[i - 1];
+      back = { own: e.own, over, last: i === bs.length - 1 };
+      if (over) over.sep = e.sep;
+      bs.splice(i, 1, ...(!over && e.sep ? [{ src: "", sep: e.sep }] : []));
+      e = null;
+    }
+    const own = written ?? e?.own ?? null, i = own ? bs.indexOf(own) : bs.length;
+    let above = bs.slice(0, i), below = bs.slice(i + 1), left = !!e;
+    // (the space around an empty one is that above it)
+    if (e) { if (above.length) above[above.length - 1].sep = e.sep; else if (e.sep) above = [{ src: "", sep: e.sep }]; own!.sep = ""; }
+    if (!own) above = changed(above, at, gone, words);
+    else {
+      const from = whole(above).length, end = from + own.src.length;
+      const under = (k: number, n: number, w: string) => {
+        if (k >= own.sep.length && below.length) { below = changed(below, k - own.sep.length, n, w); return; }
+        below = changed([{ src: "", sep: own.sep }, ...below], k, n, w);
+        own.sep = below[0] && !below[0].src ? below.shift()!.sep : "";
+      };
+      if (gone) {
+        const to = at + gone, a = Math.max(at, from) - from, z = Math.min(to, end) - from;
+        if (to > end) under(Math.max(0, at - end), to - Math.max(at, end), "");
+        if (at < from) above = changed(above, at, Math.min(to, from) - at, "");
+        if (z > a) {
+          if (z - a === own.src.length) { ta.value = ""; left = true; } else ta.setRangeText("", a, z, "preserve");
+          own.src = ta.value;
+          this.paint();
+        }
+      } else if (at > from && at < end) above = [...above, ...cut(`${words.replace(/^\n+|\n+$/g, "")}\n\n`)];
+      else if (at < from || !v || (at === from && (left || at < end || words.endsWith("\n")))) { above = changed(above, at, 0, words); left ||= !v; }
+      else under(at - end, 0, words);
+    }
+    if (back) {
+      // (what's written in is one of those above it, or below)
+      const all = own ? [...above, own, ...below] : above, k = back.last ? all.length : back.over ? all.indexOf(back.over) + 1 : 0, w = own ? all.indexOf(own) : -1;
+      if (k || !back.over) {
+        if (k > w) below.splice(k - w - 1, 0, back.own); else above.splice(k, 0, back.own);
+        const over = k ? all[k - 1] : undefined;
+        this.empty = { own: back.own, sep: over?.sep ?? "" };
+        if (over) over.sep = apart(over.sep);
+        back.own.sep = k < all.length ? "\n\n" : "";
+      } else this.empty = null;
+    } else {
+      // (line breaks that begin the text)
+      if (left && !above.length && own!.sep && below.length) { above = [{ src: "", sep: own!.sep }]; own!.sep = ""; }
+      const over = above.at(-1);
+      this.empty = left ? { own: own!, sep: (over?.sep ?? "") + own!.sep } : null;
+      if (left) { if (over) over.sep = apart(over.sep); own!.sep = below.length ? apart(own!.sep) : ""; }
+    }
+    this.blocks = own ? [...above, own, ...below] : above;
+    // (nothing is after the last one: its line breaks are its own)
+    const last = this.blocks.at(-1);
+    if (last && last.sep && last !== own) { last.src += last.sep; last.sep = ""; }
+    else if (!last || last.sep) this.blocks.push({ src: "", sep: "" });
+    this.active = written ? this.blocks.indexOf(written) : -1;
+    this.kept = !!written;
+    this.offset = undefined;
+    // (only what came or went is drawn: the box never leaves the page, which would end its focus)
+    this.views = this.blocks.map((b) => views.get(b) ?? this.view(b));
+    const here = new Set<Element>(this.views);
+    for (const x of [...this.el.children]) if (!here.has(x)) x.remove();
+    // (nor does any other that stays: one pressed would get no click)
+    const k = this.active >= 0 ? this.active : Math.max(0, this.views.findIndex((v) => v.parentNode === this.el));
+    if (!this.views[k].parentNode) this.el.append(this.views[k]);
+    for (let i = k - 1; i >= 0; i--) if (this.views[i + 1].previousElementSibling !== this.views[i]) this.views[i + 1].before(this.views[i]);
+    for (let i = k + 1; i < this.views.length; i++) if (this.views[i - 1].nextElementSibling !== this.views[i]) this.views[i - 1].after(this.views[i]);
+    this.setPlaceholder(this.o.placeholder ?? "");
+    if (this.blocks.length > 1) ta.placeholder = "";
+  }
+  /** The empty block there to write in, and the space that is in its place in the text. */
+  private empty: { own: Block; sep: string } | null = null;
+  private kept = false; // words came or went beside the block being written: every blank of it stays as it's shown again
 
   /** An empty block made where the one being written was taken out elsewhere, and the space there without it. */
   private hole: { own: Block; sep: string } | null = null;
@@ -392,8 +502,9 @@ export class BlockEditor {
     const i = this.active;
     if (i < 0) return keep;
     this.active = -1;
-    const spare = this.spare;
-    if (!this.o.keepEmpty || spare) this.closeHole();
+    const e = this.empty;
+    if (this.kept || (e && (e.own === this.blocks[i] || e.own === this.blocks[i + 1]))) return this.shut(i, keep);
+    if (!this.o.keepEmpty) this.closeHole();
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
     // (nothing typed since a change elsewhere: the text is that one, the blank lines at this block's ends too)
@@ -406,12 +517,30 @@ export class BlockEditor {
     if (!b.sep) this.keepEnd(parts, b.src);
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
-    if (spare) now.length = 0;
     this.blocks.splice(i, 1, ...now);
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
     this.views.splice(i, 1, ...views);
-    if (now.length !== 1 && !spare) this.o.onChange?.(this.value);
+    if (now.length !== 1) this.o.onChange?.(this.value);
+    return keep > i ? keep + now.length - 1 : keep;
+  }
+  // …after words came or went beside it (putBeside): the text stays as it is, to the last blank
+  private shut(i: number, keep: number): number {
+    const b = this.blocks[i], e = this.empty;
+    this.kept = false;
+    let now = [b];
+    if (b.src.trim()) {
+      now = cut(b.src);
+      if (i && !now[0].src) { const { sep } = now.shift()!; this.blocks[i - 1].sep += sep; if (e?.own === this.blocks[i - 1]) e.sep += sep; }
+      const last = now[now.length - 1];
+      if (e && e.own === this.blocks[i + 1]) last.sep = apart((e.sep = last.sep + e.sep));
+      else if (i < this.blocks.length - 1) last.sep += b.sep;
+      else { last.src += last.sep; last.sep = ""; }
+    }
+    this.blocks.splice(i, 1, ...now);
+    const views = now.map((p) => this.view(p));
+    this.views[i].replaceWith(...views);
+    this.views.splice(i, 1, ...views);
     return keep > i ? keep + now.length - 1 : keep;
   }
 
@@ -508,6 +637,7 @@ export class BlockEditor {
   // Enter at the end: the next block (the next list item; an empty item ends the list)
   private split() {
     this.hole = null;
+    if (this.empty?.own === this.blocks[this.active]) this.empty = null;
     const i = this.active, b = this.blocks[i];
     if (kindOf(b.src) === "item" && b.src.trim() === marker(b.src)!.trim()) {
       this.ta.value = "";
@@ -518,8 +648,10 @@ export class BlockEditor {
     const nb: Block = { src: item ? nextItem(b.src) : "", sep: b.sep };
     b.sep = item ? "\n" : "\n\n";
     // (the block it was may now be several, or none)
-    const n0 = this.blocks.length;
+    const n0 = this.blocks.length, e = this.empty;
+    this.empty = null; // (the new one is between this and an empty one below, see putBeside)
     this.deactivate();
+    this.empty = e;
     const at = i + this.blocks.length - n0;
     this.blocks.splice(at + 1, 0, nb);
     const v = this.view(nb);
@@ -534,6 +666,8 @@ export class BlockEditor {
   // (Into fenced code or display math nothing is joined: the caret only goes there.)
   private join(j: number) {
     this.closeHole();
+    if (this.empty && [this.blocks[j], this.blocks[j + 1]].includes(this.empty.own)) this.empty = null;
+    this.kept = false;
     this.blocks[this.active].src = this.ta.value;
     const a = this.blocks[j], b = this.blocks[j + 1];
     const into = kindOf(a.src);

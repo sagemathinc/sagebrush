@@ -63,7 +63,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { paste?.dismiss(); proto.set!.call(editor, v); keysShown(v); h.changed?.(v, true); }, configurable: true });
   // (…and words it puts there beside what the person is writing)
   const beside = editor.putBeside;
-  editor.putBeside = (v, at) => { if (!editor.field) { editor.value = v; return; } paste?.dismiss(); beside.call(editor, v, at); keysShown(v); h.changed?.(v, true); };
+  editor.putBeside = (at, gone, words) => { paste?.dismiss(); beside.call(editor, at, gone, words); keysShown(editor.value); h.changed?.(editor.value, true); };
   keysShown(editor.value);
   $("#send").onclick = primary;
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
