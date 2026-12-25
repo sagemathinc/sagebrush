@@ -26,11 +26,11 @@ import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
-import { addText, noTexts, shownOf, type Text } from "../xchat/texts.ts";
+import { addText, noTexts, shownOf, takenBack, type Text } from "../xchat/texts.ts";
 import type { LogEvent } from "./log.ts";
 
 /** the version of its file: another one's is made again (so is one made when other things looked like a credential) */
-export const INDEX_VERSION = 1 + (Number(hash(`2\n${CREDENTIAL.source}`)) % 0x7ffffffe);
+export const INDEX_VERSION = 1 + (Number(hash(`3\n${CREDENTIAL.source}`)) % 0x7ffffffe);
 export const QUERY_MAX = 500;
 /** a doc is this much of a text, at most, and begins again so far before the last one's end that a match is whole in one */
 export const DOC = 32_000, OVER = 2 * QUERY_MAX + 2;
@@ -302,6 +302,10 @@ export class ChatIndex {
       }
       this.touch(u, e);
       this.settle(u);
+    } else if (takenBack(e)) {
+      // (it isn't in the chat any more, and has no text; sent again after all, it's as if for the first time)
+      const u = this.unit(c, USER, p.id, "", true);
+      if (u) { u.e = u.p = 0; this.touch(u, e); this.settle(u); }
     } else if (e.method === "chat.receipt" && p.state === "delivered" && typeof p.id === "string" && c.run) {
       const u = this.unit(c, USER, p.id, "", true), t = this.turn(c, c.run)!;
       if (u?.e && !(u.p && u.e === t.first)) { u.e = t.first; u.p = e.seq; u.dirty = true; c.units.set(at(u), u); t.cuts.push(e.seq, 0); t.dirty = true; if (!u.queued) { u.settled = false; this.settle(u); } }

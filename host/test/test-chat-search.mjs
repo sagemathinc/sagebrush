@@ -248,6 +248,18 @@ await w.start();
   tell("d1", "a dropped pelican"); await x.quiet(); tell("d1", "a dropped heron"); await x.quiet();
   call("c5", "ls pelican"); over("c5", { body: "pelican.txt" }); await x.quiet(); call("c5", "ls heron"); over("c5", { body: "heron.txt" }); await x.quiet();
   ok(await n("pelican") === 0 && await n("heron") === 3, "a message sent again, and a call tried again: as they are now");
+  // (taken back: before its texts are in the index, and after; by a host that was closed meanwhile; and in the log again)
+  const back = (id) => x.logs.get(A).append("chat.receipt", { id, state: "dropped", reason: "withdrawn" }), none = async (q) => await n(q) === 0 && (await x.agents(q)).includes("nothing found") && (await x.agents(q, A, null)).includes("nothing found");
+  tell("w1", "oops zebracorn"); const seen = await n("zebracorn"); back("w1"); const at0 = await none("zebracorn"); await x.quiet();
+  tell("w2", "oops unihorse"); await x.quiet(); tell("w2", "oops unihorse once more"); await x.quiet(); back("w2");
+  ok(seen === 1 && at0 && await none("unihorse"), "a message taken back: not found from then on, by the person or an agent");
+  await x.quiet(); const later = await none("zebracorn") && await none("unihorse");
+  tell("w3", "oops griffalo"); await x.quiet(); x.I.stop();
+  ok(later && x.rows().some((r) => /griffalo/.test(r.text)) && !x.rows().some((r) => /zebracorn|unihorse/.test(r.text)), "…and its text isn't in the index");
+  back("w3"); await x.start();
+  ok(await none("griffalo"), "…one taken back while the index was closed, too");
+  tell("w3", "a new griffalump"); await x.quiet();
+  ok(await none("griffalo") && await n("griffalump") === 1 && (await x.agents("griffalump")).includes("griffalump"), "…the same one said again: as it is now");
   call("c6", "stream"); for (let i = 0; i < 204; i++) x.turn(A, "t1", { type: "tool_output", call: "c6", text: "." }); x.turn(A, "t1", { type: "tool_output", call: "c6", text: "streamend" }); over("c6"); await x.quiet();
   ok(await n("streamend") === 1, "output that came in many pieces");
   call("c7", "long"); over("c7", { body: `${"b".repeat(4200)}dragonfruit${"b".repeat(9000)}` }); call("c8", "a's"); over("c8", { body: "a".repeat(8050) }); await x.quiet();

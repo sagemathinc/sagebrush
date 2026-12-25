@@ -1,12 +1,12 @@
 // A conversation's texts as the agents' search and reading have them (xchat.ts): the person's messages (another agent's
-// and the host's too), the agent's messages (each one's latest text), and each tool call's line, with its outcome. One
-// reading of the log's events for both ways a search finds them: the scan of whole conversations (xchat.ts) and the
-// index (chats/search-index.ts), which gives it a text's own events alone.
+// and the host's too) but for those taken back, the agent's messages (each one's latest text), and each tool call's
+// line, with its outcome. One reading of the log's events for both ways a search finds them: the scan of whole
+// conversations (xchat.ts) and the index (chats/search-index.ts), which gives it a text's own events alone.
 import type { LogEvent } from "../chats/log.ts";
 import { scrubCredentials } from "../secrets.ts";
 
-/** `shown`: the text with every credential's shape replaced (shownOf), once it was asked for */
-export type Text = { seq: number; t: number; who: string; text: string; shown?: string };
+/** `shown`: the text with every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
+export type Text = { seq: number; t: number; who: string; text: string; shown?: string; id?: string };
 /** who a tool call's line is by */
 export const TOOL = "the agent's tool";
 export type Texts = { last: number; texts: Text[]; partial: Map<string, { x: Text | null; rev: number }>; chars: number };
@@ -15,13 +15,19 @@ export const noTexts = (): Texts => ({ last: 0, texts: [], partial: new Map(), c
 /** What a search looks in: the text with anything shaped like a credential replaced, whole. */
 export const shownOf = (x: Text): string => (x.shown ??= scrubCredentials(x.text));
 
+/** Whether an event says that a message was taken back: it's no longer in the conversation. */
+export const takenBack = (e: LogEvent) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "withdrawn" && typeof e.params.id === "string";
+
 /** One more event of the log. */
 export function addText(c: Texts, e: LogEvent) {
   const p = e.params as any;
   c.last = e.seq;
   const push = (who: string, text: string) => { if (!text) return; const x: Text = { seq: e.seq, t: e.t, who, text }; c.texts.push(x); c.chars += text.length; return x; };
   const say = (x: Text, text: string) => { c.chars += text.length - x.text.length; x.text = text; delete x.shown; };
-  if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
+  if (e.method === "chat.message" && typeof p.text === "string") {
+    const x = push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
+    if (x && typeof p.id === "string") x.id = p.id;
+  } else if (takenBack(e)) c.texts = c.texts.filter((x) => x.id !== p.id || ((c.chars -= x.text.length), false));
   else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
     const ev = p.event;
     // (a message's text: a revision starts it again; each delta of that revision is appended)

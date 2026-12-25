@@ -103,7 +103,8 @@ outright. If the move fails, the conversation stays as it was and removing can b
   so by itself when the file is damaged or is another version's.
 - **The index only finds.** It says which messages and tool calls may match. Each of those is then read from the log as
   the page reads it (or as an agent's `chat_read` does, for its `chat_search`), and that text decides: what matches, how
-  often, and the snippet. So a message said anew, a call tried again or one still running is found as it is now.
+  often, and the snippet. So a message said anew, a call tried again or one still running is found as it is now, and a
+  message that was taken back isn't found.
   `host/test/test-chat-search-same.mjs` compares the two on random conversations.
 - **What's in it:** all of what the page shows as text: the messages, the person's and the agents', and each tool call's
   line and body, however long. The index holds the redacted text: anything shaped like a credential is in it as `[key]`.
