@@ -25,8 +25,8 @@ function browser(n, start) {
     const local = { getItem: (k) => (t.stale !== undefined ? t.stale : store.get(k) ?? null), setItem: (k, v) => { t.stale = undefined; put(t, k, String(v)); }, removeItem: (k) => { t.stale = undefined; put(t, k, null); } };
     t.m = make(win, local, { now: () => clock }); t.m.follow(["k"], () => {});
     t.hear = () => { for (const e of t.inbox.splice(0)) for (const f of t.on.storage) f(e); };
-    // (as page/drafts.ts changes a record: what was lost first, then this tab's change on what is stored)
-    t.write = (f, mend = true) => { if (mend) t.m.mend("k"); t.m.writeKept("k", JSON.stringify(f(JSON.parse(local.getItem("k") ?? "[]")))); };
+    // (as page/drafts.ts changes a record: what was lost first, then this tab's change on what is stored, said with it)
+    t.write = (f, mend = true) => { if (mend) t.m.mend("k"); const text = local.getItem("k"); t.m.writeKept("k", JSON.stringify(f(JSON.parse(text ?? "[]"))), text); };
     t.signOut = () => { put(t, "k", null); for (const f of t.on.forgotten ?? []) f(); };
     tabs.push(t);
   }
