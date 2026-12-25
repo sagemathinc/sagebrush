@@ -56,8 +56,8 @@ export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r,
 //  one; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
 export const declaresGeometry = (text) => declaresPkg(text, "geometry");
-// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle)
-export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle)\s*\}/);
+// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle, REVTeX, acmart)
+export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle|revtex4(?:-[12])?|acmart)\s*\}/);
 function declaresPkg(text, name, cls) {
   const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
