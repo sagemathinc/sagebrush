@@ -1512,9 +1512,13 @@ def _matrix_divide(A, B):
         [-1  5]
         sage: vector(QQ, [1, 2]) / matrix(QQ, [[2, 1], [1, 1]])
         (-1, 3)
+        sage: vector([polygen(QQ), 2]) / matrix(AA, [[2, 0], [0, 1]]), vector([polygen(GF(7))]) / matrix(GF(7), [[2]])
+        ((1/2*x, 2), (4*x))
     """
     RA, RB = A.base_ring(), B.base_ring()
-    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB)):
+    import _sage_ffmat
+    from _sage_matrix import _poly_base
+    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB) or _poly_base(RA) or _sage_ffmat._poly_ring(RA)):
         return B.solve_left(A)
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)

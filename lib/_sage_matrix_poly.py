@@ -291,6 +291,9 @@ def _solve_over_one(f, op=None, left=False):
     def g(self, b, check=True, *, extend=True):
         whole = isinstance(b, (Vector, Matrix)) and not isinstance(b, SeriesVector) or _is_ffvector(b) or getattr(b, "_is_ffmatrix", False)
         if whole and (_polynomials_ring(self) is not None or _polynomials_ring(b) is not None):
+            x = _ffmat()._nf()._solve_poly_side(self, b, check, extend)
+            if x is not None:
+                return x
             R, S = self.base_ring(), b.base_ring()
             if not (R is S or R is _sa().SR or S is _sa().SR):
                 P = _ffmat()._meet_ring(R, S)

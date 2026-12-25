@@ -1,0 +1,144 @@
+(0, 0, 0) ValueError
+(0, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(0, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(0, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Rational Field
+(0, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(0, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(0, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Rational Field
+(0, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(0, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(1, 0, 0) (z, 0, 0) over Univariate Polynomial Ring in z over Rational Field
+(1, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(1, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(1, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Rational Field
+(1, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(1, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(1, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Rational Field
+(1, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(1, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(2, 0, 0) (1/2*z, 0, 0) over Univariate Polynomial Ring in z over Rational Field
+(2, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(2, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(2, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Rational Field
+(2, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(2, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(2, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Rational Field
+(2, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Rational Field
+(2, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Rational Field
+(0, 0, 0) ValueError
+(0, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 0, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 1, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 2, 0) (0, 2*z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 2, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 0, 0) (z, 0, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 0, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 1, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 2, 0) (0, 2*z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(1, 2, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 0, 0) (2*z, 0, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 0, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 1, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 2, 0) (0, 2*z, 0) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(2, 2, 2) (0, 0, 2*z) over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 0, 0) ValueError
+(0, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 0, 0) (z, 0, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 0, 0) (1/2*z, 0, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(2, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, 0, 0) ValueError
+(0, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(0, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 0, 0) (z, 0, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 0, 0) (1/2*z, 0, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 0, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 0, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 1, 0) (0, z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 1, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 1, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 2, 0) (0, 1/2*z, 0) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 2, 1) (0, 0, z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(2, 2, 2) (0, 0, 1/2*z) over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(3/4*z + 7/4, 0, z^2 - 7/12*z + 17/12, z^3 + 1/2*z + 7/2) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(3/4*z + 7/4, 0, z^2 - 7/12*z + 17/12, z^3 + 1/2*z + 7/2) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(6*z, 0, z^2 + 2, z^3 + 4*z) over Univariate Polynomial Ring in z over Finite Field of size 7 | ValueError
+(1, z + 1, 0, z^3) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | ValueError
+(3/4*z + 7/4, 0, z^2 - 7/12*z + 17/12, z^3 + 1/2*z + 7/2) over Univariate Polynomial Ring in z over Algebraic Real Field | ValueError
+(3/4*z + 7/4, 0, z^2 - 7/12*z + 17/12, z^3 + 1/2*z + 7/2) over Univariate Polynomial Ring in z over Algebraic Field | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Finite Field of size 7 | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Algebraic Real Field | ValueError
+(0, z + 1, z^2 + 2) over Univariate Polynomial Ring in z over Algebraic Field | ValueError
+(0, z + 3, z^2 + 1) over Univariate Polynomial Ring in z over Rational Field | (0, 0, 1) over Univariate Polynomial Ring in z over Rational Field
+(0, z + 3, z^2 + 1) over Univariate Polynomial Ring in z over Rational Field | (0, 0, 1) over Univariate Polynomial Ring in z over Rational Field
+(0, z + 3, z^2 + 1) over Univariate Polynomial Ring in z over Finite Field of size 7 | (0, 0, 1) over Univariate Polynomial Ring in z over Finite Field of size 7
+(0, z, z^2 + 1) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | (0, 0, 1) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2
+(0, z + 3, z^2 + 1) over Univariate Polynomial Ring in z over Algebraic Real Field | (0, 0, 1) over Univariate Polynomial Ring in z over Algebraic Real Field
+(0, z + 3, z^2 + 1) over Univariate Polynomial Ring in z over Algebraic Field | (0, 0, 1) over Univariate Polynomial Ring in z over Algebraic Field
+(0, 0) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, 0) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, 0) over Univariate Polynomial Ring in z over Finite Field of size 7 | ValueError
+(0, 0) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | ValueError
+(0, 0) over Univariate Polynomial Ring in z over Algebraic Real Field | ValueError
+(0, 0) over Univariate Polynomial Ring in z over Algebraic Field | ValueError
+(0, z + 1, 0, z^3 + 4) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, z + 1, 0, z^3 + 4) over Univariate Polynomial Ring in z over Rational Field | ValueError
+(0, z + 1, 0, z^3 + 4) over Univariate Polynomial Ring in z over Finite Field of size 7 | ValueError
+(0, z + 1, 0, z^3 + 1) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | ValueError
+(0, z + 1, 0, z^3 + 4) over Univariate Polynomial Ring in z over Algebraic Real Field | ValueError
+(0, z + 1, 0, z^3 + 4) over Univariate Polynomial Ring in z over Algebraic Field | ValueError
+(1, z + 1) over Univariate Polynomial Ring in z over Rational Field | (0, 1, 0) over Univariate Polynomial Ring in z over Rational Field
+(1, z + 1) over Univariate Polynomial Ring in z over Rational Field | (0, 1, 0) over Univariate Polynomial Ring in z over Rational Field
+(1, z + 1) over Univariate Polynomial Ring in z over Finite Field of size 7 | (0, 1, 0) over Univariate Polynomial Ring in z over Finite Field of size 7
+(1, z + 1) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2 | (0, 1, 0) over Univariate Polynomial Ring in z over Finite Field in c of size 3^2
+(1, z + 1) over Univariate Polynomial Ring in z over Algebraic Real Field | (0, 1, 0) over Univariate Polynomial Ring in z over Algebraic Real Field
+(1, z + 1) over Univariate Polynomial Ring in z over Algebraic Field | (0, 1, 0) over Univariate Polynomial Ring in z over Algebraic Field

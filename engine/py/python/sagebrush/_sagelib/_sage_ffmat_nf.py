@@ -292,6 +292,130 @@ def _complex_solve(A, b):
     return FFMatrix(C, out, k) if isinstance(b, FFMatrix) else FFVector(C, [r[0] for r in out])
 
 
+def _polynomials(b):
+    """The ring of the polynomials (or fractions) in a vector over SR like
+    vector([t, 1]) or vector([1/t, 1/2]), of them and of rational numbers;
+    else None."""
+    import _sage_matrix as sm
+    from _sage_frac import _FractionField
+    sa = _sa()
+    if b.base_ring() is not sa.SR:
+        return None
+    P = {sa.parent(x) for x in b if not isinstance(x, (int, _F))}
+    if not P or not all(sm._poly_base(p) for p in P):
+        return None
+    F = [p for p in P if isinstance(p, _FractionField)]
+    T = [p for p in P if p not in F] or [F[0].ring()]
+    if len(T) > 1 or len(F) > 1 or F and F[0].ring() is not T[0]:
+        return None
+    if T[0].base_ring() is sa.ZZ and any(isinstance(x, _F) and x.denominator != 1 for x in b):
+        # (vector([z, 1/2]) for z in ZZ['z'] is over QQ['z'])
+        T = [sa.QQ[T[0].variable_name()]]
+        F = F and [T[0].fraction_field()]
+    return F[0] if F else T[0]
+
+
+def _pivot_vectors(F, rows, n):
+    """Independent vectors over the field F whose images under the matrix
+    with these rows of length n are a basis of its column space, and which
+    span Sage's solutions in polynomials: column operations clear each row in
+    turn, a later nonzero entry taking the pivot's place.  So the pivots are
+    the last columns, as far as the zeros allow::
+
+        sage: M = matrix(QQ, [[1, 1], [1, 1]]); z = QQ['z'].gen()
+        sage: M.solve_right(vector([z, z])), M.solve_right(vector([z, z]), extend=False)
+        ((z, 0), (0, z))
+        sage: matrix(QQ, [[1, 0, 1, 2], [0, 1, 1, 0]]).solve_right(vector([z, 2*z]), extend=False)
+        (0, 0, 2*z, -1/2*z)
+    """
+    A = [[F(r[j]) for r in rows] for j in range(n)]
+    V = [[F(int(i == j)) for i in range(n)] for j in range(n)]
+    k = 0
+    for i in range(len(rows)):
+        if k == n:
+            break
+        for j in range(k + 1, n):
+            p, q = A[k][i], A[j][i]
+            if q:
+                for W in (A, V):
+                    W[k], W[j] = [y / q for y in W[j]], [p * y - q * x for x, y in zip(W[k], W[j])]
+        if A[k][i]:
+            k += 1
+    return V[:k]
+
+
+def _solve_poly_side(M, b, check=True, extend=True):
+    """M.solve_right(b, check) for a vector b of polynomials or fractions in
+    one variable and exact numbers or residues, in the two cases that
+    elimination over the fraction field doesn't cover: over AA or QQbar, and
+    with extend=False, for a solution in polynomials.  None for all others.
+    With b the sum of b_j*u^j over d, the solution is the sum of x_j*u^j over
+    d for M*x_j = b_j; with extend=False and M and b over ZZ, each x_j is
+    integral.
+
+    TESTS::
+
+        sage: R.<t> = QQ[]; matrix(AA, [[1, 2], [3, 1/3]]).solve_right(vector(R, [1, t]))
+        (6/17*t - 1/17, -3/17*t + 9/17)
+        sage: z = ZZ['z'].gen(); x = matrix(ZZ, [[2]]).solve_right(vector([2*z]), extend=False); x, x.base_ring()
+        ((z), Univariate Polynomial Ring in z over Integer Ring)
+        sage: matrix(ZZ, [[2]]).solve_right(vector([z]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+        sage: x = matrix(GF(7), [[2, 0]]).solve_right(vector([z]), extend=False); x, x.base_ring()
+        ((4*z, 0), Univariate Polynomial Ring in z over Finite Field of size 7)
+    """
+    import _sage_matrix as sm
+    import _sage_ffmat
+    from _sage_frac import _FractionField
+    if not isinstance(b, sm.Vector) or isinstance(b, sm.SeriesVector):
+        return None
+    sa, exact, closed = _sa(), ("ZZ", "QQ", "nf", "AA", "QQbar"), ("AA", "QQbar")
+    R, S = M.base_ring(), _polynomials(b) or b.base_ring()
+    if not extend:
+        exact += ("mod",)
+    if _ring_class(R) not in exact or not (sm._poly_base(S) or _sage_ffmat._poly_ring(S)):
+        return None
+    T = S.ring() if isinstance(S, _FractionField) else S
+    C = T.base_ring()
+    whole = not extend and T is S
+    if _ring_class(C) not in exact or not hasattr(T, "variable_name") or not (whole or _ring_class(R) in closed or _ring_class(C) in closed):
+        return None
+    if len(b) != M.nrows():
+        raise ValueError("number of rows of self must equal degree of right-hand side")
+    d, nums = T(1), list(b)
+    if T is not S:
+        nums = [S(x) for x in nums]
+        for x in nums:
+            d = d.lcm(x.denominator())
+        nums = [T((x * d).numerator()) for x in nums]
+    rows = [T(x).list() for x in nums]
+    parts = [sa.vector(C, [r[j] if j < len(r) else 0 for r in rows]) for j in range(max([len(r) for r in rows] + [1]))]
+    integral = {"extend": False} if whole and R is sa.ZZ and C is sa.ZZ else {}
+    if whole and not integral:
+        from _sage_ffmat_more import _solve_ring
+        P = _solve_ring(R, C)
+        if not P.is_field():
+            return None
+        V = _pivot_vectors(P, M.rows(), M.ncols())
+        if not V:
+            if check and any(nums):
+                raise ValueError("matrix equation has no solutions")
+            return sa.vector(P[T.variable_name()], [0] * M.ncols())
+        V = sa.matrix(P, V).transpose()
+        MV = M * V
+        xs = [V * MV.solve_right(p, check) for p in parts]
+    else:
+        xs = [M.solve_right(p, check, **integral) for p in parts]
+    A = xs[0].base_ring()[T.variable_name()]
+    x = [A(list(cs)) for cs in zip(*xs)]
+    if whole:
+        return sa.vector(A, x)
+    P = A.fraction_field()
+    return sa.vector(P, [P(f) / P(A(d.list())) for f in x])
+
+
 def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
