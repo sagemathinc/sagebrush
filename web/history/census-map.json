@@ -161,6 +161,10 @@
    "class": "NOT-SOURCE",
    "why": "syncIndex, adoptJournal, meta: sync's own state"
   },
+  "workspace/sync-rebuild.ts|1|await inTx(w.ws, [META, \"adoptJournal\"], \"readwrite\", async (tx) => {": {
+   "class": "NOT-SOURCE",
+   "why": "adoptJournal, meta: sync's own state"
+  },
   "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\"], \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "outbox, meta: sync's own state"
