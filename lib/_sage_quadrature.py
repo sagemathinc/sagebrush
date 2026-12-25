@@ -922,9 +922,40 @@ def _wide_exp(t):
     if math.isinf(t):
         return _Wide(math.inf if t > 0 else 0.0, 0, True)
     p, q = t.as_integer_ratio()
-    k, r = divmod((p << 100) // q, _LN2_100)
+    return _wide_exp_fixed((p << 100) // q)
+
+
+def _wide_exp_fixed(t):
+    """e^(t/2^100) for an integer t, as large as a double's or a gamma value's logarithm."""
+    k, r = divmod(t, _LN2_100)
+    size = abs(t) >> 100
     # (past 2^30 even the leading digits of e^t are unknown: t is rounded)
-    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if abs(t) <= 2 ** 30 else int(abs(t)) >> 44)
+    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if size < 2 ** 30 else size >> 44)
+
+
+def _log_fixed(t):
+    """log(t)*2^100 for a double t > 0, as an integer, to about 2^-90."""
+    m, e = math.frexp(t)
+    if m < 0.7:
+        m, e = 2 * m, e - 1
+    p, q = m.as_integer_ratio()
+    # log(p/q) = 2*atanh(z), z = (p - q)/(p + q), |z| < 0.18
+    z = (abs(p - q) << 100) // (p + q)
+    square, total, k = z * z >> 100, 0, 1
+    while z:
+        total += z // k
+        z, k = z * square >> 100, k + 2
+    return e * _LN2_100 + (2 * total if p > q else -2 * total)
+
+
+def _wide_gamma(t):
+    """gamma(t) for a double t > 170, by Stirling's series. The logarithm is
+    in fixed point: as a double it would lose the digits of gamma(1000)
+    past the 12th."""
+    p, q = t.as_integer_ratio()
+    # 1/(12*t) - 1/(360*t^3) + 1/(1260*t^5), and log(2*pi)/2
+    rest = (1 / 12 - (1 / 360 - 1 / (1260 * t * t)) / (t * t)) / t + 0.9189385332046727
+    return _wide_exp_fixed((2 * p - q) * _log_fixed(t) // (2 * q) - (p << 100) // q + int(rest * 2 ** 100))
 
 
 class _WideMath:
@@ -951,6 +982,8 @@ class _WideMath:
                 r = _wide_exp(abs(v))
                 r = _Wide(r.m, r.e - (name != "expm1"), r.lost, r.off)
                 return -r if name == "sinh" and v < 0 else r
+            if name == "gamma" and 170 < v < math.inf and not t.off:
+                return _wide_gamma(v)
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
