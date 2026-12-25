@@ -4213,7 +4213,8 @@ def _asg(cur, path, i, v):
         if new:
             _new_field(arg)
         if not last:
-            v = _asg(None if new or _isempty_double(d[arg]) else d[arg], path, i + 1, v)
+            # (a [] that is there stays one: s.x(:).a = v selects none of its elements, as x(:).a = v)
+            v = _asg(None if new else d[arg], path, i + 1, v)
         if new:
             s.fields.append(arg)
         d[arg] = v
@@ -4302,8 +4303,6 @@ def _asg(cur, path, i, v):
     # (one value only, before anything is changed: a map's elements are shared)
     _one_base(len(inner), "b")
     inner = inner[0] if inner else None
-    if inner is not None and _isempty_double(inner):
-        inner = None
     nv = _asg(inner, path, i + 1, v)
     return _assign_paren(c, arg, Cell([nv], (1, 1)), brace=True)
 
@@ -6564,7 +6563,8 @@ def isa_(x, name):
     if n == c:
         return True
     if n == "handle":
-        return isinstance(x, HandleObj) or type(x) is HandleArr
+        # (optimoptions' object is a value)
+        return isinstance(x, HandleObj) and not getattr(x, "_value_class", False) or type(x) is HandleArr
     if n == "numeric":
         return c in _INTS or c in ("double", "single")
     if n == "float":
@@ -14537,6 +14537,12 @@ _MAP_VALUETYPES = ("any", "char", "logical", "double", "single", "int8", "uint8"
                    "int64", "uint64")
 
 
+# (a map's keys as its dict holds them: text, whole numbers for an integer KeyType, else floats, where -0 and 0 are
+# two keys and NaN is one)
+_KEY_NEGZERO = ("-0",)
+_KEY_NAN = float("nan")
+
+
 class MapObj(HandleObj):
     """containers.Map: a handle object (every variable holding it shares it) from keys, char vectors or real scalars,
     to values; keys(m) and values(m) list them in key order, as MATLAB's containers.Map page says"""
@@ -14558,9 +14564,24 @@ class MapObj(HandleObj):
         if _istext(k) or not _isnumlike(k) or _numel(k) != 1 or _arr(k).dtype.kind == "c":
             raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         # (every key has the map's KeyType, its page says: a key is converted before it is looked up)
-        if type(k) is float and self.keytype in _INTS and k == k // 1 and _INTS[self.keytype][1] <= k <= _INTS[self.keytype][2]:
-            return k
-        return float(_scalar(k if self.keytype == "double" else _finish(_farr(k), self.keytype)))
+        kt = self.keytype
+        if kt in _INTS:
+            _, lo, hi = _INTS[kt]
+            x = k if type(k) is float else _arr(k).reshape(-1)[0]
+            if type(k) is float or _arr(k).dtype.kind not in "iu":
+                x = float(x)
+                if x != x:
+                    return 0
+                if x in (_math.inf, -_math.inf):
+                    return hi if x > 0 else lo
+                # (half away from zero; exact: a whole number's float is itself)
+                t = _math.trunc(x)
+                x = t + _math.trunc(2.0 * (x - t))
+            return min(max(int(x), lo), hi)
+        x = float(_scalar(k if kt == "double" else _convert(k, kt)))
+        if x == 0.0:
+            return _KEY_NEGZERO if _math.copysign(1.0, x) < 0 else 0.0
+        return x if x == x else _KEY_NAN
 
     def get(self, k):
         kk = self.key(k)
@@ -14586,9 +14607,16 @@ class MapObj(HandleObj):
         self.d[kk] = cp(v)
 
     def ordered(self):
-        return sorted(self.d)
+        if self.keytype not in ("double", "single"):
+            return sorted(self.d)
+        # (NaN last; -0 and 0, which are equal, as they came)
+        return sorted(self.d, key=lambda k: (False, 0.0) if k is _KEY_NEGZERO else (k != k, 0.0 if k != k else k))
 
     def keyval(self, kk):
+        if self.keytype in _INTS:
+            return _int64_exact(np.array([[kk]], dtype=_INTS[self.keytype][0]), self.keytype, True)
+        if kk is _KEY_NEGZERO:
+            kk = -0.0
         return Char(kk) if self.keytype == "char" else (kk if self.keytype == "double" else _finish(np.array([[kk]]), self.keytype))
 
     def mget(self, name):

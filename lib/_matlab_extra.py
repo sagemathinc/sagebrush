@@ -221,6 +221,9 @@ def _map_items(arg):
         return [Str(x) for x in arg.a]
     if _isnumlike(arg):
         A = _arr(arg)
+        if A.size == 1 and A.dtype.kind == "c":
+            # (one value, as given: complex(1, 0) stays complex, though an element of a larger array would be real)
+            return [arg]
         return [_box1(x, A) if A.dtype.kind != "f" else float(x) for x in A.reshape(-1)] if A.ndim else [arg]
     raise _err("containers.Map: the keys and values must be cell arrays, text or numeric arrays.")
 
