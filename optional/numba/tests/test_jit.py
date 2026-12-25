@@ -25,3 +25,19 @@ print(total(x), total.py_func(x), total.__name__, total.__doc__, type(total).__n
 print(njit(plain) is plain, jit(plain).py_func is plain, njit(plain)(21), jit(nopython=True)(plain)(1.5))
 print(total([1.0, 2.0]))
 print(numba._sagebrush_report(show=False))
+
+
+# fastmath: the browser's own functions, close to Python's; other flags than "afn" and "fast" change nothing
+import math
+
+
+def wave(n):
+    s = 0.0
+    for i in range(n):
+        s += math.exp(-i * 0.01) * math.sin(i * 0.01)
+    return s
+
+
+for options in ({}, {"fastmath": False}, {"fastmath": True}, {"fastmath": {"afn"}}, {"fastmath": {"nnan"}}):
+    f = njit(**options)(wave)
+    print(abs(f(5000) - wave(5000)) < 1e-12 * wave(5000), "fastmath=True" in numba._sagebrush_report(show=False).split("wave:")[-1])

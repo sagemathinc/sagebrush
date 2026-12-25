@@ -118,18 +118,27 @@ def jit(signature_or_function=None, *args, **options):
         _nb_warnings.warn("The keyword argument 'nopython=False' was supplied. From Numba 0.59.0 the default is "
                           "True and supplying this argument has no effect.", _nb_NumbaDeprecationWarning,
                           stacklevel=2)
+    # (numba's flags are LLVM's: "afn" is the one that permits other functions, "fast" is all of them)
+    fast = options.get("fastmath", False)
+    fast = _nb_builtin_bool(fast & {"afn", "fast"} if isinstance(fast, (set, frozenset)) else fast)
     if signature_or_function is None or isinstance(signature_or_function, (list, str, tuple, _nb_Signature)):
-        return _nb_function
-    return _nb_function(signature_or_function)
+        return lambda func: _nb_function(func, fast)
+    return _nb_function(signature_or_function, fast)
 
 
-def _nb_function(func):
+def _nb_function(func, fast=False):
     """jit's decorator: a dispatcher from Sagebrush's compiler, or the function itself with the JIT disabled
     (config.DISABLE_JIT, NUMBA_DISABLE_JIT=1), as numba's."""
     if not isinstance(func, _nb_pytypes.FunctionType):
         raise TypeError("The decorated object is not a function (got type %s)." % type(func))
     if _nb_compiler is not None and not config.DISABLE_JIT:
-        return _nb_compiler.dispatcher(func)
+        made = _nb_compiler.dispatcher(func)
+        if fast:
+            try:
+                _nb_compiler.fastmath(made, True)
+            except AttributeError:  # (an older Sagebrush: Python's own results)
+                pass
+        return made
     return func
 
 

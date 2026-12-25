@@ -12,7 +12,7 @@ import { Refusal, plain, refuse } from "./infer";
 import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
-import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { always, fast, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
 
@@ -95,7 +95,9 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   }
   const recursive = active.has(d);
   let lines: string[] = [];
+  const outer = fast.on;
   try {
+    fast.on = d.fast === true;
     if (recursive) return refuse("it calls itself through another function: only a function that calls itself directly is compiled");
     active.add(d);
     // (as exec leaves them where its globals name some)
@@ -171,6 +173,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     const line = e instanceof Refusal ? e.line : undefined;
     if (line !== undefined) spec.reason = `Line ${line}: ${spec.reason}\n    ${(lines[line - 1] ?? "").trim()}`;
   } finally {
+    fast.on = outer;
     if (!recursive) active.delete(d);
   }
   if (!recursive) d.specs.set(key, spec);

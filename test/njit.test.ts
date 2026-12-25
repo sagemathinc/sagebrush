@@ -1210,6 +1210,65 @@ with warnings.catch_warnings():
   assert.equal(out, "(0,) [1.0, 1.0, 1.0] (3, 0)\n8.0 8.0\nwarned [1.0, 1.0, 1.0]\n");
 });
 
+test("fastmath=True: off by default; close to Python's results, with its errors and warnings; the report says so", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import math, numpy as np, warnings, _njit
+ns = {"math": math, "np": np}
+M = "exp log sin cos tan asin acos atan sinh cosh tanh log2 log10 log1p expm1 cbrt".split()
+N = "exp log sin cos tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 cbrt".split()
+two = ["math.atan2(x, 0.7)", "math.pow(x, 1.3)", "x ** 1.7", "np.float64(x) ** -2.3"]
+points = [k / 997 for k in range(1, 997)]
+_njit.always(True)
+def made(expr, fast=None):
+    exec("def f(x): return " + expr, ns)
+    d = _njit.dispatcher(ns["f"])
+    if fast is not None: _njit.fastmath(d, fast)
+    return ns["f"], d
+bad, changed = [], 0
+for expr in ["math.%s(x)" % n for n in M] + ["np.%s(x)" % n for n in N] + two:
+    f, plain = made(expr)
+    _, fast = made(expr, True)
+    for x in points:
+        r, p, q = f(x), plain(x), fast(x)
+        if p != r or type(p) is not type(r) or type(q) is not type(r) or abs(q - r) > 4 * math.ulp(r): bad.append((expr, x, r, p, q))
+        changed += q != r
+    if _njit.stats(fast) != (len(points), 0, 0): bad.append((expr, _njit.stats(fast)))
+print(bad[:3], changed > 100)
+def said(g, x):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try: r = repr(g(x))
+        except Exception as e: r = repr(e)
+    return r, [str(m.message) for m in w]
+off = []
+for expr, xs in {"math.log(x)": [0.0, -1.5], "math.exp(x)": [1000.5], "math.asin(x)": [1.5], "math.sin(x)": [math.inf], "math.pow(x, 0.5)": [-2.5],
+                 "np.log(x)": [0.0, -1.5], "np.exp(x)": [1000.5, -1000.5], "np.arcsin(x)": [1.5], "x ** 0.5": [-2.5, 0.0], "x ** -1.5": [0.0], "np.float64(x) ** 0.5": [-2.5]}.items():
+    f, _ = made(expr)
+    for x in xs:
+        if said(f, x) != said(made(expr, True)[1], x): off.append((expr, x, said(f, x), said(made(expr, True)[1], x)))
+print(off)
+print("can differ from Python's" in _njit.report(), "can differ" in _njit.report().split("f:")[1])
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "[] True\n[]\nTrue False\n");
+});
+
+test("an np.int64 beside a Python int that is no int64: // and % raise as unmarked", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, _njit
+def fdiv(x, y): return x // y
+def mod(x, y): return x % y
+def show(f, x, y):
+    try: r = f(x, y); return type(r).__name__, int(r)
+    except OverflowError: return "OverflowError"
+_njit.always(True)
+for f in (fdiv, mod):
+    d = _njit.dispatcher(f)
+    pairs = [(x, y) for x in (np.int64(7), np.int64(-3)) for y in (2**70, -2**70, 2**63, 2**53 + 2, 5)]
+    print([show(f, x, y) for x, y in pairs] == [show(d, x, y) for x, y in pairs], show(d, np.int64(7), 2**70), show(d, 2**70, 7), _njit.stats(d)[0] > 0)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, `True OverflowError ('int', ${2n ** 70n / 7n}) True\nTrue OverflowError ('int', ${2n ** 70n % 7n}) True\n`);
+});
+
 test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np, _njit

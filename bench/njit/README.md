@@ -129,3 +129,23 @@ Linux, 8 vCPUs, Xeon at 2.80 GHz, Node 24.21.0. Times in microseconds per iterat
 call itself runs as ordinary Python; it is compiled only into the compiled functions that call it. A loop earns the
 0.1 microseconds back after about ten rounds: a function that only ever does three is slower marked, by that much.
 `_njit.always(True)` compiles everything that can be, for the tests.
+
+## `fastmath=True`
+
+Off by default. With it a compiled function calls the browser's `exp`, `log`, `sin`, `cos`, `tan`, their inverses, the
+hyperbolic functions and `**` instead of Sagebrush's own, whose results are those of ordinary Python. The browser's can
+differ in the last digits. A small difference can grow where terms cancel, and it can turn a comparison the other way.
+Errors and warnings stay Python's. Sums are not reordered.
+
+Milliseconds for 20,000 rounds of a loop, the same machine:
+
+| loop | unmarked | `@njit` | `@njit(fastmath=True)` |
+| --- | ---: | ---: | ---: |
+| Simpson's rule for `exp(-x) * sin(x)` | 14.1 | 10.9 | 0.54 |
+| `np.sin(a[i]) * np.cos(a[i]) + np.exp(-a[i])` | 177 | 23.2 | 1.5 |
+| `atan2`, `tanh` and `log10` | 20.9 | 15.0 | 1.3 |
+| `(1/r)**12 - (1/r)**6` | 8.2 | 5.1 | 1.3 |
+| `(i*0.001)**1.5` | 3.2 | 2.6 | 0.72 |
+| Black-Scholes (`math.log`, `math.erf`) | 13.2 | 5.5 | 4.6 |
+
+The relative difference of these results from the unmarked ones is $2 \cdot 10^{-16}$ for the first and 0 for the others.

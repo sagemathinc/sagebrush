@@ -15,49 +15,63 @@
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 131,
+    "line": 134,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 132,
+    "line": 135,
     "construct": "reference",
     "target": "_njit.dispatcher",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 139,
+    "line": 138,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 139,
+    "line": 138,
+    "construct": "reference",
+    "target": "_njit.fastmath",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 148,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 148,
     "construct": "reference",
     "target": "_njit.report",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 161,
+    "line": 170,
     "construct": "reference",
     "target": "_njit.jit_module",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 171,
+    "line": 180,
     "construct": "reference",
     "target": "_njit",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."
   },
   {
     "file": "py/numba/__init__.py",
-    "line": 173,
+    "line": 182,
     "construct": "reference",
     "target": "_njit.register_range",
     "reason": "The package uses the private core compiler for explicit decoration and reporting."

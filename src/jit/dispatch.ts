@@ -129,6 +129,7 @@ function report() {
     const d = ref.deref();
     if (!d) continue;
     lines.push(`${d.py.__qualname__}: ${times(d.jit, "compiled call")}, ${times(d.python, "call")} as ordinary Python, ${d.deopts} undone`);
+    if (d.fast) lines.push("  fastmath=True: exp, sin, log, ** and others are the browser's, and can differ from Python's in the last digits");
     for (const [sig, ok, why] of signatures(d))
       lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
     if (d.flat && !always.on && !d.specs.size) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
@@ -170,6 +171,13 @@ newBuiltinModule("_njit", m => {
   m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
   m.auto = Obj.builtin((on: any) => { const old = auto.on; auto.on = truth(on); return old; }, "auto");
   m.exact = Obj.builtin((f: any, on: any) => { get(f).exact = truth(on); return null; }, "exact");
+  m.fastmath = Obj.builtin((f: any, on: any) => {
+    const d = get(f);
+    d.fast = truth(on);
+    d.specs.clear();
+    d.quick.clear();
+    return null;
+  }, "fastmath");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {
