@@ -7362,12 +7362,13 @@ async function sealedStaleAfterLost() {
     await ctl("set", { set: { dropAcks: 1 } });
     await w.mkdir("/one");
     check(await until(async () => (await ctl("log")).got.some((g) => g.dropped && g.t === "ack")), what + ": the first accepted, its answer lost");
-    await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+    // (one message at a time: the next change waits for that answer)
     await w.mkdir("/two");
-    check(await until(async () => itemsOf(sealedSends(await ctl("log"))).some((o, _, l) => o.dseq === l[0].dseq + 1)), what + ": the second sent, not decided");
+    check(await until(async () => (await outbox(w)) === 2), what + ": the second waits");
+    await sleep(500);
     await stop(c0);
     const kept = itemsOf(sealedSends(await ctl("log")));
-    check(kept.filter((o) => o.dseq === kept[0].dseq).every((o) => J(o) === J(kept[0])) && kept.every((o) => ("after" in o) !== first), what + ": both kept in that form, the first sealed once");
+    check(kept.every((o) => J(o) === J(kept[0])) && ("after" in kept[0]) !== first, what + ": the first alone went, sealed once, in that form");
     if (first) await ctl("sealedFirst", { on: false });
     else await f.move();
     await ctl("set", { set: { fakeOps: [], dropIndex: 1 } });
@@ -7375,9 +7376,10 @@ async function sealedStaleAfterLost() {
     const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
     check(await until(() => settled(w, c) || c.debug().halted !== undefined, 25_000) && c.debug().halted === undefined, what + ": settled: " + J({ status: c.status, halted: c.debug().halted }));
     const sent = itemsOf(sealedSends(await ctl("log"))), one = sent.filter((o) => o.dseq === kept[0].dseq), two = sent.filter((o) => o.dseq === kept[0].dseq + 1);
-    check(one.length >= 2 && one.every((o) => J(o) === J(kept[0])), what + ": the accepted one sent again as it was, each time: " + J(one.map((o) => o.env === kept[0].env)));
+    check(one.length >= 1 && one.every((o) => J(o) === J(kept[0])), what + ": the accepted one sent again as it was, each time: " + J(one.map((o) => o.env === kept[0].env)));
     const last = two.at(-1);
-    check(two.length >= 2 && last.env !== two[0].env && last.head === f.server.head && last.after === (await f.kit.envHashOf(kept[0].env)), what + ": the other sealed again under the head as it is, after the accepted one: " + J(two.map((o) => ({ head: o.head, after: o.after }))));
+    // (its head had moved: refused once, and sealed again)
+    check((first ? two.length === 1 : two.length >= 2 && last.env !== two[0].env) && last.head === f.server.head && last.after === (await f.kit.envHashOf(kept[0].env)), what + ": the other sealed under the head as it is, after the accepted one: " + J(two.map((o) => ({ head: o.head, after: o.after }))));
     check((await outbox(w)) === 0, what + ": each decided once, nothing left");
     const w2 = await fresh();
     const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
