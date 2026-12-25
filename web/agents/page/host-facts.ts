@@ -7,13 +7,13 @@ import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
 import type { HostLink } from "./host-live";
 import { updatesOf } from "./host-update";
 
-export type Device = { name: string; current: boolean; lastUsed: number };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, and when it was paired: as the host says it, never kept here */ key?: string; added?: number };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}/gu, "").trim().slice(0, max) : "");
 /** The host's answer, taken only as far as it has the shape expected. */
 function devicesOf(v: unknown): Device[] | null {
   const l = (v as { devices?: unknown } | null | undefined)?.devices;
-  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0 })) : null;
+  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}) })) : null;
 }
 const all = (): Record<string, unknown> => { try { const v = JSON.parse(localStorage.getItem(HOST_FACTS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 
@@ -28,7 +28,7 @@ export function factsOf(link: HostLink): HostFacts {
 
 function follow(link: HostLink) {
   const id = link.record.id, was = all()[id] as { version?: unknown } | undefined, updates = updatesOf(link);
-  let devices = devicesOf(was), version = text(was?.version, 40), asked = 0, gen = 0;
+  let devices = devicesOf(was), version = text(was?.version, 40), asked = 0, gen = 0, ends = false;
   const told = new Set<() => void>();
   const tell = () => { for (const f of [...told]) { try { f(); } catch {} } };
 
@@ -36,28 +36,30 @@ function follow(link: HostLink) {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
     if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
     try {
-      const v = all(), now = { devices, version };
+      const v = all(), now = { devices: devices && devices.map(({ name, current, lastUsed }) => ({ name, current, lastUsed })), version };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
   async function ask(): Promise<void> {
     const c = link.client, n = ++asked;
     if (!c) return;
-    const l = devicesOf((await c.call("device.list", {})).result);
+    const r = (await c.call("device.list", {})).result, l = devicesOf(r);
     if (n !== asked || link.client !== c || !l) return;
-    devices = l; keep(); tell();
+    devices = l; ends = (r as { ends?: unknown }).ends === true; keep(); tell();
   }
   const onState = () => {
     if (link.client && gen !== link.gen) { gen = link.gen; void ask(); }
     tell();
   };
   link.state.add(onState);
-  link.notify.add((method) => { if (method === "device.added") void ask(); });
+  link.notify.add((method) => { if (method === "device.added" || method === "device.removed") void ask(); });
   updates.told.add(() => { const v = updates.status?.version; if (v && v !== version) { version = v; keep(); } });
   onState();
   return {
     get devices() { return devices; },
     get version() { return version; },
+    /** a browser removed there ends what runs there for it alone (a host before that: only its connections) */
+    get ends() { return ends; },
     ask, told,
   };
 }

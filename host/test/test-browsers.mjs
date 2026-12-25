@@ -1,0 +1,92 @@
+// Removing a paired browser (sessions.ts, kernels/kernels.ts, release/browsers.ts), on the assembled host over the real
+// transport, with stand-ins for the sagebrush program and Claude Code: its connections end and it's refused; the
+// notebooks it started that nobody else uses end with what they started; another browser's go on, and so does an
+// agent's work; the others are told. The same from the host itself, `sagebrush-host browsers`, with no browser left.
+//   bun host/test/test-browsers.mjs
+// ci: checks.1 order=92 runner=bun
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { openKernels } from "../src/kernels/kernels.ts";
+import { Place } from "../src/files/place.ts";
+import { startHost } from "../src/main.ts";
+import { adminCall } from "../src/release/ask.ts";
+import { listText, meant } from "../src/release/browsers.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("browsers");
+const root = tempHome("sbbrow-"), home = join(root, "home"), dir = join(home, ".sagebrush-host"), nb = join(home, "work", "a.ipynb");
+mkdirSync(join(home, "work"), { recursive: true });
+const STUBS = new URL("./stubs/", import.meta.url).pathname, stub = [process.execPath, join(STUBS, "sagebrush")];
+process.env.STUB_LOG = join(root, "stub.log");
+const alive = (pid) => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { if (process.platform === "linux") return false; try { process.kill(pid, 0); return true; } catch { return false; } } };
+const H = startHost({ dir, name: "Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, kernels: { command: () => stub }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
+const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+const pair = async (name, device = newDevice()) => { const c = (await pairedClient({ ...at, device }, { kind: "browser", name, code: H.pairingLink().code })).client; return { c, device }; };
+const again = (device) => pairedClient({ ...at, device }, { kind: "browser" });
+const msgs = (c, id) => c.notes.filter((m) => m.method === "kernel.msg" && m.params.id === id).map((m) => m.params);
+const run = async (c, id, n, code) => { await c.call("kernel.send", { id, m: { id: n, code } }); await until(() => msgs(c, id).some((x) => x.m?.id === n && x.m.done), 8000); return msgs(c, id).filter((x) => x.m?.id === n && x.m.text !== undefined).map((x) => x.m.text).join(""); };
+const within = (p, ms = 3000) => Promise.race([p, new Promise((r) => setTimeout(() => r("still open"), ms))]);
+const list = async (c) => (await c.call("device.list", {})).result;
+
+// ---- by another browser
+{
+  const A = await pair("Chrome on Linux"), L = await pair("Firefox on a laptop"), L2 = (await again(L.device)).client;
+  for (const [c, id] of [[L.c, "l1"], [L.c, "l2"], [A.c, "a1"]]) await c.call("kernel.start", { id, path: nb });
+  const pids = [];
+  for (const [c, id] of [[L.c, "l1"], [L.c, "l2"], [A.c, "a1"]]) pids.push(JSON.parse(await run(c, id, 1, "where")).pid);
+  const child = Number(await run(L.c, "l1", 2, "child"));
+  // (one that no page is with now, waiting for its browser)
+  const chat = (await L.c.call("chat.create", { agent: "claude", title: "from the laptop" })).result.conversation.id;
+  await L.c.call("chat.send", { conversation: chat, id: "m1", text: "slow and steady" });
+  await until(() => H.chats.busy() === 1, 5000);
+  const was = await list(A.c), its = was.devices.find((x) => x.name === "Firefox on a laptop");
+  ok(was.ends === true && its && !its.current && was.devices.find((x) => x.current)?.name === "Chrome on Linux", "device.list: the browsers by name, the one that asks marked, and that removing one ends what it runs", was);
+  ok([...pids, child].every(alive) && H.kernels.count() === 3, "(three notebooks run, one with a process it started)", H.kernels.count());
+  const r = await A.c.call("device.remove", { key: its.key });
+  ok(r.result?.removed === true && H.kernels.count() === 1 && !!(await until(() => ![pids[0], pids[1], child].some(alive), 3000)), "a browser removed: the notebooks it started end, with what they started", { r, n: H.kernels.count(), left: [pids[0], pids[1], child].map(alive) });
+  ok([await within(L.c.closed), await within(L2.closed)].every((x) => x.code === 4403), "…each of its connections too");
+  ok(alive(pids[2]) && (await run(A.c, "a1", 3, "echo on")) === "on", "…and another browser's notebook goes on");
+  ok(!!(await until(() => A.c.notes.some((n) => n.method === "device.removed" && n.params.fingerprint === its.fingerprint), 3000)), "…the others are told which", A.c.notes.map((n) => n.method));
+  ok((await until(() => A.c.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.type === "turn_finished" && n.params.event.params.event.outcome === "completed"), 15_000)) && H.chats.busy() === 0, "…an agent it had set to work finishes");
+  ok((await again(L.device)).reply?.error?.data?.reason === "removed", "…and it isn't let in again");
+  await A.c.call("kernel.stop", { id: "a1" });
+  A.c.close();
+}
+// ---- a notebook another device has open too goes on (none can be yet: one function says who uses it)
+{
+  const place = new Place({ home, dir }), K = openKernels({ dir: join(root, "k"), place, log: () => {}, command: () => stub }), pg = (id, device) => ({ id, device, notify: () => true });
+  K.start(pg("c1", "one"), "x", nb); K.start(pg("c2", "two"), "y", nb);
+  K.closed("c1"); K.deviceRemoved("one");
+  ok(K.count() === 1, "one whose browser had left it, waiting for it: ended as well", K.count());
+  K.deviceRemoved("three");
+  ok(K.count() === 1, "a device that started none: nothing ends");
+  K.stopAll();
+}
+// ---- on the host itself
+const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL("../src/cli.ts", import.meta.url).pathname, "browsers", ...args, "--dir", dir], { env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "pipe" }), [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]); return { code, out: o + e }; };
+{
+  const L = await pair("Safari on a phone");
+  await L.c.call("kernel.start", { id: "p1", path: nb });
+  const pid = JSON.parse(await run(L.c, "p1", 1, "where")).pid, key = H.transport.sessions.list().devices.find((d) => d.name === "Safari on a phone").key;
+  const l = await cli(), code = /^ {2}(\S+) {2}Safari on a phone, paired .*, last used .* at /m.exec(l.out)?.[1];
+  ok(l.code === 0 && /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(code ?? "") && /Chrome on Linux/.test(l.out) && l.out.includes("browsers remove CODE") && !l.out.includes(key), "sagebrush-host browsers: each with its code, its name and when it was used last, and how to remove one", l);
+  const no = await cli("remove", "ZZZZ-ZZZZ-ZZZZ-ZZZZ"), some = await cli("remove", code, "ZZZZZZZZ"), none = await cli("remove"), odd = await cli("forget", code);
+  ok([no, some, none, odd].every((r) => r.code === 1) && H.transport.sessions.list().devices.length === 2 && /nothing was removed/.test(no.out) && /which one/.test(none.out), "a code that no browser has, none given, or another word: said, and nothing is removed", { no, some, none, odd });
+  const r = await cli("remove", code.toLowerCase().replaceAll("-", "").slice(0, 9));
+  ok(r.code === 0 && /^Removed Safari on a phone \(/.test(r.out) && (await within(L.c.closed)).code === 4403 && !!(await until(() => !alive(pid), 3000)) && H.kernels.count() === 0, "browsers remove CODE (or how it begins): its connections and its notebooks end, with no other browser asked", { r, n: H.kernels.count() });
+  ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
+  for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
+  ok(/^No browser is paired with this host/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  const raw = await adminCall(dir, "remove", { code: "x" });
+  ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
+  H.stop();
+  const off = await cli();
+  ok(off.code === 1 && /no sagebrush-host is running/.test(off.out), "the host not running: said so", off);
+}
+{
+  const b = (code, lastUsed, name = "") => ({ code, name, kind: "browser", added: 0, lastUsed }), l = [b("AAAA-BBBB-CCCC-DDDD", 1), b("AAAA-BBBB-CCCC-EEEE", 2, "Edge")], says = (f) => { try { f(); return ""; } catch (e) { return e.message; } };
+  ok(meant(l, "aaaa-bbbb-cccc-e") === l[1] && /2 browsers/.test(says(() => meant(l, "AAAA"))) && /no browser/.test(says(() => meant(l, "AAA"))) && /no browser/.test(says(() => meant(l, ""))), "a beginning that fits two, or is too short, names none");
+  ok(/^ {2}AAAA-BBBB-CCCC-EEEE {2}Edge.*\n {2}AAAA-BBBB-CCCC-DDDD {2}a browser without a name/.test(listText(l)), "the one used last comes first", listText(l));
+}
+done();

@@ -368,6 +368,14 @@ export function startHost(o: HostOptions) {
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
+        browsers: () => transport?.sessions.list().devices ?? null,
+        remove: (code) => {
+          if (!transport) return { ok: false, error: "the host isn't up yet" };
+          const it = transport.sessions.list().devices.find((x) => x.fingerprint === code);
+          if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
+          transport.sessions.removeHere(it.key);
+          return { ok: true };
+        },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
@@ -383,7 +391,7 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log });
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: (key) => kernels?.deviceRemoved(key) });
   } catch (e) {
     try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
