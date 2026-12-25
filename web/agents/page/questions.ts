@@ -370,7 +370,11 @@ function place() {
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
 }
-export function hide() { opened.delete(shownFor || state.current); A?.redraw(); }
+export function hide() {
+  // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  opened.delete(shownFor || state.current); A?.redraw();
+}
 
 /** The questions of the chat shown, its drawer opened, at `question` if it's given. */
 export function show(chat: string, question?: string) {
