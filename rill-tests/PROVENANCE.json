@@ -527,7 +527,7 @@
   },
   "rill-tests/intro/ch1.R": {
    "cases": 17,
-   "out_sha256": "8c23243bcd7eb1e41ad0cda04dafb0d656c144699d1767194db74325fea82fa5",
+   "out_sha256": "3a864630a62e307a444e5113ce47b81c03ae113615d75f399ac43e200ea9065c",
    "r_sha256": "37e7984ed5be91332614ac85b01f02c5a3d6546dbed9bedf53289241dc7de8d3"
   },
   "rill-tests/intro/ch12.R": {
