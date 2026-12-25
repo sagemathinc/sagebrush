@@ -26,10 +26,11 @@
 //
 // The prototype's host items (a sensor's wake, a scheduled prompt, a proposal, another agent's message, a fresh run, a
 // memory request, a sign-in) come with the host lanes, as their fields come into events.ts.
+import { messageKey } from "./preface";
 import { TURN_PRIORITIES, TURN_SUBJECT_MAX, type Thread, type Turn, type TurnMeta, type TurnPriority, type UserEntry } from "./events";
 
 export type Entry = UserEntry | Turn;
-export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + messageKey(e.id));
 
 /** The reader state kept on the chat's stored thread (`thread.reader`), merged across tabs by mergeReader. */
 export interface ReaderState {
@@ -94,8 +95,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   // (the messages a turn says it answers: no other turn takes them. A turn that says none (""), or one that isn't in
   //  this chat, is by itself; only one kept from before turns said it goes with the oldest message waiting)
   const users = new Set<string>(), answered = new Set<string>();
-  for (const e of thread.entries) if (e.kind === "user") users.add(e.id);
-  for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(e.answers)) answered.add(e.answers);
+  for (const e of thread.entries) if (e.kind === "user") users.add(messageKey(e.id));
+  for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(messageKey(e.answers))) answered.add(messageKey(e.answers));
   const byMessage = new Map<string, ReaderItem>();
   // (the messages waiting for a turn, oldest first)
   const waiting: ReaderItem[] = [];
@@ -112,7 +113,7 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   };
   for (const e of thread.entries) {
     if (e.kind === "turn") {
-      const it = (e.answers === undefined ? takeWaiting() : byMessage.get(e.answers)) ?? add(e);
+      const it = (e.answers === undefined ? takeWaiting() : byMessage.get(messageKey(e.answers))) ?? add(e);
       if (it.entries[0] !== e) it.entries.push(e);
       it.turns.push(e);
       of.set(e.turn_id, it);
@@ -129,9 +130,9 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
     }
     const it = add(e);
     it.start = e;
-    byMessage.set(e.id, it);
+    byMessage.set(messageKey(e.id), it);
     // (one marked not sent waits for the person, not for a turn)
-    if (!noTurn(e) && !e.unsent && !answered.has(e.id)) waiting.push(it);
+    if (!noTurn(e) && !e.unsent && !answered.has(messageKey(e.id))) waiting.push(it);
   }
   for (const it of items) {
     let last = 0, time = Infinity, n = 0, lastKey = it.id;

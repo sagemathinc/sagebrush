@@ -306,7 +306,9 @@ esac`);
   writeFileSync(join(sd, "linger"), "no\n");
   // (an agent whose "slow" turns last as long as the file \`hold\` is there)
   const agent = join(bin, "agent");
-  writeFileSync(agent, readFileSync(new URL("./stubs/claude", import.meta.url), "utf8").replace("await sleep(1500)", `while (existsSync(${JSON.stringify(hold)})) await sleep(50)`), { mode: 0o755 });
+  const plain = readFileSync(new URL("./stubs/claude", import.meta.url), "utf8"), SLOW = 'if (text.startsWith("slow")) await sleep(1500)';
+  if (plain.split(SLOW).length !== 2) throw new Error("stubs/claude: its slow turn isn't written as this suite knows it");
+  writeFileSync(agent, plain.replace(SLOW, `if (text.startsWith("slow")) while (existsSync(${JSON.stringify(hold)})) await sleep(50)`), { mode: 0o755 });
   const PATH = `${bin}:${process.env.PATH}`, unitF = unitPath("sagebrush-host", h), printed = [];
   const inst = async (exe, args = [], env = {}) => { const r = await exec(exe, args, { HOME: h, PATH, SB_CLAUDE: agent, DISPLAY: ":0", ...env }); printed.push(r.out); return r; };
   // (systemd's part: the unit as it was at the last daemon-reload, started again 100 ms after any exit)
