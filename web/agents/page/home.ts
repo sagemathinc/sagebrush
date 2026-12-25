@@ -176,6 +176,7 @@ export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; mo
 let awaited: { chat: string; task: string } | null = null;
 const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+let behind = ""; // (the place the board was opened over)
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
 let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
 export function syncPlaceUrl(settled = false) {
@@ -184,7 +185,7 @@ export function syncPlaceUrl(settled = false) {
   if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;
   if (boardPlace.on) boardPlace.moved();
   // (the address is the board's while it's shown; what comes after it is a new entry)
-  if (boardPlace.on) { placePushed = "board"; return; }
+  if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
@@ -192,9 +193,9 @@ export function syncPlaceUrl(settled = false) {
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
   if (url === location.pathname + location.search + location.hash) { placePushed = placeKey(); return; }
   const key = placeKey();
-  // (a task closed: on the way to another place, the chat under it is no step of its own; an entry only if it stays, so
-  //  not while it's being left, the person asked whether a running cell may be stopped)
-  if ((!settled || leaving) && placePushed.startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
+  // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
+  //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
+  if ((!settled || leaving) && (placePushed === "board" ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
   if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
@@ -231,7 +232,7 @@ function onPopState() {
 export async function showChat(id: string) {
   // (a task's view shown: back to the chats, this one)
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (id === state.current && !fileMode) return;
+  if (id === state.current && !fileMode) { syncPlaceUrl(true); return; } // (it stays: a step of its own at once)
   // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
   if (!(await leaveFiles())) return;
   if (id !== state.current) {

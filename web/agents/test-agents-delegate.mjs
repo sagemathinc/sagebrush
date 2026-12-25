@@ -522,6 +522,7 @@ try {
   d = await kept();
   ok(!(one in d) && d[two] === code && (await P.composer()) === "" && await available(false), "the next UI: a task started from a chat's draft clears that draft only", d);
   await toChat(two);
+  await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
   ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
   // (Back and Forward: a task's view is a step of its own, over the chat it was opened over; going back adds none)
   const step = async (n, what) => { await P.ev(`(history.go(${n}), true)`); const t = Date.now(); let at = await placeAt(); while (at.what !== what && Date.now() - t < 5000) { await sleep(50); at = await placeAt(); } await sleep(500); return placeAt(); };
@@ -543,7 +544,25 @@ try {
   await sleep(500);
   const closed = await placeAt();
   ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
+  await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
   ok(closed.what === "two" && (await P.composer()) === code, "the next UI: …and it's the chat the task was opened over, with its draft", closed);
+  // (the board, and the chat under it clicked, with a task over that chat and without: Back is the board, at once or later,
+  //  then what was there before it)
+  for (const [over, wait] of [["task", 800], ["task", 0], ["two", 800], ["two", 0]]) {
+    await toChat(one); await toChat(two); if (over === "task") await P.ev(openA); await sleep(500);
+    const n0 = (await placeAt()).n;
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    const atBoard = await P.ev(`location.search`);
+    await P.ev(`document.querySelector('#threads .thread[data-thread="${two}"]').click()`);
+    await P.until(`!document.body.classList.contains('board-on')`); await sleep(wait);
+    const chat = wait ? await placeAt() : null;
+    await P.ev(`(history.back(), true)`);
+    const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 5000).then(() => true, () => false);
+    const before = await step(-1, over);
+    ok(/[?&]board/.test(atBoard) && (!chat || (chat.what === "two" && chat.url === "two" && chat.n === n0 + 2)) && board && before.url === over, `the next UI: ${over === "task" ? "a task" : "a chat"}, the board, and the chat under it clicked: Back ${wait ? "" : "at once "}is the board, then ${over === "task" ? "the task" : "the chat"}`, { n0, atBoard, chat, board, before });
+    await step(2, "two");
+  }
   // (a page loaded there, by a reload or Back from another page: the task again, once the agent has listed it)
   {
   await P.ev(openA);
@@ -590,6 +609,21 @@ try {
   const left = await placeAt(), backThere = await step(-1, "task");
   ok(waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere });
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(500);
+  // (…and with another chat, or Home, chosen from the board over a task: that alone is the step after the board)
+  for (const [to, sel] of [["one", `#threads .thread[data-thread="${one}"]`], ["home", "#brand"]]) for (const wait of [800, 0]) {
+    await toChat(one); await toChat(two); await P.ev(openA); await sleep(500);
+    await P.ev(`document.querySelector('#side-board').click()`);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+    await P.ev(`document.querySelector('${sel}').click()`);
+    await P.until(to === "home" ? `location.search.includes('home')` : `new URLSearchParams(location.search).get('chat') === '${one}'`, 5000).catch(() => {}); await sleep(wait);
+    const there = await P.ev(`location.search`);
+    await P.ev(`(history.back(), true)`);
+    const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 5000).then(() => true, () => false);
+    await sleep(500); const still = await P.ev(`location.search`);
+    const before = await step(-1, "task");
+    ok(board && /[?&]board/.test(still) && before.url === "task", `the next UI: a task, the board, and ${to === "home" ? "Home" : "another chat"} chosen: Back ${wait ? "" : "at once "}is the board, then the task, no step between`, { there, board, still, before });
+    await toChat(two);
+  }
   for (const t of works) H.emit(t.task, { type: "task_status", status: "working" });
   }
   await toChat(two);
