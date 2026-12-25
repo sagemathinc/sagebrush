@@ -1,4 +1,4 @@
-// ci: web-artifacts.2 order=41 runner=bun chrome
+// ci: web-hosts.1 order=61 runner=bun chrome
 // A terminal on a paired host in the Agents page (page/host-term.ts), in headless Chromium against the assembled host
 // (host/src/main.ts) with real shells, over a link that can be cut and is slow: the shell from a host's page and a host
 // chat's header; hidden and shown, and across a reload, as it was left; typing while the link is down, in once and in

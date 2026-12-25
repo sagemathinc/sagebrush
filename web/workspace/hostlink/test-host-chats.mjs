@@ -333,6 +333,13 @@ try {
   await Each.recheck();
   ok(!Each.problem(two) && users(Each.thread(two)).length === 1, "a chat that was never read uses up its own looks, not another's", Each.problem(two));
   ok(Each.chats.length === 1, "…nor the list's", Each.chats);
+  // (two looks at the list, the later one answered first: it isn't undone by the earlier one's, with a chat less)
+  const on = [], Late = new HostChats({ call: () => new Promise((r) => on.push(r)) }), older = Late.refresh(), newer = Late.refresh();
+  const lists = [[{ id: conv, title: "One" }], [{ id: conv, title: "One" }, { id: two, title: "Two" }]].map((chats) => ({ result: { chats } }));
+  on[1](lists[1]); await newer; on[0](lists[0]);
+  ok((await older) === null && Late.chats.length === 2, "an older list answered after a newer one: the newer one stays", Late.chats);
+  const third = Late.refresh(); on[2](lists[0]); await third;
+  ok(Late.chats.length === 1, "…and the next one is taken", Late.chats);
   Each.close(conv); silent.add(conv);
   await Each.open(conv); silent.clear();
   await Each.recheck();

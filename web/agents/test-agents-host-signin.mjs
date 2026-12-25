@@ -1,4 +1,4 @@
-// ci: web-artifacts.2 order=42 runner=bun chrome
+// ci: web-hosts.1 order=63 runner=bun chrome
 // Signing a host's Claude Code or Codex in from the Agents page, the whole way in headless Chromium against the assembled
 // host: Sign in… on the host's page opens the program's own sign-in in a terminal there (page/host-accounts.ts,
 // page/host-term.ts, host/src/agents/accounts.ts, host/src/term/terms.ts); the code pasted; the list then says who; one
