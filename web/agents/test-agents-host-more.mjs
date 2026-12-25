@@ -497,8 +497,14 @@ try {
   ok("HM-forget-says", /What you typed in c\.py isn't saved there yet/.test(question), "Forget: its question names the files whose unsaved text goes too", question);
   {
     const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(`${origin}/nothing-here`)}`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => (w.onopen = r)); await sleep(500);
-    await new Promise((r) => { w.onmessage = r; w.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `localStorage.removeItem("sb-hosts-v1")` } })); });
+    await new Promise((r) => (w.onopen = r));
+    // (once that tab is on the site: before, it has no storage of the site's to take them out of)
+    let there = false;
+    for (const end = Date.now() + 10000; !there && Date.now() < end; await sleep(50)) {
+      const params = { expression: `location.origin === ${JSON.stringify(origin)} && (localStorage.removeItem("sb-hosts-v1"), true)`, returnByValue: true };
+      there = await browserCall("Runtime.evaluate", params, (r) => { w.onmessage = (e) => r(JSON.parse(e.data).result?.result?.value === true); w.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params })); });
+    }
+    if (!there) throw new Error("timeout: the other tab isn't on the site");
     w.close(); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`);
   }
   await until(`!document.querySelector("#threads .thost")`, 10000); await sleep(300);
