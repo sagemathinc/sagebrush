@@ -86,6 +86,14 @@
   "class": "coverage",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_ff.py :: PolynomialRing_ff_._refuse_gcd :: NotImplementedError: Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_._refuse_gcd :: raise NotImplementedError(\"%r does not provide %s implementation for univariate polynomials\" % (self._base, what)) #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -199,10 +207,6 @@
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
- "lib/_sage_ff.py :: Polynomial_ff.gcd :: raise NotImplementedError(\"gcd over a composite modulus with NTL\") #0": {
-  "class": "coverage",
-  "owner": "finite fields"
- },
  "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -256,10 +260,6 @@
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
- },
- "lib/_sage_ff.py :: Polynomial_ff.xgcd :: raise NotImplementedError(\"xgcd over a composite modulus with NTL\") #0": {
-  "class": "coverage",
-  "owner": "finite fields"
  },
  "lib/_sage_ff.py :: Polynomial_ff.subresultants :: except (AttributeError, NotImplementedError): #0": {
   "class": "none",

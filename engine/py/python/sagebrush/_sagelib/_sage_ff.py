@@ -4650,6 +4650,22 @@ class PolynomialRing_ff_(_ParentMethods):
         return (self._sparse or self._implementation is not None or not isinstance(B, (IntegerModRing_, FiniteField_ext))
                 or isinstance(B, IntegerModRing_) and B._n >> 64 != 0 and B.is_field())
 
+    def _refuse_gcd(self, what):
+        """Refuse what (a gcd or an xgcd) over Z/n, n composite, in sparse and NTL rings, as Sage; a gcd with 1 is 1 there
+        and isn't refused.
+
+        EXAMPLES::
+
+            sage: x = PolynomialRing(Zmod(12), 'x', sparse=True).gen(); (2*x + 3).gcd(x - x)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+            sage: x = PolynomialRing(Zmod(12), 'x', sparse=True).gen(); (2*x + 3).gcd(1), (x + 1).inverse_mod(x^2)
+            (1, 11*x + 1)
+        """
+        if (self._sparse or self._implementation == "NTL") and not self._base.is_field():
+            raise NotImplementedError("%r does not provide %s implementation for univariate polynomials" % (self._base, what))
+
     def is_sparse(self):
         """Whether this parent was requested as sparse.
 
@@ -6354,8 +6370,9 @@ class Polynomial_ff:
             return R(a).gcd(R(b))
         R = a._ring
         B = R._base
-        if R._implementation == "NTL" and not B.is_field():
-            raise NotImplementedError("gcd over a composite modulus with NTL")
+        if not B.is_field() and any(len(v._c) == 1 and v._c[0] == 1 for v in (a, b)):
+            return R(1)  # (in every ring, as Sage's; 5, a unit too, only in the default dense ones)
+        R._refuse_gcd("a gcd")
         if not a or not b:
             g = a or b
             return g.monic() if R._gcd_is_monic() else g
@@ -6405,6 +6422,7 @@ class Polynomial_ff:
         if r1._ring is not R:
             R = r0._common_ring(r1)
             return R(r0).xgcd(R(r1))
+        R._refuse_gcd("an xgcd")
         if not r0 and not r1 and (R._sparse or not isinstance(B, (IntegerModRing_, FiniteField_ext))):
             return R(0), R(0), R(0)
         if not R._gcd_is_monic():
@@ -6413,8 +6431,6 @@ class Polynomial_ff:
                 return r1, R(0), R(1)
             if not r1:
                 return r0, R(1), R(0)
-        if R._implementation == "NTL" and not B.is_field():
-            raise NotImplementedError("xgcd over a composite modulus with NTL")
         p = _engine_prime(B) if r0 and r1 and isinstance(B, IntegerModRing_) else None
         if p and max(_flen(r0), _flen(r1)) <= _ENGINE_RESULTANT_MAX:
             # Admit packing first, as for the resultant: the word arrays,
@@ -6523,7 +6539,7 @@ class Polynomial_ff:
                 raise _not_invertible(B)
             # (2*x + 1 is a unit of Z/4[x])
             return _frac_more()._inverse_mod_composite(self, m)
-        if R._implementation == "NTL" and not B.is_field():
+        if (R._implementation == "NTL" or R._sparse) and not B.is_field():
             # (xgcd is refused there, inverse_mod is not)
             return _frac_more()._inverse_mod_composite(self, m)
         try:
