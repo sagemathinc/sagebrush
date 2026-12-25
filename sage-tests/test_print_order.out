@@ -110,3 +110,156 @@ f(0.500000000000000) + f(1/2) || f\left(0.500000000000000\right) + f\left(\frac{
 f(x + 0.500000000000000)*f(x + 1/2) || f\left(x + 0.500000000000000\right) f\left(x + \frac{1}{2}\right)
 f(0.500000000000000*x) + f(1/2*x) || f\left(0.500000000000000 \, x\right) + f\left(\frac{1}{2} \, x\right)
 f(1) + f(0.500000000000000) + f(0.250000000000000) || f\left(1\right) + f\left(0.500000000000000\right) + f\left(0.250000000000000\right)
+sums with a negative number in front, as factors
+-(x - 1)*x + x^2 || -{\left(x - 1\right)} x + x^{2}
+-(x + y)*x + x^2 + x*y - 1 || -{\left(x + y\right)} x + x^{2} + x y - 1
+-(x - 1)*x || -{\left(x - 1\right)} x
+-(x - 1)*y || -{\left(x - 1\right)} y
+-(x - 1)*y + y^2 || -{\left(x - 1\right)} y + y^{2}
+-(x - 1)*y + x*y || -{\left(x - 1\right)} y + x y
+-(x - 1)*x^2 + x^3 || -{\left(x - 1\right)} x^{2} + x^{3}
+-(x + y - 1)*x + x^2 || -{\left(x + y - 1\right)} x + x^{2}
+-(x + 1)*x + x^2 || -{\left(x + 1\right)} x + x^{2}
+-(x - 1)/x + 1/x^2 || -\frac{x - 1}{x} + \frac{1}{x^{2}}
+x - 1/(x - 1) || x - \frac{1}{x - 1}
+-1/(x - 1) + 1/x || -\frac{1}{x - 1} + \frac{1}{x}
+x^2 - x/(x - 1) || x^{2} - \frac{x}{x - 1}
+x - x/(x - 1) || x - \frac{x}{x - 1}
+x/(x + 1) - x/(x - 1) || \frac{x}{x + 1} - \frac{x}{x - 1}
+1/(x + 1) - 1/(x - 1) || \frac{1}{x + 1} - \frac{1}{x - 1}
+(x - 1)*(y - 1) + x*y || {\left(x - 1\right)} {\left(y - 1\right)} + x y
+-(x - 1)*(y - 1) + x*y || -{\left(x - 1\right)} {\left(y - 1\right)} + x y
+(x - 1)*(y - 1) || {\left(x - 1\right)} {\left(y - 1\right)}
+-(x - 1)*sin(x) + x*sin(x) || -{\left(x - 1\right)} \sin\left(x\right) + x \sin\left(x\right)
+-(x - 1)*sin(x) + sin(x) || -{\left(x - 1\right)} \sin\left(x\right) + \sin\left(x\right)
+-(x - 1)*e^x + x*e^x || -{\left(x - 1\right)} e^{x} + x e^{x}
+-pi*(x - 1) + pi*x || -\pi {\left(x - 1\right)} + \pi x
+-sqrt(2)*(x - 1) + sqrt(2)*x || -\sqrt{2} {\left(x - 1\right)} + \sqrt{2} x
+(a - b)*c - (a - b)*k || {\left(a - b\right)} c - {\left(a - b\right)} k
+-(a - b)*x + a*x || -{\left(a - b\right)} x + a x
+-(a - b)*x - a*x || -{\left(a - b\right)} x - a x
+x^2 + x*sqrt(-x + 1) || x^{2} + x \sqrt{-x + 1}
+x*y + 1/((x - 1)*(y - 1)) || x y + \frac{1}{{\left(x - 1\right)} {\left(y - 1\right)}}
+-(2*x - 1)*x + x^2 || -{\left(2 \, x - 1\right)} x + x^{2}
+-(x - 1)*x*y + x^2*y || -{\left(x - 1\right)} x y + x^{2} y
+-(x - 1)*x - (y - 1)*y || -{\left(x - 1\right)} x - {\left(y - 1\right)} y
+-(x - 1)*x + (y - 1)*y || -{\left(x - 1\right)} x + {\left(y - 1\right)} y
+x^3 - (x^2 - 1)*x || x^{3} - {\left(x^{2} - 1\right)} x
+-(x - 1)*f(x) + x*f(x) || -{\left(x - 1\right)} f\left(x\right) + x f\left(x\right)
+-x*(sqrt(2) - 1) + sqrt(2)*x || -x {\left(\sqrt{2} - 1\right)} + \sqrt{2} x
+f(x - 1) + f(-x + 1) || f\left(x - 1\right) + f\left(-x + 1\right)
+f(-(x - 1)*x) + f(x^2) || f\left(-{\left(x - 1\right)} x\right) + f\left(x^{2}\right)
+f(-(x - 1)*x + x^2) + f(x^2) || f\left(-{\left(x - 1\right)} x + x^{2}\right) + f\left(x^{2}\right)
+e^(-(x - 1)*x) + e^(x^2) || e^{\left(-{\left(x - 1\right)} x\right)} + e^{\left(x^{2}\right)}
+-(x - 1)*x^2 + x^2 || -{\left(x - 1\right)} x^{2} + x^{2}
+-(x - 1)*x^2 + x*y || -{\left(x - 1\right)} x^{2} + x y
+-(x - 1)*x^2 + x*(y - 1) || -{\left(x - 1\right)} x^{2} + x {\left(y - 1\right)}
+-(x - 1)*y^2/x + y || -\frac{{\left(x - 1\right)} y^{2}}{x} + y
+(x - 1)/(y - 1) + x/y || \frac{x - 1}{y - 1} + \frac{x}{y}
+f(-x)*f(x) || f\left(-x\right) f\left(x\right)
+(2*x + 1)^3*(-0.500000000000000*x + 1)^2 || {\left(2 \, x + 1\right)}^{3} {\left(-0.500000000000000 \, x + 1\right)}^{2}
+products of values of one function
+f(2^x)*f(x^2) || f\left(2^{x}\right) f\left(x^{2}\right)
+f(sqrt(x))*f(x^y) || f\left(\sqrt{x}\right) f\left(x^{y}\right)
+f(x^2)*f(x) || f\left(x^{2}\right) f\left(x\right)
+f(2)*f(x) || f\left(2\right) f\left(x\right)
+f(1/2)*f(x) || f\left(\frac{1}{2}\right) f\left(x\right)
+f(x*y)*f(x) || f\left(x y\right) f\left(x\right)
+f(x*y)*f(x + y) || f\left(x y\right) f\left(x + y\right)
+f(x + y)*f(x) || f\left(x + y\right) f\left(x\right)
+f(pi)*f(x) || f\left(\pi\right) f\left(x\right)
+f(x)*f(y) || f\left(x\right) f\left(y\right)
+f(x^2)*f(y) || f\left(x^{2}\right) f\left(y\right)
+f(x^2)*f(y^2) || f\left(x^{2}\right) f\left(y^{2}\right)
+f(x^2)*f(y^3) || f\left(x^{2}\right) f\left(y^{3}\right)
+f(x)*f(1/x) || f\left(x\right) f\left(\frac{1}{x}\right)
+f(sqrt(x))*f(x^(1/3)) || f\left(\sqrt{x}\right) f\left(x^{\frac{1}{3}}\right)
+f(2*x)*f(x) || f\left(2 \, x\right) f\left(x\right)
+f(3*x)*f(2*x) || f\left(3 \, x\right) f\left(2 \, x\right)
+f(-x)*f(x) || f\left(-x\right) f\left(x\right)
+f(x + 1)*f(x) || f\left(x + 1\right) f\left(x\right)
+f(x + 2)*f(x + 1) || f\left(x + 2\right) f\left(x + 1\right)
+f(x)*f(g(x)) || f\left(x\right) f\left(g\left(x\right)\right)
+f(g(x))*f(g(y)) || f\left(g\left(x\right)\right) f\left(g\left(y\right)\right)
+f(x)*f(sin(x)) || f\left(x\right) f\left(\sin\left(x\right)\right)
+f(x^2)*f(sin(x)) || f\left(x^{2}\right) f\left(\sin\left(x\right)\right)
+f(2^x)*f(sin(x)) || f\left(2^{x}\right) f\left(\sin\left(x\right)\right)
+f(3^x)*f(2^x) || f\left(3^{x}\right) f\left(2^{x}\right)
+f(2^x)*f(x) || f\left(2^{x}\right) f\left(x\right)
+f(2^x)*f(x^x) || f\left(2^{x}\right) f\left(x^{x}\right)
+f(x)*f(x^x) || f\left(x\right) f\left(x^{x}\right)
+f(x^2)*f(x^y) || f\left(x^{2}\right) f\left(x^{y}\right)
+f(x^y)*f(y^x) || f\left(x^{y}\right) f\left(y^{x}\right)
+f(1/x)*f(x^y) || f\left(\frac{1}{x}\right) f\left(x^{y}\right)
+f(x)*f(e^x) || f\left(x\right) f\left(e^{x}\right)
+f(2^x)*f(e^x) || f\left(2^{x}\right) f\left(e^{x}\right)
+f(x^2)*f(e^x) || f\left(x^{2}\right) f\left(e^{x}\right)
+f(sqrt(2))*f(x) || f\left(\sqrt{2}\right) f\left(x\right)
+f(sqrt(3))*f(sqrt(2)) || f\left(\sqrt{3}\right) f\left(\sqrt{2}\right)
+f(2)*f(sqrt(2)) || f\left(2\right) f\left(\sqrt{2}\right)
+f(x, y)*f(y, x) || f\left(x, y\right) f\left(y, x\right)
+f(2^x, y)*f(x^2, y) || f\left(2^{x}, y\right) f\left(x^{2}, y\right)
+f(x, 2^x)*f(x, x^2) || f\left(x, 2^{x}\right) f\left(x, x^{2}\right)
+sin(2^x)*sin(x^2) || \sin\left(2^{x}\right) \sin\left(x^{2}\right)
+cos(2^x)*sin(x^2) || \cos\left(2^{x}\right) \sin\left(x^{2}\right)
+cos(2^x)*cos(x^2) || \cos\left(2^{x}\right) \cos\left(x^{2}\right)
+f(2^x)*f(x^2)*f(x) || f\left(2^{x}\right) f\left(x^{2}\right) f\left(x\right)
+f(2^x)*f(x^2) + f(x) || f\left(2^{x}\right) f\left(x^{2}\right) + f\left(x\right)
+f(2^x)*f(x^2) + f(2^x)*f(x) || f\left(2^{x}\right) f\left(x^{2}\right) + f\left(2^{x}\right) f\left(x\right)
+f(x^2)*f(x*y) || f\left(x^{2}\right) f\left(x y\right)
+f(x*y)*f(2^x) || f\left(x y\right) f\left(2^{x}\right)
+f(2^x*x)*f(x^2) || f\left(2^{x} x\right) f\left(x^{2}\right)
+f(x^2)*f(x + y) || f\left(x^{2}\right) f\left(x + y\right)
+f(2^x)*f(x + y) || f\left(2^{x}\right) f\left(x + y\right)
+f(x^2)*f(2^x + x) || f\left(x^{2}\right) f\left(2^{x} + x\right)
+f(x^2)*f(y^x) || f\left(x^{2}\right) f\left(y^{x}\right)
+f(x^2 + 1)*f(2^x + 1) || f\left(x^{2} + 1\right) f\left(2^{x} + 1\right)
+f(2)*f(pi)*f(3^x)*f(sqrt(2))*f(2^x)*f(x^2)*f(x)*f(sqrt(x))*f(1/x)*f(x^y)*f(y^3)*f(y) || f\left(2\right) f\left(\pi\right) f\left(3^{x}\right) f\left(\sqrt{2}\right) f\left(2^{x}\right) f\left(x^{2}\right) f\left(x\right) f\left(\sqrt{x}\right) f\left(\frac{1}{x}\right) f\left(x^{y}\right) f\left(y^{3}\right) f\left(y\right)
+complex exponents
+x^(-I) + x^I || x^{-i} + x^{i}
+x^(-I + 1) + x^(I + 1) || x^{-i + 1} + x^{i + 1}
+x^(-I + 1)*y + x^(I + 1)*y || x^{-i + 1} y + x^{i + 1} y
+x^(-2*I) + x^(2*I) || x^{-2 i} + x^{2 i}
+x^(-2*I + 1) + x^(2*I + 1) || x^{-2 i + 1} + x^{2 i + 1}
+x^(I + 2) + x^(2*I + 1) || x^{i + 2} + x^{2 i + 1}
+x + x^I || x + x^{i}
+x^(-I) + x || x^{-i} + x
+x^I + 1/x || x^{i} + \frac{1}{x}
+x^5 + x^(4*I + 3) || x^{5} + x^{4 i + 3}
+x^(-4*I + 3) + x^5 || x^{-4 i + 3} + x^{5}
+x^(-1/2*I) + x^(1/2*I) || x^{-\frac{1}{2} i} + x^{\frac{1}{2} i}
+2^(-I) + 2^I || 2^{-i} + 2^{i}
+2^(-I + 1) + 2^(I + 1) || 2^{-i + 1} + 2^{i + 1}
+x*y^(-I) + x*y^I || x y^{-i} + x y^{i}
+e^I + e^(-I) || e^{i} + e^{\left(-i\right)}
+e^(I*x) + e^(-I*x) || e^{\left(i \, x\right)} + e^{\left(-i \, x\right)}
+f(I) + f(-I) || f\left(i\right) + f\left(-i\right)
+f(I + 1) + f(-I + 1) || f\left(i + 1\right) + f\left(-i + 1\right)
+f(I*x) + f(-I*x) || f\left(i \, x\right) + f\left(-i \, x\right)
+I*x - I*y || i \, x - i \, y
+x^(-1.00000000000000*I) + x^(1.00000000000000*I) || x^{-1.00000000000000i} + x^{1.00000000000000i}
+x^(-I + 1) + x^(I - 1) || x^{-i + 1} + x^{i - 1}
+x^(-I - 1) + x^(I + 1) || x^{-i - 1} + x^{i + 1}
+x^(-I - 1) + x^(I - 1) || x^{-i - 1} + x^{i - 1}
+(x + y)^(-I) + (x + y)^I || {\left(x + y\right)}^{-i} + {\left(x + y\right)}^{i}
+sin(x)^(-I) + sin(x)^I || \sin\left(x\right)^{-i} + \sin\left(x\right)^{i}
+x^I*y^(-I) + x^(-I)*y^I || x^{i} y^{-i} + x^{-i} y^{i}
+x^I + sqrt(x) || x^{i} + \sqrt{x}
+x^(I + 1) + x || x^{i + 1} + x
+x^2 + x^(I + 1) || x^{2} + x^{i + 1}
+x^2 + x^(-I + 1) || x^{2} + x^{-i + 1}
+x^(-I + 1/2) + x^(I + 1/2) || x^{-i + \frac{1}{2}} + x^{i + \frac{1}{2}}
+x^(-I + 1/2) + x^(I - 1/2) || x^{-i + \frac{1}{2}} + x^{i - \frac{1}{2}}
+decimals of several precisions
+f(1.0000000000000000008674) + f(1.0000000000000000000000000000) || f\left(1.0000000000000000008674\right) + f\left(1.0000000000000000000000000000\right)
+f(1.0000000000000000008674) + f(1.0000000000000000000000000000) || f\left(1.0000000000000000008674\right) + f\left(1.0000000000000000000000000000\right)
+f(1.0000000000000000000008470329) + f(1) + f(0.99999999999999999999915296705) || f\left(1.0000000000000000000008470329\right) + f\left(1\right) + f\left(0.99999999999999999999915296705\right)
+f(1/3) + f(0.333333333333333) || f\left(\frac{1}{3}\right) + f\left(0.333333333333333\right)
+variables with the name of a constant
+a + catalan | a*catalan | a^2 + catalan | catalan^2 + a | f(a) + f(catalan) | catalan + 1 | catalan + sqrt(2)
+a + glaisher | a*glaisher | a^2 + glaisher | glaisher^2 + a | f(a) + f(glaisher) | glaisher + 1 | glaisher + sqrt(2)
+a + mertens | a*mertens | a^2 + mertens | mertens^2 + a | f(a) + f(mertens) | mertens + 1 | mertens + sqrt(2)
+a + twinprime | a*twinprime | a^2 + twinprime | twinprime^2 + a | f(a) + f(twinprime) | twinprime + 1 | twinprime + sqrt(2)
+a + khinchin | a*khinchin | a^2 + khinchin | khinchin^2 + a | f(a) + f(khinchin) | khinchin + 1 | khinchin + sqrt(2)
+a + golden_ratio | a*golden_ratio | a^2 + golden_ratio | golden_ratio^2 + a | f(a) + f(golden_ratio) | golden_ratio + 1 | golden_ratio + sqrt(2)
+a + euler_gamma | a*euler_gamma | a^2 + euler_gamma | euler_gamma^2 + a | f(a) + f(euler_gamma) | euler_gamma + 1 | euler_gamma + sqrt(2)

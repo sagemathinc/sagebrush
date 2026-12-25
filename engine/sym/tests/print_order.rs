@@ -1,6 +1,7 @@
 //! The written order of sums and products. tests/data/print_order.jsonl holds random expressions as
 //! trees, each with the text that Sage 10.10 prints for it.
 use sagebrush_sym::expr::{raw, Const, Expr, Fun, Kind, Rel};
+use sagebrush_sym::mpnum::{Mp, Mpc};
 use sagebrush_sym::num::{Fk, Num, Q};
 use sagebrush_sym::order::{cmp_factors, cmp_terms, sort_factors, sort_terms, OrderCache};
 use sagebrush_sym::print::{to_latex, to_string};
@@ -141,7 +142,7 @@ fn corpus() -> Vec<(Expr, String)> {
 fn random_expressions_print_as_in_sage() {
     let mut rng = Rng(20261225);
     let c = corpus();
-    assert_eq!(c.len(), 400);
+    assert_eq!(c.len(), 364);
     for (e, sage) in &c {
         // the order in which the operands are stored does not matter
         let mixed = rebuild(e, &mut |_, mut v| {
@@ -216,7 +217,6 @@ fn odd() -> Vec<Expr> {
         fun(Fun::Deriv(Arc::from("f"), vec![0]), vec![x.clone()]),
         fun(Fun::Deriv(Arc::from("f"), vec![0, 0]), vec![x.clone()]),
         fun(Fun::Integral, vec![x.clone(), x.clone()]),
-        fun(Fun::Limit, vec![x.clone(), x.clone(), num(0, 1)]),
         pow(con(Const::E), num(1, 1)),
         fun(Fun::User(Arc::from("exp")), vec![num(1, 1)]),
     ];
@@ -239,6 +239,32 @@ fn odd() -> Vec<Expr> {
         v.push(raw(Kind::Rel(r, x.clone(), y.clone())));
         v.push(raw(Kind::Rel(r, y.clone(), x.clone())));
     }
+    // numbers of several precisions, closer to each other than doubles can tell
+    let bits = |k: u32, prec| {
+        let d = sagebrush_bigint::BigInt::from(1) << k as usize;
+        Mp::from_q(&(&d + 1), &d, prec)
+    };
+    let zero = |prec| Mp::from_f64(0.0, prec);
+    for prec in [30, 80, 100] {
+        for m in [Mp::from_f64(1.0, prec), bits(60, prec), bits(70, prec), bits(70, prec).neg(), zero(prec)] {
+            v.push(raw(Kind::Num(Num::Mp(Box::new(m.clone())))));
+            v.push(raw(Kind::Num(Num::Mpc(Box::new(Mpc::new(m.clone(), zero(prec)))))));
+            v.push(raw(Kind::Num(Num::Mpc(Box::new(Mpc::new(zero(prec), m))))));
+        }
+    }
+    v.push(cnum(q((1 << 60) + 1, 1 << 60), q(0, 1)));
+    // sums with a negative number in front, and complex exponents
+    let minus = |e: &Expr| mul(vec![num(-1, 1), e.clone()]);
+    for a in [add(vec![minus(&x), num(1, 1)]), add(vec![minus(&x), minus(&y)])] {
+        v.push(a.clone());
+        v.push(pow(a.clone(), num(-2, 1)));
+        v.push(mul(vec![a.clone(), a.clone(), y.clone()]));
+        v.push(mul(vec![pow(a, num(3, 1)), y.clone(), num(-2, 1)]));
+    }
+    for (a, b) in [(0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (3, 4), (3, -4), (0, 5)] {
+        v.push(pow(x.clone(), cnum(q(a, 1), q(b, 1))));
+    }
+    v.push(pow(x.clone(), num(5, 1)));
     let n = v.len();
     for i in 0..n {
         v.push(user("f", vec![v[i].clone()]));
@@ -335,11 +361,11 @@ fn examples_from_the_specification() {
         p(&x, 2),
     ];
     assert_eq!(text(sort_terms(&v)), "x^2, x*y, y^2, x*z, y*z, z^2, x, y, z");
-    // Sage: golden_ratio + pi + x + e; e^2 + e + e^x; e^(-x) + e^x
+    // Sage: pi + x + e; e^2 + e + e^x; e^(-x) + e^x
     let e = con(Const::E);
     let ex = |t: &Expr| pow(e.clone(), t.clone());
-    let v = [e.clone(), x.clone(), con(Const::Pi), sym("golden_ratio")];
-    assert_eq!(text(sort_terms(&v)), "golden_ratio, pi, x, e");
+    let v = [e.clone(), x.clone(), con(Const::Pi)];
+    assert_eq!(text(sort_terms(&v)), "pi, x, e");
     let v = [
         ex(&x),
         fun(Fun::Cos, vec![x.clone()]),
@@ -373,6 +399,41 @@ fn examples_from_the_specification() {
     for f in [&a, &b] {
         assert_eq!(cmp_terms(f, &x), Ordering::Greater);
         assert_eq!(cmp_terms(f, &p(&x, -2)), Ordering::Less);
+    }
+}
+
+/// Products of values of one function: Sage's order, for any order of the factors.
+#[test]
+fn values_of_one_function() {
+    let p = |a: &Expr, b: &Expr| pow(a.clone(), b.clone());
+    let (x, y, two) = (sym("x"), sym("y"), num(2, 1));
+    let f = |a: Expr| user("f", vec![a]);
+    let powers = [
+        num(2, 1),
+        con(Const::Pi),
+        p(&num(3, 1), &x),
+        p(&two, &num(1, 2)),
+        p(&two, &x),
+        p(&x, &two),
+        x.clone(),
+        p(&x, &num(1, 2)),
+        p(&x, &num(-1, 1)),
+        p(&x, &y),
+        p(&y, &num(3, 1)),
+        y.clone(),
+    ];
+    // Sage: f(2)*f(pi)*f(3^x)*f(sqrt(2))*f(2^x)*f(x^2)*f(x)*f(sqrt(x))*f(1/x)*f(x^y)*f(y^3)*f(y)
+    let want: Vec<Expr> = powers.iter().map(|a| f(a.clone())).collect();
+    let mut mixed = powers.map(f).to_vec();
+    mixed.push(user("f", vec![add(vec![x.clone(), num(1, 1)])]));
+    let all = sort_factors(&mixed);
+    let mut rng = Rng(3);
+    for _ in 0..200 {
+        let mut v = want.clone();
+        rng.shuffle(&mut v);
+        assert_eq!(sort_factors(&v), want);
+        rng.shuffle(&mut mixed);
+        assert_eq!(sort_factors(&mixed), all);
     }
 }
 

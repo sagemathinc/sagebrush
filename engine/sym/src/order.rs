@@ -10,8 +10,10 @@
 //! comparison is recursive.
 use crate::expr::{Const, Expr, Fun, Kind, Node};
 use crate::func::MARK;
+use crate::mpnum::{Mp, Sp};
 use crate::num::{Num, Q};
-use num_traits::{One, Signed, ToPrimitive, Zero};
+use sagebrush_bigint::BigInt;
+use num_traits::{One, Signed, Zero};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -39,16 +41,6 @@ pub fn sort_factors(v: &[Expr]) -> Vec<Expr> {
     OrderCache::new().sort_factors(v)
 }
 
-/// Constants without a name in `Const`: symbols with these names are ordered as constants.
-const NAMED: [(&str, i64); 6] = [
-    ("glaisher", 0),
-    ("mertens", 1),
-    ("twinprime", 2),
-    ("khinchin", 3),
-    ("golden_ratio", 5),
-    ("catalan", 6),
-];
-
 fn const_rank(c: Const) -> Option<i64> {
     match c {
         Const::E => None, // the function value exp(1)
@@ -66,8 +58,109 @@ fn is_pow_e(b: &Expr) -> bool {
     matches!(b.kind, Kind::Const(Const::E))
 }
 
-/// A number with a total order: nearest doubles of the real and of the imaginary part, then
-/// exact below inexact, then the exact values. For real numbers this is the exact order.
+/// A real number exactly as it is: m * 2^e, or a fraction. No rounding, so comparisons of numbers of
+/// different precisions fit together. Not a number stands after everything else.
+enum Real {
+    MinusInfinity,
+    Fraction(Q),
+    Binary(BigInt, i64),
+    Infinity,
+    NaN,
+}
+
+impl Real {
+    fn double(x: f64) -> Real {
+        if x.is_nan() {
+            Real::NaN
+        } else if x.is_infinite() {
+            if x > 0.0 {
+                Real::Infinity
+            } else {
+                Real::MinusInfinity
+            }
+        } else {
+            Real::Fraction(crate::definite::q_from_f64(x))
+        }
+    }
+    fn mp(x: &Mp) -> Real {
+        match x.sp {
+            Sp::Fin => Real::Binary(x.m.clone(), x.e),
+            Sp::PosInf => Real::Infinity,
+            Sp::NegInf => Real::MinusInfinity,
+            Sp::NaN => Real::NaN,
+        }
+    }
+    /// place among infinities, negative numbers, 0, positive numbers
+    fn sign(&self) -> i8 {
+        let sign = |n: &BigInt| i8::from(n.is_positive()) - i8::from(n.is_negative());
+        match self {
+            Real::MinusInfinity => -2,
+            Real::Fraction(q) => sign(q.numer()),
+            Real::Binary(m, _) => sign(m),
+            Real::Infinity => 2,
+            Real::NaN => 3,
+        }
+    }
+    /// n, d, e with |x| = n/d * 2^e, and k with 2^(k-1) < 2|x| and |x| < 2^k
+    fn size(&self) -> (BigInt, BigInt, i64, i64) {
+        let one = BigInt::one();
+        let (n, d, e) = match self {
+            Real::Fraction(q) => (q.numer().abs(), q.denom().clone(), 0),
+            Real::Binary(m, e) => (m.abs(), one, *e),
+            _ => (one.clone(), one, 0),
+        };
+        let k = (n.bits() as i64 - d.bits() as i64 + 1).saturating_add(e);
+        (n, d, e, k)
+    }
+    fn cmp(&self, o: &Real) -> Ordering {
+        let (s, t) = (self.sign(), o.sign());
+        if s != t || !matches!(s, -1 | 1) {
+            return s.cmp(&t);
+        }
+        let ((a, b, e, k), (c, d, f, l)) = (self.size(), o.size());
+        let larger = if k.abs_diff(l) > 1 {
+            k.cmp(&l)
+        } else {
+            // of nearly the same size, so the shift is no longer than the numbers are
+            let (mut x, mut y) = (a * d, c * b);
+            let shift = e.abs_diff(f) as usize;
+            if e > f {
+                x <<= shift;
+            } else {
+                y <<= shift;
+            }
+            x.cmp(&y)
+        };
+        if s > 0 {
+            larger
+        } else {
+            larger.reverse()
+        }
+    }
+}
+
+/// An exponent or a sum of exponents: real and imaginary part.
+#[derive(Clone, Debug)]
+struct Degree(Q, Q);
+
+impl Degree {
+    fn real(q: Q) -> Degree {
+        Degree(q, Q::zero())
+    }
+    fn plus(&self, o: &Degree) -> Degree {
+        Degree(&self.0 + &o.0, &self.1 + &o.1)
+    }
+    /// Real numbers count by their value, others by their absolute value: its square, with a sign.
+    fn size(&self) -> Q {
+        if self.1.is_zero() {
+            &self.0 * self.0.abs()
+        } else {
+            &self.0 * &self.0 + &self.1 * &self.1
+        }
+    }
+}
+
+/// A number with a total order: the real part, the imaginary part, then exact below inexact.
 /// (Larger numbers are written first, so 0.5 stands before 1/2, as in f(0.5) + f(1/2).)
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct NumKey {
@@ -98,58 +191,81 @@ impl NumKey {
             value: Value::Rational(q),
         }
     }
-    /// nearest doubles of the real and the imaginary part
-    fn doubles(&self) -> (f64, f64) {
+    /// real and imaginary part, exactly
+    fn parts(&self) -> (Real, Real) {
+        let zero = || Real::Fraction(Q::zero());
         match &self.value {
-            Value::Inexact(n) | Value::Complex(n) => n.to_c64(),
-            Value::Rational(q) => {
-                let limit = if q.is_negative() {
-                    f64::NEG_INFINITY
-                } else {
-                    f64::INFINITY
-                };
-                (q.to_f64().filter(|x| !x.is_nan()).unwrap_or(limit), 0.0)
-            }
+            Value::Rational(q) => (Real::Fraction(q.clone()), zero()),
+            Value::Inexact(n) | Value::Complex(n) => match n {
+                Num::Exact(a, b) => (Real::Fraction(a.clone()), Real::Fraction(b.clone())),
+                Num::Float(a, b, _) => (Real::double(*a), Real::double(*b)),
+                Num::Mp(x) => (Real::mp(x), zero()),
+                Num::Mpc(x) => (Real::mp(&x.re), Real::mp(&x.im)),
+            },
+        }
+    }
+    /// The exact number with the nearest doubles of an inexact finite one.
+    fn nearest(&self) -> Option<Degree> {
+        match &self.value {
+            Value::Inexact(n) => match n.to_c64() {
+                (a, b) if a.is_finite() && b.is_finite() => {
+                    let q = crate::definite::q_from_f64;
+                    Some(Degree(q(a), q(b)))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    fn is_negative(&self) -> bool {
+        match &self.value {
+            Value::Rational(q) => q.is_negative(),
+            Value::Inexact(x) => x.is_negative(),
+            Value::Complex(_) => false,
+        }
+    }
+    fn negated(&self) -> NumKey {
+        match &self.value {
+            Value::Rational(q) => NumKey::rational(-q.clone()),
+            Value::Inexact(n) | Value::Complex(n) => NumKey::new(&n.neg()),
         }
     }
     fn is_one(&self) -> bool {
         matches!(&self.value, Value::Rational(q) if q.is_one())
     }
-    /// The real part, for the degree.
-    fn degree(&self) -> Q {
+    fn degree(&self) -> Degree {
         match &self.value {
-            Value::Rational(q) | Value::Complex(Num::Exact(q, _)) => q.clone(),
-            _ => match self.doubles().0 {
-                x if x.is_finite() => crate::definite::q_from_f64(x),
-                _ => Q::zero(),
-            },
+            Value::Rational(q) => Degree::real(q.clone()),
+            Value::Complex(Num::Exact(a, b)) => Degree(a.clone(), b.clone()),
+            _ => self.nearest().unwrap_or_else(|| Degree::real(Q::zero())),
         }
     }
     /// The exact number with the nearest doubles of an inexact one: 1/2 for 0.5. Others as they are.
     fn value(&self) -> NumKey {
-        match (&self.value, self.doubles()) {
-            (Value::Inexact(_), (a, b)) if a.is_finite() && b.is_finite() => {
-                let q = crate::definite::q_from_f64;
-                NumKey::new(&Num::Exact(q(a), q(b)))
-            }
-            _ => self.clone(),
+        match self.nearest() {
+            Some(Degree(a, b)) => NumKey::new(&Num::Exact(a, b)),
+            None => self.clone(),
         }
     }
     fn cmp(&self, o: &NumKey) -> Ordering {
         if let (Value::Rational(a), Value::Rational(b)) = (&self.value, &o.value) {
             return a.cmp(b);
         }
-        let class = |v: &Value| match v {
-            Value::Rational(_) => 0,
-            Value::Complex(_) => 1,
-            Value::Inexact(_) => 2,
+        // exact ones, then the kinds of floating point numbers and their precision
+        let kind = |k: &NumKey| match &k.value {
+            Value::Rational(_) => (0, 0),
+            Value::Complex(_) => (1, 0),
+            Value::Inexact(Num::Exact(..)) => (2, 0),
+            Value::Inexact(Num::Float(_, _, f)) => (3, *f as u32),
+            Value::Inexact(Num::Mp(x)) => (4, x.prec),
+            Value::Inexact(Num::Mpc(x)) => (5, x.prec()),
         };
-        let ((a, b), (c, d)) = (self.doubles(), o.doubles());
-        a.total_cmp(&c)
-            .then(b.total_cmp(&d))
-            .then(class(&self.value).cmp(&class(&o.value)))
+        let ((a, b), (c, d)) = (self.parts(), o.parts());
+        a.cmp(&c)
+            .then_with(|| b.cmp(&d))
+            .then_with(|| kind(self).cmp(&kind(o)))
             .then_with(|| match (&self.value, &o.value) {
-                (Value::Inexact(a), Value::Inexact(b)) | (Value::Complex(a), Value::Complex(b)) => a.cmp(b),
+                (Value::Inexact(a), Value::Inexact(b)) => a.cmp(b), // 0 and -0
                 _ => Ordering::Equal,
             })
     }
@@ -179,7 +295,9 @@ enum Key {
 struct Lead {
     /// class and degree if the monomial stands alone
     class: i64,
-    degree: Q,
+    degree: Degree,
+    /// for a power that stands alone, the imaginary part of the exponent
+    turn: Q,
     /// the factors, last one first
     factors: Id,
     /// place among the symbols
@@ -199,12 +317,19 @@ struct Info {
     factor: Id,
     inside: Id,
     /// degree as a factor
-    degree: Q,
+    degree: Degree,
     lead: Lead,
+    /// the numbers in front, the sign of the other factors taken out
+    numbers: Vec<NumKey>,
+    /// as a term with the opposite sign
+    opposite: Id,
+    /// E = -F with this F: F is the sum with a positive number in front, or an odd power of it
+    minus: Option<Arc<Info>>,
     /// for functions, e and powers of e
     function: Option<Id>,
+    /// for functions and their powers: the function without its arguments, and the arguments
+    call: Option<Arc<Call>>,
     constant: Option<i64>,
-    /// a symbol that is not one of the named constants
     symbol: bool,
     number: Option<NumKey>,
     /// a sum whose first term has a number below 1 in front
@@ -213,6 +338,18 @@ struct Info {
     root: Option<(Id, Q)>,
     /// the tree exactly as given
     tree: Id,
+}
+
+struct Call {
+    name: Id,
+    args: Vec<Argument>,
+}
+
+/// An argument of a function as a whole expression; if it is no sum and no product, also as one of several powers.
+#[derive(Clone)]
+struct Argument {
+    whole: Id,
+    power: Option<Id>,
 }
 
 /// A quick hash for keys (multiply and rotate). The tables never decide an order, so their inner arrangement
@@ -253,6 +390,8 @@ struct Common {
     one: Id,
     minus_one: Id,
     coefficient: Id,
+    /// the exponent 1
+    exponent: Id,
     lead: Lead,
 }
 
@@ -278,7 +417,8 @@ impl OrderCache {
         let zero = Id::Int(0);
         let lead = Lead {
             class: 1,
-            degree: Q::zero(),
+            degree: Degree::real(Q::zero()),
+            turn: Q::zero(),
             factors: zero,
             head: zero,
         };
@@ -286,6 +426,7 @@ impl OrderCache {
             one: zero,
             minus_one: zero,
             coefficient: zero,
+            exponent: zero,
             lead,
         };
         let (nodes, trees, ids) = (Table::default(), Table::default(), Table::default());
@@ -299,6 +440,7 @@ impl OrderCache {
         c.common.one = c.num(&NumKey::rational(Q::one()));
         c.common.minus_one = c.rat(-Q::one());
         c.common.coefficient = c.list(vec![c.common.one]);
+        c.common.exponent = c.exponent_number(&NumKey::rational(Q::one())).key;
         c.common.lead.factors = c.list(vec![]);
         c.common.lead.head = c.tagged(&[4], &[]);
         c
@@ -320,8 +462,46 @@ impl OrderCache {
         self.sort_by_key(v, |i| i.term)
     }
 
+    /// By `cmp_factors`, except that factors which are values of one function stand by their arguments as
+    /// `by_arguments` says.
     pub fn sort_factors(&mut self, v: &[Expr]) -> Vec<Expr> {
-        self.sort_by_key(v, |i| i.factor)
+        let mut l: Vec<(Arc<Info>, &Expr)> = v.iter().map(|e| (self.info(e), e)).collect();
+        l.sort_by(|a, b| self.compare_factors(&a.0, &b.0));
+        self.by_arguments(&mut l, |x| &x.0);
+        l.into_iter().map(|x| x.1.clone()).collect()
+    }
+
+    fn compare_factors(&self, a: &Info, b: &Info) -> Ordering {
+        self.compare(a.factor, b.factor).then_with(|| self.compare(a.tree, b.tree))
+    }
+
+    /// In a product, values of one function whose arguments are single powers stand in the order of these powers:
+    /// f(2^x)*f(x^2), but f(x^2) + f(2^x). Arguments that are sums or products keep the order of sums. (Pairs
+    /// of both kinds go in circles in Sage, so the whole group decides which rule holds.)
+    fn by_arguments<T>(&self, l: &mut [T], info: fn(&T) -> &Arc<Info>) {
+        let same = |a: &T, b: &T| match (&info(a).call, &info(b).call) {
+            (Some(a), Some(b)) => a.name == b.name && a.args.len() == b.args.len(),
+            _ => false,
+        };
+        for group in l.chunk_by_mut(same) {
+            let n = group.first().and_then(|x| info(x).call.as_ref()).map_or(0, |c| c.args.len());
+            if group.len() < 2 || n == 0 {
+                continue;
+            }
+            let arg = |x: &T, k: usize| info(x).call.as_ref().and_then(|c| c.args.get(k).cloned());
+            let powers: Vec<bool> = (0..n)
+                .map(|k| group.iter().all(|x| arg(x, k).is_some_and(|a| a.power.is_some())))
+                .collect();
+            let at = |x: &T, k: usize, powers: bool| {
+                arg(x, k).map_or(Id::Int(0), |a| if powers { a.power.unwrap_or(a.whole) } else { a.whole })
+            };
+            group.sort_by(|a, b| {
+                let by_args = powers.iter().enumerate().fold(Ordering::Equal, |o, (k, p)| {
+                    o.then_with(|| self.compare(at(a, k, *p), at(b, k, *p)))
+                });
+                by_args.then_with(|| self.compare_factors(info(a), info(b)))
+            });
+        }
     }
 
     fn sort_by_key(&mut self, v: &[Expr], key: fn(&Info) -> Id) -> Vec<Expr> {
@@ -381,6 +561,10 @@ impl OrderCache {
     fn num(&mut self, n: &NumKey) -> Id {
         self.id(Key::Num(n.clone()))
     }
+    /// larger degrees come first
+    fn degree(&mut self, d: &Degree) -> Id {
+        self.rat(-d.size())
+    }
     fn text(&mut self, s: &str) -> Id {
         self.id(Key::Str(Arc::from(s)))
     }
@@ -439,9 +623,13 @@ impl OrderCache {
                     term: k,
                     factor: k,
                     inside: k,
-                    degree: Q::zero(),
+                    degree: Degree::real(Q::zero()),
                     lead,
+                    numbers: vec![],
+                    opposite: k,
+                    minus: None,
                     function: None,
+                    call: None,
                     constant: None,
                     symbol: false,
                     number,
@@ -474,6 +662,8 @@ impl OrderCache {
                 let k = self.num(&number);
                 let whole = self.tagged(&[-1], &[k]);
                 let term = self.tagged(&[3], &[k]);
+                let opposite = self.num(&number.negated());
+                let opposite = self.tagged(&[3], &[opposite]);
                 let factor = self.tagged(&[5], &[k]);
                 let mut lead = self.empty_lead();
                 lead.head = self.tagged(&[0], &[k]);
@@ -484,9 +674,13 @@ impl OrderCache {
                     term,
                     factor,
                     inside: factor,
-                    degree: Q::one(),
+                    degree: Degree::real(Q::one()),
                     lead,
+                    numbers: vec![number.clone()],
+                    opposite,
+                    minus: None,
                     function: None,
+                    call: None,
                     constant: None,
                     symbol: false,
                     number: Some(number),
@@ -523,22 +717,26 @@ impl OrderCache {
     /// Class, degree and factors of a monomial.
     fn monomial(&mut self, l: &Lead, class: i64) -> Vec<Id> {
         let class = Id::Int(class);
-        let degree = self.rat(-l.degree.clone());
-        vec![class, degree, l.factors]
+        let (degree, turn) = (self.degree(&l.degree), self.rat(l.turn.clone()));
+        vec![class, degree, turn, l.factors]
     }
 
     /// `Info` of a sum or product; `factor` and `inside` follow from the other entries.
-    fn composite(&mut self, whole: Id, positive: Id, negative: bool, term: Id, lead: Lead, tree: Id) -> Info {
+    fn composite(&mut self, whole: Id, term: Id, lead: Lead, tree: Id) -> Info {
         let mut i = Info {
             whole,
-            positive,
-            negative,
+            positive: whole,
+            negative: false,
             term,
             factor: Id::Int(0),
             inside: Id::Int(0),
-            degree: Q::one(),
+            degree: Degree::real(Q::one()),
             lead,
+            numbers: vec![],
+            opposite: term,
+            minus: None,
             function: None,
+            call: None,
             constant: None,
             symbol: false,
             number: None,
@@ -552,28 +750,39 @@ impl OrderCache {
     }
 
     fn sum(&mut self, v: &[Expr], tree: Id) -> Info {
-        let mut terms: Vec<(Id, Id, usize)> = Vec::with_capacity(v.len());
-        for (n, x) in v.iter().enumerate() {
-            let i = self.part(x);
-            terms.push((i.term, i.tree, n));
+        let mut terms: Vec<Arc<Info>> = v.iter().map(|x| self.part(x)).collect();
+        terms.sort_by(|a, b| self.compare(a.term, b.term).then_with(|| self.compare(a.tree, b.tree)));
+        let mut own = self.sum_of(&terms, false, tree);
+        // As a factor, a sum with a negative exact number in front is -1 times the opposite sum: (1 - x)*y is -(x - 1)*y.
+        if let Some([c]) = terms.first().map(|t| t.numbers.as_slice()) {
+            if matches!(&c.value, Value::Rational(q) if q.is_negative()) {
+                let tree = self.tagged(&[-1], &[tree]);
+                let opposite = self.sum_of(&terms, true, tree);
+                (own.factor, own.inside) = (opposite.factor, opposite.inside);
+                own.minus = Some(Arc::new(opposite));
+            }
         }
-        terms.sort_by(|a, b| self.compare(a.0, b.0).then_with(|| self.compare(a.1, b.1)));
-        let first = terms.first().and_then(|t| v.get(t.2));
-        let (lead, c) = match first {
-            Some(x) => (self.part(x).lead.clone(), self.numbers(x)),
+        own
+    }
+
+    /// The sum of sorted terms, or minus the sum.
+    fn sum_of(&mut self, terms: &[Arc<Info>], minus: bool, tree: Id) -> Info {
+        let (lead, c) = match terms.first() {
+            Some(x) => (x.lead.clone(), x.numbers.clone()),
             None => (self.empty_lead(), vec![]),
         };
+        let c = if minus { negated(c) } else { c };
         let values: Vec<NumKey> = c.iter().map(NumKey::value).collect();
         let value = self.coefficient(&values);
         let c = self.coefficient(&c);
-        let rest: Vec<Id> = terms.iter().skip(1).map(|t| t.0).collect();
+        let rest = terms.iter().skip(1).map(|t| if minus { t.opposite } else { t.term }).collect();
         let rest = self.list(rest);
         let mut k = self.monomial(&lead, lead.class);
         k.extend([Id::Int(1), value, rest, c]);
         let whole = self.list(k);
         let below_one = self.compare(value, self.common.coefficient) == Ordering::Greater;
         // A sum as a term of a sum, or as the only thing in a product, is a factor.
-        let mut own = self.composite(whole, whole, false, Id::Int(0), lead, tree);
+        let mut own = self.composite(whole, Id::Int(0), lead, tree);
         own.below_one = below_one;
         (own.factor, own.inside) = self.power(&own, &self.exponent_one());
         self.alone(own)
@@ -584,26 +793,36 @@ impl OrderCache {
         let factors = self.list(vec![i.inside]);
         let as_factor = Lead {
             class: 1,
-            degree: Q::one(),
+            degree: Degree::real(Q::one()),
+            turn: Q::zero(),
             factors,
             head: i.lead.head,
         };
-        let mut k = self.monomial(&as_factor, 1);
-        k.push(self.coefficient(&[]));
-        i.term = self.list(k);
+        i.term = self.term(&as_factor, &[]);
+        i.opposite = self.term(&as_factor, &negated(vec![]));
         i
     }
 
-    /// The numbers among the factors of a term.
-    fn numbers(&self, e: &Expr) -> Vec<NumKey> {
-        match &e.kind {
-            Kind::Num(n) => vec![NumKey::new(n)],
-            Kind::Mul(v) => v
-                .iter()
-                .filter_map(|f| self.known(f).and_then(|i| i.number.clone()))
-                .collect(),
-            _ => vec![],
-        }
+    /// c*m as a term of a sum
+    fn term(&mut self, m: &Lead, c: &[NumKey]) -> Id {
+        let mut k = self.monomial(m, m.class);
+        k.push(self.coefficient(c));
+        self.list(k)
+    }
+
+    /// Completes the monomial i to c*i: the entries that depend on the numbers in front.
+    fn with_numbers(&mut self, mut i: Info, c: Vec<NumKey>) -> Info {
+        i.term = self.term(&i.lead, &c);
+        let opposite = negated(c.clone());
+        i.opposite = self.term(&i.lead, &opposite);
+        i.whole = self.scaled(&i.lead, &c);
+        i.negative = matches!(c.as_slice(), [n] if n.is_negative());
+        i.positive = match c.as_slice() {
+            [n] if i.negative && matches!(n.value, Value::Rational(_)) => self.scaled(&i.lead, &opposite),
+            _ => i.whole,
+        };
+        i.numbers = c;
+        i
     }
 
     /// The number in front as key. A normal product has at most one; several are kept as a list, larger first.
@@ -620,43 +839,41 @@ impl OrderCache {
     fn product(&mut self, v: &[Expr], tree: Id) -> Info {
         let mut c: Vec<NumKey> = vec![];
         let mut m: Vec<Arc<Info>> = Vec::with_capacity(v.len());
+        let mut minus = false;
         for x in v {
             let i = self.part(x);
-            match &i.number {
-                Some(n) => c.push(n.clone()),
-                None => m.push(i),
+            match (&i.number, &i.minus) {
+                (Some(n), _) => c.push(n.clone()),
+                (None, Some(opposite)) => {
+                    minus = !minus;
+                    m.push(opposite.clone());
+                }
+                (None, None) => m.push(i),
             }
         }
-        m.sort_by(|a, b| {
-            self.compare(a.factor, b.factor)
-                .then_with(|| self.compare(a.tree, b.tree))
-        });
+        if minus {
+            c = negated(c);
+        }
+        m.sort_by(|a, b| self.compare_factors(a, b));
+        self.by_arguments(&mut m, |x| x);
         let mut lead = self.empty_lead();
         if let Some(l) = m.last() {
             lead.head = l.lead.head;
         }
         if let [x] = m.as_slice() {
             lead.class = class(x);
+            lead.turn = x.lead.turn.clone();
         }
-        lead.degree = m.iter().fold(Q::zero(), |d, x| d + &x.degree);
+        lead.degree = m.iter().fold(lead.degree, |d, x| d.plus(&x.degree));
         lead.factors = self.list(m.iter().rev().map(|x| x.inside).collect());
-        let mut k = self.monomial(&lead, lead.class);
-        k.push(self.coefficient(&c));
-        let term = self.list(k);
-        let whole = self.scaled(&lead, &c);
-        let mut positive = whole;
-        let mut negative = false;
-        if let ([n], false) = (c.as_slice(), m.is_empty()) {
-            negative = match &n.value {
-                Value::Rational(q) => q.is_negative(),
-                Value::Inexact(x) => x.is_negative(),
-                Value::Complex(_) => false,
-            };
-            if let (true, Value::Rational(q)) = (negative, &n.value) {
-                positive = self.scaled(&lead, &[NumKey::rational(-q.clone())]);
-            }
+        let i = self.composite(Id::Int(0), Id::Int(0), lead, tree);
+        let mut i = self.with_numbers(i, c);
+        i.negative &= !m.is_empty();
+        if !i.negative {
+            i.positive = i.whole;
         }
-        self.composite(whole, positive, negative, term, lead, tree)
+        (i.factor, i.inside) = self.power(&i, &self.exponent_one());
+        i
     }
 
     /// Whole expression c*m. Products with a number in front come first; m itself stands among the sums that begin
@@ -677,6 +894,8 @@ impl OrderCache {
     /// Symbols, constants, functions, relations and powers.
     fn single(&mut self, e: &Expr, tree: Id) -> Info {
         let mut function = None;
+        let mut call = None;
+        let mut minus = false;
         let mut constant = None;
         let mut head = None;
         let mut base = None;
@@ -684,14 +903,11 @@ impl OrderCache {
         let mut exponent = self.exponent_one();
         let mut root = None;
         match &e.kind {
-            Kind::Sym(s) => match NAMED.iter().find(|n| n.0 == s.as_ref()) {
-                Some(n) => constant = Some(n.1),
-                None => {
-                    symbol = true;
-                    let s = self.id(Key::Str(s.clone()));
-                    head = Some(self.tagged(&[2], &[s]));
-                }
-            },
+            Kind::Sym(s) => {
+                symbol = true;
+                let s = self.id(Key::Str(s.clone()));
+                head = Some(self.tagged(&[2], &[s]));
+            }
             Kind::Const(Const::E) => {
                 let one = self.tagged(&[-1], &[self.common.one]);
                 function = Some(self.function(0, "exp", &[2], vec![one], &[]));
@@ -702,12 +918,21 @@ impl OrderCache {
                 function = Some(self.function(0, "exp", &[2], vec![arg], &[]));
             }
             Kind::Fun(f, v) => {
-                let args = v.iter().map(|x| self.part(x).whole).collect();
+                let mut args = Vec::with_capacity(v.len());
+                for x in v {
+                    let i = self.part(x);
+                    let power = self.as_power(x, &i);
+                    args.push(Argument { whole: i.whole, power });
+                }
+                let whole = args.iter().map(|a| a.whole).collect();
                 let name = f.name();
-                function = Some(match f {
-                    Fun::Deriv(_, at) => self.function(1, &name, &variant(f), args, at),
-                    _ => self.function(0, &name, &variant(f), args, &[]),
-                });
+                let (kind, at): (_, &[u32]) = match f {
+                    Fun::Deriv(_, at) => (1, at),
+                    _ => (0, &[]),
+                };
+                function = Some(self.function(kind, &name, &variant(f), whole, at));
+                let name = self.function(kind, &name, &variant(f), vec![], at);
+                call = Some(Arc::new(Call { name, args }));
             }
             Kind::Rel(r, a, b) => {
                 let args = vec![self.part(a).whole, self.part(b).whole];
@@ -725,23 +950,27 @@ impl OrderCache {
                 let i = self.part(x);
                 let number = i.number.clone();
                 exponent = match number {
-                    Some(n) => Exponent {
-                        symbolic: false,
-                        degree: n.degree(),
-                        key: self.num(&n),
-                    },
+                    Some(n) => self.exponent_number(&n),
                     None if inverse || i.negative => Exponent {
                         symbolic: true,
-                        degree: -Q::one(),
+                        degree: Degree::real(-Q::one()),
                         key: if i.negative { i.positive } else { i.whole },
                     },
                     None => Exponent {
                         symbolic: true,
-                        degree: Q::one(),
+                        degree: Degree::real(Q::one()),
                         key: i.whole,
                     },
                 };
-                let b = self.part(b);
+                let mut b = self.part(b);
+                if let Some(Value::Rational(r)) = i.number.as_ref().map(|n| &n.value) {
+                    // (1 - x)^n is (x - 1)^n, with a minus sign if n is odd
+                    if let (true, Kind::Add(_), Some(opposite)) = (r.is_integer(), &e_base(e).kind, b.minus.clone()) {
+                        minus = r.numer().bit(0);
+                        b = opposite;
+                    }
+                }
+                call = b.call.clone();
                 if let (Some(n), Some(Value::Rational(r))) = (&b.number, i.number.as_ref().map(|n| &n.value)) {
                     root = Some((self.num(n), r.clone()));
                 }
@@ -768,7 +997,11 @@ impl OrderCache {
             inside: Id::Int(0),
             degree: exponent.degree.clone(),
             lead,
+            numbers: vec![],
+            opposite: Id::Int(0),
+            minus: None,
             function,
+            call,
             constant,
             symbol,
             number: None,
@@ -782,13 +1015,46 @@ impl OrderCache {
         };
         i.lead.class = class(&i);
         i.lead.degree = i.degree.clone();
+        i.lead.turn = i.degree.1.clone();
         i.lead.factors = self.list(vec![i.inside]);
-        let mut k = self.monomial(&i.lead, i.lead.class);
-        k.push(self.coefficient(&[]));
-        i.term = self.list(k);
-        i.whole = self.scaled(&i.lead, &[]);
-        i.positive = i.whole;
-        i
+        let i = self.with_numbers(i, vec![]);
+        if !minus {
+            return i;
+        }
+        let mut own = self.with_numbers(i.clone(), negated(vec![]));
+        own.minus = Some(Arc::new(i));
+        own
+    }
+
+    /// An argument that is no sum and no product, as one of several: numbers, constants, powers of numbers, other
+    /// powers, both by their base (x^2, x, 1/x, x^y), powers of functions, functions.
+    fn as_power(&mut self, e: &Expr, i: &Info) -> Option<Id> {
+        let (place, key) = match &e.kind {
+            Kind::Add(_) | Kind::Mul(_) => return None,
+            Kind::Num(_) => (0, i.whole),
+            _ if i.constant.is_some() => (1, i.whole),
+            _ if i.function.is_some() => (5, i.whole),
+            Kind::Pow(b, x) => {
+                let (b, x) = (self.part(b), self.part(x));
+                let exponent = match &x.number {
+                    Some(n) => [Id::Int(0), self.degree(&n.degree()), self.num(n)],
+                    None => [Id::Int(1), x.whole, Id::Int(0)],
+                };
+                let number = b.number.as_ref().map(|n| self.num(n)).or(b.root.as_ref().map(|r| r.0));
+                let place = match number {
+                    Some(_) => 2,
+                    None if i.call.is_some() => 4,
+                    None => 3,
+                };
+                let base = number.unwrap_or(b.factor);
+                (place, self.tagged(&[], &[&[base], exponent.as_slice()].concat()))
+            }
+            _ => {
+                let one = [i.factor, Id::Int(0), self.common.minus_one, self.common.one];
+                (3, self.tagged(&[], &one))
+            }
+        };
+        Some(self.tagged(&[place], &[key]))
     }
 
     /// Ordinary functions, then derivatives, then relations; name; arguments; positions, shorter list first.
@@ -805,7 +1071,7 @@ impl OrderCache {
     /// The exponent of a factor (number before symbolic, then degree) and for the inside of a monomial (degree first).
     fn with_exponent(&mut self, tags: &[i64], base: &[Id], x: &Exponent) -> (Id, Id) {
         let mut v = base.to_vec();
-        let (s, d) = (Id::Int(i64::from(x.symbolic)), self.rat(x.degree.clone()));
+        let (s, d) = (Id::Int(i64::from(x.symbolic)), self.rat(x.degree.0.clone()));
         v.extend([s, d, x.key]);
         let factor = self.tagged(tags, &v);
         let n = v.len();
@@ -813,11 +1079,23 @@ impl OrderCache {
         (factor, self.tagged(tags, &v))
     }
 
+    /// A number as exponent: real part, imaginary part (both smaller first), the number.
+    fn exponent_number(&mut self, n: &NumKey) -> Exponent {
+        let degree = n.degree();
+        let (turn, key) = (self.rat(degree.1.clone()), self.num(n));
+        let key = self.list(vec![turn, key]);
+        Exponent {
+            symbolic: false,
+            degree,
+            key,
+        }
+    }
+
     fn exponent_one(&self) -> Exponent {
         Exponent {
             symbolic: false,
-            degree: Q::one(),
-            key: self.common.one,
+            degree: Degree::real(Q::one()),
+            key: self.common.exponent,
         }
     }
 
@@ -843,13 +1121,8 @@ impl OrderCache {
             if x.symbolic {
                 return self.with_exponent(&[2, 0], &[minus_one, Id::Int(0), n], x);
             }
-            let degree = r * &x.degree;
-            let key = self.num(&NumKey::rational(degree.clone()));
-            let x = Exponent {
-                symbolic: false,
-                degree,
-                key,
-            };
+            let degree = Num::Exact(&r * &x.degree.0, r * &x.degree.1);
+            let x = self.exponent_number(&NumKey::new(&degree));
             return self.with_exponent(&[0], &[n], &x);
         }
         if let Some(c) = b.constant {
@@ -871,7 +1144,7 @@ impl OrderCache {
             // a sum that begins with a bare constant (pi + 1) stands before all other sums
             Id::Int(0)
         } else {
-            self.rat(-b.lead.degree.clone())
+            self.degree(&b.lead.degree)
         };
         // (a symbolic exponent counts as degree 1; among those the degree of the base decides)
         let degree = if x.symbolic { minus_one } else { of_base };
@@ -887,7 +1160,8 @@ impl OrderCache {
         let y = self.symbol(b.lead.head, &one).1;
         let y = Lead {
             class: 1,
-            degree: Q::one(),
+            degree: Degree::real(Q::one()),
+            turn: Q::zero(),
             factors: self.list(vec![y]),
             head: b.lead.head,
         };
@@ -905,9 +1179,26 @@ impl OrderCache {
 /// The exponent r of a factor b^r.
 struct Exponent {
     symbolic: bool,
-    degree: Q,
+    degree: Degree,
     /// the number, or r as a whole expression
     key: Id,
+}
+
+/// The numbers in front of -E; an empty list stands for 1.
+fn negated(mut c: Vec<NumKey>) -> Vec<NumKey> {
+    match c.first_mut() {
+        Some(n) => *n = n.negated(),
+        None => c.push(NumKey::rational(-Q::one())),
+    }
+    c
+}
+
+/// The base of a power, else the expression itself.
+fn e_base(e: &Expr) -> &Expr {
+    match &e.kind {
+        Kind::Pow(b, _) => b,
+        _ => e,
+    }
 }
 
 /// Different functions with the same printed name: a formal function, then one with its own options (LaTeX name,

@@ -7,8 +7,7 @@ between sessions, and some go in circles (`f(x)*f(y^2)`, `f(y^2)*f(x*z)`, `f(x*z
 | --- | --- | --- |
 | `x`, `x^a` in a sum | either first, by session | `x` first |
 | `4*y^(x^2) + 5/2*y` | `4*y^(x^2) + 5/2*y` | `5/2*y + 4*y^(x^2)` |
-| `f(x)*f(y^2)` | `f(x)*f(y^2)` | `f(y^2)*f(x)`, as in sums |
+| `f(x)*f(y^2)*f(x*y)`: powers and a product as arguments | `f(x*y)*f(x)*f(y^2)` | `f(x*y)*f(y^2)*f(x)`, as in sums |
 | `y^x + x^2/y` | `y^x + x^2/y` | `x^2/y + y^x` |
-| `sqrt(x) + x^I` | `x^I + sqrt(x)` (by the size of the exponent) | `sqrt(x) + x^I` (by its real part) |
 | `f(pi + 1) + f(pi)` | `f(pi)` first | `f(pi + 1)` first |
 | different functions with one printed name | the one made first comes first | a plain one, then one with options, then the built-in one |
