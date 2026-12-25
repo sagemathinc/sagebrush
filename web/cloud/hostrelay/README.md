@@ -55,7 +55,7 @@ with the most waiting, past `bufferedBytesPerId` for the host. When one side clo
 for it, within the same limits. A Worker's WebSocket has no `bufferedAmount`, so there an end has to say what it has read
 (`host/src/relay/marks.ts`): one that sends `"reads":1` with its connect or accept gets a mark, a text frame it sends straight
 back, for every `markBytes` or more it hasn't said it read. When both ends do, the relay tells each sender how much of what it
-sent is read, and the sender keeps at most `windowBytes` more on the way. A pipe ends with 4413 when an answer doesn't come (`stalledMs`,
+sent is read, and the sender keeps at most `windowBytes` more on the way. (The host and the page do: `host/src/relay/paced.ts`.) A pipe ends with 4413 when an answer doesn't come (`stalledMs`,
 and the time the bytes before the mark take at `slowestBytesPerS`), past `bufferedBytes` unproven one way, or, as the one with
 the most, past `unprovenBytesPerId` for the host.
 

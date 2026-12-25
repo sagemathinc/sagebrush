@@ -5,6 +5,7 @@
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
+import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
@@ -56,14 +57,19 @@ export function relayLink(o: RelayLinkOptions) {
     const ws = dial(relayUrl(base, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
+    // (what this host sends waits here while the other end is behind, not at the relay)
+    const line = paced((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(m); }, () => raw.close(4413, "too much waiting for a reader"));
     const raw: RawSock = {
-      send: (b) => { if (ws.readyState === WebSocket.OPEN) ws.send(b); },
+      send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
       close: (code, reason) => { try { ws.close(code, reason); } catch {} },
     };
     const h = o.accept(raw);
-    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)) }));
-    ws.onmessage = (e) => h.message(typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer));
-    ws.onclose = () => { pipes.delete(ws); h.closed(); };
+    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)), ...READS }));
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") h.message(new Uint8Array(e.data as ArrayBuffer));
+      else if (!line.heard(e.data)) h.message(e.data);
+    };
+    ws.onclose = () => { pipes.delete(ws); line.stop(); h.closed(); };
     ws.onerror = () => {};
   }
 

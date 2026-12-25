@@ -1,0 +1,53 @@
+// An end of a relay's pipe that says what it has read, and sends no faster than the other end reads (marks.ts has the
+// texts, and why). Both ends use it: the host (link/relaylink.ts) and the page (web/workspace/hostlink/host-client.ts).
+// It asks for them with READS in its connect or accept. A relay from before them sends none: then all goes out at once.
+//   - A mark is sent straight back, before anything that waits: it says what has come here, not what has been done with it.
+//   - "read" says how much of what this end sent has been read, and how much more may be on the way. What's past that
+//     waits here, piece by piece and in order: a message can be larger than all that may be on the way.
+// No Node or Bun module: a page takes this file as it is.
+
+/** What an end's connect or accept has in it, to take part. */
+export const READS = { reads: 1 } as const;
+/** A reader that is this far behind (four of the channel's largest messages) is given up. */
+export const HELD_MAX = 64 << 20;
+
+export function paced(send: (m: Uint8Array | string) => void, tooMuch: () => void, heldMax = HELD_MAX) {
+  // (max 0: not told yet, or never. `sent` counts from the pipe's opening, as the relay's count does)
+  let sent = 0, read = 0, max = 0, held: Uint8Array[] = [], at = 0, waits = 0, over = false;
+  const go = () => {
+    while (at < held.length && (!max || sent - read < max)) {
+      const b = held[at++];
+      waits -= b.length; sent += b.length;
+      send(b);
+    }
+    if (at === held.length) { held = []; at = 0; }
+    else if (at > 256) { held = held.slice(at); at = 0; }
+  };
+  const stop = () => { over = true; held = []; at = 0; waits = 0; };
+  return {
+    /** One of the channel's messages: now, or when there's room for it. */
+    send(b: Uint8Array) {
+      if (over) return;
+      held.push(b); waits += b.length;
+      go();
+      if (waits > heldMax) { stop(); tooMuch(); }
+    },
+    /** A text frame: whether it was the relay's. ("on": it says that the other end has read more) */
+    heard(t: string): boolean | "on" {
+      let m: { t?: unknown; n?: unknown; max?: unknown } | null = null;
+      if (t.length < 300) try { m = JSON.parse(t); } catch {}
+      if (m?.t === "mark") { send(t); return true; }
+      const n = m?.n, w = m?.max;
+      if (m?.t !== "read" || !Number.isSafeInteger(n) || !Number.isSafeInteger(w) || (n as number) < read || (n as number) > sent || (w as number) < 1) return false;
+      const on = (n as number) > read;
+      read = n as number; max = w as number;
+      go();
+      return on ? "on" : true;
+    },
+    /** bytes that wait here */
+    get waits() { return waits; },
+    /** The pipe is closed: nothing more goes. What waits here is dropped, where a socket's own close would still send what
+     *  it holds: whoever closes a pipe is done with it, and a call without its answer is told that the pipe closed. */
+    stop,
+  };
+}

@@ -18,6 +18,7 @@
 //   After {timeout} or {closed} a call may have been done or not; with `unsent`, or after an error, it wasn't.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
+import { paced, READS } from "../../../host/src/relay/paced.ts";
 import type { DeviceKey } from "./device-key";
 import { linkEpoch, trackLink } from "./sign-out";
 import { onThisDevice } from "./loopback";
@@ -134,7 +135,10 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     resolveClosed(ended);
     try { o.onClose?.(ended); } catch {}
   };
-  const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
+  const kill = (code: number, reason: string) => { line?.stop(); try { ws.close(code, reason); } catch {} end(code, reason); };
+  const put = (m: Uint8Array | string) => ws.send(m as Uint8Array<ArrayBuffer>);
+  // (through the relay: what this browser sends waits here while the host is behind, not at the relay)
+  const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for the host")) : null;
   // (open or opening, it's closed by a sign-out, in this tab or another)
   untrack = trackLink(() => kill(1000, "signed out"));
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
@@ -157,11 +161,15 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   ws.onopen = () => {
     opened = true;
     if (asks) { clearTimeout(shake); shake = setTimeout(late, limit); }
-    if (viaRelay) ws.send(JSON.stringify(token ? { t: "connect", token } : { t: "connect" }));
-    ws.send(hs.message as Uint8Array<ArrayBuffer>);
+    if (viaRelay) ws.send(JSON.stringify({ t: "connect", ...(token ? { token } : {}), ...READS }));
+    (line?.send ?? put)(hs.message);
   };
   ws.onmessage = (e: MessageEvent) => {
+    // (the relay's own: the host is heard from only when it has read more)
+    const own = typeof e.data === "string" && line?.heard(e.data);
+    if (own === true) return;
     heard++; heardAt = performance.now();
+    if (own) return;
     queue = queue.then(async () => {
       if (ended) return;
       if (!(e.data instanceof ArrayBuffer)) { kill(4400, "not a channel message"); return; }
@@ -187,7 +195,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     });
   };
   ws.onerror = () => {};
-  ws.onclose = (e: CloseEvent) => end(e.code, e.reason);
+  ws.onclose = (e: CloseEvent) => { line?.stop(); end(e.code, e.reason); };
 
   // (the host's time, as last given, and when it came here: it was that late there, or later)
   let beat: { e: string; t: number; came: Moment } | null = null;
@@ -219,7 +227,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
             again = true;
             go();
           });
-          try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(by ? { by } : {}) }); out.set(id, text.length); for (const m of ch!.seal(text)) ws.send(m as Uint8Array<ArrayBuffer>); }
+          try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(by ? { by } : {}) }); out.set(id, text.length); for (const m of ch!.seal(text)) (line?.send ?? put)(m); }
           catch { waiting.delete(id); out.delete(id); done({ error: { code: -32603, message: "the call is too large to send" } }); }
         };
         const ready = () => {
