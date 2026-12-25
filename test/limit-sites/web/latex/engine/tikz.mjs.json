@@ -67,6 +67,11 @@
   "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
+ "web/latex/engine/tikz.mjs :: corner :: const SHARP = ' stroke-miterlimit=\"10\"'; // (TeX's corners, sharper than SVG's own) #0": {
+  "class": "none",
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "matched text that refuses nothing: the SVG attribute for how sharp an arrow head's corners are drawn"
+ },
  "web/latex/engine/tikz.mjs :: defineColor :: const n = String(spec).split(\",\").map((x) => (/^\\s*(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(x) ? +x : NaN)), ok = (k, max) => n.length === k && n.every((x) => x >= 0 && x <= max); #0": {
   "class": "1",
   "disposition": {
