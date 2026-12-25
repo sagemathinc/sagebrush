@@ -260,7 +260,7 @@ try {
   ok("HC-freer-yes", await seen(`/Not approved: not now/.test(${text(card("c5555eeee"))})`) && decided().length === 1 && decided()[0][1].freer === true && await ev(`!document.querySelector('${yes("c5555eeee")}').disabled`), "ticked: approved, and the approval says it", decided());
   refuse = null;
   // (two folders whose names differ only in what a page doesn't show)
-  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"']].entries()) {
+  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"'], ["/w/a", "/w/a\u3164", "/w/a", '"/w/a\\u{3164}"'], ["/w/a", "/w/a\u115f", "/w/a", '"/w/a\\u{115f}"'], ["/w/a", "/w/a\ufe0f", "/w/a", '"/w/a\\u{fe0f}"'], ["/w/a", "/w/a\u2800", "/w/a", '"/w/a\\u{2800}"']].entries()) {
     const id = `cfeed000${i}`;
     reqs = [reqOf(id, {}, { freer: true, requester: { ...lead, mode: "plan", folder: a }, source: { ...builder, agent: "claude", mode: "plan", model: null, effort: null, folder: b, open: null }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed();
     await until(`!!document.querySelector('${card(id)}')`);
