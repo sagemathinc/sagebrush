@@ -1,7 +1,7 @@
 # Differences
 
 ## At the top: refusals of something a course or textbook uses
-- **`x / crossprod(x)` for an x with names**, and every other longer vector with names beside an array of one element (`x / (t(x) %*% x)`), for `/`, `^`, `%%`, `%/%` in both orders (M102). Without names it works, with a warning. Way round it: `x / drop(crossprod(x))` or `x / sum(x^2)`.
+- **`x / crossprod(x)` for an x with names**, and every other longer vector with names beside an array of one element (`x / (t(x) %*% x)`), for `/`, `^`, `%%`, `%/%` in both orders (M102). Without names it works, with a warning. Way round it: `x / as.vector(crossprod(x))` or `x / sum(x^2)`.
 - An operator on a data frame whose result has another number of rows, if its row names are 1, 2, ... or it has one row: `d / table(...)` of two dimensions, `d / NULL` (M108).
 - `round()` and `signif()` of a data frame with more digits than rows (R52); one digit fits a data frame without rows.
 - A complex power with an exponent beyond 2^25 in size (P10): `(0.6+0.8i)^1e12`.
