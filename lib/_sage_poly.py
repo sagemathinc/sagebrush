@@ -983,6 +983,14 @@ def _coefficient(B, c):
     return _ring_coefficient(B, c) if B is ZZ or B is QQ else c
 
 
+def _series_list(x, R):
+    """The coefficients of the power series x, for the polynomial ring R; a
+    Laurent series converts into none, not even a constant one, as in Sage."""
+    if x.parent()._laurent:
+        raise TypeError("unable to convert %r to an element of %r" % (x, R))
+    return x.list()
+
+
 def _symbolic_poly(x, ring):
     """A symbolic expression or function x as a polynomial in ring; None for any other x.
 
@@ -1192,6 +1200,18 @@ class PolynomialRing_(_ParentMethods):
             ....:         try: print(B['s'](r).degree())
             ....:         except MemoryError: pass
 
+        A power series converts by its known coefficients, a Laurent series
+        not at all::
+
+            sage: w = PowerSeriesRing(QQ, 'w').gen(); QQ['s'](w^2 + 1/2 + O(w^4)), GF(5)['s'](3*w)
+            (s^2 + 1/2, 3*s)
+            sage: for B in (QQ, GF(5), K):
+            ....:     try: B['s'](LaurentSeriesRing(QQ, 's').gen())
+            ....:     except TypeError: print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+
         A dictionary or a polynomial becomes a dense list::
 
             sage: try:  # sagebrush only
@@ -1246,6 +1266,8 @@ class PolynomialRing_(_ParentMethods):
         if type(x).__name__ == "FractionFieldElement":
             import _sage_frac
             return _sage_frac._fraction_polynomial(self, x)
+        if type(x).__name__ == "Series":
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
