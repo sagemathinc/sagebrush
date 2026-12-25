@@ -315,7 +315,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     await a.run(`window.go = 1; return 1`);
     r = [await going, await drop, await b.run(`return (await load()).recoveryCode().status()`), await a.run(`return (await stores()).pending.length`)];
-    ok(r[0].ok === 1 && r[1].ok === false && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
+    ok(r[0].ok === 1 && r[1].ok === "none" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
   }
 
   {
@@ -438,7 +438,7 @@ try {
     r = await one.run(`window.down = true; return (await rc()).finish(${J(next)})`);
     const half = await one.run(`return (await rc()).status()`);
     ok(r.message === "down" && J(half.ok) === J({ has: ["files"], left: ["hosts"] }), "the second step failing: the new code opens the files, the old one still the rest", { r, half });
-    ok((await one.run(`return (await rc()).drop()`)).ok === false, "and it can't be given up any more");
+    ok((await one.run(`return (await rc()).drop()`)).ok === "begun", "and it can't be given up any more, only finished");
     ok(J([(await opens(code)).ok, (await opens(next)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "(as a recovery finds: the new one now)");
     await one.reload();
     await one.run(taker + `return 1`);
@@ -452,11 +452,11 @@ try {
     ok(r.code === "unconfirmed", "a step whose answer is lost: not known", r);
     ok(J((await one.run(`return (await rc()).status()`)).ok) === J({ has: ["files"], left: ["hosts"] }), "and read from the chain afterwards");
     r = await one.run(`window.down = false; await (await rc()).finish(${J(third)}); const again = (await rc()); await again.begin(); return { dropped: await again.drop(), s: await again.status() }`);
-    ok(r.ok?.dropped === true && r.ok.s === null, "finished; and one that nothing has yet is given up", r);
+    ok(r.ok?.dropped === "dropped" && r.ok.s === null, "finished; and one that nothing has yet is given up", r);
     // (a page that knows only the files)
     const fourth = (await one.run(`return (await rc()).begin()`)).ok;
     r = await one.run(`window.down = true; const f = await code(async () => (await rc()).finish(${J(fourth)})), only = (await load()).recoveryCode(); return { f: f.code ?? f.message, s: await only.status(), again: await only.finish(${J(fourth)}), drop: await only.drop(), all: await (await rc()).status() }`);
-    ok(J(r.ok?.s) === J({ has: ["files"], left: ["hosts"] }) && J(r.ok.again) === J(["hosts"]) && r.ok.drop === false && J(r.ok.all) === J({ has: ["files"], left: ["hosts"] }), "the second step failing, asked of a page that knows only the files: what is left stays said, there too", r);
+    ok(J(r.ok?.s) === J({ has: ["files"], left: ["hosts"] }) && J(r.ok.again) === J(["hosts"]) && r.ok.drop === "begun" && J(r.ok.all) === J({ has: ["files"], left: ["hosts"] }), "the second step failing, asked of a page that knows only the files: what is left stays said, there too", r);
     const fifth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.down = false; const only = (await load()).recoveryCode(), left = await only.finish(${J(fifth)}), s = await (await rc()).status(); await (await rc()).finish(${J(fifth)}); return { left, s, after: await (await rc()).status() }`);
     ok(J(r.ok) === J({ left: ["hosts"], s: { has: ["files"], left: ["hosts"] }, after: null }), "and a newer code made there is still to be given to the rest", r);
@@ -464,18 +464,27 @@ try {
     const lostAnswer = `via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { if (window.hold) window.kept = b; else await K.sameOrigin(m, p, b); window.lost = true; } if (window.lost) throw new Error("lost"); })`;
     const sixth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = window.hold = false; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(sixth)})); return { f: f.code, dropped: await (await load()).recoveryCode().drop(), s: await (await load()).recoveryCode().status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", dropped: false, s: null }), "a new code that is in use, though its answer was lost, can't be given up", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", dropped: "used", s: null }), "a new code that is in use, though its answer was lost, can't be given up, and that says so", r);
     // (or may yet be)
     const seventh = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = false; window.hold = true; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(seventh)})), rc = async () => (await load()).recoveryCode(); return { f: f.code, s: await (await rc()).status(), dropped: await (await rc()).drop(), then: (await K.sameOrigin("POST", "/api/sync/v1/e2e/chain", window.kept)).status, late: await (await rc()).status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", s: { has: [], left: ["files"] }, dropped: false, then: 201, late: null }) && J([(await opens(sixth)).ok, (await opens(seventh)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "nor one whose request got no answer: stored later, it is the one that opens the drive, as was said", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", s: { has: [], left: ["files"] }, dropped: "begun", then: 201, late: null }) && J([(await opens(sixth)).ok, (await opens(seventh)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "nor one whose request got no answer: stored later, it is the one that opens the drive, as was said", r);
     // (nor is it the old one that is kept, where a newer one is made and given up while that isn't known)
     const eighth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = window.hold = false; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(eighth)})), rc = async () => (await load()).recoveryCode(), ninth = await (await rc()).begin(); const dropped = await (await rc()).drop(), s = await (await rc()).status(); await (await rc()).finish(ninth); return { f: f.code, dropped, s, after: await (await rc()).status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", dropped: false, s: { has: [], left: ["files"] }, after: null }) && J((await opens(eighth)).ok) === J([0, "recovery_failed"]), "a newer code made after one whose request got no answer can't be given up either: the old one may be dead by then", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", dropped: "begun", s: { has: [], left: ["files"] }, after: null }) && J((await opens(eighth)).ok) === J([0, "recovery_failed"]), "a newer code made after one whose request got no answer can't be given up either: the old one may be dead by then", r);
+    // (two tabs, each with its own copy of the keys: one shows a new code, or asks what became of one, and the other ends that)
+    r = await one.run(`const rc = async () => (await load()).recoveryCode(), a = await rc(), code1 = await a.begin(), b = await rc();
+      const gaveUp = [await b.status(), await b.drop(), await code(() => a.finish(code1)), await a.drop()].map((x) => x?.code ?? x);
+      const code2 = await a.begin(); const c = await rc(); await c.status(); await b.finish(code2);
+      const finished = [await a.finish(code2), await a.drop(), await c.drop(), (await code(async () => (await rc()).finish(code1))).code, await (await rc()).drop()];
+      return { gaveUp, finished, code1, code2 }`);
+    ok(J(r.ok?.gaveUp) === J([{ has: [], left: ["files"] }, "dropped", "none", "none"]), "a new code given up in another tab: finishing it here says that nothing is being replaced, not that it is in use", r);
+    ok(J(r.ok?.finished) === J([[], "used", "used", "none", "none"]), "and one that another tab put in use: finishing it here is done, and keeping the old one says that the new one is in use", r);
+    ok(J([(await opens(r.ok.code1)).ok, (await opens(r.ok.code2)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "as a recovery finds");
     // (refused: nothing has it, or will)
     r = await one.run(`const c = (await load(via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined))).recoveryCode(), f = await code(async () => c.finish(await c.begin())); return [f.code, await c.drop(), await c.drop()]`);
-    ok(J(r.ok) === J(["sign_in", true, false]), "one that was refused can be given up, once", r);
+    ok(J(r.ok) === J(["sign_in", "dropped", "none"]), "one that was refused can be given up, once", r);
     r = await one.run(`const c = (await load()).recoveryCode(); await c.begin(); const n = (await stores()).pending.length; await K.forgetKeys(acct); return [n, (await stores()).pending.length]`);
     ok(J(r.ok) === J([1, 0]), "keys forgotten here: a code being replaced too", r);
   }
