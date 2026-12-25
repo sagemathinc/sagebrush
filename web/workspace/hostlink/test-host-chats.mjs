@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
-import { HostChats } from "./host-chats.ts";
+import { HostChats, inShort } from "./host-chats.ts";
 
 const { ok, done } = check("host-chats");
 const home = tempHome();
@@ -295,6 +295,14 @@ try {
   release();
   const tf = await opening;
   ok(users(tf).map((u) => u.text).join() === "a,b", "a notification that comes during a catch-up isn't lost: [1, 2], once each", users(tf).map((u) => u.text));
+
+  // ---- a question in short: plain text, without the signs of its Markdown, and nothing else of it changed
+  const short = [["May I **delete** the folder `old-results`? It has 40 files.\nMore.", "May I delete the folder old-results? It has 40 files."], ["Is 2**3 or x**2 + y**2 meant?", "Is 2**3 or x**2 + y**2 meant?"],
+    ["Run `a**b**c` **with `y`**?", "Run a**b**c with y?"], ["`` a`b `` or ** no ** or *one*", "a`b or ** no ** or *one*"], ["unclosed **bold and `code", "unclosed **bold and `code"]];
+  for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
+  ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
+  const t0 = performance.now(); inShort({ text: "**a `b ".repeat(100000) }); const took = performance.now() - t0;
+  ok(took < 500, "…a very long one at once", took);
 } finally {
   clearInterval(pump);
   client.close?.();
