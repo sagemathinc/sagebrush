@@ -80,27 +80,33 @@ test("the Agents page's windows (Memory, Activity) have no type error of their o
 
 const names = (...a: string[]) => { const r = spawnSync(process.execPath, [join(ROOT, "scripts", "page-names.mjs"), ...a], { cwd: ROOT, encoding: "utf8", timeout: CEILING_MS }); return { status: r.status, out: r.stdout + r.stderr }; };
 
-test("the Agents page uses no name, export or module that isn't there, and has no more type errors than before", () => {
+test("the Agents page uses no name, export or module that isn't there, and has no type error but those known", () => {
   const r = names();
   console.log(r.out.trim().split("\n").at(-1));
   assert.equal(r.status, 0, r.out);
 });
 
-test("the page's control: a missing name (in a file only imported, and in a .js one), export, module and near name each fail, and so do a name only Node has, a script the list hasn't, and one more type error", () => {
+test("the page's control: a missing name (in a file only imported, in a .js one, or in shorthand), export, module and near name each fail, and so do a name only Node has, what of the build can't be read, a script the list hasn't, and one more type error", () => {
   const r = names(join("test", "fixtures", "page-names"));
   assert.equal(r.status, 1, r.out);
   for (const want of [
     /styles\.mts\(2,\d+\): error TS2304: .*'TOOLBAR_CSS'/, /plain\.js\(2,\d+\): error TS2304: .*'LOST_IN_JS'/, /entry\.mts\(1,\d+\): error TS2305: .*'taken'/,
-    /entry\.mts\(2,\d+\): error TS2307: .*'\.\/not-there'/, /entry\.mts\(7,\d+\): error TS2551: .*'putBesides'/, /entry\.mts\(8,\d+\): error TS2322/, /^1 type errors in the page's scripts, 0 before/m,
+    /entry\.mts\(2,\d+\): error TS2307: .*'\.\/not-there'/, /entry\.mts\(8,\d+\): error TS2551: .*'putBesides'/,
     // (each of its own number in tsc: names it has advice for, an export taken away, a module only run)
     /plain\.js\(2,\d+\): error TS2592: .*'\$'/, /plain\.js\(2,\d+\): error TS2868: .*'Bun'/, /entry\.mts\(1,\d+\): error TS2459: .*'unshared'/, /entry\.mts\(4,\d+\): error TS2882: .*'\.\/no-effect'/,
-    // (Node has it, a browser hasn't)
-    /entry\.mts\(9,\d+\): error TS2304: .*'setImmediate'.*a browser hasn't/, /plain\.js: doesn't use Buffer any more/,
-    // (the build's scripts, in whatever lines they are written)
-    /^web\/agents\/new-worker\.ts: built for the page, so it belongs in/m, /^build\.txt: a script of the page that this check can't read \(join\(here, "agents", entry\)\)/m,
+    // (one like it is known, the second isn't; and an export that isn't there is never known, though it's listed)
+    /entry\.mts\(10,\d+\): error TS2322/, /entry\.mts\(15,\d+\): error TS2339: .*'unshared'/,
+    // (Node has it, a browser hasn't: also where another line of the file asks first, or this one did)
+    /entry\.mts\(12,\d+\): error TS2591: .*'process'.*a browser hasn't/, /entry\.mts\(13,\d+\): error TS2304: .*'setImmediate'.*a browser hasn't/, /entry\.mts\(14,\d+\): error TS18004: .*'clearImmediate'.*a browser hasn't/,
+    /entry\.mts: hasn't this line any more.*export const args = typeof process/, /entry\.mts: takes more than types from \S*on-node\.mts/,
+    // (the build's scripts, in whatever lines and spelling of their folder they are written)
+    /^web\/agents\/new-worker\.ts: built for the page, so it belongs in/m, /^web\/agents\/dotted-worker\.ts: built for the page, so it belongs in/m, /^build\.txt: doesn't say gone\(tmp\) any more/m,
   ]) assert.match(r.out, want);
+  // (…and whatever else is said there of entry points, each time; `tmp` is known, once)
+  assert.deepEqual([...r.out.matchAll(/^build\.txt: entry points that this check can't read \((.*)\): write each/gm)].map((m) => m[1]),
+    ['join(here, "agents", entry)', "entrypoints", "preview", "tmp", "entrypoints", "Bun.build(options)", "Bun.build({ ...options, entrypoints: [`${preview}`] })", "`${preview}`", "options.entrypoints.push"]);
   assert.doesNotMatch(r.out, /plain\.js.*TS2339/, "what tsc only guesses of a .js file isn't counted");
-  assert.doesNotMatch(r.out, /'process'/, "a name asked for first is fine");
+  assert.doesNotMatch(r.out, /entry\.mts\((9|11|15,\d+\): .*'away'|17|18)/, "nor a type error that's known, a name asked for first, or a type of a file whose types alone are taken");
 });
 
 test("the negative control: a planted error in a root, and one in a file it only imports, both fail the check", () => {

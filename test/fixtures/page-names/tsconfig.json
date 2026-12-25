@@ -1,8 +1,21 @@
 {
-  "//": "scripts/page-names.mjs's control: each fault it looks for, once, also in what the entry only imports, and one more type error than knownErrors.",
+  "//": "scripts/page-names.mjs's control: each fault it looks for, once, also in what the entry only imports, and one more type error than those known.",
   "extends": "../../../tsconfig.web-page.json",
-  "knownErrors": 0,
   "build": "build.txt",
-  "elsewhere": { "test/fixtures/page-names/entry.mts": ["process"], "test/fixtures/page-names/plain.js": ["Buffer"] },
+  "otherEntries": ["tmp", "gone(tmp)"],
+  "nodeLines": {
+    "test/fixtures/page-names/entry.mts": [
+      "export const cores = typeof process === \"undefined\" ? [] : process.argv;",
+      "export const args = typeof process === \"undefined\" ? [] : process.argv;"
+    ]
+  },
+  "typesOnly": ["test/fixtures/page-names/on-node.mts"],
+  "known": {
+    "test/fixtures/page-names/entry.mts": [
+      "TS2322: Type 'string' is not assignable to type 'number'.",
+      "TS2339: Property 'unshared' does not exist on type 'typeof import(\"test/fixtures/page-names/styles\")'.",
+      "TS2339: Property 'away' does not exist on type '{ putBeside: (text: string) => string; }'."
+    ]
+  },
   "files": ["entry.mts"]
 }
