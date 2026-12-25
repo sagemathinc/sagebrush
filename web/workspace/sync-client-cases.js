@@ -7451,7 +7451,11 @@ async function offThenOnMove(phase) {
     await stop(cb);
   }
 }
-const offMovePass = () => offThenOnMove("pass"), offMoveClose = () => offThenOnMove("close"), offMoveValidate = () => offThenOnMove("validate"), offMoveSweep = () => offThenOnMove("sweep"), offMovePlace = () => offThenOnMove("place");
+async function offMovePass() { await offThenOnMove("pass"); }
+async function offMoveClose() { await offThenOnMove("close"); }
+async function offMoveValidate() { await offThenOnMove("validate"); }
+async function offMoveSweep() { await offThenOnMove("sweep"); }
+async function offMovePlace() { await offThenOnMove("place"); }
 // Two browsers read the same file; then, apart, one changes it and the other puts back an earlier text of it. Started over,
 // by itself or by the person's own reset, both texts are kept, whichever comes first: that the one was here once says nothing.
 // (The control: one only changed on one of them is one file, with no copy.)
