@@ -43,14 +43,18 @@ function clockStep(): number {
   }
   return step;
 }
-/** The time of one call of `run`: the shorter of two rounds. null where the clock is too coarse to tell. */
-function timed(run: () => void): number | null {
+/** The time of one call of `run`, the shorter of two rounds, and that of all of them. null where the clock is too coarse to tell. */
+function timed(run: () => void): { one: number; all: number } | null {
   const enough = STEPS * clockStep();
-  for (let n = TIMES, first = 0; n <= MOST;) {
+  for (let n = TIMES, first = 0, runs = 0; n <= MOST;) {
     const t0 = performance.now();
     for (let i = 0; i < n; i++) run();
     const ms = performance.now() - t0;
-    if (first) return Math.min(first, ms) / n;
+    runs += n;
+    if (first) {
+      const one = Math.min(first, ms) / n;
+      return { one, all: one * runs };
+    }
     if (ms >= enough) first = ms;
     else n *= 4;
   }
@@ -188,7 +192,7 @@ export class Hot {
    */
   private bothTimes(args: any[]): { python: number; compiled: number } | null {
     const begin = performance.now(), jit = compiler()!;
-    let python: number | null;
+    let python: ReturnType<typeof timed>;
     plain.on = true;
     try { python = timed(() => this.f(...args)); } finally { plain.on = false; this.on = true; }
     // (the whole of a compiled call: also what giving its result back takes)
@@ -197,9 +201,10 @@ export class Hot {
       if (!jit.tryCall(this.d, args)) ok = false;
       this.d.repeat = undefined;
     });
-    // (it counts as part of the check: the next one is that much later)
-    this.saved = (begin - performance.now()) / CHECK;
-    return ok && python !== null && compiled !== null ? { python, compiled } : null;
+    // (it counts as part of the check: the next one is that much later. The calls' own time does, not what a busy
+    //  machine did in between)
+    this.saved = -(python && compiled ? python.all + compiled.all : performance.now() - begin) / CHECK;
+    return ok && python && compiled ? { python: python.one, compiled: compiled.one } : null;
   }
   private wrong(why: string, args: any[]) {
     this.on = false;

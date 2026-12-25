@@ -237,7 +237,8 @@ def in_turn(f, times):
   try {
     const m = make("sizes");
     // (it takes 2,000 to 40,000 calls to find out)
-    m.run(m.tiny, 3, 300_000);
+    // (more on a busy machine, where a check can say nothing)
+    for (let i = 0; i < 4 && (!i || m.tiny.$hot.on); i++) m.run(m.tiny, 3, 200_000);
     m.run(m.longer, 400, 30_000);
     m.in_turn(m.mixed, 400);
     const [tiny, longer, mixed] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot];
