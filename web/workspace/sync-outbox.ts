@@ -22,6 +22,7 @@
 // - dropOps (Workspace) never deletes ops past any namespace's watermark: they haven't been scanned yet.
 import { MAX_DEPTH, MAX_NAME, MAX_PATH, TRASH, parentOf, splitExt, within, type Kind } from "./paths";
 import type { Entry, Op, Workspace } from "./api";
+import { MY_FILES_KEY } from "./my-files-bind";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
@@ -257,6 +258,8 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       // (step 5: the lifecycle the action saw, checked first in this transaction: a late enable writes nothing, not
       // even the ledger's queue)
       if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { stale: true as const };
+      // (these files are an account's My files: its own sync carries them, so this one stays off)
+      if ((await req(meta.get(MY_FILES_KEY))) !== undefined) return { stale: true as const };
       // (EXACT-ONLY: without the marker, any sync meta written since the detection read is old sync state: refused)
       if ((await req(meta.get(PROTO_KEY))) !== PROTO && ((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true as const };
       // (task #14: the namespace left queued for its ledger's deletion, the one taken out of the queue; a full queue:
