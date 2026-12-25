@@ -4,16 +4,17 @@
 // page learns the port and goes over to it while a chat runs; the host's window says the way and the round trip; that way
 // cut in the middle of the chat, the relay takes over with nothing lost or doubled, and the page never says the host is
 // away; a host that doesn't take this page on its own port stays on the relay, and says so.
-// A terminal that is open goes on over a change, too.
+// A terminal that is open goes on over a change, too, and one that is just being opened.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-way.mjs
 import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage } from "./host-page-kit.mjs";
 import { slowWay } from "./slow-way.mjs";
 
 // (the host's own port is reached through one that can be cut: its hello says that one)
-let near = null;
+let near = null, slowOpen = 0;
 const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) {
+  if (v.name === "term.open") return register.call(this, { ...v, handler: async (p, c) => { const r = await v.handler(p, c); await new Promise((ok) => setTimeout(ok, slowOpen)); return r; } });
   if (v.name !== "hello") return register.call(this, v);
   register.call(this, { ...v, handler: async (p, c) => { const r = await v.handler(p, c); return near && r.host.name === "lab box" ? { ...r, loopback: { ...r.loopback, port: near.port } } : r; } });
 };
@@ -74,10 +75,21 @@ await hostPage("host-way page", { ms: 100 }, async (K) => {
   await online();
   ok("HW-frozen", await over(true) && await K.quiet(), "found dead in seconds and its port tried again at once, with nothing said about it", [near.size, await ev(`window.away`)]);
 
-  // ---- a terminal open as the way changes, to the relay and back
+  // ---- a terminal opened through the relay just as the page goes over to the port: the answer comes after that
+  near.hold(true); near.cut();
+  const slow = await over(false) && (await way()).text.startsWith("through the relay");
+  slowOpen = 8000;
   await ev(`(document.querySelector(".ht-open").click(), true)`);
   const rows = `[...document.querySelectorAll("#host-term .ht-body:not([hidden]) .xterm-rows > div")].map((r) => r.textContent.replace(/\\u00a0/g, " ").trimEnd()).join("")`;
   const line = async (t) => { await ev(`(document.querySelector("#host-term .ht-body:not([hidden]) textarea").focus(), true)`); await K.send("Input.insertText", { text: t }); for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); };
+  const early = await seen(`!!document.querySelector("#host-term .ht-body:not([hidden]) textarea")`, 10000);
+  await line("echo $((40 + 2)) early");
+  await sleep(1500);
+  near.hold(false);
+  await online();
+  const gone = await over(true, 5000), dock = `document.querySelector("#host-term").innerText`, notYet = !(await ev(`${rows}.includes("42 early")`));
+  ok("HW-term-opening", slow && early && gone && notYet && await seen(`${rows}.includes("42 early")`, 15000) && !/Not typed/.test(await ev(dock)), "a terminal that is being opened as the way changes opens, and what was typed meanwhile goes in", { slow, early, gone, notYet, dock: await ev(dock) });
+  slowOpen = 0;
   const shell = await seen(`!!document.querySelector("#host-term .ht-body:not([hidden]) textarea") && ${rows}.trim() !== ""`, 20000);
   await line(`PS1=; clear; for i in $(seq 120); do printf 'n%d ' $i; sleep 0.05; done; read a; echo "[got $a]"`);
   await seen(`/n5 /.test(${rows})`, 10000);

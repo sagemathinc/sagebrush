@@ -140,6 +140,8 @@ class Session {
     if (this.over || !this.term) return;
     const c = this.link.client;
     if (c === this.client && c) return;
+    // (moved to another way in while it was being opened: nothing broke, and the one it moved from still brings the answer)
+    if (this.opening && !this.run && this.client && this.link.left.has(this.client)) return;
     this.client = null; this.sent = this.at; this.calls = 0; this.yours = this.asked = false;
     // (which shell what's typed was for isn't known then: it's not kept for the next)
     if (!this.run && this.sentOpen) { this.unsure = true; this.lose("the connection broke before the terminal was open"); }
@@ -162,6 +164,8 @@ class Session {
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
+    const moved = this.link.client !== c, on = () => { this.client = null; this.early = []; this.linkChanged(); };
+    if (moved && !r.result && !r.error) { on(); return; }
     if (r.closed) return; // (the link says so itself)
     if (r.timeout) { this.stuck(c); return; }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
@@ -174,6 +178,7 @@ class Session {
     const j = r.result as Joined;
     this.tries = 0;
     if (j.run !== this.run) this.begin(j.run);
+    if (moved) { on(); return; }
     this.replayTo = Math.max(this.replayTo, j.joined ? j.total : 0);
     this.say(j.note ?? "");
     for (const [m, p] of this.early.splice(0)) this.told(m, p);
