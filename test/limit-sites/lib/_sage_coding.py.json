@@ -3,32 +3,10 @@
   "class": "coverage",
   "owner": "sage"
  },
- "lib/_sage_coding.py :: BCHCode.__init__ :: budget = [_sage_ffsub.WORK] #0": {
+ "lib/_sage_coding.py :: BCHCode.decoder :: D._table, D._tmax = {s: self.zero()}, 0 #0": {
   "class": "none",
-  "owner": "sage"
- },
- "lib/_sage_coding.py :: BCHCode.__init__ :: coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g] #0": {
-  "class": "none",
-  "owner": "sage"
- },
- "lib/_sage_coding.py :: BCHCode.__init__.refuse :: return NotImplementedError(\"BCH generator polynomial requires coefficient descent to the base field\") #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: budget = [_sage_ffsub.WORK] #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
- },
- "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: d = _sage_ffsub.down(c, F, budget, refuse) #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
- },
- "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: w = self._grs_decoder.decode_to_code(_vector(K, [_sage_ffsub.up(a, K, budget, refuse) for a in r])) #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
  },
  "lib/_sage_coding.py :: GeneralizedReedSolomonCode.__init__ :: except (AttributeError, NotImplementedError): #0": {
   "class": "none",
@@ -73,6 +51,26 @@
   "class": "none",
   "owner": "coding theory",
   "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ },
+ "lib/_sage_coding.py :: _is_finite_field :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
+ "lib/_sage_coding.py :: _place :: except (ArithmeticError, AttributeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
+ "lib/_sage_coding.py :: _radius :: except (AttributeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
+ },
+ "lib/_sage_coding.py :: _splitting_field :: except (ArithmeticError, LookupError, NotImplementedError, RuntimeError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage codes",
+  "reason": "text of an error or an except clause: a value of another kind is told apart, or no Conway polynomial is known; no size is limited"
  },
  "lib/_sage_coding.py :: _vector_in :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
   "class": "none",

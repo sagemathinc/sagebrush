@@ -1,0 +1,222 @@
+(Finite Field of size 2, 7, 3) -> ([7, 4] BCH Code over GF(2) with designed distance 3, 4, 3, 1, 1, [1, 2, 4], x^3 + x + 1, z3)
+(Finite Field of size 2, 15, 5) -> ([15, 7] BCH Code over GF(2) with designed distance 5, 7, 5, 1, 1, [1, 2, 3, 4, 6, 8, 9, 12], x^8 + x^7 + x^6 + x^4 + 1, z4)
+(Finite Field of size 2, 15, 7) -> ([15, 5] BCH Code over GF(2) with designed distance 7, 5, 7, 1, 1, [1, 2, 3, 4, 5, 6, 8, 9, 10, 12], x^10 + x^8 + x^5 + x^4 + x^2 + x + 1, z4)
+(Finite Field of size 2, 31, 11) -> ([31, 11] BCH Code over GF(2) with designed distance 11, 11, 11, 1, 1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 17, 18, 19, 20, 24, 25, 28], x^20 + x^18 + x^17 + x^13 + x^10 + x^9 + x^7 + x^6 + x^4 + x^2 + 1, z5)
+(Finite Field of size 2, 21, 5) -> ([21, 12] BCH Code over GF(2) with designed distance 5, 12, 5, 1, 1, [1, 2, 3, 4, 6, 8, 11, 12, 16], x^9 + x^8 + x^5 + x^4 + x^2 + x + 1, z6^3)
+(Finite Field of size 2, 7, 1) -> ([7, 7] BCH Code over GF(2) with designed distance 1, 7, 1, 1, 1, [], 1, z3)
+(Finite Field of size 2, 1, 1) -> ([1, 1] BCH Code over GF(2) with designed distance 1, 1, 1, 1, 1, [], 1, 1)
+(Finite Field of size 3, 8, 3) -> ([8, 4] BCH Code over GF(3) with designed distance 3, 4, 3, 1, 1, [1, 2, 3, 6], x^4 + 2*x^3 + 2*x + 2, z2)
+(Finite Field of size 3, 13, 4) -> ([13, 7] BCH Code over GF(3) with designed distance 4, 7, 4, 1, 1, [1, 2, 3, 5, 6, 9], x^6 + 2*x^5 + 2*x^4 + 2*x^3 + x^2 + 2*x + 1, z3^2)
+(Finite Field of size 5, 24, 5) -> ([24, 16] BCH Code over GF(5) with designed distance 5, 16, 5, 1, 1, [1, 2, 3, 4, 5, 10, 15, 20], x^8 + x^7 + 4*x^5 + 2*x^3 + 2*x + 4, z2)
+(Finite Field of size 7, 3, 1) -> ([3, 3] BCH Code over GF(7) with designed distance 1, 3, 1, 1, 1, [], 1, 2)
+(Finite Field in a of size 2^2, 15, 4) -> ([15, 9] BCH Code over GF(4) with designed distance 4, 9, 4, 1, 1, [1, 2, 3, 4, 8, 12], x^6 + (a + 1)*x^5 + x^4 + x^3 + a*x^2 + a*x + 1, z4)
+(Finite Field in a of size 2^2, 5, 3) -> ([5, 1] BCH Code over GF(4) with designed distance 3, 1, 3, 1, 1, [1, 2, 3, 4], x^4 + x^3 + x^2 + x + 1, z4^3)
+(Finite Field in a of size 2^2, 3, 3) -> ([3, 1] BCH Code over GF(4) with designed distance 3, 1, 3, 1, 1, [1, 2], x^2 + x + 1, z2)
+(Finite Field in a of size 2^3, 7, 5) -> ([7, 3] BCH Code over GF(8) with designed distance 5, 3, 5, 1, 1, [1, 2, 3, 4], x^4 + (a + 1)*x^3 + x^2 + a*x + a + 1, z3)
+(Finite Field in a of size 2^3, 9, 3) -> ([9, 5] BCH Code over GF(8) with designed distance 3, 5, 3, 1, 1, [1, 2, 7, 8], x^4 + (a^2 + a)*x^3 + (a + 1)*x^2 + (a^2 + a)*x + 1, z6^5 + z6^4 + z6^2 + z6)
+(Finite Field in a of size 3^2, 8, 2) -> ([8, 7] BCH Code over GF(9) with designed distance 2, 7, 2, 1, 1, [1], x + 2*a, z2)
+(Finite Field in a of size 3^2, 10, 5) -> ([10, 2] BCH Code over GF(9) with designed distance 5, 2, 5, 1, 1, [1, 2, 3, 4, 6, 7, 8, 9], x^8 + x^6 + x^4 + x^2 + 1, z4^2 + z4 + 2)
+(Finite Field of size 2, 6, 3) -> ArithmeticError
+(Finite Field of size 2, 7, 8) -> ValueError
+(Finite Field of size 2, 0, 1) -> ValueError
+(Finite Field in a of size 2^2, 5, 1) -> ([5, 5] BCH Code over GF(4) with designed distance 1, 5, 1, 1, 1, [], 1, z4^3)
+((Finite Field of size 2, 15, 5), [('offset', 0)]) -> (6, 0, 1, [0, 1, 2, 3, 4, 6, 8, 9, 12], x^9 + x^6 + x^5 + x^4 + x + 1, [(1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('offset', 1)]) -> (7, 1, 1, [1, 2, 3, 4, 6, 8, 9, 12], x^8 + x^7 + x^6 + x^4 + 1, [(1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('offset', 3)]) -> (5, 3, 1, [1, 2, 3, 4, 5, 6, 8, 9, 10, 12], x^10 + x^8 + x^5 + x^4 + x^2 + x + 1, [(1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('offset', -2)]) -> (6, -2, 1, [0, 1, 2, 4, 7, 8, 11, 13, 14], x^9 + x^7 + x^6 + x^3 + x^2 + 1, [(1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('jump_size', 2), ('offset', 0)]) -> (6, 0, 2, [0, 1, 2, 3, 4, 6, 8, 9, 12], x^9 + x^6 + x^5 + x^4 + x + 1, [(1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('jump_size', 7)]) -> (6, 1, 7, [0, 1, 2, 4, 7, 8, 11, 13, 14], x^9 + x^7 + x^6 + x^3 + x^2 + 1, [(1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0)])
+((Finite Field of size 2, 15, 5), [('jump_size', 3)]) -> ValueError
+((Finite Field of size 2, 15, 5), [('jump_size', 0)]) -> ValueError
+((Finite Field of size 2, 15, 5), [('offset', 20)]) -> (1, 20, 1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], x^14 + x^13 + x^12 + x^11 + x^10 + x^9 + x^8 + x^7 + x^6 + x^5 + x^4 + x^3 + x^2 + x + 1, [(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)])
+((Finite Field of size 3, 8, 3), [('offset', 0)]) -> (5, 0, 1, [0, 1, 3], x^3 + x^2 + 1, [(1, 0, 1, 1, 0, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('offset', 1)]) -> (4, 1, 1, [1, 2, 3, 6], x^4 + 2*x^3 + 2*x + 2, [(2, 2, 0, 2, 1, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('offset', 3)]) -> (5, 3, 1, [1, 3, 4], x^3 + x + 2, [(2, 1, 0, 1, 0, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('offset', -2)]) -> (4, -2, 1, [2, 5, 6, 7], x^4 + x^3 + x + 2, [(2, 1, 0, 1, 1, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('jump_size', 2), ('offset', 0)]) -> ValueError
+((Finite Field of size 3, 8, 3), [('jump_size', 7)]) -> (5, 1, 7, [0, 1, 3], x^3 + x^2 + 1, [(1, 0, 1, 1, 0, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('jump_size', 3)]) -> (5, 1, 3, [1, 3, 4], x^3 + x + 2, [(2, 1, 0, 1, 0, 0, 0, 0)])
+((Finite Field of size 3, 8, 3), [('jump_size', 0)]) -> ValueError
+((Finite Field of size 3, 8, 3), [('offset', 20)]) -> (5, 20, 1, [4, 5, 7], x^3 + 2*x^2 + 2, [(2, 0, 2, 1, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('offset', 0)]) -> (10, 0, 1, [0, 1, 2, 4, 8], x^5 + x^4 + x^2 + 1, [(1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('offset', 1)]) -> (9, 1, 1, [1, 2, 3, 4, 8, 12], x^6 + (a + 1)*x^5 + x^4 + x^3 + a*x^2 + a*x + 1, [(1, a, a, 1, 1, a + 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('offset', 3)]) -> (10, 3, 1, [1, 3, 4, 5, 12], x^5 + (a + 1)*x^3 + a*x + a + 1, [(a + 1, a, 0, a + 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('offset', -2)]) -> (10, -2, 1, [0, 7, 11, 13, 14], x^5 + x^3 + x + 1, [(1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('jump_size', 2), ('offset', 0)]) -> (10, 0, 2, [0, 1, 2, 4, 8], x^5 + x^4 + x^2 + 1, [(1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('jump_size', 7)]) -> (10, 1, 7, [0, 1, 2, 4, 8], x^5 + x^4 + x^2 + 1, [(1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 2^2, 15, 4), [('jump_size', 3)]) -> ValueError
+((Finite Field in a of size 2^2, 15, 4), [('jump_size', 0)]) -> ValueError
+((Finite Field in a of size 2^2, 15, 4), [('offset', 20)]) -> (10, 20, 1, [5, 6, 7, 9, 13], x^5 + a*x^4 + x^2 + a + 1, [(a + 1, 0, 1, 0, a, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('offset', 0)]) -> (6, 0, 1, [0, 1], x^2 + (2*a + 2)*x + a, [(a, 2*a + 2, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('offset', 1)]) -> (6, 1, 1, [1, 2], x^2 + (a + 2)*x + 2*a + 1, [(2*a + 1, a + 2, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('offset', 3)]) -> (6, 3, 1, [3, 4], x^2 + a*x + a + 2, [(a + 2, a, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('offset', -2)]) -> (6, -2, 1, [6, 7], x^2 + 2*x + 2*a, [(2*a, 2, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('jump_size', 2), ('offset', 0)]) -> ValueError
+((Finite Field in a of size 3^2, 8, 3), [('jump_size', 7)]) -> (6, 1, 7, [0, 1], x^2 + (2*a + 2)*x + a, [(a, 2*a + 2, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('jump_size', 3)]) -> (6, 1, 3, [1, 4], x^2 + (2*a + 1)*x + 2*a, [(2*a, 2*a + 1, 1, 0, 0, 0, 0, 0)])
+((Finite Field in a of size 3^2, 8, 3), [('jump_size', 0)]) -> ValueError
+((Finite Field in a of size 3^2, 8, 3), [('offset', 20)]) -> (6, 20, 1, [4, 5], x^2 + (a + 1)*x + a, [(a, a + 1, 1, 0, 0, 0, 0, 0)])
+root -> [x^8 + x^7 + x^6 + x^4 + 1, x^8 + x^7 + x^6 + x^4 + 1, x^8 + x^7 + x^6 + x^4 + 1, x^8 + x^4 + x^2 + x + 1, x^8 + x^4 + x^2 + x + 1]
+('no root', 0) -> ValueError
+('no root', 3) -> ValueError
+('no root', 5) -> ValueError
+root of a larger field -> ValueError
+root in the field -> (x + a + 2, x + 2*a, True)
+equal -> (True, False, False)
+empty -> [((0, 0), Integer Ring), ((3, 3), Finite Field of size 2), ((7, 7), Finite Field of size 2), ((0, 0), Integer Ring)]
+('bad', 0) -> ValueError
+('bad', -1) -> ValueError
+('bad', 1/2) -> TypeError
+('bad', '3') -> TypeError
+('bad', None) -> TypeError
+no field -> ValueError
+infinite field -> ValueError
+((Finite Field of size 2, 15, 5), 'grs') -> ([15, 11, 5] Reed-Solomon Code over GF(16), Decoder through the underlying GRS code of [15, 7] BCH Code over GF(2) with designed distance 5, [15, 11, 5] Reed-Solomon Code over GF(16), 2, Key equation decoder for [15, 11, 5] Reed-Solomon Code over GF(16))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 0, (0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 1, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 2, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 0, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 1, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 2, (0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 0, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 1, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 2, (1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 0, (1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 1, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'KeyEquationSyndrome', 2, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'Gao', 0, (0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 1, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 2, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 0, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 1, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 2, (0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 0, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 1, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 2, (1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'Gao', 0, (1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'Gao', 1, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'Gao', 2, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 0, (0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 1, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 2, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> (True, (0, 0, 0, 0, 1, 1, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 0, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 1, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 2, (0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0)) -> (True, (0, 1, 1, 1, 1, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 0, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 1, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 2, (1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0)) -> (True, (1, 0, 1, 0, 0, 0, 0))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 0, (1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 1, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'BerlekampWelch', 2, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> (True, (1, 1, 0, 1, 0, 1, 1))
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 0, (0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> [(0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 1, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> [(0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 2, (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)) -> [(0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 0, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> [(0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 1, (0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)) -> [(0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 2, (0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0)) -> [(0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 0, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> [(1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 1, (1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)) -> [(1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 2, (1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0)) -> [(1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 0, (1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> [(1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 1, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> [(1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)]
+((Finite Field of size 2, 15, 5), 'GuruswamiSudan', 2, (1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)) -> [(1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1)]
+((Finite Field of size 3, 8, 3), 'grs') -> ([8, 6, 3] Generalized Reed-Solomon Code over GF(9), Decoder through the underlying GRS code of [8, 4] BCH Code over GF(3) with designed distance 3, [8, 6, 3] Generalized Reed-Solomon Code over GF(9), 1, Key equation decoder for [8, 6, 3] Generalized Reed-Solomon Code over GF(9))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 0, (2, 0, 2, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (2, 0, 0, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (2, 0, 0, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 0, (1, 2, 1, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 0, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 0, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 0, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 1, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 1, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 0, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'KeyEquationSyndrome', 1, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 0, (2, 0, 2, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (2, 0, 0, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (2, 0, 0, 0, 2, 0, 2, 0)) -> (True, (1, 2, 2, 0))
+((Finite Field of size 3, 8, 3), 'Gao', 0, (1, 2, 1, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 0, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 0, 2, 1, 2, 1, 2)) -> (True, (2, 2, 0, 2))
+((Finite Field of size 3, 8, 3), 'Gao', 0, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 1, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 1, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 0, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field of size 3, 8, 3), 'Gao', 1, (1, 2, 2, 1, 2, 0, 1, 1)) -> (True, (2, 2, 2, 1))
+((Finite Field in a of size 2^2, 15, 5), 'grs') -> ([15, 11, 5] Reed-Solomon Code over GF(16), Decoder through the underlying GRS code of [15, 9] BCH Code over GF(4) with designed distance 5, [15, 11, 5] Reed-Solomon Code over GF(16), 2, Key equation decoder for [15, 11, 5] Reed-Solomon Code over GF(16))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 0, (0, 0, a + 1, 1, a, 1, a + 1, a, a, 1, 0, a + 1, a + 1, a + 1, a)) -> (True, (0, 0, a + 1, 0, a + 1, a + 1, 0, a, a))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 1, (0, 0, a + 1, 1, a, 1, a + 1, a, a, 1, 0, a + 1, a + 1, a + 1, a)) -> (True, (0, 0, a + 1, 0, a + 1, a + 1, 0, a, a))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 2, (0, 0, a + 1, 1, a, 1, a + 1, 1, a, 1, 0, a + 1, a + 1, a + 1, a)) -> (True, (0, 0, a + 1, 0, a + 1, a + 1, 0, a, a))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 0, (0, 1, 0, a + 1, a, 1, 0, a, a, 0, a + 1, 0, a + 1, a + 1, 1)) -> (True, (0, 1, a, a, a + 1, 0, a, 0, 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 1, (0, 1, a + 1, a + 1, a, 1, 0, a, a, 0, a + 1, 0, a + 1, a + 1, 1)) -> (True, (0, 1, a, a, a + 1, 0, a, 0, 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 2, (0, 1, a + 1, a + 1, a, 1, 0, 0, a, 0, a + 1, 0, a + 1, a + 1, 1)) -> (True, (0, 1, a, a, a + 1, 0, a, 0, 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 0, (a, a + 1, 1, 0, a + 1, 1, 0, 1, 1, 0, a + 1, a + 1, 0, 1, a + 1)) -> (True, (a, 0, a, 1, 0, 0, 1, a + 1, a + 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 1, (a, a + 1, 0, 0, a + 1, 1, 0, 1, 1, 0, a + 1, a + 1, 0, 1, a + 1)) -> (True, (a, 0, a, 1, 0, 0, 1, a + 1, a + 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 2, (a, a + 1, 0, 0, a + 1, 1, 0, a + 1, 1, 0, a + 1, a + 1, 0, 1, a + 1)) -> (True, (a, 0, a, 1, 0, 0, 1, a + 1, a + 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 0, (a, a, 1, a, a, 1, a, a, 1, a, a, 1, a, a, 1)) -> (True, (a, 1, 0, a, a, 1, 0, 1, 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 1, (a, a, a, a, a, 1, a, a, 1, a, a, 1, a, a, 1)) -> (True, (a, 1, 0, a, a, 1, 0, 1, 1))
+((Finite Field in a of size 2^2, 15, 5), 'KeyEquationSyndrome', 2, (a, a, a, a, a, 1, a, a, 1, a, a, 1, a, a, 1)) -> (True, (a, 1, 0, a, a, 1, 0, 1, 1))
+((Finite Field in a of size 3^2, 8, 3), 'grs') -> ([8, 6, 3] Generalized Reed-Solomon Code over GF(9), Decoder through the underlying GRS code of [8, 6] BCH Code over GF(9) with designed distance 3, [8, 6, 3] Generalized Reed-Solomon Code over GF(9), 1, Key equation decoder for [8, 6, 3] Generalized Reed-Solomon Code over GF(9))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 0, (a + 1, 2*a, 2*a + 1, 2*a + 2, 2*a, a + 1, 0, 2*a + 1)) -> (True, (a + 2, 2*a, 2*a + 2, 2, 2*a + 2, 2*a + 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a + 1, 2*a, a, 2*a + 2, 2*a, a + 1, 0, 2*a + 1)) -> (True, (a + 2, 2*a, 2*a + 2, 2, 2*a + 2, 2*a + 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a + 1, 2*a, a, 2*a + 2, 2*a, a + 1, 0, 2*a + 1)) -> (True, (a + 2, 2*a, 2*a + 2, 2, 2*a + 2, 2*a + 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 0, (a, a + 2, a + 1, 2*a + 1, a, 0, 2, 0)) -> (True, (2*a + 2, 2*a + 1, a + 2, a + 2, 2, 0))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a, a + 2, a + 2, 2*a + 1, a, 0, 2, 0)) -> (True, (2*a + 2, 2*a + 1, a + 2, a + 2, 2, 0))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a, a + 2, a + 2, 2*a + 1, a, 0, 2, 0)) -> (True, (2*a + 2, 2*a + 1, a + 2, a + 2, 2, 0))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 0, (a + 1, 2*a + 1, 2*a, 2*a + 2, a + 1, 1, 2*a + 1, 1)) -> (True, (a + 2, a, 2*a + 2, 2*a + 1, a + 2, 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a + 1, 2*a + 1, a + 2, 2*a + 2, a + 1, 1, 2*a + 1, 1)) -> (True, (a + 2, a, 2*a + 2, 2*a + 1, a + 2, 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (a + 1, 2*a + 1, a + 2, 2*a + 2, a + 1, 1, 2*a + 1, 1)) -> (True, (a + 2, a, 2*a + 2, 2*a + 1, a + 2, 1))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 0, (2, 2*a + 1, 2, 2*a, a, 0, a + 2, 2*a)) -> (True, (a, a + 1, 2, 1, a, 2*a))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (2, 2*a + 1, a + 1, 2*a, a, 0, a + 2, 2*a)) -> (True, (a, a + 1, 2, 1, a, 2*a))
+((Finite Field in a of size 3^2, 8, 3), 'BerlekampWelch', 1, (2, 2*a + 1, a + 1, 2*a, a, 0, a + 2, 2*a)) -> (True, (a, a + 1, 2, 1, a, 2*a))
+length -> ValueError
+default -> (Decoder through the underlying GRS code of [15, 7] BCH Code over GF(2) with designed distance 5, Vector-style encoder for [15, 7] BCH Code over GF(2) with designed distance 5, (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1))
+grs word -> ((1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1), (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1))
+radius -> [2, 1, 1, 0, 0, 2]
+radius 5 -> ValueError
+radius 1/2 -> 7/4
+('erasures', [], []) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [], [4]) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [], [4, 5]) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0], []) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0], [4]) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0], [4, 5]) -> DecodingError
+('erasures', [0, 5], []) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0, 5], [4]) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0, 5], [4, 5]) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [1, 2, 3], []) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [1, 2, 3], [4]) -> DecodingError
+('erasures', [1, 2, 3], [4, 5]) -> DecodingError
+('erasures', [0, 1, 2, 3], []) -> ((0, 4, 1, 5, 2, 6), (3, 4))
+('erasures', [0, 1, 2, 3], [4]) -> ((5, 1, 4, 0, 3, 6), (2, 3))
+('erasures', [0, 1, 2, 3], [4, 5]) -> ((1, 5, 2, 6, 3, 0), (4, 4))
+('erasures', [0, 1, 2, 3, 4], []) -> DecodingError
+('erasures', [0, 1, 2, 3, 4], [4]) -> DecodingError
+('erasures', [0, 1, 2, 3, 4], [4, 5]) -> DecodingError
+no pair -> ValueError
+short -> ValueError
+names -> (Error-Erasure decoder for [6, 2, 5] Reed-Solomon Code over GF(7), True)
+('systematic', (1.0, 2)) -> ValueError
+('systematic', None) -> [(1, 0, 1, 1), (0, 1, 1, 0)]
+('systematic', (0, 1)) -> [(1, 0, 1, 1), (0, 1, 1, 0)]
+('systematic', (1, 0)) -> [(0, 1, 1, 0), (1, 0, 1, 1)]
+('systematic', (3, 1)) -> [(1, 0, 1, 1), (0, 1, 1, 0)]
+('systematic', [3, 1]) -> [(1, 0, 1, 1), (0, 1, 1, 0)]
+('systematic', (0, 2)) -> [(1, 1, 0, 1), (0, 1, 1, 0)]
+('systematic', (1, 2)) -> [(1, 1, 0, 1), (1, 0, 1, 1)]
+('systematic', (1, 2)) -> [(1, 1, 0, 1), (1, 0, 1, 1)]
+('systematic', (1, 2)) -> [(1, 1, 0, 1), (1, 0, 1, 1)]
+('systematic', (True, 2)) -> [(1, 1, 0, 1), (1, 0, 1, 1)]
+('systematic', (0.500000000000000, 1)) -> ValueError
+('systematic', ('0', '1')) -> ValueError
+('systematic', (-1, 1)) -> ValueError
+('systematic', (0, 0)) -> ValueError
+('systematic', (0, 4)) -> ValueError
+('systematic', (0,)) -> ValueError
+('systematic', (0, 1, 2)) -> ValueError
+('systematic', 5) -> TypeError
+encoder -> (Systematic encoder for [4, 2] linear code over GF(3), [1 2 0 1] [0 0 1 2], (0, 2), [1, 3, 2, 4], [1 2 0 1] [1 2 1 0], (1, 2, 2, 2))
+('systematic code', 0) -> ([1 0 1 1] [0 1 1 2], (0, 1))
+('systematic code', 1) -> ([1 0 0 0 0 0 2 0 1 2 1 2] [0 1 0 0 0 0 1 2 2 2 1 0] [0 0 1 0 0 0 1 1 1 0 1 1] [0 0 0 1 0 0 1 1 0 2 2 2] [0 0 0 0 1 0 2 1 2 2 0 1] [0 0 0 0 0 1 0 2 1 2 2 1], (0, 1, 2, 3, 4, 5))

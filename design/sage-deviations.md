@@ -1074,8 +1074,7 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `GF(131072, 'a')(['-3', '0'])` | `TypeError` | `1` | $-3 = 1$ in characteristic 2 |
 | `u = var('u', domain='real'); log(1 + sqrt(u^6)).is_real()` | `False` | `True` | $1 + \lvert u \rvert^3 \ge 1$, so its logarithm is real |
 | `is_prime(Fraction(7r, 2r))` | `TypeError` | `False` | $7/2$ isn't an integer, and a field has no primes |
-| `codes.BCHCode(GF(2), 3, 2, offset=1) == codes.BCHCode(GF(2), 3, 2, offset=2)` | `False` | `True` | Both codes are $\{000, 111\}$ |
-| `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too |
+| `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too. BCH codes are equal here if Sage's condition holds (the same length, offset, jump size and primitive root) and their base fields and defining sets are the same |
 | `R.vector_form_of_matrix(matrix(F, 1, 0)).base_ring()` for a rank metric code `R` over `F = GF(4, 'a')` | `Integer Ring` | `Finite Field in a of size 2^2` | The vector is in $F^0$, over $F$, as it is over $F$ for every matrix with columns |
 | `(RR(-2)^RR(0.5)).imag().sign_mantissa_exponent()` | `(1, 6369051672525772, -52)` | `(1, 6369051672525773, -52)` | $\sqrt 2 \cdot 2^{52} = 6369051672525772.5\ldots$, so the second is nearer; Sage's own `RR(2).sqrt()` has it |
 | `assume(a == 0); integral(exp(a*x), x)` | `e^(a*x)/a` | `x` | Under the assumption the integrand is 1, and Sage's answer divides by 0 (`cos(a*x)` too) |
