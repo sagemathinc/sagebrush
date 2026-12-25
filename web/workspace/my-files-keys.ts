@@ -3,6 +3,8 @@
 // keychain's code is the E2E chunk's (sagebrush-e2e.js), fetched when it's first needed.
 //
 // - Opening asks this browser's own copy of the chain what it is: one of the account's browsers, removed, or never one.
+// - In with the recovery code, a browser opens nothing until the person has said which of the others stay: a mark in this
+//   browser (e2e/others-stay.ts), from before the code is used, so that a reload, or another tab, doesn't open it either.
 // - A new drive is claimed as the account's only once its key is stored under the chain.
 // - A removal, or a recovery, isn't finished until the drive's key is sealed for the epoch it began. `finish` does that,
 //   and is tried again by whichever of the account's browsers sees it isn't done.
@@ -11,6 +13,7 @@ import type { CloudClient, CloudDevice } from "./cloud-client";
 import { b64, sha256 } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
 import { e2eAccountOf } from "./e2e-here";
+import { othersUnsaid, setOthersUnsaid } from "./e2e/others-stay";
 import { NeedsKeys, NoKeys, type MyFilesKeys, type Need } from "./my-files";
 
 export type Chunk = typeof import("./e2e-start");
@@ -56,6 +59,10 @@ export class DriveKeys implements MyFilesKeys {
   get current(): Device | null { return this.device_; }
   /** …taken as such: just set up, approved or recovered here. */
   use(d: Device) { this.answered = this.asked; this.said = null; this.device_ = d; this.tell(); }
+  /** Whether which of the account's other browsers stay is still to be said here, since a recovery. */
+  async undecided(): Promise<boolean> { return othersUnsaid(await this.id()); }
+  /** …it is from now on (before a recovery code is used), or isn't any more. */
+  async undecide(on: boolean): Promise<void> { setOthersUnsaid(await this.id(), on); }
   /** `d`'s recovery code was saved, or a new one is: read again if another look has given this browser's device since, which
    *  may still say that it wasn't. */
   async codeSaved(d: Device): Promise<void> {
@@ -92,13 +99,15 @@ export class DriveKeys implements MyFilesKeys {
       else if (status === 404 || status === 403) throw new NoKeys("this site has no keys for My files");
       else throw e;
     }
-    if (n <= this.answered) return this.said;
+    // (looked for once the keys are there: the mark is older than they are)
+    const all = (x: Need | null): Need | null => x ?? (this.device_ && othersUnsaid(id) ? "others" : null);
+    if (n <= this.answered) return all(this.said);
     const was = this.device_;
     this.answered = n;
     this.said = need;
     this.device_ = device;
     if (!was !== !device) this.tell();
-    return need;
+    return all(need);
   }
 
   async open(own: string | null): Promise<{ vid: string; repo: Repo }> {
@@ -163,6 +172,7 @@ export class DriveKeys implements MyFilesKeys {
   async forget(removed = false): Promise<void> {
     const m = await this.chunk();
     this.close();
+    await this.undecide(false);
     if (!removed) await m.forgetKeys(await this.id());
     else if (this.gone) await m.forgetKeys(await this.id(), this.gone);
   }

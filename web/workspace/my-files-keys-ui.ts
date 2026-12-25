@@ -158,7 +158,7 @@ export class KeysUI {
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
-    document.addEventListener("visibilitychange", () => void this.look());
+    document.addEventListener("visibilitychange", () => { void this.look(); if (mf.view.need === "others") this.offer(mf.view); });
   }
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
@@ -172,6 +172,7 @@ export class KeysUI {
       case "setup": return say("setup", "Your files are only in this browser.", act("Set up My files", () => void this.setUp()));
       case "approve": case "removed": return say("approve", "Your files are in Cloud. Approve this browser to open them here." + kept, act("Approve this browser", () => void this.approve()));
       case "finishing": return say("finishing", "Your other browser is adding this one. Keep Sagebrush open there." + kept, act("Start over", () => void this.startOver()));
+      case "others": return say("others", "Your files open here once you've said which of your other browsers stay." + kept, act("Choose", () => void this.choose()));
       case "sign_in": return say("sign_in", "Sign in again to finish setting up My files." + kept, act("Sign in", () => void this.goOn()));
       case "unseen": return say("unseen", "Open Sagebrush in a browser that has your files: it has to finish removing one." + kept, act("Try again", () => void this.mf.unlock()));
       case "gone": return say("gone", "The keys of your files are gone from the server, so nothing is synced. Every file here is kept.");
@@ -225,8 +226,10 @@ export class KeysUI {
     else await run();
   }
 
-  /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. */
+  /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. (Which other browsers
+   *  stay, whenever it isn't said: it has no Not now) */
   private offer(v: MyFilesView) {
+    if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose();
     if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
     const f = { setup: () => this.setUp(), approve: () => this.approve() }[v.need as "setup"];
     if (!f) return;
@@ -303,10 +306,7 @@ export class KeysUI {
       const m = await this.keys.chunk(), id = await this.keys.id();
       // (null: it is one of them after all: an earlier try with the recovery code got there, or another tab did it)
       const en = await m.DeviceKeys.enroll(browserName(), id).catch((e) => { if (codeOf(e) !== "exists") throw e; return null; });
-      if (!en) {
-        b.say([p("Opening My files…")], [], true);
-        return void (await this.mf.unlock());
-      }
+      if (!en) return await this.open(b);
       let last = false;
       try {
         const recover = new Promise<"recover">((r) => b.say([p("Open Sagebrush in a browser you already use. It asks there about this one."), p("Waiting for it…", "mfk-small")],
@@ -324,6 +324,7 @@ export class KeysUI {
         b.say([p("Waiting for your other browser…")], [{ label: "Cancel", run: () => b.close() }]);
         await en.approved({ ...opts, onCommit: () => { last = true; b.say([p("Your other browser is adding this one…")], [], true); } });
         this.keys.use(await en.finish({ pollMs: KEYS_UI.pollMs }));
+        await this.keys.undecide(false); // (a recovery begun here before that came to nothing)
         b.say([p("Opening My files…")], [], true);
         await this.mf.unlock();
       } finally { if (!last) await en.cancel().catch(() => {}); }
@@ -338,14 +339,6 @@ export class KeysUI {
   }
 
   private async recover(b: Box) {
-    // (before anything goes up from here, or is opened: who else could still open it)
-    const go = await this.mf.pause();
-    try { if (!(await this.recovered(b))) return; } finally { go(); }
-    (this.box ?? b).say([p("Opening My files…")]);
-    await this.mf.unlock();
-  }
-  /** Whether this browser is one of the account's now, and the others are as the person wants them. */
-  private async recovered(b: Box): Promise<boolean> {
     const m = await this.keys.chunk(), id = await this.keys.id();
     b.name("Use my recovery code");
     let made: Awaited<ReturnType<typeof m.DeviceKeys.recover>> | null = null;
@@ -353,12 +346,15 @@ export class KeysUI {
       const input = h("input", { type: "text", autocomplete: "off", spellcheck: false }) as HTMLInputElement;
       input.setAttribute("aria-label", "Recovery code");
       if ((await b.ask([p("For when you can't use any of your browsers. You get a new code: this one stops working."), input, ...(bad ? [p("That code doesn't open your files.", "mfk-bad")] : [])],
-        [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return false;
-      const typed = input.value;
+        [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return;
+      const typed = input.value, before = await this.keys.undecided();
+      // (from before the keys are here: nothing is opened or sent until it's said who else may open it)
+      await this.keys.undecide(true);
       try { made = await b.signedIn("Opening your files…", () => m.DeviceKeys.recover(typed, browserName(), id, (r) => m.openAll(r))); } catch (e) {
         // (another tab got there: this browser is one of the account's)
-        if (codeOf(e) === "exists") return true;
+        if (codeOf(e) === "exists") return await this.open(b);
         if (codeOf(e) !== "recovery_failed") throw e;
+        if (!before) await this.keys.undecide(false);
       }
     }
     const { keys, recoveryCode, confirm } = made;
@@ -376,10 +372,23 @@ export class KeysUI {
         await b.ask([p(wrong(e), "mfk-bad")], [{ label: "Go on", primary: true }]).catch(() => {});
       }
     }
-    // (a removal whose answer was lost is finished too)
-    if (await this.others(b, keys)) await this.keys.finish().catch((e) => console.warn("my files: keys", e));
-    return true;
+    await this.open(b);
   }
+  /** The end of every way in: which others stay is said first, where a recovery left that open. */
+  private async open(b: Box) {
+    if (await this.keys.undecided()) {
+      if (!this.keys.current) await this.keys.need();
+      const d = this.keys.current;
+      if (d) {
+        // (a removal whose answer was lost is finished too)
+        if (await this.others(b, d)) await this.keys.finish().catch((e) => console.warn("my files: keys", e));
+        await this.keys.undecide(false);
+      }
+    }
+    (this.box ?? b).say([p("Opening My files…")], [], true);
+    await this.mf.unlock();
+  }
+  private choose(): Promise<void> { return this.flow("Your other browsers", (b) => this.open(b)); }
   /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
    *  Whether any was asked to go. */
   private async others(b: Box, keys: Device): Promise<boolean> {

@@ -72,6 +72,8 @@ export type Need =
   | "approve"
   /** approved, and not yet added by the other browser */
   | "finishing"
+  /** in with the recovery code, and the person hasn't said yet which of the account's other browsers stay */
+  | "others"
   /** it was one of the account's browsers, and was removed */
   | "removed"
   /** the person confirms their sign-in */
@@ -180,6 +182,7 @@ const LOCKED: Record<Need, string> = {
   setup: "not in Cloud yet",
   approve: "not syncing yet: approve this browser",
   finishing: "not syncing yet: this browser is being added",
+  others: "not syncing yet: which of your other browsers stay?",
   removed: "not syncing: this browser was removed from your account",
   sign_in: "not syncing yet: confirm that it's you",
   unseen: "not syncing yet: open Sagebrush in a browser that has these files",
@@ -278,8 +281,6 @@ export class MyFiles {
   private observing = false;
   private claiming: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
-  /** how many ask this browser to wait (`pause`) */
-  private pauses = 0;
 
   constructor(h: MyFilesHost) {
     this.h = h;
@@ -349,15 +350,12 @@ export class MyFiles {
       // (nor when another account, or nobody, is signed in here by the time it's open)
       const left = () => { this.h.keys.close(); this.client.forget(); return this.waitFor(null); };
       if (this.away()) return await left();
-      if (await this.paused()) return this.wait();
       try { ({ vid, repo } = await this.h.keys.open(own ?? null)); } catch (e) {
         if (e instanceof NoKeys) { this.set({ state: "unavailable" }); return this.view; }
         const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await this.h.keys.need() : undefined;
         if (need === undefined) throw e;
         return await this.waitFor(need);
       }
-      // (asked to wait before the keys it was opened with were there)
-      if (await this.paused()) return this.wait();
       bound = await this.bindNow(me, vid);
       // (signed out meanwhile: it isn't one)
       if (!bound) return await left();
@@ -379,32 +377,6 @@ export class MyFiles {
     this.set({ state: "locked", need: need ?? undefined });
     if (need === "removed") await this.removed();
     this.retryStart(need === null || need === "finishing" ? MY_FILES.retryMs : 2 * MY_FILES.retryMs);
-    return this.view;
-  }
-
-  // ---- a recovery: nothing opened, or sent, until the person has said which other browsers stay
-  private get pauseLock() { return "sagebrush-myfiles-pause:" + this.h.ws.ws.name; }
-  private get locks(): LockManager | null { return this.h.locks === undefined ? (typeof navigator !== "undefined" ? navigator.locks ?? null : null) : this.h.locks; }
-  /** My files neither opens nor sends anything in this browser, in any tab, until the answer is called (or this tab goes):
-   *  taken before the keys are there. What was waiting is sent once it's opened after (`unlock`). */
-  async pause(): Promise<() => void> {
-    this.pauses++;
-    let free = () => {};
-    const { locks } = this;
-    if (locks) await new Promise<void>((got) => {
-      locks.request(this.pauseLock, { mode: "shared" }, () => new Promise<void>((r) => { free = r; got(); })).catch((e) => { console.warn("my files: pause", e); got(); });
-    });
-    let done = false;
-    return () => { if (done) return; done = true; this.pauses--; free(); };
-  }
-  private async paused(): Promise<boolean> {
-    if (this.pauses) return true;
-    const held = await this.locks?.query?.().catch(() => null);
-    return !!held?.held?.some((l) => l.name === this.pauseLock);
-  }
-  private wait(): MyFilesView {
-    this.set({ state: "locked" });
-    this.retryStart();
     return this.view;
   }
 
@@ -647,7 +619,7 @@ export class MyFiles {
     // (other tabs: the holder's state, and flush requests)
     this.post({ t: "view?" });
     // (the holder: one tab per browser, until it goes)
-    const { locks } = this;
+    const locks = this.h.locks === undefined ? (typeof navigator !== "undefined" ? navigator.locks : null) : this.h.locks;
     if (locks) {
       // (one of before is let go of at once: it comes before a tab's that waits to delete)
       const turn = (this.turn = {});
@@ -705,14 +677,14 @@ export class MyFiles {
    *  now; the view says what for. */
   private ensureRepo(): Promise<boolean> {
     const sync = this.sync;
-    if (!sync || this.clearing || this.pauses || this.away()) return Promise.resolve(false);
+    if (!sync || this.clearing || this.away()) return Promise.resolve(false);
     if (sync.unlocked) return Promise.resolve(true);
     if (Date.now() < this.keysAt) return Promise.resolve(false);
     return (this.opening ??= (async () => {
       let need: Need | null = null;
       try {
         const { repo } = await this.h.keys.open(sync.vid);
-        if (this.sync !== sync || this.clearing || this.away() || (await this.paused())) return false;
+        if (this.sync !== sync || this.clearing || this.away()) return false;
         sync.setRepo(repo);
         this.set({ need: undefined, ...(this.view.state === "locked" ? { state: "syncing" as const } : {}) });
         return true;

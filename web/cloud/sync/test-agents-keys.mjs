@@ -10,7 +10,7 @@
 //   - signed out: the copies go, what isn't in Cloud stays; signed in again it opens by itself, and after Forget this
 //     browser it has to be approved;
 //   - every browser lost: a third one with the recovery code; the others ticked, and removed, before it opens or sends
-//     anything, in any of its tabs; the old code
+//     anything, in any of its tabs, over a reload, a removal that fails and a sign-in given up; the old code
 //     opens nothing any more; a new code from the list of browsers;
 //   - a recovery that got no answer, stored later: in with it, and a new code asked for;
 //   - signed in long ago: asked to sign in again first; the code put off with Later is said until there is a saved one.
@@ -255,7 +255,10 @@ try {
     return { cloud: (await inCloud()) === before, first: await get(P, "/first.txt"), place: await P.ev(PLACE) };
   };
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
-  await press(c, "I saved it");
+  // (the page reloaded at the sheet: the list all the same; the code, which nobody saved, is asked for after)
+  await load(c, 2);
+  await sleep(3000); // (behind the other tab: asked once it's looked at)
+  await c.send("Page.bringToFront");
   await title(c, "Your other browsers");
   await has(c, "Keep all");
   under.push(await waits(c1), await waits(c));
@@ -295,6 +298,13 @@ try {
   await c.ev(`(fault = null, true)`);
   await press(c, "Try again");
   await c.until(`!!${DLG}?.querySelector("input[type=checkbox]")`, 30000);
+  // (…and reloaded at the list, twice, the same)
+  await load(c, 2);
+  await has(c, "Remove the ones you lost", 40000);
+  await load(c, 2);
+  await has(c, "Remove the ones you lost", 40000);
+  const back = [await waits(c), await c.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-e2e-others:")).length`)];
+  ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said: asked again, nothing opened or sent", back);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
@@ -303,12 +313,7 @@ try {
   await c1.send("Page.bringToFront");
   await saved(c1, 60000);
   await c.send("Page.bringToFront");
-  await note(c, /\d files are stored only in this browser/);
-  await act(c, "Move them to Cloud");
-  await c.until(`!/stored only/.test(${NOTE})`, 30000);
-  for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
-  await saved(c);
-  ok((await inCloud()) !== before && /saved/.test(await line(c1)), "c: …and what was written meanwhile goes up once it's chosen, its other tab open too", { c: await line(c), c1: await line(c1) });
+  ok((await c.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-e2e-others:")).length`)) === 0, "c: …said: it's kept no longer");
   await c1.send("Page.close");
   await title(a, "This browser was removed", 60000);
   ok((await get(a, "/first.txt")) === null, "a: removed with the rest, its copies gone");
@@ -336,6 +341,13 @@ try {
   await has(c, "Your new code works now");
   await press(c, "Done");
   ok(code3 !== code2, "c: a new recovery code, in use at once");
+  // (what was written while My files waited)
+  await note(c, /\d files are stored only in this browser/);
+  await act(c, "Move them to Cloud");
+  await c.until(`!/stored only/.test(${NOTE})`, 30000);
+  for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
+  await saved(c);
+  ok((await inCloud()) !== before, "c: …and what was written meanwhile goes up once it's chosen", { c: await line(c) });
 
   // ---- a new code whose request gets no answer: the old one can't be kept, and the person may not have the new one
   {
@@ -442,10 +454,13 @@ try {
     await gone(b);
     ok((await b.ev(`late()`)) === 201, "(the same in b)");
     await act(b, "Approve this browser");
+    await has(b, "Remove the ones you lost", 40000);
+    const shut = await get(b, "/first.txt");
+    await press(b, "Keep all");
     await saved(b, 60000);
     await gone(b);
     await note(b, /haven't saved a recovery code/);
-    ok((await get(b, "/first.txt")) === "from the first browser", "b: Approve this browser opens its files at once, and a recovery code is asked for");
+    ok(shut === null && (await get(b, "/first.txt")) === "from the first browser", "b: Approve this browser asks which other browsers stay, then opens its files, and a recovery code is asked for", shut);
   }
 
   // ---- a sign-in of before the last 15 minutes; and the code put off
