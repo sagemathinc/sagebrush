@@ -17,6 +17,7 @@ import type { PortableAssets } from "./assets";
 import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
 import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
+import { sourceOf } from "../fleet/store.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
 import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
@@ -328,13 +329,14 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // out this way.  (A burst in that moment still pushes it out, and it tries again: the limit on connections a minute
   // bounds how often.)  (A host's accept socket isn't counted: it opens only for a pipe that waits for it, by the pipe's secret id.)
   const waiting = new Map<PortableWebSocket, { person: boolean; who: string }>();
+  // (an IPv6 client by its /64, as the relay's own limits count it)
   type Waiting = { k?: string; state?: string; session?: string };
   const waits = (w: PortableWebSocket) => w.readyState === 1 && ["new", "checking"].includes((w.deserializeAttachment() as Waiting).state ?? "");
   const makeRoom = (ws: PortableWebSocket, ip: string) => {
     for (const w of waiting.keys()) if (!waits(w)) waiting.delete(w);
     const a = ws.deserializeAttachment() as Waiting;
     if (a.k === "accept" || !waits(ws)) return;
-    const person = a.session !== undefined, who = a.session ?? ip;
+    const person = a.session !== undefined, who = a.session ?? sourceOf(ip);
     waiting.set(ws, { person, who });
     const by = new Map<string, PortableWebSocket[]>();
     let all = 0;
