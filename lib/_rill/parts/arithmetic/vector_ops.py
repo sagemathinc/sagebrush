@@ -801,10 +801,10 @@ def modulus(z):                                                                 
 
 def beyond(sizes):
     """whether one of these is larger than a whole number of R's; None is none"""
-    for x in sizes:
-        if x is not None and x > LARGEST:
-            return True
-    return False
+    try:
+        return max(sizes, default=0) > LARGEST
+    except TypeError:
+        return max((x for x in sizes if x is not None), default=0) > LARGEST
 
 
 def r_abs(sess, call, args):                                                        # [50]
