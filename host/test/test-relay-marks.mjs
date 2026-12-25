@@ -94,12 +94,12 @@ await Promise.all([
     for (let i = 0; i < 5; i++) p.c.send(new Uint8Array(60_000));
     let t; do t = await p.hs.next(); while (t && typeof t !== "string");
     ok(isMark(t), "an end that takes part is asked, though the other doesn't", t);
-    p.hs.send(t); p.c.send("after");
-    ok(await p.hs.next() === "after", "…and its answer brings it nothing more");
+    p.hs.send(t); p.c.send(new Uint8Array(7));
+    ok((await p.hs.next())?.length === 7, "…and its answer brings it nothing more");
     p.hs.send(t); p.hs.send("mine");
     ok(await p.c.next() === t && await p.c.next() === "mine", "the answer itself isn't passed on; the same text again is (nobody waits for it now)");
-    p.c.send(JSON.stringify({ t: "mark", v: "x" }));
-    ok(await p.hs.next() === JSON.stringify({ t: "mark", v: "x" }), "what an end that doesn't take part says is passed on, whatever it is");
+    p.c.send(JSON.stringify({ t: "mark", v: "x" })); p.c.send(JSON.stringify({ t: "read", n: 1e9, max: 1e9 })); p.c.send(new Uint8Array(8));
+    ok((await p.hs.next())?.length === 8, "an end that takes part gets no text the other side wrote, whether that one takes part or not");
     const q = await H.pipe({}, {});
     for (let i = 0; i < 20; i++) q.hs.send(new Uint8Array(60_000));
     q.hs.send("end");

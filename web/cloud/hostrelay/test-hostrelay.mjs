@@ -877,7 +877,11 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       await sleep(1500); a.send("end"); await r.done;
       ok(r.bytes === n && c.closed === null, "one that answers stays, though nothing more is sent for longer than that", [r.bytes, n, c.closed]);
       c.send(JSON.stringify({ t: "mark", v: "x" }));
-      ok((await a.next()) === JSON.stringify({ t: "mark", v: "x" }), "a text that isn't the answer waited for is passed on");
+      ok((await a.next()) === JSON.stringify({ t: "mark", v: "x" }), "a text that isn't the answer waited for goes to an end that doesn't take part");
+      const both = await open({}, {}, READS);
+      both.c.send(JSON.stringify({ t: "read", n: 1e9, max: 1e9 })); both.c.send(new Uint8Array(8));
+      ok((await both.a.next())?.length === 8, "…and never to one that does");
+      both.h.L.close();
       const q = await open({}, {}, {}); fill(q.a, 1.2 * MiB); q.a.send("end");
       const all = []; do all.push(await q.c.next()); while (all.at(-1) && all.at(-1) !== "end");
       ok(all.length === 22, "ends that don't take part get nothing added", all.length);

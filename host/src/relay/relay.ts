@@ -142,6 +142,8 @@ export function startRelay(o: RelayOptions) {
   /** Forward one message, unless too much waits for its reader, or for this host's readers in all: the pipe with the most
    *  waiting is closed then. */
   function forward(p: Pipe, to: Sock, m: string | Uint8Array, up: boolean) {
+    // (an end that takes part gets no text but the relay's own: marks.ts)
+    if (typeof m === "string" && p.reads[up ? "host" : "client"]) return;
     p.last = Date.now();
     if (up) p.up += size(m); else p.down += size(m);
     const n = size(m), r = to.send(m);

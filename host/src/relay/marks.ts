@@ -1,7 +1,8 @@
 // How much of what a relay sent an end has read, for an end that takes part ("reads":1 in its connect or accept).
 // A socket's own count of what waits says only what this machine's buffers hold, and a Cloudflare Worker's socket has
 // none. So the relay puts a mark into the stream, a text frame the end sends straight back: what was sent before the mark
-// has then been read. (A pipe's own messages are binary Noise frames, so a text frame is only ever the relay's.)
+// has then been read. A pipe's own messages are binary Noise frames, and the relay passes no text frame from the other side
+// on to an end that takes part: so a text frame such an end gets is always the relay's.
 //   relay to an end that reads:  {"t":"mark","v":"<random>"}, and the end's answer: the same text. One at a time.
 //   relay to a sender, when both ends take part:  {"t":"read","n":N,"max":M}: of what it sent since the pipe opened
 //   (after its connect or accept), N bytes are read, and it keeps at most M more on the way. The newest one holds. The

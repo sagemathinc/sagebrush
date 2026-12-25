@@ -403,7 +403,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   forward(client: WebSocket, m: string | ArrayBuffer, up: boolean, hostSide?: WebSocket) {
     const ca = this.att(client) as ConnAtt;
     const to = up ? hostSide ?? this.hostSideOf(ca.pipe!) : client;
-    if (!to) return;
+    // (an end that takes part gets no text but the relay's own: marks.ts)
+    if (!to || (typeof m === "string" && ca.reads?.[up ? "host" : "client"])) return;
     try { to.send(m); } catch { void this.endPipe(ca.pipe!, 1011, "send failed"); return; }
     const n = size(m), dir = up ? "up" : "down";
     const now: ConnAtt = { ...ca, last: Date.now(), up: (ca.up ?? 0) + (up ? n : 0), down: (ca.down ?? 0) + (up ? 0 : n) };
