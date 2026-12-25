@@ -101,6 +101,7 @@ function leg(ws) {
     return L.closed;
   };
   L.close = (code = 1000) => { try { ws.close(code, "bye"); } catch {} };
+  L.closeBare = () => ws.close();
   return L;
 }
 async function dial(path, headers = {}) {
@@ -247,6 +248,14 @@ const tokB = (await newToken(cb, "host B")).body;
   ok(await a.leg.next() === "ping", "text client to host, as it is");
   c.leg.close();
   ok((await a.leg.closedWith()) !== null, "one side's close closes the other");
+  // (a close without a code is 1005 to the relay, which no close may carry: answered all the same)
+  for (const side of ["client", "host"]) {
+    const c1 = await connect(id, { cookie: ca }), a1 = await accept(s, id, (await h.L.json())?.pipe);
+    c1.leg.send("x"); await a1.leg.next();
+    (side === "client" ? c1 : a1).leg.closeBare();
+    const got = [await c1.leg.closedWith(), await a1.leg.closedWith()];
+    ok(got.every((x) => x !== null), `a ${side} closes without a code: both sides are closed`, got);
+  }
   await sleep(100);
   const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
   ok(use && use.pipes >= 1 && use.bytes_up >= 26 && use.bytes_down >= 3, "the pipe is metered to the host's account, per day", use);
