@@ -105,6 +105,7 @@ async function setup(extra) {
   const socket = makeSocket(fetchAt, SITE, (id) => id.slice(id.indexOf("_") + 1));
   const post = (cookie, path, body) => fetchAt(SITE, path, { method: "POST", headers: { cookie, origin: SITE, "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
   const hello = async (s, device) => {
+    if (s.status !== 101) throw new Error(`${device}: its socket was refused (${s.status})`);
     s.send({ t: "hello", v: 3, device, name: "test", index_after: 0 });
     const w = await s.next((m) => m.t === "welcome" || m.t === "error");
     await s.next((m) => m.t === "index");
@@ -116,6 +117,21 @@ async function setup(extra) {
   };
   const atGate = (name, pending) => Promise.race([reached.get(name).promise, pending.then(() => { throw new Error("sign-out missed " + name); })]);
   return { mf, db, fetchAt, socket, post, hello, gs, atGate };
+}
+/** What `open` makes: sessions that end at the earliest `ends` s from now, and their sockets. A machine that stalls past
+ * that end finds them refused or closed, which says nothing about the server: `open` is then run again, its sessions
+ * new. A failure before the end is thrown as it is. */
+async function inTime(ends, open) {
+  for (let i = 1; ; i++) {
+    const late = nowS() + ends;
+    try {
+      const made = await open();
+      if (nowS() < late) return made;
+      if (i === 5) throw new Error(`sockets opened too late 5 times: their sessions end after ${ends} s`);
+    } catch (e) {
+      if (nowS() < late || i === 5) throw e;
+    }
+  }
 }
 const sessionHash = (cookie) => sha(cookie.split("=")[1]);
 /** One snapshot at the response, before waiting for any client. Check the record and the sockets separately:
@@ -147,8 +163,11 @@ function batch(doc, epoch, patches, extra = {}) {
   const st = await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: long, origin: SITE } })).json();
   ok(st.limit_bytes === 1 << 24 || st.available === true, `the local plan is the account's (${JSON.stringify(st).slice(0, 160)})`);
 
-  const short = await session(db, X, 3);
-  const a = await socket(short), b = await socket(long);
+  const { short, a, b } = await inTime(3, async () => {
+    const short = await session(db, X, 3);
+    const a = await socket(short), b = await socket(long);
+    return { short, a, b };
+  });
   ok(a.status === 101 && b.status === 101, "both sockets open");
   ok((await hello(a, "device-dl-aaaa"))?.t === "welcome" && (await hello(b, "device-dl-bbbb"))?.t === "welcome", "both say hello");
   // (inside a's end: a is told of b's commit)
@@ -177,9 +196,12 @@ function batch(doc, epoch, patches, extra = {}) {
   ok(a.closed === 4411, `and the socket is closed to connect again, 4411 (got ${a.closed})`);
 
   // (a message sent past its end, the session gone from D1: refused as revoked)
-  const short2 = await session(db, X, 2);
-  const c = await socket(short2);
-  await hello(c, "device-dl-cccc");
+  const { short2, c } = await inTime(2, async () => {
+    const short2 = await session(db, X, 2);
+    const c = await socket(short2);
+    await hello(c, "device-dl-cccc");
+    return { short2, c };
+  });
   await sleep(2600);
   c.send({ t: "pull_index", req: 1, after: 0 });
   await c.whenClosed();
@@ -188,9 +210,12 @@ function batch(doc, epoch, patches, extra = {}) {
   ok(!c.queue.some((m) => m.t === "revoked"), "past its end, even the revocation is not sent: closed with no frame");
 
   // (a message sent past the socket's stored end, the session moved meanwhile by a request elsewhere: carried on)
-  const moving = await session(db, X, 3);
-  const d = await socket(moving);
-  await hello(d, "device-dl-dddd");
+  const { moving, d } = await inTime(3, async () => {
+    const moving = await session(db, X, 3);
+    const d = await socket(moving);
+    await hello(d, "device-dl-dddd");
+    return { moving, d };
+  });
   // (activity elsewhere moves the session's end, as another socket's or request's touch would: here written into D1)
   const h = sha(moving.split("=")[1]);
   await db.prepare("UPDATE sessions SET abs_expires = ?2 + 86400, last_used = ?2, expires = ?2 + idle_s WHERE token_hash = ?1").bind(h, nowS()).run();
@@ -216,10 +241,13 @@ function batch(doc, epoch, patches, extra = {}) {
   const made = await a.ask(batch(doc, 1, [[1, pid(1, "clientDL01"), [], "seed"]], { kind: "board" }));
   ok(made?.batch?.seq === 1, `(a document to attach to: ${JSON.stringify(made)?.slice(0, 120)})`);
   const docPath = (t) => `/api/sync/v1/doc/${hashOf(W)}/${doc}?ticket=${t}`;
-  const short = await session(db, W, 4);
-  const as = await socket(short);
-  await hello(as, "device-dd-ssss");
-  const dS = await socket(short, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
+  const { short, as, dS } = await inTime(4, async () => {
+    const short = await session(db, W, 4);
+    const as = await socket(short);
+    await hello(as, "device-dd-ssss");
+    const dS = await socket(short, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
+    return { short, as, dS };
+  });
   const dL = await socket(long, SITE, docPath((await a.ask({ t: "ticket", doc })).ticket));
   ok(dS.status === 101 && dL.status === 101, "both document sockets open");
   dL.send({ t: "presence", state: { cursor: [1, 1] } });
@@ -283,10 +311,13 @@ function batch(doc, epoch, patches, extra = {}) {
   const docPath = (t) => `/api/sync/v1/doc/${hashOf(W)}/${doc}?ticket=${t}`;
   // (a document socket past its stored end, its session moved on by activity elsewhere: the write it sends then is
   // decided on the moved end, which the recheck reads, and the forward carries that end, not the socket's old one)
-  const { cookie: dw, dueATouch: dueW } = await nearEnd(db, W, 2);
-  const aw = await socket(dw);
-  await hello(aw, "device-mw-wwww");
-  const dW = await socket(dw, SITE, docPath((await aw.ask({ t: "ticket", doc })).ticket));
+  const { dw, dueW, aw, dW } = await inTime(2, async () => {
+    const { cookie: dw, dueATouch: dueW } = await nearEnd(db, W, 2);
+    const aw = await socket(dw);
+    await hello(aw, "device-mw-wwww");
+    const dW = await socket(dw, SITE, docPath((await aw.ask({ t: "ticket", doc })).ticket));
+    return { dw, dueW, aw, dW };
+  });
   // (its client claimed before the end, so the write is the first message the socket sends after it)
   const wc = await dW.ask({ t: "doc_claim", doc, epoch: 1, client: "clientMW0W" });
   await dueW();
@@ -307,10 +338,13 @@ function batch(doc, epoch, patches, extra = {}) {
   const Y = crypto.randomUUID();
   const long = await session(db, Y, 3600);
   await post(long, "/api/sync/v1/enable", {});
-  const sA = await session(db, Y, 3), sB = await session(db, Y, 6);
-  const a = await socket(sA), b = await socket(sB);
-  await hello(a, "device-al-aaaa");
-  await hello(b, "device-al-bbbb");
+  const { sA, sB, a, b } = await inTime(3, async () => {
+    const sA = await session(db, Y, 3), sB = await session(db, Y, 6);
+    const a = await socket(sA), b = await socket(sB);
+    await hello(a, "device-al-aaaa");
+    await hello(b, "device-al-bbbb");
+    return { sA, sB, a, b };
+  });
   // (b's end moved by activity elsewhere while both are silent: the alarm at b's old end finds it in D1 and keeps it)
   await db.prepare("UPDATE sessions SET abs_expires = ?2 + 86400, last_used = ?2, expires = ?2 + idle_s WHERE token_hash = ?1").bind(sha(sB.split("=")[1]), nowS()).run();
   await sleep(4200);
@@ -331,12 +365,16 @@ async function heldAccount(extra, what, wantClose) {
   const X = crypto.randomUUID();
   const long = await session(db, X, 3600);
   await post(long, "/api/sync/v1/enable", {});
-  const short = await session(db, X, 3);
-  const a = await socket(short);
-  await hello(a, "device-hd-aaaa");
+  const { short, a } = await inTime(3, async () => {
+    const short = await session(db, X, 3);
+    const a = await socket(short);
+    await hello(a, "device-hd-aaaa");
+    return { short, a };
+  });
   await sleep(600);
   a.send({ t: "ops", req: 9, ops: [op(1, "/held")] });
-  await sleep(5000);
+  // (the close is awaited, not slept for: a slow box closes later, never differently)
+  await a.whenClosed();
   ok(!a.queue.some((m) => m.req === 9 && m.t === "ack"), `${what}: the account socket's message is not answered`);
   ok(a.closed === wantClose, `${what}: the socket is closed ${wantClose} (got ${a.closed})`);
   // (and it had no effect: the folder isn't in the account's index, read by a fresh socket with nothing held)
@@ -350,9 +388,12 @@ await heldAccount({ SYNC_TEST_SESSION_HOLD_MS: "2600", SYNC_TEST_SESSION_FAIL: "
   const X = crypto.randomUUID();
   const long = await session(db, X, 3600);
   await post(long, "/api/sync/v1/enable", {});
-  const short = await session(db, X, 3);
-  const a = await socket(short);
-  await hello(a, "device-se-aaaa");
+  const { short, a } = await inTime(3, async () => {
+    const short = await session(db, X, 3);
+    const a = await socket(short);
+    await hello(a, "device-se-aaaa");
+    return { short, a };
+  });
   await sleep(600);
   a.send({ t: "ops", req: 9, ops: [op(1, "/held-effect")] });
   await sleep(4500);
@@ -374,10 +415,13 @@ async function heldDoc(extra, what) {
   await a.ask(batch(doc, 1, [[1, pid(1, "clientHL01"), [], "seed"]], { kind: "board" }));
   const docPath = (t) => `/api/sync/v1/doc/${hashOf(W)}/${doc}?ticket=${t}`;
   const dL = await socket(long, SITE, docPath((await a.ask({ t: "ticket", doc })).ticket));
-  const short = await session(db, W, 3);
-  const as = await socket(short);
-  await hello(as, "device-hl-ssss");
-  const dS = await socket(short, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
+  const { short, as, dS } = await inTime(3, async () => {
+    const short = await session(db, W, 3);
+    const as = await socket(short);
+    await hello(as, "device-hl-ssss");
+    const dS = await socket(short, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
+    return { short, as, dS };
+  });
   // (the recheck interval set only now, by the next message's clock: dS's attachment was checked at its upgrade)
   await sleep(900);
   dL.queue.splice(0);
@@ -436,9 +480,12 @@ async function nearEnd(db, account, ends) {
   const r2 = await a.ask({ t: "pull_index", after: 0 });
   ok(r2?.t === "index" && a.closed === null, "past the old idle end, the renewed socket is still answered and open");
   // (a silent socket: its session aged the same way, nothing sent; the alarm closes it at its end and never renews it)
-  const { cookie: q, row: rowB, dueATouch: dueB } = await nearEnd(db, X, 3);
-  const b = await socket(q);
-  await hello(b, "device-it-bbbb");
+  const { q, rowB, dueB, b } = await inTime(3, async () => {
+    const { cookie: q, row: rowB, dueATouch: dueB } = await nearEnd(db, X, 3);
+    const b = await socket(q);
+    await hello(b, "device-it-bbbb");
+    return { q, rowB, dueB, b };
+  });
   await dueB();
   const b0 = await rowB();
   await sleep(4500);
@@ -450,13 +497,16 @@ async function nearEnd(db, account, ends) {
   await hello(own, "device-it-oooo");
   await own.ask(batch(doc, 1, [[1, pid(1, "clientIT01"), [], "seed"]], { kind: "board" }));
   const docPath = (t) => `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${t}`;
-  const ds = await session(db, X, 3600);
-  const { cookie: dq, row: rowQ, dueATouch: dueQ } = await nearEnd(db, X, 3);
-  const as = await socket(ds), aq = await socket(dq);
-  await hello(as, "device-it-dsss");
-  await hello(aq, "device-it-dqqq");
-  const dS = await socket(ds, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
-  const dQ = await socket(dq, SITE, docPath((await aq.ask({ t: "ticket", doc })).ticket));
+  const { ds, dq, rowQ, dueQ, as, aq, dS, dQ } = await inTime(3, async () => {
+    const ds = await session(db, X, 3600);
+    const { cookie: dq, row: rowQ, dueATouch: dueQ } = await nearEnd(db, X, 3);
+    const as = await socket(ds), aq = await socket(dq);
+    await hello(as, "device-it-dsss");
+    await hello(aq, "device-it-dqqq");
+    const dS = await socket(ds, SITE, docPath((await as.ask({ t: "ticket", doc })).ticket));
+    const dQ = await socket(dq, SITE, docPath((await aq.ask({ t: "ticket", doc })).ticket));
+    return { ds, dq, rowQ, dueQ, as, aq, dS, dQ };
+  });
   // (its account socket closed: only the document object's alarm can read, or touch, this session from here on)
   aq.ws.close();
   // (each document socket's attachment end is its ticket's: aged before the tickets is what they carry, so age after,
@@ -479,10 +529,13 @@ async function nearEnd(db, account, ends) {
   ok(dQ.closed === null, `the silent document socket, its end moved elsewhere, is kept by the alarm (${dQ.closed})`);
   // (a silent document socket at its absolute end, its account socket closed: the document's own alarm closes it,
   // with no message from anyone)
-  const dz = await session(db, X, 3);
-  const az = await socket(dz);
-  await hello(az, "device-it-dzzz");
-  const dZ = await socket(dz, SITE, docPath((await az.ask({ t: "ticket", doc })).ticket));
+  const { dz, az, dZ } = await inTime(3, async () => {
+    const dz = await session(db, X, 3);
+    const az = await socket(dz);
+    await hello(az, "device-it-dzzz");
+    const dZ = await socket(dz, SITE, docPath((await az.ask({ t: "ticket", doc })).ticket));
+    return { dz, az, dZ };
+  });
   az.ws.close();
   await sleep(4500);
   // (the close is checked where the server sees it: Miniflare doesn't always deliver a document socket's server-side
@@ -502,10 +555,13 @@ async function nearEnd(db, account, ends) {
   const X = crypto.randomUUID();
   const long = await session(db, X, 3600);
   await post(long, "/api/sync/v1/enable", {});
-  const s1 = await session(db, X, 2), s2 = await session(db, X, 3);
-  const a1 = await socket(s1), a2 = await socket(s2);
-  await hello(a1, "device-ex-aaaa");
-  await hello(a2, "device-ex-bbbb");
+  const { s1, s2, a1, a2 } = await inTime(2, async () => {
+    const s1 = await session(db, X, 2), s2 = await session(db, X, 3);
+    const a1 = await socket(s1), a2 = await socket(s2);
+    await hello(a1, "device-ex-aaaa");
+    await hello(a2, "device-ex-bbbb");
+    return { s1, s2, a1, a2 };
+  });
   const end2 = (await db.prepare("SELECT expires FROM sessions WHERE token_hash = ?1").bind(sha(s2.split("=")[1])).first()).expires * 1000;
   const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
   const acct = ns.get(ns.idFromName("acct:" + hashOf(X)));
@@ -519,12 +575,15 @@ async function nearEnd(db, account, ends) {
   const doc = "abababab0101";
   await own.ask(batch(doc, 1, [[1, pid(1, "clientEX01"), [], "seed"]], { kind: "board" }));
   const docPath = (t) => `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${t}`;
-  const t1 = await session(db, X, 2), t2 = await session(db, X, 3);
-  const b1 = await socket(t1), b2 = await socket(t2);
-  await hello(b1, "device-ex-dddd");
-  await hello(b2, "device-ex-eeee");
-  const d1 = await socket(t1, SITE, docPath((await b1.ask({ t: "ticket", doc })).ticket));
-  const d2 = await socket(t2, SITE, docPath((await b2.ask({ t: "ticket", doc })).ticket));
+  const { t1, t2, b1, b2, d1, d2 } = await inTime(2, async () => {
+    const t1 = await session(db, X, 2), t2 = await session(db, X, 3);
+    const b1 = await socket(t1), b2 = await socket(t2);
+    await hello(b1, "device-ex-dddd");
+    await hello(b2, "device-ex-eeee");
+    const d1 = await socket(t1, SITE, docPath((await b1.ask({ t: "ticket", doc })).ticket));
+    const d2 = await socket(t2, SITE, docPath((await b2.ask({ t: "ticket", doc })).ticket));
+    return { t1, t2, b1, b2, d1, d2 };
+  });
   b1.ws.close();
   b2.ws.close();
   const dEnd2 = (await db.prepare("SELECT expires FROM sessions WHERE token_hash = ?1").bind(sha(t2.split("=")[1])).first()).expires * 1000;
@@ -597,10 +656,13 @@ async function nearEnd(db, account, ends) {
   await hello(a, "device-lm-aaaa");
   const doc = "5555cccc9999";
   await a.ask(batch(doc, 1, [[1, pid(1, "clientLM01"), [], "seed"]], { kind: "board" }));
-  const short = await session(db, X, 4);
-  const b = await socket(short);
-  await hello(b, "device-lm-bbbb");
-  const d = await socket(short, SITE, `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${(await b.ask({ t: "ticket", doc })).ticket}`);
+  const { short, b, d } = await inTime(4, async () => {
+    const short = await session(db, X, 4);
+    const b = await socket(short);
+    await hello(b, "device-lm-bbbb");
+    const d = await socket(short, SITE, `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${(await b.ask({ t: "ticket", doc })).ticket}`);
+    return { short, b, d };
+  });
   const got = [];
   d.ws.addEventListener("message", (e) => got.push(JSON.parse(e.data)));
   ok((await d.ask({ t: "doc_claim", doc, epoch: 1, client: "clientLM02" }))?.t === "ack", "(a document socket of a session about to end, its client claimed)");
