@@ -1,0 +1,12 @@
+I*sqrt(2)*w | a*w
+2*I*sqrt(2)*w | 2*a*w
+w^2 - 3*I*sqrt(2)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(2)*w is a*w | True
+I*sqrt(6)*w | a*w
+2*I*sqrt(6)*w | 2*a*w
+w^2 - 3*I*sqrt(6)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(6)*w is a*w | True
+I*sqrt(3)*w | a*w
+2*I*sqrt(3)*w | 2*a*w
+w^2 - 3*I*sqrt(3)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(3)*w is a*w | True
