@@ -42,8 +42,8 @@ export function codexCatalog(out: string): ModelChoice[] {
     }));
 }
 
-/** What a turn with nothing chosen runs on, asked of the programs themselves: their own configuration (the person's
- *  config.toml, settings) counts, and none of it needs a model or uses a token. */
+/** What a turn with nothing chosen runs on, asked of the programs themselves: for Codex the person's config.toml
+ *  counts, for Claude Code it's its own level for the model. None of it needs a model or uses a token. */
 type Ask = { bin: string; env?: Record<string, string | undefined>; cwd?: string };
 const ASK_MS = 30_000;
 const isWord = (x: unknown): x is string => typeof x === "string" && validOption(x);
@@ -92,10 +92,11 @@ export async function askCodexDefaults(o: Ask): Promise<CodexDefaults> {
   });
   return d;
 }
-/** Claude Code's thinking level for each of the models offered, as its settings have it. */
+/** Claude Code's own thinking level for each of the models offered. No folder's settings are read for it; an effortLevel
+ *  in the person's settings.json doesn't count, neither here nor for a chat the host runs (2.1.354). */
 export async function askClaudeLevels(o: Ask, models = CLAUDE_CHOICES.map((m) => m.slug)): Promise<Record<string, string>> {
   const levels: Record<string, string> = {};
-  const argv = [o.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--settings", JSON.stringify({ disableAllHooks: true }), "--model", models[0]];
+  const argv = [o.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "user", "--settings", JSON.stringify({ disableAllHooks: true }), "--model", models[0]];
   await talk(argv, o, (m) => (m.type === "control_response" ? m.response?.request_id : undefined), async (_say, ask) => {
     let n = 0;
     const control = (request: unknown) => { const request_id = `models-${++n}`; return ask(request_id, { type: "control_request", request_id, request }).then((m) => (m?.response?.subtype === "success" ? m.response.response : null)); };
@@ -118,7 +119,7 @@ const readKnown = (file?: string): Known => {
     return { codex: (Array.isArray(j.codex) ? j.codex : []).filter((m: any) => isWord(m?.slug)).slice(0, MAX_CODEX_MODELS).map(one), claude: levels(j.claude), ...(isWord(d?.model) ? { codexDefault: { model: d.model, name: String(d.name ?? d.model).slice(0, 60), ...(isWord(d.effort) ? { effort: d.effort } : {}) } } : {}) };
   } catch { return { codex: [], claude: {} }; }
 };
-/** …and asked again when this old (a model may come out, or the person change their settings) */
+/** …and asked again when this old (a model may come out, or the person change Codex's configuration) */
 const FRESH_MS = 3600_000;
 
 export type ChoicesOptions = {

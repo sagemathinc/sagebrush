@@ -169,11 +169,13 @@ chosen since, the process is kept, on the model `/model` switched it to.
 ## What runs when nothing is chosen
 
 `chat.models` says it: `claude.models[].defaultEffort`, `codex.default` (`{model, name, effort?}`) and
-`codex.models[].defaultEffort`. The programs themselves are asked (`src/agents/models.ts`), so the person's own settings
-count, with no model called: `codex app-server`'s `model/list` and `config/read`, and Claude Code's `get_settings` for
-each model offered. The answers are kept in `models.json` in the host's folder and given at once; the programs are asked
-again behind that, at the first ask after a start and then hourly, and a different answer is told to every client
-(`chat.models`). What a program doesn't say isn't there.
+`codex.models[].defaultEffort`. The programs themselves are asked (`src/agents/models.ts`), with no
+model called: `codex app-server`'s `model/list` and `config/read`, so the person's `config.toml` counts, and Claude
+Code's `get_settings` for each model offered (no folder's settings are read for it). Claude Code answers with its own
+level for the model, and runs a chat on it: an `effortLevel` in the person's `settings.json` doesn't count for the way
+the host runs it (2.1.354). The answers are kept in `models.json` in the host's folder and given at once; the programs
+are asked again behind that, at the first ask after a start and then hourly, and a different answer is told to every
+client (`chat.models`). What a program doesn't say isn't there.
 
 Codex keeps what a turn chose (its model, its thinking level, the level for another model too) for the thread's next
 turns. When the person goes back to no choice, the host names the default in the turn itself, so the default is what runs.

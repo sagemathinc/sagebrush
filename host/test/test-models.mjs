@@ -25,6 +25,8 @@ const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n")
   const l = await askClaudeLevels({ bin: claude, env: { ...process.env } });
   ok(l["claude-opus-5-6"] === "medium" && l["claude-haiku-5-5"] === "low" && Object.keys(l).length === 4, "Claude Code: the thinking level of each model offered", l);
   ok(!logged().some((x) => x.turnStart || x.text), "…and no model is asked anything");
+  const by = logged().filter((x) => x.argv?.includes("-p")).map((x) => x.argv);
+  ok(by.length === 1 && by.every((a) => a[a.indexOf("--setting-sources") + 1] === "user" && a.includes("--strict-mcp-config") && JSON.parse(a[a.indexOf("--settings") + 1]).disableAllHooks === true), "…with none of a folder's settings, no hook and no MCP server", by);
   const none = await askCodexDefaults({ bin: "/bin/false" }).catch(() => ({ levels: {} }));
   ok(!none.model && !Object.keys(none.levels).length && Object.keys(await askClaudeLevels({ bin: "/bin/cat" })).length === 0, "a program that doesn't say: not known, never a guess", none);
 }
