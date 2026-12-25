@@ -23,8 +23,9 @@ _SINGLE_STEPS_WORK = 20_000_000
 def nchoosek_(n, k):
     kcls = class_(k)
     k = _m._int_arg(k)
-    if _numel(n) == 1:
-        ncls = class_(n)
+    ncls = class_(n)
+    # (one char, logical or complex value is a set of one choice: a count is a real number)
+    if _numel(n) == 1 and ncls not in ("char", "logical") and not np.any(np.imag(_m._arr(n))):
         # (the classes first: an error that depends on them only comes before any work)
         if ncls != kcls and "double" not in (ncls, kcls):
             raise _err("nchoosek: N and K must be the same class, or one of them double.")
@@ -54,13 +55,15 @@ def nchoosek_(n, k):
         except OverflowError:
             raise _err("nchoosek: the result, about 2^%d, is outside %s's range: not supported in Sagebrush." % (c.bit_length() - 1, cls))
         return _finish(np.array([[f]]), "single") if cls == "single" else f
-    v = list(_m._arr(n).reshape(-1))
     import itertools
-    combos = list(itertools.combinations(range(len(v)), k))
-    out = np.array([[float(v[i]) for i in c] for c in combos], dtype=np.float64).reshape((len(combos), k))
-    # (the combinations of v's elements keep v's class: nchoosek(uint16([10 20 30]), 2) is uint16)
-    cls = class_(n)
-    return _m._convert(_unmat(out), cls) if cls in _m._INTS or cls == "single" else _unmat(out)
+    if k < 0:
+        raise _err("nchoosek: K must be a nonnegative integer.")
+    if len(_dims(n)) > 2 or min(_dims(n)) > 1:
+        raise _err("nchoosek: the choices must be a vector.")
+    v = _m._arr(n).reshape(-1)
+    # (row by row the combinations of v's elements, of v's class: nchoosek('abc', 2) is char, complex values stay so)
+    at = np.array(list(itertools.combinations(range(v.size), k)), dtype=np.int64).reshape((-1, k) if k else (1, 0))
+    return _m._unmat_like(v[at], n)
 
 
 @_bi("rat")
@@ -536,6 +539,11 @@ def histc_n(nargout, x, edges, *rest):
     return [counts, _box(_m._contig(ind))]
 
 
+def _spacing(x):
+    """a scalar spacing's value, real or complex"""
+    return _farr(x).reshape(-1).tolist()[0] if _isnumlike(x) and _m._arr(x).dtype.kind == "c" else _scalar(x)
+
+
 @_bs("trapz")
 def trapz_n(*args):
     """trapz(Y), trapz(X, Y), trapz(Y, dim), trapz(X, Y, dim): the trapezoidal rule along dim
@@ -577,7 +585,7 @@ def trapz_n(*args):
             with np.errstate(over="ignore", invalid="ignore"):
                 q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
-                q = _scalar(x) * q
+                q = _spacing(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
             with np.errstate(over="ignore", invalid="ignore"):
@@ -607,7 +615,7 @@ def _trapz_single(A, x, n, ys, xs):
         # (d times the halved sum, trapz(Y): MathWorks' trapz page makes trapz(X, Y) X*trapz(Y)
         # for a scalar X, finite where d times the sum would overflow, and nonzero where d / 2
         # would underflow)
-        return half if x is None else R(_scalar(x) * half)
+        return half if x is None else R(_spacing(x) * half)
     dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
     if xs:
         dx = R(dx)
@@ -803,6 +811,15 @@ def _hermite(x, y, d, q, k=None):
         k = min(max(k, 0), n - 2)
     h = x[k + 1] - x[k]
     t = (q - x[k]) / h
+    if t < 0 or t > 1:
+        # (outside the piece: in powers of t, whose coefficients are 0 for a piece that is a straight line; the basis
+        # below has terms that grow as t^3 and cancel)
+        s = (y[k + 1] - y[k]) / h
+        e0, e1 = d[k] - s, d[k + 1] - s
+        if max(abs(e0), abs(e1)) <= 2.0 ** -49 * abs(s):
+            # (slopes within the chord's rounding: the line, as _cubic_coefs has it)
+            return y[k] + (q - x[k]) * s
+        return ((e0 + e1) * h * t - (2 * e0 + e1) * h) * t * t + d[k] * h * t + y[k]
     h00 = (1 + 2 * t) * (1 - t) ** 2
     h10 = t * (1 - t) ** 2
     h01 = t * t * (3 - 2 * t)

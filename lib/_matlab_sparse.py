@@ -1260,8 +1260,11 @@ _SPARSE_OUT = {
     "var": (0,), "dot": (0,), "circshift": (0,), "rot90": (0,), "permute": (0,), "squeeze": (0,),
     "blkdiag": (0,), "sort": (0,), "unique": (0,), "sum": (0,), "any": (0,), "all": (0,), "mean": (0,),
     "diag": (0,), "tril": (0,), "triu": (0,), "repmat": (0,), "reshape": (0,),
+    "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
+# (those whose later arguments are counts, a dimension or columns)
+_DATA_ONLY = {"sortrows", "repelem", "fftshift", "ifftshift", "bounds"}
 _SPARSE_OUT_FN = {}
 
 
@@ -1307,6 +1310,8 @@ def _sparse_out(name):
             keep = (1,)  # ([C, R] = qr(S, B): C = Q'*B is full for a full B)
         multi = type(r) is list
         outs = r if multi else [r]
+        if name in _DATA_ONLY and type(args[0]) is not Sparse:
+            keep = ()  # (a sparse count, dimension or column beside full data)
         outs = [from_full(o) if k in keep and _m._isnumlike(o) and _m.class_(o) in ("double", "single", "logical")
                 and len(_m._dims(o)) == 2 else o for k, o in enumerate(outs)]
         return outs if multi else outs[0]
@@ -2086,6 +2091,18 @@ def _normest_b(nargout, S, tol=None):
     the unit vector along ones (or, should S annihilate that, along the
     column of S with the largest norm); MATLAB documents no start, so the
     count can differ from MATLAB's"""
+    if _m.class_(S) == "single":
+        # (computed in double, the estimate then single)
+        r = _normest_b(2, _m._box(_m._farr(S)), tol)
+        r[0] = _m._finish(np.array([[r[0]]]), "single")
+        return r if nargout > 1 else r[0]
+    k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S))
+    if k:
+        # (values near the ends of the range: S times a power of two, exactly, and the estimate scaled back)
+        h = k // 2
+        r = _normest_b(2, _m.times(_m.times(S, 2.0 ** h), 2.0 ** (k - h)), tol)
+        r[0] = float(_m._scale2(np.array([r[0]]), -k)[0])
+        return r if nargout > 1 else r[0]
     tol = 1e-6 if tol is None else float(_m._scalar(tol))
     d = _m._dims(S)
     n = d[1] if len(d) == 2 else int(np.prod(d[1:]))
@@ -2116,7 +2133,8 @@ def _normest_b(nargout, S, tol=None):
         if abs(gamma - previous) <= tol * gamma or gamma == 0:
             break
         previous = gamma
-        z = mul(St, y)
+        # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
+        z = mul(St, y / gamma)
         nz = norm2(z)
         if nz == 0:
             break
@@ -2131,6 +2149,11 @@ def _condest_b(nargout, A, *args):
     """condest(A), condest(A, t), [c, v] = condest(...): the 1-norm condition number, estimated from below: norm(A, 1)
     times norm1est's estimate of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A); a large sparse
     A by its sparse LU factorization), exactly for n up to 4 or t; norm(A*v, 1) is norm(A, 1)*norm(v, 1)/c"""
+    if _m.class_(A) == "single":
+        # (computed in double, the estimate and its vector then single)
+        r = _condest_b(nargout, _m._box(_m._farr(A)), *args)
+        one = lambda v: _m._finish(_m._farr(v), "single")
+        return [one(v) for v in r] if nargout > 1 else one(r)
     d = _m._dims(A)
     if len(d) != 2 or d[0] != d[1]:
         raise _err("Matrix must be square.")
@@ -2557,6 +2580,9 @@ def _skew_arg(args, name):
 def _issymmetric_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2568,6 +2594,9 @@ def _issymmetric_b(nargout, x, *args):
 def _ishermitian_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2576,29 +2605,54 @@ def _ishermitian_b(nargout, x, *args):
     return nnz(binop("ne", S, unop("uminus", T) if skew else T)) == 0
 
 
+def _banded(x):
+    """the bandwidths of a sparse matrix, or of a full one of any numeric class; None for an array of more dimensions,
+    which is neither triangular nor banded"""
+    if type(x) is Sparse:
+        return bandwidths(x)
+    if not _m._isnumlike(x) or type(x) is _m.Char:
+        raise _err("The matrix must be numeric or logical, not %s." % _m.class_(x))
+    a = _m._arr(x)
+    if a.ndim > 2:
+        return None
+    # (stored transposed: the first index is the column)
+    c, r = np.nonzero(a)
+    d = r - c
+    return (max(int(d.max()), 0), max(int(-d.min()), 0)) if d.size else (0, 0)
+
+
 def _bandwidth_b(nargout, x, which=None):
-    kl, ku = bandwidths(_as_sparse(x))
-    if which is not None:
-        w = _m._text(which).lower()
+    if len(_m._dims(x)) > 2:
+        raise _err("bandwidth: the matrix must have two dimensions.")
+    w = None if which is None else _m._text(which).lower()
+    if w not in (None, "lower", "upper"):
+        raise _err("bandwidth: the type must be 'lower' or 'upper'.")
+    kl, ku = _banded(x)
+    if w is not None:
         return float(kl if w == "lower" else ku)
     return [float(kl), float(ku)] if nargout > 1 else float(kl)
 
 
 def _isbanded_b(nargout, x, lower, upper):
-    kl, ku = bandwidths(_as_sparse(x))
-    return kl <= _m._scalar(lower) and ku <= _m._scalar(upper)
+    kl, ku = _m._int_arg(lower, "lower bandwidth"), _m._int_arg(upper, "upper bandwidth")
+    if kl < 0 or ku < 0:
+        raise _err("isbanded: the bandwidths must be nonnegative integers.")
+    b = _banded(x)
+    return b is not None and b[0] <= kl and b[1] <= ku
 
 
 def _istril_b(nargout, x):
-    return bandwidths(_as_sparse(x))[1] == 0
+    b = _banded(x)
+    return b is not None and b[1] == 0
 
 
 def _istriu_b(nargout, x):
-    return bandwidths(_as_sparse(x))[0] == 0
+    b = _banded(x)
+    return b is not None and b[0] == 0
 
 
 def _isdiag_b(nargout, x):
-    return bandwidths(_as_sparse(x)) == (0, 0)
+    return _banded(x) == (0, 0)
 
 
 # ------------------------------------------------------------------ built-in functions
@@ -2790,6 +2844,8 @@ def find_(nargout, x, k=None, direction=None):
     sel = np.arange(key.size, dtype=_I)
     if k is not None:
         kk = _int(_scalar_arg(k, "Second argument"), "Second argument")
+        if kk < 1:
+            raise _err("Second argument must be a positive integer.", "MATLAB:find:InvalidN")
         d = "first" if direction is None else _m._text(direction, "direction").lower()
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
@@ -2858,6 +2914,7 @@ _NATIVE = {
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
 isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
 disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
+height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())

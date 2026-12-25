@@ -427,8 +427,8 @@ class NumberField_absolute(_ParentMethods):
                 # coercions between unrelated fields stay refused)
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
-                if _cyclo_maps(self, x._K):
-                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage)
+                if _cyclo_order(self) and _cyclo_order(x._K) and _cyclo_order(x._K) % _cyclo_order(self) == 0:
+                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage; zeta_3 in Q(zeta_2) is a TypeError)
                     raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x if x.parent() is self else self._from_model(x._c)
@@ -1752,6 +1752,19 @@ def _is_expression(x):
     return m is not None and isinstance(x, m.Expression)
 
 
+def _symbolic_side(x, K):
+    """Whether != of an element of K and x is a relation in Sage: x has a variable, a function, or a constant such
+    as pi or sqrt(2) (variables, functions, derivatives, sums, products, powers, and pi, e, euler_gamma), or is
+    infinite beside a field that is not real.  With anything else != is True or False: a number (I and 2*I + 1 are
+    elements of QQ[I] in Sage), an infinity beside a real quadratic field, a relation (y == 1)."""
+    if not _is_expression(x):
+        return False
+    s = x._s
+    if s[:1] in ("s", "F", "D", "A", "M", "P") or s in ("cp", "ce", "cg"):
+        return True
+    return s in ("c+", "c-", "cu") and bool(_cyclo_order(K) or not _more()._nf_real(K))
+
+
 def _is_algebraic(x):
     m = _sys.modules.get("_sage_qqbar")
     return m is not None and isinstance(x, m.AlgebraicNumber)
@@ -1760,6 +1773,18 @@ def _is_algebraic(x):
 def _is_number_beside(x):
     """Whether x is an inexact number, or in SR, AA or QQbar: a field meets it by its embedding only."""
     return _inexact_number(x) or _is_expression(x) or _is_algebraic(x)
+
+
+def _is_polynomial(x):
+    """Whether x is a polynomial in one variable over the rationals or a number field."""
+    m = _sys.modules.get("_sage_poly")
+    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+
+
+def _real_order(K):
+    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
+    one with a real embedding chosen."""
+    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
 
 
 def _nf_embedded(K):
@@ -1965,6 +1990,8 @@ class NumberFieldElement(_RationalValue):
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
             return _more()._embedded_hash(self)
+        if hasattr(self._K, "_cyclotomic_order"):
+            return hash(_cyclotomic_coordinates(self))  # (Magma mode's, compared by these)
         return hash(tuple(self._c))
 
     def __eq__(self, other):
@@ -2055,24 +2082,38 @@ class NumberFieldElement(_RationalValue):
     def __lt__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) < 0
 
     def __le__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) <= 0
 
     def __gt__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) > 0
 
     def __ge__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) >= 0
 
     def __ne__(self, other):
+        if _nf_embedded(self._K) and _symbolic_side(other, self._K):
+            # (K(-1) != y was the bool True)
+            try:
+                return _more()._sa().SR(self) != other
+            except NotImplementedError:
+                pass  # (no form in radicals: by the value, as ==)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -2122,6 +2163,9 @@ class NumberFieldElement(_RationalValue):
         if _inexact_number(other):
             return _more()._with_inexact(self, other, "+", True)
         return self.__add__(other)
+
+    def __pos__(self):
+        return self
 
     def __neg__(self):
         return type(self)(self._K, [-a for a in self._c])
@@ -2441,6 +2485,42 @@ class NumberFieldElement(_RationalValue):
             raise NotImplementedError("norm to an intermediate field is unavailable")
         m = self._matrix_rows()
         return _q(_det(m))
+
+    def conjugate(self):
+        """Complex conjugation fixes a totally real field.
+
+        EXAMPLES::
+
+            sage: K.<j> = QuadraticField(-2)
+            sage: (j + 2).conjugate()
+            -j + 2
+            sage: h = QuadraticField(3, 'h').gen()
+            sage: h.conjugate() == h
+            True
+            sage: z = CyclotomicField(5).gen()
+            sage: z.conjugate() * z
+            1
+        """
+        K = self._K
+        if not any(self._c[1:]):
+            return self  # (a rational number, in any field)
+        if _cyclo_order(K) is not None:
+            # Complex conjugation sends a root of unity to its inverse.
+            z = K.gen() ** (_cyclo_order(K) - 1)
+            value = K(0)
+            for c in reversed(self._c):
+                value = value*z + c
+            return value
+        if K.degree() == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return self
+        elif K.is_totally_real():
+            return self
+        elif K.signature()[0]:
+            raise ValueError("Complex conjugation is only well-defined for fields contained in CM fields.")
+        else:
+            raise NotImplementedError("conjugate requires a quadratic number field")
+        return self._K(self.trace()) - self
 
     def absolute_norm(self):
         """The norm to QQ."""

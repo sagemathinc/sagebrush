@@ -67,22 +67,25 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
+import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
+import "./page/activity";
+import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -222,7 +225,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: uiNext() ? composerRender : md,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  changed: draftChanged,
   smartPaste: uiNext(),
 });
 setEditor(editor);
@@ -232,9 +235,11 @@ const dictation = mountDictation({
   before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
+  draft: (chat) => { const conv = hostAgents?.nowId(chat) ?? chat; return (draftOf || current().id) === conv ? editor.value : draftsPending.get(conv) ?? readDrafts()[conv] ?? ""; },
   append: (chat, text) => {
     const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
-    const join = (a: string) => (!a ? text : /\s$/.test(a) ? a + text : a + " " + text);
+    // (a mark that was said first goes on the word it's put after)
+    const join = (a: string) => (/^[.,?!:;)”…\n]/.test(text) ? a.replace(/[ \t]+$/, "") + text : !a || /[\s(“]$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
       editor.value = join(editor.value);
       putDraft(conv, editor.value);
@@ -248,8 +253,10 @@ setDictation(dictation);
 setDraftOf("");
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
+mountToEnd();
 const attachments = mountAttach({
   composer: $(".composer"),
+  area: $("main"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append(chat, line) {
@@ -301,8 +308,7 @@ const delegateUi = mountDelegate({
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
   openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
-  // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
-  conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
+  onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
   // (a workspace document as the task's copy starts from it: a notebook's .ipynb text, a text file's text; its path as
   //  the protocol has it, relative)
@@ -364,7 +370,12 @@ async function newInBrowser() {
   document.body.classList.remove("nav-open");
 }
 mountSideToggle();
-if (uiNext()) mountSideAccount(mayLeaveThread);
+if (uiNext()) {
+  // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
+  //  chat on the way, so it is gone back to)
+  let home: string | null | undefined;
+  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+}
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
@@ -409,6 +420,9 @@ try {
   // (no sessionStorage: no record)
 }
 renderHeader();
+// (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
+let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
@@ -433,7 +447,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -546,6 +560,11 @@ setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
 startPlace();
 mountLayout();
-renderAll();
-scrollToEnd(true);
-editor.focus();
+{
+  // (drawn already, and read since: left where it is)
+  const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  renderAll();
+  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+}
+if (!editor.field || document.activeElement !== editor.field) editor.focus();
+void firstDone(offered, () => { renderHeader(); renderComposer(); });

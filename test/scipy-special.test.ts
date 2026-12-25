@@ -14,7 +14,7 @@ test("scipy.special: what Sagebrush doesn't compute raises NotImplementedError",
 import numpy as np
 import scipy.special as sc
 cases = [
-    lambda: sc.jv(0, 1 + 1j),
+    lambda: sc.jv(1, 1 + 1j),
     lambda: sc.yv(1, np.array([1j])),
     lambda: sc.eval_legendre(2.5, 0.3),
     lambda: sc.lpmv(1, 2.5, 0.3),
@@ -82,6 +82,7 @@ import scipy.special as sc
 for f in [lambda: sc.eval_legendre(np.array([500000, 500001]), 0.3), lambda: sc.zeta(2, np.array([-499999.5, -500000.5])),
           lambda: sc.eval_legendre(np.full(20, 1e6), 0.3), lambda: sc.zeta(2, np.full(20, -999999.5)),
           lambda: sc.eval_legendre(np.array([-500001, -500002]), 0.3),
+          lambda: sc.lpmv(0, np.array([500000, 500001]), 1.5),
           lambda: sc.zeta(2, np.array([-np.inf, -1000000.5, np.nan])),
           lambda: sc.eval_legendre(np.array([np.inf, 500000.0, np.nan, 500001.0]), 0.3),
           lambda: sc.zeta(np.array([np.inf, 2.0, 2.0]), np.array([-0.5, -499999.5, -500000.5]))]:
@@ -100,6 +101,7 @@ for f in [lambda: sc.eval_legendre(np.array([500000, 500001]), 0.3), lambda: sc.
     "NotImplementedError scipy.special.eval_legendre: the call's variable work, 20000000 terms over its 20 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta: the call's variable work, 20000000 terms over its 20 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.eval_legendre: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
+    "NotImplementedError scipy.special.lpmv: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta(2.0, -1000000.5): a q at or below -1000000 (its head sum's work) 0 True",
     "NotImplementedError scipy.special.eval_legendre: the call's variable work, 1000001 terms over its 4 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta: the call's variable work, 1000001 terms over its 3 values, is above 1000000 0 True",

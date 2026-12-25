@@ -11,6 +11,8 @@
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
+//   "sh CMD"    a Bash tool call that runs CMD in its folder and waits for it, then the command's output as its result
+//   "eat everything"  it takes memory until it's ended for it
 //   "/model M"  the process runs on M from then on (as Claude Code's own /model command does), and says so
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
@@ -45,6 +47,10 @@ if (process.env.CLAUDE_CONFIG_DIR && session) {
 out({ type: "system", subtype: "init", session_id: session, model });
 const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
 
+// (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
+//  turn running for ever, with no result and no exit)
+const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
+
 let n = 0;
 const queue = [];
 let busy = false;
@@ -55,6 +61,7 @@ async function handle(text) {
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
+  if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
   if (text.startsWith("slow")) await sleep(1500);
   const rest = text.replace(/^slow\s*/, "");
   if (rest.startsWith("limit")) {
@@ -76,13 +83,20 @@ async function handle(text) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: `File created successfully at: ${path}` }] } });
   }
+  if (rest.startsWith("sh ")) {
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: rest.slice(3) } }] } });
+    const p = Bun.spawn(["sh", "-c", rest.slice(3)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const said = await new Response(p.stdout).text() + await new Response(p.stderr).text(), code = await p.exited;
+    // (as Claude Code gives a command that failed)
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, ...(code ? { is_error: true } : {}), content: code ? `Exit code ${code}\n${said}` : said }] } });
+  }
   // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
   const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
-  while (process.env.STUB_HOLD && existsSync(process.env.STUB_HOLD) && text.includes(readFileSync(process.env.STUB_HOLD, "utf8"))) await sleep(20);
+  while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
   out({ type: "stream_event", event: { type: "message_stop" } });
   const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];

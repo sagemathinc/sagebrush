@@ -92,12 +92,18 @@ def row(name, run):
         original(name, run)
 `;
   const code = head + select + "\n# Format of a negation" + body;
-  await Promise.all(mutants.map(async ([name, change]) => {
+  // (four at a time: each is a process of a few hundred MB, and all 51 at once filled a 16 GB runner, which stalled the
+  // test files running beside this one)
+  const waiting = [...mutants];
+  const check = async ([name, change]: [string, string]) => {
     const { stdout } = await promisify(execFile)(process.execPath, [cli, "-c", code, name, change], { encoding: "utf8" });
     const expected = want.find(line => line.startsWith(name + " "));
     assert.ok(expected, name);
     assert.ok(stdout.startsWith(name + " "), name + ": " + stdout);
     assert.notEqual(stdout.trimEnd(), expected, "survived: " + name);
+  };
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let m; (m = waiting.shift()) !== undefined; ) await check(m);
   }));
 });
 
