@@ -7,7 +7,7 @@
 // made by somebody else draws text at most. Without one: grey bars, "Loading…" after 2 s, and a way on when the script
 // doesn't come.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-first-paint.mjs
-import "../test-own-home.mjs";
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

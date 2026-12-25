@@ -5,7 +5,7 @@
 // from before it. The host's answers about clones are given here (`reqs`), as host/test/test-clones.mjs tests what the
 // host does; with REAL=1, on a host tree that has cloning, one request goes through the host's own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-clone.mjs
-import "../test-own-home.mjs";
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

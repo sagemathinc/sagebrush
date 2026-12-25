@@ -8,7 +8,7 @@
 // host stopped: its chats still shown, a message then said not to have gone and kept in the box; started again; forgotten:
 // its section gone. In the classic UI: none of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-chats.mjs
-import "../test-own-home.mjs";
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
