@@ -1384,15 +1384,21 @@ if (part("2")) {
   // (the ×30 run in CI: the first checkpoint past its bounds in job 160037173738, whose timers were 2.4 s late in real time)
   const late0 = { sent: 0, end: 0, decision: 0, protected: 0 }, lateCi = { sent: 72_000, end: 72_300, decision: 72_300, protected: 72_300 };
   const slowCi = { attempt: 2, due_at: 3, txn_ms: [1, 1], due_to_sent_ms: 143_878, due_to_end_ms: 177_000, decision_to_end_ms: 106_680, protected_ms: 106_680 };
-  const bar30 = (o) => barWith({ invocation: "test-content.mjs barrier compressed30", started: at(1), finished: at(61), duration_s: 60, history: [att({ due_at: 1, timers_late_ms: late0 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2 }, att({ timers_late_ms: late0, ...o })] }, { finished: at(70) });
-  const v30 = (o) => verifyBarrier(bar30({ ...slowCi, ...o }), "compressed30");
+  const bar30 = (o, first = {}) => barWith({ invocation: "test-content.mjs barrier compressed30", started: at(1), finished: at(61), duration_s: 60, history: [att({ due_at: 1, timers_late_ms: late0 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2, timers_late_ms: late0, ...first }, att({ timers_late_ms: late0, ...o })] }, { finished: at(70) });
+  const v30 = (o, first) => verifyBarrier(bar30({ ...slowCi, ...o }, first), "compressed30");
   ok(v30({ timers_late_ms: lateCi }).length === 0, `verifier: ×30, a pause in the checkpoint's own timers is taken off (${v30({ timers_late_ms: lateCi }).join("; ")})`);
   ok(v30({}).length === 2, `verifier refuses the same figures at ×30 when its timers were on time (${v30({}).join("; ")})`);
   for (const [k, field, bound] of [["sent", "due_to_sent_ms", 135_100 + 7], ["end", "due_to_end_ms", 197_200 + 7], ["decision", "decision_to_end_ms", 125_200], ["protected", "protected_ms", 64_200]]) {
-    const at1 = (n) => v30({ due_to_sent_ms: 1, due_to_end_ms: 1, decision_to_end_ms: 1, protected_ms: 1, [field]: bound + 5000 + n, timers_late_ms: { ...late0, [k]: 5000 } });
+    const at1 = (n) => v30({ due_to_sent_ms: 5000, due_to_end_ms: 5000, decision_to_end_ms: 5000, protected_ms: 5000, [field]: bound + 5000 + n, timers_late_ms: { ...late0, [k]: 5000 } });
     ok(at1(0).length === 0 && at1(1).length === 1, `verifier: ×30, ${field}: its bound plus exactly the measured lateness, not 1 ms more (${JSON.stringify([at1(0), at1(1)])})`);
   }
   ok(v30({ timers_late_ms: undefined }).length === 1 && v30({ timers_late_ms: { ...lateCi, protected: -1 } }).length === 1 && v30({ timers_late_ms: { ...lateCi, sent: null } }).length === 1, "verifier refuses a ×30 attempt whose timers' lateness is missing or no number");
+  // (a pause of 4.8 s in the first attempt's entry wait, which then postpones: the retry is as late from the due time, and
+  // only from it)
+  const onTime = { due_to_sent_ms: 14_000, due_to_end_ms: 20_000, decision_to_end_ms: 6_000, protected_ms: 4_200 }, lateFirst = { timers_late_ms: { ...late0, sent: 141_000, end: 141_000 } };
+  const vFirst = [v30({ ...onTime, due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }, lateFirst), v30({ ...onTime, due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }), v30({ due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }, lateFirst), v30(onTime, { timers_late_ms: undefined })];
+  ok(JSON.stringify(vFirst.map((x) => x.length)) === "[0,2,1,1]" && /protected/.test(vFirst[2][0]), `verifier: ×30, a postponed first attempt's lateness is taken off its retry's two figures from the due time, not off the others, and must be there (${JSON.stringify(vFirst)})`);
+  ok(v30({ due_to_sent_ms: 72_000, due_to_end_ms: 140_000, decision_to_end_ms: 68_000, protected_ms: 68_000, timers_late_ms: { sent: 0, end: 68_001, decision: 68_001, protected: 68_001 } }).length === 2, "verifier refuses a ×30 lateness above the figure it is part of");
   bad("a real-speed barrier past its bounds, whatever lateness it records", barWith({ history: [att({ due_at: 1 }), att({ due_at: 2 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2 }, att({ ...slowCi, timers_late_ms: lateCi })] }), "barrier:30min");
   // (the hardening review's TEST-PRIVATE18-VERIFY-2-R2: six-hour timestamps, but the body's minutes or invocation wrong)
   const t6 = at(21_700);
