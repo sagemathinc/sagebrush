@@ -1429,8 +1429,9 @@ try {
     await trySend(p);
     await quiet(p.until(`mf.feed?.up`, 10000));
     // (a look that has read where the volume is, and goes on only when told)
-    // (from rest: one asked for while another runs is followed by a second in any case)
-    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
+    // (from rest: one asked for while another runs is followed by a second in any case; and the notebooks just pulled are
+    //  followed by a look of their own)
+    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle || mf.docs) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
     await p.until(`window.atHead === true`);
     await a.ev(`put("/told-43.txt", "sent while the other looked")`); await send(a);
     await quiet(p.until(`!!mf.told`, 10000));

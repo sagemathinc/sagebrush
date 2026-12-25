@@ -62,6 +62,8 @@ export interface Files {
   disown?(path: string, sha: string): Promise<boolean>;
   /** whatever a listing keeps between calls is read again by the next one */
   fresh?(): void;
+  /** the document `ref` (a notebook's id) was saved: it is read again by the next listing */
+  saved?(ref: string): void;
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
