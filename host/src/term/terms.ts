@@ -31,6 +31,9 @@ const WRITE = 2048;
 const PAGES_KNOWN = 1000, PAGE_SILENT_MS = 86400_000;
 /** how long what ignores the hang-up has, ended by the person, and as the host itself stops (which waits for it, and as long again, at most, for the kill) */
 const GRACE_MS = 3000, STOP_MS = 300;
+/** What a program asked of its terminal is still answered this long after, when no page was there to: one that waited gives up
+ *  in a second or so, and an answer that comes later is typed into whatever reads next. Counted in steps of MARK_MS */
+const ASKED_MS = 5000, MARK_MS = 500;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
 
@@ -64,6 +67,9 @@ type Term = {
   /** the page in use: the last one of its pages that the person went to or typed in. It has that page's size, and only
    *  that page answers what a program asks of the terminal (as the page is told: term.pages) */
   user?: string;
+  /** the byte up to which its output has gone to the page in use, which answers what's asked in it; the device whose page
+   *  was in use when its connection broke, with none after it; and when its latest output came: from which byte on */
+  asked: number; lost?: string; marks: { at: number; ms: number }[];
   /** typed, not given to the terminal yet; and whether it still has the last piece */
   queue: Uint8Array[]; waiting: number; writing: boolean;
   /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
@@ -72,7 +78,7 @@ type Term = {
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
 };
-export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; cwd?: string; note?: string };
+export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; asked?: number; lost?: number; cwd?: string; note?: string };
 
 export class Terms {
   private terms = new Map<string, Term>();
@@ -181,7 +187,7 @@ export class Terms {
   resize(v: Viewer, id: string, size: Size, use = false) {
     const { t, s } = this.mine(v, id);
     s.size = size;
-    if (use) t.user = v.id;
+    if (use) { t.user = v.id; t.lost = undefined; }
     this.fit(t);
     this.pages(t);
   }
@@ -202,10 +208,12 @@ export class Terms {
       s.v.notify("term.pages", { id: t.id, run: t.run, ...now });
     }
   }
-  /** A page left it: were it the one in use, the one that came last is. */
-  private left(t: Term, page: string) {
-    if (!t.subs.delete(page)) return;
-    if (t.user === page) { t.user = [...t.subs.keys()].at(-1); this.fit(t); }
+  /** A page left it (`cut`: its connection broke): were it the one in use, the one that came last is. */
+  private left(t: Term, page: string, cut = false) {
+    const s = t.subs.get(page);
+    if (!s) return;
+    t.subs.delete(page);
+    if (t.user === page) { t.user = [...t.subs.keys()].at(-1); t.lost = cut && t.user === undefined ? s.v.key : undefined; this.fit(t); }
     this.pages(t);
   }
   /** This page is done with it: the shell goes on; one of its device's own ends, unless another page still shows it. */
@@ -277,7 +285,7 @@ export class Terms {
   }
 
   private start(id: string, kind: Kind, dev: string, size: Size, argv: string[], extra: Record<string, string>, cwd: string, signIn?: SignIn): Term {
-    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), queue: [], waiting: 0, writing: false, typed: new Map() };
+    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), queue: [], waiting: 0, writing: false, typed: new Map(), asked: 0, marks: [] };
     let eof!: () => void;
     const read = new Promise<void>((r) => { eof = r; });
     const p = Bun.spawn(argv, {
@@ -304,8 +312,16 @@ export class Terms {
     const at = (t.total + d.length - b.length) % KEEP, first = Math.min(b.length, KEEP - at);
     t.ring.set(b.subarray(0, first), at);
     if (first < b.length) t.ring.set(b.subarray(first), 0);
+    const ms = performance.now();
+    this.old(t, ms);
+    if (!t.marks.length || ms - t.marks.at(-1)!.ms >= MARK_MS) t.marks.push({ at: t.total, ms });
     t.total += d.length;
     t.flush ??= setTimeout(() => { t.flush = undefined; for (const s of t.subs.values()) this.pump(t, s); }, FLUSH_MS);
+  }
+  /** The byte before which its output is too old for an answer to what's asked in it. */
+  private old(t: Term, now = performance.now()): number {
+    while (t.marks.length && t.marks[0].ms + MARK_MS <= now - ASKED_MS) t.marks.shift();
+    return t.marks[0]?.at ?? t.total;
   }
   /** Send `s` what it lacks, as far as its window goes; and once it has the last of it, that it's over. */
   private pump(t: Term, s: Sub) {
@@ -316,6 +332,7 @@ export class Terms {
       const at = s.sent, from = at % KEEP, n = Math.min(PIECE, t.total - at, KEEP - from, WINDOW - (at - s.acked));
       s.sent += n;
       if (!s.v.notify("term.data", { id: t.id, run: t.run, at, data: t.ring.subarray(from, from + n).toString("base64") })) return;
+      if (s.v.id === t.user) t.asked = Math.max(t.asked, s.sent);
     }
     if (t.over && s.sent === t.total && t.subs.get(s.v.id) === s) {
       t.subs.delete(s.v.id);
@@ -328,18 +345,21 @@ export class Terms {
   private join(v: Viewer, t: Term, have: number | null): Joined {
     if (!t.over) { clearTimeout(t.detached); t.detached = undefined; }
     const sent = have === null ? 0 : Math.min(have, t.total), s: Sub = { v, sent, acked: sent };
+    // (what was asked in the output from here on, this page may answer: the page whose connection broke knows by itself how
+    //  far it got; for any other, all that went to a page in use has been answered, or never will be)
+    const old = this.old(t), may = { asked: Math.max(t.asked, old), ...(t.lost === v.key ? { lost: old } : {}) };
     t.subs.set(v.id, s);
-    t.user ??= v.id;
+    if (t.user === undefined) { t.user = v.id; t.lost = undefined; }
     if (!this.hooked.has(v.id)) {
       this.hooked.add(v.id);
-      v.onClose(() => { this.hooked.delete(v.id); for (const x of [...this.terms.values()]) if (x.subs.has(v.id)) { this.left(x, v.id); this.alone(x); } });
+      v.onClose(() => { this.hooked.delete(v.id); for (const x of [...this.terms.values()]) if (x.subs.has(v.id)) { this.left(x, v.id, true); this.alone(x); } });
     }
     // (the answer to the call goes first)
     setTimeout(() => {
       this.pages(t);
       if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
-    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true };
+    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, ...may };
   }
   /** No page shows it now: the shell goes on; another waits for its device, then ends. One that's over
    *  already is kept as long as it was going to be, for a page that comes back for the last of its output. */

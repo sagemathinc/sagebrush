@@ -302,11 +302,11 @@ try {
     await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
     await sleep(wait);
     await more("End this shell");
-    const words = await ev(said);
-    await sleep(2500);
+    const first = await ev(said), words = await seen(`${said} === "Ended."`, 5000) && "Ended.";
+    await sleep(wait ? 500 : 2500);
     link.ms = 60;
     H.terms.open = open;
-    ok(id, words === "Ended." && asked === (wait ? 1 : 0) && !H.terms.list({ key: "" }).some((t) => t.kind === "folder"), wait ? "ended with its opening on its way: nothing goes on there" : "ended before the host was asked for it: it isn't opened after that", { words, asked, now: H.terms.list({ key: "" }) });
+    ok(id, words === "Ended." && first === (wait ? "ending…" : "Ended.") && asked === (wait ? 1 : 0) && !H.terms.list({ key: "" }).some((t) => t.kind === "folder"), wait ? "ended with its opening on its way: nothing goes on there" : "ended before the host was asked for it: it isn't opened after that", { first, words, asked, now: H.terms.list({ key: "" }) });
     await more("Close this one");
     await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
   }
@@ -416,6 +416,100 @@ try {
   await has(/^\$/m, 10000);
   await sleep(500);
   ok("HT-not-typed", !/important/.test(await ev(text)), "what was typed for it isn't typed into the new one", await ev(text));
+
+  // ---- End pressed before the page has joined the shell, or as the connection breaks
+  {
+    const main = () => H.terms.terms.get("main"), other = { id: "other", key: Buffer.alloc(32, 7).toString("base64url"), notify: () => true, onClose: () => {} };
+    // (the page made anew: the shell runs on, and this page hasn't joined it yet)
+    const anew = async (ms) => {
+      link.ms = 60;
+      await ev(`(window.before = 1, true)`);
+      await send("Page.reload");
+      await until(`window.before === undefined && document.readyState === "complete"`);
+      await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
+      // (its connection is up, and the terminal's script is there)
+      await seen(`performance.getEntriesByType('resource').length > 0 && !/reconnect|connecting/i.test(document.querySelector('#chats')?.innerText ?? '')`, 5000);
+      await sleep(1200);
+      link.ms = ms;
+      await press(`document.querySelector('.ht-open')`);
+      await until(`!!${D}.querySelector('.ht-tab')`);
+    };
+    const reopened = async () => { link.ms = 60; link.down = false; if (!await ev(`!!${btn("Open again", D)}`)) return false; await press(btn("Open again", D)); return has(/^\$/m, 25000); };
+    // (another browser ends that shell and starts the next, with work in it: before this page's opening arrives, and after)
+    for (const [id, wait] of [["HT-end-before", 0], ["HT-end-between", 1500]]) {
+      await anew(1200);
+      const was = main()?.run;
+      await sleep(wait);
+      const said1 = await ev(said);
+      await more("End this shell");
+      await sleep(200);
+      H.terms.endOne({ key: "" }, "main");
+      await H.terms.open(other, "main", { cols: 100, rows: 30 });
+      H.terms.input(other, "main", Buffer.from("draft='unsaved edits'; echo draft-ready; read more\n"));
+      const next = main();
+      await sleep(8000);
+      ok(id, !!was && next.run !== was && !next.over && main() === next && !/^Ended/.test(await ev(said)), `End pressed before this page has the shell, which another page replaced ${wait ? "after" : "before"} the opening arrived: the new one keeps its work`, { said1, was, next: next.run, over: next.over, now: main()?.run, said: await ev(said) });
+      ok(`${id}-said`, wait ? /ended/.test(await ev(said)) : /started after you pressed End/.test(await ev(said)), "…and the page says what came of it", await ev(said));
+      H.terms.endOne({ key: "" }, "main");
+      link.ms = 60;
+      await H.terms.open(other, "main", { cols: 100, rows: 30 });
+      await sleep(300);
+    }
+    // (and one nobody replaced ends)
+    await anew(600);
+    await more("End this shell");
+    ok("HT-end-joining", await seen(`${said} === "Ended."`, 8000) && !main(), "End pressed before this page has the shell: it ends once it's here, and only then does it say so", [await ev(said), main()?.run]);
+    await H.terms.open(other, "main", { cols: 100, rows: 30 });
+    // (the connection breaks before the shell is here)
+    await anew(600);
+    await sleep(300);
+    const kept = main()?.run;
+    await more("End this shell");
+    await sleep(75);
+    cut();
+    ok("HT-end-cut", await seen(`/^The connection broke before the shell was ended: it may still be running/.test(${said})`, 5000) && main()?.run === kept, "End pressed, and the connection breaks before the shell is here: it doesn't say it ended", await ev(said));
+    ok("HT-end-cut-again", await reopened() && main()?.run === kept && !main().over, "…and Open again shows it, still running", [await ev(said), main()?.run, kept]);
+    // (…and with the shell here)
+    link.ms = 600;
+    await more("End this shell");
+    await sleep(75);
+    link.down = true; cut();
+    ok("HT-end-lost", await seen(`/may still be running/.test(${said})`, 5000), "End pressed, and the connection breaks before the answer: the shell may still be running", await ev(said));
+    link.ms = 60; link.down = false;
+    ok("HT-end-lost-back", await seen(`${said} === "The shell wasn't ended: it's still running."`, 25000) && main()?.run === kept, "…and back again it says that it is", [await ev(said), main()?.run, kept]);
+    H.terms.close(other, "main");
+
+    // (a program asks where the cursor is while its only page is disconnected, and waits a few seconds)
+    await line(`(sleep 0.8; stty raw -echo; printf '\\033[6n'; timeout 5 dd bs=1 count=6 of=${join(home, "ans")} 2>/dev/null; stty sane; echo answ''ered)`);
+    await sleep(300);
+    cut();
+    await sleep(1500);
+    link.down = false;
+    ok("HT-asked", await has(/^\s*answered/m, 20000) && /^\x1b\[\d+;\d*R?/.test(readFileSync(join(home, "ans"), "latin1")), "asked with no page connected: answered when it's back", [await ev(text), readFileSync(join(home, "ans"), "latin1")]);
+    await ctrl("c", 67);
+
+    // (the connection breaks before the first of the output; more than is kept comes meanwhile)
+    H.terms.endOne({ key: "" }, "main");
+    await until(`!!${btn("New shell", D)}`, 10000);
+    const pump = H.terms.pump;
+    H.terms.pump = () => {};
+    await press(btn("New shell", D));
+    for (let i = 0; i < 100 && !main(); i++) await sleep(20);
+    await until(`${said} === ""`, 5000);
+    await sleep(500);
+    cut();
+    await sleep(300);
+    await H.terms.open(other, "main", { cols: 100, rows: 30 });
+    H.terms.pump = pump;
+    H.terms.input(other, "main", Buffer.from("head -c 1114112 /dev/zero | tr '\\0' x; echo; echo fl''ood\n"));
+    for (let i = 0; i < 200 && main().total < 1114112; i++) await sleep(50);
+    await sleep(300);
+    H.terms.close(other, "main");
+    link.down = false;
+    ok("HT-skipped", await has(/^flood$/m, 25000) && await seen(`${said} === "Some output was skipped."`, 5000), "more output than is kept, before this page had any of it: it says that some was skipped", [await ev(said), main()?.total]);
+    await line("echo se''en");
+    ok("HT-skipped-seen", await has(/^seen$/m) && await seen(`${said} === ""`, 3000), "…until the person types", await ev(said));
+  }
 
   // ---- it ended while hidden: one press shows a new one
   await line("sleep 0.4; exit");
