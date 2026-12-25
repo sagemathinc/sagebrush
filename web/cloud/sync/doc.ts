@@ -2227,7 +2227,10 @@ export class SyncDoc extends DurableObject<SyncEnv> {
 
   /** How many patches the document has taken of each client in its epoch, at most TAKEN clients of them: said to the owner
    * with the refusal of a document synced in the clear (account.ts pull). */
-  async takenOf(): Promise<{ clients: [string, number][]; more?: true }> {
+  async takenOf(): Promise<Result<{ clients: [string, number][]; more?: true }>> {
+    return attempt(() => this.taken());
+  }
+  private taken(): { clients: [string, number][]; more?: true } {
     if (!this.exists()) return { clients: [] };
     this.ensureUpgraded();
     const rows = this.sql.exec("SELECT client, next_cseq - COALESCE((SELECT MIN(first_cseq) FROM ranges r WHERE r.epoch = c.epoch AND r.client = c.client), 1) AS n FROM clients c WHERE epoch = ? AND next_cseq > 1 ORDER BY client LIMIT ?", this.head().epoch, TAKEN + 1).toArray() as Row[];

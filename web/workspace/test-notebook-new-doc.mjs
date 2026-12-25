@@ -220,10 +220,15 @@ async function end(code) {
 }
 const deadline = setTimeout(() => { console.error(`FAIL: not done in time, at: ${at}`); void end(2); }, Number(process.env.DEADLINE_MS) || 420_000);
 let send;
+/** A device's name, whose the front takes its connections for: each used once, as the cases run side by side. */
+function named(dev, account) {
+  if (fronts.has(dev)) throw new Error(`two cases use the device name ${dev}`);
+  fronts.set(dev, account);
+}
 /** A browser of one person's: its own data; its pages come and go (`page`). */
 async function browser(dev, account) {
+  named(dev, account);
   const { browserContextId } = await send("Target.createBrowserContext");
-  fronts.set(dev, account);
   const B = { dev, account, sealed: false };
   B.page = async () => {
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -413,7 +418,7 @@ const cases = {
     await p.close();
     await encrypt(account);
     await B.seal();
-    fronts.set("T2", account);
+    named("T2", account);
     const [one, two] = [await B.page(), await B.page()];
     for (const q of [one, two]) await q.call("batchOf", 1);
     await one.call("open", X);
@@ -575,7 +580,7 @@ const cases = {
     await p.close();
     await encrypt(account);
     await B.seal();
-    fronts.set("CB", account);
+    named("CB", account);
     p = await B.page();
     await p.call("batchOf", 1);
     const mid = rule("CA", (m) => m.t === "batch" && m.doc === W, "answer", { n: 2 });
@@ -702,7 +707,7 @@ const cases = {
     await p0.close();
     await encrypt(account); await encrypt(other);
     await B.seal();
-    fronts.set("PB", other);
+    named("PB", other);
     const p = await B.page();
     rule("PA", (m) => m.doc === Y, "lost");
     await p.connect();
@@ -860,7 +865,7 @@ const cases = {
    * notebook knows it too. */
   async parts(account) {
     const { X, W } = ids(0x1300), place = await placeOf(account), MISSING = "Edits made on another device before encryption aren't here yet. Open Sagebrush there once.";
-    const [A, B, C] = [await browser("PA", account), await browser("PB", account), await browser("PC", account)], [a, b, c] = [await A.page(), await B.page(), await C.page()];
+    const [A, B, C] = [await browser("YA", account), await browser("YB", account), await browser("YC", account)], [a, b, c] = [await A.page(), await B.page(), await C.page()];
     await a.connect(); await b.connect(); await c.connect();
     await a.call("open", X, [["a", "ONE"]]); await a.call("kick", X);
     await settle(a, b, c);
@@ -876,7 +881,7 @@ const cases = {
     const state = async (p) => [(await p.call("record", X)).codes, await p.call("line", place)], says = [];
     await a.connect(); await settled(a, place); says.push(await state(a));
     // (a browser that never had it: one version of three)
-    const N = await browser("PN", account);
+    const N = await browser("YN", account);
     await N.seal();
     const n = await N.page();
     await n.connect(); await n.call("kick", X, true); await settle(n);
@@ -890,22 +895,22 @@ const cases = {
   },
   /** An answer lost, or late: its own version is never taken for another device's, nor dropped from what goes. */
   async answers(account) {
-    const Y = ids(0x1401), X = ids(0x1400), place = await placeOf(account), B = await browser("QA", account), p = await B.page();
+    const Y = ids(0x1401), X = ids(0x1400), place = await placeOf(account), B = await browser("WA", account), p = await B.page();
     await p.connect();
     // (X: its only version stored, the answer lost)
-    const lost = rule("QA", (m) => m.t === "batch" && m.doc === X.X, "lost");
+    const lost = rule("WA", (m) => m.t === "batch" && m.doc === X.X, "lost");
     await p.call("open", X.X, [["a", "ONE"]]); await p.call("kick", X.X);
     await lost.hit;
     // (Y: the second version stored, its answer held until the other tab has made the notebook go as another)
     await p.call("open", Y.X, [["a", "ONE"]]); await p.call("kick", Y.X); await sleep(300);
-    const held = rule("QA", (m) => m.t === "batch" && m.doc === Y.X, "held");
+    const held = rule("WA", (m) => m.t === "batch" && m.doc === Y.X, "held");
     await p.call("edit", Y.X, [["a", "TWO"]]);
     await held.hit;
     await encrypt(account);
     await B.seal();
-    const two = await B.page(), stay = rule("QB", (m) => m.t === "batch", "error", { keep: true, error: { code: "readonly" } });
-    fronts.set("QB", account);
-    await two.connect("QB");
+    const two = await B.page(), stay = rule("WB", (m) => m.t === "batch", "error", { keep: true, error: { code: "readonly" } });
+    named("WB", account);
+    await two.connect("WB");
     await until(async () => !!(await two.call("going", Y.X)).wire && !!(await two.call("going", X.X)).wire, 15_000);
     const l0 = (await two.call("going", Y.X)).lrows;
     held.free();
@@ -914,20 +919,20 @@ const cases = {
     await p.close();
     stay.off();
     await two.call("disconnect");
-    await two.connect("QB");
+    await two.connect("WB");
     await settled(two, place);
-    const f = await fresh("QF", account, Y.X), g = await fresh("QG", account, X.X), line = await two.call("line", place);
+    const f = await fresh("WF", account, Y.X), g = await fresh("WG", account, X.X), line = await two.call("line", place);
     check(l0 === 2 && l1 === 2 && f.codes === J([["a", "TWO"]]) && f.times.length === 2, "answers: one that comes late, of the document it went to before, takes nothing from what is to go: " + J([l0, l1, f]));
     check(g.times.length === 1 && /^Synced/.test(line), "answers: a version whose answer was lost is this device's own, and nothing is waited for: " + J([g, line]));
     await two.close();
   },
   /** The new document made, and its device gone before anything of it was sent: known to wait, never synced. */
   async claimed(account) {
-    const { X, W } = ids(0x1500), place = await placeOf(account), [A, C] = [await browser("RA", account), await browser("RC", account)], a = await A.page();
+    const { X, W } = ids(0x1500), place = await placeOf(account), [A, C] = [await browser("XA", account), await browser("XC", account)], a = await A.page();
     await plain(a, X, ["ONE"]);
     await encrypt(account);
     await A.seal(a); await C.seal();
-    const cut = rule("RA", (m) => m.t === "batch" && m.doc === W, "lost");
+    const cut = rule("XA", (m) => m.t === "batch" && m.doc === W, "lost");
     void a.connect();
     await cut.hit;
     await a.close();
@@ -976,7 +981,7 @@ const cases = {
     const [one, two] = [await B.page(), await B.page()], slow = rule("VA", (m) => m.t === "batch", "held");
     await one.connect();
     await slow.hit;
-    fronts.set("VB", other);
+    named("VB", other);
     const claim = rule("VB", (m) => m.t === "doc_claim", "held");
     void two.connect("VB");
     await claim.hit;
