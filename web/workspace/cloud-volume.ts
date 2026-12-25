@@ -50,6 +50,8 @@ export interface Files {
   ident?(path: string): string;
   /** the file at `path` is the volume's, if it is one of those made as `idents`: which, or null */
   adopt?(path: string, idents: string[]): Promise<string | null>;
+  /** the one of `idents` the file at path is, whoever's it is; null: none of them. Nothing changes */
+  which?(path: string, idents: string[]): Promise<string | null>;
   /** whether what differs at `path` here (written, made or removed) was done by someone else than the volume's account
    *  (another account signed in here then): not sent as its change; what was written is set aside, no longer the
    *  volume's (`disown`), and the volume's own is written back */
@@ -305,6 +307,10 @@ class Journal {
   /** the identities of the files a sync may have made here, and not yet said to be the volume's */
   unsaid(): string[] {
     return [...this.idents.values()].flat();
+  }
+  /** …by the path each was to be made at */
+  unsaidAt(): [string, string[]][] {
+    return [...this.idents];
   }
   /** …and the one written down already for a new file at p, if one is */
   identFor(p: string): string | undefined {
@@ -979,6 +985,16 @@ export class VolumeSync {
       const sha = await takeUp(p);
       if (sha !== null) local.set(p, sha);
     }
+    // (one that was said to be the volume's before the sync was stopped: no more to be known by its identity)
+    for (const [p, idents] of journal.unsaidAt()) {
+      const ident = local.has(p) ? await this.files.which?.(p, idents) : null;
+      if (ident) journal.said(ident);
+    }
+    // (the volume's file at p is about to be let go, for someone else changed it: nor is it from then on, wherever it goes)
+    const letGo = async (p: string) => {
+      const idents = journal.unsaid(), ident = idents.length ? await this.files.which?.(p, idents) : null;
+      if (ident) journal.said(ident);
+    };
 
     // (the volume's files that aren't here for one that isn't its own, with the same bytes. That one gone, or another in its
     //  place: nothing was done to the volume's, which is written here, `redo`; beside a new one of the person's, as any
@@ -1019,6 +1035,8 @@ export class VolumeSync {
       // (or one an unfinished pull brought, not in the base yet)
       if (known(p).some((x) => x !== null)) redo.set(p, sha);
       else if (sha !== null) {
+        await letGo(p);
+        journal.flush(); // (before it is let go: a page closed in between leaves it the volume's, and seen again as it is)
         if ((await this.files.disown?.(p, sha)) === false) throw new Moved(); // (written again since: looked at anew)
         local.delete(p);
         apart.add(p);
@@ -1081,6 +1099,7 @@ export class VolumeSync {
       // (a conflict copy already, under its new name from now on)
       const again = sha === undefined && (this.conflicts.includes(p) || this.noted().includes(p));
       if (sha !== undefined || again) this.noted([copy]);
+      if (sha !== undefined) await letGo(p); // (written down with the change below)
       if (!(await moveTo(p, copy, sha, sha === undefined ? undefined : () => this.files.disown?.(p, sha)))) return false;
       apart.delete(p);
       apart.add(copy);

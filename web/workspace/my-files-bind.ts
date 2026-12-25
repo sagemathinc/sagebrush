@@ -32,9 +32,10 @@ export function ownersOf(b: MyFilesBinding): Map<string, string> {
   for (const [account, ids] of Object.entries(b.owners ?? {})) for (const id of ids) if (!m.has(id)) m.set(id, account);
   return m;
 }
-/** `ids` given to `account` in the binding (each only if nobody owns it yet: a file is never taken from its owner here). */
+/** `ids` given to `account` in the binding (each only if nobody owns it yet, and it isn't held back: a file is never taken
+ *  from its owner here, and a held one is moved by the person alone, who takes it off `held` first). */
 export function claimFor(b: MyFilesBinding, account: string, ids: Iterable<string>): MyFilesBinding | undefined {
-  const known = ownersOf(b), add = [...new Set(ids)].filter((id) => !known.has(id));
+  const known = ownersOf(b), held = new Set(b.held), add = [...new Set(ids)].filter((id) => !known.has(id) && !held.has(id));
   if (!add.length) return undefined;
   const owners = { ...(b.owners ?? {}) };
   owners[account] = [...(owners[account] ?? []), ...add];

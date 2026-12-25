@@ -223,6 +223,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files {
       return !e || (await mine(e));
     },
     ident: (rel) => newIdent(kindOf(at(rel))),
+    async which(rel, idents) {
+      const e = await statFile(rel), ident = e && identOf(e);
+      return ident && idents.includes(ident) ? ident : null;
+    },
     async adopt(rel, idents) {
       const e = await statFile(rel), ident = e && identOf(e);
       if (!e || e.remote || e.missing || !idents.includes(ident!)) return null;
