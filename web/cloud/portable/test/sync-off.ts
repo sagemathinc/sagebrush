@@ -192,8 +192,10 @@ await refused(admin, "who synced before");
 const made = run(["admin", "--data", site, "create", "new@example.org"]);
 await refused(await firstSignIn("new@example.org", otpOf(made.stdout), "the new one's long password"), "a new account");
 {
-  const r = await fetch(at("/api/sync/v1/status"), { headers: base });
-  ok(says({ code: r.status, body: (await r.json()) as Record<string, unknown> }), `signed out: the same words, not to sign in for it (${r.status})`);
+  for (const [who, h] of [["signed out", base], ["a session that has ended", { ...base, cookie: "__Host-sb_session=" + admin.split("=")[1].replace(/^./, (c) => (c === "A" ? "B" : "A")) }]] as const) {
+    const r = await fetch(at("/api/sync/v1/status"), { headers: h }), me = (await fetch(at("/api/share/me"), { headers: h })).status;
+    ok(me === 401 && says({ code: r.status, body: (await r.json()) as Record<string, unknown> }), `${who}: the same words, not to sign in for it (${r.status}; who it is: ${me})`);
+  }
   ok((await fetch(at("/api/sync/v1/enable"), { method: "POST", headers: { ...base, "content-type": "application/json" }, body: "{}" })).status === 401, "signed out: everything else asks to sign in, as before");
 }
 // (a download's link made by the earlier release, and still in its five minutes: signed with the site's own key, as
