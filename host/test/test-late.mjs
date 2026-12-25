@@ -3,6 +3,7 @@
 // the time its client gave it, and nothing of it done; the host's sleep and a clock set by hand only ever make a call
 // late; a message taken back never runs, whether it waited, or comes after; a message sent twice runs once.
 //   bun host/test/test-late.mjs
+import "../../web/test-own-home.mjs";
 import { join } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { APART_MS, Beats, MARGIN_MS } from "../src/beat.ts";

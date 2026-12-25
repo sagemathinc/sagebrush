@@ -3,6 +3,7 @@
 // paired device browses with; the digest in what an agent gets).
 //   bun host/test/test-board.mjs
 // ci: checks.1 order=61 runner=bun
+import "../../web/test-own-home.mjs";
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX } from "../src/board/store.ts";

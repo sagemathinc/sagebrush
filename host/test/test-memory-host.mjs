@@ -4,6 +4,7 @@
 // Codex's next message when they change), with a note's checks shown from the one checker.
 //   bun host/test/test-memory-host.mjs
 // ci: checks.1 order=60 runner=bun
+import "../../web/test-own-home.mjs";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";

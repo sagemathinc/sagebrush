@@ -4,6 +4,7 @@
 // beside a chat reaches its agent as a note of facts after the message, never logged.
 //   bun host/test/test-xchat.mjs
 // ci: checks.1 order=62 runner=bun
+import "../../web/test-own-home.mjs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { contextNote, validateContext } from "../src/xchat/context-note.ts";
