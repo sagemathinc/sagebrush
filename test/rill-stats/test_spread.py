@@ -9,6 +9,7 @@ import sys
 import time
 from fractions import Fraction as F
 
+import rill_stub as V_stub
 import _rill.spread as V
 from rill_stub import (NULL, NotSupported, RError, RList, RVector, chr_, dbl, int_, lgl, run, show)
 
@@ -33,6 +34,18 @@ def out(f, *a, **k):
     return show(value) + ["Warning: " + w for w in warnings]
 
 
+def before_error(f, *a, **k):
+    """The error's message and the warnings given before it."""
+    sess, formals = V_stub.Session(), V_stub.FORMALS[f].formals
+    given = {**dict(zip(formals, a)), **{n.replace("_", "."): v for n, v in k.items()}}
+    try:
+        V_stub.BUILTINS[f](sess, f, [(n, given[n]) for n in formals if n in given])
+    except RError as e:
+        return e.message, [m for m, _ in sess.warnings]
+    except NotSupported as e:
+        return "refused: " + str(e), []
+
+
 def num(f, *a, **k):
     return run(f, *a, **k)[0].data[0]
 
@@ -47,7 +60,13 @@ def matrix(v, rows, cols, names=None):
         v.attrs["dimnames"] = RList([NULL, chr_(names)])
     return v
 def frame(**cols):
-    return RList(cols.values(), {"names": chr_(cols), "class": chr_(["data.frame"])})
+    first = next(iter(cols.values()), None)
+    rows = 0 if first is None else first.attrs["dim"].data[0] if (getattr(first, "attrs", None) or {}).get(
+        "dim") else len(getattr(first, "data", ()))
+    if isinstance(first, RList) and "row.names" in (first.attrs or {}):
+        rows = abs((first.attrs["row.names"].data or [0])[-1])
+    return RList(cols.values(), {"names": chr_(cols), "class": chr_(["data.frame"]),
+                                 "row.names": int_([None, -rows] if rows else [])})
 def factor(codes, *levels, ordered=False):
     return RVector("integer", codes, {"levels": chr_(levels),
                                       "class": chr_((["ordered"] if ordered else []) + ["factor"])})
@@ -229,6 +248,7 @@ WAIT = {9: "mtcars", 27: "mtcars (first line)", 64: "airquality, mtcars",
         69: "mtcars (third program)", 70: "mtcars (second program)"}
 
 
+# ---- CASES-2.md ----
 def unlike(printed, f, *a, **k):
     """Where a matrix result differs from R's print of it: shape, names, each number at the
     decimals shown, and the warning, which stands on a last line of its own. [] if nowhere."""
@@ -490,19 +510,16 @@ def own():
     check(G, "G3, constant before two with missing values",
           out("cor", matrix([1, 1, 1, 1, NA, 2, 2, NA, 5], 3, 3)),
           ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1"])
-    for name, columns, want in (
-            ("G3, with a complete column, first", [3, 1, 2, 1, NA, 2, 1, 1, 1, 2, NA, 5], True),
-            ("G3, with a complete column, last", [1, NA, 2, 1, 1, 1, 2, NA, 5, 1, 2, 3], True),
-            ("G3, with a second constant", [1, NA, 2, 1, 1, 1, 2, NA, 5, 2, 2, 2], False)):
+    for name, columns in (
+            ("G3, with a complete column, first", [3, 1, 2, 1, NA, 2, 1, 1, 1, 2, NA, 5]),
+            ("G3, with a complete column, last", [1, NA, 2, 1, 1, 1, 2, NA, 5, 1, 2, 3]),
+            ("G3, with a second constant", [1, NA, 2, 1, 1, 1, 2, NA, 5, 2, 2, 2])):
         for method in (s("pearson"), sp):
             r = out("cor", matrix(columns, 3, 4), method=method)
-            check(G, name, r if r == "refused" else r[16:],
-                  ["Warning: the standard deviation is zero"] if want else "refused")
-            if want:
-                check(G, name + ", values", r[:16], [
-                    "1" if i == j else "NA" for i in range(4) for j in range(4)])
+            check(G, name, r, ["1" if i == j else "NA" for i in range(4) for j in range(4)]
+                  + ["Warning: the standard deviation is zero"])
     check(G, "G3, spearman", out("cor", matrix([1, NA, 2, 1, 1, 1, 2, NA, 5], 3, 3), method=sp),
-          "refused")
+          ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1", "Warning: the standard deviation is zero"])
     check(G, "spearman, constant first, then missing",
           out("cor", matrix([1, 1, 1, 1, NA, 2], 3, 2), method=sp), ["1", "NA", "NA", "1"])
     ok = True
@@ -523,54 +540,67 @@ def own():
     cube = c(1, 2)
     cube.attrs = {"dim": int_([2, 1, 1])}
     pw = s("pairwise")
-    for name, x, k in [
-            ("a method of three strings", na_frame, {"method": chr_(list(REF))}),
+    ZERO, COERCED = "Warning: the standard deviation is zero", "Warning: NAs introduced by coercion"
+    A = "asked, lists a to x"
+    three = matrix([1, 2, 4, 3, 1, 2], 3, 2)
+    for name, x, k, want in [
+            ("all methods in order", three, {"method": chr_(["pearson", "kendall", "spearman"])}, ["1", "-0.3273268", "-0.3273268", "1"]),
             ("a constant in two pairs, each with its own rows", matrix(
-                [1, 1, 1, 2, 1, 2, 3, NA, 3, 1, 2, NA], 4, 3), {"use": pw}),
-            ("no columns, pairwise", matrix([], 2, 0), {"use": pw}),
-            ("no columns, na.or.complete", frame(), {"use": s("na.or")}),
-            ("pairwise, constant with itself", matrix([1, 1, 1], 3, 1), {"use": pw}),
-            ("pairwise, infinite with itself", matrix([1, Inf, 2], 3, 1), {"use": pw}),
-            ("kendall, constant with itself", matrix([1, 1, 1], 3, 1), {"method": ke}),
-            ("kendall, missing with itself", matrix([1, NA, 2], 3, 1), {"method": ke})]:
-        check(G, "refused: " + name, out("cor", x, **k), "refused")
+                [1, 1, 1, 2, 1, 2, 3, NA, 3, 1, 2, NA], 4, 3), {"use": pw},
+             ["1", "NA", "NA", "NA", "1", "-0.5", "NA", "-0.5", "1", ZERO]),
+            ("no columns, pairwise", matrix([], 2, 0), {"use": pw}, "Error: 'x' is empty"),
+            ("no columns, na.or.complete", frame(), {"use": s("na.or")}, []),
+            ("pairwise, constant with itself", matrix([1, 1, 1], 3, 1), {"use": pw}, ["NA", ZERO]),
+            ("pairwise, infinite with itself", matrix([1, Inf, 2], 3, 1), {"use": pw}, ["NaN"]),
+            ("kendall, constant with itself", matrix([1, 1, 1], 3, 1), {"method": ke}, ["1"]),
+            ("kendall, missing with itself", matrix([1, NA, 2], 3, 1), {"method": ke}, ["1"]),
+            ]:
+        check(A, name, out("cor", x, **k), want)
     check(G, "no rows, pairwise", out("cor", matrix([], 0, 1), use=pw), "Error: 'x' is empty")
     dated = RVector("double", [1.0, 2.0], {"class": chr_(["Date"])})
     z = RVector("complex", [1j, 2 + 0j])
-    for name, call in {
-            "G2, logical beside string": (
-                "var", frame(a=lgl([True, False, True]), b=chr_("124"))),
-            "G2, numeric beside string": ("var", frame(a=c(1.5, 2, 4), b=chr_("124"))),
-            "G2, factor beside integer": (
-                "var", frame(a=factor([3, 1, 2], "1", "2", "3"), b=seq(1, 3))),
-            "G3, constant between missing": (
-                "cor", matrix([1, NA, 2, 1, 1, 1, 2, NA, 5], 3, 3)),
-            "a variable without any value": ("cor", matrix([NA, NA, 1, 2], 2, 2)),
-            "two constants and another": ("cor", matrix([1, 1, 1, 2, 2, 2, 1, 2, 3], 3, 3)),
-            "constant matrix beside missing, x and y": (
-                "cor", matrix([1, NA, 2], 3, 1), matrix([1, 1, 1], 3, 1)),
-            "array of three dimensions": ("cov", cube),
-            "matrix as a column": ("cov", frame(a=matrix([1, 2], 2, 1))),
-            "columns of different lengths": ("cov", frame(a=c(1, 2), b=c(1, 2, 3))),
-            "constant beside missing": ("cor", c(1, 1, 1), c(1, NA, 2)),
-            "constant beside infinite": ("cor", c(1, 1, 1), c(1, Inf, 2)),
-            "class Date": ("cov", dated, dated),
-            "complex without imaginary part": ("sd", RVector("complex", [1 + 0j, 2 + 0j])),
-            "complex matrix in var": (
-                "var", RVector("complex", [1j, 2 + 0j], {"dim": int_([2, 1])})),
-            "complex x with y": ("var", z, seq(1, 2)),
-            "na.rm = 1 in var": ("var", seq(1, 10), NULL, c(1)),
-            "na.rm = 1 in sd": ("sd", seq(1, 10), c(1)),
-            "na.rm a function": ("sd", seq(1, 10), Function()),
-            "x of var a function": ("var", Function()),
-            "na.rm of length two": ("sd", seq(1, 10), lgl([True, False])),
-            "a constant in two pairs, x and y": (
-                "cor", c(1, 1, 1), matrix([1, 2, 3, 3, 1, 2], 3, 2)),
-            "var, string y": ("var", seq(1, 2), chr_(["1", "2"])),
-            "var, failing string column": ("var", frame(a=chr_(["1", "x"]))),
-            "var, factor column, codes not labels": ("var", frame(a=factor([1, 2], "10", "20"))),
-            "no columns, everything": ("cor", matrix([], 2, 0))}.items():
-        check(G, "refused: " + name, out(*call), "refused")
+    def ts(*v):
+        return RVector("double", c(*v).data, {"class": chr_(["ts"]), "tsp": dbl([1, len(v), 1])})
+    for name, call, want in [
+            ("logical beside string", ("var", frame(a=lgl([True, False, True]), b=chr_("124"))),
+             ["NA", "NA", "NA", "2.333333", COERCED]),
+            ("factor by its labels", ("var", frame(a=factor([1, 3, 2], "10", "20", "30"))), ["100"]),
+            ("text column that fails", ("var", frame(a=chr_(["1", "x", "4"]))), ["NA", COERCED]),
+            ("constant between missing", ("cor", matrix([1, NA, 2, 1, 1, 1, 2, NA, 5], 3, 3)),
+             ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1", ZERO]),
+            ("a variable without any value", ("cor", matrix([NA, NA, 1, 2], 2, 2)), ["1", "NA", "NA", "1"]),
+            ("two constants and another", ("cor", matrix([1, 1, 1, 2, 2, 2, 1, 2, 3], 3, 3)),
+             ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1", ZERO]),
+            ("constant beside missing, x and y", ("cor", c(1, 1, 1), c(1, NA, 2)), ["NA"]),
+            ("constant beside infinite", ("cor", c(1, 1, 1), c(1, Inf, 3)), ["NA", ZERO]),
+            ("array of three dimensions", ("var", cube), ["0.5"]),
+            ("Date in cov", ("cov", dated, dated), "Error: 'x' must be numeric"),
+            ("Date in var", ("var", dated), ["0.5"]),
+            ("complex without imaginary part", ("sd", RVector("complex", [1 + 0j, 2 + 0j])), ["0.7071068"]),
+            ("complex x with y", ("var", z, seq(1, 2)), ["1", "Warning: imaginary parts discarded in coercion"]),
+            ("na.rm = 1 in var", ("var", seq(1, 10), NULL, c(1)), ["9.166667"]),
+            ("na.rm = 1 in sd", ("sd", c(1, NA, 3), c(1)), ["1.414214"]),
+            ("na.rm as text", ("sd", c(1, NA, 3), s("T")), ["1.414214"]),
+            ("na.rm a function", ("sd", seq(1, 10), Function()), "Error: na.rm has to be TRUE or FALSE"),
+            ("na.rm of length two", ("sd", seq(1, 10), lgl([True, False])),
+             "Error: na.rm has to be TRUE or FALSE"),
+            ("x of var a function", ("var", Function()),
+             "Error: var() needs numbers, or what can be turned into numbers"),
+            ("text as y", ("var", seq(1, 3), chr_("124")), ["1.5"]),
+            ("no columns", ("cor", matrix([], 2, 0)), []),
+            ("the text NA is lost, a blank isn't", ("sd", chr_(["1", "NA"])), ["NA", COERCED]),
+            ("a blank", ("sd", chr_(["1", ""])), ["NA"])]:
+        check(A, name, out(*call), want)
+    TEXT = "Warning: NAs introduced by coercion"
+    clock = moment([70, 70], [0, 5])
+    for name, t in (("infinite", moment([70, NA], [0, Inf])), ("short components", moment([70], [0, 5])),
+                    ("no components", RList([dbl([0])] * 2, {"class": chr_(["POSIXlt", "POSIXt"])}))):
+        check(G, "refused: a POSIXlt column, " + name, out("var", frame(a=c(1, 2), t=t)), "refused")
+    check(G, "refused: POSIXlt beside a list", out("var", frame(t=clock, z=RList([c(1), c(2)]))), "refused")
+    check(A, "a POSIXlt column in cov", out("cov", frame(a=c(1, 2), t=clock)), "Error: 'x' must be numeric")
+    r = run("var", frame(a=seq(1, 3), m=matrix([1, 2, 4, 3, 1, 2], 3, 2)))[0]
+    check(A, "a matrix as a column", r.attrs["dimnames"].data[0].data, ["a", "m.1", "m.2"])
+    check(G, "refused: columns of different lengths", out("cov", frame(a=c(1, 2), b=c(1, 2, 3))), "refused")
     for name, call, k in [
             ("sd of a factor", ("sd", factor([1, 2], "a", "b")), {}),
             ("method unknown", ("cor", seq(1, 3), seq(1, 3)), {"method": s("foo")}),
@@ -580,13 +610,329 @@ def own():
             ("method a function, cov", ("cov", seq(1, 2), seq(1, 2)), {"method": Function()}),
             ("method a list", ("cor", seq(1, 2), seq(1, 2)), {"method": RList([s("p"), s("k")])}),
             ("method numbers", ("cor", seq(1, 2), seq(1, 2)), {"method": seq(1, 2)}),
-            ("method NULL", ("cor", seq(1, 2), seq(1, 2)), {"method": NULL}),
             ("use a function", ("cor", seq(1, 2), seq(1, 2)), {"use": Function()}),
             ("x a function", ("cor", Function(), seq(1, 2)), {}),
             ("y a function", ("cor", seq(1, 2), Function()), {}),
             ("no x", ("var",), {}), ("x NULL", ("cor", NULL, seq(1, 3)), {}),
             ("complex", ("cor", z, z), {})]:
         check(G, "error: " + name, out(*call, **k)[:7], "Error: ")
+
+
+def moment(year, sec):
+    """A POSIXlt value, as far as variance.py looks at it."""
+    return RList([dbl(sec), int_(year)], {"names": chr_(["sec", "year"]), "class": chr_(["POSIXlt", "POSIXt"])})
+
+
+
+
+def types_first():
+    """Rows 126, 127: a frame without names; objects that have no attributes at all."""
+    class Bare:
+        pass
+
+    B_ = "types first"
+    for f, a in (("var", 1), ("cor", 1), ("cov", 2)):
+        for d in (frame(a=Bare()), RList([Bare()], {"class": chr_(["data.frame"])}), frame(a=c(1, 2), b=Bare())):
+            check(B_, "a function as a column", out(f, *[d, c(1, 2)][:a]), "refused")
+    d = RList([c(1, 2, 3, 4), matrix([1, 2, 5, 3, 4, 3, 2, 1], 4, 2)],
+              {"class": chr_(["data.frame"]), "row.names": int_([1, 2, 3, 4])})
+    check(B_, "matrix in a frame without names", out("var", d)[:6], "Error:")
+    d = RList([c(1, 2, 3, 4), c(2, 1, 4, 3)], d.attrs)
+    check(B_, "frame without names", out("cor", d), ["1", "0.6", "0.6", "1"])
+    x, bare = c(1, 2, 4), Bare()
+    for f, a, k in (("sd", (bare,), {}), ("sd", (x, bare), {}), ("var", (bare,), {}), ("var", (x, bare), {}),
+                    ("var", (x, x, bare), {}), ("var", (x,), {"use": bare}), ("cor", (bare, x), {}), ("cor", (x, bare), {}),
+                    ("cor", (x, x), {"use": bare}), ("cov", (x, x), {"method": bare}), ("cor", (x, x), {"use": RList([bare])})):
+        check(B_, f, out(f, *a, **k)[:6], "Error:")
+    check(B_, "lists", [out("sd", RList([bare])), out("var", frame(a=RList([bare, bare])))], ["refused"] * 2)
+
+
+def round_15():
+    """Rows 143 to 155, with what R printed for lists zg and zh of asked/."""
+    G, E, N, W = "round 15, lists zg to zj", "Error:", "NA", "Warning: NAs introduced by coercion"
+    I = "Warning: imaginary parts discarded in coercion"
+    def of(v, *cls, **attrs):
+        if "difftime" in cls:
+            attrs = {"units": s("days"), **attrs}
+        return RVector(v.type, v.data, {**{k: a for k, a in attrs.items() if a is not None}, "class": chr_(cls)})
+    def beside(v, **more):
+        return frame(b=c(5, 3, 9), a=v, **more)
+    def kind(*a, **k):      # an error as "Error:", else as shown
+        r = out(*a, **k)
+        return E if isinstance(r, str) and r.startswith(E) else r
+    txt, tna, tbad, cpl, cpi = chr_(["1", "3", "4"]), chr_(["1", None, "4"]), chr_(["1", None, "x"]), RVector(
+        "complex", [1 + 0j, 3 + 0j, 4 + 0j]), RVector("complex", [1 + 2j, 3 + 0j, 4 + 0j])
+    yes, whole, y = lgl([True, False, True]), int_([1, 3, 4]), c(5, 3, 9)
+    v, full = "2.333333", ["9.333333", "2.333333", "2.333333", "2.333333"]
+    lost, sevens = ["9.333333", N, N, N], chr_(["7", "8", "3"])
+    for cls in (["Date"], ["POSIXct", "POSIXt"], ["difftime"]):
+        t = lambda x: of(x, *cls)
+        check(G, "zg-V, text", [kind("sd", t(txt)), kind("var", t(txt)), kind("var", y, t(txt)), kind("cor", t(txt), y),
+              kind("cor", y, t(txt), method=s("spearman")), kind("sd", t(tna)), kind("sd", t(tna), na_rm=lgl([True])), kind("sd", t(tbad)),
+              kind("var", t(chr_(["2024-01-05", "2024-01-09"]))), kind("sd", t(chr_([]))), kind("sd", t(chr_(["1", "3"])))],
+              [["1.527525"], [v], [v], E, E, [N], ["2.12132"], [N, W], [N, W], [N], ["1.414214"]])
+        check(G, "zg-F, text", [kind("var", beside(t(txt))), kind("cor", beside(t(txt))), kind("var", beside(t(tna))), kind("var", beside(t(tbad))),
+              kind("var", beside(t(txt), s=RList([c(1), c(2), c(7)]))), kind("var", beside(RList([t(s("1")), c(2), c(7)])))],
+              [full, E, lost, lost + [W], "refused", "refused"])
+        check(G, "zg-V, complex and logical", [kind("sd", t(cpi)), kind("var", t(cpl)), kind("cor", t(cpl), y), kind("sd", t(yes)), kind("cor", t(yes), y),
+              kind("cor", t(lgl([True, False])), c(3, 1)), kind("cov", t(yes), y, method=s("kendall")), kind("var", beside(RList([t(lgl([True])), c(2), c(7)])))],
+              [["1.527525", I], [v], E, ["0.5773503"], ["0.7559289"], ["1"], ["4"], "refused"])
+        check(G, "against: numbers", [kind("var", t(whole)), kind("cor", t(whole), y), kind("var", beside(t(whole))), kind("cov", beside(t(whole)))],
+              [[v], E, lost + [W], E])
+    for f, x in (("var", yes), ("cor", yes), ("var", cpi), ("cov", cpl)):
+        for cls in (["Date"], ["POSIXct", "POSIXt"]):
+            check(G, "row 145: refused", out(f, beside(of(x, *cls))), "refused")
+    dt = lambda x, **a: of(x, "difftime", **a)
+    check(G, "zg-F with T", [kind("var", beside(dt(yes))), kind("var", beside(dt(cpi))), kind("cor", beside(dt(cpl))), kind("var", beside(dt(yes), s=sevens))[3:5]],
+          [["9.333333", "1.333333", "1.333333", "0.3333333"], full + [I], E, [N, N]])
+    lt = of(c(1, 3, 4), "POSIXlt", "POSIXt")
+    check(G, "zh-Q", [out("sd", lt), out("var", lt), out("cor", lt, y)[0][:3], out("var", beside(lt))], ["refused", [v], "'x", "refused"][:2] + [out("cor", c(1, 3, 4), y)[0][:3], "refused"])
+
+    def bare(rows, as_frame):
+        return RList([], {"names": chr_([]), "class": chr_(["data.frame"]), "row.names": int_([None, -rows])}) if as_frame else RVector(
+            "double", [], {"dim": int_([rows, 0])})
+    huge = 2 ** 31 - 1
+    for x in (matrix([], 0, huge), matrix([], 0, 40000)):
+        check(G, "row 149", [out(f, x) for f in ("var", "cov", "cor")], ["refused"] * 3)
+
+    for name in ("roman", "hexmode", "octmode", "object_size"):
+        x = of(c(1, 5, 10), name)
+        check(G, "zi-C", [kind("var", beside(x, s=sevens)), kind("var", beside(x)), kind("cor", beside(x, s=sevens)), kind("sd", x)],
+              ["refused", ["9.333333", "9.666667", "9.666667", "20.33333"], E, ["4.50925"]])
+    four, gap = c(3, 1, 2, 7), c(4, None, 3, 5)
+    drops = ("complete.obs", "na.or.complete", "pairwise.complete.obs")
+    for name in ("roman", "hexmode", "octmode", "numeric_version"):
+        lone, wide = of(gap, name), of(c(4, None, 3, 5), name, dim=int_([4, 1]))
+        for m in ("spearman", "kendall"):
+            for use in drops:
+                check(G, "row 154", [out("cor", wide, four, use=s(use), method=s(m)), out("cor", four, wide, use=s(use), method=s(m)),
+                      out("cor", wide, use=s(use), method=s(m))], ["refused"] * 3)
+                check(G, "row 154, against", kind("cor", lone, four, use=s(use), method=s(m)),
+                      "refused" if name == "numeric_version" else kind("cor", gap, four, use=s(use), method=s(m)))
+            check(G, "row 154, against", kind("cor", wide, four, method=s(m)), kind("cor", matrix([4, None, 3, 5], 4, 1), four, method=s(m)))
+        check(G, "row 154, against", kind("cor", wide, four, use=s("complete.obs")), kind("cor", matrix([4, None, 3, 5], 4, 1), four, use=s("complete.obs")))
+    check(G, "row 154, difftime", [out("cov", y, of(yes, "difftime", units=None), method=s("kendall")), out("cov", y, of(yes, "difftime", units=s("days")), method=s("kendall"))],
+          ["refused", ["4"]])
+    for x in (whole, c(4, 1, 3.5), yes):
+        check(G, "row 155", [out(f, beside(of(x, "difftime", units=None))) for f in ("var", "cor", "cov")], ["refused"] * 3)
+        check(G, "row 155, against", [out("var", of(x, "difftime", units=None)), out("sd", of(x, "difftime", units=None))], [out("var", x), out("sd", x)])
+    for name in ("noquote", "AsIs", "table", "ts", "mine"):
+        check(G, "zi-C, against", kind("var", beside(of(c(1, 5, 10), name), s=sevens))[:3], ["9.333333", "9.666667", "-8"])
+
+
+def round_14():
+    """Rows 139 to 142, with what R printed for lists zd and ze of asked/."""
+    G, E = "round 14, lists zd and ze", "Error:"
+    def rows(names, *cols):
+        return RList([c(*v) for v in cols], {"names": chr_(["a", "b"][:len(cols)]), "class": chr_(["data.frame"]),
+                                             "row.names": names})
+    two, three, k = ([1, 2], [5, 3]), ([1, 2, 4], [5, 3, 9]), {"use": s("complete.obs"), "method": s("spearman")}
+    want2 = [["0.5", "-1", "-1", "2"], ["1", "-1", "-1", "1"], ["1", "-1", "-1", "1"]]
+    def got(d):
+        return [out("var", d), out("cor", d), out("cor", d, **k)]
+    for names in (chr_([None, "x"]), chr_([None, None]), chr_(["a", None]), chr_(["a", "b"]), int_([3, None]), int_([5, 7]),
+                  int_([None, 2]), int_([None, -2]), dbl([None, 2.0]), dbl([None, -2.0]), dbl([NaN, 2.0]), dbl([NaN, -2.0]),
+                  dbl([None, 2.5]), dbl([None, -2.5]), dbl([None, -2.999])):
+        check(G, "zd-A0 to A2, A7 to A14, A30; ze-A7", got(rows(names, *two)), want2)
+        d = rows(names, *two)
+        outer = RList([c(4, 9), d], {"names": chr_(["q", "z"]), "class": chr_(["data.frame"]), "row.names": int_([None, -2])})
+        check(G, "zd-B0 to B2, B4: inside a frame", [out("var", outer), out("cor", c(1, 5), outer)],
+              [["12.5", "2.5", "-5", "2.5", "0.5", "-1", "-5", "-1", "2"], ["1", "1", "-1"]])
+        check(G, "as y", out("cor", c(1, 5), d), ["1", "-1"])
+    for names in (chr_([None, "x", "y"]), chr_(["x", None, "y"]), chr_([None, None, "y"]), int_([None, 2, 3]), int_([None, -3]), int_([None, 3])):
+        check(G, "zd-C0 to C4", [out("var", rows(names, *three)), out("cor", rows(names, *three))],
+              [["2.333333", "3.666667", "3.666667", "9.333333"], ["1", "0.7857143", "0.7857143", "1"]])
+    for names in (int_([None, None]), dbl([None, None]), dbl([None, NaN]), dbl([None, Inf]), dbl([None, -Inf]), dbl([None, 1e10]), dbl([None, -2.0 ** 31])):
+        for f, a in (("var", (rows(names, *two),)), ("cor", (rows(names, *two),)), ("cov", (c(1, 5), rows(names, *two))), ("cor", (RList([c(4, 9), rows(names, *two)], rows(int_([1, 2]), *two).attrs),))):
+            check(G, "zd-A3, A5, A6, A15 to A17", out(f, *a)[:6], E)
+    for names in (int_([None, 0]), dbl([None, 0.5]), chr_([]), int_([])):
+        check(G, "zd-A18, A35, A36, ze-A8: no rows", [out("var", rows(names, [], [])), out("cor", rows(names, [], []))], [["NA"] * 4] * 2)
+    for names in (lgl([None, None]), lgl([None, True]), lgl([True, False]), RVector("complex", [None, 2 + 0j]), RList([dbl([None]), int_([2])]),
+                  RList([s("a"), s("b")]), factor([1, 2], "u", "v"), factor([None, 1], "v"), dbl([1.5, 2.5]), dbl([1, 2]), dbl([2, None]), dbl([]), Function()):
+        check(G, "zd-A4, A20 to A28, A31, A40; ze", got(rows(names, *two)), ["refused"] * 3)
+    for v, plain in ((c(1, 2, 4), "1.527525"), (matrix([1, 2, 4, 3, 9, 5], 3, 2), "2.828427"), (chr_(["1", "2"]), "0.7071068")):
+        for names in (None, int_([1, 2, 3]), int_([None, -3])):
+            x = RVector(v.type, v.data, dict(v.attrs or {}, **{"class": chr_(["data.frame"])}, **({} if names is None else {"row.names": names})))
+            check(G, "zd-D: no list", [out("var", x), out("cor", x), out("cov", x, c(2, 1, 5)), out("cor", c(2, 1, 5), x), out("var", c(2, 1, 5), x),
+                                       out("var", RList([c(1, 2, 4), x], rows(int_([1, 2, 3]), *three).attrs))], ["refused"] * 6)
+            check(G, "zd-D: sd", out("sd", x), [plain])
+
+
+def round_16():
+    """ANSWERS.md, after round 15, point by point: rows 156 to 165."""
+    G = "round 16, points 1 to 9"
+    ZERO, LOST = "Warning: the standard deviation is zero", "Warning: NAs introduced by coercion"
+    IMAG = "Warning: imaginary parts discarded in coercion"
+    ranks, T = (s("kendall"), s("spearman")), lgl([True])
+    every = [s(m) for m in REF]
+    uses = {u: s(u) for u in V.USES}
+    warned = lambda *a, **k: [w for w in out(*a, **k) if w.startswith("Warning")]
+    eye = lambda n: ["1" if i == j else "NA" for i in range(n) for j in range(n)]
+
+    # 1: at most one warning, and none without a constant column
+    flat3 = [1, 1, 1, 1, 2, 2, 2, 2, 5, 5, 5, 5, 3, 1, 2, 7]
+    rnd = random.Random(16)
+    for m in every:
+        for u in uses.values():
+            check(G, "1, three constants", warned("cor", matrix(flat3, 4, 4), use=u, method=m), [ZERO])
+            check(G, "1, x and y", warned("cor", matrix(flat3, 4, 4), matrix(flat3, 4, 4), use=u, method=m), [ZERO])
+            check(G, "1, none", warned("cor", matrix([1, 2, 3, 4, 2, 2, 5, 1], 4, 2), use=u, method=m), [])
+        for name, columns, want in (("case 57", [1, 1, 1, 1, NA, 2, 3, 1, 2], [ZERO]), ("case 58", [1, 1, 1, 1, NA, 2], []),
+                                    ("case 59", [1, NA, 2, 1, 1, 1], [ZERO]), ("case 68", [1, 1, 1, 1, 2, 3], [ZERO])):
+            check(G, "1, " + name, warned("cor", matrix(columns, 3, len(columns) // 3), method=m), want)
+        for _ in range(100):        # no constant column among the values used: never a warning
+            a, b = ([rnd.choice((NA, 1.0, 2.0, 3.0)) for _ in range(6)] for _ in "ab")
+            if len(set(a) - {NA}) > 1 and len(set(b) - {NA}) > 1:
+                check(G, "1, no constant", warned("cor", matrix(a + b, 6, 2), method=m), [])
+    # 2: a column with itself, ranks by pairs
+    pw = uses["pairwise.complete.obs"]
+    for m in ranks:
+        check(G, "2", [out("cor", matrix(v, len(v), 1, ["a"]), use=pw, method=m) for v in (
+            [3, 1, 2], [3, NA, 2], [2, 2, 2], [2, NA, 2], [2, NA, NA], [NA, NA], [5], [1, Inf])],
+            [["1"], ["1"], ["NA", ZERO], ["NA", ZERO], ["NA"], ["NA"], ["NA"], ["1"]])
+        check(G, "2, with another", out("cor", matrix([3, 1, 2, 2, 2, 2], 3, 2), use=pw, method=m), ["1", "NA", "NA", "NA", ZERO])
+        check(G, "2, data frame", out("cor", frame(a=seq(1, 4)), use=pw, method=m), ["1"])
+    # 3: one row
+    one, gap = matrix([1, 2], 1, 2, "ab"), matrix([1, NA], 1, 2, "ab")
+    for f in ("cov", "cor"):
+        for m in every:
+            for n, u in uses.items():
+                if f == "cov" and u is pw and m is not every[0]:
+                    continue
+                for x in (one, frame(a=c(1), b=c(2))):
+                    r, warnings = run(f, x, use=u, method=m)
+                    check(G, "3", (r.data, r.attrs["dim"].data, [d.data for d in r.attrs["dimnames"].data], warnings),
+                          ([NA] * 4, [2, 2], [["a", "b"]] * 2, []))
+                r = run(f, one, c(3), use=u, method=m)[0]
+                check(G, "3, with y", (r.data, r.attrs["dimnames"].data[0].data), ([NA] * 2, ["a", "b"]))
+                check(G, "3, missing", out(f, gap, use=u, method=m), {
+                    "all.obs": "Error: missing observations in cov/cor", "complete.obs": "Error: no complete element pairs"}.get(n, ["NA"] * 4))
+    # 4: numbers of rows
+    unequal = ("incompatible dimensions", [])
+    def ts(v, *tsp, **more):
+        return RVector("double", c(*v).data, {"class": chr_(["ts"]), **({"tsp": dbl(tsp)} if tsp else {}), **more})
+    for m in every:
+        for u in uses.values():
+            for f in ("cov", "cor"):
+                for x, y in ((seq(1, 3), seq(1, 4)), (c(1), seq(1, 4)), (seq(1, 4), c(1)), (c(1, NA, 3, 4), seq(1, 2)), (c(), seq(1, 3)), (seq(1, 3), c()),
+                             (matrix([1, 2, 3, 4], 2, 2), seq(1, 3)), (seq(1, 4), frame(a=c(1, 2))), (ts([1, 2, 3], 1, 3, 1), ts([1, NA], 1, 2, 1)),
+                             (matrix([], 0, 2), seq(1, 2)), (matrix([], 3, 0), seq(1, 2)),
+                             (RVector("double", [1.0, 2.0], {"class": chr_(["numeric_version"])}), seq(1, 3))):
+                    check(G, "4", before_error(f, x, y, use=u, method=m), unequal)
+    for u in uses.values():
+        for x, y in ((chr_(["1", "x"]), seq(1, 3)), (seq(1, 3), chr_(["1", "x"])), (RVector("complex", [1j, 2 + 0j]), seq(1, 3)), (frame(a=chr_(["x", "y"])), seq(1, 3))):
+            check(G, "4, no warning before it", before_error("var", x, y, use=u), unequal)
+    # 5: time series
+    a, b = [1, NA, 3, 5, 2, 8], [2, 6, 1, NA, 4, 9]
+    drops = (uses["complete.obs"], uses["na.or.complete"])
+    for f in ("cov", "cor"):
+        for m in ranks:
+            for u in drops:
+                plain = out(f, c(*a), c(*b), use=u, method=m)
+                A, B = ts(a, 2, 7, 1), ts(b, 2, 7, 1)
+                check(G, "5, like plain vectors", [out(f, x, y, use=u, method=m) for x, y in (
+                    (A, B), (A, c(*b)), (c(*a), B), (ts(a), c(*b)), (c(*a), ts(b)), (ts(a, 2, 7, 1), RVector("double", c(*b).data, {"class": chr_(["ts"]), "tsp": int_([2, 7, 1])})))],
+                    [plain] * 6)
+                check(G, "5, a frame of series is no series", out(f, frame(q=A), frame(r=ts(b, 3, 8, 1)), use=u, method=m), plain)
+                wide = lambda **k: RVector("double", c(*a, *b).data, {"dim": int_([6, 2]), "class": chr_(["mts", "ts"]), **k})
+                check(G, "5, x alone", [out(f, wide(tsp=dbl([1, 6, 1])), use=u, method=m), out(f, wide(), use=u, method=m)], [out(f, matrix(a + b, 6, 2), use=u, method=m)] * 2)
+                for other in ((3, 8, 1), (2, 7, 1 + 1e-9), (2 + 1e-12, 7, 1), (2, 7.5, 1), (), (2, 7), (2, NA, 1), (2, NaN, 1), (2, Inf, 1), (2, 7, 0), (2, 7, -1)):
+                    check(G, "5, other times", [out(f, A, ts(b, *other), use=u, method=m), out(f, ts(a, *other), B, use=u, method=m)], ["refused"] * 2)
+                for bad in ((), (2, 7), (2, NaN, 1), (2, Inf, 1), (2, 7, 0)):
+                    check(G, "5, the same unusable times", out(f, ts(a, *bad), ts(b, *bad), use=u, method=m), "refused")
+                for tsp in (NULL, chr_(["2", "7", "1"]), RList([c(2), c(7), c(1)])):
+                    check(G, "5, tsp of another type", out(f, A, ts(b, tsp=tsp), use=u, method=m), "refused")
+        for m in every:
+            for n, u in uses.items():
+                if u in drops and m is not every[0]:
+                    continue
+                check(G, "5, others don't look", out(f, ts(a, 2, 7, 1), ts(b, 9, 14, 1), use=u, method=m), out(f, c(*a), c(*b), use=u, method=m))
+    try:
+        run("cor", ts(a, 2, 7, 1), ts(b, 3, 8, 1), use=drops[0], method=ranks[0])
+    except NotSupported as e:
+        check(G, "5, the advice", "ts.intersect()" in str(e) and "plain vectors" in str(e), True)
+    # 6: a list as a column, 9: sd of a list
+    three = RList([c(1), c(2), c(4)])
+    inner = frame(p=c(1, 2, 3), q=three)
+    for d in (frame(a=c(1, 2, 3), z=three), frame(a=chr_("123"), z=three), frame(a=c(1, 2, 3), z=inner), frame(z=RList([])), frame(z=frame(q=RList([])))):
+        check(G, "6", [out("var", d), out("var", d, use=uses["complete.obs"]), out("var", seq(1, 3), d)], ["refused"] * 3)
+        check(G, "9", out("sd", d), "refused")
+    check(G, "6, cov and cor", [out(f, frame(a=c(1, 2, 3), z=three)) for f in ("cov", "cor")], ["Error: 'x' must be numeric"] * 2)
+    check(G, "9", [out("sd", x, **k) for x in (three, RList([]), RList([c(1, 2), c(3)]), RList([s("a")]), frame(), frame(a=c(1, 2, 3)), moment([70, 71], [0, 5])) for k in ({}, {"na_rm": T})], ["refused"] * 14)
+    check(G, "9, no list", [out("sd", NULL), out("sd", NULL, na_rm=T), out("sd", Function())[:6]], [["NA"], ["NA"], "Error:"])
+    # 7: numbers beside text, exactly
+    texts, numbers = chr_("1247"), [1 / 3, 2 / 3, 0.1 + 0.2, 12345678.901234567]
+    r = run("var", frame(a=dbl(numbers), b=texts))[0].data
+    want = run("cov", matrix(dbl(numbers + [1.0, 2.0, 4.0, 7.0]), 4, 2))[0].data
+    check(G, "7, exact", r, want)
+    for v in (dbl(numbers), int_([5, 3, 9, 1]), dbl([1e300, 1e-300, 2.0, -5e-324]), dbl([1.0, None, 3.0, 4.0]), dbl([1.0, NaN, 3.0, 4.0]), dbl([1.0, Inf, 3.0, 4.0])):
+        for other in (texts, factor([1, 2, 3, 3], "2", "5", "9")):
+            for u in uses.values():
+                plain = c(1, 2, 4, 7) if other is texts else c(2, 5, 9, 9)
+                check(G, "7, like a number column", out("var", frame(a=v, b=other), use=u), out("var", frame(a=v, b=plain), use=u))
+    check(G, "7, beside a factor that is no number", out("var", frame(a=c(1.5, 2, 4), g=factor([1, 3, 2], "u", "v", "w"))), ["1.75", "NA", "NA", "NA", LOST])
+    date = RVector("double", [1.0, 2.0, 4.0, 5.0], {"class": chr_(["Date"])})
+    for v in (lgl([True, False, True, True]), date, RVector("complex", [1 + 0j, 2j, 3 + 0j, 1 + 0j])):
+        check(G, "7, still NA", out("var", frame(a=v, b=texts, n=c(1, 2, 3, 5))), ["NA"] * 4 + ["7", "4.5"] + ["NA", "4.5", "2.916667"] + [LOST])
+    # 8: several columns in one
+    bools = lambda n: matrix(lgl([True, False, True, True] * n), 4, n)
+    zdiff = matrix(RVector("complex", [1j, 2 + 0j, 3 + 0j, 1 + 0j] * 2), 4, 2)
+    zdiff.attrs.update({"class": chr_(["difftime"]), "units": s("days")})
+    dates = lambda n: RVector("double", [float(i) for i in range(4 * n)], {"dim": int_([4, n]), "class": chr_(["Date"])})
+    flags = frame(p=lgl([True, False, True, True]), q=lgl([False, False, True, True]))
+    for wide in (bools(2), zdiff, flags, dates(2)):
+        check(G, "8, beside text", [out("var", frame(b=texts, m=wide)), out("var", frame(m=wide, b=factor([1, 1, 2, 2], "1", "2")))], ["refused"] * 2)
+    check(G, "8, times without text", out("var", frame(a=c(1, 2, 3, 4), m=dates(2))), "refused")
+    check(G, "8, against: one column", out("var", frame(b=texts, m=bools(1))), ["7", "NA", "NA", "NA", LOST])
+    check(G, "8, against: no text", len(out("var", frame(b=c(1, 2, 3, 4), m=bools(2)))), 9)
+    # the kinds of loss, one warning for each argument
+    z = lambda *v: RVector("complex", [complex(t) for t in v])
+    check(G, "ra-E1", [out("var", z(1j, 2), z(1, 3j)), out("var", chr_("x2"), chr_("y3")), out("var", chr_(["x", "y", "3"]), z(1j, 2, 3))],
+          [["-1", IMAG, IMAG], ["NA", LOST, LOST], ["NA", LOST, IMAG]])
+    # list ra, the rest: POSIXlt columns, frames without names
+    clock = moment([70, NA, 70], [0, NA, 0])
+    check(G, "ra-A1 to A4", [out("var", frame(a=c(1, 2, 4), t=clock)), out("var", frame(a=c(1, 2, 4), t=moment([NA] * 3, [NA] * 3))), out("cov", frame(a=c(1, 2, 4), t=clock))],
+          [["2.333333", "NA", "NA", "NA", LOST], ["2.333333", "NA", "NA", "NA"], "Error: 'x' must be numeric"])
+
+
+def round_13():
+    """Rows 133 to 138, with what R printed for list ra of asked/."""
+    G = "round 13, list ra"
+    E, F = "Error:", {"class": chr_(["factor"])}
+
+    x, y = c(1, 2, 4), c(2, 1, 5)
+    class Bare:
+        pass
+
+    d = RList([x, c(3, 1, 2)], {"names": chr_(["a", "b"]), "class": chr_(["data.frame"])})
+    four = ["NA"] * 4
+    check(G, "ra-C1: no row.names", [out("var", d), out("cor", d), out("cor", d, method=s("spearman")), out("var", d, **{"na.rm": lgl([True])}),
+          out("cor", d, d), out("cor", d, use=s("pairwise"), method=s("spearman")), out("cor", d, c())],
+          [four, four, four, four, four, four, ["NA", "NA"]])
+    for f, a, k in (("cov", (d,), {"use": s("complete.obs")}), ("cor", (d,), {"use": s("pairwise")}), ("cor", (d, y), {}),
+                    ("cor", (y, d), {}), ("var", (d, y), {}), ("cor", (d, frame(e=x)), {})):
+        check(G, "ra-C2: errors", out(f, *a, **k)[:6], E)
+    check(G, "against: with row.names", out("cor", frame(a=x, b=c(3, 1, 2)))[0], "1")
+
+    def beside(codes, levels, type="integer"):
+        return frame(b=x, f=RVector(type, codes, dict(F, **({} if levels is None else {"levels": levels}))))
+    text = chr_(["7", "8"])
+    check(G, "ra-D1, D2", [out("var", beside([1, 2, 3], chr_(["7"]))), out("var", beside([1, 3, 2], chr_(["5", "x"])))],
+          [["2.333333", "NA", "NA", "NA"], ["2.333333", "NA", "NA", "NA", "Warning: NAs introduced by coercion"]])
+    check(G, "against, ra-D3: codes that fit", out("var", beside([1, 2, 2], text)), ["2.333333", "0.6666667", "0.6666667", "0.3333333"])
+    for f in ("var", "cor", "cov"):
+        check(G, "ra-D4", out(f, beside([1, 2, 3], None))[:6], E)
+        for codes, levels, type in (([1, 0, 2], text, "integer"), ([1, -1, 2], text, "integer"), ([1.0, 2.0, 2.0], text, "double"),
+                                    (["7", "8", "8"], text, "character"), ([1, 2, 2], int_([5, 7]), "integer"), ([1, 2, 2], Bare(), "integer")):
+            check(G, "row 136, refused", out(f, beside(codes, levels, type)), "refused")
+    # the same reader serves a factor given as use
+    check(G, "use as a factor", out("cor", x, y, use=RVector("integer", [1], dict(F, levels=chr_(["everything"])))), out("cor", x, y))
+    for codes, levels in (([1], NULL), ([2], chr_(["everything"])), ([0], chr_(["everything"])), ([1], int_([5])), ([None], chr_(["everything"]))):
+        check(G, "use as a malformed factor", out("cor", x, y, use=RVector("integer", codes, dict(F, levels=levels)))[:6] in (E, "refuse"), True)
+    outer = {"names": chr_(["a", "m"]), "class": chr_(["data.frame"]), "row.names": int_([1, 2, 3])}
+    for inner in (matrix([1, 2, 3, 4, 5, 6], 2, 3), matrix([1, 2, 3, 4], 4, 1), frame(q=c(1, 2)), d):
+        for f in ("var", "cor"):
+            check(G, "row 138", out(f, RList([x, inner], outer)), "refused")
 
 
 def times():
@@ -603,6 +949,62 @@ def times():
     print("time: var, widest range of exponents, n = 10000: %.3f s" % (time.perf_counter() - t))
 
 
+def zoo_calls():
+    """No input may end in a Python exception: every pair out of a set of odd values."""
+    t = chr_
+    bare = type("Bare", (), {})()       # not even attrs
+    odd = [NULL, Function(), bare, frame(a=bare), frame(a=c(1, 2, 4), t=moment([70, 71, NA], [0, NA, Inf])),
+           frame(a=c(1, 2, 4), t=moment([70, 71, 72], [0, 5, 9])),
+           RVector("double", [1.0, 2.0, None], {"class": t(["ts"]), "tsp": dbl([-1, 1, 1])}),
+           RVector("double", [None, 2.0, 5.0, 1.0, None, 3.0], {
+               "dim": int_([3, 2]), "class": t(["ts"]), "tsp": dbl([2, 4, 1])}),
+           RVector("double", [2.0, None], {"dim": int_([2, 1]), "class": t(["ts"]), "tsp": dbl([None, 4, 1])}),
+           RVector("double", [2.0], {"class": t(["ts"]), "tsp": dbl([])}), dbl([]), dbl([1]), c(1, NA, NaN), c(Inf, -Inf, 1), c(1e308, -1e308, 5e-324),
+           int_([2 ** 31 - 1, -5, None]), lgl([None]), t([]), t([None]), t(["1", "NA", ""]), t(["all"]),
+           t(["comp"]), t(["pair"]), t(["k"]), t(["s"]), RVector("complex", [1j, None]), RList([]),
+           RList([NULL]), RList([Function(), c(1, 2)], {"class": t(["foo"])}), factor([1, None], "a"),
+           RVector("double", [1.0, None, 3.0], {"class": t(["ts"]), "tsp": dbl([1, 3, 1])}),
+           RVector("double", [1.0, 2.0, 3.0], {"class": t(["ts"]), "tsp": dbl([2, 2.5, 4])}),
+           matrix([], 0, 0), matrix([], 3, 0), matrix([], 0, 2), matrix([1, 2, 3, 4, NA, Inf], 3, 2, ["a", None]),
+           matrix(t(["1", "x"]), 2, 1), RList([c(1), c(2)], {"dim": int_([1, 2])}), frame(),
+           frame(a=c(1, 2, 3), b=t(["1", "x", None])), frame(a=RList([Function(), NULL, c(1, 2)])),
+           frame(z=frame(a=c(1, 2, 4), b=lgl([True, None, False])), q=RVector("complex", [1j, 2j, 3j])),
+           frame(a=c(1, 2), b=c(1)), RList([c(1, 2, 3)], {"class": t(["data.frame"])}),
+           RVector("double", [1.0, 2.0], {"class": t(["data.frame"])})] + [
+           RList([c(1, 2), c(5, 3)], {"names": t(["a", "b"]), "class": t(["data.frame"]), "row.names": r}) for r in (
+               t([None, "x"]), int_([None, None]), int_([None, -2]), dbl([None, Inf]), dbl([1, 2]), lgl([None, True]), RList([c(1)]), Function(), bare)]
+    odd += [RVector(k, d, {"class": t(cls)}) for cls in (["Date"], ["POSIXct", "POSIXt"], ["difftime"]) for k, d in (
+        ("character", ["2024-01-05", "2", None]), ("complex", [1j, 2 + 0j, None]), ("logical", [True, None, False]))]
+    odd += [RVector("double", [1.0, None, 4.0], {"class": t(["ts"]), "tsp": tsp}) for tsp in (NULL, bare, RList([c(1)]), dbl([1, NaN, 1]), t(["1"]))]
+    odd += [frame(a=c(1, 2, 4), b=t(["1", "x", None]), z=RList([bare, NULL, Function()])), frame(a=c(Inf, NaN, NA), b=t(["1", "2", "3"]))]
+    odd += [frame(a=c(1, 2, 4), b=odd[-9]), frame(a=c(1, 2, 4), b=odd[-2]), RVector("double", [], {"dim": int_([2 ** 31 - 1, 0])}),
+            RVector("double", [], {"dim": int_([0, 2 ** 31 - 1])})]
+    options = {"var": [{}, {"use": s("comp")}, {"use": s("pair")}], "sd": [{}]}
+    options["cov"] = options["cor"] = [{"use": s(u), "method": s(m)} for u in USES_ for m in "pks"]
+    for x in odd:
+        for z in odd:
+            for f in ("var", "sd"):
+                yield f, (x,), {"na_rm": z}
+            for f in ("var", "cov", "cor"):
+                yield f, (x,), {"use": z}
+                for k in options[f]:
+                    yield f, (x, z), k
+            for f in ("cov", "cor"):
+                yield f, (x,), {"method": z}
+
+
+USES_ = ("e", "a", "c", "n", "p")
+count, broken = 0, []
+for f, a, k in zoo_calls():
+    count += 1
+    try:
+        run(f, *a, **k)
+    except (RError, NotSupported):
+        pass
+    except Exception as e:
+        broken.append((f, repr(e)))
+check("odd values", "%d calls without a Python exception" % count, broken[:3], [])
+
 seen = set()
 for source in (cases, cases_2):
     for number, got, want in source():
@@ -612,6 +1014,11 @@ for source in (cases, cases_2):
 answers()
 examples()
 own()
+types_first()
+round_13()
+round_14()
+round_15()
+round_16()
 assert seen | set(WAIT) == set(range(1, 71))
 good = len(passed.get("recorded cases", ()))
 print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d." % (
@@ -619,7 +1026,7 @@ print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d
 for number, data in WAIT.items():
     print("   to be run with Rill's own data: case %d, %s" % (number, data))
 for group in ("cases that wait for data, the rest of the program", "ANSWERS.md", "help pages",
-              "own choices"):
+              "own choices", "asked, lists a to x", "types first", "round 13, list ra", "round 14, lists zd and ze", "round 15, lists zg to zj", "round 16, points 1 to 9", "odd values"):
     good, bad = len(passed.get(group, ())), len(failed.get(group, ()))
     print("%s: %d pass out of %d" % (group, good, good + bad))
 if "--times" in sys.argv:

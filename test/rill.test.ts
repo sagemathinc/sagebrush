@@ -1764,17 +1764,17 @@ cases = {
   # the descriptive statistics: the result and a sorted copy of x as floats (summary: its names' strings too; fivenum
   # of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
-  # (statjoin.py: quantile and IQR hold their results, x's numbers, a slot for each that isn't missing, and 12 bytes
-  # each for the sorted copy; quantile its names' strings.  mad: for each number 43 bytes of lists and two whole
-  # numbers of 34.  var, sd, cov and cor, for whole numbers of 6 bits, 43 bytes each: 36 bytes and one of them for each
+  # (statjoin.py: quantile and IQR hold their results and for each number of x 64 bytes, the places, values and sorted
+  # copy of those that aren't missing; quantile 640 for each probability and its name.  mad: for each number 52 bytes of
+  # lists and two whole numbers of 34.  Each has 20,000 besides.  var, sd, cov and cor, for whole numbers of 6 bits, 43 bytes each: 36 bytes and one of them for each
   # number, 330 and one twice for each row, 1,350 and four for each column, 80 for each result and 20,000; sd makes its
   # numbers first, 45 each and 430 for the column.  Their derivation: rill-tests/basis/)
-  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136 + 50 * (8 + 12),
+  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 640 + 20000,
   "var(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000,
   "sd(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000 + 45 * 50 + 430,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
-  "IQR(z)": 64 + 50 * 64 + 50 * (8 + 12),
-  "mad(z)": 64 + 50 * (43 + 2 * 34),
+  "IQR(z)": 64 + 50 * 64 + 20000,
+  "mad(z)": 64 + 50 * (52 + 2 * 34) + 20000,
   # (summary's quartiles beside its copy: 12 bytes a number for their sorted copy and 32 for each of the five)
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136 + 50 * 12 + 5 * 32,
   # (summary of a data frame: one column's copy as floats and its quartiles at a time, and nine cell strings a column)

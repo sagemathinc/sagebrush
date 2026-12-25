@@ -13,13 +13,15 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 const DIR = join(ROOT, "test", "rill-stats");
 
 for (const [file, lines] of [
-  ["test_mad.py", ["CASES.md: 19 of 19 pass", "help page examples: 8 of 8 pass", "own choices: 48 of 48 pass",
-    "refused after a second look at the pages: 2 of 2 pass", "nearest double: 600 of 600 pass"]],
+  ["test_mad.py", ["CASES.md: 19 of 19 pass", "help page examples: 8 of 8 pass", "observed: plain results: 73 of 73 pass",
+    "round 14: 99 of 99 pass", "round 15: 69 of 69 pass", "nearest double: 600 of 600 pass", "all: 949 of 949 pass"]],
   ["test_median.py", ["CASES.md: 54 of 54 pass", "case 20, modelled: 2 of 2 pass", "help page: 7 of 7 pass", "own choices: 38 of 38 pass",
-    "second version: 33 of 33 pass"]],
-  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 115 of 115 pass"]],
+    "second version: 34 of 34 pass", "round 11: 10 of 10 pass", "round 12: 35 of 35 pass", "round 13: 32 of 32 pass", "round 14: 164 of 164 pass"]],
+  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 136 of 136 pass"]],
   ["test_spread.py", ["Recorded cases: 70. Pass 65, differ 0, to be run with Rill's own data 5.", "the rest of the program: 3 pass out of 3",
-    "ANSWERS.md: 12 pass out of 12", "help pages: 15 pass out of 15", "own choices: 101 pass out of 101"]],
+    "ANSWERS.md: 12 pass out of 12", "help pages: 15 pass out of 15", "own choices: 67 pass out of 67", "lists a to x: 33 pass out of 33",
+    "types first: 23 pass out of 23", "round 13, list ra: 45 pass out of 45", "round 14, lists zd and ze: 114 pass out of 114",
+    "round 15, lists zg to zj: 100 pass out of 100", "round 16, points 1 to 9: 1102 pass out of 1102", "odd values: 1 pass out of 1"]],
 ] as const) {
   test(`the authors' tests: ${file}`, { timeout: 400000 }, () => {
     const r = spawnSync(process.execPath, [CLI, join(DIR, file)], { encoding: "utf8", timeout: 380000, maxBuffer: 16 << 20 });
@@ -91,7 +93,7 @@ ints, some = V.int_(fill(lambda: rnd.randint(-10**9, 10**9))), V.dbl(fill(lambda
 text = V.chr_(["%.6g" % rnd.gauss(0, 1) for _ in range(N)])
 matrix = V.RVector("double", fill(wide_, 8000), {"dim": V.int_([1000, 8])})
 flat = V.RVector("double", fill(rnd.random, 1000), {"dim": V.int_([5, 200])})
-frame = V.RList([gauss, ints, some], {"names": V.chr_(["a", "b", "c"]), "class": V.chr_(["data.frame"])})
+frame = V.RList([gauss, ints, some], {"names": V.chr_(["a", "b", "c"]), "class": V.chr_(["data.frame"]), "row.names": V.int_(list(range(1, N + 1)))})
 T, one = V.lgl([True]), lambda s: V.chr_([s])
 tiny = V.dbl(fill(lambda: rnd.uniform(1.7e308, 1.79e308)) + [5e-324])
 letters = V.chr_(["".join(rnd.choice("abcdefgh") for _ in range(9)) for _ in range(N + 1)])
@@ -114,7 +116,21 @@ jobs += [("cov", dict(x=row, y=column)), ("cor", dict(x=pairs, y=V.dbl([1.0, 2.0
 jobs += [("var", dict(x=zs)), ("sd", dict(x=zs))]
 jobs += [("median", dict(x=x)) for x in (gauss, wide, ints, letters, zs, ties, V.dbl(fill(lambda: float(rnd.randint(0, 3)), 7999)))]
 jobs += [("median", {"x": some, "na.rm": T})] + [(f, dict(x=packed)) for f in ("median", "quantile", "IQR", "mad", "var", "sd")]
+# (lists: data frames, a broken-down time, versions; strings read as numbers or beside numbers; complex numbers; a centre
+# as long as x, names with low, a change of units, and many percentages)
+names = {"names": V.chr_(["n%d" % i for i in range(N)])}
+clock = V.RList([V.dbl(fill(lambda: rnd.random() * 60))] + [V.int_(fill(lambda k=k: rnd.randint(1, k))) for k in (59, 23, 28, 11, 120)] + [V.int_([0])] * 3,
+                {"names": V.chr_(["sec", "min", "hour", "mday", "mon", "year", "wday", "yday", "isdst"]), "class": V.chr_(["POSIXlt", "POSIXt"]), "tzone": V.chr_(["UTC"])})
+versions = V.RList([V.int_([rnd.randint(1, 9) for _ in range(3)]) for _ in range(N + 1)], {"class": V.chr_(["numeric_version"])})
+mixed = V.RList([gauss, text, ints], frame.attrs)
+span = lambda x, unit: V.RVector("double", x.data, {"class": V.chr_(["difftime"]), "units": V.chr_([unit])})
+jobs += [(f, {"x": frame, "na.rm": T}) for f in ("quantile", "mad")] + [(f, dict(x=clock)) for f in ("quantile", "IQR", "mad")]
+jobs += [("median", dict(x=versions)), ("IQR", dict(x=text)), ("var", dict(x=mixed)), ("mad", dict(x=zs)), ("mad", dict(x=gauss, center=some, constant=gauss))]
+jobs += [("mad", dict(x=V.RVector("double", gauss.data, names), low=T)), ("mad", {"x": span(some, "mins"), "center": span(gauss, "days"), "na.rm": T, "high": T})]
+jobs += [("quantile", {"x": gauss, "probs": V.dbl([rnd.random() * 1e-9 for _ in range(N)]), "digits": V.dbl([15.0])}), ("quantile", {"x": zs, "probs": gauss.__class__("double", fill(rnd.random))}),
+         ("quantile", {"x": letters, "type": V.int_([3]), "probs": V.dbl(fill(rnd.random))})]
 class Session:
+    options = {"scipen": 0}
     def warn(self, message, call=None): pass
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (1 << 40, None)
@@ -146,12 +162,12 @@ print(json.dumps(out))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
-  assert.equal(got.length, 66);
+  assert.equal(got.length, 81);
   for (const [name, how, peak, need, short, shortPeak, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);
     // (strings sort without their keys when those aren't admitted, collate.Sorting)
-    if (name === "quantile x, type") continue;
+    if (/^quantile x, type/.test(name)) continue;
     assert.equal(short, "refused", name);
     assert.ok(shortPeak < Math.max(16384, peak / 2), `${name}: ${shortPeak} bytes allocated before the refusal`);
     assert.equal(open, 0, name);

@@ -938,17 +938,17 @@
   "rill-tests/fac/test_9.R#fac-median-f": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "0d4632128b744461606b0a9694f3cf32ea62d088d6a8ce156ac26dd2e21f53dc"
+   "sha256": "09f398ff3e6b5bca60a3876c042a52d3e7e8085f452de65724455c3297d14e99"
   },
   "rill-tests/fac/test_9.R#fac-median-o": {
-   "class": "refused",
-   "reason": "median() of an ordered factor: refused until R's result is recorded",
-   "sha256": "4488cd556ec2b38128dda20bd1dd617e47233fabe963a78c1efefb752f963ec3"
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "3361561921254bfd1e30aa5d892e45a181a1656d308e4a7b8ce616d5db9ac8a9"
   },
   "rill-tests/fac/test_9.R#fac-quantile-f": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "95fc9291c34fd0b39f9dd2fe3cbc04b0b5ab0d125ea5282004375a0843b41f3b"
+   "sha256": "316f648c846ec69671ad6f251269d58c60d4032e3b881c9c1014c830a2d5094b"
   },
   "rill-tests/fac/test_9.R#fac-sd-f": {
    "class": "own-words",
@@ -973,12 +973,12 @@
   "rill-tests/stats/test_2.R#iqr-strings": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "d3ecfae69374e8e6e3ead0b1fb8d33681e296e460a97e08f29265d27b4705fd8"
+   "sha256": "8eed78e268d91d4fab836bb82eba14f037a9f63890db873ce1a212a0c92d699b"
   },
   "rill-tests/stats/test_2.R#median-factor": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "8a1437040122328a892519ea5d58d00e02a960a2104cf39600e4e3389a95941d"
+   "sha256": "44a4623b09463578589786de388fc35406abc6552d4eb0ffb4eb1c27775b5206"
   },
   "rill-tests/stats/test_2.R#median-missing-x": {
    "class": "own-words",
@@ -1017,13 +1017,13 @@
   },
   "rill-tests/stats/test_2.R#quantile-discontinuous-fuzz": {
    "class": "refused",
-   "reason": "quantile() types 2 and 3 beside a whole position: refused until R's rule there is recorded",
-   "sha256": "dd2e44d0927f2669c4f05a45b1def440e5301b543ce573317422fcd8282e0f33"
+   "reason": "quantile() of type 3 at an even rank reached by rounding: refused, as no page explains the recorded 123; the other value is the same",
+   "sha256": "14e6bd8ef7bf829d406653f3b7967738bdcb76cb617fb48bec5b8ac6d9cc3006"
   },
   "rill-tests/stats/test_2.R#quantile-factor": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "2e5f89c43d616bf396efb5d6e7da8f79a7b7a275d3aa5be807215773407a2f34"
+   "sha256": "14c9e6081764a1dc9c9f2e630c08eefa04b5d83cb673ae9c85f2c1d0c75c22ab"
   },
   "rill-tests/stats/test_2.R#quantile-missing-x": {
    "class": "own-words",
@@ -1040,11 +1040,6 @@
    "reason": "an error on both sides: the program has two faults, and ours reports the probabilities first",
    "sha256": "419beac5839c61b2efc5efd72bd17d6db1506320da4d7ee4238ec752623ff18b"
   },
-  "rill-tests/stats/test_2.R#quantile-position-fuzz-type4": {
-   "class": "own-arithmetic",
-   "reason": "exact arithmetic, rounded once: only digits past the seventh differ",
-   "sha256": "5f180e9c60c09df094e80b85c2dc4d76f2f5664f4fe88c036c8f115b15bd4c3c"
-  },
   "rill-tests/stats/test_2.R#quantile-probs-outside": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
@@ -1058,7 +1053,7 @@
   "rill-tests/stats/test_2.R#quantile-strings-type7": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
-   "sha256": "6cf421788e2de824c76b3faea40ffd549783b9671e4854e2b9c2af61a4fcfc34"
+   "sha256": "ed49e7bdaa4fd745bc0a12ce31a85a1ce898f8e3952243d64e82afea16a52679"
   },
   "rill-tests/stats/test_2.R#quantile-type-errors": {
    "class": "own-words",

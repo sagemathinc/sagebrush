@@ -36,7 +36,7 @@ def chr_(data): return RVector("character", data)
 
 
 class Session:
-    def __init__(self): self.warnings = []
+    def __init__(self): self.warnings, self.options = [], {"scipen": 0}
     def warn(self, message, call): self.warnings.append((message, call))
 
 

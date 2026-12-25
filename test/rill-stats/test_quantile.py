@@ -2,6 +2,7 @@
 (run by test/rill-stats.test.ts)."""
 
 import cmath
+import datetime
 import math
 import random
 import re
@@ -51,9 +52,18 @@ def printed(number):
     return [line.rstrip() for line in output.rstrip("\n").split("\n")]
 
 
+class Warnings:
+    def __init__(self):
+        self.heard = []
+        self.options = {"scipen": 0}
+
+    def warn(self, message, call):
+        self.heard.append(message)
+
+
 def q(x, probs=None, **more):
     args = [("x", x)] + ([] if probs is None else [("probs", probs)])
-    return quantile(None, None, args + arguments(more))
+    return quantile(Warnings(), None, args + arguments(more))
 
 
 def arguments(more):
@@ -65,7 +75,7 @@ def arguments(more):
 
 
 def spread(x, **more):
-    return iqr(None, None, [("x", x)] + arguments(more))
+    return iqr(Warnings(), None, [("x", x)] + arguments(more))
 
 
 def names(v):
@@ -258,7 +268,7 @@ check("dates", q(dates, dbl([.5]), type=1).data == [18500.]
 sizes = factor([3, 1, 2, 2], ["s", "m", "l"], "ordered", "factor")
 picked = q(sizes, dbl([0., .5, 1.]), type=1)
 check("ordered factor", picked.data == [1, 2, 3] and picked.attrs["levels"].data == ["s", "m", "l"])
-check("an integer stays one", q(seq(1, 4), type=1).type == "integer")
+check("whole numbers become doubles (A07, B10)", q(seq(1, 4), type=1).type == "double")
 check("no names without probabilities", not q(seq(1, 4), dbl([])).attrs)
 
 
@@ -266,11 +276,6 @@ check("no names without probabilities", not q(seq(1, 4), dbl([])).attrs)
 
 def ramp(n):
     return [float(k) for k in range(1, n + 1)]
-
-
-def refused_at(n, p, type, **more):
-    direct = more or fails(NotSupported, lambda: quantile_values(ramp(n), [p], type))
-    return direct and fails(NotSupported, lambda: q(dbl(ramp(n)), dbl([p]), type=type, **more))
 
 
 check("exactly whole stays", quantile_values(ramp(100), [.25, .5, .75], 1) == [25., 50., 75.]
@@ -287,20 +292,14 @@ for n in range(1, 401):
 check("quartiles of types 1 to 3, n up to 400", good)
 
 
-# Answers 1 to 3 of ANSWERS.md are used nowhere in this file.
-
-check("deciles by a product: 3, 6 and 7 times 0.1 are refused", all(
-    refused_at(10, k * .1, 1) == (k in (3, 6, 7)) for k in range(11)))
-check("deciles typed as k / 10 aren't", quantile_values(
+check("deciles by a product (A01)", quantile_values(ramp(10), [k * .1 for k in range(11)], 1)
+      == [1., 1., 2., 4., 4., 5., 7., 8., 8., 9., 10.]
+      and quantile_values(ramp(10), [k * .1 for k in range(11)], 2)
+      == [1., 1.5, 2.5, 4., 4.5, 5.5, 7., 8., 8.5, 9.5, 10.]
+      and quantile_values(ramp(10), [k * .1 for k in range(11)], 3)
+      == [1., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10.])
+check("deciles typed as k / 10", quantile_values(
     ramp(10), [k / 10 for k in range(11)], 1) == [1.] + ramp(10))
-
-
-class Warnings:
-    def __init__(self):
-        self.heard = []
-
-    def warn(self, message, call):
-        self.heard.append(message)
 
 
 def with_digits(digits, probs=None):
@@ -313,113 +312,8 @@ FIVE = ["0%", "25%", "50%", "75%", "100%"]
 check("answer 5: digits = Inf", with_digits(INF) == (FIVE, 1))
 check("digits from 16 to 50 without a warning", with_digits(16.) == with_digits(50.) == (FIVE, 0))
 check("digits above 50 warn once", with_digits(51.) == (FIVE, 1))
-check("no warning if no percentage is written", with_digits(INF, dbl([NA])) == ([""], 0))
+check("a warning even if every probability is missing (B03)", with_digits(INF, dbl([NA])) == ([""], 1))
 
-
-# Just below and just above a jump (rows 59, 60, 63, 71 to 76)
-
-check("above a jump: types 1 to 3 refused", all(
-    refused_at(n, p, t) for n, p in ((100, .07), (25, .56), (100, .55)) for t in (1, 2))
-      and refused_at(25, .58 + 2**-52, 3))  # k = 14 is even
-check("above a jump: type 3 with k odd, where the readings agree",
-      quantile_values(ramp(45), [.7 + 2**-52], 3) == [32.])
-check("above a jump: fuzz = 0 leaves one reading", q(
-    dbl(ramp(100)), dbl([.07]), type=1, fuzz=0.0, names=False).data == [8.])
-check("below a jump: types 1 to 3 refused", all(
-    refused_at(n, p, t) for n, p in ((100, .29), (100, .57), (100, .58)) for t in (1, 2))
-      and refused_at(45, .7, 3) and refused_at(25, 0.58, 3))  # k odd, k even
-check("below the last observation nothing is open", all(
-    quantile_values(ramp(100), [1 - 2**-53], t) == [100.] for t in (1, 2)))
-check("types 4 to 9 below a whole position: the page's formula, rounded once", all(
-    quantile_values(ramp(100), [.29], t) == [float(100 * Fraction(.29) + m(Fraction(.29)))]
-    for t, m in ((4, lambda p: 0), (6, lambda p: p), (9, lambda p: p / 4 + Fraction(3, 8)))))
-
-
-def beside_infinity(low, high, type):
-    """Position just below 29 of 100, with `low` values -Inf and `high` values Inf."""
-    return [-INF] * low + ramp(100 - low - high) + [INF] * high, [.29], type
-
-
-check("just below a whole position beside Inf: refused", all(
-    fails(NotSupported, lambda: quantile_values(*beside_infinity(*ends, 4)))
-    for ends in ((28, 0), (29, 0), (0, 72), (0, 71))))
-check("one observation further, or only Inf, it isn't", all(
-    math.isfinite(quantile_values(*beside_infinity(*ends, 4))[0]) for ends in ((27, 0), (0, 70)))
-      and quantile_values(*beside_infinity(30, 0, 4)) == [-INF])
-check("fuzz = 0 lifts nothing", q(dbl(ramp(100)), dbl([.29]), type=1, fuzz=0.0,
-                                  names=False).data == [29.])
-check("just below a whole number", refused_at(100, .29, 1))
-check("a given fuzz just below an observation is refused, types 4 to 9", all(
-    refused_at(5, p, t, fuzz=.01) for p, t in
-    ((.399, 4), (.299, 5), (.333, 6), (.2499, 7), (.3124, 8), (.309, 9))))
-check("and at the last observation, where the readings differ too",
-      refused_at(5, .999, 4, fuzz=.01))
-check("a fuzz with fuzz * n of 1/2 or more is refused for every probability", all(
-    refused_at(100, p, t, fuzz=f) for p in (.609, .5, .605) for t in (1, 3, 5, 7)
-    for f in (.005, .01, .4)))
-check("a fuzz with fuzz * n below 1/2 isn't", q(
-    dbl(ramp(100)), dbl([.605]), type=1, fuzz=.0049, names=False).data == [61.])
-check("type 3 where n p is a half", quantile_values(ramp(125), [.036], 3) == [4.]
-      and quantile_values(ramp(10), [1 - .55], 3) == [4.]
-      and quantile_values(ramp(450), [.57], 3) == [256.]
-      and quantile_values(ramp(625), [.82], 3) == [512.])
-message = ""
-try:
-    quantile_values(ramp(100), [.5, .29], 2)
-except NotSupported as problem:
-    message = str(problem)
-check("the refusal names type and probability", "type 2" in message and "0.29" in message)
-check("a given fuzz does nothing from above, types 4 to 9",
-      abs(q(seq(1, 5), dbl([.401]), type=4, fuzz=.01, names=False).data[0] - 2.005) < 1e-12)
-check("a given fuzz between the two scales is refused",
-      refused_at(100, .0999, 4, fuzz=.0005) and refused_at(100, .1049, 3, fuzz=.0005))
-check("types 4 to 9 are never refused with their own fuzz", all(
-    len(quantile_values(ramp(n), [c / 100 for c in range(101)], t)) == 101
-    for n in range(1, 201) for t in range(4, 10)))
-
-
-def expected_rank_sum(n, thousandths, type):
-    """Types 1 to 3 at c/1000 from whole numbers and plain doubles, without the
-    module's own steps: twice the mean rank, or None for a refusal."""
-    half = 500 if type == 3 else 0
-    k, rest = divmod(n * thousandths - half, 1000)
-    clip = lambda rank: min(max(rank, 1), n)
-    if rest:  # clear of a jump
-        return 2 * clip(k + 1)
-    computed = n * (thousandths / 1000) - half / 1000
-    if computed == k:
-        return {1: 2 * clip(k), 2: clip(k) + clip(k + 1), 3: 2 * clip(k + k % 2)}[type]
-    if computed > k and type == 3 and k % 2:
-        return 2 * clip(k + 1)
-    return None if clip(k) != clip(k + 1) else 2 * clip(k)
-
-
-good, near = True, 0
-for n in range(1, 201):
-    for t in (1, 2, 3):
-        for c in range(1001):
-            if (n * c - (500 if t == 3 else 0)) % 1000:
-                continue
-            near += 1
-            try:
-                found = 2 * quantile_values(ramp(n), [c / 1000], t)[0]
-            except NotSupported:
-                found = None
-            good &= found == expected_rank_sum(n, c, t)
-check("sweep at the jumps, types 1 to 3, c/1000, n up to 200", good and near > 3000)
-good, refusals = True, {1: 0, 2: 0, 3: 0}
-for n in range(1, 201):
-    for t in (1, 2, 3):
-        half = 50 if t == 3 else 0
-        for c in range(101):
-            try:
-                quantile_values(ramp(n), [c / 100], t)
-            except NotSupported:
-                refusals[t] += 1
-                good &= ((n * c - half) % 100 == 0
-                         and n * (c / 100) - half / 100 != (n * c - half) // 100)
-check("types 1 to 3 are refused only just beside a jump", good and all(refusals.values()))
-print("Refused of 20200 pairs (n up to 200, c/100):", refusals)
 
 sign = lambda values: [math.copysign(1, v) for v in values]
 check("a zero keeps its sign in both functions", all(
@@ -466,9 +360,15 @@ check("quantile_values leaves its list alone", given == [3., 1., 2.])
 
 ERRORS = {
     "TRUE as type": lambda: q(seq(1, 5), type=True),
+    "strings, type 7, none there (B01)": lambda: q(chr_([])),
+    "plain factor, type 1 (A08)": lambda: q(factor([1, 2], ["a", "b"], "factor"), type=1),
+    "a list (A20)": lambda: q(RList([])),
+    "TRUE as digits (A12)": lambda: q(seq(1, 3), digits=True),
+    "a list with something as probs (A19)": lambda: q(seq(1, 3), RList([dbl([.5])])),
+    "IQR of strings that aren't numbers": lambda: spread(chr_(["a", "b"])),
+    "infinite fuzz (A16)": lambda: q(seq(1, 3), fuzz=INF),
     "strings with type 7": lambda: q(chr_(["a", "b"])),
     "plain factor with type 7": lambda: q(factor([1, 2, 3], ["1", "2", "3"], "factor")),
-    "IQR of strings": lambda: spread(chr_(["a", "b"])),
     "IQR of strings, type 1": lambda: spread(chr_(["a", "b"]), type=1),
     "NA in x": lambda: q(dbl([1., NA])),
     "NaN in x": lambda: q(dbl([1., NAN])),
@@ -490,28 +390,375 @@ ERRORS = {
     "ordered factor with type 7": lambda: q(sizes),
 }
 REFUSED = {
-    "TRUE as fuzz": lambda: q(seq(1, 3), fuzz=True),
-    "TRUE as digits": lambda: q(seq(1, 3), digits=True),
-    "list as probs": lambda: q(seq(1, 3), RList([])),
-    "NaN for an ordered factor": lambda: q(sizes, dbl([NAN]), type=1),
-    "strings, type 7, none there": lambda: q(chr_([])),
-    "IQR of no strings": lambda: spread(chr_([])),
-    "IQR of a table": lambda: spread(RVector("integer", [1, 2], {"class": chr_(["table"])})),
-    "plain factor": lambda: q(factor([1, 2], ["a", "b"], "factor"), type=1),
-    "logical with type 1": lambda: q(truth, type=1),
-    "date-time": lambda: q(RVector("double", [0.], {"class": chr_(["POSIXct", "POSIXt"])})),
-    "list": lambda: q(RList([])),
-    "readings of 7% differ with 17 digits": lambda: q(seq(1, 3), dbl([.07]), digits=17),
-    "digits 2.5 where it matters": lambda: q(seq(1, 3), dbl([1 / 3]), digits=2.5),
-    "readings of 57.5 differ": lambda: q(seq(1, 3), dbl([.575]), digits=2),
-    "name of 1e-12": lambda: q(seq(1, 3), dbl([1e-12])),
-    "complex ties": lambda: q(RVector("complex", [1 + 1j, 1 + 2j], None)),
-    "IQR of dates": lambda: spread(dates),
+    "a factor as probs": lambda: q(seq(1, 3), factor([1], ["a"], "factor")),
+    "a class with its own ways": lambda: q(RVector("integer", [1, 2], {"class": chr_(["roman"])})),
 }
 for label, action in ERRORS.items():
     check("error: " + label, fails(RError, action))
 for label, action in REFUSED.items():
     check("refused: " + label, fails(NotSupported, action))
+
+# ANSWERS.md, after round 16. Expected values come from its text, none from R.
+
+def told(x, probs=None, **more):
+    """The result and the warnings given."""
+    sess = Warnings()
+    result = quantile(sess, None, [("x", x)] + ([("probs", probs)] if probs else []) + arguments(more))
+    return result, len(sess.heard)
+
+
+def spread_told(x, **more):
+    sess = Warnings()
+    return iqr(sess, None, [("x", x)] + arguments(more)).data[0], len(sess.heard)
+
+
+def refused(*args, **more):
+    return fails(NotSupported, lambda: q(*args, **more))
+
+
+def error(*args, **more):
+    return fails(RError, lambda: q(*args, **more))
+
+
+def classed(type, data, *classes, **attrs):
+    return RVector(type, data, {"class": chr_(list(classes)), **attrs})
+
+
+def classes(v):
+    return ((v.attrs or {}).get("class") or chr_([])).data
+
+
+# Point 1. The rule once more, in whole numbers only and written apart from quantile.py
+
+def by_the_text(x, p, type, fuzz):
+    n = len(x)
+    pp = Fraction(p)
+    a = [0, 0, Fraction(-1, 2), 0, Fraction(1, 2), 0, 1, Fraction(1, 3), Fraction(3, 8)][type - 1]
+    b = [0, 0, 0, 0, 0, 1, -1, Fraction(1, 3), Fraction(1, 4)][type - 1]
+    t = a + (n + b) * pp
+    r = Fraction(float(t))
+    k = math.floor(r + Fraction(1, 2))
+    at = lambda i: Fraction(x[min(max(i, 1), n) - 1])
+    if r == k or (r < k and r * (1 + Fraction(fuzz)) >= k):
+        if type == 3 and r != k and k % 2 == 0:  # row 158
+            return None
+        if type == 2:
+            return float((at(k) + at(k + 1)) / 2)
+        return float(at(k + k % 2) if type == 3 else at(k))
+    j = math.floor(r)
+    if type <= 3:
+        return float(at(j + 1))
+    w = min(max(t - j, 0), 1)
+    return float((1 - w) * at(j) + w * at(j + 1))
+
+
+random.seed(17)
+EPS = 2.0 ** -52
+good, near = True, 0
+for trial in range(20000):
+    n, type = random.randint(1, 300), random.randint(1, 9)
+    x = [float(k * k) for k in range(1, n + 1)]
+    p = random.choice([random.random(), random.randint(0, 100) / 100, random.randint(0, 20) * .05,
+                       random.randint(0, n) / n, 1 - random.randint(0, 20) / 20])
+    p = min(max(p * (1 + random.randint(-3, 3) * EPS), 0.), 1.)
+    a, b = {1: (0, 0), 2: (0, 0), 3: (-.5, 0), 4: (0, 0), 5: (.5, 0), 6: (0, 1), 7: (1, -1),
+            8: (1 / 3, 1 / 3), 9: (.375, .25)}[type]
+    r = a + (n + b) * p
+    near += 0 < abs(r - round(r)) < 1e-12
+    want = by_the_text(x, p, type, 0 if type == 7 else 4 * EPS)
+    good &= (fails(NotSupported, lambda: quantile_values(x, [p], type)) if want is None
+             else quantile_values(x, [p], type) == [want])
+check(f"point 1: 20000 random calls, {near} close to a whole position", good and near > 1000)
+check("point 1: above a whole position fuzz does nothing, below it does",
+      quantile_values(ramp(100), [.55, .57], 1) == [56., 57.]
+      and quantile_values(ramp(100), [.55, .57], 2) == [56., 57.5])
+check("point 1: one rule for quantile(), quantile_values() and IQR()", all(
+    q(dbl(ramp(n)), dbl([.25, .75]), type=t, names=False).data == quantile_values(ramp(n), [.25, .75], t)
+    and spread(dbl(ramp(n)), type=t).data[0]
+    == quantile_values(ramp(n), [.75], t)[0] - quantile_values(ramp(n), [.25], t)[0]
+    for t in (1, 2, 3, 4, 5, 6, 7) for n in range(1, 41)))
+ten = dbl(ramp(10))
+check("point 1: a user's fuzz makes 2.999 whole", q(ten, dbl([.2999]), type=2, fuzz=.001, names=False).data == [3.5]
+      and q(ten, dbl([.2999]), type=2, fuzz=1e-5, names=False).data == [3.]
+      and q(ten, dbl([.2999]), type=4, fuzz=.001, names=False).data == [3.]
+      and q(ten, dbl([.2999]), type=7, fuzz=.1, names=False).data == [4.]
+      and refused(ten, dbl([.4499]), type=3, fuzz=.001, names=False))
+check("point 1: just above, types 1 to 3 and 7 answer, the others refuse",
+      [q(ten, dbl([.3001]), type=t, fuzz=.01, names=False).data for t in (1, 2)] == [[4.], [4.]]
+      and not refused(ten, dbl([1 / 3 + 1e-6]), type=7, fuzz=.01)
+      and all(refused(ten, dbl([p]), type=t, fuzz=.01) for t, p in
+              ((4, .3001), (5, .2501), (6, 3.001 / 11), (8, (2.667 / (31 / 3))), (9, 2.626 / 10.25))))
+check("point 1: a user's fuzz past the last observation", refused(ten, dbl([.9999]), type=6, fuzz=.01)
+      and not refused(ten, dbl([1.]), type=6, fuzz=.01) and not refused(ten, dbl([.9999]), type=4, fuzz=.01))
+check("point 1: between two whole numbers", refused(ten, dbl([.25]), type=1, fuzz=.3)
+      and q(ten, dbl([.25]), type=1, fuzz=.1, names=False).data == [3.])
+check("point 1: fuzz of 1/2 and more refused, FALSE is 0", refused(ten, fuzz=.5) and refused(ten, fuzz=True)
+      and refused(ten, fuzz=1e300) and q(ten, fuzz=False, names=False).data == q(ten, names=False).data
+      and error(ten, fuzz=dbl([.1, .1])) and error(ten, fuzz=dbl([NA])) and error(ten, fuzz=dbl([NAN])))
+good = True
+for n in range(1, 61):
+    for t in range(1, 10):
+        for p in [k * .05 for k in range(20)] + [k / 100 for k in range(101)]:
+            try:
+                quantile_values(ramp(n), [p], t)
+                q(dbl(ramp(n)), dbl([p]), type=t)
+            except NotSupported:
+                good &= t == 3 and n in (25, 50)  # row 158
+check("point 1: no refusal with the default fuzz but row 158's", good)
+
+# Point 2
+check("point 2: logical values and whole numbers give doubles", all(
+    q(x, type=t).type == "double" for x in (truth, seq(1, 4)) for t in range(1, 10)))
+missing_ps = dbl([.5, NA, NAN])
+check("point 2: missing probabilities", all(
+    v.data[0] == (1.5 if t == 4 else 2) and v.data[1] is None and v.data[2] != v.data[2]
+    for t in range(1, 10) for v in [q(seq(1, 3), missing_ps, type=t)])
+      and q(dates, missing_ps, type=1).data == [18500., NA, NA]
+      and q(sizes, missing_ps, type=3).data == [2, NA, NA])
+nothing = [chr_([]), classed("double", [], "Date"), factor([], ["a"], "ordered", "factor")]
+check("point 2: only types 1 and 3, whatever the data", all(
+    error(x, type=t) for t in (2, 4, 5, 6, 7, 8, 9) for x in nothing + [dates, sizes, chr_(["a"]), chr_(["a", NA])]))
+check("point 2: no observations", all(q(x, type=t).data == [NA] * 5 and q(x, type=t).type == x.type
+                                      for x in nothing for t in (1, 3))
+      and q(RVector("complex", []), type=7).data == [NA] * 5)
+check("point 2: factors without an order", all(error(factor(c, ["a"], "factor"), type=t)
+                                              for c in ([], [1]) for t in range(1, 10)))
+z = RVector("complex", [2 + 1j, 1 + 5j, 1 - 5j, 1 + 0j])
+check("point 2: complex, ties by the imaginary part", q(z, dbl([0., .5, 1.]), type=1).data == [1 - 5j, 1 + 0j, 2 + 1j]
+      and q(z, dbl([.5]), type=7).data == [1 + 2.5j])
+far = q(RVector("complex", [complex(1, -INF), complex(2, 3), complex(INF, INF)]), dbl([.25, .75, NA, NAN])).data
+check("point 2: complex, infinite parts by themselves", far[0] == complex(1.5, -INF) and far[1] == complex(INF, INF)
+      and far[2] is None and cmath.isnan(far[3]))
+
+# Point 3
+zone = chr_(["America/New_York"])
+moments = classed("double", [0., 10., 40.], "POSIXct", "POSIXt", tzone=zone, names=chr_(["a", "b", "c"]))
+waits = classed("double", [3., 1., 10.], "difftime", units=chr_(["hours"]), names=chr_(["a", "b", "c"]))
+half = q(moments, dbl([.75]))
+check("point 3: date-times", half.data == [25.] and classes(half) == ["POSIXct", "POSIXt"]
+      and half.attrs["tzone"] is zone and names(half) == ["75%"])
+half = q(waits, dbl([.75]))
+check("point 3: time differences", half.data == [6.5] and classes(half) == ["difftime"]
+      and half.attrs["units"].data == ["hours"])
+check("point 3: noquote, dates, ordered factors",
+      classes(q(classed("character", ["b", "a"], "noquote"), type=1)) == ["noquote"]
+      and classes(q(classed("double", [1., 2.], "noquote"))) == ["noquote"]
+      and classes(q(dates, type=1)) == ["Date"] and classes(q(sizes, type=1)) == ["ordered", "factor"])
+counts = classed("integer", [2, 1, 3], "table", dim=int_([3]), dimnames=RList([chr_(["1", "2", "3"])]))
+check("point 3: tables and I() give a plain vector", all(
+    set(q(x).attrs) == {"names"} and not q(x, names=False).attrs and q(x, names=False).data == [1., 1.5, 2., 2.5, 3.]
+    for x in (counts, classed("double", [1., 2., 3.], "AsIs"))))
+check("point 3: names = FALSE leaves no names", all(
+    "names" not in (q(x, names=False, type=1).attrs or {}) for x in (named, moments, waits)))
+
+# Point 4
+BAD_FLAGS = [lgl([NA]), dbl([NA]), dbl([NAN]), int_([NA]), lgl([]), lgl([True, True]), chr_(["TRUE"]), NULL,
+             RVector("complex", [1 + 0j]), RVector("raw", [1]), RList([lgl([True])]),
+             factor([1], ["TRUE"], "factor"), classed("double", [1.], "Date")]
+check("point 4: na.rm and names, always checked", all(
+    fails(RError, lambda: quantile(Warnings(), None, [("x", x), ("probs", ps), (name, bad)]))
+    for bad in BAD_FLAGS for name in ("na.rm", "names") for x in (dbl([]), ten) for ps in (NULL, dbl([.5])))
+      and all(fails(RError, lambda: iqr(Warnings(), None, [("x", ten), ("na.rm", bad)])) for bad in BAD_FLAGS))
+check("point 4: whole and double values", q(dbl([1., NA]), na_rm=2, names=0.).attrs is None
+      and error(dbl([1., NA]), na_rm=0.) and "names" in q(ten, names=.5).attrs)
+
+# Point 5; rows 105, 106, 109
+PARTS = ("sec", "min", "hour", "mday", "mon", "year", "wday", "yday", "isdst")
+
+
+def broken_down(zone="UTC", leave=(), **parts):
+    held = dict(sec=dbl([0.]), min=int_([0]), hour=int_([0]), mday=int_([1]), mon=int_([0]), year=int_([70]),
+                wday=int_([0]), yday=int_([0]), isdst=int_([0]))
+    held.update({k: v if isinstance(v, (RVector, RList)) or v is NULL else dbl(v) for k, v in parts.items()})
+    kept = [k for k in held if k not in leave]
+    return RList([held[k] for k in kept], {"names": chr_(kept), "class": chr_(["POSIXlt", "POSIXt"]),
+                                           "tzone": chr_([zone])})
+
+
+def seconds(x, **more):
+    return q(x, dbl([0., 1.]), names=False, **more).data
+
+
+good = True
+for trial in range(2000):
+    then = datetime.datetime(random.randint(1, 9000), random.randint(1, 12), random.randint(1, 28),
+                             random.randint(0, 23), random.randint(0, 59), random.randint(0, 59))
+    want = (then - datetime.datetime(1970, 1, 1)) // datetime.timedelta(seconds=1)
+    good &= seconds(broken_down(sec=[then.second], min=[then.minute], hour=[then.hour], mday=[then.day],
+                                mon=[then.month - 1], year=[then.year - 1900])) == [want, want]
+check("point 5: 2000 random times against Python's calendar", good)
+start = dict(sec=30., min=20, hour=10, mday=31, mon=0, year=124)
+# (what R 4.5.3 answered: a part, its value, the seconds)
+H03 = """
+mon 1 1709374830
+mon 11 1735640430
+mon 12 1738318830
+mon 13 1740997230
+mon -1 1704018030
+mon -7 1688206830
+mon 100 1969611630
+mday 0 1704018030
+mday -7 1703413230
+mday 400 1738578030
+hour 5000 1724660430
+hour -30 1706552430
+min 61 1706698890
+min -61 1706691570
+sec 61.5 1706696461.5
+sec -3.25 1706696396.75
+year 0 -2206359570
+year -1 -2237895570
+year -300 -11673466770
+year 200 4105074030
+year 1000 29350635630
+"""
+lines = [line.split() for line in H03.strip().splitlines()]
+check("row 106: parts out of range (H03)", len(lines) == 21 and all(
+    seconds(broken_down(**{k: [v] for k, v in {**start, part: float(value)}.items()}))[0] == float(answer)
+    for part, value, answer in lines))
+check("point 5: shorter parts are repeated", seconds(broken_down(sec=[0., 1., 2.], min=[0, 1])) == [0., 61.])
+check("point 5: empty parts", error(broken_down(min=[]))
+      and q(broken_down(**{k: [] for k in PARTS[:6]})).data == [NA] * 5)
+check("point 5: parts that aren't numbers", all(
+    error(broken_down(**{k: bad})) for k in PARTS[:6]
+    for bad in (chr_(["1"]), lgl([True]), NULL, RList([]), factor([1], ["1"], "factor"))))
+check("point 5: the others aren't looked at", all(
+    seconds(broken_down(**{k: odd})) == [0., 0.] for k in PARTS[6:] for odd in (chr_(["x"]), NULL, dbl([]), dbl([NA] * 5)))
+      and error(broken_down(leave=["isdst"])) and error(broken_down(leave=["year"])))
+check("point 5: missing before infinite", error(broken_down(sec=[INF], mon=[NA]))
+      and seconds(broken_down(sec=[INF, 0., -INF], mon=[0, NA, 0]), na_rm=True) == [-INF, INF]
+      and all(error(broken_down(**{k: [NA]})) for k in PARTS[:6]))
+check("point 5: beyond 1,000,000", all(refused(broken_down(**{k: [v]})) for k in PARTS[:6] for v in (1000001., -1000001.))
+      and all(refused(broken_down(**{k: [INF]})) for k in PARTS[1:6])
+      and seconds(broken_down(hour=[1e6])) == [3.6e9, 3.6e9])
+check("point 5: no warnings", told(broken_down(sec=[61.5]))[1] == 0)
+check("row 151: a fraction outside sec", all(refused(broken_down(**{k: [.5]})) for k in PARTS[1:6])
+      and seconds(broken_down(sec=[.5])) == [.5, .5])
+check("row 105: another time zone", refused(broken_down("Europe/Paris")) and seconds(broken_down("GMT")) == [0., 0.])
+check("point 5: IQR()", spread(broken_down(sec=[0., 4.])).data == [2.])
+
+
+# Point 6
+def frame(*columns):
+    return RList(list(columns), {"names": chr_([f"v{i}" for i in range(len(columns))]), "class": chr_(["data.frame"]),
+                                 "row.names": int_(list(range(1, 1 + len(columns[0].data) if columns else 1)))})
+
+
+check("point 6: all values together", q(frame(int_([1, 2]), dbl([NA, 10.]), lgl([True, False])), na_rm=True,
+                                        names=False).data == [0., 1., 1., 2., 10.])
+check("point 6: without na.rm an error", all(error(frame(*c)) for c in ([dbl([1.])], [chr_(["a"])], [])))
+unlike = [[chr_(["a"])], [dbl([1.]), factor([1], ["a"], "factor")], [classed("double", [1.], "Date")], [dbl([])], [],
+          [RVector("double", [1.], {"dim": int_([1, 1])})], [RVector("complex", [1j])], [RList([dbl([1.])])]]
+texts = set()
+for columns in unlike:
+    for t in (1, 7):
+        try:
+            texts.add(q(frame(*columns), na_rm=True, type=t))
+        except NotSupported as problem:
+            texts.add(str(problem))
+check("point 6: anything else refused, with one text", len(texts) == 1 and isinstance(texts.pop(), str))
+
+# Point 7
+check("point 7: by their numbers", spread(classed("double", [0., 1., 2.], "Date")).data == [1.]
+      and spread(moments).data == [20.] and spread(waits).data == [4.5] and spread(counts).data == [1.]
+      and not spread(waits).attrs and spread(sizes).data == [.5] and spread(truth).data == [.5])
+check("point 7: strings", spread_told(chr_(["1", "3"])) == (1., 0) and spread_told(chr_(["1", "x", "3"]), na_rm=True) == (1., 1)
+      and spread_told(chr_(["1", NA, "3"]), na_rm=True) == (1., 0) and spread_told(chr_(["x"]), na_rm=True) == (NA, 1))
+heard = Warnings()
+check("point 7: no warning beside an error", fails(RError, lambda: iqr(heard, None, [("x", chr_(["1", "x"]))]))
+      and not heard.heard)
+check("point 7: refused", all(fails(NotSupported, lambda: spread(x, na_rm=True)) for x in (
+    RVector("complex", [1j]), RVector("raw", [1]), RList([]), RList([dbl([1.])]), frame(dbl([1.])))))
+
+# Point 8
+check("point 8: one digit, below 100 probabilities",
+      names(q(ten, dbl([.95, .095, .0951, .33, .996, 1e-6, .15]), digits=1))
+      == ["100%", "10%", "10%", "33%", "100%", "0.0001%", "15%"])
+
+
+def of_many(ps, digits):
+    return names(q(ten, dbl((ps * 100)[:100]), digits=digits))[:len(ps)]
+
+
+check("point 8: from 100 on, one digit", of_many([.33, .5], 1) == ["33%", "50%"]
+      and of_many([.95, .5], 1) == ["95%", "50%"] and of_many([1 / 3, 1e-4], 1) == ["33.33%", "0.01%"]
+      and of_many([1e-12, .5], 1) == ["1e-10%", "5e+01%"])
+check("row 96: from 100 on, more digits", of_many([1 / 3, .5], 7) == ["33.33333%", "50.00000%"]
+      and of_many([.0951, .5], 3) == ["9.51%", "50.00%"])
+
+
+
+# No input may end in a Python exception: every odd value for every argument, alone and in pairs
+
+class Function:
+    """Neither a vector nor a list."""
+
+
+ODD = [NULL, Function(), RList([]), RList([dbl([1.]), NULL]), RList([chr_(["a"])], {"class": chr_(["foo"])}),
+       *(dbl(v) for v in ([], [NA], [NAN], [INF], [-INF], [1e308], [1.7e308], [-1e308], [1e15], [-1.], [0.], [-0.],
+                          [5e-324], [.5], [1.], [2.], [8.], [1., 2.], [INF, -INF, 1.], [1.7e308, -1.7e308])),
+       *(int_(v) for v in ([], [NA], [7], [2**31 - 1])), *(lgl(v) for v in ([], [NA], [True], [False])),
+       *(chr_(v) for v in ([], [NA], ["a"], ["TRUE"], ["1", "x"])), RVector("complex", [1j, NA]),
+       RVector("complex", [complex(INF, NAN), 1j]), RVector("raw", [1]), dates, sizes,
+       factor([1, NA], ["a"], "factor"), RVector("integer", [2], {"class": chr_(["table"]), "dim": int_([1])}),
+       RVector("double", [.1, .4], {"dim": int_([1, 2])})]
+tried, broken = 0, []
+
+
+def attempt(function, args):
+    global tried
+    tried += 1
+    try:
+        function(Warnings(), None, args)
+    except (RError, NotSupported):
+        pass
+    except Exception as problem:
+        broken.append((repr(problem), args))
+
+
+for function, formals in ((quantile, ["x", "probs", "na.rm", "names", "type", "digits", "fuzz"]),
+                          (iqr, ["x", "na.rm", "type"])):
+    for i, first in enumerate(formals):
+        for a in ODD:
+            for t in range(1, 10):
+                plain = [("x", dbl([3., 1., 2.])), ("type", int_([t]))]
+                attempt(function, [pair for pair in plain if pair[0] != first] + [(first, a)])
+            for second in formals[i + 1:]:
+                for b in ODD:
+                    attempt(function, [("x", dbl([3., 1., 2.]))] * (first != "x") + [(first, a), (second, b)])
+for f in (1e-300, 1e-15, .3, 1.5, 1e15, 1e300, 1e308, 1.7e308):  # huge fuzz with every type and size
+    for t in range(1, 10):
+        for n in (0, 1, 2, 50):
+            attempt(quantile, [("x", dbl(ramp(n))), ("probs", dbl([0., 1e-300, .3, 1.])),
+                               ("type", int_([t])), ("fuzz", dbl([f]))])
+for problem in broken[:3]:
+    print(problem)
+check(f"no Python exception in {tried} odd calls", not broken)
+
+# Type 3 just below an even rank (row 158)
+sums = lambda n: [k + .5 ** k for k in range(1, n + 1)]
+check("row 158: refused, and only there", fails(NotSupported, lambda: quantile_values(sums(175), [.7], 3))
+      and refused(seq(1, 50), dbl([.29]), type=3)
+      and quantile_values(ramp(50), [.3], 3) == [15.] and quantile_values(sums(275), [.01090909090909091], 2) == [4.0625])
+
+# options(scipen =) and the names (row 157)
+
+def penalized(scipen, probs, **more):
+    sess = Warnings()
+    sess.options["scipen"] = scipen
+    try:
+        result = quantile(sess, None, [("x", seq(1, 3)), ("probs", dbl(probs))] + arguments(more))
+    except NotSupported:
+        return "refused"
+    return names(result) if "names" in (result.attrs or {}) else "no names"
+
+
+tiny = [k * 1e-9 for k in range(120)]
+check("row 157: above 0, names without an exponent stand", penalized(999, [0., .5, 1 / 3]) == penalized(0, [0., .5, 1 / 3])
+      == ["0%", "50%", "33.33333%"] and penalized(999, [k / 100 for k in range(101)]) == penalized(0, [k / 100 for k in range(101)]))
+check("row 157: above 0, names with an exponent are refused", any("e" in name for name in penalized(0, tiny)) and penalized(1, tiny) == "refused")
+check("row 157: below 0, refused", penalized(-1, [.5]) == "refused")
+check("row 157: without names scipen plays no part", penalized(-5, [.5], names=False) == "no names" and penalized(-5, [NA]) == [""])
 
 others = results[in_cases:]
 print(f"CASES.md: {passed_cases} of {in_cases} checked cases pass (30 recorded; "
