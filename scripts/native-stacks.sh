@@ -10,6 +10,8 @@
 # was before.
 STACKS_DIR=""
 STACKS_LINES=400 # (at most so many lines of a core dump's stacks,)
+STACKS_TIME=300  # (seconds for each gdb, killed 10 later if it hasn't ended: one that waits on a file ignores the first signal)
+STACKS_KILL=10
 STACKS_MOST=3    # (and so many core dumps shown each time: a build that always crashes mustn't flood the log)
 
 stacks_on() {
@@ -30,10 +32,11 @@ stacks_on() {
 stacks_of() {
   stacks_core=$1
   # (in gdb that name is one of gdb's own open files, whichever has the number: at best not the addon, at worst a pipe it
-  #  waits on forever.  So gdb finds libraries under a directory with everything in it but /proc)
+  #  waits on forever.  So gdb finds libraries under a directory with everything in it but /proc and
+  #  /dev, whose /dev/fd is the same)
   mkdir -p "$STACKS_DIR/root"
-  for stacks_dir in /*; do [ "$stacks_dir" = /proc ] || ln -sfn "$stacks_dir" "$STACKS_DIR/root$stacks_dir"; done
-  stacks_gdb="timeout 300 gdb -nx -batch"
+  for stacks_dir in /*; do case $stacks_dir in /proc | /dev) ;; *) ln -sfn "$stacks_dir" "$STACKS_DIR/root$stacks_dir" ;; esac; done
+  stacks_gdb="timeout -k $STACKS_KILL $STACKS_TIME gdb -nx -batch"
   stacks_base=$($stacks_gdb -ex "set sysroot $STACKS_DIR/root" -ex "core-file $stacks_core" -ex 'info proc mappings' 2> /dev/null | awk -v f="/${STACKS_ADDON##*/}" 'length($NF) >= length(f) && substr($NF, length($NF) - length(f) + 1) == f { print $1; exit }')
   stacks_exe=$($stacks_gdb -ex "set sysroot $STACKS_DIR/root" -ex "core-file $stacks_core" -ex 'info auxv' 2> /dev/null | sed -n 's/^[0-9]* *AT_EXECFN .*"\(.*\)"$/\1/p')
   # (V8's compiled code has no unwind tables, so gdb stops at its first frame; it does keep frame pointers: the return

@@ -75,7 +75,11 @@ for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_pa
   go(`echo x > "${cores}/core.77"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
   const calls = readFileSync(join(d, "gdb.log"), "utf8").split("\n").filter((l) => l.startsWith("GDB ")), seen = readFileSync(join(d, "root.log"), "utf8").split("\n");
   ok(calls.length === 3 && calls.every((c) => c.includes(`-ex set sysroot ${cores}/root `) && c.indexOf("set sysroot") < c.indexOf("core-file")), "no gdb opens the addon by its /proc/self/fd name, a file of gdb's own there");
-  ok(seen.includes("usr") && seen.includes("lib") && !seen.includes("proc") && existsSync("/usr/lib") && !existsSync(join(cores, "root")), "the libraries' directory has everything but /proc, and goes afterwards");
+  ok(seen.includes("usr") && seen.includes("lib") && !seen.includes("proc") && !seen.includes("dev") && !existsSync(join(cores, "root")), "the libraries' directory has neither /proc nor /dev (/dev/fd), and goes afterwards");
+  // (a gdb that never ends, whatever it is asked: each of the three is killed, and the job goes on)
+  tool("gdb", "trap '' TERM; while :; do sleep 1; done");
+  const t0 = Date.now(), hung = go(`STACKS_TIME=0.3; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  ok(hung.includes("process 78 ===") && hung.endsWith("LEFT:0\nEND\n") && Date.now() - t0 < 15000, "a gdb that ignores the first signal is killed");
   tool("gdb", has);
   ok(one.split("\n").length < 410, "at most 400 lines of a core dump");
   ok(go("stacks_print", { ...HOSTED, RUNNER_ENVIRONMENT: "self-hosted" }) === "END\n" && sudo() === "", "nor on a self-hosted runner");

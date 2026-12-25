@@ -42,6 +42,7 @@ test("a JavaScript engine limit hit is a MemoryError naming it; a dict or set pa
     ["Maximum BigInt size exceeded", /an int past the JavaScript engine's largest \(2\*\*30 bits in V8/],
     ["BigInt generated from this operation is too big", /an int past the JavaScript engine's largest \(2\*\*20 bits in JavaScriptCore/],
     ["Array buffer allocation failed", /the computer couldn't give the memory an array buffer needed/],
+    ["Failed to allocate memory", /^the computer couldn't give the memory needed$/],
     ["WebAssembly.Memory.grow(): Maximum memory size exceeded", /a WebAssembly module's memory past its maximum \(4 GiB at most: wasm32\)/],
     ["WebAssembly.Memory.grow would exceed the memory's declared maximum size", /a WebAssembly module's memory past its maximum \(4 GiB at most: wasm32\)/],
     ["WebAssembly.Memory.grow expects the delta to be a valid page count", /a WebAssembly module's memory past its maximum \(4 GiB at most: wasm32\)/],
@@ -81,6 +82,8 @@ test("an engine call whose request or reply the computer can't give the memory f
     return null;
   };
   assert.deepEqual(kind(new RangeError("Array buffer allocation failed")), ["MemoryError", "the computer couldn't give the memory an array buffer needed"]);
+  // (what Node's own TextEncoder says)
+  assert.deepEqual(kind(new RangeError("Failed to allocate memory")), ["MemoryError", "the computer couldn't give the memory needed"]);
   assert.deepEqual(kind(new RangeError("offset is out of bounds")), ["RuntimeError", "Sagebrush engine: offset is out of bounds"]);
   assert.deepEqual(kind(new Error("bad_reply: x")), ["RuntimeError", "Sagebrush engine: bad_reply: x"]);
 });
