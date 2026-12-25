@@ -795,6 +795,20 @@ try {
     ok(left.length === 0, "O-2: …nor signed out 1 to 12 ms in, wherever that falls", left);
     ok(P.errors.length === 0, "O-2: no exceptions", P.errors);
   }
+  // ---- one host forgotten: "Forgot" is said once the copies of its chats are gone, or says when they go
+  {
+    const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);
+    const one = { id: H.keys.id, name: "lab box", key: "A".repeat(43), port: 9, paired: 1 }, two = { ...one, id: H2.keys.id, name: "box two" };
+    for (const [other, with_] of [[null, "the only host"], [two, "another host stays"]]) {
+      const r = await P.ev(`o.forgetOne(${JSON.stringify(one)}, ${JSON.stringify(other)}, 700)`);
+      ok(/^Forgot lab box here\./.test(r.said) && !/copies/.test(r.said) && r.left.join() === (other ? two.id : ""), `P-10: Forget (${with_}), the copies' database slow to answer: said once the copies are gone`, r);
+      await P.ev(`h.forget()`);
+      const n = await P.ev(`o.forgetOne(${JSON.stringify(one)}, ${JSON.stringify(other)}, null)`);
+      ok(/^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.$/.test(n.said) && n.left.includes(one.id), `P-10: …(${with_}) without an answer: said all the same, and when they go`, n);
+      await P.ev(`h.forget()`);
+    }
+    ok(P.errors.length === 0, "P-10: no exceptions", P.errors);
+  }
   // ---- another tab's sign-out heard only as this tab writes a key or a chat's copy, the deletion done before: taken back
   {
     const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);

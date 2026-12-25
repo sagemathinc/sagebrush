@@ -3,7 +3,7 @@
 // with a few probes the test calls. The account menu (../account.ts), whose Sign out forgets this browser's hosts
 // (sign-out.ts), in the bar where the page has it.
 import { pairLink } from "../pair-link";
-import { hostLinkAuth } from "../../agents/page/hosts";
+import { forget, hostLinkAuth } from "../../agents/page/hosts";
 import { linkOf } from "../../agents/page/host-live";
 import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
@@ -13,7 +13,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, FORGET_MARK, forgetHosts, linkEpoch, ownerAsked } from "./sign-out";
+import { askOwner, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -22,6 +22,9 @@ const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
   r.onerror = () => reject(r.error);
   r.onsuccess = () => { const g = r.result.transaction("keys", "readonly").objectStore("keys").get("x25519"); g.onsuccess = () => { r.result.close(); resolve(g.result); }; g.onerror = () => reject(g.error); };
 });
+
+/** Until it is so (a write begun, or done: on a busy machine the database may be a while opening), 10 s at most. */
+const begun = async (so: () => boolean | Promise<boolean>) => { for (const end = performance.now() + 10_000; !(await so()) && performance.now() < end; ) await new Promise((r) => setTimeout(r, 5)); };
 
 (window as any).t = {
   pairLink: () => pairLink(),
@@ -115,22 +118,44 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */
   async lateWrite(what: "key" | "chat", when: "write" | "open", ids: string[] = []) {
     const put = IDBObjectStore.prototype.put, open = indexedDB.open;
-    let heard = 0;
-    const hear = () => { if (!heard) { heard = 1; (window as any).o.hear(); } };
+    let heard = 0, at = 0;
+    const hear = () => { if (!heard) { heard = 1; at = performance.now(); (window as any).o.hear(); } };
     if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); hear(); return r; } as typeof put;
     else indexedDB.open = function (this: IDBFactory, ...a: any[]) { const r = (open as any).apply(indexedDB, a); hear(); return r; } as typeof open;
     const cache = chatCache();
     const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
     try {
-      if (what === "key") await deviceKey().catch(() => {}); else { cache.put("host-1", "late", chat("late")); await new Promise((r) => setTimeout(r, 200)); }
+      if (what === "key") await deviceKey().catch(() => {}); else { cache.put("host-1", "late", chat("late")); await begun(() => !!heard); }
     } finally { IDBObjectStore.prototype.put = put; indexedDB.open = open; }
     // (written after the sign-out was heard: stays)
     for (const id of ids) cache.put("host-1", id, chat(id));
     await new Promise((r) => setTimeout(r, 200));
-    const before = what === "key" ? !!(await kept()) : !!(await cache.get("host-1", "late"));
+    // (gone at once, before the whole database goes, a second after it was heard)
+    const there = async () => !!(what === "key" ? await kept() : await cache.get("host-1", "late"));
+    let before = await there();
+    while (what === "chat" && before && performance.now() - at < 900) { await new Promise((r) => setTimeout(r, 20)); before = await there(); }
     await new Promise((r) => setTimeout(r, 2000));
     const after = what === "key" ? [!!(await kept())] : await Promise.all(["late", ...ids].map(async (id) => !!(await cache.get("host-1", id))));
     return { heard, before, after };
+  },
+  /** one host forgotten, a chat of it kept here (and one of `other`, which stays): what is said, and the copies there as it
+   *  is; the copies' database answers only `late` ms after it's asked (null: never) */
+  async forgetOne(r: HostRecord, other: HostRecord | null, late: number | null) {
+    const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 }), ids = [r, other].flatMap((x) => (x ? [x.id] : []));
+    for (const x of [r, other]) if (x) keepHost(x);
+    const cache = chatCache(); for (const id of ids) cache.put(id, "kept", chat("kept"));
+    await begun(async () => (await cache.list()).length === ids.length);
+    const F = indexedDB, open = F.open, del = F.deleteDatabase, toast = document.getElementById("toast")!; toast.textContent = "";
+    const held = (real: any) => ((name: string, ...a: any[]) => {
+      if (name !== HOST_CHATS_DB) return real.call(F, name, ...a);
+      const q: any = {};
+      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { try { q.result = w.result; } catch {} q[k]?.(e); }; }, late);
+      return q;
+    }) as any;
+    F.open = held(open); F.deleteDatabase = held(del);
+    const kept = ids.length;
+    try { await forget(r); } finally { F.open = open; F.deleteDatabase = del; }
+    return { kept, said: toast.textContent, left: (await chatCache().list()).map((x) => x.host) };
   },
   /** a host's chat kept (its copy 1) as another tab's sign-out is heard, and what's left of it: copy 3 kept just after, in the
    *  same millisecond ("same"), or as the copies to take back are being looked up ("between"); copy 1 kept and copy 2 not,
@@ -151,11 +176,11 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
         return r;
       };
       keep(1);
-      for (let i = 0; i < 100 && how !== "fails" && !heard; i++) await pause(5);
+      if (how !== "fails") await begun(() => !!heard);
       if (how === "closed") return { heard: !!heard };
       if (how === "same") keep(3);
       if (how === "fails") {
-        await pause(200);
+        await begun(async () => (await last()) === 1);
         P.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (this.name === "chats") this.transaction.abort(); return r; } as typeof put;
         keep(2); await pause(200);
         if ((await last()) !== 1) return { last: "not kept first" };

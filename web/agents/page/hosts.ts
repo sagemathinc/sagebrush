@@ -77,8 +77,10 @@ export async function forget(h: HostRecord): Promise<boolean> {
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
   // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); void keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
-  toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
+  let gone = true;
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
+  const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
+  toast(gone ? said : `${said} The copies of its chats here go when the Agents page is next opened.`, gone ? 4000 : 8000);
   return true;
 }
 
