@@ -98,6 +98,53 @@ test("a descriptor's file through a rename and a removal, and new files' permiss
   if (run("python3", ["-V"]).trim() === "Python 3.14.10") assert.equal(sh(["python3", "-I"], join(d, "b")), KEPT_OUT);
 }));
 
+// what a change is asked for in a page: the file or folder it names, never a folder above it (a document may be allowed
+// /r/p/s and not /r/p: os.makedirs("/r/p/s") makes both, as one change)
+test("a page's write permission is asked for what a program names, not for the folders above it", () => inFolder((d) => {
+  const p = join(d, "may.py");
+  writeFileSync(p, `
+import os, tempfile
+def mode(q): return oct(os.stat(q).st_mode & 0o777)
+def t(name, f):
+    print("#", name, flush=True)
+    try: r = f()
+    except OSError as e: r = type(e).__name__
+    print("=", r, flush=True)
+S = "/r/p/s"
+t("makedirs", lambda: os.makedirs(S, exist_ok=True))
+t("again", lambda: os.makedirs(S, exist_ok=True))
+t("there", lambda: os.makedirs(S))
+t("mode", lambda: (os.makedirs(S + "/a/b", 0o700), mode(S + "/a"), mode(S + "/a/b")))
+t("write", lambda: open(S + "/f", "w").write("abc"))
+def append():
+    with open(S + "/f", "a") as f: f.write("d")
+t("append", append)
+t("read", lambda: open(S + "/f").read())
+t("unclosed", lambda: open(S + "/f", "a").write("e"))
+t("written by then", lambda: open(S + "/f").read())
+t("descriptor", lambda: os.close(os.open(S + "/f", os.O_RDONLY)))
+t("truncate", lambda: os.truncate(S + "/f", 2))
+t("rename", lambda: os.rename(S + "/f", S + "/g"))
+t("tempfile", lambda: os.path.dirname(tempfile.mkdtemp(prefix="t", dir=S)))
+t("above", lambda: open("/r/p/x", "w"))
+t("makedirs above", lambda: os.makedirs("/r/q/s"))
+print(sorted(os.listdir("/r")), sorted(os.listdir("/r/p")))
+`);
+  const out = run(process.execPath, [...SHIM, CLI, p], { env: { ...process.env, SHIM_WRITABLE: "/r/p/s" } });
+  const asked: Record<string, string> = {};
+  for (const part of out.split(/^# /m).slice(1)) {
+    const [name, ...lines] = part.trimEnd().split("\n");
+    const paths = [...new Set(lines.filter((l) => l.startsWith("may ")).map((l) => l.slice(4).replace(/\/t[^/]+$/, "/t*")))];
+    asked[name] = `${paths.join(" ")} ${lines.find((l) => l.startsWith("="))}`.trim();
+  }
+  assert.deepEqual(asked, {
+    makedirs: "/r/p/s = None", again: "= None", there: "= FileExistsError", mode: "/r/p/s/a/b = (None, '0o755', '0o700')",
+    write: "/r/p/s/f = 3", append: "/r/p/s/f = None", read: "= abcd", unclosed: "/r/p/s/f = 1", "written by then": "/r/p/s/f = abcde", descriptor: "= None", truncate: "/r/p/s/f = None",
+    rename: "/r/p/s/f /r/p/s/g = None", tempfile: "/r/p/s/t* = /r/p/s", above: "/r/p/x = PermissionError", "makedirs above": "/r/q/s = PermissionError",
+  });
+  assert.equal(out.trimEnd().split("\n").pop(), "['p'] ['s']");
+}));
+
 test("os.truncate of a FIFO is refused at once, and a standard input that is a file is closed with the file over it", { skip: process.platform === "win32" }, () => inFolder((d) => {
   const code = `
 import os, sys

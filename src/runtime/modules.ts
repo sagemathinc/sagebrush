@@ -3439,13 +3439,15 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
-  // (mode is the last folder's, those above it as mkdir makes them)
+  // (mode is the last folder's, those above it as mkdir makes them: two steps in the CLI, whose recursive one gives it to
+  // all. A browser's gives it to the last one only, and must be asked once: whether a document may make a folder is asked
+  // for the one it names, never for those above it, which it may not be allowed to change)
   wrap("makedirs", (p: any, mode: any = 0o777, exist_ok: any = false) => {
     const q = at(pathStr(p)), md = cInt(mode);
     const last = typeof q === "string" ? /^(.*?)\/+([^/]+)\/*$/.exec(q) : null;
     if (fs.existsSync(q)) {
       if (!O.truth(exist_ok)) fs.mkdirSync(q);
-    } else if (last !== null && last[2] !== "." && last[2] !== "..") {
+    } else if (!shimFs && last !== null && last[2] !== "." && last[2] !== "..") {
       if (last[1] !== "") fs.mkdirSync(last[1], { recursive: true });
       fs.mkdirSync(q, { mode: md });
       return null;

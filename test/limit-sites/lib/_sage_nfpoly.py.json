@@ -1,4 +1,14 @@
 {
+ "lib/_sage_nfpoly.py :: PolynomialRing_nf_.__call__ :: NotImplementedError: w is not a variable of Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5 #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a doctest of Sage's NotImplementedError for a symbolic expression in another variable: what Sage refuses, not a limit"
+ },
+ "lib/_sage_nfpoly.py :: PolynomialRing_nf_.__call__ :: sage: R(w) # sagebrush only (Sage: NotImplementedError: symbol) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a doctest of Sage's NotImplementedError for a symbolic expression in another variable: what Sage refuses, not a limit"
+ },
  "lib/_sage_nfpoly.py :: PolynomialRing_nf_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",

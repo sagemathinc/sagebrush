@@ -1,6 +1,7 @@
 // (node --import this: os and open() of a program run by the CLI are then the web build's, web/shims/fs.ts: its files in
 // memory, or with SHIM_PAGE=1 those under /w a page's, kept by a small page of files with an identity and a revision, as
-// web/test-term-fs.mjs's. The runtime's own reads, its library's modules, stay node's)
+// web/test-term-fs.mjs's; with SHIM_WRITABLE=/some/tree only what is below that may be changed, and each path a change is
+// asked for is printed, "may PATH". The runtime's own reads, its library's modules, stay node's)
 import Module, { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,9 @@ try {
 }
 shim.mkdirSync("/tmp", { recursive: true });
 shim.__hooks.write = (fd, text) => (fd === 2 ? process.stderr : process.stdout).write(text);
+
+const tree = process.env.SHIM_WRITABLE;
+if (tree) shim.setWritable((p) => (process.stdout.write(`may ${p}\n`), p === tree || p.startsWith(tree + "/") || "refused"));
 
 if (process.env.SHIM_PAGE) {
   const files = new Map(), folders = new Set(["/", "/w"]);
@@ -61,7 +65,10 @@ if (process.env.SHIM_PAGE) {
         for (const k of [...folders]) if (k === a.from || k.startsWith(a.from + "/")) folders.delete(k), folders.add(a.to + k.slice(a.from.length));
         return { json: true };
       }
-      if (op === "mkdir") return folders.add(a.path), { json: true };
+      if (op === "mkdir") {
+        for (let p = a.path; a.recursive && p !== "/"; p = parent(p)) folders.add(p);
+        return folders.add(a.path), { json: true };
+      }
       if (op === "access") return { json: true };
       return err("EINVAL", op);
     },
