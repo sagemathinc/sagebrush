@@ -38,9 +38,13 @@ export function runsOn(m: Models | null, list: readonly Pick<ModelChoice, "slug"
   return { model: name, effort: c.agent === "open" ? "" : c.effort || defaultLevel(m, c.agent, slug) || (last?.model === slug ? last?.effort : undefined) || "" };
 }
 
-/** A host's answer to chat.models, or one kept in this browser: null for one that isn't. */
+/** A host's answer to chat.models, or one kept in this browser: null for one that isn't. Only what's known here is taken of
+ *  it, and only so much, as it's kept. */
 export function modelsFrom(v: unknown): Models | null {
-  const m = v as Models | null, list = (x: unknown): ModelChoice[] => (Array.isArray(x) ? x.filter((y) => str(y?.slug) && str(y?.name)).slice(0, 60) : []);
+  const m = v as Models | null, words = (x: unknown) => (Array.isArray(x) ? x.filter(str).slice(0, 20) : []);
+  const list = (x: unknown): ModelChoice[] => (Array.isArray(x) ? x.filter((y) => str(y?.slug) && str(y?.name)).slice(0, 60) : [])
+    .map((y) => ({ slug: y.slug, name: y.name, ...(Array.isArray(y.efforts) ? { efforts: words(y.efforts) } : {}), ...(y.isDefault === true ? { isDefault: true } : {}), ...(str(y.defaultEffort) ? { defaultEffort: y.defaultEffort } : {}) }));
   if (!m || typeof m !== "object" || !m.claude || !m.codex) return null;
-  return { claude: { models: list(m.claude.models), efforts: (Array.isArray(m.claude.efforts) ? m.claude.efforts : []).filter(str) }, codex: { models: list(m.codex.models), ...(m.codex.default && str(m.codex.default.model) ? { default: m.codex.default } : {}) } };
+  const d = m.codex.default;
+  return { claude: { models: list(m.claude.models), efforts: words(m.claude.efforts) }, codex: { models: list(m.codex.models), ...(d && str(d.model) ? { default: { model: d.model, name: str(d.name) ? d.name : d.model, ...(str(d.effort) ? { effort: d.effort } : {}) } } : {}) } };
 }

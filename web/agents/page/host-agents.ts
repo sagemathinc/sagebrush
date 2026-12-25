@@ -12,7 +12,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
-import { AGENT_NAMES, approvalsOf, HostChats, inShort, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
@@ -439,7 +439,7 @@ function listed(l: Live) {
   l.known = there;
   const ask = left.filter((c) => !l.doubted.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
-  lists[l.record.id] = [...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))].sort((a, b) => b.updated - a.updated).slice(0, 500);
+  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
   writeJson(LISTS, lists);
   // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
   for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
