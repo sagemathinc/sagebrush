@@ -177,7 +177,9 @@ try {
   // ---- taken back, and the page loaded again before the host could be told
   const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;
   const count = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
-  const settled = () => until(turns(count()), 20000).then(() => sleep(300));
+  // (counted only once the host runs nothing and has nothing waiting: a message said behind a running turn has its own yet to come)
+  const idle = async () => { for (const t = Date.now(); Date.now() - t < 20000; await sleep(50)) { const c = H.chats.list().find((x) => x.id === A); if (!c.running && !c.queued) return; } throw new Error("timeout: the host still runs something"); };
+  const settled = () => idle().then(() => until(turns(count()), 20000)).then(() => sleep(300));
   const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
   for (const [ms, lost] of [[200, true], [2500, false]]) {
     const words = `taken back, gone after ${ms}`, before = withdrawn(), n = count(), how = `${ms} ms after, the frozen line ${lost ? "losing" : "delivering"} what it had`;

@@ -447,7 +447,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const format = mdButtons(toggle, () => ed);
   const pictures = picturesOf(loc, path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
-    if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, pictures.get); typeset(view); }
+    if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
   };
   const key = keptKey(loc.id, path);

@@ -4084,7 +4084,19 @@ export function createNotebook(root, opts = {}) {
     // (its latest save: due again, also if what is shown was taken as stored meanwhile (applyRemote), else it would be
     // said not to be saved, and sent by nothing, until the next edit; so is the last text of a notebook left that is
     // shown again (follow), unless a save of its own is on its way, which answers for both)
-    if (seq === mine.saveSeq && (mine === shown || (mine.followers?.has(shown) && !shown.inflight))) lastJson = null;
+    if (seq !== mine.saveSeq || (mine !== shown && (!mine.followers?.has(shown) || shown.inflight))) return;
+    lastJson = null;
+    if (mine !== shown && store) sendAgain(store);
+  }
+  // (what is shown is the text of a notebook left whose save failed: sent by itself, once, whether that save failed before
+  // it was opened again or after, unless another that was left after it still has that text on its way)
+  function sendAgain(s) {
+    const me = shown;
+    Promise.resolve().then(() => {
+      if (shown !== me || store !== s || s.readOnly || me.inflight || [...outstanding].some((m) => m.followers?.has(me) && m.inflight && failed.get(m)?.seq !== m.saveSeq)) return;
+      lastJson = null;
+      if (!(timer > 0)) schedule(); // (AFTER_RUN, a cell under way, is no timer: it may wait for its input for long)
+    });
   }
   // (whether a save of `mine` has nothing but what its notebook had stored when it was last read or saved)
   const nothingNew = (mine, { cells: list, mode: m, name, metadata }) => !!mine.synced && !failed.has(mine) && JSON.stringify(baseOf(m, list)) === JSON.stringify(mine.synced.doc) && name === mine.synced.meta?.name && same(metadata, mine.synced.meta?.metadata);
@@ -4472,11 +4484,11 @@ export function createNotebook(root, opts = {}) {
   // The document just loaded, `last`'s text, is an edit of `record` that `last`'s showing saves. This one follows it, and
   // those it follows: `followers`, kept on the one left until all its saves are answered (leftSettled).
   function follow(last, record, s) {
-    const list = record.cells, me = shown;
+    const list = record.cells;
     shown.synced = { ...syncedOf(record.rev, { ...record, cells: withCellIds(record.id, list) }), doc: baseOf(record.mode ?? mode, list) };
     for (const m of new Set([last.mine, ...outstanding])) if (m === last.mine || m.followers?.has(last.mine)) (m.followers ??= new Set()).add(shown);
     // (its save failed, with none on its way: unsaved here, and tried again)
-    if (!last.mine.inflight && !s.readOnly) Promise.resolve().then(() => { if (shown === me && store === s) { lastJson = null; schedule(); } });
+    if (!last.mine.inflight || failed.get(last.mine)?.seq === last.mine.saveSeq) sendAgain(s);
   }
   // `sent`, saved from the showing `mine`, is the record now, its revision `rev`; `made`: without the late results merged
   // into it as its save started. What follows `mine` was typed from that text or a later one, so it is their base too,

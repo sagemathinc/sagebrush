@@ -34,14 +34,14 @@ import { lastOpen, mayEndThread, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
+import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { uiNext } from "./ui-flag";
-import { bare, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
+import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
@@ -588,7 +588,8 @@ async function asFile(id: string, text: string) {
     if (!put) throw new Error("its host isn't in this browser any more.");
     const path = await put("message.md", new TextEncoder().encode(whole)), at = nowId(id), have = unsentIn(at);
     // (written on meanwhile: that stays, the line after it)
-    setUnsent(at, have === whole || !have.trim() ? `File: \`${path}\`` : `${have}\n\nFile: \`${path}\``);
+    if (have === whole) changeUnsent(at, 0, have.length);
+    addUnsent(at, `File: \`${path}\``);
   } catch (e) { toast(`Not attached: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
   finally { hostAgents.attaching(id, false); }
 }
@@ -668,6 +669,16 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"], 
 let sends = 0;
 const came = new Map<string, { at: number; text: string }[]>();
 const joined = (l: { text: string }[]) => l.map((x) => x.text).join("\n\n");
+const atStart = (have: string, start: string) => have.trim() === start.trim() || have.startsWith(`${start}\n\n`);
+/** Where the i-th of them is in the box that starts with them. */
+const placeOf = (have: string, l: { text: string }[], i: number) => { const over = l[0].text; return (have.startsWith(over) ? 0 : Math.max(0, have.indexOf(over.trim()) - over.indexOf(over.trim()))) + l.slice(0, i).reduce((n, x) => n + x.text.length + 2, 0); };
+/** One of a box's paragraphs goes, with the blank line after it, or the one before. */
+function take(id: string, have: string, at: number, text: string) {
+  const end = at + text.length;
+  if (have.startsWith("\n\n", end)) changeUnsent(id, at, text.length + 2);
+  else if (at >= 2 && have.startsWith("\n\n", at - 2)) changeUnsent(id, at - 2, have.slice(at, end).length + 2);
+  else changeUnsent(id, at, text.length);
+}
 /** Text that didn't go: back in its chat's box, before whatever was typed there since, whichever chat is shown; several
  *  in the order they were sent. */
 function back(chat: string, text: string, at: number) {
@@ -676,11 +687,11 @@ function back(chat: string, text: string, at: number) {
   // (a chat gone meanwhile, its host forgotten say: no word of it is kept in this browser; they're shown)
   if (!hostAgents.thread(id)) { if (at > signedOut && !told.has(at)) { told.add(at); unsentWords(text); } return; }
   // (those before it still at the box's start, as they were; else it's words of the person's own now)
-  const as = l.length && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`)), rest = as ? have.trim() === start.trim() ? "" : have.slice(start.length + 2) : have;
+  const as = l.length && atStart(have, start);
   if (!as && have.trim() === text.trim()) { came.set(id, [{ at, text }]); return; }
-  const now = [...(as ? l : []), { at, text }].sort((a, b) => a.at - b.at);
+  const now = [...(as ? l : []), { at, text }].sort((a, b) => a.at - b.at), i = now.findIndex((x) => x.at === at);
   came.set(id, now);
-  setUnsent(id, rest.trim() ? `${joined(now)}\n\n${rest}` : joined(now));
+  if (i) changeUnsent(id, placeOf(have, now, i) - 2, 0, `\n\n${text}`); else changeUnsent(id, 0, 0, have ? `${text}\n\n` : text);
   if (id === state.current) renderComposer();
 }
 /** the last such message of each chat */
@@ -689,16 +700,14 @@ const arrived = new Map<string, string>();
 function landed(id: string, text: string) {
   arrived.set(id, text);
   const have = unsentIn(id), l = came.get(id) ?? [], start = joined(l), i = l.findIndex((x) => x.text === text);
-  if (have.trim() === text.trim()) { came.delete(id); setUnsent(id, ""); return; }
-  if (i >= 0 && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`))) {
-    const left = l.filter((_, j) => j !== i), rest = have.trim() === start.trim() ? "" : have.slice(start.length + 2);
-    if (left.length) came.set(id, left); else came.delete(id);
-    setUnsent(id, [joined(left), rest].filter((x) => x.trim()).join("\n\n"));
-    return;
+  if (have.trim() === text.trim()) { came.delete(id); changeUnsent(id, 0, have.length); return; }
+  if (i >= 0 && atStart(have, start)) {
+    if (l.length > 1) came.set(id, l.filter((_, j) => j !== i)); else came.delete(id);
+    return take(id, have, placeOf(have, l, i), text);
   }
   // (after a reload: the messages that came back then, each at the start of a line of its own)
-  const all = `\n\n${have}\n\n`, k = all.indexOf(`\n\n${text}\n\n`);
-  if (k >= 0) setUnsent(id, [have.slice(0, Math.max(0, k - 2)), have.slice(k + text.length + 2)].filter((x) => x.trim()).join("\n\n"));
+  const k = `\n\n${have}\n\n`.indexOf(`\n\n${text}\n\n`);
+  if (k >= 0) take(id, have, k, text);
 }
 /** messages on their way: until the host has said it has one, it's kept if the page goes */
 const held = new Set<{ id: string; text: string; mid: string; at: number; steer: boolean; turn?: string }>();
@@ -739,7 +748,7 @@ function restoreSent() {
     known.add(x.id);
     if (x.taken) l.chats.keepTaken(x.chat, x.text, x.id, x.told);
     else l.chats.unanswered(x.chat, x.text, x.id, typeof x.doubt === "number" ? x.doubt : undefined, x.steer, x.passed, typeof x.turn === "string" ? x.turn : undefined);
-    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) setUnsent(x.chat, have.trim() ? `${have}\n\n${x.text}` : x.text); }
+    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) addUnsent(x.chat, x.text); }
   }
 }
 /** What became of any in another tab: so it is here. */
@@ -1231,6 +1240,7 @@ if (typeof window !== "undefined" && uiNext()) {
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
+    mode: (host, agent, id) => { const m = live.get(host)?.chats.modes[agent]; const w = m ? modeWords(m, id) : "?"; return w.includes("?") ? "" : w; },
     // (shown once its host has listed it, unless the person has gone elsewhere meanwhile: the last of several made shortly
     //  after each other, so one shown since for an earlier of them is no such move)
     made(host, id) {

@@ -58,7 +58,7 @@ export function mdFile(text: string, o: { label: string; scroller: HTMLElement; 
   const whole = (v: string) => head + v + (tailOf(v) ? "" : tail);
   // (`from`: the text it began with, what an undo back to its start is)
   const value = () => (ed.value === first ? from : whole(ed.value));
-  const ed: BlockEditor = new BlockEditor(text, { render: (t) => md(t, o.pictures.get), typeset: (e) => typeset(e), onChange: () => o.changed(value()) });
+  const ed: BlockEditor = new BlockEditor(text, { render: (t) => md(t, { picture: o.pictures.get }), typeset: (e) => typeset(e), onChange: () => o.changed(value()) });
   first = ed.value;
   ed.el.classList.add("doc");
   return {

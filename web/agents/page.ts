@@ -77,7 +77,7 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
-import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
@@ -227,7 +227,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
   turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
-  render: uiNext() ? composerRender : md,
+  render: uiNext() ? composerRender : mdMine,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
   changed: draftChanged,
@@ -603,5 +603,7 @@ mountLayout();
   renderAll();
   if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
 }
-if (!editor.field || document.activeElement !== editor.field) editor.focus();
+// (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
+//  come in the message box, and Enter send them)
+if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });

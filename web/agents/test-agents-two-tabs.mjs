@@ -155,7 +155,20 @@ try {
   // ---- one chat in two tabs, words typed in both: none of them is lost
   // (no agent in these tabs, so a note is what goes: the box is emptied as by any message)
   {
-    const note = async (T, text) => { if (text) await T.draft(text); for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 }); if (text) await T.until(`!!${row(text)}`); };
+// (without `text`, what's in the box: once the box has the keyboard, which it's without for a moment as another tab's
+    //  words come into it, and then till the message is in the chat, so what is stored after it is asked after a real send)
+    const note = async (T, text) => {
+      let sent = text;
+      if (text) await T.draft(text);
+      else {
+        await T.until(`!document.body.classList.contains("first") && !!document.activeElement?.closest("#editor")?.querySelector("textarea")`);
+        // (all of the box, not only the paragraph being written)
+        sent = await box(T);
+        if (!sent) throw new Error("nothing in the box to send");
+      }
+      for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+      await T.until(`[...document.querySelectorAll('.user')].some((u) => u.textContent.replace(/\\s+/g, "").includes(${JSON.stringify(sent.replace(/\s+/g, ""))}))`);
+    };
     const goTo = async (T, id) => { await front(T); await T.until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await T.until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}"`); await sleep(200); };
     const tab = async () => { const T = await B.tab(); await T.navigate(`${site}/agents/?ui=next&chat`); await T.until(`!!document.querySelector("#editor")`); return T; };
     const box = (T) => T.ev(`[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`), shows = async (T, want, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if ((await box(T)) === want) return true; return false; };

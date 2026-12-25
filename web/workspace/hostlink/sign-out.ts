@@ -155,7 +155,7 @@ export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
-type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
+type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
@@ -171,7 +171,7 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; li
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
-const links: Links = (g[KEY] ??= { open: new Set(), undo: [], epoch: 0, listening: false, words: [], outs: 0 });
+const links: Links = (g[KEY] ??= { open: new Set(), undo: [], undoNow: [], epoch: 0, listening: false, words: [], outs: 0 });
 
 /** Track an open (or opening) host connection: `close` ends it. Returns the untrack, for when it ends by itself. */
 export function trackLink(close: () => void): () => void {
@@ -181,8 +181,9 @@ export function trackLink(close: () => void): () => void {
 
 /** This tab wrote a host record, or made a device key: `undo` takes back that write, and no other, when another tab's
  *  sign-out is heard, for the write may have come after that tab forgot everything. (A tab that was asleep hears it
- *  late, when this browser may have paired anew: what's been kept since stays.) */
-export function undoOnForget(undo: () => unknown): void { links.undo.push(undo); }
+ *  late, when this browser may have paired anew: what's been kept since stays.) A moment later, as it may look at this
+ *  tab's view of the storage; `now`: it doesn't, so at once. */
+export function undoOnForget(undo: () => unknown, now = false): void { (now ? links.undoNow : links.undo).push(undo); }
 
 /** Bumped by every forget: a connection still getting ready (no socket yet, so not tracked) opens none, and a pairing
  *  under way keeps nothing. */
@@ -197,7 +198,8 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   if (why === "signed out") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
-  const undo = links.undo.splice(0).reverse();
+  const undo = links.undo.splice(0).reverse(), now = links.undoNow.splice(0);
+  if (heard) for (const f of now) { try { f(); } catch {} }
   if (heard && undo.length) setTimeout(() => { for (const f of undo) { try { f(); } catch {} } }, 1000);
   const all = [...links.open];
   links.open.clear();

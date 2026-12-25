@@ -96,9 +96,10 @@ try {
   const A = H.chats.create("claude", "Lead").id, B = H.chats.create("codex", "Builder").id, C = H.chats.create("claude", "Quiet").id;
   H.messages.setAgent(A, { handle: "lead", tags: ["proj", "ops"] }); H.messages.setAgent(B, { handle: "builder", tags: ["proj", "secret"] });
   const party = (conversation, title, handle, tags) => ({ conversation, title, handle, tags });
-  const lead = party(A, "Lead", "lead", ["ops", "proj"]), builder = party(B, "Builder", "builder", ["proj", "secret"]);
+  const may = { agent: "claude", folder: "/home/x/work" };
+  const lead = { ...party(A, "Lead", "lead", ["ops", "proj"]), ...may }, builder = party(B, "Builder", "builder", ["proj", "secret"]);
   const reqOf = (id, more = {}, facts = {}) => ({ id, at: Date.now(), expires: Date.now() + 86400000, state: "waiting", reason: "Run the tests\nwhile I go on", sha: id.slice(1).repeat(8), wider: ["secret"], reaches: { proj: ["lead", "builder"], secret: ["builder", "vault"] },
-    facts: { requester: lead, source: { ...builder, agent: "codex", model: "gpt-x", effort: "high", folder: "/home/x/work", open: null }, handle: "builder-2", tags: ["proj", "secret"], summary: true, sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32) }], ...facts }, ...more });
+    facts: { requester: lead, source: { ...builder, agent: "codex", model: "gpt-x", effort: "high", folder: "/home/x/work", open: null }, freer: false, handle: "builder-2", tags: ["proj", "secret"], summary: true, sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32) }], ...facts }, ...more });
   let reqs = [], off = null, refuse = null;
   const asked = [], find = (id) => reqs.find((r) => r.id === id), changed = () => H.transport.notify("clone.changed", {});
   const answer = (name, f) => { at[name] = (p) => { asked.push([name, p]); return off ? { error: off } : f(p); }; };
@@ -148,7 +149,7 @@ try {
   await showChat(A);
   ok("HC-card", await seen(`!!document.querySelector('${card("c1111aaaa")}')`), "its chat has the card");
   const w = await words("c1111aaaa");
-  ok("HC-facts", w.includes("@lead asks to clone @builder as @builder-2") && w.includes("“Run the tests\nwhile I go on”") && /Codex, gpt-x · \/home\/x\/work · tags proj\n/.test(w), "who asks, for whom, its words quoted, and one line of facts", w);
+  ok("HC-facts", w.includes("@lead asks to clone @builder as @builder-2") && w.includes("“Run the tests\nwhile I go on”") && /Codex, gpt-x · does everything without asking · \/home\/x\/work · tags proj\n/.test(w), "who asks, for whom, its words quoted, and one line of facts", w);
   ok("HC-ticks", (await ticks("c1111aaaa")).join() === "[ ] Also the tag secret,[ ] Also give it the end of the chat @builder,[x] Tag proj (details),[x] Copy its sensor (details)", "what the asking agent hasn't isn't ticked, and isn't behind Details", await ticks("c1111aaaa"));
   ok("HC-reach", /@lead hasn't it\. The clone could write to @builder, @vault and any agent given it later, and read and write the memory of secret/.test(w) && !/ab{1}ab|Thinking/.test(w), "a wider tag says whom it reaches; the rest is behind Details", w);
   await ev(`(document.querySelector('${card("c1111aaaa")} details').open = true)`);
@@ -161,7 +162,7 @@ try {
   ok("HC-script", decided().length === 0, "a script's click decides nothing", decided());
   reqs.push(reqOf("c2222bbbb", {}, { requester: lead, source: { ...lead, agent: "claude", model: null, effort: null, mode: "plan", folder: "/home/x/work", open: null }, handle: "lead-2", tags: ["ops"], sensors: null })); reqs[1].wider = []; changed();
   await until(`document.querySelectorAll(${JSON.stringify(card())}).length === 2`);
-  ok("HC-may-mode", await ev(`/May do\\s*plan(?!\\w)/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent.replace("planFolder", "plan Folder"))`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
+  ok("HC-may-mode", await ev(`/May doPlan \\(plan\\)Folder/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent) && /Claude Code · may do: Plan ·/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent)`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
   {
     const q = no("c1111aaaa");
     await ev(`(document.querySelector(${JSON.stringify(q)}).scrollIntoView({ block: "center" }), true)`);
@@ -245,6 +246,31 @@ try {
   reqs = [reqOf("c4444dddd", { reaches: { proj: ["lead", "erin"], secret: ["builder"] } })]; changed();
   ok("HC-refused-kept", await seen(`/@erin/.test(document.querySelector('${card("c4444dddd")}').textContent)`) && /Not approved: paused during update\./.test(await words("c4444dddd")), "drawn anew: why the host refused is still said", await words("c4444dddd"));
   refuse = null;
+
+  // ---- a clone that may do more than the agent that asks
+  reqs = [reqOf("c5555eeee", {}, { freer: true, requester: { ...lead, mode: "plan", folder: "/home/x/one" }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed(); asked.length = 0;
+  await until(`!!document.querySelector('${card("c5555eeee")}')`);
+  const fw = await words("c5555eeee");
+  ok("HC-freer", (await ticks("c5555eeee"))[0] === "[ ] It may do more than @lead" && /The clone: does everything without asking, in \/home\/x\/work\. @lead: may do: Plan, in \/home\/x\/one\./.test(fw), "it says so, with what each may do, not ticked", fw);
+  await press(yes("c5555eeee"));
+  ok("HC-freer-off", await ev(`document.querySelector('${yes("c5555eeee")}').disabled && !document.querySelector('${no("c5555eeee")}').disabled`) && asked.every(([m]) => m === "clone.list" || m === "clone.get") && decided().length === 0, "not ticked: it can be declined, not approved", asked);
+  await press(`${card("c5555eeee")} > .clq-tick input`);
+  refuse = () => ({ error: { code: -32602, message: "not now" } });
+  await press(yes("c5555eeee"));
+  ok("HC-freer-yes", await seen(`/Not approved: not now/.test(${text(card("c5555eeee"))})`) && decided().length === 1 && decided()[0][1].freer === true && await ev(`!document.querySelector('${yes("c5555eeee")}').disabled`), "ticked: approved, and the approval says it", decided());
+  refuse = null;
+  // (two folders whose names differ only in what a page doesn't show)
+  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"']].entries()) {
+    const id = `cfeed000${i}`;
+    reqs = [reqOf(id, {}, { freer: true, requester: { ...lead, mode: "plan", folder: a }, source: { ...builder, agent: "claude", mode: "plan", model: null, effort: null, folder: b, open: null }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed();
+    await until(`!!document.querySelector('${card(id)}')`);
+    const w = await ev(`(() => { const c = document.querySelector('${card(id)}'); c.querySelector("details").open = true; return [c.querySelector(".clq-tick small").innerText, c.querySelector("dl").innerText, c.querySelector(".clq-facts").innerText]; })()`);
+    ok(`HC-folder-${i}`, w[0].includes(`in ${sb}. @lead: may do: Plan, in ${sa}. `) && w[1].includes(`in ${sa}\n`) && w[1].includes(sb) && w[2].includes(sb), "two folders that look the same: told apart, in the box's words, the facts and Details", w);
+  }
+  reqs = [reqOf("c6666eeee", {}, { source: { ...builder, agent: "codex", mode: "read-only/never", held: true, model: null, effort: null, folder: "/w", open: null } })]; changed();
+  ok("HC-modes", await seen(`/may do: read only, approvals never/i.test(document.querySelector('${card("c6666eeee")}')?.textContent) && /Held back/.test(document.querySelector('${card("c6666eeee")}').textContent)`), "a mode in the program's own words, and that it's held back", await ev(`document.querySelector('${card("c6666eeee")}')?.textContent`));
+  reqs = [reqOf("c7777eeee", {}, { freer: undefined })]; changed();
+  ok("HC-freer-missing", await seen(`!document.querySelector("#host-clones") && /can't be shown by this page/.test(document.body.innerText)`), "a request that doesn't say whether it may do more: not shown to approve");
 
   // ---- everything it says can be seen
   const many = (x) => Array.from({ length: 13 }, (_, i) => `${x}-${String(i).padStart(2, "0")}`);

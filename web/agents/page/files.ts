@@ -176,7 +176,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
-        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, pictures.get); typeset(view); };
+        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
         const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
         fileLinks(box, () => locations().find((l) => l.id === "browser"), path);

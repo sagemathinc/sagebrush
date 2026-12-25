@@ -189,6 +189,7 @@ async function reopened(steps, { edits = ["1", "2"], fail = null } = {}) {
     // (the next save held, let go once it is there: it may wait for the one before it, still being written, or for its
     //  timer; false if none comes)
     async one() { if (!gates.length) await until(() => gates.length); const go = gates.shift(); go?.(); return !!go; },
+    held: () => gates.length,
     type(i, text) { nb.setInput(nb.cells()[i], text); }, flush: () => nb.flush(),
     leave: () => nb.attach(new MemoryStore({ mode: "python", cells: [] })), open: () => nb.attach(new Held(db, id)),
     async release() { open = true; for (const g of gates.splice(0)) g(); await nb.saved().catch(() => {}); await nb.saved(); await settle(); },
@@ -203,9 +204,9 @@ async function reopened(steps, { edits = ["1", "2"], fail = null } = {}) {
   nb.destroy(); root.remove();
   return out;
 }
-// (true once \`f\` is, however slow the machine; false after 10 s)
-async function until(f) {
-  for (const end = performance.now() + 10000; !(await f()); await settle()) if (performance.now() > end) return false;
+// (true once \`f\` is, however slow the machine; false after \`ms\`)
+async function until(f, ms = 10000) {
+  for (const end = performance.now() + ms; !(await f()); await settle()) if (performance.now() > end) return false;
   return true;
 }
 const second = (code) => (d) => ({ ...d, cells: [d.cells[0], { ...d.cells[1], code }] });
@@ -247,6 +248,32 @@ window.again = async () => {
     if (await t.one()) await until(async () => (await t.stored())[0] === "2");
     const landed = await t.stored(); await t.release(); return { landed };
   }, { fail: once("2", "not saved: full") });
+  // (the other order: opened again first, then refused; \`asks\`: how many notebooks left the page asks about before it
+  //  closes, once refused, while it is sent again, and once stored)
+  const refusedAfter = (more = async () => {}) => async (t) => {
+    const asks = [], ask = () => asks.push(t.nb.leftOutstanding);
+    await t.open(); const extra = await more(t);
+    await t.one(); await t.one(); await until(() => t.nb.unsaved.length);
+    const says = [...t.nb.unsaved]; ask();
+    const again = await until(() => t.held(), 4000); ask();
+    if (again) { await t.one(); await until(async () => (await t.stored())[0] === "2" && !t.nb.leftOutstanding); }
+    const landed = await t.stored(); ask();
+    // (sent once: nothing more after the time a save waits)
+    await new Promise((ok) => setTimeout(ok, 700));
+    const then = t.held(), so = extra?.(); await t.release();
+    return { says, asks, landed, then, ...so };
+  };
+  r.refusedAfter = await reopened(refusedAfter(), { fail: once("2", "not saved: full") });
+  r.refusedTwice = await reopened(refusedAfter(async (t) => { await t.leave(); await t.open(); }), { fail: once("2", "not saved: full") });
+  // (…and while the other cell runs, for as long as it takes: \`running\`, still so when all of that is over)
+  r.refusedRunning = await reopened(refusedAfter(async (t) => {
+    let sink = null;
+    const cell = t.nb.cells()[1], running = () => !!sink && cell.el.classList.contains("running");
+    t.nb.setKernel({ on() {}, execute(_code, o, s) { if (!o.cell) return s.done(0, {}); s.start(); sink = s; } }, { stale: false });
+    void t.nb.runCells([cell.id]);
+    const began = await until(running);
+    return () => { const still = running(); sink?.done(0, {}); return { running: [began, still] }; };
+  }), { fail: once("2", "not saved: full") });
   let refuse = true;
   r.refused = await reopened(async (t) => { await t.open(); const said = await t.release().then(() => "saved", (e) => e.message); refuse = false; return { said }; }, { fail: () => refuse && "not saved: full" });
   refs.length = 0;
@@ -342,6 +369,13 @@ try {
   is("undoneFailed", { shown: ["2", "y"], stored: ["2", "y"] }, "...nor does one that was refused, sent again");
   is("reopenFailed", { shown: ["1", "x"], stored: ["1", "x"], opened: ["2", "x"] }, "opened again after a save that was refused: its text, and what is typed over it is stored");
   is("reopenRetried", { shown: ["2", "x"], stored: ["2", "x"], landed: ["2", "x"] }, "...and nothing typed: saved again by itself");
+  const after = { shown: ["2", "x"], stored: ["2", "x"], says: ["not saved: again, a notebook you left: full"], asks: [1, 1, 0], landed: ["2", "x"], then: 0 };
+  is("refusedAfter", after, "opened again while its save is on its way, which is then refused: saved again by itself, once, the page asking before it closes until then");
+  none("refusedAfter", "...with no copy");
+  is("refusedTwice", after, "...left and opened again twice before that: the same");
+  none("refusedTwice", "...with no copy");
+  is("refusedRunning", { ...after, running: [true, true] }, "...while a cell runs: the same, not only once it has ended");
+  none("refusedRunning", "...with no copy");
   is("older", { shown: ["2", "x"], stored: ["2", "x"] }, "a save refused while a later one is on its way is not sent again over it");
   is("refused", { shown: ["2", "x"], stored: ["2", "x"], said: "full" }, "the saves refused: said of the notebook shown, and its text stored once they pass");
   check(J(again?.kept) === J([6, 0]), "the documents of saves that landed are let go", again?.kept);
