@@ -551,16 +551,24 @@ def shortest(x):
             return int(body.replace('.', '')), int(power) - n + 1
 
 
+def even_whole(q):
+    """The whole number nearest to a fraction, a tie to the even one"""
+    k, rest = divmod(q.numerator, q.denominator)
+    return k + (2 * rest > q.denominator or 2 * rest == q.denominator and k % 2)
+
+
 def by_figures(x, n):
-    """S23 in fractions"""
-    m, e = shortest(abs(x))
-    drop = len(str(m)) - n
-    if drop <= 0:
-        return x
-    k, rest = divmod(m, 10 ** drop)
-    k += 2 * rest > 10 ** drop or 2 * rest == 10 ** drop and k % 2
-    value = near(k * F(10) ** (e + drop))
-    return math.copysign(value if value < INF else near((k - 1) * F(10) ** (e + drop)), x)
+    """signif() by S27 to S31, every operation of doubles worked out in fractions and rounded by near()"""
+    a, p = F(abs(x)), n - 1 - math.floor(math.log10(abs(x)))
+    power = F(10) ** p if p > 308 else F(near(F(10) ** abs(p)))
+    if p >= 0:
+        value = near(F(even_whole(F(near(a * power)))) / power)
+    else:
+        k = even_whole(F(near(a / power)))
+        value = near(k * power)
+        if value == INF:
+            value = min(near((k - 1) * power), sys.float_info.max)
+    return math.copysign(value, x)
 
 
 def written_tie():
@@ -604,10 +612,10 @@ def test_points_1_to_3():
     for i in rounds(60000):
         x, n = written_tie() if i % 2 else any_double(), random.randint(1, 22)
         if x:
-            ok('point 2, signif', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
-    for x, n, want in ((.545, 2, .54), (.575, 2, .58), (1.015, 3, 1.02), (1.255, 3, 1.26), (4.5e-24, 1, 4e-24), (2.5e30, 1, 2e30), (5e-324, 1, 5e-324), (1.5e-323, 1, 2e-323), (9.96, 2, 10),
-                       (1.79e308, 2, 1.7e308), (1.234, 1e300, 1.234), (1.234, -1e300, 1), (1.25, 1.5, 1.2), (1.25, 1.4999, 1), (1.25, 0, 1)):
-        ok('point 2, named', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
+            ok('signif against S27', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+    for x, n, want in ((.545, 2, .55), (.575, 2, .57), (1.015, 3, 1.01), (1.255, 3, 1.25), (4.5e-24, 1, 4.0000000000000004e-24), (2.5e30, 1, 2e30), (5e-324, 1, 5e-324), (1.5e-323, 1, 1e-323), (9.96, 2, 10),
+                       (1.79e308, 2, 1.7e308), (1.234, 1e300, 1.234), (1.234, -1e300, 1), (1.25, 1.5, 1.2), (1.25, 1.4999, 1), (1.25, 0, 1)):      # values R printed, but for 1e300 digits
+        ok('signif, named values', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
     for _ in rounds(20000):
         z, n = complex(*(random.choice((any_double(), written_tie(), written_tie(), random.uniform(-9, 9), 0., INF, NAN)) for _ in 'ab')), random.randint(1, 22)
         got = call('signif', cplx([z]), int_([n])).data[0]
@@ -708,9 +716,58 @@ def test_round_15():
         ok('M113, times that don\'t fit', outcome(bad, bad) is NotSupported and outcome(series(2001.0), bad) is NotSupported, end)
     wide = series(-1e308, 2, 1.0, 1e308)
     ok('M113, times that don\'t fit', outcome(wide, wide) is NotSupported and outcome(series(-1.7e308, 1), series(1.7e308, 1)) is NotSupported)
-    # finding 1 and S4: the values DIFFERENCES.md names
-    for x, n, want in ((2.345, 3, 2.34), (.04105, 3, .041), (.07755, 3, .0776), (37.995, 4, 38.), (2.355, 3, 2.36), (1.7976e308, 2, 1.7e308)):
-        ok('signif, ties of the shortest decimal', call('signif', dbl([x]), dbl([n])).data[0] == want, (x, n))
+
+
+def test_round_16():
+    g = lambda x, n: call('signif', dbl([x]), dbl([n])).data[0]                                             # noqa: E731
+    # S27, values R printed: these tell it from S23, from the exact value of x and from the decimal rounded once
+    for x, n, want in ((2.345, 3, 2.35), (.04105, 3, .0411), (.07755, 3, .0775), (37.995, 4, 37.99), (.29665, 4, .2967), (2.355, 3, 2.36), (43.35, 3, 43.4), (.85, 1, .8), (.45, 1, .4), (.35, 1, .4),
+                       (3.49419999214121e-09, 15, 3.4941999921412103e-09), (7.7668236e-17, 9, 7.766823599999999e-17), (2.463524938338e+36, 13, 2.4635249383379998e+36)):
+        ok('S27, values R printed', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
+    # against the definition: ties, any size, and x with no more figures than wanted
+    for i in rounds(15000):
+        n = random.randint(1, 22)
+        x = (written_tie(), any_double(), random.choice((1, -1)) * float(f'{random.randrange(1, 10 ** min(n, 15))}e{random.randint(-300, 290)}'))[i % 3]
+        if x:
+            ok('S27, against the definition', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+    for _ in rounds(5000):                                    # up to 22 places before and behind the point, 15 figures: what is written comes back
+        n = random.randint(1, 15)
+        x = float(f'{random.randrange(10 ** (n - 1), 10 ** n)}e{random.randint(-22, 22)}')
+        ok('S27, no more figures than wanted', g(x, n) == x, (x, n, g(x, n)))
+    # S28, both sides of the last power that is a double: x = 1.2345e-300 has p = 299 + digits
+    for x, digits in ((1.2345e-300, (7, 8, 9, 10, 11, 12)), (1.2345678912345e-296, (12, 13, 14, 15)), (3e-308, (1, 2, 3)), (5e-324, (1, 2, 15, 22)), (2.5e-310, (1, 2, 3))):
+        for n in digits:
+            ok('S28, 10^p beyond the doubles', bits(g(x, n)) == bits(by_figures(x, n)) and abs(F(g(x, n)) - F(x)) <= F(x) * F(10) ** (1 - n) / 2 + F(2) ** -1073 + F(x) / 2 ** 50, (x, n, g(x, n)))
+    for _ in rounds(5000):
+        x, n = random.uniform(1, 10) * float(f'1e{random.randint(-323, -285)}'), random.randint(1, 22)
+        if x:
+            ok('S28, 10^p beyond the doubles', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+    # S29, values R printed: log10 gives the next whole number, and just doesn't
+    for x, n, want in ((99999.99999999994, 15, 100000.), (99999.9999999999, 15, 99999.9999999999), (9.999999999999991e-07, 15, 1e-06), (9.99999999999998e-07, 15, 9.99999999999998e-07),
+                       (100000., 15, 100000.), (100000.00000000001, 15, 100000.)):
+        ok('S29, beside a power of ten', g(x, n) == want, (x, n, g(x, n)))
+    for e in range(-300, 301, 5 if ALL else 50):
+        x = float(f'1e{e}')
+        for _ in range(8):
+            for n in (1, 6, 13, 14, 15, 16, 17, 22):
+                ok('S29, beside a power of ten', bits(g(x, n)) == bits(by_figures(x, n)) and abs(g(x, n) - x) <= 1.01 * x * 10. ** (2 - n) + x * 1e-15, (x, n, g(x, n)))
+            x = math.nextafter(x, 0)
+    # S30: many digits. S24: 22 digits follow S27, with more x stays
+    for x, n, want in ((2.5, 1e10, 2.5), (123.456, 30, 123.456), (58.154014089152525, 22, 58.154014089152533), (58.154014089152525, 22.49, 58.154014089152533),
+                       (58.154014089152525, 22.5, 58.154014089152525), (58.154014089152525, 23, 58.154014089152525), (58.154014089152525, 100, 58.154014089152525), (58.154014089152525, INF, 58.154014089152525), (math.pi, 17, math.pi), (math.pi, 22, math.pi), (.1 + .2, 16, .3), (.1 + .2, 17, .1 + .2)):
+        ok('S30, many digits', g(x, n) == want, (x, n, g(x, n)))
+    # S31: the top of the doubles
+    x = sys.float_info.max
+    for want, n in ((1e308, 1), (1.7e308, 2), (1.79e308, 3), (x, 22)):
+        ok('S31, never infinite', abs(g(x, n) / want - 1) < 1e-15, (x, n, g(x, n)))
+    for _ in rounds(100):
+        for n in range(1, 23):
+            ok('S31, never infinite', g(x, n) < INF and g(-x, n) == -g(x, n) and bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+        x = math.nextafter(x, 0)
+    # S25 stays: complex numbers follow round() at the place of the larger part
+    for z, n, want in ((2.345 + 0j, 3, call('round', dbl([2.345]), dbl([2])).data[0]), (.07755 + 0j, 3, call('round', dbl([.07755]), dbl([4])).data[0])):
+        ok('S25, complex as before', call('signif', cplx([z]), dbl([n])).data == [want], (z, n))
+
 
 def test_points_5_and_6():
     kind = lambda v: 'nan' if v != v else math.copysign(1, v) * (2 if abs(v) == INF else 0 if v == 0 else 1)       # noqa: E731
@@ -991,7 +1048,7 @@ def test_odd():
 if __name__ == '__main__':
     parts = {'numbers2': (test_division, test_power, test_numbers),
              'calls': (test_pages, test_choices, test_second_round, test_third_round, test_sixth_round, test_seventh_round),
-             'more': (test_round_15,),
+             'more': (test_round_15, test_round_16),
              'points': (test_points_1_to_3, test_points_5_and_6, test_points_4_and_7_to_10),
              'odd': (test_odd_objects, test_odd)}
     for word in [word for word in sys.argv[1:] if word != '--all'] or parts:

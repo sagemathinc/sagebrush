@@ -18,7 +18,7 @@ from _rill.parts.arithmetic import joined as arithmetic
 from _rill.parts.rounding import joined as rounding
 from _rill.values import Lang, sym
 
-N, rnd = 20000, random.Random(20261225)
+N, rnd = 20000 if sys.argv[1] == "arithmetic" else 8000, random.Random(20261225)     # (powers of complex numbers take long)
 
 
 def fill(f, n=N): return [f() for _ in range(n)]

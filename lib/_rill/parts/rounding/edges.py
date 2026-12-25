@@ -15,6 +15,7 @@ from ..arithmetic import vector_ops
 
 INF, NAN = math.inf, math.nan
 TWO63 = 9223372036854775808.0
+HIGHEST = math.ldexp(1 - 2.0 ** -53, 1024)
 COUNTED = ('logical', 'integer', 'double')
 DATED = ('Date', 'POSIXct', 'POSIXlt', 'POSIXt')
 
@@ -133,6 +134,9 @@ def _rounder(digits):
 
 # ---------------------------------------------------------------- signif
 
+POWERS = [float(f'1e{p}') for p in range(309)]          # the doubles nearest to the powers of ten; S27
+
+
 def _decimal_digits(a):
     """Shortest decimal of a finite double a > 0: digits as text, and the power of ten of the last."""
     body, _, power = repr(a).partition('e')
@@ -145,55 +149,40 @@ def _decimal_digits(a):
     return short, low + len(text) - len(short)
 
 
-def _keep_digits(x, count):
-    """For finite x != 0.  S23"""
-    a = abs(x)
-    text, low = _decimal_digits(a)
-    drop = len(text) - count
-    if drop <= 0:
-        return x
-    places = -low - drop
-    k, tail = int(text[:count]), text[count:]
-    half = '5' + '0' * (drop - 1)
-    if tail > half or tail == half and k % 2:
-        k += 1
-    result = float(f'{k}e{-places}')
-    if result == INF:                                   # S4
-        result = float(f'{k - 1}e{-places}')
-    return math.copysign(result, x)
-
-
 def _signif_count(digits):
     """1 to 22.  S24"""
     return nearest_whole(min(max(digits, 1.0), 22.0))
 
 
+def _beyond_powers(a, places):
+    """signif() of a tiny a > 0 at a place whose power of ten is no double.  S28"""
+    n, d = a.as_integer_ratio()
+    power = 10 ** places
+    return quotient(round(quotient(n * power, d)), power)
+
+
 def _signifier(digits):
+    """The rule of signif() for one value of digits.  S27, S29, S30"""
     if digits is None or digits != digits:
         return _missing_digits(digits)
-    count = _signif_count(digits)
-    if count >= 17:                    # S8: no shortest decimal has more than 17
+    if digits >= 22.5:                                  # S24: more than 22
         return lambda x: x
-    top, log10, floor = TENS[count] if count <= 12 else 0.0, math.log10, math.floor
+    last = _signif_count(digits) - 1
+    floor, log10, copysign = math.floor, math.log10, math.copysign
 
     def rule(x):
         if x is None or x == 0 or x - x != 0:
             return x
-        if top:
-            # a in units of the last digit kept, off by less than 1e-3: away from the middle between two whole
-            # numbers it says which of them S23's shortest decimal is nearer to; one exact step gives the double
-            a = x if x > 0 else -x
-            places = count - 1 - floor(log10(a))
-            if -23 < places < 23:
-                y = a * TENS[places] if places >= 0 else a / TENS[-places]
-                k = floor(y)
-                off = y - k - 0.5
-                if top <= y * 10 and y < top and (off > 1e-3 or off < -1e-3):
-                    if off > 0:
-                        k += 1
-                    a = k / TENS[places] if places >= 0 else k * TENS[-places]
-                    return a if x > 0 else -a
-        return _keep_digits(x, count)
+        a = abs(x)
+        places = last - floor(log10(a))
+        if places > 308:
+            return copysign(_beyond_powers(a, places), x)
+        unit = POWERS[abs(places)]
+        if places >= 0:
+            return copysign(round(a * unit) / unit, x)
+        k = round(a / unit)
+        result = k * unit
+        return copysign(result if result < INF else min((k - 1) * unit, HIGHEST), x)     # S31
     return rule
 
 
@@ -213,7 +202,7 @@ def rounded_complex(z, digits):
 
 
 def _signif_complex(z, digits):
-    """S11, S25"""
+    """The place comes from the shortest decimal, the parts follow round(), not _signifier.  S11, S25"""
     if z is None or digits is None:
         return None
     if digits != digits:

@@ -1,5 +1,5 @@
 """The rounding part as Rill calls it: one number by the shorter way and by the general one, the shorter way of signif()
-beside its definition, packed operands, options(ts.eps) (test/rill-part-rounding.test.ts)."""
+at ties, packed operands, options(ts.eps) (test/rill-part-rounding.test.ts)."""
 import itertools
 import math
 import random
@@ -58,12 +58,35 @@ for op in ("%%", "%/%"):
     v = OPERATORS[op](Session(), None, [(None, packed.pack(dbl([5.5, None, -3.0]))), (None, dbl([2.0]))])
     ok(hasattr(v.data, "take") and list(v.data) == ([1.5, None, 1.0] if op == "%%" else [2.0, None, -2.0]), (op, "packed"))
 
-for i in range(20000):                                       # S27 beside S23
-    c, m = rnd.choice((1, 2, 3, 4, 5, 6, 7, 10, 12)), i % 4
-    x = (any_double() if m == 0 else rnd.gauss(0, 1) * 10.0 ** rnd.randint(-24, 24) if m == 1
-         else rnd.randint(1, 10 ** rnd.randint(1, 14)) / 10 ** rnd.randint(0, 12) if m == 2
-         else float("%d5e%d" % (rnd.randint(10 ** (c - 1), 10 ** c - 1), rnd.randint(-24, 20))))
-    ok(x == 0 or edges._signifier(float(c))(x) == edges._keep_digits(x, c), ("signif", x, c))
+# S27, ties as R 4.5.3 prints them: k5e<size> for k = 1 to 999, to as many figures as k has; a bit is 1 where the result
+# is above x, four bits to a figure
+TIES = {
+    0: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    -1: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    -2: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    -3: ("aaaaaaaaaaaaae2aaaaaaaaaa0aaaaf0aaaaaaaaaaaaaaaaaaaaa00aaffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6eeaaaaaa8899bbaaaaaaa226"
+           "6eeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaba9a8aaaaea6a6a6a2aaaba9a9a9a8aaaaea6a6a6a2aaaba9a8"),
+    -5: ("2aaaaaaeaaaaaaaaaaaa2aeaaa8eaaa8aaaaaaaaaeba2aaaaaaeba28aaaaaabaaaaaaaaaaaaaaaae8aeaaaaaa2ba2baaaaaa8ae8aaaaaaba2ba2aaaa8ae8a"
+           "eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeaaa2aeaba2a8abaae8aaaaeaaa2aaabaaa8abaae8aa2aeaaa2aaabaaa8aaaae8aa2aeaba2a8abaaa8aaaaeaaa2a"),
+    -9: ("2aaaaab2aaaaa2acaaaaaaabeaa8aeaaaaaaaaaaaaaaaaabaaa26aaa9baaaa6eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8aa6a2aba9aaea6a2a9a9aaea6aaa9"
+           "a8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3aaa1eaa87aaa1eaa8eaaa3aaa8eaa87aaa1eaa87aaa3aaa8eaaa3aa"),
+    3: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    8: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+}
+for size, bits in TIES.items():
+    ups = f"{int(bits, 16):0{4 * len(bits)}b}"
+    for k in range(1, 1000):
+        x = float(f"{k}5e{size}")
+        same = (edges._signifier(float(len(str(k))))(x) > x) == (ups[k - 1] == "1")
+        ok(same == (x != 2.455e-06), ("signif, tie", x))     # (R takes that one up: DIFFERENCES.md)
+for i in range(4000):                                        # S24: x itself with more than 22 digits
+    x = any_double()
+    ok(all(edges._signifier(d)(x) == x for d in (22.5, 23.0, 30.0, 1e10, math.inf)), ("signif, many digits", x))
 
 
 def series(start):
