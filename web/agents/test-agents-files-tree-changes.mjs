@@ -138,7 +138,7 @@ try {
       async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
-      async rename(a, b, x) { calls.push(["rename", a, b]); same(a, x); carry(a, b); S.tell(); return ent(b); },
+      async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); return ent(b); },
       async trash(p, x) { calls.push(["trash", p]); same(p, x); if (S.trashFails === p) fail("other", "the disk said no"); const to = "/Trash/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async restore(p, x) { calls.push(["restore", p]); same(p, x); const to = "/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async unlink() {},
@@ -187,6 +187,36 @@ try {
     await key("Enter", { vk: 13 });
     const told = await said("/Not renamed/");
     ok("SF-rename-same", told && (await settled(["second", null], "/r.txt", "/renamed.txt")), "a file replaced while its new name is typed: not renamed, said; the one there now left as it is", [await toastText(), await state("/r.txt", "/renamed.txt")]);
+  });
+  // (a host far away: its answer to a rename takes a moment; its folder may be listed anew before it)
+  const keyboardOn = () => ev(`(document.activeElement?.closest?.('#side-files-body .ft-row')?.dataset ?? {}).path ?? ""`), marked = () => ev(`[...document.querySelectorAll('#side-files-body .ft-row.sel')].map((r) => r.dataset.path).join()`);
+  for (const when of ["slowBefore", "slowAfter"]) await part(`SF-rename-meanwhile-${when}`, async () => {
+    const n = when === "slowBefore" ? "a" : "b";
+    await ev(`(() => { for (const f of ["old", "next"]) ${m}.put("/${n}" + f + ".txt", f); ${m}.put("/${n}dir/in.txt", "in"); ${m}.tell(); ${m}.${when} = 900; return true; })()`);
+    try {
+      await rowSoon(`/${n}old.txt`, M); await rowSoon(`/${n}next.txt`, M);
+      await focused(row(`/${n}old.txt`, M)); await press("F2", { vk: 113 }); await typeName(`${n}new`);
+      await said(`/Renamed ${n}old/`); await sleep(300);
+      ok(`SF-rename-stays-${when}`, (await keyboardOn()) === `/${n}new.txt` && (await marked()) === `/${n}new.txt`, "a file renamed: the keyboard and the selection are on it, under its new name", [await keyboardOn(), await marked()]);
+      await focused(row(`/${n}new.txt`, M)); await press("F2", { vk: 113 }); await typeName(`${n}again`);
+      await focused(row(`/${n}next.txt`, M));
+      await said(`/Renamed ${n}new/`); await sleep(300);
+      const on = await keyboardOn();
+      await press(...DEL);
+      const gone = await soon(`${m}.calls.some(([w, p]) => w === "trash" && /^\\/${n}/.test(p))`), what = await ev(`${m}.calls.filter(([w, p]) => w === "trash" && /^\\/${n}/.test(p)).map(([, p]) => p).join()`);
+      ok(`SF-rename-meanwhile-${when}`, on === `/${n}next.txt` && gone && what === `/${n}next.txt` && (await mText(`/${n}again.txt`)) === "old", "…another file gone to before the host's answer: Delete then means that one, not the renamed one", { on, what });
+      await said("/Trash/");
+      // (Undo of a rename: the person's own press, so the keyboard goes to that file)
+      await ev(`(${m}.put("/${n}un.txt", "un"), ${m}.tell(), true)`); await rowSoon(`/${n}un.txt`, M);
+      await focused(row(`/${n}un.txt`, M)); await press("F2", { vk: 113 }); await typeName(`${n}undone`); await said(`/Renamed ${n}un\\.txt/`); await focused(row(`/${n}again.txt`, M)); await undo();
+      await said(`/Named ${n}un\\.txt again/`); await sleep(200);
+      ok(`SF-rename-undo-${when}`, (await keyboardOn()) === `/${n}un.txt`, "…a rename undone: the keyboard is on that file, under the name it had", await keyboardOn());
+      // (a file in the folder that's being renamed)
+      await until(`!!${row(`/${n}dir`, M)}`); await click(row(`/${n}dir`, M)); await rowSoon(`/${n}dir/in.txt`, M);
+      await focused(row(`/${n}dir`, M)); await press("F2", { vk: 113 }); await typeName(`${n}dir2`, true); await focused(row(`/${n}dir/in.txt`, M));
+      await said(`/Renamed ${n}dir/`);
+      ok(`SF-rename-in-${when}`, await soon(`${m}.text("/${n}dir2/in.txt") === "in" && (() => { const p = document.activeElement?.dataset?.path; return p === "/${n}dir2/in.txt" || (p === "/${n}dir2" || p === undefined) && !${row(`/${n}dir2/in.txt`, M)}; })()`), "…gone into a folder that's being renamed: the keyboard is on that file still, or on its folder if that's shut", await keyboardOn());
+    } finally { await ev(`(${m}.${when} = 0, true)`); }
   });
   await part("SF-rename-undo-same", async () => {
     await make("/s.txt", "first");

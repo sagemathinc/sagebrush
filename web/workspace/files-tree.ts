@@ -638,6 +638,28 @@ export function createFiles(hooks: TreeHooks) {
     try { await f(); } catch (e) { back?.(); throw e; }
     hooks.moved?.(was, now);
   };
+  // (the old and the new name of each file or folder being renamed: neither may be listed for a moment, and the keyboard
+  //  and the selection still mean it)
+  const renaming = new Set<string>();
+  const within = (key: string, of: string) => key === of || key.startsWith(`${of}/`);
+  const onItsWay = (key: string) => [...renaming].some((of) => within(key, of));
+  /** Renamed by `f`, then listed by `list`: the keyboard and the selection go to its new name, or stay with what the
+   *  person has gone to meanwhile: what they press next (Delete, say) is about that. */
+  async function renamed(place: string, from: string, to: string, f: () => Promise<unknown>, list: () => Promise<unknown>) {
+    const was = k(place, from), now = k(place, to), at = focusKey, its = (key: string) => (within(key, was) ? now + key.slice(was.length) : key);
+    renaming.add(was); renaming.add(now);
+    try {
+      await followed({ place, path: from }, { place, path: to }, f);
+      const sel = focusKey === null || focusKey === at ? [now] : [...selected].map(its);
+      focusKey = focusKey === null || focusKey === at ? now : its(focusKey);
+      if (anchorKey) anchorKey = its(anchorKey);
+      selected.clear(); for (const key of sel) selected.add(key);
+      await list();
+      // (a file in a folder shown shut under its new name: the keyboard is on the folder then)
+      for (let r = focusKey; r !== now && within(r, now) && indexOfKey(r) < 0; ) focusKey = r = r.slice(0, r.lastIndexOf("/"));
+    } finally { renaming.delete(was); renaming.delete(now); }
+    draw();
+  }
   let clip: Clip | null = null;
   let rows: Row[] = [];
   let pending = false;
@@ -735,8 +757,8 @@ export function createFiles(hooks: TreeHooks) {
     rows = buildRows();
     keyIndex = null;
     // (what's selected is what's shown selected: a row gone from the tree is no longer in it)
-    for (const key of [...selected]) if (indexOfKey(key) < 0) selected.delete(key);
-    if (focusKey && indexOfKey(focusKey) < 0) focusKey = null;
+    for (const key of [...selected]) if (indexOfKey(key) < 0 && !onItsWay(key)) selected.delete(key);
+    if (focusKey && indexOfKey(focusKey) < 0 && !onItsWay(focusKey)) focusKey = null;
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
@@ -881,7 +903,7 @@ export function createFiles(hooks: TreeHooks) {
       const input = root.querySelector<HTMLInputElement>("input.ft-input");
       if (had && !input) { if (fe) { if (document.activeElement !== fe) fe.focus({ preventScroll: true }); } else if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); }
       input?.focus();
-    } else if (document.activeElement === root && fk) elOf(fk)?.focus({ preventScroll: true });
+    } else if (fk && !editing && (document.activeElement === root || (root.contains(document.activeElement) && document.activeElement!.classList.contains("ft-row") && document.activeElement !== elOf(fk)))) elOf(fk)?.focus({ preventScroll: true });
     // (the pages of the folders in view, fetched)
     let last = "";
     for (let i = s; i < e; i++) { const r = rows[i]; if (r.kind === "slot") { const p = Math.floor(r.at! / PAGE), id = `${r.place}\u0000${r.path}\u0000${p}`; if (id !== last) { last = id; void loadPage(r.place, r.path, p); } } }
@@ -1130,18 +1152,13 @@ export function createFiles(hooks: TreeHooks) {
     try {
       if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
       let id: string | undefined;
-      await followed({ place: ed.place, path: ed.path! }, { place: ed.place, path: to }, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); });
-      focusKey = key;
-      selected.clear(); selected.add(focusKey);
-      await load(ed.place, ed.dir, name);
+      await renamed(ed.place, ed.path!, to, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); }, () => load(ed.place, ed.dir, name));
       // (Undo: named back, if that name is still free)
       const from = ed.path!, kind = rows.find((r) => r.key === key)?.kind ?? "file";
       hooks.toast(`Renamed ${was} to ${name}`, { ms: 8000, undo: async () => {
         try {
           if (await io.exists(from)) throw new Error(`${was} is there again`);
-          await followed({ place: ed.place, path: to }, { place: ed.place, path: from }, () => move(io, to, from, kind, id));
-          focusKey = k(ed.place, from); selected.clear(); selected.add(focusKey);
-          await load(ed.place, ed.dir, was);
+          await renamed(ed.place, to, from, () => move(io, to, from, kind, id), () => load(ed.place, ed.dir, was));
           hooks.toast(`Named ${was} again`, { ms: 2500 });
         } catch (e) { hooks.toast(`Not undone: ${errText(e)}`, { ms: 5000 }); draw(); }
       } });
