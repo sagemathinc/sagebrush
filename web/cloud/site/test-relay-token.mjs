@@ -151,11 +151,12 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
 // Follow a real response through the Linux Worker. Only the site knows the relay key.
 {
   const { default: worker } = await import("../linux/src/dev.ts");
+  const { DEPLOYMENTS: { dev: deployed } } = await import("../linux/deployments.ts");
   const token = await cross(LINUX, "POST", dev, { ...as(ALICE), nowS: () => Math.floor(Date.now() / 1000) });
   const { pass } = await token.json();
   const session = await worker.fetch(new Request(LINUX + "/linux/session", {
     method: "POST", headers: { origin: LINUX, "content-type": "application/json" }, body: JSON.stringify({ pass }),
-  }), { LINUX_ASSET_HMAC: dev.LINUX_ASSET_HMAC });
+  }), { LINUX_ASSET_HMAC: dev.LINUX_ASSET_HMAC, APP_ORIGIN: deployed.app, RELAY_ORIGIN: deployed.relay });
   const cookie = session.headers.get("set-cookie")?.split(";")[0].split("=")[1];
   ok(session.status === 204 && cookie && cookie !== pass && !relayAccepts(cookie, KEY, Date.now()), "site pass exchanges for a Linux cookie that the relay refuses");
 }
