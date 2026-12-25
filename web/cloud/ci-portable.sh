@@ -17,6 +17,7 @@ check bun $P/disk-gate.ts "$out/disk-gate"
 check bun $P/leavers.ts "$out/leavers"
 check bun $P/files-limits.ts
 check bun $P/sync-e2e.ts "$out/sync-e2e"
+check bun $P/sync-off.ts "$out/sync-off"
 check bun $P/alarms.ts "$out/alarms"
 check bun $P/alarm-index.ts "$out/alarm-index"
 check bun $P/r2-contract.ts "$out/r2-contract"
