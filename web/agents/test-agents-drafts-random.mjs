@@ -12,7 +12,7 @@ const STUBS = {
   "./left": `export const over = false;`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = null; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
-  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
+  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
 };
 const out = await Bun.build({
   entrypoints: [DRAFTS_TS], format: "cjs", target: "browser",
