@@ -146,7 +146,7 @@ for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "
     }
     ok((await S.post("/api/relay/v1/tokens", { label: "box" })).status === 401, "…signed out, 401 as ever");
     const h = await S.register("sbr_" + "a".repeat(43)), k = await S.connect({ token: "sbr_" + "a".repeat(43) }), s = await S.connect({}, { cookie, origin: "https://dev.sagebrush.space" });
-    ok(h.closed === 4403 && k.closed === 4403 && s.closed === 4404, "…no host registers and no client is admitted (4403), and a signed-in page finds no host (4404)", { h: h.closed ?? h.said, k: k.closed ?? k.said, s: s.closed ?? s.said });
+    ok(h.closed === 4408 && k.closed === 4408 && s.closed === 4404, "…no host registers and no client is admitted, each told to try again (4408), and a signed-in page finds no host (4404)", { h: h.closed ?? h.said, k: k.closed ?? k.said, s: s.closed ?? s.said });
     ok((await S.ask("/api/share/me", { headers: { cookie } })).status === 200, "…and the rest of the site answers as before");
   } finally { await S.mf.dispose(); }
 }
