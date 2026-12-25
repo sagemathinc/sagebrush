@@ -1552,15 +1552,16 @@ export class SyncClient {
         do {
           this.again = false;
           const c = this.conn;
-          if (c) await this.drain(c);
+          try {
+            if (c) await this.drain(c);
+          } catch (e) {
+            // (only its own connection ends with it: one that ended already takes nothing along, and the connection after
+            // it, whose kick waited for this run, is served next)
+            if (this.conn !== c) continue;
+            if (!(e instanceof Fenced)) console.warn("sync: sending", e);
+            c?.end(e instanceof Fenced ? "fenced" : "closed");
+          }
         } while (this.again && !this.stopped);
-      } catch (e) {
-        const c = this.conn;
-        if (e instanceof Fenced) c?.end("fenced");
-        else {
-          console.warn("sync: sending", e);
-          c?.end("closed");
-        }
       } finally {
         this.running = false;
       }

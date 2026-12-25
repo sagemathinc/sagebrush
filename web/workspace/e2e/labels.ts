@@ -45,6 +45,16 @@ export const LABELS = Object.freeze({
   sealedOp: "sagebrush.e2e.sealed-op.v1",
   // ---- what a device signs to get its cloud token: spelled in cloud-token.mjs (the server's and the client's)
   cloudToken: "sagebrush.e2e.cloud-token.v1",
+  // ---- a command-line device's sign-in: what it signs for its token (cli-token.mjs), and the hash its token carries of
+  // its key and the chain's generation (the server's, web/sync/e2e-chain.ts)
+  cliToken: "sagebrush.e2e.cli-token.v1",
+  cliBind: "sagebrush.e2e.cli-bind.v1",
+  // ---- a command-line device joining an account (cli-join.mjs): the salt of what its one-time code gives, the code's
+  // check characters, the MAC on each message, and the running hash of the messages before it
+  cliInvite: "sagebrush.e2e.cli-invite.v1",
+  cliCode: "sagebrush.e2e.cli-code.v1",
+  cliJoinMac: "sagebrush.e2e.cli-join-mac.v1",
+  cliJoinPrev: "sagebrush.e2e.cli-join-prev.v1",
   // ---- a device's fingerprint, as the devices list and the approval card show it (page-keys.ts)
   deviceFingerprint: "sagebrush.e2e.device-fp.v1",
   // ---- the site's one recovery derivation (site-recovery.mjs, beside e2e/): registered here so that the one collision

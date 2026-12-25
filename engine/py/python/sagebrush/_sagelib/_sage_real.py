@@ -743,6 +743,8 @@ def _sci_latex(s):
 
 _SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<alt>#)?(?P<zero>0)?(?P<width>\d+)?(?P<grouping>[,_])?(?:\.(?P<precision>\d+))?(?P<type>[eEfFgG%])?\Z", _re.S)
 
+_Z_FLAG = _re.compile(r"((?:.?[<>=^])?[-+ ]?)z")
+
 
 def _dec_parse(s):
     """(negative, digits, exponent) of a decimal string: the value is
@@ -867,6 +869,49 @@ def _dec_format(neg, digits, exp, spec):
     sign = m.group("sign") or "-"
     s = "-" if neg else {"+": "+", " ": " "}.get(sign, "")
     return _pad(s, body, m)
+
+
+_COMPLEX_SPEC = _re.compile(r"(?:(.)?([<>=^]))?([-+ ])?(0)?(\d+)?")
+
+
+def _complex_format(z, spec):
+    """format(z, spec) of an element of CC, CDF or a ComplexField, as Sage's:
+    the parts each formatted as a real number, joined as str(z) joins them,
+    and the whole padded to the width.  Without a presentation type a part
+    that is zero is left out, as str(z) leaves it out.
+
+    EXAMPLES::
+
+        sage: '{:.3f}'.format(CC(1, 2)), format(CDF(1/3, -2), '.2f'), f'{ComplexField(100)(1/3, 1):.5f}'
+        ('1.000 + 2.000*I', '0.33 - 2.00*I', '0.33333 + 1.00000*I')
+        sage: format(CC(0, 1), '.2f'), format(CC(0, 1), '.3'), format(CC(1, 2), '>20.1f')
+        ('0.00 + 1.00*I', '1.00*I', '         1.0 + 2.0*I')
+    """
+    if spec == "":
+        return str(z)
+    m = _COMPLEX_SPEC.match(spec)
+    fill, align, sign, zero, width = m.groups()
+    if align == "=" and width:
+        raise ValueError("'=' alignment not allowed in complex format specifier")
+    # (what comes after the width, a # or z and another width among it, is for each part)
+    rest, sign = (zero or "") + spec[m.end():], sign or ""
+    a, b = z.real(), z.imag()
+    typed = rest[-1:] in tuple("eEfFgGn%")
+    if rest[-1:] == "N" and "," not in rest and "_" not in rest and type(z).__name__ != "ComplexDoubleElement":
+        rest = rest[:-1] + "G"  # (Decimal's N)
+    if not typed and b == 0:
+        s = format(a, sign + rest)
+    elif not typed and a == 0:
+        s = format(b, sign + rest) + "*I"
+    else:
+        s = format(b, "+" + rest)
+        s = "%s %s %s*I" % (format(a, sign + rest), s[:1], s[1:])
+    n = int(width or 0) - len(s)
+    if n <= 0:
+        return s
+    left = {"<": 0, "^": n // 2}.get(align, n)
+    fill = fill or " "
+    return fill * left + s + fill * (n - left)
 
 
 def _pad(sign, body, m):
@@ -2004,6 +2049,15 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
+        z = _Z_FLAG.match(spec)
+        if z:
+            s = format(self, z.group(1) + spec[z.end():])
+            # (z: no sign on what is 0 as printed)
+            if self._special or not s.lstrip().startswith("-") or any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+                return s
+            return format(abs(self), z.group(1) + spec[z.end():])
+        if spec[-1] == "n" and "," not in spec and "_" not in spec:
+            spec = spec[:-1] + "g"
         if self._special:
             m = _SPEC.match(spec)
             if m is None:
@@ -2632,6 +2686,8 @@ class RealNumberMP:
 
             sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
             ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(80)('+infinity').sqrt(all=True), RealField(80)(0).sqrt(all=True)
+            ([+infinity, -infinity], [0.00000000000000000000000])
             sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
             'RNDN'
             sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
@@ -2651,7 +2707,8 @@ class RealNumberMP:
             z = _complex_result(R._prec, R(0), r)
             return [z, -z] if all else z
         if self._m == 0:
-            return [self] if all else self
+            # (0 has one root, +infinity two)
+            return ([self, -self] if self._special else [self]) if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -4871,6 +4928,9 @@ class ComplexNumberMP:
 
     __slots__ = ("_C", "_re", "_im")
 
+    def __format__(self, spec):
+        return _complex_format(self, spec)
+
     def __init__(self, C, re, im):
         self._C, self._re, self._im = C, re, im
 
@@ -5808,6 +5868,26 @@ def _ev(s, R, prec):
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
+        if name == _sage_expr._BESSEL_I:
+            order = _sage_expr._py_number(op[1])
+            if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
+                raise NotImplementedError("bessel_I needs an integer order and a finite real argument")
+            # N supplies guard bits. Transfer dyadics in both directions without
+            # rounding through a Python float or changing the user's precision.
+            try:
+                from mpmath import mp
+            except ImportError:
+                raise NotImplementedError("bessel_I numerical evaluation needs mpmath") from None
+            with mp.workprec(prec):
+                t = args[1]
+                # I_-n = I_n and I_n(-x) = (-1)^n I_n(x). Stay on the
+                # positive real axis where mpmath returns an mpf.
+                n = abs(int(order))
+                v = mp.besseli(n, mp.mpf((abs(t._m), t._e)))
+                if t._m < 0 and n % 2:
+                    v = -v
+                sign, m, e, _ = v._mpf_
+                return RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd))
         # the remaining special functions: gamma and log_gamma of real arguments only
         # (the other ones are 53-bit only, from lib/_special.py)
         from _sage_expr import _SPECIAL_NAMES
@@ -6102,6 +6182,17 @@ class RealIntervalField_:
         sage: RealIntervalField(30).precision()
         30
     """
+
+    def __getitem__(self, names):
+        """A ring over this one: RIF[['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: RIF[['w']]
+            Power Series Ring in w over Real Interval Field with 53 bits of precision
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec):
         self._prec = prec

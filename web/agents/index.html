@@ -27,6 +27,7 @@
   #threads { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   nav.side .side-sec { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
   nav.side .side-sec .sec-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
+  nav.side .side-sec .sec-h:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; border-radius: 6px; }
   nav.side .side-sec .sec-h::before { content: "▾"; font-size: 10px; transition: transform .1s; }
   nav.side .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
   nav.side .side-sec:not(.open) .sec-b { display: none; }
@@ -50,11 +51,11 @@
   #threads .trow { display: flex; align-items: center; border-radius: 7px; }
   #threads .trow .thread { flex: 1; min-width: 0; }
   #threads .trow .thread-more { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 15px; }
-  #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: visible; }
+  #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: inherit; }
   /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
      right-click is hard) on every chat) */
-  body.ui-next #threads .trow:focus-within .thread-more { visibility: visible; }
-  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: visible; } }
+  body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
+  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: inherit; } }
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
@@ -138,12 +139,17 @@
   dialog.host-page-dlg .row, dialog.host-chat-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
   dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
+  dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
   .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
   .tmenu button:hover { background: var(--side); }
   .tmenu button.danger { color: #b3261e; }
+  #host-clones { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; } .clq input { accent-color: var(--accent2); }
+  .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }
+  .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
+  .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; white-space: pre-line; }
+  .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
@@ -436,8 +442,8 @@
     body:not(.has-artifact) #sep-pane, body.fullscreen #sep-pane, body.side-collapsed #sep-side { display: none; }
     body.sb-dragging { user-select: none; cursor: col-resize; }
     /* (a window too narrow for 180 + 420 + 320 beside an open pane: the chat list becomes the narrow overlay's) */
-    body.side-collapsed nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }
-    body.side-collapsed.nav-open nav.side { transform: none; box-shadow: 0 0 30px #0003; }
+    body.side-collapsed nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); visibility: hidden; transition: transform .15s, visibility 0s .15s; }
+    body.side-collapsed.nav-open nav.side { transform: none; visibility: visible; transition: transform .15s; box-shadow: 0 0 30px #0003; }
     body.side-collapsed .top #menu { display: inline-grid; }
   }
   /* (the notebook's popups, appended to the body, above the pane: fixed at z-index 20 in full screen and below 900 px) */
@@ -542,6 +548,7 @@
   .mic-status .link { border: 0; background: none; color: var(--accent2); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
   .mic-status { font-size: 12px; color: var(--muted); max-width: 52ch; max-height: 5.5em; overflow-y: auto; }
   .mic-status .mic-heard { color: var(--ink); }
+  .mic-status .mic-heard.hint { color: var(--muted); }
   .icon { border: 0; background: none; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 16px; color: var(--muted); }
   .icon:hover { background: var(--side); color: var(--ink); }
   /* (one scroller: the host shown; the body only holds it, so a host a pixel taller than its content never adds a
@@ -558,9 +565,12 @@
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
   #toast button { pointer-events: auto; }
 
+  /* (closed, it's out of the window, and hidden once it has slid there: nothing in it takes the keyboard or is read out.
+     So what shows in it on hover says inherit, never visible; only a dialog opened from it is seen on its own) */
+  nav.side dialog { visibility: visible; }
   @media (max-width: 900px) {
-    nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }
-    body.nav-open nav.side { transform: none; box-shadow: 0 0 30px #0003; }
+    nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); visibility: hidden; transition: transform .15s, visibility 0s .15s; }
+    body.nav-open nav.side { transform: none; visibility: visible; transition: transform .15s; box-shadow: 0 0 30px #0003; }
     .top #menu { display: inline-grid; }
     body.has-artifact #artifacts { position: fixed; inset: 0; width: auto; z-index: 20; }
   }
@@ -799,6 +809,10 @@
   body.ui-next .user pre code { background: none; padding: 0; border-radius: 0; }
   .copy-code { position: fixed; z-index: 60; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; opacity: .85; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .copy-code:hover { opacity: 1; }
+  /* (a long code block in a message: its first lines, and the button under it for the rest: page/fold-code.ts) */
+  pre.code-fold { max-height: 13.5em; overflow-y: hidden; box-shadow: inset 0 -16px 12px -12px light-dark(#0002, #0008); }
+  .code-more { display: block; margin: -2px 0 8px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }

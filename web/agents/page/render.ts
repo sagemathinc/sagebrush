@@ -1,8 +1,10 @@
 // The Agents page (web/agents/page.ts): drawing the chat.
 import { render as markdown } from "../../markdown";
+import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
@@ -50,6 +52,9 @@ const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
   return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+
+// (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
+if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
 
 let headerFor = "";
 export function renderAll() {
@@ -104,13 +109,13 @@ export function renderThread() {
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
     //  one never redraws it)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       for (const f of hooks.entryNode) f(node, thread, entry);
-      if (r) r.node.replaceWith(node);
+      if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
       r = { node, key };
       rendered.set(eid, r);
     }
@@ -133,13 +138,6 @@ export function renderThread() {
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
 }
 
-/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
- *  message box would be sent). Until it's let go, or another is pressed. */
-function heldKey(e: KeyboardEvent) {
-  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
-}
-
 /** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
 function pressedOf() {
   const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
@@ -152,7 +150,8 @@ function pressedOf() {
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
 function focusNext({ ids, at }: { ids: string[]; at: number }) {
-  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  // (that key, held down still, would send a draft in the message box)
+  untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
@@ -165,6 +164,7 @@ export function scrollToEnd(force: boolean) {
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */
 function unsentOf(e: UserEntry): Unsent {
+  if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
   const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };

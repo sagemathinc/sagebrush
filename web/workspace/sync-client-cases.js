@@ -8699,6 +8699,41 @@ async function syncedWhenRead() {
     if (c) await stop(c);
   }
 }
+async function oldSender() {
+  // (a sender's run still under way when its connection ends, and going wrong only once the next one is there: that one stays,
+  // and sends what waits)
+  for (const what of ["its lease taken over", "a read that fails"]) {
+    await account();
+    const w = await fresh(), c = viewClient(w);
+    let open = null;
+    try {
+      check(await until(() => settled(w, c), 20_000), `an old sender, ${what}: synced`);
+      const old = c.conn, gate = new Promise((ok) => { open = ok; });
+      let asked = false;
+      const held = async () => { asked = true; await gate; };
+      if (what === "a read that fails") w.lastSeq = async () => { await held(); throw new DOMException("a read ended (a test's)", "AbortError"); };
+      else {
+        const status = old.ob.status;
+        old.ob.status = async function () { await held(); return status.call(this); };
+      }
+      c.kick();
+      check(await until(() => asked), `an old sender, ${what}: (a run is under way)`);
+      await ctl("closeAll");
+      check(await until(() => c.conn && c.conn !== old && c.conn.welcomed, 20_000), `an old sender, ${what}: (the next connection is there)`);
+      const next = c.conn;
+      delete w.lastSeq;
+      await w.mkdir("/" + what);
+      open();
+      check(await until(() => settled(w, c), 10_000), `an old sender, ${what}: what waits is sent: ` + J([c.status, c.stats.ends]));
+      check(c.conn === next, `an old sender, ${what}: on the connection that was there: ` + J([c.stats.ends, c.stats.connects]));
+      check((await serverOps(w)).all.some((o) => J(o).includes(what)), `an old sender, ${what}: the server has it`);
+    } finally {
+      delete w.lastSeq;
+      open?.();
+      await stop(c);
+    }
+  }
+}
 async function syncedAfterRebuild() {
   // (a rebuild stopped once it had read the log and taken up again by another connection, which reads none of it: said
   // "synced" when it is done, with what came meanwhile, without waiting for the idle pull)
@@ -8863,6 +8898,7 @@ const CASES = {
   rebuildOldDriver,
   syncedWhenRead,
   syncedAfterRebuild,
+  oldSender,
   firstSyncHeadPast,
   pace,
   wakesBounded,
