@@ -96,8 +96,17 @@ case("turned", (7, 10), lambda ax: ax.set_xlabel("Revenue\\nGrowth", rotation=30
 # (30 degrees: "Revenue", 57 pixels wide, reaches down over half its width more than a level label)
 print("room below", below[-1] > 75)
 case("larger", (7, 11), lambda ax: ax.set_xlabel(text).set_fontsize(20), three)
+def svg(twin, **kw):
+    fig, ax = plt.subplots(figsize=(10, 6))
+    (ax.twinx() if twin else ax).set_ylabel(text, color="red", **kw)
+    s = re.sub("sbclip[0-9]+", "sbclip", fig._repr_svg_())  # (an id counts up with every figure)
+    plt.close(fig)
+    return s
+case("twin label, va", (10, 6), lambda ax: ax.twinx().set_ylabel(text, va="top", color="red"), three)
+print("a default given", [svg(twin) == svg(twin, **kw) for twin, va in ((True, "top"), (False, "bottom"))
+                          for kw in ({"va": va}, {"ha": "center"}, {"rotation": 90}, {"va": va, "ha": "center", "rotation": "vertical"})])
 `], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), ["narrow 0 True True", "twin label 3 True True", "twin title 3 True True", "mixed 2 True True",
     "one baseline True", "y 3 True True", "pad 3 True True", "level 2 True True", "whole word True", "turned 0 True True", "room below True",
-    "larger 3 True True"]);
+    "larger 3 True True", "twin label, va 3 True True", "a default given [" + Array(8).fill("True").join(", ") + "]"]);
 });
