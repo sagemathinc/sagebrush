@@ -227,13 +227,21 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   settling = false;
   settled();
   // (the room kept for what comes under the box, and the header's: theirs from here on)
-  for (const e of [$("#editor"), $(".composer-wrap"), $("main > .top")]) e.style.minHeight = "";
+  for (const e of [$("#editor"), $(".composer-wrap")]) e.style.minHeight = "";
+  void letTop();
   sendEarly();
   soLong();
   ready = true;
   soon();
 }
 
+/** The header's room, till its host's chat says its model again (known once the host is connected): in a narrow window that
+ *  puts its buttons on a second row, and the chat under them would go up and down. */
+async function letTop() {
+  const id = state.current, waits = () => { const on = state.current === id ? hostAgents?.label(id) : null; return !!on && !on.model && (on.state === "on" || on.words === "connecting…"); };
+  for (const t0 = Date.now(); Date.now() - t0 < 3000 && waits(); ) await new Promise((r) => setTimeout(r, 30));
+  requestAnimationFrame(() => { $("main > .top").style.minHeight = ""; });
+}
 /** The pane beside the chat, open as the page was left: it stays, empty, till what's kept of a host's chat (its files too)
  *  has been read, so the chat has its width from the first frame (page/pane.ts asks; `file`: it has one to show). */
 let paneWas = !!F?.next && !!F.chat && is("has-artifact");

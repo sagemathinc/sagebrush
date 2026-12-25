@@ -9,7 +9,7 @@ export const RECORDER = `(() => {
   const name = (e) => { if (!e) return "?"; if (e.nodeType === 3) return "text in " + name(e.parentElement); const c = typeof e.className === "string" ? e.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".") : ""; return e.nodeName.toLowerCase() + (e.id ? "#" + e.id : "") + (c ? "." + c : "") + " " + JSON.stringify((e.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 28)); };
   const same = (e) => e.nodeName + "|" + e.id + "|" + (e.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 60);
   const r1 = (x) => Math.round(x * 10) / 10;
-  const box = (e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null; let x = r.x, y = r.y; for (let p = e.parentElement; p; p = p.parentElement) { x += p.scrollLeft; y += p.scrollTop; } return [r1(x), r1(y), r1(r.width), r1(r.height)]; };
+  const box = (e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || !e.checkVisibility({ visibilityProperty: true })) return null; let x = r.x, y = r.y; for (let p = e.parentElement; p; p = p.parentElement) { x += p.scrollLeft; y += p.scrollTop; } return [r1(x), r1(y), r1(r.width), r1(r.height)]; };
   const frame = () => {
     requestAnimationFrame(frame);
     if (!document.body) return;
