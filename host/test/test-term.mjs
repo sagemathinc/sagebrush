@@ -86,7 +86,8 @@ const why = (r) => r.error?.data?.reason;
   const times = [];
   for (let i = 0; i < 20; i++) { const n = c.notes.length, t0 = performance.now(); void type(c, "pw", "\n"); while (!c.notes.slice(n).some((x) => x.method === "term.data")) await new Promise((r) => setImmediate(r)); times.push(performance.now() - t0); await sleep(20); }
   times.sort((a, b) => a - b);
-  ok(times[10] < 4, "what a program answers to a key goes out at once, not after a wait for more", times.map((x) => +x.toFixed(1)));
+  // (a wait would hold back every one of them, by 5 ms: a busy machine only some)
+  ok(times[4] < 4, "what a program answers to a key goes out at once, not after a wait for more", times.map((x) => +x.toFixed(1)));
   await c.call("term.close", { id: "pw" }); c.close();
 }
 
