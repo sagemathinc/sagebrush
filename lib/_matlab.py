@@ -1681,6 +1681,45 @@ def _eig_basis(A):
     return w, V, W
 
 
+def _cut_turn(A, w, V, W):
+    """(w, t) for A^p's branch cut, the negative real axis: rounding moves an eigenvalue by about eps |inv(V)| |A| |V| (on
+    its diagonal), so that a negative one may come out just under the axis, and a double one at -4 as a pair about it,
+    whose logarithms are 2 pi i apart. Those that can't be told from negative ones have the angle pi, as negative
+    numbers do: w with them on the axis, and the angle t to turn the cut by so that it passes under all of them (0
+    where none is under it). A triangular A's eigenvalues are its diagonal, as given"""
+    import _matlab_matfun as mn
+    w = np.array(w, dtype=np.complex128)
+    n = w.shape[0]
+    if mn._tri_perm(A) is not None:
+        return w, 0.0
+    size = np.abs(w)
+    if W is None or not np.all(np.isfinite(W)):
+        move = (n * 2.220446049250313e-16) ** (1.0 / n) * size
+    else:
+        move = 20 * n * 2.220446049250313e-16 * np.sum(np.abs(W) * ((np.abs(A) @ np.abs(V)).T), axis=1)
+    near = 0.0
+    rest = _math.pi
+    turned = False
+    for k in range(n):
+        z = complex(w[k])
+        if not z.real < 0:
+            if z.imag < 0:
+                rest = min(rest, _cmath.phase(z) + _math.pi)
+            continue
+        off = abs(z.imag) / size[k]
+        if off <= 0.1 and abs(z.imag) <= move[k]:
+            w[k] = z.real
+            near = max(near, off, min(2 * move[k] / size[k], 0.1))
+            turned = True
+        elif z.imag < 0:
+            rest = min(rest, off)
+    if not turned:
+        return w, 0.0
+    if near >= rest:
+        raise _err("The power of a matrix with eigenvalues this near the negative real axis is not supported in Sagebrush.")
+    return w, near + min((rest - near) / 2, 0.1)
+
+
 def _frac_power(A, p):
     """A^p for a p that is not a real integer: V diag(w.^p) inv(V), as mpower's page has it, where the eigenvectors
     are clearly independent; else, as rounding would decide that product, A^floor(p) times the rest of the power as
@@ -1692,6 +1731,8 @@ def _frac_power(A, p):
     basis = _eig_basis(A)
     if basis is not None:
         w, V, W = basis
+        if w.shape[0]:
+            w, _ = _cut_turn(A, w, V, W)
         with np.errstate(all="ignore"):
             d = w ** p
         if not np.all(np.isfinite(d)):
@@ -1701,17 +1742,27 @@ def _frac_power(A, p):
     r = p - k
     sv = _svals(A)
     singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
-    if r == 0.5 and (k >= 0 or not singular):
-        S, residual = mn.sqrtm(2, _unmat(A))
+    if singular and (r != 0.5 or k < 0):
+        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+    w, V = np.linalg.eig(A)
+    W = _held(_solve, V, np.eye(V.shape[0]))[0] if _lu_factors(V) is not None else None
+    _, t = _cut_turn(A, w, V, W)
+    # (B = exp(-i t) A: its principal logarithm is log(A) - i t)
+    B = A * _cmath.exp(-1j * t) if t else A
+    if r == 0.5:
+        S, residual = mn.sqrtm(2, _unmat(B))
         R = _mat(S)
         ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * sv[0]
-    elif singular:
-        ok = False
+        if t:
+            R = R * _cmath.exp(0.5j * t)
     else:
-        L, ok, _ = mn._logm(A)
+        L, ok, _ = mn._logm(B)
+        if t:
+            L = L + 1j * t * np.eye(A.shape[0])
         R = _mat(expm_(_unmat(r * L)))
+        ok = ok and np.all(np.isfinite(R))
     if not ok:
-        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+        raise _err("This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.")
     return R if k == 0 else _mat(mpower(_unmat(A), float(k))) @ R
 
 
@@ -2087,7 +2138,7 @@ def _colon_plan(a, d, b, eps=2.220446049250313e-16):
     tol = 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))
     if eps > 1e-10:
         # (single: as far as a, n steps and b can be off their decimal values by rounding to single)
-        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 64))
+        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 32))
     sig = 1.0 if d > 0 else -1.0
     if sig * (a + n * d - b) > tol:
         n -= 1
@@ -13183,8 +13234,9 @@ def _cis(x, y, half=1.0):
     c, s = _math.cos(y), _math.sin(y)
     if x == _math.inf:
         return (_math.inf * c if c else 0.0), (_math.inf * s if s else s)
-    h = _math.inf if x > 1400 else _math.exp(x / 2)
-    return (c * half * h * h if c else 0.0), (s * half * h * h if s else s)
+    # (exp(x) in four factors, the smallest sine times the first before the half)
+    h = _math.inf if x > 2800 else _math.exp(x / 4)
+    return (c * h * half * h * h * h if c else 0.0), (s * h * half * h * h * h if s else s)
 
 
 def _ieee_sinhcosh(z):
