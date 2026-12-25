@@ -44,7 +44,7 @@ import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
-import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
+import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
 import type { SyncOp } from "./sync-reduce";
 import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
@@ -176,7 +176,8 @@ export type IndexOp = WireOp & { seq: number; device: string };
 /** A declare waiting (sync-dockeys.ts): its declaration, and its record's dseq once admitted. */
 type DkWait = { k: string; ns: string; decl: KeyDeclaration; dseq?: number; p: Promise<KeyDeclaration>; ok: (d: KeyDeclaration) => void; no: (e: Error) => void };
 /** (`docKeys`: each sealed declaration's verdict, as verifying its row found it (sync-dockeys.ts), never stored) */
-export type IndexPage = { ns: string; ops: IndexOp[]; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
+/** (`after`: the place in the log this page goes on from) */
+export type IndexPage = { ns: string; ops: IndexOp[]; after: number; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
 /** A refusal kept for the Sync panel; `n` counts them, 1, 2, 3, … in the order they came (the panel's "seen" mark is
  * an n: neither a clock nor a dseq, which a rebuild may start again).  Older entries have none. */
 export type Refusal = { dseq: number; code: string; path: string; at: number; n?: number };
@@ -1070,7 +1071,8 @@ export class SyncClient {
     c.pages++;
     this.stats.pages++;
     const ops: IndexOp[] = [];
-    let last = this.cursor;
+    const after = this.cursor;
+    let last = after;
     for (const o of m.ops as Record<string, unknown>[]) {
       // (what comes down is untrusted until checked: in order, past the cursor, with its seq, device and dseq)
       if (!o || typeof o !== "object" || !isNat(o.seq) || o.seq <= last || typeof o.device !== "string" || !isNat(o.dseq)) return c.end("closed");
@@ -1212,7 +1214,7 @@ export class SyncClient {
       try {
         // (with the sealing module, every page carries its map, empty or not: the index's references (e2e PR 5d) are kept
         // from every page alike, however the log was cut into pages)
-        await this.opts.onIndex({ ns: c.ns, ops, more: m.more, ...(this.opts.e2e || pageStates.size ? { sealed: pageStates, docKeys } : {}) });
+        await this.opts.onIndex({ ns: c.ns, ops, after, more: m.more, ...(this.opts.e2e || pageStates.size ? { sealed: pageStates, docKeys } : {}) });
       } catch (e) {
         // (a release op this device can't accept (e2e PR 5d): stopped at it, as at a sealed op that doesn't verify)
         if (e instanceof ReleaseHalt) {
@@ -2411,14 +2413,14 @@ export class SyncClient {
       }
       await stageEchoes(this.w, c.ns, p, staged);
     }
-    if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], { prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor` });
+    if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], { after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor` });
     if (this.conn !== c) return;
     this.cursor = last;
     if (!more) {
       c.logMode = false;
       c.discover = false;
       c.unread = undefined;
-      await logDone(this.w, c.ns);
+      await logDone(this.w, c.ns, p.gen);
       this.rebuildRun(c);
       return;
     }

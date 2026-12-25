@@ -8530,6 +8530,55 @@ async function rebuildBehindLive() {
     if (c) await stop(c);
   }
 }
+async function rebuildLatePage() {
+  // (as there; and a live page still being kept, for a connection that ended, as the rebuild puts its own index in place: it goes
+  // on from what that one doesn't have, and isn't written into it)
+  const tag = "a rebuild and a late page", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, index = W.confirmedIndex(b);
+  let c = null, at = 0, keeping = false, late = null, open = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => { if (phase === "capture" && !at++) void c.stop(); };
+    c = viewClient(b);
+    check(await until(() => at > 0 && c.status.state === "off", 20_000), `${tag}: (stopped once it had read the log)`);
+    await c.run;
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").delete(key));
+    await a.mkdir("/between");
+    await until(() => settled(a, ca));
+    c = viewClient(b);
+    check(await until(async () => !!(await b.stat("/between")) && (await settled(b, c)), 20_000), `${tag}: (the live index reads on)`);
+    await stop(c);
+    c = viewClient(b, { onIndex: async (page) => {
+      if (keeping || !page.ops.length) return index(page);
+      keeping = true;
+      await gate;
+      return index(page).then(() => (late = "kept"), (e) => { late = String(e); throw e; });
+    } });
+    check(await until(() => settled(b, c)), `${tag}: (synced)`);
+    await a.mkdir("/tail");
+    await until(() => settled(a, ca));
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(() => keeping), `${tag}: (the next page is being kept)`);
+    let put = false;
+    W.REBUILD.before = async (phase) => { if (phase === "view" && !put) { put = true; open(); await until(() => late); } };
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(why, key));
+    c.conn.end("closed");
+    check(await until(async () => put && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 20_000), `${tag}: done: ` + J([put, late, c.status, c.debug()]));
+    await a.rename("/between", "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat("/between")) && !!(await b.stat("/tail")), `${tag}: a folder made in between, renamed on the other device, is renamed here: ` + J(late));
+    const gen = W.genPrefix(ns, (await metaGet(b.ws, `sync:${ns}:indexGen`)) ?? 0);
+    const keys = await new Promise((ok) => { const q = b.ws.transaction("syncIndex").objectStore("syncIndex").getAll(); q.onsuccess = () => ok(q.result.filter((r) => r.ns === gen).map((r) => r.key)); });
+    check(["/moved", "/tail"].every((d) => keys.includes(d)), `${tag}: and the new index has all the server has: ` + J(keys));
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function syncedWhenRead() {
   const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
   let c = null, said = [];
@@ -8740,6 +8789,7 @@ const CASES = {
   reservation,
   rebuildWhilePulling,
   rebuildBehindLive,
+  rebuildLatePage,
   syncedWhenRead,
   syncedAfterRebuild,
   firstSyncHeadPast,
