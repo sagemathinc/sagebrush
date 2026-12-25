@@ -264,6 +264,12 @@ try {
     // (a file that comes while it's selected: at its end, and what's typed goes over the words that were selected)
     id = await start(); await keys("'one", "enter", "'two", "all"); await paste(P); await lines(P, id, 1); await keys("'new"); const fi = await now(id); await keys("z"); const fu = await now(id);
     ok(/^new\n\nImage: `[^`]+`\s*$/.test(fi) && /^one\n\ntwo\n\nImage: `[^`]+`\s*$/.test(fu), "T16: a file added while all is selected: it's after the message, whose words are still selected", [fi, fu]);
+    const over = [];
+    for (const blanks of [["'  "], []]) { id = await start(); await keys("'one", "enter", ...blanks, "all"); await paste(P); await lines(P, id, 1); await keys("'X"); over.push(await now(id)); }
+    ok(over.every((v) => /^X\n\nImage: `[^`]+`\s*$/.test(v)), "T16: …also where its last paragraph is still empty: the file's line stays whole, and apart", over);
+    // (blanks, then a paste, after a list left: the blank line put above is of the paste's step)
+    id = await start(); await keys("'- item", "enter", "enter", "' "); const bl = [await now(id)]; await paste(P, { text: "words", files: 0 }); bl.push(await now(id)); await keys("z"); bl.push(await now(id)); await keys("Z"); bl.push(await now(id));
+    ok(bl[1] === "- item\n\n words" && bl[2] === bl[0] && bl[3] === bl[1], "T16: a paste after a blank, under a list: Undo takes the blank line put there back too", bl);
   }
 
   // (the choice under a paste, made with all selected: it's for the paste, not for the same words before it)
@@ -281,6 +287,15 @@ try {
       got.push(await own());
       await S.ev(`(document.querySelector('#editor textarea').dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })), true)`); await sleep(500);
       got.push(await own());
+    }
+    // (a paste of several paragraphs over several: the choice is there, and does what it says)
+    {
+      const old = Object.keys(await drafts()); await fresh(S); await S.ev(`document.querySelector('#editor textarea').focus()`);
+      await S.send("Input.insertText", { text: "one" }); await S.key("Enter"); await S.send("Input.insertText", { text: "two" }); await S.key("a", { modifiers: 2, code: "KeyA", windowsVirtualKeyCode: 65 });
+      await paste(S, { text: "x=1\n\ny=2", files: 0 }); const there = await S.until(`!!document.querySelector('.sp-bar:not([hidden]) button[data-choice="code"]')`, 5000).catch(() => false);
+      if (there) await S.ev(`(document.querySelector('.sp-bar button[data-choice="code"]').click(), true)`); await sleep(500);
+      const v = Object.entries(await drafts()).find(([k, x]) => !old.includes(k) && !x.includes("Image:"))?.[1];
+      ok(there !== false && v === "```\nx=1\n\ny=2\n```", "T16: several paragraphs pasted over several: Code block is offered, and makes one of it", { there, v });
     }
     const F = "```\nx=4\ny=2\n```", X = "x=4\ny=2";
     ok(JSON.stringify(got) === JSON.stringify([`${X}\n\n${F}`, `${X}\n\n${X}`, `intro\n\n${F}`, `intro\n\n${X}`]), "T16: a paste made a code block with all selected: the paste, not the same words before it; Undo takes that back", got);
@@ -337,18 +352,19 @@ try {
     const parts = (s) => JSON.parse(s)[2].length, text = (s) => JSON.parse(s)[2].map((b, i, l) => b[0] + (i < l.length - 1 ? b[1] : "")).join("");
     await E.send("Page.bringToFront");
     let bad = null, keys = 0, cuts = 0;
-    for (const [first, then, want] of [["o enter t home left enter undo redo", "m", "o\n\nm\n\nt"], ["o enter t home bs undo redo", "m", "omt"], ["1. o enter undo redo", "t enter h", "1. o\n2. t\n3. h"]]) {
+    for (const [first, then, want] of [["o enter t home left enter undo redo", "m", "o\n\nm\n\nt"], ["o enter t home bs undo redo", "m", "omt"], ["1. o enter undo redo", "t enter h", "1. o\n2. t\n3. h"], ["1. o enter bs undo redo b undo", "redo undo", "1. o\n2."]]) {
       await E.reset(); for (const k of `${first} ${then}`.split(" ")) { if (k === "1.") await E.send("Input.insertText", { text: "1. " }); else await hit(E, k); }
       const got = (await E.now())[0]; if (got !== want) bad ??= { first, then, got, want };
     }
     for (const t1 = Date.now(); Date.now() - t1 < (Number(process.env.RANDOM_MS) || 8000) && !bad; ) {
       await E.reset(); const said = [];
       for (let i = 0; i < 25 && !bad; i++) {
-        const r = rnd(100), k = r < 35 ? "abc"[rnd(3)] : r < 60 ? "enter" : r < 72 ? "bs" : r < 76 ? "del" : r < 86 ? "home" : r < 92 ? "left" : r < 95 ? "up" : r < 97 ? "all" : ["=- x\n- y", "=1. f\n\n\nend"][rnd(2)];
+        const r = rnd(100), k = r < 28 ? "abc"[rnd(3)] : r < 32 ? " " : r < 35 ? "=words" : r < 60 ? "enter" : r < 72 ? "bs" : r < 76 ? "del" : r < 86 ? "home" : r < 92 ? "left" : r < 95 ? "up" : r < 97 ? "all" : ["=- x\n- y", "=1. f\n\n\nend"][rnd(2)];
         const s0 = await all(); await hit(E, k); const s1 = await all(); said.push(k); keys++;
         if (text(s0) === text(s1) || k === "all") continue;
         await hit(E, "undo"); const u = await all(); await hit(E, "redo"); const s2 = await all();
         if (k === "enter" || k === "bs" || k === "del") if (parts(s0) !== parts(s1)) { cuts++; if (JSON.parse(s0)[0] === JSON.parse(s0)[1] && u !== s0) bad = { said, before: s0, undone: u }; }
+        if (text(u) !== text(s0)) bad ??= { said, before: s0, undone: u };
         if (s2 !== s1) bad ??= { said, after: s1, redone: s2 };
       }
     }

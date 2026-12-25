@@ -36,7 +36,9 @@ export interface Block { src: string; sep: string }
 /** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
 /** `cuts`: the blocks before and after, and the caret after, where a key made or joined them (or all was one field): what
  *  the text alone doesn't tell. */
-type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Block[]; now?: Block[]; c?: number } };
+type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Cut; now?: Cut; c?: number } };
+/** Blocks as they were, and which of them was the empty one kept to write in, with the space in its place (see putBeside). */
+type Cut = { bs: Block[]; room?: { i: number; sep: string } };
 type Steps = { done: Step[]; undone: Step[] };
 
 const BLANK = /^[ \t]*$/;
@@ -363,16 +365,12 @@ export class BlockEditor {
    *  A `block` of its own goes above one where nothing is written yet, so that what is typed next comes after it. */
   add(v: string, block = false) {
     if (!this.o.selectsAll || this.active < 0) return this.addTo(v, block);
-    // (an empty block kept to write in: it stays so)
+    // (an empty block kept to write in: it stays so; all of it one field: that stays, and its selection)
     const old = this.value;
-    if (this.spareAt(this.whole ?? this.blocks) >= 0 && v.startsWith(old)) return this.putBeside(old.length, 0, v.slice(old.length));
-    // (all of it one field: added to its blocks, then selected as it was)
-    const sel = this.whole && [this.ta.selectionStart, this.ta.selectionEnd];
-    if (this.whole) this.settle(this.ta.value.length);
+    if ((this.whole || this.spareAt(this.blocks) >= 0) && v.startsWith(old)) return this.putBeside(old.length, 0, v.slice(old.length));
     const at = this.place, n = this.ta.value.length;
     this.addTo(v, block);
     if (this.active >= 0) this.keepSteps(at, n);
-    if (sel) { this.selectAll(); this.ta.setSelectionRange(sel[0], sel[1]); }
   }
   /** What came from elsewhere is no step: of those there are the last ones stay that are of the block being written
    *  alone (it was at `at`, `n` long). */
@@ -395,9 +393,9 @@ export class BlockEditor {
     const old = this.value, i = this.active, b = this.blocks[i], n = this.blocks.length - 1;
     if (i < 0 || !v.startsWith(old)) { this.value = v; return; }
     const extra = v.slice(old.length), more = splitBlocks(extra);
-    if (!more.length) return;
+    if (!extra) return;
     this.keepEnd(more, extra);
-    if (block && i === n && !b.src.trim()) {
+    if (more.length && block && i === n && !b.src.trim()) {
       // (apart from both: from a list just left above it, too)
       more[more.length - 1].sep = "\n\n";
       if (i > 0 && !/\n[ \t]*\n/.test(this.blocks[i - 1].sep)) this.blocks[i - 1].sep = "\n\n";
@@ -408,7 +406,7 @@ export class BlockEditor {
       this.active += more.length;
       this.offset = undefined;
       this.ta.placeholder = "";
-    } else if (block || /^\n[ \t]*\n/.test(extra)) {
+    } else if (more.length && (block || /^\n[ \t]*\n/.test(extra))) {
       const views = more.map((x) => this.view(x));
       this.views[n].after(...views);
       // (a blank line between them, whatever ends the text before)
@@ -530,6 +528,14 @@ export class BlockEditor {
   putBeside(at: number, gone: number, words: string) {
     const all = this.o.selectsAll, ta = this.ta;
     if (!all || this.active < 0) { this.beside(at, gone, words); if (all) this.steps = { done: [], undone: [] }; return; }
+    if (this.whole && !gone && at > 0 && at < this.value.length && !this.composing && !this.held) {
+      // (between two of those selected: it goes there, in its order, and as nobody selected it, only what's selected of the
+      //  block written in stays so)
+      const [s, e] = [ta.selectionStart, ta.selectionEnd], way = ta.selectionDirection, k = way === "backward" ? s : e;
+      this.arrange(this.cutAgain(), k, k);
+      const o = this.place;
+      ta.setSelectionRange(Math.max(s - o, 0), Math.min(e - o, ta.value.length), way);
+    }
     if (this.whole) {
       // (all of it one field: it goes on as that one, its selection too, and what comes is a block beside it)
       const text = this.value, [s, e] = [ta.selectionStart, ta.selectionEnd].map((k) => this.placed(k, this.whole!)), way = ta.selectionDirection;
@@ -811,12 +817,13 @@ export class BlockEditor {
    *  page's, see keepSteps.) */
   private grown(at: number, t: string) {
     if (!this.o.selectsAll || this.still || !t) return;
-    const n = t.length, go = (l: Step[], redo: boolean) => {
+    const n = t.length, up = this.active >= 0 && this.place === at + n ? this.blocks[this.active].src : "", blanks = this.typing ? up.length : /^\s*/.exec(up)![0].length, go = (l: Step[], redo: boolean) => {
       let k = at;
       for (let i = l.length; i-- > 0; ) {
         const p = l[i], here = redo ? p.del : p.ins, then = redo ? p.ins : p.del, d = k - p.at;
-        // (typed at the start of the block below them)
-        if (!d && !redo && i === l.length - 1 && !p.lead) { l[i] = { ...p, ins: t + p.ins, lead: n, cuts: undefined }; return; }
+        // (typed at the start of the block below them, or after blanks there, or what made that a block of another kind:
+        //  what is before it there is of that step then)
+        if ((!d || (d < 0 && blanks >= -d)) && !redo && i === l.length - 1 && !p.lead) { const b = d ? this.blocks[this.active].src.slice(0, -d) : ""; l[i] = { ...p, at: k, del: b + p.del, ins: t + b + p.ins, lead: n, cuts: undefined }; return; }
         if (d <= 0) l[i] = { ...p, at: p.at + n, s: p.s + n, e: p.e + n, cuts: undefined };
         else if (d < here.length) { l[i] = { ...p, [redo ? "del" : "ins"]: here.slice(0, d) + t + here.slice(d), cuts: undefined }; return; }
         else { l[i] = { ...p, cuts: undefined }; k += then.length - here.length; }
@@ -826,11 +833,14 @@ export class BlockEditor {
     go(this.steps.undone, true);
   }
   private still = false;
-  private input() {
+  private typing = false; // (what's looked at is what the last step changed)
+  private input(typed = true) {
     const i = this.active;
     this.blocks[i].src = this.ta.value;
     this.wrote = true;
+    this.typing = typed;
     this.part(i - 1);
+    this.typing = false;
     this.part(i);
     this.came = false;
     this.paint();
@@ -847,6 +857,14 @@ export class BlockEditor {
     ta.setRangeText(t, s, end, "end");
     this.step({ at: s, del: was.slice(s, end), ins: t, s, e: end }, false);
     this.known = ta.value;
+    // (over several blocks: they're one with it, as they are after a paste into one, and what was pasted can be found there)
+    if (this.whole) {
+      document.removeEventListener("selectionchange", this.moved);
+      this.whole = undefined;
+      this.blocks[0].src = ta.value;
+      const p = this.steps.done.at(-1)!;
+      if (p.cuts) p.cuts.now = this.cutOf(this.blocks);
+    }
     this.input();
   }
 
@@ -862,9 +880,10 @@ export class BlockEditor {
   /** the block left last, with its steps */
   private left?: { b: Block; src: string; steps: Steps };
   /** `own`: a change an input method makes to what it's composing, which is no text of its own yet. */
+  private cutOf(bs: Block[]): Cut { const i = this.spareAt(bs); return { bs: copies(bs), ...(i < 0 ? {} : { room: { i, sep: this.empty!.sep } }) }; }
   private step(x: Step, open: boolean, own = false) {
     const o = this.o.selectsAll ? this.place : 0;
-    this.record({ ...x, at: x.at + o, s: x.s + o, e: x.e + o, ...(this.whole ? { cuts: { was: copies(this.whole) } } : {}) }, open, own);
+    this.record({ ...x, at: x.at + o, s: x.s + o, e: x.e + o, ...(this.whole ? { cuts: { was: this.cutOf(this.whole) } } : {}) }, open, own);
   }
   private record(x: Step, open: boolean, own = false) {
     const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
@@ -913,9 +932,10 @@ export class BlockEditor {
     const k = p.at + come.length, [s, e] = redo ? [k, k] : [p.s, p.e];
     this.open = false;
     // (blocks a key made or joined: those there were, the caret where it was)
-    if (to && joinBlocks(to) === now) {
-      const c = p.cuts!.c ?? k;
-      this.arrange(copies(to), redo ? c : s, redo ? c : e);
+    if (to && joinBlocks(to.bs) === now) {
+      const c = p.cuts!.c ?? k, bs = copies(to.bs);
+      this.empty = to.room ? { own: bs[to.room.i], sep: to.room.sep } : null;
+      this.arrange(bs, redo ? c : s, redo ? c : e, !!to.room && !to.bs[to.room.i].src);
       this.o.onChange?.(this.value);
       return true;
     }
@@ -927,10 +947,12 @@ export class BlockEditor {
     }
     ta.value = this.known = now.slice(o, n + come.length - go.length);
     ta.setSelectionRange(s - o, e - o);
-    this.input();
+    this.input(false);
     return true;
   }
 
+  /** Copies of the blocks there; the empty one kept to write in is its copy from now on. */
+  private twins(bs: Block[]) { const { bs: all, room } = this.cutOf(bs); if (room) this.empty = { own: all[room.i], sep: room.sep }; return all; }
   /** The blocks with a change made in one of them, the others as they are; null: it isn't in one alone. `lead`: so many
    *  line breaks that come (`redo`), or go, with it, between that one and the one above. */
   private put(at: number, n: number, come: string, lead = 0, redo = false): Block[] | null {
@@ -939,7 +961,7 @@ export class BlockEditor {
     for (const [i, b] of this.blocks.entries()) {
       if (lead && i && from === (redo ? at : at + lead) && (redo ? n : n - lead) <= b.src.length) {
         // (what was written stays one block, as it was while it was written)
-        const all = copies(this.blocks), up = all[i - 1];
+        const all = this.twins(this.blocks), up = all[i - 1];
         all[i].src = (redo ? come.slice(lead) : come) + b.src.slice(redo ? n : n - lead);
         up.sep = redo ? up.sep + come.slice(0, lead) : up.sep.slice(0, -lead);
         return all;
@@ -948,7 +970,8 @@ export class BlockEditor {
       if (k >= 0 && k + n <= b.src.length) {
         const its = cut(b.src.slice(0, k) + come + b.src.slice(k + n));
         its[its.length - 1].sep = b.sep;
-        return [...copies(this.blocks.slice(0, i)), ...its, ...copies(this.blocks.slice(i + 1))];
+        const all = this.twins(this.blocks);
+        return [...all.slice(0, i), ...its, ...all.slice(i + 1)];
       }
       from += b.src.length + b.sep.length;
     }
@@ -1077,11 +1100,11 @@ export class BlockEditor {
 
   private blockKey(e: KeyboardEvent, act: () => void) {
     e.preventDefault();
-    const all = this.o.selectsAll, from = this.value, at = this.place + this.ta.selectionStart, was = all ? copies(this.blocks) : [], own = joinBlocks(this.blocks);
+    const all = this.o.selectsAll, from = this.value, at = this.place + this.ta.selectionStart, was = this.cutOf(all ? this.blocks : []), own = joinBlocks(this.blocks);
     this.still = true;
     try { act(); } finally { this.still = false; }
     const now = joinBlocks(this.blocks);
-    if (all && now !== own) this.record({ ...change(own, now), s: at, e: at, cuts: { was, now: copies(this.blocks), c: this.place + this.ta.selectionStart } }, false);
+    if (all && now !== own) this.record({ ...change(own, now), s: at, e: at, cuts: { was, now: this.cutOf(this.blocks), c: this.place + this.ta.selectionStart } }, false);
     this.o.onBlockKey?.(e, from, this.value);
   }
 
@@ -1124,6 +1147,7 @@ export class BlockEditor {
     else this.el.prepend(v);
     this.views.splice(at + 1, 0, v);
     this.activate(at + 1, Infinity);
+    this.part(at + 1);
     this.o.onChange?.(this.value);
   }
 
