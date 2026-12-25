@@ -1115,6 +1115,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           const r = this.one("SELECT seq, env_sha256 FROM ops WHERE device = ? AND dseq = ?", device, dseq);
           const f = r ? undefined : this.one("SELECT code FROM refused WHERE device = ? AND dseq = ?", device, dseq);
           out.push(r ? { dseq, seq: Number(r.seq), ...(r.env_sha256 === null ? {} : { env_sha256: String(r.env_sha256) }) } : { dseq, code: String(f?.code ?? "invalid") });
+          // (the whole message again, its answer lost: this device's last decided op was refused, and what follows it here
+          // was sealed as coming after it, so it ends this message too; accepted, it would name an op the log hasn't)
+          if (!r && dseq === next - 1) ended = true;
           continue;
         }
         // (after this message's first refusal: decides nothing; the device seals it again after the refused one)

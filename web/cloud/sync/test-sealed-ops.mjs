@@ -514,11 +514,19 @@ await section("what a device that pulls needs: every signed value served, the en
   ok((await logOf()).length === rows1 + 1 && (await refs()) === 0, "…only the first is in the log, and the undecided one's reference wasn't counted");
   const w2 = await hello(await socket(s), "sealed-dev-s001");
   ok(w2?.next_dseq === n + 2, "…the next dseq is the first undecided one: the refused one was spent, the undecided ones weren't (" + w2?.next_dseq + ")");
+  // (the answer lost, and the same message sent again: what comes after the refused one was sealed as following it)
+  const whole = await ws.ask({ t: "sops", ops: [first, bad, later, last] });
+  ok(J(whole?.ops) === J(mid?.ops) && (await logOf()).length === rows1 + 1 && (await refs()) === 0, "the same message again: the same answer, and nothing after the refused one is taken: " + J(whole?.ops));
+  const w3 = await hello(await socket(s), "sealed-dev-s001");
+  ok(w3?.next_dseq === n + 2, "…and no dseq was spent (" + w3?.next_dseq + ")");
   const resent = await ws.ask({ t: "sops", ops: [later, last] });
   ok(resent?.ops?.every((o) => Number.isInteger(o.seq) && o.env_sha256 !== undefined) && (await refs()) === 1, "the undecided ones sent again: decided as new, accepted, the reference counted: " + JSON.stringify(resent?.ops));
   otherAdd = { blob, seq: resent.ops[0].seq };
   const refusedAgain = await ws.ask({ t: "sops", ops: [bad] });
   ok(refusedAgain?.ops?.[0]?.code === "missing" && refusedAgain.ops[0].undecided === undefined, "the refused one sent again: its refusal, kept");
+  // (a refused one with accepted ones since, sent again before a new one: the new one follows those, so it is decided)
+  const past = await ws.ask({ t: "sops", ops: [bad, later, last, await signed(W, d, st, dev, n + 4)] });
+  ok(past?.ops?.[0]?.code === "missing" && past.ops.length === 4 && past.ops.slice(1).every((o) => Number.isInteger(o.seq)), "an old refusal, two accepted since and a new one: the new one is taken: " + J(past?.ops));
   ws.ws.close();
 });
 

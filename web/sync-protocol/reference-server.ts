@@ -611,7 +611,8 @@ export class ReferenceServer {
    * - then each op in dseq order: a resend answered as it was decided (an accepted one with its envelope's hash);
    *   adds must be held and gain a reference; a release must name a live add of its address ({ address, add }) and
    *   ends it once, giving no shared reference back (as the server); a refusal kept with its code,
-   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted).
+   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted). So does the last
+   *   decided one, refused, when it is sent again.
    */
   private async sealedOps(a: Account, device: string, list: unknown): Promise<SealedAck[]> {
     const chain = a.chain;
@@ -667,6 +668,8 @@ export class ReferenceServer {
       if (dseq < next) {
         const r = dev.answers.get(dseq) ?? answers.get(dseq);
         out.push(r && "seq" in r ? { dseq, seq: r.seq, ...(r.env_sha256 === undefined ? {} : { env_sha256: r.env_sha256 }) } : { dseq, code: (r as { code?: string } | undefined)?.code ?? "invalid" });
+        // (the last decided one, refused, and sent again with what was sealed after it: it ends this message too)
+        if (!(r && "seq" in r) && dseq === next - 1) ended = true;
         continue;
       }
       if (ended) {

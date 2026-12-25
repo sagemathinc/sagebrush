@@ -62,5 +62,12 @@ ok(again?.code === "invalid" && a.indexRefs.get(`${x}:1`) === r1.seq, "releasing
 const r2 = await send(await op(8, [], [{ address: x, add: 2 }]));
 ok(Number.isInteger(r2?.seq) && !live(x, 1) && !live(x, 2) && live(y, 3), "x's add 2 released: both of x's adds ended, y's untouched");
 
+// a message sent again after a refusal (its answer lost): the same answer, and what was sealed after the refused op isn't taken
+const three = [await op(9, [x], []), await op(10, [], [{ address: x, add: 99 }]), await op(11, [x], [])], shape = (l) => l.map((o) => (Number.isInteger(o.seq) ? "seq" : o.code ?? "undecided")).join();
+const first = await s.sealedOps(a, device, three), same = await s.sealedOps(a, device, three);
+ok(shape(first) === "seq,invalid,undecided" && JSON.stringify(same) === JSON.stringify(first) && a.devices.get(device).next_dseq === 11, "[accepted, refused, one more] sent twice: the same answer, the last one undecided: " + JSON.stringify(same));
+const later = await s.sealedOps(a, device, [three[2]]), past = await s.sealedOps(a, device, [three[1], three[2], await op(12, [], [])]);
+ok(shape(later) === "seq" && shape(past) === "invalid,seq,seq", "sent alone it is taken; and an old refusal with one accepted since doesn't stop a new one: " + shape(past));
+
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
