@@ -74,9 +74,9 @@ def _place(n, p, type):
         picked, other = (_shares(k, Fraction(0), n) for k in (near, near + 1))
         return _Place(picked, None if picked == other else other, type, p, n)  # [168]
     whole = _shares_if_whole(near, n, type)
-    if type != 7 and away <= SURELY_ROUNDING * near and not (above and type == 3):
-        return _Place(whole, None, type, p, n)  # [160] [167]
-    return _Place(between, None if whole == between else whole, type, p, n)  # [161] [169]
+    if type != 7 and not above and away <= SURELY_ROUNDING * near:
+        return _Place(whole, None, type, p, n)  # [167]
+    return _Place(between, None if whole == between else whole, type, p, n)  # [161] [169] [173]
 
 
 def _shares_if_whole(k, n, type):
@@ -213,7 +213,7 @@ def _percent_names(probs, given, call, sess):
     else:
         texts = [_percent_text(percent, digits) for percent in percents]
     penalty = sess.options["scipen"]
-    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [173]
+    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [176]
         raise NotSupported(f"names for quantile() under options(scipen = {penalty}) (names = FALSE leaves them out)")
     texts = iter(texts)
     return ["" if _missing(p) else next(texts) + "%" for p in probs]  # [27]

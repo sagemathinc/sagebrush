@@ -132,7 +132,14 @@ def _grid_bits(values):
 # vector first: a list (9) and a number (32) more, and so are strings that IQR() reads as numbers.  Strings that are sorted
 # as such need no more than numbers, their keys apart, which sort_strings() reserves.  Complex numbers are
 # sorted by pairs (80 bytes and two numbers), beside the same.  For each probability: the number and its percentage, the
-# latter as a decimal, rounded, and as text, each in a list.
+# latter as a decimal, rounded, and as text, each in a list: PROB_BYTES, for probabilities near 1.
+# The percentages of small ones are longer (_small_bytes).  Let every probability but 0 be 2**-q or more in size.  Its
+# percentage, a double no smaller, is m / 2**t with m below 2**53 and t at most q + 52, and never above 1074.  As a decimal
+# that has the digits of m * 5**t, at most 53 * 0.302 + 0.699 * t + 1, so 0.7 * q + 54 (the most there is are 767, for a full m
+# and t = 1074; for 5e-324, whose q is 1074, 751).  A digit takes a byte in lib/_pydecimal.py, 8 bytes for 19 in CPython's
+# own decimal.  Its text without an exponent has up to 0.302 * q + 1 zeros after the point and is held twice, without and with
+# its "%"; from 100 probabilities on a form with an exponent is taken before it gets that long.  Together that is 1.31 * q bytes
+# beside the 54 digits, which PROB_BYTES holds: 4 / 3 for each of the q are reserved, at most 1,432.
 SAMPLE_BYTES = 64
 LIST_SAMPLE_BYTES = 112
 COMPLEX_SAMPLE_BYTES = 224
@@ -149,11 +156,17 @@ def _sample_bytes(x):
     return each * n + _made(x)
 
 
+def _small_bytes(probs):
+    """What each percentage can hold beyond PROB_BYTES, by the smallest probability given that isn't 0."""
+    sizes = (abs(p) for data in _numbers(probs) for p in data if p is not None and p == p and p != 0)
+    return 4 * max(0, 1 - math.frexp(min(sizes, default=1.0))[1]) // 3
+
+
 def _reserve_quantile(args):
     x, probs = _arg(args, "x"), _arg(args, "probs")
     p = 5 if probs is None else _cells(probs)
     kind = x.type if isinstance(x, RVector) and x.type in ("character", "complex") else "double"
-    return mem.reserve(p, kind, extra_bytes=_sample_bytes(x) + PROB_BYTES * p + CALL_BYTES)
+    return mem.reserve(p, kind, extra_bytes=_sample_bytes(x) + (PROB_BYTES + _small_bytes(probs)) * p + CALL_BYTES)
 
 
 def _reserve_iqr(args):

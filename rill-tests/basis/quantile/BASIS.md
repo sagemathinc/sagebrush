@@ -285,7 +285,7 @@ Written 2026-12-25 08:59:01 UTC, before the code of these rows. The source of ro
 | 157 | r = k: whole, for every type. Type 7 otherwise: not whole | Point 1 ("as now"; "Type 7 stays as it is"). Page, Usage: fuzz 0 for type 7 **Round 20: for type 7 with d up to 2 e k replaced by row 169** |
 | 158 | Type 3, r just above an even k, d up to 6 e k: refused, unless x[k] and x[k+1] are equal | Point 1 and "Decision at the exchange": no source for either answer |
 | 159 | r below k, types other than 7: d up to 2 e k whole; d above 6 e k not whole; between them open (row 161). For k = 0 there is no zone: the limits are 0, and all ranks are the first observation anyway | Point 1. Derivation there: three roundings and a comparison, each at most e/2 of the size, give 2 e k; the page's fuzz of 4 e on top gives 6 e k. Page, Arguments, fuzz **Round 19: replaced by row 167** |
-| 160 | r above k: types 1 and 2 not whole, x[k+1]; type 3 likewise, but see row 158 (at an odd k both answers are x[k+1]). Types 4, 5, 6, 8, 9: d up to 2 e k whole; above 6 e k not whole; between them open | Point 1. Page: floor(np + m) is protected, and g = 0 is asked for exactly |
+| 160 | r above k: types 1 and 2 not whole, x[k+1]; type 3 likewise, but see row 158 (at an odd k both answers are x[k+1]). Types 4, 5, 6, 8, 9: d up to 2 e k whole; above 6 e k not whole; between them open | Point 1. Page: floor(np + m) is protected, and g = 0 is asked for exactly **Round 22: the sentence on types 4, 5, 6, 8, 9 is replaced by row 173** |
 | 161 | Open: the answers as if whole and as if not are both worked out. Given if both fall on the same observation or come out as the same double; for types 4, 5, 6, 8, 9 also if both are finite and differ by at most 2^-40 of the smaller of their sizes. What is given is the answer as if not whole, the exact interpolation. Else refused | Point 1. "The same value" is read as the same double, since that is what the caller gets: then both readings give this very result **Round 21: an answer of exactly 0: row 172** |
 | 162 | Quartiles are never open: with p = 1/4, 1/2 or 3/4, t is a whole number or at least 1/16 away from one. So IQR() and summary() meet no refusal here | Derivation from row 3: a and b are multiples of 1/8 and 1/4 for types 1 to 7 and 9, so t is a multiple of 1/16; for type 8 t = n/4 + 5/12, n/2 + 1/2 or 3 n/4 + 7/12, whole or at least 1/12 away **Round 20: written out type by type in row 171** |
 | 163 | A fuzz from the caller: not one number, missing, infinite, below 0: an error. Equal to the type's own default (0 for type 7, else 4 e): as if not given. Any other: refused | Point 2; row 78a |
@@ -320,10 +320,25 @@ Written 2026-12-25 11:30:29 UTC, before the code of this row. The source is ANSW
 |---|---|---|
 | 172 | In place of row 170, and added to row 161, types 4 to 9: if one of the two answers is exactly 0 and both are finite, they count as agreeing, so the exact interpolation is given. "Exactly 0" is asked of the exact answer, before it is rounded. Complex numbers part by part, as in row 164. With one answer 0 and the other infinite: refused, as before. Type 2 isn't among these types: refused, as before | "After round 20". Derivation: with x[k] = 0 the interpolation is d x[k+1] above k and d x[k-1] below it, and it is open only for d up to 6 e k (2 e k for type 7). So it is at most 6 e k of the neighbour: rounding on the data's own scale, for every scale alike. It is the page's definition for the probability as stored |
 
-## Row added when quantile() joined Rill
+# Round 22: just above a whole number, types 4, 5, 6, 8, 9
 
-Written 2026-12-25 06:42 UTC, together with the code; it was row 157 until round 18 took that number, and row 169 until round 20 did. It only refuses, and gives no result of its own.
+Written 2026-12-25 13:01:00 UTC, before the code of these rows. The source is ANSWERS.md, "After round 21, third repair for the pull request"; R was not asked. t, r, k, d, e as in round 18.
 
 | Nr | Step | Basis |
 |---|---|---|
-| 173 | options(scipen =) and the names. scipen of 0: nothing changes. Above 0: the names stand if none of them has an exponent, else they are refused. Below 0: refused. Without names (names = FALSE, or only missing probabilities) scipen plays no part. OutDec needs no step: Rill's options() refuses any other mark than "." | Page options, scipen: "Positive values bias towards fixed and negative towards scientific notation". So a name without an exponent stays the same above 0, whether the names follow the option or not. Neither that page nor the page quantile says whether they follow it, so the other cases are refused |
+| 173 | In place of the last sentence of row 160. Types 4, 5, 6, 8, 9, r above k: d up to 6 e k open, beyond that not whole. Open means as in rows 161 and 172: x[k] and the exact interpolation are both worked out; the interpolation is given if they agree, else refused. r below k stays (row 167): whole up to 2 e k, open up to 6 e k. Types 1, 2, 3 and 7 and r = k stay | Point 1. Page, Arguments, fuzz, and Types: floor(np + m) is protected, which does nothing above k, and gamma = 0 is asked of the rest exactly. That the rest is only rounding can't be told from the number. The recorded answers go both ways: 3 for `quantile(c(1, 2, 3, Inf), 0.75 + 2^-53, type = 4)`, Inf at 70% for `quantile(c(1:7, Inf, Inf, Inf), seq(0, 1, 0.1), type = 4)` |
+| 174 | Row 171 holds under row 173: the limit above k is still 6 e k, and a quartile is whole with r = k or at least 1/16 away. So no quartile is refused | Derivation in row 171 |
+
+Added 2026-12-25 13:06:19 UTC, after the code and its first test run; no change of the code. The help page quantile was opened again then: its text on fuzz is as row 173 has it.
+
+| Nr | Step | Basis |
+|---|---|---|
+| 175 | `quantile(c(1:7, rep(Inf, 76)), 0.08, type = 8)` is on the text's list of refusals, but by the text's own rule it is 7: t = 7 + 0.625 * 2^-52, the doubles above 7 are 4 * 2^-52 apart, so r = 7 = k, whole by row 157. The rule is followed, not the example | Point 1: "r above k" and "r = k is whole"; derivation on the left. QUESTIONS.md 11 |
+
+## Row added when quantile() joined Rill
+
+Written 2026-12-25 06:42 UTC, together with the code; it was row 157 until round 18 took that number, row 169 until round 20 did, and row 173 until round 22 did. It only refuses, and gives no result of its own.
+
+| Nr | Step | Basis |
+|---|---|---|
+| 176 | options(scipen =) and the names. scipen of 0: nothing changes. Above 0: the names stand if none of them has an exponent, else they are refused. Below 0: refused. Without names (names = FALSE, or only missing probabilities) scipen plays no part. OutDec needs no step: Rill's options() refuses any other mark than "." | Page options, scipen: "Positive values bias towards fixed and negative towards scientific notation". So a name without an exponent stays the same above 0, whether the names follow the option or not. Neither that page nor the page quantile says whether they follow it, so the other cases are refused |
