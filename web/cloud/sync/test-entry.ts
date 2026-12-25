@@ -256,6 +256,10 @@ export default {
       const hash = await accountHash(url.searchParams.get("account") ?? "");
       return Response.json(await env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)).testIndex(await req.json()));
     }
+    // (tests only: a feed of the account's object `name`, its headers the test's, as the route would hand it on (feed.ts))
+    if (url.pathname === "/__test/feed") {
+      return env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName(url.searchParams.get("name") ?? "")).fetch(req);
+    }
     // (tests only: an account disabled, as the admin action will: core's disableAccount, with this service's hooks)
     if (url.pathname === "/__test/disable") {
       try {

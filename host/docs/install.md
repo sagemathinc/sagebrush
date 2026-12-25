@@ -44,7 +44,8 @@ installs nothing). `install.sh`:
    relies on HTTPS for this first download; `SB_REQUIRE_SIGNATURE=1` refuses instead;
 3. downloads this platform's executable, and refuses it unless its sha256 and size are the ones in the manifest's own
    entry for this platform (another entry naming the same bytes doesn't count);
-4. runs `sagebrush-host install --update-url $B` with the options given (`--dir`, `--name`, `--no-start`, `--now`,
+4. runs `sagebrush-host install --update-url $B --channel C`, C being the channel the signed manifest names (`dev` or
+   `stable`: "Releases" below), with the options given (`--dir`, `--name`, `--no-start`, `--now`,
    `--wait SECONDS`, `--allow-downgrade`, `--new-path`, and the host's own, below); a relative `--dir` or `--work` is from the folder `install.sh` was run in. That starts the
    service, waits until the host itself answers, and only then says "Started" and prints a pairing link: open it in the
    browser to pair (the pairing is in the `#fragment`, so it never reaches a server). If the host doesn't come up it says
@@ -125,6 +126,12 @@ only on the host's computer, by its user (the admin endpoint below), never from 
 run in a terminal (`sagebrush-host run`) it prints one there. Whoever gets a link, or reads the host's `state/` folder, can
 reach every conversation: think of `pair` that way when an agent on that computer asks to run it.
 
+**Ending a pairing.** A browser that shouldn't reach this host any more (a computer you no longer have, say) is removed in
+another browser: the host's page, under Details, Paired with. With no other browser left, on the host itself:
+`sagebrush-host browsers` lists them, each with a code, and `sagebrush-host browsers remove CODE` ends that one's pairing.
+Either way it's disconnected at once, the notebooks only it uses end, and it has to be paired again to come back. Agents'
+work that runs goes on.
+
 **The port.** At its first start a host picks a free port on 127.0.0.1 (from 20000 to 32767, below the ones the system
 uses for outgoing connections), and keeps it in `state/loopback-port.json`: restarts, upgrades and reboots don't change
 it, so paired browsers find the host again. `--port N` chooses it instead, and is kept too. If the port is taken when
@@ -197,7 +204,8 @@ The last line waits for the host to come up, and prints its pairing link. (`sage
 `--network host` (Linux) is needed for a browser on the computer, or an ssh forward to it, to reach the host: it listens on
 127.0.0.1 only, and `-p` can't reach a container's own 127.0.0.1. It also lets the agents in the container reach what
 listens on the computer's 127.0.0.1. With a relay it isn't needed: leave it out, add `-e SB_RELAY_TOKEN`, and put `--relay
-wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too.
+wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too, and
+`--channel stable` where `$B` is stable's folder (without it a host follows dev).
 
 The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
 only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`, and runs it again after exit 75.
@@ -216,8 +224,14 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
   a key statement, and just before an upgrade switches to it); one whose signer was revoked, whose manifest expired
   or that's for another channel is removed instead. The real guard is the protection of the environment that
   holds the active key (required reviewers, a signing job that runs nothing but OpenSSL).
-- **Channels and expiry:** a manifest names its channel (dev or stable) and a `valid_until`; a host refuses the other
-  channel's manifests, and expired ones. Releases are re-signed before they expire (`sign.sh manifest DIR --renew
+- **Channels:** a manifest names its channel, dev or stable, and a host refuses the other channel's. Which one a host
+  follows is its install's, not its program's: `install.sh` passes on the channel its signed manifest names, `install
+  --channel` keeps it in `config.json`, and only another install changes it, never a manifest, a page or a paired
+  browser. One with none (from before installs said it) follows dev. To change a host's channel, run the other channel's
+  install line on it. The running host needs no restart for that, and drops a version it had downloaded from the channel
+  before. From dev to stable, stable's version may be older than the one running: then the install is refused and the
+  host stays on dev. Run the same line again once stable has that version or a newer one, or add `--allow-downgrade`.
+- **Expiry:** a manifest names a `valid_until` too, and a host refuses an expired one. Releases are re-signed before they expire (`sign.sh manifest DIR --renew
   DAYS`: the same release, a new validity), so a replayed old manifest, or a host frozen on one by someone between it
   and the site, shows up as "expired" instead of "up to date".
 - **Downloading:** a minute after it starts, then hourly, the host checks the key statement, then the manifest, refuses
