@@ -24,13 +24,13 @@ export async function slowLine(port, path, say, { rate = 0, headers = {}, host =
   me.closed = new Promise((r) => s.once("close", r)); me.closed.then(() => { me.gone = true; });
   // (the answer to the upgrade, whatever the rate; then what it says, as a client does)
   const answered = new Promise((r) => { up = r; });
-  s.on("readable", () => { let b; while (up && (b = s.read())) take(b); });
+  let owed = 0;
+  s.on("data", (b) => { owed -= b.length; take(b); if (!up && owed <= 0) s.pause(); });
   await Promise.race([answered, me.closed]);
   const mask = Buffer.from([1, 2, 3, 4]), body = Buffer.from(say);
   s.write(Buffer.concat([Buffer.from([0x81, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]))]));
-  // (paused, and read by hand: `rate` a second, in steps of 20 ms)
-  let owed = 0;
-  const t = setInterval(() => { if (me.gone) clearInterval(t); owed = Math.min(owed + me.rate / 50, me.rate / 5); while (owed >= 1) { const b = s.read(Math.min(Math.floor(owed), s.readableLength) || undefined); if (!b) break; owed -= b.length; take(b); } }, 20);
+  // (`rate` a second: paused whenever it has had its share, so nothing piles up on this side)
+  const t = setInterval(() => { if (me.gone) clearInterval(t); owed = Math.min(owed + me.rate / 50, me.rate / 5); if (owed > 0) s.resume(); }, 20);
   s.on("end", () => s.destroy());
   me.end = () => { clearInterval(t); s.destroy(); };
   return me;

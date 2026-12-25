@@ -52,8 +52,10 @@ export const HOST_RELAY_LIMITS: Limits = {
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
 type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string };
-type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number };
-type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; origin: string; by?: number; pipe: string };
+type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest };
+type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; origin: string; by?: number; pipe: string; rest?: Rest };
+// (`rest`: the pipe is over and this side, state closed, still gets what waits for it; then it's closed with this)
+type Rest = { code: number; reason: string };
 type Att = HostAtt | ConnAtt | AcceptAtt;
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -66,6 +68,8 @@ const close = (ws: WebSocket | undefined, code: number, reason: string) => { try
 /** the bytes that wait for a socket's peer to read: only the portable server's sockets say (0 on Cloudflare) */
 const waits = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmount ?? 0;
 const SLOW = "too much waiting for a reader";
+/** how often one that still gets the rest of an ended pipe is looked at */
+const REST_MS = 500;
 
 export class HostRelay extends DurableObject<HostRelayEnv> {
   L: Limits = HOST_RELAY_LIMITS;
@@ -79,6 +83,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   /** a socket of any kind that isn't closed */
   anyLive() { return this.ctx.getWebSockets().some((w) => this.att(w).state !== "closed"); }
   registered() { return this.live("host").find((w) => this.att(w).state === "registered"); }
+  /** sides of ended pipes that still get what waits for them (never on Cloudflare: `waits`) */
+  resting() { return [...this.ctx.getWebSockets("connect"), ...this.ctx.getWebSockets("accept")].filter((w) => (this.att(w) as ConnAtt | AcceptAtt).rest); }
+  /** …let go of without the rest */
+  drop(w: WebSocket) { this.set(w, { ...(this.att(w) as ConnAtt), rest: undefined }); (w as unknown as { dropNow(): void }).dropNow(); }
   clientOf(pipe: string) { return this.live("connect").find((w) => (this.att(w) as ConnAtt).pipe === pipe); }
   hostSideOf(pipe: string) { return this.live("accept").find((w) => { const a = this.att(w) as AcceptAtt; return a.pipe === pipe && a.state === "taken"; }); }
 
@@ -103,6 +111,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       if (a.clientToken === tokenId) { this.pre.delete(c); await this.fail(c, a, 4403, "not admitted: the token was revoked"); }
       else if (a.state === "open" && (any || a.hostToken === tokenId)) await this.endPipe(a.pipe!, 4403, "not admitted: the host's token was revoked");
     }
+    for (const w of this.resting()) { const a = this.att(w) as ConnAtt; if (any || a.clientToken === tokenId || a.hostToken === tokenId) this.drop(w); }
   }
 
   /** this host's row under a token being taken out (dropToken): a registration waits for it before it writes the row */
@@ -130,10 +139,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
    *  admitted (it signed out), or any session of an account (its password was reset), an account's registrations and
    *  pipes (it was disabled), or all (the relay was turned off) */
   async end(which: Ending, reason: string) {
-    for (const w of [...this.live("host"), ...this.live("connect")]) {
+    for (const w of [...this.live("host"), ...this.live("connect"), ...this.resting()]) {
       const a = this.att(w) as HostAtt | ConnAtt, c: Partial<ConnAtt> = a.k === "connect" ? a : {};
       const its = which === "all" || ("session" in which ? c.sid === which.session : "sessionsOf" in which ? c.session === which.sessionsOf : (a.account ?? c.session) === which.account);
-      if (its) await this.fail(w, a, 4403, reason);
+      if (its) { if ((a as ConnAtt).rest) this.drop(w); else await this.fail(w, a, 4403, reason); }
     }
   }
   /** When the session behind a socket ends, in ms; null: it has ended; undefined: no session, or not a self-hosted site */
@@ -393,29 +402,39 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (!waits(to)) return;
     const all = this.pipesWaiting();
     if (all.reduce((t, x) => t + x.w, 0) > this.L.bufferedBytesPerId) void this.endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).pipe, 4413, SLOW);
-    const due = this.readers.due(to);
-    if (due !== null && !this.watched) { this.watched = true; void this.arm(due); }
+    if (this.readers.due(to) !== null && !this.watched) { this.watched = true; void this.arm(this.look()); }
   }
+  /** when a reader is looked at next: often enough that one that stopped is given up soon after its time */
+  look(now = Date.now()) { return now + this.L.stalledMs / 4; }
   /** an alarm is set for a reader that may have stopped */
   watched = false;
   /** the pipes with something waiting for either side */
   pipesWaiting(): { pipe: string; w: number }[] {
     const by = new Map<string, number>();
-    for (const s of [...this.live("connect"), ...this.live("accept")]) { const p = (this.att(s) as ConnAtt | AcceptAtt).pipe, w = p ? waits(s) : 0; if (p && w) by.set(p, (by.get(p) ?? 0) + w); }
+    for (const s of [...this.live("connect"), ...this.live("accept"), ...this.resting()]) { const p = (this.att(s) as ConnAtt | AcceptAtt).pipe, w = p ? waits(s) : 0; if (p && w) by.set(p, (by.get(p) ?? 0) + w); }
     return [...by].map(([pipe, w]) => ({ pipe, w }));
   }
 
   /** End a pipe: both its sides (every accept socket for it, taken or pending) closed with `code` when it's one a peer
-   *  may see (4000-4999), else 1000; `from`, the side that caused it, gets `code` itself (1009 for its own frame). */
-  async endPipe(pipe: string, code: number, reason: string, from?: WebSocket) {
+   *  may see (4000-4999), else 1000; `from`, the side that caused it, gets `code` itself (1009 for its own frame).
+   *  `rest`: one side closed by itself, and the other gets what still waits for it first. It counts in this host's limit
+   *  until then, and is given up as ever when it takes nothing (alarm). */
+  async endPipe(pipe: string, code: number, reason: string, from?: WebSocket, rest = false) {
+    for (const w of this.resting()) if ((this.att(w) as AcceptAtt).pipe === pipe) this.drop(w);
     const c = this.clientOf(pipe);
     const hs = this.live("accept").filter((w) => (this.att(w) as AcceptAtt).pipe === pipe);
     const ca = c ? (this.att(c) as ConnAtt) : null;
     const cc = code >= 4000 && code < 5000 ? code : 1000;
     // (a side with much waiting is let go of at once, without the code: a close would first wait for it to read it all)
-    const end = (w: WebSocket, k: number) => { if (waits(w) > this.L.stalledBytes) (w as unknown as { dropNow(): void }).dropNow(); else close(w, k, reason); };
+    let more = false;
+    const end = (w: WebSocket, k: number) => {
+      if (waits(w) <= this.L.stalledBytes) close(w, k, reason);
+      else if (rest && w !== from) { this.set(w, { ...(this.att(w) as AcceptAtt), rest: { code: k, reason } }); more = true; }
+      else this.drop(w);
+    };
     if (c && ca) { this.set(c, { ...ca, state: "closed" }); end(c, c === from ? code : cc); }
     for (const h of hs) { const ha = this.att(h) as AcceptAtt; this.set(h, { ...ha, state: "closed" }); end(h, h === from ? code : ha.state === "taken" ? cc : 4408); }
+    if (more) await this.arm(Date.now() + REST_MS);
     if (ca?.account && ca.openedAt) this.meter(ca.account, ca.up ?? 0, ca.down ?? 0);
     // (always by prefix: a pipe's held messages go with it, whatever its counts say)
     const held = await this.ctx.storage.list({ prefix: `h:${pipe}:` });
@@ -441,7 +460,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (a.k === "host") { this.set(ws, { ...a, state: "closed" }); return; }
     if (a.k === "accept" && a.state !== "taken") { this.set(ws, { ...a, state: "closed" }); return; }
     const pipe = a.k === "accept" ? a.pipe : a.pipe;
-    if (pipe) await this.endPipe(pipe, code, String(reason ?? "").slice(0, 120));
+    if (pipe) await this.endPipe(pipe, code, String(reason ?? "").slice(0, 120), ws, true);
     else this.set(ws, { ...a, state: "closed" } as Att);
   }
 
@@ -457,7 +476,15 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     this.watched = false;
     for (const w of this.ctx.getWebSockets()) {
       const a = this.att(w);
-      if (a.state === "closed") continue;
+      if (a.state === "closed") {
+        const r = (a as AcceptAtt).rest;
+        if (!r) continue;
+        // (so little waits that an ordinary close can bring it; or it stopped reading)
+        if (waits(w) <= this.L.stalledBytes) { this.set(w, { ...(a as AcceptAtt), rest: undefined }); close(w, r.code, r.reason); }
+        else if ((this.readers.due(w, now) ?? Infinity) <= now) this.drop(w);
+        else next = Math.min(next, now + REST_MS);
+        continue;
+      }
       // (on a self-hosted site, a pipe ends with the session that admitted it, looked at again when it's due to end)
       const end = a.k === "connect" && a.state === "open" ? this.sessionEnd(a) : undefined;
       if (end === null) { await this.endPipe((a as ConnAtt).pipe!, 4403, "not admitted: the session ended"); continue; }
@@ -469,7 +496,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
         // (a side that stopped reading: none is known on Cloudflare)
         const h = this.hostSideOf(a.pipe!), stop = Math.min(...[w, h].map((s) => (s && this.readers.due(s, now)) ?? Infinity));
         if (stop <= now) await this.endPipe(a.pipe!, 4413, SLOW);
-        else if (stop !== Infinity) { this.watched = true; next = Math.min(next, stop); }
+        else if (stop !== Infinity) { this.watched = true; next = Math.min(next, stop, this.look(now)); }
         continue;
       }
       if (a.by === undefined) continue;

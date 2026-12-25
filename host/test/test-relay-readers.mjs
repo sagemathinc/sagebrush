@@ -37,6 +37,14 @@ const MiB = 2 ** 20, D = DEFAULTS.relay;
   w = 1001;
   ok(!at && R.sent(s, 1, 9100), "more than bufferedBytes: too much at once");
 }
+{
+  // (what it took between two sends counts from when it's looked at)
+  let w = 0;
+  const R = new Readers(() => ({ stalledBytes: 100, stalledMs: 1000, bufferedBytes: 1000 }), () => w), s = {};
+  w = 500; R.sent(s, 500, 0);
+  w = 400;
+  ok(R.due(s, 900) === 1900 && R.due(s, 1500) === 1900, "it took something with nothing more sent: its time starts again", R.due(s, 1500));
+}
 ok(D.bufferedBytes > MAX_TEXT + (MAX_TEXT / 60_000 + 1) * 64, "the channel's largest message, sealed, fits in what may wait for one reader");
 
 // ---- the relay
@@ -56,10 +64,13 @@ const send = (hs, bytes) => { const m = new Uint8Array(60_000); let n = 0; for (
 await Promise.all([
   (async () => {
     // (the line's own buffers take some megabytes: the rest waits at the relay for seconds, far over stalledMs)
-    const L = relay({ stalledMs: 1000 }), H = await hostAt(L), p = await H.pipe(4 * MiB), t0 = Date.now();
+    const L = relay({ stalledMs: 1500 }), H = await hostAt(L), p = await H.pipe(2 * MiB), t0 = Date.now();
     const n = send(p.hs, 16 * MiB);
+    let much = 0;
+    const look = setInterval(() => { if (L.stats().waiting > D.stalledBytes) much = Date.now() - t0; }, 50);
     ok(await until(() => p.c.bytes >= n || p.c.gone, 30_000) && p.c.bytes === n && !p.hs.closeInfo, "a message of 16 MiB to a slow reader arrives whole", { bytes: p.c.bytes, n, close: p.hs.closeInfo, ms: Date.now() - t0 });
-    ok(Date.now() - t0 > 2500, "(it took longer than a reader may take nothing)", Date.now() - t0);
+    clearInterval(look);
+    ok(much > 2000, "(much waited at the relay for longer than a reader may take nothing)", much);
     p.c.end(); H.h.c.close();
   })(),
   (async () => {
@@ -69,6 +80,22 @@ await Promise.all([
     ok(c.code === 4413 && ms >= 1400 && ms < 8000 && L.stats().pipes === 0, "a reader that takes nothing: the pipe ends after stalledMs (4413)", { c, ms, stats: L.stats() });
     p.c.rate = 64 * MiB;
     ok(await until(() => p.c.gone, 5000) && p.c.bytes < n, "…and what waited for it is let go of, not kept until it reads", p.c.bytes);
+    H.h.c.close();
+  })(),
+  (async () => {
+    // (the sender is done and closes: the reader gets the rest, then the close; the pipe counts until then)
+    const L = relay(), H = await hostAt(L), p = await H.pipe(4 * MiB), n = send(p.hs, 16 * MiB);
+    await sleep(300); p.hs.close(4001, "done");
+    ok((await p.hs.closed) && await until(() => L.stats().waiting > D.stalledBytes, 2000) && L.stats().pipes === 1, "a sender closes while much waits: the pipe stays for the reader", L.stats());
+    ok(await until(() => p.c.gone, 20_000) && p.c.bytes === n && p.c.code === 4001 && L.stats().pipes === 0, "…which gets the whole message, then the sender's close", { bytes: p.c.bytes, n, code: p.c.code, stats: L.stats() });
+    H.h.c.close();
+  })(),
+  (async () => {
+    const L = relay({ stalledMs: 1500 }), H = await hostAt(L), p = await H.pipe(0), n = send(p.hs, 16 * MiB);
+    await sleep(300); p.hs.close(4001, "done"); const t0 = Date.now();
+    ok(await until(() => !L.stats().pipes, 8000) && Date.now() - t0 > 800, "…and one that takes nothing is given up, though the sender is gone", Date.now() - t0);
+    p.c.rate = 64 * MiB;
+    ok(await until(() => p.c.gone, 5000) && p.c.bytes < n, "…what waited for it is let go of", p.c.bytes);
     H.h.c.close();
   })(),
   (async () => {

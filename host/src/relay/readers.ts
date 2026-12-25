@@ -5,7 +5,8 @@
 //   - more than stalledBytes wait for it, and it took nothing for stalledMs; or
 //   - more than bufferedBytes wait for it, more than one such message.
 // (stalledMs is long since what waits here moves only when the system's own send buffer, of some megabytes, has room
-// again: on a very slow line that's many seconds apart, though the reader reads all the time.)
+// again: on a very slow line that's many seconds apart, though the reader reads all the time. One far below 200 kbit/s
+// can still look stopped for all of stalledMs, and is given up.)
 // (What waits for all the pipes of one host together is limited by the relays themselves: bufferedBytesPerId.)
 import type { DEFAULTS } from "../defaults.ts";
 

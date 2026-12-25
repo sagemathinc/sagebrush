@@ -59,7 +59,7 @@ export type RelayOptions = {
 };
 
 type Reg = { ws: Sock; pub: Uint8Array; account: string };
-type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean };
+type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string } };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
@@ -109,6 +109,16 @@ export function startRelay(o: RelayOptions) {
     try { o.meter?.({ account: p.account, id: p.id, up: p.up, down: p.down, openedAt: p.openedAt, closedAt: Date.now() }); } catch {}
   }
 
+  /** One side closed by itself: the other gets what still waits for it, then the close.  Until then the pipe stays, so it
+   *  counts in every limit, and a reader that takes nothing is given up as ever. */
+  function left(p: Pipe, by: Sock, code: number, reason: string) {
+    const to = by === p.client ? p.host : p.client;
+    if (!p.rest && to && waits(to) > L.stalledBytes) p.rest = { code, reason };
+    else endPipe(p, code, reason);
+  }
+  /** …which is when so little waits that an ordinary close can bring it */
+  const rested = (p: Pipe) => { if (p.rest && waiting(p) <= L.stalledBytes) endPipe(p, p.rest.code, p.rest.reason); };
+
   const waits = (s: Sock) => s.getBufferedAmount();
   const readers = new Readers<Sock>(() => L, waits);
   const waiting = (p: Pipe) => waits(p.client) + (p.host ? waits(p.host) : 0);
@@ -130,6 +140,7 @@ export function startRelay(o: RelayOptions) {
   const sweep = setInterval(() => {
     const now = Date.now();
     for (const p of [...pipes.values()]) {
+      rested(p);
       if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
       else if ([p.client, p.host].some((s) => s && (readers.due(s, now) ?? Infinity) <= now)) endPipe(p, 4413, SLOW);
     }
@@ -248,7 +259,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         if (d.kind === "accept") {
-          if (d.p) { if (!d.p.done) forward(d.p, d.p.client, m, false); return; }
+          if (d.p) { if (!d.p.done && !d.p.rest) forward(d.p, d.p.client, m, false); return; }
           accept(ws, d, m);
           return;
         }
@@ -261,7 +272,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         const p = d.p;
-        if (!p || p.done) return;
+        if (!p || p.done || p.rest) return;
         if (p.host) { forward(p, p.host, m, true); return; }
         // (before the host accepts: held, within heldBytes; a copy, as Bun may reuse the buffer)
         p.heldBytes += size(m);
@@ -280,8 +291,9 @@ export function startRelay(o: RelayOptions) {
           if (d.id && hosts.get(d.id)?.ws === ws) { hosts.delete(d.id); log(`host ${d.id} gone`); }
           return;
         }
-        if (d.p) endPipe(d.p, code, String(reason ?? "").slice(0, 120));
+        if (d.p) left(d.p, ws, code, String(reason ?? "").slice(0, 120));
       },
+      drain(ws) { const d = ws.data; if (d.kind !== "host" && d.p) rested(d.p); },
     },
   });
 
@@ -289,8 +301,8 @@ export function startRelay(o: RelayOptions) {
     origin,
     port: server.port as number,
     url: `ws://${o.hostname ?? "127.0.0.1"}:${server.port}`,
-    /** what the relay holds now: counts only */
-    stats: () => ({ hosts: hosts.size, pipes: pipes.size, conns }),
+    /** what the relay holds now: counts only (waiting: the bytes that wait for a reader) */
+    stats: () => ({ hosts: hosts.size, pipes: pipes.size, conns, waiting: [...pipes.values()].reduce((t, p) => t + waiting(p), 0) }),
     has: (id: string) => hosts.has(id),
     stop() { clearInterval(sweep); server.stop(true); },
   };

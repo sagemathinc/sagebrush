@@ -249,12 +249,27 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   ok(await until(() => stopped.c.gone, 5000) && stopped.c.bytes < n, "…and what waited for it is let go of", stopped.c.bytes);
   ok(await until(() => slow.c.bytes >= n || slow.c.gone, 30_000) && slow.c.bytes === n && slow.a.code === null && Date.now() - t0 > 2500, "a message of 16 MiB to a slow client arrives whole, though it takes longer than that", [slow.c.bytes, n, slow.a.code, Date.now() - t0]);
   slow.c.end();
-  // (five that read nothing, 18 MiB each: over the 64 MiB of one host)
+  // (one that read a while, then stopped: its time starts then, and is up soon after)
+  const later = await open(4 * MiB);
+  send(later.a, 18 * MiB); await Bun.sleep(600); later.c.rate = 0; const t1 = Date.now();
+  ok((await later.a.closed(15_000)) === 4413 && Date.now() - t1 < 1.25 * 1500 + 700, "a client that stops after a while: its pipe ends within a quarter more than stalledMs", [later.a.code, Date.now() - t1]);
+  later.c.end();
+  // (the sender is done and closes: the reader gets the rest, then the close)
+  const rest = await open(4 * MiB), m = send(rest.a, 16 * MiB);
+  await Bun.sleep(300); rest.a.ws.close(4001, "done");
+  ok(await until(() => rest.c.gone, 20_000) && rest.c.bytes === m && rest.c.code === 4001, "a sender closes while much waits: the reader gets the whole message, then the close", [rest.c.bytes, m, rest.c.code]);
+  const left = await open(0), k = send(left.a, 16 * MiB);
+  await Bun.sleep(300); left.a.ws.close(4001, "done"); const t2 = Date.now();
+  await Bun.sleep(4000); left.c.rate = 64 * MiB;
+  ok(await until(() => left.c.gone, 5000) && left.c.bytes < k, "…and one that takes nothing is given up, though the sender is gone", [left.c.bytes, k, Date.now() - t2]);
+  // (clients that read nothing, one after another until the 64 MiB of one host are passed; the first has the most.)
   HOST_RELAY_LIMITS.stalledMs = 60_000;
-  const five = []; for (let i = 0; i < 5; i++) five.push(await open(0));
-  for (const p of five) { send(p.a, 18 * MiB); await Bun.sleep(300); }
-  ok(await until(() => five.some((p) => p.a.code === 4413), 10_000) && five.some((p) => p.a.code === null), "over what may wait for one host: the pipe with the most waiting ends, others go on", five.map((p) => p.a.code));
-  for (const p of five) p.c.end();
+  const many = [await open(0)];
+  send(many[0].a, 19 * MiB); await Bun.sleep(300);
+  while (many.length < 12 && !many.some((p) => p.a.code !== null)) { const p = await open(0); many.push(p); send(p.a, 15 * MiB); await Bun.sleep(300); }
+  const codes = many.map((p) => p.a.code);
+  ok(codes.length > 4 && codes[0] === 4413 && codes.slice(1).every((c) => c === null), "over what may wait for one host: the pipe with the most waiting ends, and only that one", codes);
+  for (const p of many) p.c.end();
   H.c.ws.close();
   HOST_RELAY_LIMITS.stalledMs = was;
 }
