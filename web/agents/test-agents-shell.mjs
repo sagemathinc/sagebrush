@@ -174,6 +174,37 @@ try {
     ok("SH-dialog-colour", new Set(colours.map((x) => x[1])).size === 1, "a dialog's main button: one colour in all of them", colours);
   }
 
+  // ---- a phone: what a finger presses, and what lies over the page
+  {
+    const title = "Compare the two zebra puzzles in a table, and say which clue is redundant";
+    await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+    await A.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await seed(A, ["one", title]);
+    await A.go(AGENTS, READY);
+    const small = (q, least) => A.ev(`[...document.querySelectorAll(${JSON.stringify(q)})].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && Math.min(r.width, r.height) < ${least}).map(([e, r]) => (e.id || e.className) + " " + Math.round(r.width) + "x" + Math.round(r.height))`);
+    const tap = async (x, y) => { await A.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await sleep(40); await A.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); };
+    const box = await A.ev(`(() => { const e = document.querySelector('#editor textarea, #editor [contenteditable]'); return { size: parseFloat(getComputedStyle(e).fontSize), plain: e.tagName }; })()`);
+    ok("SH-phone-box", box.plain === "TEXTAREA" && box.size >= 16, "a phone: the plain message box, its words large enough that the page isn't enlarged for them", box);
+    const top = await A.ev(`(() => { const r = (q) => Math.round(document.querySelector(q).getBoundingClientRect().right); return { last: r('.top #chat-close'), box: r('.composer-wrap .composer'), wide: document.scrollingElement.scrollWidth }; })()`);
+    ok("SH-phone-head", Math.abs(top.last - top.box) <= 2 && top.wide <= 390 && !(await small(".top button:not([hidden], #menu)", 30)).length, "…its header's buttons at the right, each large enough", [top, await small(".top button:not([hidden], #menu)", 30)]);
+    await A.ev(`(document.querySelector('#menu').click(), true)`); await sleep(400);
+    const list = await small("#threads .thread, #threads .thread-more, #threads .tnew-host, #side-files-body .ft-row:not(.ft-note), #side-files-body .ft-more, nav.side .sec-hrow > button:not(.sec-h)", 34);
+    ok("SH-phone-list", !list.length, "the chats and files: every row and its button large enough", list);
+    const cut = await A.ev(`(() => { const e = [...document.querySelectorAll('#threads .thread')].find((x) => /zebra/.test(x.textContent)).querySelector('.tname'), s = getComputedStyle(e); return e.scrollWidth > e.clientWidth && s.overflow === 'hidden' && s.textOverflow === 'ellipsis'; })()`);
+    ok("SH-title-cut", cut, "a chat's name longer than its row ends in …", cut);
+    await A.size(390, 420);
+    await A.ev(`(document.querySelector('#side-files-body .ft-more').click(), true)`); await sleep(200);
+    const menu = await A.ev(`(() => { const m = document.querySelector('.ft-menu'), r = m.getBoundingClientRect(); m.scrollTop = 9999; const b = [...m.querySelectorAll('button')].at(-1).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, last: b.bottom, keys: [...m.querySelectorAll('kbd')].filter((k) => k.offsetWidth).length }; })()`);
+    ok("SH-phone-menu", menu.top >= 0 && menu.bottom <= 420 && menu.last <= 420 && !menu.keys, "a file's menu taller than the window scrolls, to its last line, and names no keys", menu);
+    await A.ev(`(document.querySelector('.ft-menu').remove(), true)`);
+    await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+    await tap(384, 700);
+    const after = await A.ev(`({ open: document.body.classList.contains('nav-open'), typing: !!document.activeElement.closest('#editor') })`);
+    ok("SH-phone-beside", !after.open && !after.typing, "the list over the page, a press beside it: it closes, and nothing under it is pressed", after);
+    await A.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await A.size(1400);
+  }
+
   // ---- the account's place, on a site without accounts
   {
     const s = await A.ev(`(() => { const s = document.getElementById('acctslot'); return { hidden: s.hidden, display: getComputedStyle(s).display, h: s.getBoundingClientRect().height, side: s.classList.contains('sbacct-side') }; })()`);

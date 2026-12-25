@@ -53,7 +53,7 @@
   .thread:hover { background: #e8e5db; }
   .thread.on { background: #e2ded2; font-weight: 550; }
   #threads .trow { display: flex; align-items: center; border-radius: 7px; }
-  #threads .trow .thread { flex: 1; min-width: 0; }
+  #threads .trow .thread { flex: 1; min-width: 0; } #threads .thread .tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #threads .trow .thread-more { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 15px; }
   #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: inherit; }
   /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
@@ -382,7 +382,7 @@
   .att-actions button, .composer button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
   button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
   /* (a dialog's main button: one colour in all of them) */
-  body dialog button.primary, body dialog:is(.host-page-dlg, .host-chat-dlg, .sb-hosts-dlg, .sb-drive-dlg) .row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  body dialog button.primary, body dialog:is(.host-page-dlg, .host-chat-dlg, .sb-hosts-dlg, .sb-drive-dlg) .row button.primary, body dialog.sbacct-dlg .sbacct-foot button { background: var(--accent2); border-color: var(--accent2); color: #fff; }
   .att-state { font-size: 13px; color: var(--muted); margin-top: 6px; }
 
   .artifact-card { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 420px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
@@ -505,6 +505,7 @@
     /* (a window too narrow for 180 + 420 + 320 beside an open pane: the chat list becomes the narrow overlay's) */
     body.side-collapsed nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); visibility: hidden; transition: transform .15s, visibility 0s .15s; }
     body.side-collapsed.nav-open nav.side { transform: none; visibility: visible; transition: transform .15s; box-shadow: 0 0 30px #0003; }
+    body.side-collapsed.nav-open nav.side::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; } /* (what lies beside it: side.ts) */
     body.side-collapsed .top #menu { display: inline-grid; }
   }
   /* (the notebook's popups, appended to the body, above the pane: fixed at z-index 20 in full screen and below 900 px) */
@@ -583,6 +584,7 @@
   dialog.arts-dlg h3 { margin: 0 0 8px; font-size: 16px; }
   dialog.arts-dlg .arts-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
   dialog.arts-dlg .arts-item { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; font: inherit; color: inherit; }
+  dialog.arts-dlg.sb-hosts-dlg .arts-item { cursor: default; } @media (max-width: 640px) { dialog.arts-dlg.sb-hosts-dlg .arts-item { grid-template-columns: auto 1fr; } .sb-hosts-dlg .sb-host-acts { grid-column: 1 / -1; justify-self: end; } }
   dialog.arts-dlg .arts-item.on { border-color: var(--accent2, #4a6b49); }
   /* (a host's chats, page/host-chats.ts) */
   dialog.sb-hostchats { width: min(1100px, 96vw); height: min(820px, 92vh); padding: 10px 14px; }
@@ -660,6 +662,7 @@
   @media (max-width: 900px) {
     nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); visibility: hidden; transition: transform .15s, visibility 0s .15s; }
     body.nav-open nav.side { transform: none; visibility: visible; transition: transform .15s; box-shadow: 0 0 30px #0003; }
+    body.nav-open nav.side::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; }
     .top #menu { display: inline-grid; }
     body.has-artifact #artifacts { position: fixed; inset: 0; width: auto; z-index: 20; }
   }
@@ -911,7 +914,7 @@
   .ft-note { cursor: default; color: var(--muted); font-size: 12.5px; font-style: italic; } .ft-note:hover { background: none; }
   .ft-input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent2, #1a73e8); border-radius: 4px; outline: none; }
   .ft-menu { position: fixed; z-index: 60; min-width: 200px; background: var(--bg, #fff); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.16); padding: 4px; }
-  .ft-menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+  .ft-menu { box-sizing: border-box; max-height: calc(100dvh - 8px); overflow-y: auto; } .ft-menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
   .ft-menu button:hover:not(:disabled), .ft-menu button:focus { background: rgba(0,0,0,.06); outline: none; } .ft-menu button:disabled { color: var(--muted); cursor: default; }
   .ft-menu kbd { font: 11.5px system-ui; color: var(--muted); } .ft-menu .ft-ext { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); opacity: .85; } .ft-menu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
   .ft-transfers:empty { display: none; } .ft-transfers { position: sticky; bottom: 0; background: var(--card, #fff); border-top: 1px solid var(--line, #ddd); padding: 4px 8px 6px; z-index: 2; }
@@ -928,6 +931,7 @@
   /* (a place's row: its heading takes the room its buttons leave, cut short rather than pushing them to a line of their
      own (a Cloud volume's "Cloud (mock): Research"); only its status line wraps) */
   .ft-head { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; } .ft-place .ft-name { flex: 0 1 auto; }
+  .ft-place:is(:hover, :focus-within, .sel) .ft-dot.on + .ft-status { display: none; } /* (a connected one's name needs that room beside its buttons) */
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
@@ -1012,6 +1016,7 @@
   .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
   .place-offline { padding: 24px; color: var(--muted); }
   .host-reload, .host-dl { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; }
+  .file-path :is(.host-reload, .host-dl) { font-family: system-ui, sans-serif; }
   .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
   .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
   .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
@@ -1151,6 +1156,39 @@
   @media (max-width: 900px) { #first-note { left: 50%; } body.first .top { align-content: flex-start; } body.first .top #chat-close { visibility: hidden; } }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
+  /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
+     keyboard's */
+  @media (pointer: coarse) {
+    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size) */
+    body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea)) { font-size: 16px !important; }
+  }
+  /* (the list's, where the window is high enough: on a phone on its side the chats and the files need the room themselves) */
+  @media (pointer: coarse) and (min-height: 600px) {
+    body.ui-next nav.side { gap: 4px; } body.ui-next nav.side .sec-hrow { min-height: 38px; }
+    body.ui-next nav.side .sec-hrow > button:not(.sec-h, [hidden]) { min-width: 38px; min-height: 36px; justify-content: center; }
+    body.ui-next nav.side .sec-hrow > .sec-h { min-height: 36px; }
+    body.ui-next #threads .trow .thread { min-height: 40px; } body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 40px; }
+    body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
+    body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
+    body.ui-next :is(#side-board, #side-memory):not([hidden]) { min-height: 40px; }
+    .ft-row:not(.ft-status, .ft-note) { min-height: 36px; } .ft-row .ft-act.ft-more { min-width: 38px; min-height: 36px; } .ft-row .ft-caret { width: 20px; }
+  }
+  @media (pointer: coarse) {
+    .ft-menu button { padding-top: 10px; padding-bottom: 10px; font-size: 15px; } .ft-menu kbd, #send-menu kbd { display: none; }
+    body.ui-next .top button { min-height: 36px; } body.ui-next .top :is(#chat-close, .icon, .sb-find-btn) { min-width: 36px; } body.ui-next .top .sb-find-btn { justify-content: center; }
+    .composer .row #send-mode { min-width: 36px; min-height: 36px; }
+    .tab { min-height: 36px; } .tab-x { min-width: 32px; min-height: 34px; margin-left: -8px; } .pane-head .icon { min-width: 36px; min-height: 36px; }
+    .file-path :is(.mode-toggle, .host-reload, .host-dl) { min-height: 32px; padding: 3px 11px; font-size: 13px; }
+    body.ui-next #log .retry { min-height: 34px; }
+    #reader-list .rl-head button { min-height: 32px; } #reader-list .rl-star { min-width: 36px; min-height: 36px; }
+  }
+  /* (a narrow header's buttons: both rows end at the right) */
+  @media (max-width: 900px) {
+    body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }
+    /* (code wider than the window: it scrolls by itself, its file's name and buttons stay) */
+    .pane-body .file-body:has(> .code-wrap, > .code-view), .pane-body .place-view:has(> .code-wrap, > .code-view) { overflow-x: auto; }
+    #reader-list .rl-head { flex-wrap: wrap; row-gap: 6px; } #reader-list .rl-head > * { white-space: nowrap; }
+  }
 </style>
 </head>
 <body class="agents-host first first-chat">
