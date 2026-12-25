@@ -2280,23 +2280,23 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   return [Ucols, s.slice(0, n), Vcols];
 }
 
-// gkrSVD takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0, 1]]) had
-// 0 for 5.77e-51.  So where S, its singular values of the M x N T (M >= N), spans GRADED or more, they are found again
-// by dbdsqr's iteration (bdsqr), which keeps each one's own digits: [U's columns, S, V's columns].  Of GRADED_COLUMNS
-// columns at most, as this runs outside WebAssembly; null for one to leave as it is.
+// gkrSVD, which takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
+// 1]]) had 0 for 5.77e-51.  So where its singular values span GRADED or more, they are found again by dbdsqr's iteration
+// (bdsqr), which keeps each one's own digits.  Of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.
 const GRADED = 2 ** 30, GRADED_COLUMNS = 50;
-function gradedSVD(T: Float64Array, M: number, N: number, S: Float64Array): [Float64Array[], Float64Array, Float64Array[]] | null {
-  if (N > GRADED_COLUMNS || M > 4 * GRADED_COLUMNS) return null;
+function gradedSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
+  const found = gkrSVD(A, m, n);
+  if (n > GRADED_COLUMNS) return found;
   let least = Infinity, most = 0;
-  for (const x of S) {
+  for (const x of found[1]) {
     least = Math.min(least, x);
     most = Math.max(most, x);
   }
-  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return null;
-  const { d, e, ut, vt } = bidiagonal(T, M, N, N, false);
-  if (!bdsqr(N, d, e, vt, N, ut, M, true)) return null;
-  const rows = (x: Float64Array, len: number) => Array.from({ length: N }, (_, j) => x.slice(j * len, j * len + len));
-  return [rows(ut, M), d, rows(vt, N)];
+  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return found;
+  const { d, e, ut, vt } = bidiagonal(A, m, n, n, false);
+  if (!bdsqr(n, d, e, vt, n, ut, m, true)) return found;
+  const rows = (x: Float64Array, len: number) => Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
+  return [rows(ut, m), d, rows(vt, n)];
 }
 
 // the m x n A (row-major, m >= n) as U B V^T: B's diagonal d and the one above it e, k rows of U^T and all of V^T
@@ -2327,9 +2327,8 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   // a tall matrix: QR first, then the SVD of the small R (U = Q U_R)
   let Wcols: Float64Array[], S: Float64Array, Vcols: Float64Array[];
   if (M > N + N / 2) {
-    // (qr scales the columns of what it's given in place)
-    const [Q, R] = qr(N > GRADED_COLUMNS ? T : T.slice(), M, N, false);
-    const [Wr, Sr, Vr] = gkrSVD(R, N, N);
+    const [Q, R] = qr(T, M, N, false);
+    const [Wr, Sr, Vr] = gradedSVD(R, N, N);
     // U = Q W, by matmul when it pays (the same sums in the same order)
     const G = gemmBuffers(M, N, N);
     if (G) {
@@ -2352,9 +2351,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     });
     S = Sr;
     Vcols = Vr;
-  } else [Wcols, S, Vcols] = gkrSVD(T, M, N);
-  const kept = gradedSVD(T, M, N, S);
-  if (kept) [Wcols, S, Vcols] = kept;
+  } else [Wcols, S, Vcols] = gradedSVD(T, M, N);
   // descending singular values
   const order = Array.from(S.keys()).sort((a, b) => S[b] - S[a]);
   const So = Float64Array.from(order.map((i) => S[i]));

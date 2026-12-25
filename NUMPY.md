@@ -263,8 +263,8 @@ to a 109 KB module:
 - `dgeev`: LAPACK's (`eig`, `eigvals`, `roots`), in `kernels/geev`, a 39 KB module of its own
   (`lib/numpy/_geev_wasm.py`), loaded at the first call for 4 rows or more;
 - `dgesvd`: Golub–Kahan–Reinsch (`svd`, `pinv`, `lstsq`, `matrix_rank`,
-  `polyfit`); at 50 columns or fewer (200 rows), singular values that span
-  2^30 or more are found again in TypeScript by `dbdsqr`'s iteration, which
+  `polyfit`); where the smaller dimension is 50 or less, singular values that
+  span 2^30 or more are found again in TypeScript by `dbdsqr`'s iteration, which
   keeps the small ones' digits;
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,
   5 and generic 7–13 butterflies, one complex number per `f64x2`). This
