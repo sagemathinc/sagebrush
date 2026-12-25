@@ -228,7 +228,8 @@ try {
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
-    await seen(P, `!!document.querySelector("dialog[open] .sb-copy")`, 5000);
+    // (the line itself, not the unseen one that keeps its room while the site is asked)
+    await seen(P, `!!document.querySelector("dialog[open] .sb-copy") && !document.querySelector("dialog[open] .sb-hosts-wait")`, 5000);
     const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { got, says: b.textContent }; })()`);
     ok(copied.got === LINE && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
     const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
@@ -276,6 +277,20 @@ try {
     ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
     ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts");
     ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
+    // (a tab that hears of the sign-out before its own view of the storage has it: its list is drawn from the old view, and
+    //  again once the storage says so)
+    const late = await T.ev(`(async () => {
+      h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })});
+      const kept = localStorage.getItem("sb-hosts-v1"), real = Storage.prototype.getItem, d = document.querySelector("dialog.sb-hosts-dlg[open]");
+      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /isn't paired/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
+      localStorage.removeItem("sb-hosts-v1");
+      Storage.prototype.getItem = function (k) { return k === "sb-hosts-v1" ? kept : real.call(this, k); };
+      try { o.hear(); await settled(); } finally { Storage.prototype.getItem = real; }
+      const old = await settled();
+      window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1", oldValue: kept, newValue: null }));
+      return { old, now: await settled() };
+    })()`);
+    ok(late.old !== "none" && late.now === "none", "S-3: …also when it hears of the sign-out before its storage has changed", late);
     // (signed in again: no hosts)
     signedIn = true;
     const m = A.loads; await A.send("Page.reload", {}); await settle(A, m);

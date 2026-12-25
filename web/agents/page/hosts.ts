@@ -13,7 +13,7 @@ import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -89,7 +89,7 @@ function hostsList(d: HTMLDialogElement) {
     const known = knowOwner();
     if (ownerAsked()) {
       box.textContent = "Looking…";
-      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure") box.textContent = UNSURE; else hostsList(d); });
+      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure" && hostRecords().length) box.textContent = UNSURE; else hostsList(d); });
       return;
     }
   }
@@ -112,9 +112,12 @@ function hostsList(d: HTMLDialogElement) {
   }
 }
 
-// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that)
+// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that. And when another tab changed the
+//  hosts: this tab may hear of its sign-out before its own view of the storage has it, and have drawn the old list)
 if (typeof window !== "undefined") {
-  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
+  const redraw = () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); };
+  window.addEventListener(HOSTS_FORGOTTEN, redraw);
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) redraw(); });
 }
 
 /** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site
