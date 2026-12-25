@@ -42,6 +42,7 @@ const at = {};
 const call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
 const H = startHost({ ...hostOpts, port: 0 });
+let H2;
 
 let code = 1;
 try {
@@ -286,10 +287,63 @@ try {
   ok("HA-not-installed", await seen(`/not installed yet: the first chat with it installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
   await close(); extra = {};
 
+  // ---- asked again before each answer comes: one of them is shown all the same
+  {
+    const plain = at["accounts.list"]; let n = 0, most = 0, on = true;
+    at["accounts.list"] = async () => { most = Math.max(most, ++n); await sleep(700); n--; return answer(); };
+    await sleep(300); // (the window closed above hears nothing more)
+    void (async () => { while (on) { H.transport.notify("accounts.changed", {}); await sleep(200); } })();
+    await open();
+    ok("HA-asked-again", await seen(`/ChatGPT/.test(${list})`, 4000), "something changes on the host faster than it answers: its sign-ins are shown, not Asking… for good", await ev(list));
+    acc.codex[0].who = "ChatGPT Pro";
+    ok("HA-asked-again-new", await seen(`/ChatGPT Pro/.test(${list})`, 4000), "…and what they are since", await rows());
+    ok("HA-asked-once", most === 1, "…asked for one after the other, not all at once", most);
+    on = false; acc.codex[0].who = "ChatGPT"; await seen(`/ChatGPT$/m.test(${list})`, 4000); await sleep(900);
+    // (signed out here while the list is on its way: what that one says is from before)
+    let go; const held = new Promise((r) => (go = r)), old = structuredClone(answer());
+    at["accounts.list"] = async () => { at["accounts.list"] = plain; await held; return old; };
+    H.transport.notify("accounts.changed", {}); await sleep(200);
+    await menuOf("codex/default"); await choose("Sign out…");
+    const out = await seen(`/own · not signed in/.test(${list})`, 5000);
+    await ev(`(() => { const l = document.querySelector("${page} .si"); window.__back = 0; new MutationObserver(() => { if (/ChatGPT/.test(l.innerText)) window.__back++; }).observe(l, { childList: true, characterData: true, subtree: true }); return true; })()`);
+    go(); await sleep(500);
+    ok("HA-asked-before", out && (await ev("window.__back")) === 0 && /own · not signed in/.test(await ev(list)), "an answer from before something was done here, come after: not shown", await rows());
+    Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" }); at["accounts.list"] = plain;
+    await close();
+  }
+
+  // ---- no answer: said in the end, with a way to ask again; and asked again as the connection comes back
+  {
+    const plain = at["accounts.list"], never = () => new Promise(() => {}), again = `[...document.querySelectorAll("${page} .si-list button")].find((b) => b.textContent === "Try again")`;
+    // (its 20 seconds are half a one here)
+    await ev(`(() => { const f = window.setTimeout; window.setTimeout = (g, ms, ...a) => f(g, ms === 20000 ? 500 : ms, ...a); return true; })()`);
+    at["accounts.list"] = never; await open();
+    const first = await ev(list);
+    ok("HA-no-answer", /Asking…/.test(first) && await seen(`/lab box hasn't answered yet/.test(${list}) && !!${again}`, 4000), "no answer: said after a while, with Try again", [first, await ev(list)]);
+    H.transport.notify("accounts.changed", {}); await sleep(200);
+    ok("HA-no-answer-stays", /hasn't answered yet/.test(await ev(list)), "…which stays while it's asked again by itself", await ev(list));
+    await ev(`(${again}.focus(), ${again}.click(), true)`);
+    ok("HA-try-again", /Asking…/.test(await ev(list)) && await ev(`document.activeElement === ${again}`) && await seen(`/hasn't answered yet/.test(${list})`, 4000), "pressed: asked again, the keyboard still on it, and said again if nothing comes", await ev(list));
+    at["accounts.list"] = () => ({ error: { code: -32603, message: "the host couldn't do that" } });
+    await ev(`(${again}.click(), true)`);
+    ok("HA-try-failed", await seen(`/Couldn't be shown: the host couldn't do that/.test(${list}) && !!${again}`, 4000), "the host refuses: said, with Try again too", await ev(list));
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-try-answered", await seen(`/ChatGPT/.test(${list}) && !${again}`, 4000), "…and then the list", await rows());
+    await close();
+  }
+
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();
   ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  await close();
+
+  // ---- the host goes before it has answered, and comes back: asked again by itself
+  at["accounts.list"] = () => new Promise(() => {}); await open(); await seen(`/hasn't answered yet/.test(${list})`, 4000);
+  const atPort = H.transport.loopbackPort; H.stop();
+  ok("HA-gone", await seen(`/Shown when lab box is connected/.test(${list}) && !/Try again/.test(${list})`, 8000), "the host goes: its sign-ins are shown once it's connected", await ev(list));
+  at["accounts.list"] = () => answer(); H2 = startHost({ ...hostOpts, port: atPort });
+  ok("HA-back", await seen(`/ChatGPT/.test(${list})`, 20000), "…and so they are, unasked", await ev(list));
   await close();
   ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
