@@ -96,7 +96,7 @@ TypeError TypeError TypeError
 1 True True
 False TypeError TypeError TypeError
 False TypeError TypeError TypeError
-TypeError TypeError TypeError
+TypeError 2 TypeError
 TypeError TypeError
 `);
 });
