@@ -11,6 +11,7 @@
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
 //   otherwise  a reply quoting the text
+// STUB_EAT_AT: a file with a method's name: asked that, it takes memory until it's ended for it.
 // STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
 // rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_STEER_HOLD=1: steers are answered only after
 // the turn ends, refused, the last one first. STUB_INTERRUPT_REFUSE_MS: turn/interrupt is refused ("no active turn")
@@ -40,6 +41,7 @@ const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_L
 log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() });
 if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }
 
+const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"); } catch { return ""; } };
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
@@ -129,6 +131,7 @@ for await (const chunk of process.stdin) {
     if (m.method) log({ method: m.method, params: m.params });
     if (m.id === undefined) continue;
     const p = m.params ?? {};
+    if (process.env.STUB_EAT_AT && readAt() === m.method) for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
     if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
     else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
     else if (m.method === "thread/resume") {

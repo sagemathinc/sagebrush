@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=10 runner=bun chrome
+// ci: web-browser/remote-preview order=40 runner=bun chrome
 // ci: web-artifacts.2 order=10 runner=bun chrome env=AGENTS_LATEX=1
 // ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0
 // Notebook and LaTeX artifacts in the agents chat (web/agents; the artifacts plan r2 + r2.1), end to end in headless
@@ -347,6 +347,7 @@ async function readableKept(sel) {
 async function downloadCopy() {
   await ev(`(() => { window.__dl = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return click.call(this); }; return true; })()`);
   await ev(`[...document.querySelectorAll('#artifacts .pane-bar button')].find((b) => b.textContent === 'Download a copy')?.click()`);
+  await until(`!!window.__dl`, 5000).catch(() => {}); // (a notebook's is made whole first)
   return ev(`(async () => window.__dl ? { name: window.__dl.name, text: await (await fetch(window.__dl.href)).text() } : null)()`);
 }
 /** Try to change and run a frozen notebook's first cell, as a person would: typing, its Run button, Shift+Enter. */
@@ -1199,6 +1200,38 @@ try {
     event(tb, { type: "turn_finished", outcome: "completed" }, back);
   }
 
+  // ======================================================================== …and in the next UI, its chat left meanwhile
+  // (a notebook whose interpreter runs goes on behind another chat (page/pane.ts goesOn), so an agent's run in it does too)
+  if (want("runbehind")) {
+    const ask = async (text) => {
+      notes.length = 0;
+      await ev(`(() => { const e = document.querySelector("#editor textarea"); e.focus(); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await sleep(100);
+      await ev(`document.querySelector("#send").click()`);
+      await untilNote("chat.message");
+      conv = notes.find((m) => m.method === "chat.message").params.conversation;
+    };
+    const untilNote = async (m) => { for (const t = Date.now(); !notes.some((x) => x.method === m) && Date.now() - t < 10000; ) await sleep(50); };
+    await ev(`(localStorage.setItem("sb-ui", "next"), document.querySelector("#new")?.click(), true)`);
+    await sleep(700);
+    await pair();
+    await ask("run it");
+    const t = `t${++turnN}`, path = "/notes/run-behind.ipynb";
+    await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nprint('on')\ntime.sleep(4)\nprint('BEHIND', 6 * 7)" }]), mode: "python" });
+    event(t, { type: "turn_started" });
+    await sleep(300);
+    const p = runIn(path, t);
+    const began = await until(`/^on/.test(document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? '')`, 60000).then(() => true, () => false);
+    await ev(`document.querySelector("#new").click()`);
+    const left = await until(`!document.body.classList.contains("has-artifact")`, 3000).then(() => true, () => false);
+    const r = await p, f = await call("workspace.read", { path });
+    ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
+      "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
+    event(t, { type: "turn_finished", outcome: "completed" });
+    await ev(`(localStorage.removeItem("sb-ui"), true)`);
+    await freshPage();
+  }
+
   // ======================================================================== a forged `here`: remote pictures wait for a click
   if (want("here")) {
     const path = "/notes/pics.ipynb";
@@ -1736,6 +1769,22 @@ try {
   //  result in the PDF; TF3 Close asks the frame's leave guard first: a held write holds the close, and once written it
   //  closes, the edit in the file; TF4 closed, the frame and the editor's workers are gone)
   if (want("texframe") && TEXFRAME && HOOKS) {
+    // (TF0: another chat chosen while the frame's editor still reads its file (the read held): the pane closes at once,
+    //  not after the 30 s an editor that can't hear the question yet would leave it waiting)
+    await freshPage();
+    {
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window !== top) window.__sbTexMountRead = () => new Promise(() => {});` });
+      await call("workspace.create", { path: "/notes/opening.tex", content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn("/notes/opening.tex");
+      const page = `document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page')`;
+      await until(`!!${page}?.querySelector('.tex-main')`, 60000);
+      await sleep(500);
+      const reading = await ev(`${page}.dataset.view === undefined`);
+      await ev(`document.querySelector('#new').click()`);
+      const left = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 10000).catch(() => false);
+      ok(reading && left, "TF0: a new chat while a .tex's editor still opens in the pane: shown at once, the pane closed", { reading, left });
+      await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
     await freshPage();
     const T = "/notes/framed.tex";
     const FR = `document.querySelector('${PANE} iframe.tex-frame')`;
@@ -1796,6 +1845,23 @@ try {
       ok(ranSelf && /Ran 1 SageTeX item/.test(st ?? "") && res !== null, "TF5: a .tex the agent created runs once by itself in the frame: its result (42) in the PDF, nothing pressed, its results saved", { ranSelf, st, res: typeof res === "string" ? res.slice(0, 60) : res });
       await ev(`document.querySelector('#close').click()`);
       await until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
+    }
+    // (TF7: an edit in the frame, its write held, as the page comes back from the back/forward cache (the two events
+    //  dispatched): it isn't loaded afresh over it, and says so; once written it is, by itself, the edit in the file)
+    {
+      const K = "/notes/cached.tex";
+      await freshPage();
+      await call("workspace.create", { path: K, content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn(K);
+      await until(`!!${FD}?.querySelector('.tex-page[data-view] .tex-preview')?.textContent.includes('Hi.')`, 60000);
+      await ev(`(() => { const w = ${FW}; window.__cached = true; w.__hold = new Promise((r) => (w.__rel = r)); w.__sbTexSaveWrite = () => w.__hold; w.document.querySelector('.tex-view [data-view="source"]').click(); const t = w.document.querySelector('.tex-src'); t.setRangeText('% typed last\\n', t.value.length, t.value.length, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); for (const e of ['pagehide', 'pageshow']) dispatchEvent(new PageTransitionEvent(e, { persisted: true })); return true; })()`);
+      await sleep(3000);
+      const held = await ev(`({ stays: !!window.__cached, frame: !!${FR}, said: !document.querySelector('#older-copy').hidden })`);
+      await ev(`(${FR}?.contentWindow.__rel?.(), true)`);
+      const afresh = await until(`!window.__cached && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 15000).catch(() => false);
+      await freshPage();
+      const kept = (await call("workspace.read", { path: K })).content.text;
+      ok(held.stays && held.frame && held.said && afresh && /% typed last\n$/.test(kept), "TF7: back from the cache with a .tex edit's write held: the page waits for it and says so, then loads afresh, the edit in the file", { held, afresh, tail: kept.slice(-60) });
     }
   }
 

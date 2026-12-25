@@ -1,0 +1,7 @@
+{
+ "src/runtime/hyp2f1.ts ::  :: const { abs, max, min, floor, sqrt, round } = Math; #0": {
+  "class": "none",
+  "owner": "scipy.special",
+  "reason": "Math.max taken as a local name."
+ }
+}

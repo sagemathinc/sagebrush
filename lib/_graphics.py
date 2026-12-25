@@ -950,14 +950,26 @@ class Points(Primitive):
 
 def _edge_css(edge):
     """a markers' edge color as drawn: one, or a list of one per point"""
-    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+    if not isinstance(edge, list):
+        return to_color(edge)
+    seen = {}  # (each color converted once)
+    try:
+        return [seen[e] if e in seen else seen.setdefault(e, to_color(e)) for e in edge]
+    except TypeError:  # (one that isn't hashable)
+        return [to_color(e) for e in edge]
 
 
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
     # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point;
     # every list (colors, sizes, edges, widths) read at the point's own index, cycled, a point left out (no position)
     # keeping its place, as matplotlib draws a collection's masked points)
+    # (a marker of lines alone is stroked in that width too, once given)
+    # (colors, edges or widths one per point but all the same: that one, so that the loops below can share its text)
+    if marker != ",":
+        color, edge, ew = [v[0] if isinstance(v, list) and v and v[0] is not None and v.count(v[0]) == len(v) else v
+                           for v in (color, edge, ew)]
     widths = isinstance(ew, list)
+    given = ew is not None
     ew = [abs(w) for w in ew] if widths else 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
@@ -975,7 +987,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
         # (the markers a plot of many points uses, each the same text as
         # _marker's, built from the parts all the points share)
         f, c = _fmt, _esc(color)
-        st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and ew > 0 else ""
+        st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and 0 < ew < math.inf else ""
         if marker == ",":
             # (one path of whole pixels, numbered: the pixel a point is in, as
             # _marker's; translucent, the pixels k points are in drawn with
@@ -1027,7 +1039,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
             e = (edges[i % len(edges)] if edges else None) if edges is not None else edge
-            out.append(_marker(marker, p[0], p[1], rr, c, e, ew[i % len(ew)] if widths else ew, line_stroke))
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew[i % len(ew)] if widths else ew, line_stroke, given))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -1147,7 +1159,13 @@ def _swatch_marker(p, m, x, y, r):
     al = o.get("alpha")
     if al is not None:
         face, edge = _without_alpha(face), _without_alpha(edge) if edge else edge
-    s = _marker(m, x, y, r, face, edge, o.get("marker_edge_width", 0.8), _line_stroke(o, edge))
+    # (scatter's edge width, the first point's: a marker of lines is stroked in it)
+    lw = o.get("linewidth")
+    lw = (lw[0] if lw else None) if isinstance(lw, list) else lw
+    if lw is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS) and p.kind == "points" and "marker_edge_width" not in o:
+        s = _marker(m, x, y, r, face, edge, abs(lw), None, True)
+    else:
+        s = _marker(m, x, y, r, face, edge, o.get("marker_edge_width", 0.8), _line_stroke(o, edge))
     return s if al is None else '<g opacity="%s">%s</g>' % (_fmt(al), s)
 
 
@@ -1155,11 +1173,39 @@ _CARETS = {"caretleftbase": [(0, 0.5), (-0.75, 0), (0, -0.5)], "caretrightbase":
            "caretupbase": [(0.5, 0), (0, 0.75), (-0.5, 0)], "caretdownbase": [(-0.5, 0), (0, -0.75), (0.5, 0)]}
 
 
-def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
+# (matplotlib's tick-like markers '1' to '4', three lines from the center, and its polygons, y up, in units of half the
+# marker's size, from Matplotlib 3.11.1's markers.py (matplotlib License; NOTICE.md))
+_TRI_ARMS = {"1": [(0, -1), (0.8, 0.5), (-0.8, 0.5)], "2": [(0, 1), (-0.8, -0.5), (0.8, -0.5)],
+             "3": [(-1, 0), (0.5, -0.8), (0.5, 0.8)], "4": [(1, 0), (-0.5, 0.8), (-0.5, -0.8)]}
+
+
+def _marker_polygon(m):
+    """the vertices of matplotlib's pentagon, hexagons, octagon, filled plus and filled x; None for another marker"""
+    if m in ("p", "h", "H", "8"):
+        n, turn = {"p": (5, 0), "h": (6, 0), "H": (6, 30), "8": (8, 22.5)}[m]
+        at = [math.radians(90 + turn + 360 * k / n) for k in range(n)]
+        return [(math.cos(a), math.sin(a)) for a in at]
+    if m == "P":
+        return [(a / 3, b / 3) for a, b in ((-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1), (1, 3), (-1, 3), (-1, 1),
+                                            (-3, 1), (-3, -1), (-1, -1))]
+    if m == "X":
+        return [(a / 2, b / 2) for a, b in ((-1, -2), (0, -1), (1, -2), (2, -1), (1, 0), (2, 1), (1, 2), (0, 1), (-1, 2),
+                                            (-2, 1), (-1, 0), (-2, -1))]
+    return None
+
+
+def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None, ew_given=False):
     """one marker; line_stroke, (color, width): a marker of lines alone ('+', 'x', '_', '|') stroked in it, as
-    matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing)"""
+    matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing); ew_given: one stroked
+    in its color, ew wide (scatter's linewidths)"""
+    if not math.isfinite(ew):
+        ew = 0.0  # (no stroke: matplotlib writes inf or nan, which is no SVG width)
+    if ew_given and line_stroke is None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
+        line_stroke = (color, ew)
     c = _esc(color)
-    if line_stroke is not None and m in ("+", "x", "_", "|"):
+    if m in ("None", "none", "", " "):
+        return ""
+    if line_stroke is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
         if not line_stroke[1] or not line_stroke[0]:
             return ""
         c = _esc(line_stroke[0])
@@ -1190,6 +1236,9 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
         return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.2")
+    if m in _TRI_ARMS:
+        d = "".join("M%s %sL%s %s" % (X, Y, _fmt(x + r * a), _fmt(y - r * b)) for a, b in _TRI_ARMS[m])
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.39")
     if m in ("+", "x"):
         if m == "+":
             d = "M%s %sH%sM%s %sV%s" % (_fmt(x - r), Y, _fmt(x + r), X, _fmt(y - r), _fmt(y + r))
@@ -1207,9 +1256,18 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
             rad = 1.4 if k % 2 == 0 else 0.6
             pts.append((rad * math.cos(a), -rad * math.sin(a)))
     else:
-        pts = shapes.get(m, shapes["D"])
+        pts = _marker_polygon(m)
+        pts = shapes.get(m, shapes["D"]) if pts is None else [(a, -b) for a, b in pts]
     d = "M" + "L".join("%s %s" % (_fmt(x + r * a), _fmt(y + r * b)) for a, b in pts) + "Z"
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
+
+
+def _dash_attrs(o, dash):
+    """an outline's dashes as SVG attributes, with the offset they start at"""
+    if not dash:
+        return ""
+    return ' stroke-dasharray="%s"' % dash + (
+        ' stroke-dashoffset="%s"' % _fmt(o["dash_offset"]) if o.get("dash_offset") else "")
 
 
 class Polygon(Primitive):
@@ -1261,17 +1319,20 @@ class Polygon(Primitive):
                 # without its closing segment)
                 face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
                 return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
-        pts = [P.map(x, y) for x, y in zip(xs, ys)]
+        pts = [P.map(x, y, clip=o.get("log_clip", False)) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
-        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if close else "")
+        cuts = o.get("subpaths") if len(pts) == len(xs) else None
+        # (subpaths: several closed outlines in one path, a ring's two circles)
+        d = "".join("M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in part) + ("Z" if close else "")
+                    for part in ([pts[a:b] for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [pts]))
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")
         # (its outline's linestyle, as a line's: circle(..., linestyle='--')
         # was drawn solid, W11)
-        dash = DASHES.get(o.get("linestyle", "-"), None) if edge else None
+        dash = (o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)) if edge else None
         # (a matplotlib patch's alpha on its edge too, replacing the edge color's own, as matplotlib draws it)
         ea = o.get("edge_alpha")
         if edge and ea is not None:
@@ -1280,7 +1341,7 @@ class Polygon(Primitive):
             d, _esc(fill), ' fill-opacity="%s"' % _fmt_alpha(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
             ' stroke-opacity="%s"' % _fmt_alpha(ea) if edge and ea is not None else "",
-            ' stroke-dasharray="%s"' % dash if dash else "")
+            _dash_attrs(o, dash))
 
     def describe(self):
         return "filled region%s" % _label(self)
@@ -1323,19 +1384,18 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        dashes = _dash_attrs(o, o.get("dash"))
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
         edges = o.get("edgecolors")
         # (each bar's own style, once a bar has one its options above can't say: its Rectangle's setters, no fill)
         styles = o.get("bar_styles")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
-            if x != x or y != y or w != w or h != h:  # (a bar removed, or with a NaN: not drawn, as matplotlib's)
+            # (a bar removed, or with a NaN: not drawn, as matplotlib's; an end at 0 or less on a log axis is far off the
+            # picture, its edge too, as matplotlib's nonpositive='clip')
+            if x != x or y != y or w != w or h != h:
                 continue
-            if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
-                h, y = y + h - P.ylo, P.ylo
-            if P.xlog and x <= 0:
-                w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clamp=True), P.map(x + w, y + h, clamp=True)
+            a, b = P.map(x, y, clip=True), P.map(x + w, y + h, clip=True)
             if a is None or b is None:
                 continue
             if styles:
@@ -1351,14 +1411,14 @@ class Rects(Primitive):
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
                     _esc(s["fill"]), _alpha_each(al),
                     ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
-                    ' stroke-dasharray="%s"' % s["dash"] if stroke and s["dash"] else ""))
+                    _dash_attrs(s, s["dash"]) if stroke else ""))
                 continue
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
+                ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % ("" if styles else _alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
@@ -1634,8 +1694,7 @@ class Quiver(Primitive):
 def _fmt_width(w):
     """A stroke width in the SVG: _fmt's, but a nonzero one too thin for two decimals keeps its digits (written
     '0' it was no edge at all; matplotlib draws it at its width)."""
-    s = _fmt(w)
-    return "%g" % float(w) if s == "0" and w != 0 else s
+    return "%.3g" % float(w) if 0 < abs(w) < 0.1 else _fmt(w)
 
 
 def _fmt_alpha(a):
@@ -1877,6 +1936,8 @@ class Image(Primitive):
     contourf's and imshow's large grids, one <image> rather than a rectangle
     per cell."""
     kind = "image"
+    # (a callable run before the image is drawn, or None: matplotlib's image, to make its pixels again after a change)
+    _refresh = None
 
     def __init__(self, href, x0, x1, y0, y1, **options):
         super().__init__(**options)
@@ -1889,6 +1950,8 @@ class Image(Primitive):
         return None
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         # (axes_frac: the extent in the Axes' fractions (transform=ax.transAxes), not data)
         pm = (lambda x, y, clamp=False: P.frac(x, y)) if o.get("axes_frac") else P.map
@@ -2029,6 +2092,22 @@ def _label(p):
 
 # ------------------------------------------------------------------ a panel
 
+def _even_steps(vals, v):
+    """v's place among the increasing values vals: i at the i-th (the last of equal ones), linear between them; as far
+    again as they all are below the first and beyond the last.  Ported from Matplotlib 3.11.1's
+    Colorbar._forward_boundaries (matplotlib License; NOTICE.md)"""
+    n = len(vals) - 1
+    eps = (vals[-1] - vals[0]) * 1e-6
+    if v < vals[0] - eps:
+        return -n
+    if v >= vals[-1]:
+        return n if v <= vals[-1] + eps else 2 * n
+    i = 0
+    while v >= vals[i + 1]:
+        i += 1
+    return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2040,6 +2119,16 @@ class _Placed:
         self._y0, self._y1 = self._t(ylo, ylog), self._t(yhi, ylog)
         # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
         self.mirror = (False, False)
+
+    # (the axis with a scale of equal steps between given values, and those values: a boundary colorbar's)
+    _warp = None
+
+    def warp(self, a, vals):
+        self._warp = (a, vals)
+        if a == "x":
+            self._x0, self._x1 = _even_steps(vals, self.xlo), _even_steps(vals, self.xhi)
+        else:
+            self._y0, self._y1 = _even_steps(vals, self.ylo), _even_steps(vals, self.yhi)
 
     def frac(self, fx, fy):
         """Axes fractions (from the left and the bottom) in pixels."""
@@ -2053,12 +2142,19 @@ class _Placed:
             return v
         return math.log10(v) if v is not None and v > 0 else None
 
-    def map(self, x, y, clamp=True):
+    def map(self, x, y, clamp=True, clip=False):
         if x is None or y is None:
             return None
-        tx, ty = self._t(x, self.xlog), self._t(y, self.ylog)
+        # (clip: 0 or less on a log axis is far below its low end, as matplotlib's nonpositive='clip')
+        tx = -1000.0 if clip and self.xlog and x <= 0 else self._t(x, self.xlog)
+        ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
+        if self._warp is not None:
+            if self._warp[0] == "x":
+                tx = _even_steps(self._warp[1], x)
+            else:
+                ty = _even_steps(self._warp[1], y)
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
         py = self.top + self.h - (ty - self._y0) / (self._y1 - self._y0) * self.h
         if clamp:  # keep huge values (tan near a pole) from overflowing the SVG
@@ -2069,7 +2165,7 @@ class _Placed:
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
-        if self.xlog or self.ylog:
+        if self.xlog or self.ylog or self._warp is not None:
             return [self.map(x, y) for x, y in zip(xs, ys)]
         left, w, x0, dx = self.left, self.w, self._x0, self._x1 - self._x0
         bottom, h, y0, dy = self.top + self.h, self.h, self._y0, self._y1 - self._y0
@@ -2269,6 +2365,29 @@ def _mpl_decade_ge(v):
         import warnings
         warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=5)
         return math.inf
+
+
+def _mpl_log_autoscale_fixed(lo, hi, minpos, margin, stickies=()):
+    """matplotlib's autoscaling of a log axis with its ticks set, from its data limits (None: no data) and their
+    smallest positive value: the fixed locator's nonsingular is a linear axis's, so a limit at or below 0 is no
+    sticky bound's when LogTransform's domain then moves it to minpos (ported from matplotlib, NOTICE.md)"""
+    lo, hi = _mpl_nonsingular(-math.inf if lo is None else lo, math.inf if hi is None else hi, 0.05)
+    lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
+    minpos = 1e-300 if minpos is None else minpos
+    lt, ht = math.log10(lo if lo > 0 else minpos), math.log10(hi if hi > 0 else minpos)
+    d = (ht - lt) * margin
+
+    def exp10(v):
+        try:
+            return math.exp(v * math.log(10.0))
+        except OverflowError:
+            return math.inf
+    lo, hi = exp10(lt - d), exp10(ht + d)
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    return _mpl_nonsingular(lo, hi, 0.001)
 
 
 def _mpl_round_log_view(lo, hi, axis):
@@ -2696,6 +2815,57 @@ class Panel:
         # (a collection added with autolim=False: drawn, not in the data limits; option nolimits)
         return [p for p in list(self.primitives) + list(self.options.get("undrawn_prims") or ()) if not p.options.get("nolimits")]
 
+    def log_values(self):
+        """(xs, ys): the positive data values of each log axis, as matplotlib's autoscaling of one reads them"""
+        o = self.options
+        prims = self._data_prims()
+        return self._log_values(prims, [p.bbox() for p in prims], o.get("xscale") == "log", o.get("yscale") == "log",
+                                o.get("log_autoscale") != "domain")[:2]
+
+    def _log_values(self, prims, boxes, xlog, ylog, mlog):
+        # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
+        # minpos data limits, so a point's other coordinate still counts on its axis)
+        xs, ys = [], []
+        # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
+        had = [False, False]
+        for p, b in zip(prims, boxes):
+            if isinstance(p, Rects):
+                # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
+                pts = [(x + dx, y + dy) for x, y, w, h in p._placed()
+                       if all(math.isfinite(v) for v in (x, y, x + w, y + h)) for dx in (0, w) for dy in (0, h)]
+            elif mlog and (isinstance(p, (AxLine, Image)) or hasattr(p, "_lim_values")):
+                # (an image's extent, a reference line's value and the points update_datalim gave are data limits on a log
+                # axis too, each coordinate on its own, as matplotlib's)
+                given = getattr(p, "_lim_values", None)
+                for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
+                    if b is not None and b[i] is not None:
+                        had[i // 2] = had[i // 2] or getattr(p, "_lim_had", (True, True))[i // 2]
+                        vals.extend(v for v in (given[i // 2] if given else (b[i], b[i + 1])) if log and v > 0)
+                continue
+            else:
+                # (a line whose data was replaced after it was plotted: its data limits those it was plotted with,
+                # as matplotlib's dataLim, option _plotted_xs/_plotted_ys)
+                pts = zip(getattr(p, "_plotted_xs", getattr(p, "xs", ())), getattr(p, "_plotted_ys", getattr(p, "ys", ())))
+            for x, y in pts:
+                if x is not None and y is not None:
+                    if not mlog:
+                        # (other front ends: a point with either coordinate out of a log domain left out)
+                        if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                            continue
+                        if not (xlog and x <= 0):
+                            xs.append(x)
+                        if not (ylog and y <= 0):
+                            ys.append(y)
+                        continue
+                    if not (math.isfinite(x) and math.isfinite(y)):
+                        continue
+                    had[0] = had[1] = True
+                    if xlog and x > 0:
+                        xs.append(x)
+                    if ylog and y > 0:
+                        ys.append(y)
+        return xs, ys, had
+
     def ranges(self, w, h):
         o = self.options
         xlog, ylog = o.get("xscale") == "log", o.get("yscale") == "log"
@@ -2705,48 +2875,9 @@ class Panel:
         prims = self._data_prims()
         boxes = [p.bbox() for p in prims]
         bb = self.data_bbox(boxes)
-        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+        xlo, xhi, ylo, yhi = raw = bb if bb else (None, None, None, None)
         if xlog or ylog:
-            # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
-            # minpos data limits, so a point's other coordinate still counts on its axis)
-            xs, ys = [], []
-            # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
-            had = [False, False]
-            for p, b in zip(prims, boxes):
-                if isinstance(p, Rects):
-                    # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
-                    pts = [(x + dx, y + dy) for x, y, w, h in p._placed()
-                           if all(math.isfinite(v) for v in (x, y, x + w, y + h)) for dx in (0, w) for dy in (0, h)]
-                elif mlog and isinstance(p, (AxLine, Image)):
-                    # (an image's extent and a reference line's value are data limits on a log axis too, each
-                    # coordinate on its own, as matplotlib's)
-                    for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
-                        if b is not None and b[i] is not None:
-                            had[i // 2] = True
-                            vals.extend(v for v in (b[i], b[i + 1]) if log and v > 0)
-                    continue
-                else:
-                    # (a line whose data was replaced after it was plotted: its data limits those it was plotted with,
-                    # as matplotlib's dataLim, option _plotted_xs/_plotted_ys)
-                    pts = zip(getattr(p, "_plotted_xs", getattr(p, "xs", ())), getattr(p, "_plotted_ys", getattr(p, "ys", ())))
-                for x, y in pts:
-                    if x is not None and y is not None:
-                        if not mlog:
-                            # (other front ends: a point with either coordinate out of a log domain left out)
-                            if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
-                                continue
-                            if not (xlog and x <= 0):
-                                xs.append(x)
-                            if not (ylog and y <= 0):
-                                ys.append(y)
-                            continue
-                        if not (math.isfinite(x) and math.isfinite(y)):
-                            continue
-                        had[0] = had[1] = True
-                        if xlog and x > 0:
-                            xs.append(x)
-                        if ylog and y > 0:
-                            ys.append(y)
+            xs, ys, had = self._log_values(prims, boxes, xlog, ylog, mlog)
             if not mlog:
                 if xs and ys:
                     xlo, xhi, ylo, yhi = min(xs), max(xs), min(ys), max(ys)
@@ -2759,7 +2890,8 @@ class Panel:
                 warned = o.get("log_warned")
                 for a, log, vals, h in (("x", xlog, xs, had[0]), ("y", ylog, ys, had[1])):
                     # (only when the axis autoscales: limits set, or a shared axis's, give no warning)
-                    if o.get(a + "min") is not None or o.get(a + "max") is not None:
+                    if o.get(a + "min") is not None or o.get(a + "max") is not None or o.get(a + "ticks") is not None \
+                            or o.get("_" + a + "linloc"):
                         continue
                     if log and h and not vals and (warned is None or a not in warned):
                         import warnings
@@ -2792,28 +2924,47 @@ class Panel:
             ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy, nf[1])
         if o.get("autolimit_round") and not o.get("_tight"):
             # (axes.autolimit_mode 'round_numbers': the autoscaled view out to its outer ticks, as matplotlib's
-            # MaxNLocator.view_limits, with the axis's own number of ticks)
+            # MaxNLocator.view_limits, with the axis's own number of ticks; not with ticks set, as its FixedLocator's
+            # view_limits rounds nothing)
             bins = o.get("tick_bins") or {}
-            if mx and xlo is not None and xhi is not None and o.get("xmin") is None and o.get("xmax") is None:
+            if mx and o.get("xticks") is None and xlo is not None and xhi is not None \
+                    and o.get("xmin") is None and o.get("xmax") is None:
                 t = mpl_ticks(min(xlo, xhi), max(xlo, xhi), bins.get("x") or 9, round_numbers=True)
                 xlo, xhi = t[0], t[-1]
-            if my and ylo is not None and yhi is not None and o.get("ymin") is None and o.get("ymax") is None:
+            if my and o.get("yticks") is None and ylo is not None and yhi is not None \
+                    and o.get("ymin") is None and o.get("ymax") is None:
                 t = mpl_ticks(min(ylo, yhi), max(ylo, yhi), bins.get("y") or 9, round_numbers=True)
                 ylo, yhi = t[0], t[-1]
         # (an axis whose limits are both set doesn't autoscale: none of its warnings)
         if mlog and xlog:
             if o.get("xmin") is None or o.get("xmax") is None:
-                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
-                if o.get("autolimit_round") and not o.get("_tight") and xlo > 0 and xhi > 0:
+                if o.get("xticks") is not None or o.get("_xlinloc"):
+                    xlo, xhi = _mpl_log_autoscale_fixed(*raw[:2], xlo, m_x, sx)
+                else:
+                    xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
+                if o.get("autolimit_round") and not o.get("_tight") and o.get("xticks") is None \
+                        and xlo > 0 and xhi > 0:
                     # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
-                    xlo, xhi = _mpl_round_log_view(xlo, xhi, "x")
+                    if o.get("_xlinloc"):  # (a linear scale's locator left on it: out to its ticks)
+                        t = mpl_ticks(xlo, xhi, (o.get("tick_bins") or {}).get("x") or 9, round_numbers=True)
+                        xlo, xhi = t[0], t[-1]
+                    else:
+                        xlo, xhi = _mpl_round_log_view(xlo, xhi, "x")
             m_x = 0.0
         if mlog and ylog:
             if o.get("ymin") is None or o.get("ymax") is None:
-                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
-                if o.get("autolimit_round") and not o.get("_tight") and ylo > 0 and yhi > 0:
+                if o.get("yticks") is not None or o.get("_ylinloc"):
+                    ylo, yhi = _mpl_log_autoscale_fixed(*raw[2:], ylo, m_y, sy)
+                else:
+                    ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
+                if o.get("autolimit_round") and not o.get("_tight") and o.get("yticks") is None \
+                        and ylo > 0 and yhi > 0:
                     # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
-                    ylo, yhi = _mpl_round_log_view(ylo, yhi, "y")
+                    if o.get("_ylinloc"):  # (a linear scale's locator left on it: out to its ticks)
+                        t = mpl_ticks(ylo, yhi, (o.get("tick_bins") or {}).get("y") or 9, round_numbers=True)
+                        ylo, yhi = t[0], t[-1]
+                    else:
+                        ylo, yhi = _mpl_round_log_view(ylo, yhi, "y")
             m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:
@@ -2912,6 +3063,15 @@ class Panel:
                 labs = [_num(v, step) for v in pos]
             return [(v, s) for v, s in zip(pos, labs) if lo - 1e-9 * abs(hi - lo) <= v <= hi + 1e-9 * abs(hi - lo)]
         seq = self.options.get(axis + "ticklabels_pos")
+        located = self.options.get(axis + "locator_range")
+        if log and located and self.options.get(axis + "tick_strfmt") is None:
+            # (the locator's own range, where the axis is drawn from a tiny number instead of 0: its decades, with the
+            # labels set by position or 10^k)
+            from matplotlib._axes_geometry import _log_decades
+            every = [10.0 ** k for k in _log_decades(located[0], located[1], self.options[axis + "tick_space"])]
+            self._majors[axis] = every
+            labs = [_pow10_label(t) for t in every] if seq is None else [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
+            return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log and mpl and seq is not None and self.options.get(axis + "tick_space") and lo > 0:
             # (labels set without ticks on a log axis: by position among its LogLocator's decades, those just
             # outside the view too, as matplotlib's FixedFormatter)
@@ -2925,7 +3085,7 @@ class Panel:
             # (a colorbar's format= on a log axis: its LogLocator's decades, those just outside the view too, as the
             # getters list them, each labelled by its position among them; those in the view drawn)
             from matplotlib._axes_geometry import _log_decades
-            every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+            every = [10.0 ** k for k in _log_decades(*(located or (lo, hi)), self.options[axis + "tick_space"])]
             self._majors[axis] = every
             labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
@@ -3212,6 +3372,42 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
+    def _grid_svg(self, P, xt, yt, lines, cid):
+        """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
+        the kind's ("major" or "minor") ticks of the axis a ("at", if any, gives the places), its color, alpha and
+        width the panel's unless given; clipped to the plot area (cid), dashed from the axis on"""
+        o, out = self.options, []
+        for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
+            lo, hi = sorted((P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi))
+            for kind in ("major", "minor"):
+                st = lines.get((a, kind))
+                if st is None:
+                    continue
+                d, at = [], [v for v, _ in ticks]
+                if kind == "minor":
+                    at = st["at"](lo, hi, at) if st.get("at") else [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
+                    at = [v for v in at if lo <= v <= hi]
+                elif st.get("at"):
+                    at = st["at"](lo, hi, at)
+                for v in at:
+                    p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
+                    if p:
+                        d.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h), _fmt(P.top)) if a == "x" else
+                                 "M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + P.w)))
+                if not d:
+                    continue
+                color = st.get("color") or o.get("grid_color")
+                alpha = st["alpha"] if "alpha" in st else o.get("grid_alpha")
+                if alpha is None and not color:
+                    alpha = 0.15
+                out.append('<path d="%s" fill="none" stroke="%s"%s stroke-width="%s"%s%s%s/>' % (
+                    "".join(d), _esc(color or "currentColor"), ' stroke-opacity="%s"' % _fmt(alpha) if alpha is not None else "",
+                    _fmt(st["width"] if "width" in st else o.get("grid_width", 1)),
+                    ' stroke-dasharray="%s"' % _esc(st["dash"]) if st.get("dash") else "",
+                    ' stroke-dashoffset="%s"' % _fmt(st["offset"]) if st.get("dash") and st["offset"] else "",
+                    ' clip-path="url(#%s)"' % cid if st.get("clip", True) else ""))
+        return "".join(out)
+
     def _minor_labels(self, a, majors, lo, hi, log):
         # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
         # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
@@ -3369,6 +3565,9 @@ class Panel:
         else:
             xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
             P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        for a in "xy":
+            if o.get("%swarp" % a):
+                P.warp(a, o["%swarp" % a])
         self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
@@ -3409,13 +3608,21 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid"):
-            g = []
-            for v, _ in xt:
+        gl = o.get("gridlines")
+        if o.get("grid") and gl is not None and not gl.get("plain"):
+            grid = self._grid_svg(P, xt, yt, gl, cid)
+            if not o.get("grid_above") and grid_z is None:
+                out.append(grid)
+        elif o.get("grid"):
+            g, gx, gy = [], [v for v, _ in xt], [v for v, _ in yt]
+            if gl is not None:  # (a plain grid of a log axis: where its lines are, a function of its view)
+                gx, gy = (f(min(u, w), max(u, w), v) if f else v for f, u, w, v in (
+                    (gl["x", "major"]["at"], xlo, xhi, gx), (gl["y", "major"]["at"], ylo, yhi, gy)))
+            for v in gx:
                 p = P.map(v, ylo, clamp=False)
                 if p:
                     g.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + ph)))
-            for v, _ in yt:
+            for v in gy:
                 p = P.map(xlo, v, clamp=False)
                 if p:
                     g.append("M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + pw)))
@@ -3957,8 +4164,10 @@ class Panel:
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
         self._legend_box = (lx, ly, w, h)  # (render_svg widens the figure to a legend outside it)
-        out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
-            _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
+        out = ['<g class="sb-legend">']
+        if o.get("legend_frame", True):
+            out[0] += '<rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
+                _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), _BOLD if title_bold else "",
@@ -4014,8 +4223,8 @@ class Panel:
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")
-                     + (' stroke-dasharray="%s"' % DASHES[p.options["linestyle"]]
-                        if p.kind == "polygon" and DASHES.get(p.options.get("linestyle")) else "")) if ec else ""))
+                     + _dash_attrs(p.options, p.options.get("dash") or DASHES.get(p.options.get("linestyle"))
+                                   if p.kind == "polygon" else None)) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
                 _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), _BOLD if bold else "", mk.svg(s, 11 * k) if mk else _rich(s, bold)))
         out.append("</g>")

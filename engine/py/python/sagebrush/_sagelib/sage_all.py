@@ -57,6 +57,7 @@ __all__ = [
     "QQbar",
     "AA",
     "RealField",
+    "Reals",
     "ComplexField",
     "RealIntervalField",
     "RIF",
@@ -70,6 +71,8 @@ __all__ = [
     "Qp",
     "ZpCR",
     "QpCR",
+    "Qq",
+    "Zq",
     "Graph",
     "DiGraph",
     "graphs",
@@ -170,6 +173,7 @@ __all__ = [
     "Factorization",
     "PolynomialRing",
     "Frac",
+    "FractionField",
     "polygen",
     "parent",
     "copy",
@@ -226,6 +230,8 @@ __all__ = [
     "randrange",
     "choice",
     "sample",
+    "kronecker_character",
+    "kronecker_character_upside_down",
     "kronecker_symbol",
     "kronecker",
     "legendre_symbol",
@@ -261,6 +267,7 @@ __all__ = [
     "isqrt",
     "sqrt",
     "srange",
+    "sxrange",
     "xsrange",
     "prod",
     "continued_fraction",
@@ -355,6 +362,9 @@ __all__ = [
     "elliptic_ec",
     "legendre_P",
     "gen_legendre_P",
+    "bessel_I",
+    "chebyshev_T",
+    "chebyshev_U",
     "diff",
     "derivative",
     "integrate",
@@ -456,7 +466,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         log, ln, floor, ceil, ceiling, gamma, erf, sgn, sign, heaviside, dirac_delta, laplace, inverse_laplace, diff,
                         psi, log_gamma, zeta, zetaderiv, hurwitz_zeta, beta, erfc, erfi, erfinv, exp_integral_e1,
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
-                        gen_legendre_P,
+                        gen_legendre_P, bessel_I, chebyshev_T, chebyshev_U,
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
@@ -497,6 +507,8 @@ def show(obj, *more, **options):
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
+Reals = RealField
+FractionField = Frac
 true, false = True, False
 
 
@@ -659,25 +671,36 @@ def hue(h, s=1, v=1):
 
 
 def norm(x):
-    """x.norm(): the Euclidean norm of a vector, the algebraic norm of a
-    number (|z|^2 for a complex number).
+    """x.norm(): the Euclidean norm of a vector, the 2-norm of a matrix, the
+    algebraic norm of a number (|z|^2 for a complex number); an error for
+    anything that has none, such as an integer or a polynomial.
 
     EXAMPLES::
 
-        sage: norm(vector([3, 4])), norm(3 + 4*I)
-        (5, 25)
+        sage: norm(vector([3, 4])), norm(3 + 4*I), norm(matrix([[3, 4]])), norm(-3/4)
+        (5, 25, 5.0, -3/4)
+        sage: norm(5)
+        Traceback (most recent call last):
+        ...
+        AttributeError: 'Integer' object has no attribute 'norm'
     """
     if hasattr(x, "norm"):
         return x.norm()
-    if isinstance(x, complex):
-        return x.real ** 2 + x.imag ** 2
     try:
         from _sage_expr import Expression as _E
         if isinstance(x, _E):
+            if x.is_constant() and x.is_real():
+                return (x * x).expand()
             return (x * x.conjugate()).expand().simplify()
     except ImportError:
         pass
-    return x * x
+    if type(x) is Rational:
+        return x
+    kind = type(x).__name__
+    if type(x).__module__.startswith("_sage_") and kind in ("Polynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf",
+                                                            "Polynomial_padic", "_TowerPolynomial"):
+        raise TypeError("a polynomial has no norm of its own: p.norm(k) is not available in sagebrush yet")
+    raise AttributeError("'%s' object has no attribute 'norm'" % ("Integer" if kind == "int" else kind))
 
 
 def timeit(stmt, number=0, repeat=3, globals=None, **kwds):
@@ -792,7 +815,7 @@ __all__.append("LatexExpr")
 
 
 def VectorSpace(base, n):
-    """The vector space base^n (over a finite field, so far).
+    """The vector space base^n over a supported field.
 
     EXAMPLES::
 
@@ -805,6 +828,10 @@ def VectorSpace(base, n):
     if base is QQ:
         import _sage_matrix
         return _sage_matrix.VectorSpace_QQ(n)
+    from _sage_frac import _FractionField
+    if isinstance(base, _FractionField):
+        import _sage_matrix
+        return _sage_matrix._mp()._FractionFieldSpace(base, _sage_matrix._vector_dim(n))
     raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 
@@ -2928,6 +2955,12 @@ def _nf_element_is_prime(K, a):
     return True
 
 
+def _refuse_decimal(x):
+    """A TypeError for a Decimal, which Sage does not take as a number."""
+    if any(c.__module__ == "decimal" for c in type(x).__mro__):
+        raise TypeError("unable to convert %r to an integer" % (x,))
+
+
 def _integer_exactly(n):
     """n as a Python int when it is exactly an integer, else TypeError (as
     Sage's ZZ conversion): never truncated, so is_prime and factor never prove
@@ -3784,9 +3817,13 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    _refuse_decimal(n)
     if type(n) is _Fraction:
         # (Sage takes a Python Fraction as a rational, which has no divisors method)
         raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        # (int(n) truncates: divisors(K(-3/2)) was [1])
+        n = _QQ(n._rational_())
     if isinstance(n, _Fraction):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
@@ -3845,6 +3882,7 @@ def sigma(n, k=1):
     # nothing larger than the result is formed: q^(e+1) could pass the integer
     # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
     # k raises as Sage does.  Any other input takes the sum as before)
+    _refuse_decimal(n)
     if _inexact_number(n):
         n = ZZ(n)  # (an integer or a TypeError, as Sage)
     if isinstance(n, (int, float)) and isinstance(k, int):
@@ -3866,6 +3904,10 @@ def sigma(n, k=1):
                         t = q ** e
                         r *= t + (t - 1) // (q - 1)
                 return r
+    q = n._rational_() if type(n).__name__ == "NumberFieldElement" and n._is_rational() else n
+    if isinstance(q, _Fraction) and type(n) is not _Fraction and q.denominator != 1:
+        # (divisors are those of the numerator, as in Sage, which refuses sigma)
+        raise TypeError("no conversion of this rational to integer")
     return sum(d ** k for d in divisors(n))
 
 
@@ -3957,6 +3999,12 @@ def is_squarefree(n):
 
         sage: is_squarefree(30), is_squarefree(12)
         (True, False)
+
+    A fraction in lowest terms is not squarefree, as in Sage: a prime of its
+    denominator has a negative exponent::
+
+        sage: is_squarefree(5/2), is_squarefree(-6/1)
+        (False, True)
     """
     if _inexact_number(n):
         # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
@@ -3964,6 +4012,20 @@ def is_squarefree(n):
             return not factor(n)
         except ArithmeticError:
             return False
+    if isinstance(n, _Fraction) and n.denominator != 1:
+        return False
+    kind = type(n).__name__
+    if kind in ("AlgebraicReal", "AlgebraicNumber"):
+        return bool(n)  # (a unit of its field, as an inexact number)
+    if kind == "NumberFieldElement" and n._is_rational():
+        # (as Sage, by the ideal it generates: refused where a prime may ramify, else that of the rational)
+        n = _q(n._rational_())
+        if n.denominator != 1:
+            return False
+    if kind == "Expression":
+        if n == 0:
+            return False
+        ZZ(n)  # (int() truncated sqrt(10): a TypeError)
     n = abs(int(n))
     if n == 0:
         return False
@@ -4039,13 +4101,34 @@ def valuation(n, p):
 
     EXAMPLES::
 
-        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5)
-        (4, -3, 2)
+        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5), valuation(12.0, 2)
+        (4, -3, 2, 2)
+        sage: valuation(2.5, 2)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
-    n, v = int(n), 0
+    # (an integer or a TypeError, as Sage: int() truncated 2.5 and sqrt(10), so valuation(2.5, 2) was 1; but int()
+    # first, it refuses what is no number's value, a 5-adic number)
+    m, v = int(n), 0
+    if type(n).__name__ == "Expression":
+        try:
+            n = n.pyobject()  # (SR(12.0), as 12.0)
+        except TypeError:
+            pass
+    if isinstance(n, int):
+        n = m
+    elif isinstance(n, float):  # (RR's, RDF's and NumPy's 64 bit numbers too)
+        if m != n:
+            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+        n = m
+    elif type(n).__module__ == "numpy" and m != n:
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    else:
+        n = int(ZZ(n)) if type(n).__module__ != "numpy" else m
     if n == 0:
         raise ValueError("valuation of 0 is infinite")
     while n % p == 0:
@@ -4335,7 +4418,16 @@ def xgcd(a, b=None):
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
-        return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+        if not _poly_like(a):
+            R = b.parent()
+            if isinstance(a, _Fraction):
+                # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
+                if R.characteristic():
+                    raise TypeError("no common canonical parent for objects with parents: 'Rational Field' and '%r'" % (R,))
+                if R.base_ring() is ZZ:
+                    R = R.change_ring(QQ)
+            a, b = R(a), R(b)
+        return a.xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
@@ -4356,18 +4448,33 @@ _DL_MUL_NAMES = ("multiplication", "times", "product", "*")
 _DL_ADD_NAMES = ("addition", "plus", "sum", "+")
 
 
+def _dl_inverse(x):
+    if isinstance(x, (int, Rational)):
+        if x == 0:
+            raise ZeroDivisionError("rational division by zero")
+        return QQ(1) / x
+    return _operator.inv(x)
+
+
 def _dl_group(x, operation, identity, inverse, op):
     """(identity, inverse, op) of the group of x, as Sage's _parse_group_def."""
     if operation in _DL_MUL_NAMES or operation in _DL_ADD_NAMES:
         if identity is not None or inverse is not None or op is not None:
             raise ValueError("in order to specify custom identity/inverse/op, operation must be 'other'")
         mul = operation in _DL_MUL_NAMES
-        P = parent(x)
-        try:
-            identity = P.one() if mul else P.zero()
-        except AttributeError:
-            identity = x ** 0 if mul else x * 0
-        return identity, (_operator.inv if mul else _operator.neg), (_operator.mul if mul else _operator.add)
+        # CPython's plain numerics do not acquire Sage's parent methods.
+        P = type(x) if _Integer is not None and type(x) in (int, float, complex) else parent(x)
+        if P is ZZ or P is QQ:
+            identity = P(1 if mul else 0)
+        else:
+            try:
+                identity = P.one() if mul else P.zero()
+            except AttributeError:
+                # (a parent without them: a character group, a quotient ring)
+                if isinstance(P, type):
+                    raise
+                identity = x ** 0 if mul else x * 0
+        return identity, (_dl_inverse if mul else _operator.neg), (_operator.mul if mul else _operator.add)
     if identity is None or inverse is None or op is None:
         raise ValueError("identity, inverse and operation must all be specified "
                          "when operation is neither addition nor multiplication")
@@ -4488,19 +4595,88 @@ def _dl_rho_digit(gamma, h, pi):
     if c is None:
         raise ValueError("no solution in bsgs()")
     return c
+def _dl_rho(target, base, prime, identity, inverse, op):
+    """Pollard rho with Floyd cycle detection in a group of prime order."""
+    # Pollard, Monte Carlo methods for index computation (mod p), 1978.
+    steps = _math.isqrt(prime) + 1
+    if target == identity:
+        return 0
+    if steps <= 3:
+        # For tiny groups a partition need not contain all three step types.
+        return bsgs(base, target, (0, prime - 1), operation="other",
+                    identity=identity, inverse=inverse, op=op)
+    for salt in range(8):
+        def walk(state):
+            x, u, v = state
+            part = hash((salt, hash(x))) % 3
+            if part == 0:
+                return op(x, base), (u + 1) % prime, v
+            if part == 1:
+                return op(x, target), u, (v + 1) % prime
+            return op(x, x), 2 * u % prime, 2 * v % prime
+
+        u, v = salt + 1, 1
+        start = op(_dl_multiple(base, u, identity, inverse, op), target)
+        slow = fast = (start, u, v)
+        for _ in range(4 * steps):
+            slow, fast = walk(slow), walk(walk(fast))
+            if slow[0] == fast[0]:
+                delta = (fast[2] - slow[2]) % prime
+                if delta:
+                    k = (slow[1] - fast[1]) * pow(delta, -1, prime) % prime
+                    if _dl_multiple(base, k, identity, inverse, op) == target:
+                        return k
+                break
+    raise ValueError("no solution in Pollard rho")
+
+
+def _dl_lambda(target, base, bounds, identity, inverse, op):
+    """Pollard's kangaroo method, with a tame walk starting at the upper bound."""
+    # Pollard, Monte Carlo methods for index computation (mod p), 1978.
+    if bounds is None:
+        raise TypeError("cannot unpack non-iterable NoneType object")
+    lb, ub = map(Integer, bounds)
+    span = ub - lb
+    if span == 0:
+        raise ZeroDivisionError("division by zero")
+    if span < 0:
+        raise ValueError("invalid bounds")
+
+    def power(k):
+        return _dl_multiple(base, k, identity, inverse, op)
+
+    if span <= 2:
+        for k in range(lb, ub + 1):
+            if power(k) == target:
+                return k
+        raise ValueError("no solution in Pollard lambda")
+    steps = _math.isqrt(span) + 1
+    for salt in range(8):
+        jumps = [1] + [1 + hash((salt, i)) % (2 * steps)
+                       for i in range(steps.bit_length())]
+        powers = [power(k) for k in jumps]
+        tame, end = power(ub), ub
+        for _ in range(4 * steps):
+            i = hash((salt, hash(tame))) % len(jumps)
+            tame, end = op(tame, powers[i]), end + jumps[i]
+        wild, distance = target, 0
+        while distance <= end - lb:
+            k = end - distance
+            if wild == tame and k <= ub and power(k) == target:
+                return k
+            i = hash((salt, hash(wild))) % len(jumps)
+            wild, distance = op(wild, powers[i]), distance + jumps[i]
+    raise ValueError("no solution in Pollard lambda")
 
 
 def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, inverse=None, op=None,
                  algorithm="bsgs", *, verify=True):
     """An integer n with base^n = a (or n*base = a): Pohlig-Hellman over the
-    factorization of ord (default: the order of base), each prime-order
-    digit by baby-step giant-step; ported from Sage's
-    sage.groups.generic.discrete_log, so bounds, a non-multiple ord and the
-    errors behave as Sage's.  The result is reduced modulo ord.  (The
-    'rho' and 'lambda' algorithms are accepted and solve each digit as
-    'bsgs' does: the digit is the same.)  For integers modulo an odd prime
-    of at most 1024 bits, a digit of prime order from 2^28 up that bounds do
-    not narrow is found by Pollard's rho in the engine (sagebrush.nf.dlog),
+    factorization of ord (default: the order of base). Prime-order digits
+    use baby-step giant-step, Pollard rho, or Pollard lambda, as selected.
+    The result is reduced modulo ord. For integers modulo an odd prime of at
+    most 1024 bits, a digit of prime order from 2^28 up that bounds do not
+    narrow is found by Pollard's rho in the engine (sagebrush.nf.dlog),
     whatever the algorithm named: baby-step giant-step's table of the
     order's square root is not built.
 
@@ -4538,11 +4714,13 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     original_a = a
     if bounds:
         lb, ub = map(Integer, bounds)
+    exact_scalar = isinstance(base, Rational) or (isinstance(base, int) and
+                                                (_Integer is None or isinstance(base, _Integer)))
     if ord is None:
         if op is _operator.add:
-            ord = base.additive_order()
+            ord = (Infinity if base else 1) if exact_scalar else base.additive_order()
         elif op is _operator.mul:
-            if isinstance(base, int):
+            if exact_scalar:
                 ord = 1 if base == 1 else (2 if base == -1 else Infinity)
             else:
                 ord = base.multiplicative_order()
@@ -4552,15 +4730,19 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
         ord = Integer(ord)
     try:
         if ord == Infinity:
-            if algorithm in ("bsgs", "lambda"):
+            if algorithm == "bsgs":
                 return bsgs(base, a, bounds, identity=identity, inverse=inverse, op=op, operation="other")
+            if algorithm == "lambda":
+                return Integer(_dl_lambda(a, base, bounds, identity, inverse, op))
             if algorithm == "rho":
                 raise ValueError("pollard rho algorithm does not work with infinite order elements")
             raise ValueError("unknown algorithm %s" % algorithm)
         ord = int(ord)
+        if ord == 0:
+            raise ArithmeticError("factorization of 0 is not defined")
         if base == power(base, 0) and a != base:
             raise ValueError
-        f = list(factor(ord)) if ord > 1 else []
+        f = list(factor(ord)) if abs(ord) > 1 else []
         l = [0] * len(f)
         mods = []
         running_mod = 1
@@ -4588,8 +4770,14 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
                 c = None
                 if temp_bound == pi - 1 and op is _operator.mul:
                     c = _dl_rho_digit(gamma, h, pi)
-                if c is None:
+                if c is not None:
+                    pass
+                elif algorithm == "bsgs":
                     c = bsgs(gamma, h, (0, temp_bound), identity=identity, inverse=inverse, op=op, operation="other")
+                elif algorithm == "rho":
+                    c = _dl_rho(h, gamma, pi, identity, inverse, op)
+                else:
+                    c = _dl_lambda(h, gamma, (0, temp_bound), identity, inverse, op)
                 l[i] += c * pi ** j
                 running_bound //= pi
                 running_mod *= pi
@@ -4670,7 +4858,7 @@ def _kronecker_int(x):
 
 
 def kronecker_symbol(a, n):
-    """The Kronecker symbol (a/n) of integers a and n: the Jacobi symbol for
+    """The Kronecker symbol (a/n) for rational a and integer n: the Jacobi symbol for
     odd positive n, extended by (a/2) (0 for even a, 1 for a = +-1 mod 8, -1
     for a = +-3 mod 8), (a/-1) = sign of a and (a/0) = [a = +-1].
 
@@ -4682,12 +4870,18 @@ def kronecker_symbol(a, n):
         [1, 0, 1, 0]
         sage: kronecker(5, 2), ZZ(6).kronecker(4)
         (-1, 0)
-        sage: kronecker_symbol(1/2, 7)
-        Traceback (most recent call last):
-        ...
-        TypeError: unable to convert 1/2 to an integer
+        sage: kronecker_symbol(1/2, 7), kronecker_symbol(1/2, 2)
+        (1, 0)
     """
-    a, n = _kronecker_int(a), _kronecker_int(n)
+    n = int(Integer(n))
+    if hasattr(a, "_rational_"):  # (an element of a number field)
+        a = a._rational_()
+    if isinstance(a, _Fraction):
+        return _kronecker_symbol_int(int(a.numerator), n) * _kronecker_symbol_int(int(a.denominator), n)
+    return _kronecker_symbol_int(_kronecker_int(a), n)
+
+
+def _kronecker_symbol_int(a, n):
     if n == 0:
         return Integer(1 if abs(a) == 1 else 0)
     t = 1
@@ -4736,7 +4930,7 @@ def legendre_symbol(a, p):
         ...
         ValueError: p must be odd
     """
-    a, p = _kronecker_int(a), _kronecker_int(p)
+    p = Integer(p)
     if not is_prime(p):
         raise ValueError("p must be a prime")
     if p == 2:
@@ -4757,8 +4951,9 @@ def jacobi_symbol(a, b):
         ...
         ValueError: second input must be odd, 20 is not odd
     """
-    a, b = _kronecker_int(a), _kronecker_int(b)
-    if b % 2 == 0:
+    from _sage_ff import IntegerMod
+    parity = b._reduce_modulo(2) if isinstance(b, IntegerMod) else b % 2
+    if parity == 0:
         raise ValueError("second input must be odd, %s is not odd" % b)
     return kronecker_symbol(a, b)
 
@@ -4808,7 +5003,7 @@ def crt(a, b, m=None, n=None):
             if rem:
                 raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
             x += M * delta * s
-            M = abs(M * mi // g)
+            M = M.lcm(mi) if _poly_like(M) else abs(M * mi // g)
             x %= M
         return x
     # (integers, as Sage: from the first congruence as given, each next one
@@ -5121,14 +5316,24 @@ def binomial(n, k):
 
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
+        sage: binomial(5, pi), binomial(5, SR(2))
+        (binomial(5, pi), 10)
     """
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
+    if type(k).__name__ == "NumberFieldElement" and k._is_rational():
+        # (int(k) truncates: binomial(5, K(-3/2)) was 0)
+        k = _q(k._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    k0 = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _binomial_order(n, k)
+        if k is None:
+            return _symbolic_fun("binomial", n, k0)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
         # or text, else an Integer, as Sage's binomial(True, -1),
@@ -5165,6 +5370,61 @@ def binomial(n, k):
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
         return _int_kind(n, k)(_math.comb(n, k))
     return _binom_general(n, k)
+
+
+# (the types whose int() cuts a number that is not an integer)
+_CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+
+
+def _binomial_order(n, k):
+    """binomial's order k, a symbolic constant or an algebraic number, as the number it is; None: the binomial stays
+    symbolic.  Never truncated: binomial(5, pi) was 10.  A constant that is no number, as pi, is an order only when
+    n - k is a whole number d: binomial(n, d)."""
+    if type(k).__name__ == "Expression":
+        try:
+            k = k.pyobject()
+        except TypeError:
+            if isinstance(n, str):
+                raise TypeError("no binomial of %s and %s" % (n, k)) from None
+            z = CC(k)
+            if z.imag() != 0:
+                raise TypeError("either m or x-m must be an integer") from None
+            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                raise ValueError("unable to represent %s as an algebraic number" % k) from None
+            if abs(z.real()) == _math.inf:
+                if not isinstance(n, (int, _Fraction)) and not _real_kind(n) and (
+                        type(n).__name__ != "Expression" or abs(CC(n)) == _math.inf):
+                    raise TypeError("no binomial of %s and %s" % (n, k)) from None
+                return None
+            if type(n).__name__ == "Expression":
+                try:
+                    return ZZ(n - k)
+                except (TypeError, ValueError):
+                    pass
+            return None
+    if type(k).__name__ == "AlgebraicNumber" and _real_kind(n):
+        return k  # (refused below, as Sage; an algebraic real is not)
+    given = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _q(QQ(k))  # (an irrational one: QQ's error)
+        if isinstance(k, _Fraction) and k.denominator != 1 and isinstance(n, int):
+            ZZ(given)  # (an algebraic number's ValueError, as Sage's)
+    whole = k.denominator == 1 if isinstance(k, _Fraction) else not _real_kind(k) or abs(k) == _math.inf or k == int(k)
+    if not whole and type(n).__name__ in _CONSTANTS:
+        if type(n).__name__ == "Expression":
+            try:
+                n = n.pyobject()  # (SR(12) as 12)
+            except TypeError:
+                pass
+        d = n - k
+        try:
+            return ZZ(d)
+        except (TypeError, ValueError):
+            pass
+        if type(n).__name__ == "Expression":
+            return None
+        raise TypeError("either m or x-m must be an integer")
+    return k
 
 
 def _int_kind(n, k=None):
@@ -5468,10 +5728,18 @@ def sum(*args, **kw):
         sage: var('k n'); sum(k, k, 1, n)
         (k, n)
         1/2*n^2 + 1/2*n
+        sage: v = vector([1, 2]); sum([v]) is v, sum([v, v])
+        (True, (2, 4))
     """
     import builtins
     if len(args) >= 4:
         return symbolic_sum(*args, **kw)
+    if len(args) == 1 and not kw:
+        # (int(0) + v is v itself for a vector v in Sage, not a copy as 0 + v is)
+        terms = iter(args[0])
+        for first in terms:
+            return builtins.sum(terms, first if getattr(type(first), "_is_vector", False) else 0 + first)
+        return 0
     return builtins.sum(*args, **kw)
 
 
@@ -5681,7 +5949,7 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-def sqrt(x):
+def sqrt(x, prec=None, extend=None, all=False):
     """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
     exact numbers and expressions, numerical for reals.
 
@@ -5701,6 +5969,35 @@ def sqrt(x):
         sage: all((F(h) - F(math.ulp(h)) / 2) ** 2 <= F(x) ** 2 + F(y) ** 2 <= (F(h) + F(math.ulp(h)) / 2) ** 2 for x, y in xs for h in [_hypot_rn(x, y)])  # sagebrush only
         True
     """
+    if prec is not None:
+        from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
+        if isinstance(x, IntegerMod):
+            x = x.lift()
+        elif isinstance(x, FiniteFieldElement):
+            if not x.is_in_prime_field():
+                raise TypeError("unable to convert %r to a real number" % (x,))
+            x = _prime_field_constant(x)
+        if isinstance(x, (int, _Fraction)):
+            return Rational(x).sqrt(prec=prec, all=all)
+        x = RealField(prec)(x)
+        if isinstance(x, float):
+            r = sqrt(x)
+            return ([r, -r] if r else [r]) if all else r
+        return x.sqrt(all=all)
+    elif isinstance(x, int) and extend is False and not is_square(x):
+        if all:
+            return []
+        raise ArithmeticError("square root of %s is not an integer" % x)
+    if all or extend is not None:
+        if isinstance(x, Rational):
+            return x.sqrt(extend=True if extend is None else extend, all=all)
+        if hasattr(x, "sqrt") and not isinstance(x, (int, float, complex, _Fraction, _Expr)):
+            opts = {"all": all}
+            if extend is not None:
+                opts["extend"] = extend
+            return x.sqrt(**opts)
+        r = sqrt(x)
+        return ([r, -r] if r else [r]) if all else r
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles: its root in the MP field
@@ -5738,46 +6035,56 @@ def sqrt(x):
     return r
 
 
-def srange(start, stop=None, step=1):
-    """range() that also accepts Rationals.
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """The list start, start + step, ... of the numbers before end (with
+    include_endpoint, end too if a step hits it).  They all have one type,
+    that of the arguments together or universe (coerce=False: as they are,
+    universe unused).
+    For real numbers a step hits end if it is within endpoint_tolerance steps
+    of it.
 
     EXAMPLES::
 
         sage: srange(5), srange(1, 10, 3), srange(0, 1, 1/4)
         ([0, 1, 2, 3, 4], [1, 4, 7], [0, 1/4, 1/2, 3/4])
+        sage: len(srange(0, 1, 0.1)), srange(1, 3, 0.5, include_endpoint=True)
+        (10, [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000])
+        sage: srange(10, 3, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: step argument must not be zero
     """
-    if stop is None:
-        start, stop = 0, start
-    return list(xsrange(start, stop, step))
+    from _sage_lang import _Room
+    return list(_progression(start, end, step, universe, coerce, include_endpoint, _Room(), endpoint_tolerance))
 
 
-def xsrange(start, stop=None, step=1):
-    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
+def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
+    from _sage_lang import _common, progression
+    if end is None:
+        start, end = 0, start
+    if coerce and universe is not None:
+        start, end, step = universe(start), universe(end), universe(step)
+    elif not step:
+        step = 0  # (progression refuses it)
+    elif coerce:
+        convert = _common([start, end, step])
+        start, end, step = convert(start), convert(end), convert(step)
+    return progression(start, end, step, endpoint, room, tolerance)
+
+
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.  sxrange is another name
+    for it.
 
     EXAMPLES::
 
         sage: list(xsrange(10, 20)), list(xsrange(11, 31, 2)), list(xsrange(5)), list(xsrange(10, 0, -3))
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
-    if stop is None:
-        start, stop = 0, start
-    if step == 0:
-        raise ValueError("step must not be 0")
-    x = start
-    values = (start, stop, step)
-    if any(isinstance(v, float) for v in values) and all(isinstance(v, (int, float, _Fraction)) for v in values):
-        # Sage counts in step units, with a default endpoint tolerance
-        # of 1e-5. Keep exact ranges out of this rounding rule.
-        zero = 0 * next(v for v in values if isinstance(v, float))
-        x, end, step = start + zero, stop + zero, step + zero
-        count = (end - x) / step
-        for _ in range(_math.ceil(float(count) - 1e-5)):
-            yield x
-            x = x + step
-        return
-    while (x < stop) if step > 0 else (x > stop):
-        yield x
-        x = x + step
+    yield from _progression(start, end, step, universe, coerce, include_endpoint, None, endpoint_tolerance)
+
+
+sxrange = xsrange
 
 
 def prod(x, z=None, recursion_cutoff=5):
@@ -6623,7 +6930,7 @@ def _load_file(path, g):
         raise NotImplementedError("load() of a Cython file (%s) is not available in Sagebrush" % ext)
     # (UTF-8 text, a coding declaration a comment, as Sage's load() reads a file)
     with open(path) as fh:
-        src = fh.read()
+        src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
     if ext == ".sage":
         code = builtins.__pyjs_compile_sage__(src + "\n", path, "exec")
     else:

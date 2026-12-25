@@ -29,6 +29,16 @@ export const MACROS = {
   "\\midrule": "\\hline",
   "\\bottomrule": "\\hline",
   "\\addlinespace": "",
+  // (small capitals: the text, in KaTeX's text font, which has none)
+  "\\textsc": "\\text{#1}",
+  // (the physics package's operators and its \grad and \curl; its \div and \Re/\Im are LaTeX's own symbols too and
+  //  stay LaTeX's)
+  "\\tr": "\\operatorname{tr}",
+  "\\Tr": "\\operatorname{Tr}",
+  "\\rank": "\\operatorname{rank}",
+  "\\erf": "\\operatorname{erf}",
+  "\\grad": "\\boldsymbol{\\nabla}",
+  "\\curl": "\\boldsymbol{\\nabla}\\times",
   // (a \DeclareMathSymbol \mathalpha letter from an upright text font, outside a math alphabet: upright; inside one,
   //  fix() makes it the bare letter the alphabet draws)
   "\\mathfixalpha": "\\mathrm{#1}",
@@ -48,7 +58,7 @@ function close(s, i) {
 const cs = (s, i) => { let n = 0; for (let j = i - 1; j >= 0 && s[j] === "\\"; j--) n++; return n % 2 === 0; };
 
 // (what an inter-column insert may hold and still be dropped: spacing only, nothing that prints)
-const SPACING = /\\(?:q?quad|[,;:! ]|enspace|thinspace|negthinspace|hfill?|hspace\*?\s*\{[^{}]*\}|kern\s*-?[\d.]+\s*[a-z]{2}|hskip\s*-?[\d.]+\s*[a-z]{2})(?![A-Za-z@])|~|\s/g;
+const SPACING = /\\(?:q?quad|[,;:! ]|enspace|thinspace|negthinspace|hfill?|hspace\*?\s*\{[^{}]*\}|extracolsep\s*\{[^{}]*\}|kern\s*-?[\d.]+\s*[a-z]{2}|hskip\s*-?[\d.]+\s*[a-z]{2})(?![A-Za-z@])|~|\s/g;
 // (what a cell's >{...} or <{...} may hold and still be dropped: spacing, and a style that changes no symbol)
 const STYLE = /\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle)(?![A-Za-z@])/g;
 /** The most columns a written-out *{n}{...} may make. */
@@ -58,7 +68,7 @@ export const COLS_MAX = 256;
  * an @{..} or !{..} of spacing only, and a >{..} or <{..} of spacing or a math style, dropped; *{n}{cols} (or *n{cols})
  * written out, to at most COLS_MAX columns. An insert that prints (@{=}), a p, m or b column (its cells are text) and
  * anything larger: null. */
-export function colspec(spec) {
+export function colspec(spec, text = false) {
   let out = "";
   for (let i = 0; i < spec.length; i++) {
     const c = spec[i];
@@ -79,11 +89,20 @@ export function colspec(spec) {
       while (spec[k] === " ") k++;
       const e2 = spec[k] === "{" ? close(spec, k) : -1;
       if (e2 < 0 || !Number.isInteger(n) || n < 0) return null;
-      const inner = colspec(spec.slice(k + 1, e2));
+      const inner = colspec(spec.slice(k + 1, e2), text);
       if (inner === null || out.length + inner.length * n > COLS_MAX) return null;
       out += inner.repeat(n);
       i = e2;
-    } else if ("pmb".includes(c)) return null;
+    } else if (text && c === "X") out += "l";   // (tabularx's stretched column: l)
+    else if ("pmb".includes(c)) {
+      // (a p, m or b column holds text: in a tabular, whose cells are \text here, l; in an array, not made)
+      if (!text) return null;
+      let j = i + 1;
+      while (spec[j] === " ") j++;
+      const e = spec[j] === "{" ? close(spec, j) : -1;
+      if (e < 0) return null;
+      out += "l"; i = e;
+    }
     else out += c;
     if (out.length > COLS_MAX) return null;
   }
@@ -91,7 +110,254 @@ export function colspec(spec) {
 }
 
 // (text-mode commands whose argument is text, where \ensuremath{x} is $x$)
-const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
+const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textsc|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
+
+// (a command's arguments read from src at i: an optional *, an optional [..], then up to `most` braced arguments;
+//  null when fewer than `least` follow)
+function args(src, i, least, most, star = true, opt = true) {
+  let j = i, st = false, o = null;
+  const ws = () => { while (src[j] === " " || src[j] === "\n" || src[j] === "\t") j++; };
+  ws();
+  if (star && src[j] === "*") { st = true; j++; ws(); }
+  if (opt && src[j] === "[") { const e = src.indexOf("]", j); if (e < 0) return null; o = src.slice(j + 1, e); j = e + 1; ws(); }
+  const a = [];
+  while (a.length < most) {
+    let k = j;
+    while (src[k] === " " || src[k] === "\n" || src[k] === "\t") k++;
+    if (src[k] !== "{") break;
+    const e = close(src, k);
+    if (e < 0) return null;
+    a.push(src.slice(k + 1, e)); j = e + 1;
+  }
+  return a.length < least ? null : { star: st, opt: o, args: a, end: j };
+}
+// (a delimited argument: ( .. ), [ .. ] or | .. |, nesting the same delimiters and skipping braced groups)
+function delimited(src, i) {
+  let j = i;
+  while (src[j] === " ") j++;
+  const o = src[j], c = { "(": ")", "[": "]", "|": "|", "{": "}" }[o];
+  if (!c) return null;
+  if (o === "{") { const e = close(src, j); return e < 0 ? null : { o, c, body: src.slice(j + 1, e), end: e + 1 }; }
+  for (let d = 0, k = j + 1; k < src.length; k++) {
+    if (src[k] === "\\") { k++; continue; }
+    if (src[k] === "{") { const e = close(src, k); if (e < 0) return null; k = e; continue; }
+    if (o !== c && src[k] === o) d++;
+    else if (src[k] === c) { if (d === 0) return { o, c, body: src.slice(j + 1, k), end: k + 1 }; d--; }
+  }
+  return null;
+}
+const LEFT = { "(": "\\left(", "[": "\\left[", "|": "\\left|", "{": "\\left\\{" }, RIGHT = { ")": "\\right)", "]": "\\right]", "|": "\\right|", "}": "\\right\\}" };
+
+// The physics package's commands, as its documentation and TeX Live's output show them: \dv and \pdv (derivatives,
+// [n] the order, one argument an operator, a third (\pdv) a mixed one, * inline), \dd, \comm and \acomm, \abs and
+// \norm (* without growing delimiters), \expval/\ev, \mel, \qty, \order, \vb/\va/\vu, \ketbra/\dyad; and \uppercase
+// of letters. Only a command (not the letters after a \\) and only one the document doesn't define.
+const PHYS = /\\(dv|pdv|dd|comm|acomm|abs|norm|expval|ev|mel|qty|order|vb|va|vu|ketbra|dyad|uppercase|nicefrac)(?![A-Za-z@])/g;
+/** How deep the physics rewrites nest, and how long their result may grow: beyond either, the rest is left as written
+ * (KaTeX and check say it), never an unbounded string or stack. */
+export const PHYS_DEPTH = 8, PHYS_MAX = 1 << 16;
+function physics(src, own, depth = 0) {
+  if (depth > PHYS_DEPTH) return src;
+  // (a regex of its own per call: an argument is rewritten by a call within this one)
+  const re = new RegExp(PHYS.source, "g");
+  if (!re.test(src)) return src;
+  re.lastIndex = 0;
+  let out = "", at = 0;
+  for (let m; (m = re.exec(src)); ) {
+    const name = m[1], after = m.index + m[0].length;
+    if (!cs(src, m.index) || own(name)) continue;
+    let rep = null, end = after;
+    // (an argument rewritten in turn; one whose rewrite would pass PHYS_MAX stays as written)
+    const fx = (t) => { const r = physics(t, own, depth + 1); return r.length > PHYS_MAX ? t : r; };
+    // (a delimiter pair: growing, or fixed-size for the starred form)
+    const pair = (star, l, r, body) => (star ? l + body + r : "\\left" + l + body + "\\right" + r);
+    if (name === "dv" || name === "pdv") {
+      const r = args(src, after, 1, name === "pdv" ? 3 : 2);
+      if (r) {
+        const d = name === "dv" ? "\\mathrm{d}" : "\\partial", n = r.opt ? "^{" + fx(r.opt) + "}" : "", [f, x, y] = r.args.map(fx);
+        if (r.args.length === 3) rep = r.star ? d + "^{2} " + f + "/" + d + " " + x + " " + d + " " + y : "\\frac{" + d + "^{2} " + f + "}{" + d + " " + x + " " + d + " " + y + "}";
+        // (the variable braced, so its power is the variable's: \dv[2]{f}{x_1} is d^2 f / d x_1^2)
+        else if (r.star) rep = r.args.length === 1 ? d + n + "/" + d + " {" + f + "}" + n : d + n + " " + f + "/" + d + " {" + x + "}" + n;
+        else rep = r.args.length === 1 ? "\\frac{" + d + n + "}{" + d + " {" + f + "}" + n + "}" : "\\frac{" + d + n + " " + f + "}{" + d + " {" + x + "}" + n + "}";
+        end = r.end;
+        // (a derivative with its function given takes a following (..) as its own: TeX Live draws the derivative only)
+        if (r.args.length >= 2) { const p = delimited(src, end); if (p && p.o === "(") end = p.end; }
+      }
+    } else if (name === "dd") {
+      const r = args(src, after, 0, 1, false);
+      if (r) { rep = "\\mathop{}\\!\\mathrm{d}" + (r.opt ? "^{" + fx(r.opt) + "}" : "") + (r.args.length ? "{" + fx(r.args[0]) + "}" : ""); end = r.end; }
+    } else if (name === "comm" || name === "acomm") {
+      const r = args(src, after, 2, 2, true, false);
+      if (r) { const [a, b] = r.args.map(fx); rep = name === "comm" ? pair(r.star, "[", "]", a + "," + b) : pair(r.star, "\\{", "\\}", a + "," + b); end = r.end; }
+    } else if (name === "abs" || name === "norm") {
+      const r = args(src, after, 1, 1, true, false);
+      if (r) { const [l, rr] = name === "abs" ? ["\\lvert ", "\\rvert "] : ["\\lVert ", "\\rVert "]; rep = pair(r.star, l, rr, fx(r.args[0])); end = r.end; }
+    } else if (name === "expval" || name === "ev") {
+      const r = args(src, after, 1, 2, true, false);
+      if (r) {
+        const [a, p] = r.args.map(fx), bar = r.star ? "|" : "\\middle|";
+        rep = r.args.length === 1 ? pair(r.star, "\\langle ", "\\rangle ", a) : pair(r.star, "\\langle ", "\\rangle ", p + bar + a + bar + p);
+        end = r.end;
+      }
+    } else if (name === "mel") {
+      const r = args(src, after, 3, 3, true, false);
+      if (r) { const [a, o, b] = r.args.map(fx), bar = r.star ? "|" : "\\middle|"; rep = pair(r.star, "\\langle ", "\\rangle ", a + bar + o + bar + b); end = r.end; }
+    } else if (name === "ketbra" || name === "dyad") {
+      const r = args(src, after, 1, 2, true, false);
+      if (r) { const [a, b] = r.args.map(fx); rep = pair(r.star, "|", "\\rangle ", a) + "\\!" + pair(r.star, "\\langle ", "|", b ?? a); end = r.end; }
+    } else if (name === "qty") {
+      // (only physics' own delimiters: \qty(..), [..], |..|; a braced \qty is also siunitx's quantity, \qty{5}{m}, so it
+      //  is left as written)
+      const r = delimited(src, after);
+      // (and \qty[options]{..}: siunitx's options before its number, a [..] followed by a brace, left as written too)
+      if (r && r.o !== "{" && !(r.o === "[" && /^\s*\{/.test(src.slice(r.end)))) { rep = LEFT[r.o] + fx(r.body) + RIGHT[r.c]; end = r.end; }
+    } else if (name === "order") {
+      const r = args(src, after, 1, 1, true, false);
+      if (r) { rep = "\\mathcal{O}" + pair(r.star, "(", ")", fx(r.args[0])); end = r.end; }
+    } else if (name === "vb" || name === "va" || name === "vu") {
+      // (physics' vectors: bold upright, or bold italic starred; \va an arrow over it, \vu a hat)
+      const r = args(src, after, 1, 1, true, false);
+      if (r) { const a = fx(r.args[0]), b = r.star ? "\\boldsymbol{" + a + "}" : "\\mathbf{" + a + "}"; rep = name === "vb" ? b : name === "va" ? "\\vec{" + b + "}" : "\\hat{" + b + "}"; end = r.end; }
+    } else if (name === "uppercase") {
+      // (TeX's \uppercase of plain letters and digits, a \relax in them dropped: \uppercase{ii\relax} is II)
+      const r = args(src, after, 1, 1, false, false);
+      if (r && /^[A-Za-z0-9 ]*(\\relax\s*)?$/.test(r.args[0])) { rep = r.args[0].replace(/\\relax\s*$/, "").toUpperCase(); end = r.end; }
+    } else if (name === "nicefrac") {
+      // (nicefrac's slanted a/b; its optional argument is a font command applied to both, \nicefrac[\mathbb]{R}{Z} is
+      //  the double-struck R/Z; braced, so a script after it is the fraction's)
+      const r = args(src, after, 2, 2, false, true);
+      if (r) { const f = (r.opt ?? "").trim(), [a, b] = r.args.map((t) => (f ? f + "{" + fx(t) + "}" : fx(t))); rep = "{{}^{" + a + "}\\!/{}_{" + b + "}}"; end = r.end; }
+    }
+    if (rep === null) continue;
+    out += src.slice(at, m.index) + rep;
+    at = end;
+    re.lastIndex = end;
+    // (bounded: a result past PHYS_MAX leaves the whole formula as written)
+    if (out.length > PHYS_MAX) return src;
+  }
+  return out + src.slice(at);
+}
+
+// (the top-level pieces of a tabular's body split at `sep` (& or \\), outside braces and nested environments; a row
+//  break's * and [space] are the break's, not the next row's)
+function split(body, sep) {
+  const out = [];
+  let d = 0, env = 0, at = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === "\\") {
+      if (body.startsWith("\\begin", i) && cs(body, i)) env++;
+      else if (body.startsWith("\\end", i) && cs(body, i)) env--;
+      else if (sep === "\\\\" && body[i + 1] === "\\" && d === 0 && env === 0) {
+        out.push(body.slice(at, i));
+        const m = /^\*?\s*(\[[^\]]*\])?/.exec(body.slice(i + 2));
+        at = i + 2 + m[0].length; i = at - 1; continue;
+      }
+      i++; continue;
+    }
+    if (c === "{") d++;
+    else if (c === "}") d--;
+    else if (c === sep && d === 0 && env === 0) { out.push(body.slice(at, i)); at = i + 1; }
+  }
+  out.push(body.slice(at));
+  return out;
+}
+// (a row's leading rules, kept outside its first cell's \text: \hline (no [..]: a [ after it is the cell's), booktabs'
+//  \toprule/\midrule/\bottomrule (their [width] read, after a space too, as the renderer writes one after a command
+//  word) as \hline; \cline, \cmidrule (its (trim) and {a-b} read) and \addlinespace[w] as none, KaTeX having
+//  no partial rule)
+const RULE = /^\s*(?:\\hline(?![A-Za-z@])|\\(?:toprule|midrule|bottomrule)(?![A-Za-z@])(?:\s*\[[^\]]*\])?|\\cline\s*\{[^{}]*\}|\\cmidrule(?![A-Za-z@])\s*(?:\[[^\]]*\]\s*)?(?:\((?:[^()]|\{[^{}]*\})*\)\s*)?\{[^{}]*\}|\\addlinespace(?![A-Za-z@])(?:\s*\[[^\]]*\])?)/;
+function rules(row) {
+  let at = 0, out = "";
+  for (let m; (m = RULE.exec(row.slice(at))); at += m[0].length) if (/\\(?:hline|toprule|midrule|bottomrule)/.test(m[0])) out += "\\hline ";
+  return { rules: out, rest: row.slice(at) };
+}
+// (a cell's \multicolumn{n}{spec}{text} or \multirow[pos]{n}{w}{text}: its text, readable, as KaTeX spans no cells;
+//  a \multicolumn of n columns keeps the n - 1 after it empty, so the next cell stays under its own heading)
+function unspan(cell) {
+  const t = cell.trimStart();
+  let m = /^\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(t);
+  if (m) {
+    const r = args(t, m[0].length, 2, 2, false, false);
+    if (r) return { text: (r.args[1] + t.slice(r.end)).trim(), span: Math.min(64, Math.max(1, Number(m[1]))) };
+  }
+  m = /^\\multirow(?![A-Za-z@])/.exec(t);
+  if (m) {
+    const r = args(t, m[0].length, 3, 3, false, true);
+    if (r) return { text: (r.args[2] + t.slice(r.end)).trim(), span: 1 };
+  }
+  return { text: cell.trim(), span: 1 };
+}
+// (a cell's text: in a \text{..}, so an inner tabular in it, outside its $..$, as $array$)
+function cellText(c, depth) {
+  return c ? "\\text{" + tabulars(c, depth + 1, true) + "}" : "";
+}
+/** A tabular in a formula as KaTeX's array: its columns as colspec(.., text) (X as l; one unbraced token too), each
+ * cell as \text{..} (a tabular's cells are text, a formula in one its $..$), each row's leading rules kept (\hline,
+ * booktabs' as \hline; \cline, \cmidrule, \addlinespace none), a row break's * and [space] dropped, \multicolumn and
+ * \multirow unwrapped to their text with the spanned columns kept empty. A specification that can't be made: null
+ * (left as written). */
+export function tabular(env, src, depth = 0) {
+  if (depth > 8) return null;
+  let j = 0;
+  const ws = () => { while (src[j] === " " || src[j] === "\n") j++; };
+  const arg = () => { ws(); if (src[j] === "{") { const e = close(src, j); if (e < 0) return null; const a = src.slice(j + 1, e); j = e + 1; return a; } if (src[j] && !"\\[".includes(src[j])) return src[j++]; return null; };
+  if (env !== "tabular" && arg() === null) return null;   // (tabular* and tabularx: the width first)
+  ws();
+  if (src[j] === "[") { const e = src.indexOf("]", j); if (e < 0) return null; j = e + 1; }
+  const spec = arg();
+  if (spec === null) return null;
+  const cols = colspec(spec, true);
+  if (cols === null) return null;
+  const body = src.slice(j).replace(/\\tabularnewline(?![A-Za-z@])/g, "\\\\");
+  const rows = split(body, "\\\\").map((row) => {
+    const r = rules(row), cells = [];
+    for (const c of split(r.rest, "&")) { const u = unspan(c); cells.push(cellText(u.text, depth)); for (let k = 1; k < u.span; k++) cells.push(""); }
+    return r.rules + cells.join(" & ");
+  });
+  while (rows.length > 1 && rows.at(-1).trim() === "") rows.pop();
+  return "\\begin{array}{" + cols + "}" + rows.join(" \\\\ ") + "\\end{array}";
+}
+// (each outermost tabular in src made an array, from the outside in; `text`: src is text (a cell, a \text{..}
+//  argument), so a tabular there outside a $..$ becomes $array$. One that can't be made stays as written)
+function tabulars(src, depth = 0, text = false) {
+  if (!src.includes("{tabular") || depth > 8) return src;
+  const re = /\\begin\s*\{(tabular[*x]?)\}/g;
+  let out = "", at = 0;
+  for (let m; (m = re.exec(src)); ) {
+    if (!cs(src, m.index)) continue;
+    // (its matching \end, nesting counted)
+    let d = 0, end = -1, bodyEnd = -1;
+    const tag = /\\(begin|end)\s*\{(tabular[*x]?)\}/g;
+    tag.lastIndex = m.index;
+    for (let t; (t = tag.exec(src)); ) { if (!cs(src, t.index)) continue; if (t[1] === "begin") d++; else if (--d === 0) { bodyEnd = t.index; end = t.index + t[0].length; break; } }
+    if (end < 0) break;
+    const made = tabular(m[1], src.slice(m.index + m[0].length, bodyEnd), depth);
+    if (made === null) { re.lastIndex = end; continue; }
+    // (in text, outside a $..$: a formula of its own)
+    let dollars = 0;
+    if (text) for (let q = 0; q < m.index; q++) if (src[q] === "$" && cs(src, q)) dollars++;
+    const inMath = !text || dollars % 2 === 1;
+    out += src.slice(at, m.index) + (inMath ? made : "$" + made + "$");
+    at = end; re.lastIndex = end;
+  }
+  return out + src.slice(at);
+}
+
+// (the tabulars of a formula: those in a text command's argument (\text{\begin{tabular}..}) as text, the rest as math)
+function textTabulars(src) {
+  const edits = [];
+  for (let m; (m = TEXT_CMD.exec(src)); ) {
+    const open = m.index + m[0].length - 1, end = close(src, open);
+    if (!cs(src, m.index) || end < 0) continue;
+    const inner = src.slice(open + 1, end);
+    if (inner.includes("{tabular")) edits.push([open + 1, end, tabulars(inner, 0, true)]);
+    TEXT_CMD.lastIndex = end + 1;
+  }
+  TEXT_CMD.lastIndex = 0;
+  for (const [a, b, t] of edits.sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
+  return tabulars(src, 0, false);
+}
 
 /** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
  * the document defines is its own and left alone. */
@@ -116,6 +382,12 @@ function alphabetLetters(src, macros, names) {
 }
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
+  src = physics(src, own);
+  // (a tabular in a formula: an array of text cells, from the outside in; one in a \\text{..} argument, $array$)
+  if (src.includes("{tabular")) src = textTabulars(src);
+  // (a math alphabet given another as its argument, \mathcal\mathbb N: TeX Live draws neither, an ordinary N; only when
+  //  the document defines neither name)
+  if (src.includes("\\math")) src = src.replace(/\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt))(?![A-Za-z@])\s*\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt|bbm|ds))(?![A-Za-z@])\s*/g, (m, a, b, at, s) => (!cs(s, at) || own(a) || own(b) ? m : ""));
   // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
   //  partial rule: none (\\relax, so a [ after it is the row's text, not a row spacing). Only a command, not the letters after a \\, and not one the document defines)
   if (src.includes("rule") || src.includes("addlinespace")) {
