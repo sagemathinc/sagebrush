@@ -309,12 +309,37 @@ async function resetGenerations() {
   await obligateNow(w, ns);
   const p = await W.stage(w, ns, 1);
   await W.resetSyncHere(w);
+  // (a tab of an earlier version, open meanwhile, begins its next rebuild from the namespace's own counters alone)
+  const earlier = async (n) => ((await metaGet(w.ws, `sync:${n}:genNext`)) ?? (await metaGet(w.ws, `sync:${n}:indexGen`)) ?? 0) + 1;
+  const e1 = await earlier(ns);
+  check(e1 > p.gen, `a reset between two rebuilds: another generation in a tab of an earlier version too (${p.gen}, ${e1})`);
   await W.switchTo(w, ns);
   await obligateNow(w, ns);
   const q = await W.stage(w, ns, 1);
   check(q.phase === "log" && q.gen > p.gen, `a reset between two rebuilds: another generation (${p.gen}, ${q.gen})`);
   const r = await W.rebuiltAcked(w, ns, p.gen, 0);
   check(r === "again" && (await W.passOf(w, ns))?.gen === q.gen && !!(await W.obligationOf(w, ns)), "a reset between two rebuilds: the first one's late answer leaves the second: " + r);
+  // (the same with another namespace taken in between, and the first one's ledger cleaned up: a reset keeps the
+  // counters of neither the first nor its queue then; and a second reset with no rebuild before it)
+  await W.seedLedger(w, ns, W.wireOf);
+  const other = "b".repeat(32) + ":1:" + w.device;
+  await W.switchTo(w, other);
+  while (await W.cleanObsoleteStep(w));
+  await W.resetSyncHere(w);
+  await W.resetSyncHere(w);
+  await W.switchTo(w, ns);
+  await obligateNow(w, ns);
+  const s = await W.stage(w, ns, 1);
+  check(s.phase === "log" && s.gen > q.gen, `a reset after another account: another generation (${q.gen}, ${s.gen})`);
+  const said = [await W.rebuiltAcked(w, ns, p.gen, 0), await W.rebuiltAcked(w, ns, q.gen, 0)];
+  check((await W.passOf(w, ns))?.gen === s.gen && !!(await W.obligationOf(w, ns)), "a reset after another account: the earlier rebuilds' late answers leave the new one: " + J(said));
+  // (and with the first one's ledger still queued for its deletion)
+  await W.seedLedger(w, ns, W.wireOf);
+  await W.switchTo(w, other);
+  check(((await metaGet(w.ws, "sync:obsolete")) ?? []).includes(ns), "a reset after another account: (the first one is queued)");
+  await W.resetSyncHere(w);
+  const e2 = await earlier(ns);
+  check(e2 > s.gen, `a reset with it queued: another generation in a tab of an earlier version too (${s.gen}, ${e2})`);
 }
 
 async function traceA3() {
