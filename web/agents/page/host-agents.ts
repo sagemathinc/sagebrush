@@ -35,6 +35,7 @@ import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
+import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 
@@ -902,10 +903,12 @@ function asks(t: Thread) { syncQuestions(); askBar(t); }
  *  no ids, the next message answers it), or why the chat couldn't all be read. */
 function askBar(t: Thread) {
   const asking = hostOf(t.id)?.chats.asking(t.id), problem = hostOf(t.id)?.chats.problem(t.id);
+  const who = hostAgents.label(t.id)?.agent ?? "", qs = openOf(t.id);
+  sayAsks(t.id, [...(qs.length ? qs.map((q) => ({ id: q.id, text: `${who} asks: ${inShort(q)}` })) : asking ? [{ id: `: ${asking}`, text: `${who} asks: ${asking}` }] : []), ...(problem ? [{ id: `! ${problem}`, text: problem }] : [])]);
   const of = bar(t.id), text = of?.text ?? (asking ? `${hostAgents.label(t.id)!.agent} asks: ${asking}` : problem ?? "");
   let b = document.getElementById("host-ask");
   if (!text) { b?.remove(); return; }
-  if (!b) { b = el("div", { id: "host-ask" }); b.setAttribute("role", "status"); document.querySelector(".composer-wrap")?.prepend(b); }
+  if (!b) { b = el("div", { id: "host-ask" }); document.querySelector(".composer-wrap")?.prepend(b); }
   const key = `${of?.button ?? ""}\n${text}`;
   if (b.dataset.text === key) return;
   b.dataset.text = key;
@@ -961,6 +964,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
 // (with no host paired there is nothing here: no section, no menu)
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
+  sayWhileReading((id) => loads.has(id));
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },

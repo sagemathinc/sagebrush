@@ -76,6 +76,11 @@ try {
   const ID = H.transport.keys.id;
   const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
   const side = text("#threads"), log = text("#log"), who = text("#who");
+  // (what a screen reader is told)
+  const told = `(document.querySelector("#said[role=log]")?.lastChild?.textContent ?? "")`;
+  // (…each line as it comes, from here on)
+  const listen = () => ev(`(window.__told = [], window.__ear?.disconnect(), window.__ear = new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (m.target.id === "said") window.__told.push(n.textContent); }), window.__ear.observe(document.body, { subtree: true, childList: true }), true)`);
+  const heard = () => ev(`JSON.stringify(window.__told)`);
   const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
   const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
   // (a click in the box, as a person's: it may be drawn, not being written in, since the page last changed)
@@ -111,6 +116,7 @@ try {
   ok("HC-at-once", await seen(`/hello host/.test(${log})`, 600), "the first message is shown at once", await ev(log));
   ok("HC-caret", await ev(`!!document.activeElement?.closest("#editor")`), "the caret stays in the box");
   ok("HC-answer", await seen(`${turns(1)} && document.querySelector("#log .turn").innerText.replace(/\\s+/g, " ").includes("hello host")`, 20000), "the agent on the host answers", await ev(log));
+  ok("HC-told", await seen(`${told} === "Claude Code answered."`, 3000), "…and a screen reader is told so", await ev(told));
   ok("HC-place", await ev(`/on lab box/.test(document.querySelector("#log .turn").innerText)`), "the turn says where it ran", await ev(log));
   const id = new URLSearchParams(await ev("location.search")).get("chat");
   ok("HC-address", /^[a-z2-7]{16}$/.test(id ?? ""), "the address names it by the host's id", await ev("location.href"));
@@ -159,6 +165,7 @@ try {
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
   ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there
   const more = async (label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(), true)`); };
@@ -172,6 +179,7 @@ try {
   const hostPort = H.transport.loopbackPort;
   H.stop();
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
+  ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
   await say("while away");
   ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
@@ -179,6 +187,48 @@ try {
   await box(); await enter();
   ok("HC-again", await seen(`${turns(5)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
   ok("HC-once", (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "while away").length === 1, "…and the host has it once");
+  ok("HC-told-back", await seen(`/Claude Code answered\\.$/.test(${told})`, 3000), "…and a screen reader is told of the answer", await ev(told));
+  await say("fail now");
+  ok("HC-told-failed", await seen(`/stub failure/.test(${log}) && /Error: stub failure\\.$/.test(${told})`, 15000), "a turn that failed: the error, to a screen reader too", { told: await ev(told), log: await ev(log) });
+  // (each turn, also one with another right behind it, and one that is over at once with the same words)
+  {
+  const idle = `document.querySelector("#stop").hidden && !/Working|Thinking…/.test(${log})`;
+  const already = await ev(`document.querySelectorAll("#log .turn").length`);
+  await listen();
+  await say("slow fail");
+  await until(`!document.querySelector("#stop").hidden`, 5000);
+  await box(); await send("Input.insertText", { text: "slow next" }); await sleep(60);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 1 });
+  await seen(turns(already + 2), 20000); await until(idle);
+  ok("HC-told-both", (await heard()) === '["Error: stub failure.","Claude Code answered."]', "one that failed with a message waiting behind it: the error, then the next one's answer", { heard: await heard(), log: await ev(log) });
+  await listen();
+  // (drawn only once it's all in: no frame between)
+  await ev(`(window.__raf = window.requestAnimationFrame, window.__held = [], window.requestAnimationFrame = (f) => { window.__held.push(f); return 1; }, true)`);
+  await say("quick one"); await sleep(1500);
+  await ev(`(window.requestAnimationFrame = window.__raf, window.__held.splice(0).forEach((f) => requestAnimationFrame(f)), true)`);
+  await seen(turns(already + 3), 15000); await sleep(300);
+  await say("quick two"); await seen(turns(already + 4), 15000); await sleep(300);
+  ok("HC-told-each", (await heard()) === '["Claude Code answered.","Claude Code answered."]', "answered twice: said twice, also one that is over before it's drawn", await heard());
+  // (nothing of it while Home is shown, or of what was meanwhile once the chat is back)
+  await listen();
+  await say("slow fail"); await until(`!document.querySelector("#stop").hidden`, 5000);
+  await click("#brand"); await until(`document.body.classList.contains("file-main")`, 5000);
+  await sleep(4000);
+  await click(`#threads .thread[data-thread="${id}"]`);
+  ok("HC-told-home", (await seen(turns(already + 5), 15000)) && (await sleep(500), await heard()) === "[]", "one that failed while Home is shown isn't said there, nor once its chat is back", { heard: await heard(), log: await ev(log) });
+  // (its host gone while another chat is shown: said by the header as it's opened, not to a screen reader as news)
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
+  await until(`!/lab box/.test(${who})`, 5000);
+  await listen();
+  H.stop();
+  await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await click(`#threads .thread[data-thread="${id}"]`);
+  await until(`/not connected/.test(${who})`, 10000); await sleep(500);
+  const silent = await heard();
+  H = startHost({ ...hostOpts, port: hostPort });
+  ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
+  }
 
   // ---- the classic UI: none of it, with the host still paired
   await go(`${origin}/agents/?speed=20&ui=classic`);

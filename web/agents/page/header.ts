@@ -6,6 +6,7 @@ import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
+import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
 import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
@@ -37,6 +38,7 @@ export function renderHeader() {
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
+  sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (waits) {
