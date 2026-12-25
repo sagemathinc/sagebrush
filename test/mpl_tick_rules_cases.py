@@ -245,3 +245,74 @@ for side in ("right", "bottom", "top"):
 case("colorbar right, hidden", bar(lambda b, im: b.ax.tick_params(**NONE)), "rgb")
 case("colorbar right, hidden, length=20", bar(lambda b, im: b.ax.tick_params(length=20, **NONE)), "rgb")
 case("colorbar left, a wide label", bar(lambda b, im: None, "left", "WWWWWWW"), "gb")
+
+
+def below(name, *steps, colors="gb"):
+    def draw():
+        f = plt.figure()
+        a = f.add_axes([.2, .5, .7, .4])
+        a.set_yticks([])
+        a.set_xlim(0, 1)
+        if "g" in colors:
+            a.set_xlabel("HH", color="lime")
+        for args, kw, params in steps:
+            if args:
+                a.set_xticks(*args, **kw)
+            a.tick_params(axis="x", **params)
+        a.tick_params(axis="x", which="both", labelcolor="blue")
+        return f
+    case(name, draw, colors)
+
+
+UP = dict(rotation=90)
+MINOR = dict(minor=True, rotation=90)
+for turn in (0, 45, 90):
+    below("two lines at %d" % turn, (([.5], ["September\nSeptember"]), dict(rotation=turn), {}))
+below("three lines at 90", (([.5], ["A\nB\nC"]), UP, {}))
+below("two lines above", (([.5], ["May\nJune"]), UP, dict(labeltop=True, labelbottom=False)))
+for pad in (25, 60):
+    below("turned, a minor tick's pad %d" % pad, (([.5], ["Label"]), UP, {}), (([.2], ["i"]), dict(minor=True), dict(which="minor", pad=pad)))
+below("turned, a padded minor tick out of view", (([.5], ["Label"]), UP, {}), (([5], ["i"]), dict(minor=True), dict(which="minor", pad=25)))
+below("turned minor labels only", (([],), {}, {}), (([.5], ["minor label"]), MINOR, {}))
+below("turned minor labels, the major tick out of view", (([7],), {}, {}), (([.5], ["minor label"]), MINOR, {}))
+below("upright minor labels only", (([],), {}, {}), (([.5], ["minor label"]), dict(minor=True), dict(which="minor", length=3)))
+below("turned, hidden", (([.5], ["Label"]), UP, dict(labelbottom=False)))
+below("turned, empty", (([.5], [""]), UP, {}))
+
+
+def offset(name, *steps):
+    # (the offset text, 1e6, below the labels)
+    def draw():
+        f = plt.figure()
+        a = f.add_axes([.2, .5, .7, .4])
+        a.set_yticks([])
+        a.set_xticks([1000000.25, 1000000.6])
+        a.set_xlim(1000000, 1000001)
+        a.set_xticks([1000000.8], ["minor label"], minor=True, rotation=90)
+        for params in steps:
+            a.tick_params(axis="x", **params)
+        a.tick_params(axis="x", which="both", labelcolor="blue")
+        return f
+    case(name, draw, "b")
+
+
+offset("offset text", dict(labelrotation=90), dict(which="minor", pad=25))
+offset("offset text, major labels above", dict(labelbottom=False, labeltop=True), dict(which="minor", pad=25))
+
+
+def above(**params):
+    def draw():
+        f = plt.figure()
+        a = f.add_axes([.2, .5, .7, .4])
+        a.axis("off")
+        cax = f.add_axes([.2, .5, .7, .1])
+        b = f.colorbar(a.imshow([[0, 1], [1, 0]], cmap="gray"), cax=cax, location="top")
+        b.set_ticks([.5], labels=["another label"])
+        cax.tick_params(axis="x", labelrotation=90, labelcolor="blue", **params)
+        b.set_label("HH", color="lime")
+        return f
+    return draw
+
+
+case("colorbar top, turned", above(), "gb")
+case("colorbar top, turned, hidden", above(labeltop=False, labelbottom=False), "gb")

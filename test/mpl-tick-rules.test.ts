@@ -32,3 +32,15 @@ test("a colorbar's ticks and labels hidden, then reset, are drawn again", () => 
   ].join("\n"));
   assert.deepEqual(got, ["[] False", "['0.5'] True"]);
 });
+
+test("a plot keeps half its height beside turned x tick labels, below it, above it or both", () => {
+  const got = run("-c", [
+    "import re, matplotlib.pyplot as plt",
+    "def height(turn, **kw):",
+    "    f, a = plt.subplots(); a.set_xticks([.5], ['September September'], rotation=turn); a.tick_params(axis='x', **kw); a.set_xlabel('x')",
+    "    return float(re.search(r'data-box=\"([^\"]*)\"', f._svg())[1].split()[3])",
+    "for kw in ({}, dict(labeltop=True), dict(labeltop=True, labelbottom=False)):",
+    "    up, turned = height(0, **kw), height(90, **kw); print(up > turned >= up / 2 - .01)",
+  ].join("\n"));
+  assert.deepEqual(got, ["True", "True", "True"]);
+});
