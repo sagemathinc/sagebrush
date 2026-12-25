@@ -1081,6 +1081,9 @@ function askBar(t: Thread) {
 
 /** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. Asked too
  *  while it isn't known yet whose this browser's hosts are: each has its row, named once that is known. */
+const inTab = () => (LINUX_PROTO ? "Claude, Codex or an open model in this tab, while it's open" : "An open model in this tab, while it's open");
+/** The menu's words, if it's open, as who can be had in this browser changes (page/linux-may.ts). */
+export function newChatWords() { const s = document.querySelector(".new-menu .new-in-tab"); if (s) s.textContent = inTab(); }
 export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const was = document.querySelector(".new-menu");
   if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
@@ -1096,7 +1099,8 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   hosts();
   for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
-  item("In this browser", LINUX_PROTO ? "Claude, Codex or an open model in this tab, while it's open" : "An open model in this tab, while it's open", here);
+  item("In this browser", inTab(), here);
+  menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
   item("Add a host…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else anchor.after(menu);

@@ -129,7 +129,7 @@ try {
 
   // ---- the next UI: choose an open model from the header's popover
   await open("&ui=next", SETUP);
-  ok("OM-offer", await ev(`(document.getElementById('who').click(), !document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use'))`), "the header's popover offers an open model in this browser");
+  ok("OM-offer", await ev(`(document.getElementById('who').click(), true)`) && await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`), "the header's popover offers an open model in this browser");
   await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item')`);
   const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);

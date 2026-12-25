@@ -26,10 +26,11 @@ export function linuxMayNow(): boolean {
   return !!id && kept() === id;
 }
 
-/** Asks the site, for the account signed in here: whether to offer them. */
-export async function askLinuxMay(): Promise<boolean> {
+/** Asks the site, for the account signed in here: whether to offer them. `anew`: also who that is (a page that is open
+ *  for a while knows it from before: it may be somebody else by now, or the site couldn't say then). */
+export async function askLinuxMay(anew = false): Promise<boolean> {
   if (!hosted()) return linuxGiven();
-  const whose = await knowOwner();
+  const whose = await knowOwner(anew);
   if (whose === "out") keep(null);
   const id = ownerNow();
   if (whose !== "in" || !id) return linuxMayNow();

@@ -247,11 +247,11 @@ const IN = {
 const ON = {
   grant: (g) => { grant = { tools: g.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), instructions: g.instructions }; },
   turn: (t) => startTurn(t),
-  steer: (s) => { const h = handles.get(s.turn); if (!h?.steer(s.text, s.pictures)) post({ steerLost: { turn: s.turn } }); },
+  steer: (s) => { const lost = () => post({ steerLost: { turn: s.turn } }); void same().then(() => { if (!handles.get(s.turn)?.steer(s.text, s.pictures)) lost(); }, lost); },
   interrupt: (s) => handles.get(s.turn)?.interrupt(),
   clear: (s) => clearChat(s.chat),
   result: (r) => { const w = calls.get(r.id); if (w) { calls.delete(r.id); w({ content: r.content, ...(r.isError ? { isError: true } : {}) }); } },
-  terminal: () => { void bootLinux().then(() => show(true), (e) => failed(e)); },
+  terminal: () => { void same().then(bootLinux).then(() => show(true), (e) => failed(e)); },
 };
 function onPort(e) {
   const m = e.data, k = oneKey(m);
@@ -284,7 +284,7 @@ function status(text, frac, short) {
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start"); show(true); }
+function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start"); show(true); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -292,9 +292,14 @@ let refreshing = false;
 /** Whose Linux this is (the account in the site's pass, which the session checked), from the first pass on: its disk, with
  *  the agents' sign-ins on it, and its chats' sessions are never another account's in this browser. */
 let whose = null;
-async function relayToken() {
+/** Set once somebody else is signed in here: what this Linux was for is over, and nothing begins in it again, whoever is
+ *  signed in next. Only the page loaded anew has another (theirs). */
+let over = null;
+/** What the site says of it, whoever asks: an answer that ends this Linux's use is said, and ends its turns. */
+const relayToken = () => (over ? Promise.reject(new Error(over)) : askSite()).catch((e) => { if (ENDS.has(e?.message)) turnedOff(e.message); throw e; });
+async function askSite() {
   const r = await fetch(APP + "/api/relay/token", { method: "POST", credentials: "include" });
-  if (r.status === 401) throw new Error(`Sign in on ${APP} first, then try again.`);
+  if (r.status === 401) throw new Error(whose ? OUT : `Sign in on ${APP} first, then try again.`);
   if (r.status === 403) throw new Error(OFF);
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
   const { pass, ...t } = await r.json();
@@ -307,14 +312,22 @@ async function relayToken() {
   const session = await fetch("/linux/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass }) });
   if (!session.ok) throw new Error(`Linux session: HTTP ${session.status}.`);
   const of = String(pass).split(".")[0];
-  if (of !== (whose ??= of)) throw new Error(OTHER);
+  if (of !== (whose ??= of)) throw new Error((over = OTHER));
+  if (over) throw new Error(over);
+  $("term").style.visibility = "";
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (ENDS.has(err.message) ? turnedOff(err.message) : say(err.message))), 5 * 60 * 1000); }
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => { if (!ENDS.has(err.message)) say(err.message); }), 5 * 60 * 1000); }
   return { relay: to.href, token: t.token };
 }
+/** Before anything of the person's goes to a Linux that is somebody's already (a message, a word to a running turn, its
+ *  terminal): the site asked who is signed in now. No answer changes nothing: the relay's connections ask again. */
+let checking = null;
+const same = () => (checking ??= (whose ? Promise.race([relayToken(), new Promise((r) => setTimeout(r, 10_000))]) : Promise.resolve())
+  .catch((e) => { if (ENDS.has(e?.message)) throw e; }).finally(() => { checking = null; }));
 const OFF = "Claude and Codex in the browser are turned off for this account.";
 const OTHER = "Another account is signed in here now. Reload the page.";
-const ENDS = new Set([OFF, OTHER]);
+const OUT = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
+const ENDS = new Set([OFF, OTHER, OUT]);
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
 // (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
@@ -336,14 +349,30 @@ function answerDials() {
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
     if (!m.ask) return;
     try { ch.postMessage({ to: m.ask, ...await dialWith() }); }
-    catch (e) { if (ENDS.has(e?.message)) turnedOff(e.message); else net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
+    catch (e) { if (!ENDS.has(e?.message)) net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
   };
 }
-/** The site or the relay says this account may not, or another one is signed in: said, and the turns under way end now, not after the agent's retries. */
+/** The site or the relay says this account may not, or it isn't the one signed in: said, to the page first (what waits
+ *  there isn't to come here), and the turns under way end now, not after the agent's retries. What the terminal shows is
+ *  the account's: covered while it isn't the one here; and another's page ends that Linux. */
 function turnedOff(why = OFF) {
+  post({ off: { why: why === OTHER ? "other" : why === OUT ? "out" : "off", text: why } });
   net(why);
   status(why, null, "turned off");
+  if (why !== OFF) $("term").style.visibility = "hidden";
   for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", why);
+  if (over) endLinux();
+}
+/** The machine, once it runs; ended for good, its disk written first. */
+let machine = null;
+function endLinux() {
+  const vm = machine;
+  machine = null;
+  if (!vm) return;
+  try { pty?.kill?.("SIGKILL"); } catch {}
+  pty = null;
+  $("term").replaceChildren();
+  void Promise.resolve(vm.sync({ timeout: 10000 })).catch(() => {}).then(() => vm.close?.()).catch(() => {});
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -456,6 +485,9 @@ function bootLinux() {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
       throw err;
     }
+    machine = vm;
+    // (somebody else signed in while it started)
+    if (over) { endLinux(); throw new Error(over); }
     mark("boot");
     const save = () => vm.sync({ timeout: 10000 }).catch(() => {});
     setInterval(save, 15000);
@@ -802,6 +834,8 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
   t.emit({ type: "turn_info", model, ...(effort ? { effort } : {}) });
   let mine = null;
   (async () => {
+    await same();
+    if (t.ended) return;
     if (!ready.has("claude")) t.emit({ type: "thinking_delta", text: "Starting Claude Code in this tab…" });
     const vm = await ensureAgent("claude", t);
     if (t.ended) return;
@@ -814,7 +848,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
-    t.end("error", `Couldn't reach Claude Code: ${e?.message ?? e}`);
+    t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Claude Code: ${e?.message ?? e}`);
   });
   return {
     interrupt(outcome = "interrupted", message) { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end(outcome, message); },
@@ -969,6 +1003,8 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     for (const m of held) { const pr = m.params ?? {}; const of = pr.turnId ?? pr.turn?.id; if (!of || of === turnId) hooks.onNote(m); }
   }
   (async () => {
+    await same();
+    if (t.ended) return;
     if (!ready.has("codex")) t.emit({ type: "thinking_delta", text: "Starting Codex in this tab…" });
     const vm = await ensureAgent("codex", t);
     if (t.ended) return;
@@ -984,7 +1020,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (im || ie) t.emit({ type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) });
     mine.turn = hooks;
     await start(prompt, shown);
-  })().catch((e) => t.end("error", `Couldn't reach Codex: ${e?.message ?? e}`));
+  })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {
       const me = mine;

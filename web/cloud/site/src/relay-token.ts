@@ -123,8 +123,10 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   if (req.method === "GET" && (origin === null || origin === url.origin)) {
     const from = req.headers.get("sec-fetch-site");
     if (from !== null && from !== "same-origin") return no(403);
+    // (a setting that isn't right says nothing of the account: an error, and the page keeps the answer it had. Also one
+    //  that only a token needs: a yes would offer what then gets a 503)
+    if (!relayKey(env) || !(await passReady(env))) return no(503);
     const who = await relayAccess(req, env, ctx, deps);
-    // (a setting that isn't right says nothing of the account: an error, and the page keeps the answer it had)
     if (who === 503) return no(503);
     return Response.json({ may: typeof who !== "number" && who.id !== "proto" }, { headers: { "cache-control": "no-store" } });
   }
@@ -137,13 +139,8 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   const who = await relayAccess(req, env, ctx, deps);
   if (typeof who === "number") return no(who, cors);
   if (linux && who.id === "proto") return no(403, cors);
-  let key: Uint8Array;
-  try {
-    key = Uint8Array.from(atob(env.RELAY_HMAC.trim()), (c) => c.charCodeAt(0));
-  } catch {
-    return no(503, cors);
-  }
-  if (key.length < 32) return no(503, cors);
+  const key = relayKey(env);
+  if (!key) return no(503, cors);
   const nowS = deps.nowS?.() ?? Math.floor(Date.now() / 1000);
   const { token, expires } = await mint(key, who.id, nowS);
   const pass = passKey ? await ticket(passKey, "linux-pass-v1", who.id, expires) : undefined;
@@ -169,6 +166,9 @@ const relayKey = (env: RelayTokenEnv): Uint8Array | null => {
   }
 };
 
+/** Whether a page with a Linux origin can get its pass there: its key is right. (A site without that origin needs none.) */
+const passReady = async (env: RelayTokenEnv) => (!env.LINUX_ORIGIN && !env.LINUX_ASSET_HMAC) || !!(await assetKey(env.LINUX_ASSET_HMAC));
+
 /** Whether production's settings are all there, right or not. */
 const set = (env: RelayTokenEnv) => /[^\s,]/.test(env.RELAY_ACCOUNTS ?? "") && !!env.RELAY_HMAC && !!env.RELAY_URL && !!env.RELAY_LIMIT;
 
@@ -193,6 +193,7 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at.  A malformed one
   //  says nothing of who may: for GET it's an error, and the page keeps the answer it had)
   if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
+  if (get && !(await passReady(env))) return no(503, cors);
   const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
   const who = await sessionOf(req, env, ctx);
   if (get) return say({ may: !!who && accounts.has(who.id) });

@@ -365,6 +365,22 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   ok(messagePictures("no picture", () => { throw new Error("read"); }) === null && asked.length === 8 && m.pictures.length === 6 && m.left.length === 4 && /still there/.test(m.left[0].why) && /damaged/.test(m.left[1].why) && /at most 8/.test(m.left[2].why), "a message's pictures read: at most 8 files; one that's gone, one that's damaged and those past 8 said, the others sent", { asked, left: m.left });
 }
 
+// ---- the frame says that it can't be used now: told to the page, before its turns end; and the page closes it, in words
+{
+  const said = [], events = [];
+  const t = setup({ off: (why, text) => { said.push([why, text]); if (why === "other") t.host.close(text); } });
+  t.hello(); await tick();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => events.push(d));
+  await tick();
+  for (const bad of [{ why: "maybe", text: "x" }, { why: "out" }, { why: "out", text: "x".repeat(301) }, { why: "out", text: "x", more: 1 }]) t.fromFrame({ off: bad });
+  await tick();
+  ok(said.length === 0 && t.log.dropped.filter((w) => w === "malformed off").length === 4, "off, malformed: refused", t.log.dropped);
+  t.fromFrame({ off: { why: "out", text: "Signed out." } }); await tick();
+  ok(JSON.stringify(said) === JSON.stringify([["out", "Signed out."]]) && events.length === 0, "off: the page is told, and ends nothing by itself", { said, events });
+  t.fromFrame({ off: { why: "other", text: "Somebody else." } }); await tick();
+  ok(JSON.stringify(events) === JSON.stringify([{ type: "turn_error", code: "linux", message: "Somebody else." }, { type: "turn_finished", outcome: "error" }]) && !t.host.connected(), "closed with the reason: its turns end with those words, once", events);
+}
+
 // ---- pictures with a turn and a steer: sent once read, to a frame that takes them; to an older one, said
 {
   const later = () => { let done; const p = new Promise((r) => (done = r)); return { p, done }; };

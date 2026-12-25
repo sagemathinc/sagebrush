@@ -99,6 +99,12 @@ const upper = r?.status === 200 ? await r.json() : null;
 ok(upper && relayAccepts(upper.token, KEY, NOW * 1000) === BOB, "upper case in the address and the setting: accepted, a token for that account", r?.status);
 ok(inDomain(" someone@EXAMPLE.com ", "example.com") && !inDomain("someone@example.com.", "example.com"), "inDomain: case and spaces don't matter; a trailing dot does");
 
+// ---- a yes only where a token can be had: with a setting malformed that only a token needs, GET is an error too
+for (const [what, e] of [["a relay key that isn't base64", { ...env, RELAY_HMAC: "!" }], ["a short relay key", { ...env, RELAY_HMAC: Buffer.alloc(16).toString("base64") }],
+  ["a malformed Linux asset key", { ...env, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: "!" }], ["no Linux asset key where there's a Linux origin", { ...env, LINUX_ORIGIN: "https://linux.example.com" }]])
+  ok(await may({}, as(ALICE), e) === 503 && await may({}, as(BOB, null), e) === 503, `GET with ${what}: 503, as its POST, for whoever asks`, await may({}, as(ALICE), e));
+ok(await may({}, as(ALICE), { ...env, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: KEY.toString("base64") }) === YES, "  ...and with all of them right: yes");
+
 // ---- the email comes from core's D1: the session's own WorkOS identity
 const seen = [];
 const db = (email) => ({ prepare: (sql) => ({ bind: (...v) => ({ first: async () => { seen.push({ sql, v }); return email === undefined ? null : { email }; } }) }) });
@@ -204,6 +210,7 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("DELETE")).status === 405, "another method: 405");
   const lin = { ...on, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: ASSET_KEY.toString("base64") }, from = { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" };
   for (const method of ["GET", "POST"]) { r = await p(method, lin, as(ALICE), from); ok(r.status === 200 && r.headers.get("access-control-allow-origin") === lin.LINUX_ORIGIN && r.headers.get("vary") === "Origin", `the Linux origin, ${method}: answered, with CORS for exactly it`); }
+  for (const [what, key] of [["malformed", "!"], ["short", randomBytes(31).toString("base64")], ["missing", undefined]]) ok((await p("GET", { ...lin, LINUX_ASSET_HMAC: key })).status === 503, `production, a ${what} Linux asset key: GET is an error, as the frame's POST, never a yes`);
   const { pass } = await r.json();
   ok(typeof pass === "string" && pass === (await ticket(await assetKey(lin.LINUX_ASSET_HMAC), "linux-pass-v1", ALICE, NOW + TTL_S)) && relayAccepts(pass, KEY, NOW * 1000) === null, "  ...with the pass for the Linux origin, which the relay refuses");
   ok((await p("POST", { ...lin, LINUX_ASSET_HMAC: undefined }, as(ALICE), from)).status === 503, "the Linux origin without the asset key: 503");

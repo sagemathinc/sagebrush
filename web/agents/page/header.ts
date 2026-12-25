@@ -9,7 +9,7 @@ import { hooks } from "./hooks";
 import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
@@ -32,7 +32,7 @@ export function renderHeader() {
   //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
   if (LINUX_PROTO) {
     $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
-    linuxClaude?.showChat(current().id);
+    if (linuxFor(current().id)) linuxClaude?.showChat(current().id); else $("#agent-opts").hidden = true;
   }
   // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
   //  status's popover's, below, or the chooser's "on your computer")
@@ -59,9 +59,9 @@ export function renderHeader() {
     whoText(who, linuxAsked() ? "wait" : "", goneHere(current())!, linuxAsked() ? "in your browser" : "can't be used here now");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
-  } else if (LINUX_PROTO && linuxOf(current().id)) {
+  } else if (linuxOf(current().id)) {
     whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
-  } else if (LINUX_PROTO) {
+  } else if (linuxFor(current().id)) {
     whoText(who, "", "Choose an agent", "");
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;

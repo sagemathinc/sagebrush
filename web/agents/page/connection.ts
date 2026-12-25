@@ -19,9 +19,9 @@ import { over } from "./left";
 import { cards, current, live, session } from "./session";
 import { hooks } from "./hooks";
 import { agentChosen } from "./linux-frame";
-import { followLinuxMay, linuxAsked } from "./linux-may";
+import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
 import { uiNext } from "./ui-flag";
-import { LINUX_PROTO, chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
+import { LINUX_PROTO, chatHereSection, linuxFor, linuxOf, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -32,7 +32,7 @@ const marked = (t: Thread) => session.marked(t);
 // (another Agents tab of this browser has the agent, as it answers "live": this one isn't the demo meanwhile, #1688)
 export let otherTabLive = false;
 // (nor is a chat an agent in this browser was in: with none to be had, it waits)
-export const mayDemo = (t: Thread) => !marked(t) && (LINUX_PROTO || !!pageAgent?.has(t.id) || !ranHere(t)) && !connectedHere && !otherTabLive;
+export const mayDemo = (t: Thread) => !marked(t) && (LINUX_PROTO || !!pageAgent?.has(t.id) || !(ranHere(t) || (linuxOver() && !t.entries.length))) && !connectedHere && !otherTabLive;
 /** Claude or Codex, if it runs in this browser for chat `t`, or did: as chosen for it, else as its messages say. The
  *  scripted demo never answers there, also while that agent can't be used. (An open model's chat isn't one: that model is
  *  there till the person stops using it.) */
@@ -46,8 +46,9 @@ export function ranHere(t: Thread): string | null {
   return null;
 }
 /** The agent in this browser that chat `t` waits for, by its short name: it can't be used here now (page/linux-may.ts), and
- *  nothing is sent. Null for any other chat. (The next UI) */
-export const goneHere = (t: Thread): string | null => (!uiNext() || LINUX_PROTO || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : ranHere(t));
+ *  nothing is sent. (A new chat too, where another account has signed in: nothing begins till the page is loaded again.)
+ *  Null for any other chat. (The next UI) */
+export const goneHere = (t: Thread): string | null => (!uiNext() || LINUX_PROTO || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
 export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
@@ -127,14 +128,14 @@ export function renderConn() {
   const act = $("#conn-act"), hact = $("#send-hint-act");
   // (a chat whose agent in this browser can't be used now: said by Send, with a way to ask the site again)
   const gone = goneHere(current()), wait = !!gone && linuxAsked();
-  setText($("#send-hint-text"), !gone ? "Not connected: Connect Claude to send" : wait ? `Checking whether ${gone} can be used here…` : `${gone} can't be used here now, so nothing is sent.`);
+  setText($("#send-hint-text"), !gone ? "Not connected: Connect Claude to send" : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.`);
   hact.hidden = wait;
   const acts = b !== null && (b.action !== null || b.kind !== "restoring");
   ($(".acts", bar) as HTMLElement).hidden = !acts;
   act.hidden = !b?.action;
   for (const btn of [act, hact]) {
     const mine = reconnecting && busyBtn === btn;
-    setText(btn, gone && btn === hact ? "Try again" : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
+    setText(btn, gone && btn === hact ? (linuxOver() ? "Reload" : "Try again") : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
     mine ? btn.setAttribute("aria-busy", "true") : btn.removeAttribute("aria-busy");
     reconnecting || rememberBusy ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
   }
@@ -146,7 +147,8 @@ export function renderConn() {
   for (const k of ["aria-busy", "aria-disabled"]) rememberBusy ? rb.setAttribute(k, "true") : rb.removeAttribute(k);
   $("#conn-x").hidden = !b || b.kind === "restoring";
   // Send: inert while not connected in a chat the demo may not answer, never `disabled` (C1), described by what says why
-  const send = $("#send"), off = !session.canSend(current());
+  // (one with no agent yet, where there are some in this browser: Send opens their chooser, send.ts)
+  const send = $("#send"), t = current(), pick = linuxFor(t.id) && !linuxOf(t.id) && !marked(t), off = !session.canSend(t) && !pick;
   hint.hidden = !(off && !b);
   if (off) {
     send.setAttribute("aria-disabled", "true");
@@ -217,8 +219,9 @@ export function wireConnBar() {
 $("#conn-act").onclick = () => void doAct($("#conn-act"));
 $("#send-hint-act").onclick = () => {
   if (!goneHere(current())) return void doAct($("#send-hint-act"));
+  if (linuxOver()) return location.reload();
   editor.focus();
-  void followLinuxMay();
+  void followLinuxMay(true);
 };
 $("#conn-remembered").onclick = async () => {
   if (reconnecting || rememberBusy || !agentUi) return;

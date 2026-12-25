@@ -81,9 +81,9 @@ export interface UserEntry {
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
   // (it didn't go, or it was waiting as the page closed and the agent's log no longer says whether it went: only the
-  //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; absent, it isn't known whether it went)
+  //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; "page": the page it waited in, for an agent of its own, is gone; absent, it isn't known whether it went)
   unsent?: true;
-  unsent_why?: "full" | "over" | "disconnected" | "run";
+  unsent_why?: "full" | "over" | "disconnected" | "run" | "page";
   /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
   doubt?: true;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a

@@ -26,8 +26,8 @@ export type LinuxAgents = {
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
-  /** no longer offered: the frame, its button and its menus go; a turn of its ends */
-  close(): void;
+  /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
+  close(why?: string): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -40,6 +40,10 @@ export type LinuxFrameDeps = {
   terminal?(): boolean;
   /** a short notice to the person */
   say?(text: string): void;
+  /** the frame is made: Linux is this account's from here on */
+  begun?(): void;
+  /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
+  off?(why: "other" | "off" | "out", text: string): void;
 };
 
 // (the pinned versions, as the frame reports them; until it has, the pins it is built with)
@@ -130,11 +134,13 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.toggleAttribute("inert", true);
     document.body.append(box);
     panel = box;
+    d.begun?.();
     host = hostFrame({
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
       ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
       show,
+      off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
       steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
@@ -182,11 +188,16 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     putChat(id, c);
     try { localStorage.setItem(LAST, agent); } catch {}
   }
+  /** The chooser that is open, closed with nothing chosen. */
+  let unchoose: (() => void) | null = null;
   function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
       dlg.setAttribute("role", "dialog");
-      const close = (v: string | null) => { dlg.remove(); done(v); };
+      const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
+      const none = () => close(null);
+      unchoose?.();
+      unchoose = none;
       const box = el("div", { className: "lp-box" });
       const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
       const step1 = () => {
@@ -272,6 +283,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
       pinPlaces(id);
       const h = ensure();
+      // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
+      //  interrupted, and Retry)
+      emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
       const pictures = d.pictures?.(prompt) ?? null;
       // (a clear the frame hasn't had: first, on the same port as the turn)
@@ -302,9 +316,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
     },
     running: busy,
-    close() {
-      host?.close(); host = null;
+    close(why) {
+      host?.close(why); host = null;
       panel?.remove(); panel = null;
+      unchoose?.();
+      (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
       termBtn.remove();
       const box = document.getElementById("agent-opts");
       if (box) { box.replaceChildren(); box.hidden = true; }

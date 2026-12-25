@@ -23,7 +23,9 @@ so the limits below are the whole of what it can do outside its own Linux.
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
-  share no storage. Each account has a disk of its own there, with its agents' sign-ins on it.
+  share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
+  asks the site who is signed in before each message and each opening of its terminal, and every 5 minutes: with
+  somebody else signed in, its Linux ends, and nothing begins in that frame again.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
   literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
   (`deployments.ts`), and the frame refuses any other address the site gives it.

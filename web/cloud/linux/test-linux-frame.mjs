@@ -17,7 +17,9 @@
 //   - the guest's network, against a stand-in relay: each connection asks the site for a token of its own and hands it over
 //     as a WebSocket subprotocol, never in an address; made again while the relay restarts; an account turned off, by the
 //     site or by the relay, ends its turns with those words, and so does another account signed in meanwhile; the same as production serves it (./src/prod.ts, its settings);
-//   - two accounts in one browser: each its own disk, and no chat goes on in the other's session;
+//   - two accounts in one browser: each its own disk, and no chat goes on in the other's session; with another one signed in
+//     (or nobody), however it is found (a refresh, a connection, a message, its terminal, while Linux starts), nothing
+//     goes on in the first one's Linux: it ends, whatever comes after, until the page is loaded again;
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
@@ -153,6 +155,8 @@ const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id
 const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const n = m.n; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => postMessage({ n, open: ws.readyState }); ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
 F.net = []; F.dials = 0;
 export async function createKernel(opts) {
+  // (a start the test holds back until it says)
+  if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
@@ -769,6 +773,50 @@ try {
     N = await started(97);
     await until(() => steerOn(97));
     const back = await has(N.X);
+    // (in the page that was the first one's: nothing more there, whatever comes)
+    const OUT_IN = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
+    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.closed, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
+    const offs = () => ev("JSON.stringify(__h.log.filter((m) => m.off).map((m) => m.off.why))").then(JSON.parse);
+    const ends = async (i, words) => (await until(() => finished(i, "error"), 4000)) && JSON.stringify(await outcome(i)).includes(words);
+    N = await started(960, HOLD);
+    await until(() => steerOn(960));
+    const at = await got(N.X);
+    as("acct_2"); await refresh(N.X);
+    const first = await ends(960, OTHER_IN);
+    await turn(961, "n1", "", "again"); await turn(962, "n3", "", "another chat"); await turn(963, "n4", "", "codex too", "codex");
+    const more = [await ends(961, OTHER_IN), await ends(962, OTHER_IN), await ends(963, OTHER_IN)];
+    await ev("__h.port.postMessage({ terminal: {} })");
+    as("acct_1"); await evalIn(N.X, "globalThis.__refresh(); true"); await sleep(200);
+    await turn(964, "n1", "", "the first account again");
+    const still = await ends(964, OTHER_IN), after = await got(N.X);
+    ok(first && more.every(Boolean) && still && after.prompts === at.prompts && after.closed && after.term === 0, "another account at a refresh: no later message goes to that Linux, in no chat, nor its terminal, nor with the first one signed in again; the machine is ended", { first, more, still, at, after });
+    ok((await offs())[0] === "other" && await ev("__h.log.findIndex((m) => m.off) < __h.log.findIndex((m) => m.event?.turn === 960 && m.event.draft.type === 'turn_finished')"), "  ...the page is told so, before the turn ends", await offs());
+    // (nobody has asked since: the message itself does)
+    for (const [what, account, words] of [["another account signed in", "acct_2", OTHER_IN], ["signed out", null, OUT_IN]]) {
+      as("acct_1");
+      N = await started(970);
+      await until(() => steerOn(970));
+      await turn(971, "n5", "", "hello"); await until(() => finished(971, "completed"));
+      const was = await got(N.X);
+      if (account) as(account); else site.answer = () => 401;
+      await ev(`__h.port.postMessage({ steer: { turn: 970, text: "a word" } })`);
+      const steered = await ends(970, words) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 970)"), 3000);
+      await turn(972, "n5", "", "for whom");
+      const next = await ends(972, words), now = await got(N.X);
+      ok(steered && next && now.prompts === was.prompts && (account ? now.closed : now.seen === "hidden"), `${what}, a word to a running turn, then a message: neither reaches the first one's agent, and its terminal isn't shown`, { steered, next, was, now, out: await outcome(972) });
+      if (account) continue;
+      as("acct_1");
+      await turn(973, "n5", "", "back again");
+      ok(await until(() => finished(973, "completed"), 4000) && (await got(N.X)).seen === "visible", "  ...the same account signed in again: it goes on", await outcome(973));
+    }
+    // (another account while Linux starts)
+    as("acct_1");
+    N = await started(980, `globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; }); ${HOLD}`);
+    await until(() => evalIn(N.X, "!!globalThis.__refresh && document.getElementById('say').textContent.startsWith('Starting Linux')"));
+    as("acct_2"); await refresh(N.X);
+    await evalIn(N.X, "__goKernel(); true");
+    ok(await ends(980, OTHER_IN) && await until(async () => (await got(N.X)).closed, 3000) && (await got(N.X)).prompts === 0, "another account signed in while Linux starts: ended as it's there, and nothing runs in it", await got(N.X));
+    as("acct_1");
     ok(back.disk === one.disk && back.how === "--session-id", "the first account again: its own disk as it was, and not the other's session", { one, back });
     site.answer = (t) => t;
   }

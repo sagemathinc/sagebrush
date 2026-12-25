@@ -64,6 +64,9 @@ export interface FrameHostOptions {
   steerLost?(chat: string): void;
   /** a message went without a picture, and is so long that its agent couldn't be told */
   unsaid?(chat: string): void;
+  /** the site says to the frame that it can't be used now: another account is signed in, this one may not, nobody is
+   *  (said before its turns end, so nothing that waits is sent there; `text`: in words) */
+  off?(why: "other" | "off" | "out", text: string): void;
   /** the frame went away with turns running (they are ended) */
   lost?(): void;
   /** a message the frame refused (this page sent something it didn't take) */
@@ -89,7 +92,8 @@ export interface FrameHost {
   connected(): boolean;
   /** the chats with a turn running in the frame now */
   running(): string[];
-  close(): void;
+  /** `why`: what the turns that end with it say */
+  close(why?: string): void;
 }
 
 // ---- the rules
@@ -154,6 +158,7 @@ const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text 
 const IN: Record<string, (v: any) => boolean> = {
   ready: (r) => keysAre(r, ["v", "claude", "codex"]) && r.v === FRAME_PROTOCOL && str(r.claude, 32) && VERSION.test(r.claude) && str(r.codex, 32) && VERSION.test(r.codex),
   takes: (t) => keysAre(t, ["pictures"]) && t.pictures === true,
+  off: (x) => keysAre(x, ["why", "text"]) && (x.why === "other" || x.why === "off" || x.why === "out") && str(x.text, 300),
   status: (s) => keysAre(s, ["text", "frac", "short"]) && str(s.text, 2000) && str(s.short, 80) && (s.frac === null || (typeof s.frac === "number" && s.frac >= 0 && s.frac <= 1)),
   show: (s) => keysAre(s, ["on"]) && typeof s.on === "boolean",
   event: (e) => keysAre(e, ["turn", "draft"]) && int(e.turn) && isObj(e.draft),
@@ -250,6 +255,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const v = (m as Record<string, any>)[k];
     switch (k) {
       case "takes": takes = true; return;
+      case "off": return o.off?.(v.why, v.text);
       case "ready": { readied = true; for (const f of [...atReady]) f(); return o.ready?.({ claude: v.claude, codex: v.codex }); }
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
@@ -336,6 +342,6 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     regrant() { if (port) port.postMessage({ grant: o.grant() }); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
-    close() { o.win.removeEventListener("message", onHello); endAll("Linux in this tab was closed."); try { port?.close?.(); } catch {} port = null; },
+    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); endAll(why); try { port?.close?.(); } catch {} port = null; },
   };
 }

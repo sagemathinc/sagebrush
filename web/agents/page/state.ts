@@ -18,6 +18,11 @@ import { uiNext } from "./ui-flag";
 //  Linux origin)
 export let LINUX_PROTO = uiNext() ? linuxMayNow() : linuxGiven();
 export function setLinuxProto(v: boolean) { LINUX_PROTO = v; }
+/** The chats the scripted demo is at work in though Claude and Codex have come meanwhile (page/linux-may.ts): what was
+ *  written there was for it, and it answers till nothing waits, or the person chooses an agent there. */
+export const demoStill = new Set<string>();
+/** Whether chat `id` is one for them. */
+export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(id);
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -26,7 +31,7 @@ type LinuxAgents = {
   showChat(chat: string): void;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
-  close?(): void;
+  close?(why?: string): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
@@ -90,7 +95,7 @@ export type HostAgents = {
 export let hostAgents: HostAgents | null = null;
 export function setHostAgents(v: HostAgents | null) { hostAgents = v; }
 /** The chat's in-browser agent, if it has one. */
-export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+export const linuxOf = (chat: string) => (demoStill.has(chat) ? null : linuxClaude?.agentOf(chat) ?? null);
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 export let pendingFirst: string | null = null;
 // (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
