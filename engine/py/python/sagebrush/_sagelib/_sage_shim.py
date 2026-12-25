@@ -18,7 +18,8 @@ import types
 
 _SOURCES = ["sage_all", "_sage_modular", "_sage_dirichlet", "_sage_ff", "_sage_ffmat", "_sage_qqbar", "_sage_mpoly", "_sage_frac", "_sage_real", "_sage_rdf", "_sage_series", "_sage_graph", "_sage_graph_plot", "_sage_sandpile", "_sage_lie", "_sage_crystals", "_sage_polyhedra", "_sage_coding", "_sage_manifolds", "_sage_milp", "_sage_poly", "_sage_nf",
             "_sage_nf_ideal", "_sage_nf_classgroup",
-            "_sage_matrix", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup", "_sage_families"]
+            "_sage_matrix", "_sage_free_module", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup",
+            "_sage_families"]
 
 
 # In these packages prefer the submodule over a same-named Sage-layer
