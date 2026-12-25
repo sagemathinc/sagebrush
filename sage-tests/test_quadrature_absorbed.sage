@@ -31,3 +31,7 @@ print(18, close(exp(-gamma(x + 1)), 1, oo, 0.307968246615333))
 print(19, close(erfc(exp(x)), 1, oo, 6.94866983186790e-6))
 print(20, close(exp(-gamma(x + 1)*exp(-x)), 1, oo, 3.13040101524125))
 print(21, close(exp(-exp(x))^(1/(x + 1)), 1, 300, 0.205430931717577))
+# a constant past the doubles, outside held integrals
+print(22, find_local_minimum((x*gamma(200) - gamma(201))^2/gamma(200)^2, 100, 300))
+print(23, abs(numerical_integral(exp(-gamma(200)^(1/x)/100), 200, 201)[0] - 0.4859392879070151) < 1e-12)
+print(24, find_root((x*gamma(200) - gamma(201))/gamma(200), 150, 300))

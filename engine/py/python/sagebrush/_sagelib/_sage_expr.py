@@ -2278,7 +2278,8 @@ class Expression:
         if "F4:@max" in self._s:
             return _compose_fast(self, names, "F4:@max")
         if self._fast is None or self._fast[0] != names:
-            self._fast = (names, self._compile_numeric(names, _FAST_GLOBALS))
+            past = _re.search(r"\binf\b", _call("pysrc", self._s)[0])
+            self._fast = (names, _exact_callable(self, names) if past else self._compile_numeric(names, _FAST_GLOBALS))
         return self._fast[1]
 
     def _compile_numeric(self, names, env):
@@ -4830,7 +4831,7 @@ def _complex_arithmetic(src):
     return ast.unparse(ComplexOps().visit(ast.parse(src, mode="eval")))
 
 
-_FAST_GLOBALS = {"inf": float("inf"), "_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,
+_FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,
                  "__builtins__": {"abs": abs, "complex": complex, "float": float}}
 
 
@@ -10694,7 +10695,7 @@ def _watch(f, names):
     # (or a constant past the doubles: gamma(200))
     if not grows and not _re.search(r"\binf\b", _call("pysrc", f._s)[0]):
         return None
-    values = eval("lambda _v_%s: (%s,)" % (names[0], ", ".join(parts)), dict(_FAST_GLOBALS))
+    values = eval("lambda _v_%s: (%s,)" % (names[0], ", ".join(parts)), dict(_FAST_GLOBALS, inf=_INF))
 
     def watch(t):
         try:
@@ -10706,6 +10707,21 @@ def _watch(f, names):
         low, high = min(sizes), max(sizes)
         return high == _INF or low < 2.0 ** -1022 or low < 1e-100 and high > 1e100
     return watch
+
+
+def _exact_callable(f, names):
+    """f as a function of doubles where a constant in it is past them (x*gamma(200) - gamma(201)): from exact values."""
+    symbols = [Expression(_sym_s(n)) for n in names]
+
+    def at(*args):
+        if not all(map(_m.isfinite, args)):
+            raise ValueError("math domain error")
+        v = f.subs({s: _expr(_Fraction(float(t))) for s, t in zip(symbols, args)}).n()
+        try:
+            return float(v)
+        except TypeError:
+            raise ValueError("math domain error") from None
+    return at
 
 
 def _exact_sample(f, names, t):
@@ -10775,7 +10791,7 @@ def _ieee(f, names, principal):
 def _ieee_source(body, names, principal):
     from _sage_quadrature import _Double, _DoubleMath
     m = _DoubleMath(_M, principal)
-    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+    env = dict(_FAST_GLOBALS, inf=_INF, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), body), env)
     return lambda *args: fast(*(_Double(float(t), principal) for t in args))

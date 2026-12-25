@@ -13,3 +13,4 @@ The values in `test_quadrature_absorbed.sage` are mpmath's (30 digits, the inter
 - Line 19: TypeError.
 - Line 20: "integral does not converge at infinity" for 3.1304010.
 - Line 21: 293.59 for 0.2054309.
+- Line 23: numerical_integral gives (0.0, 0.0) for 0.4859392879070151.
