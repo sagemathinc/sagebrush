@@ -2789,8 +2789,9 @@ jobs:
     # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
     #  the limit in post-job cleanup; 25 until Dec 23: on GitHub's slower machines the Sage programs take about 900 s and
     #  the Magma ones 420 s, where others need 550 to 670 s and 256 to 306 s, and four runs in one night were cut off with
-    #  every test passing so far)
-    timeout-minutes: 35
+    #  every test passing so far; 35 until Dec 25: that day the sage part alone took 18 to 34 min, by the machine, and one
+    #  run was cut off just after its last result, with everything passed)
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
