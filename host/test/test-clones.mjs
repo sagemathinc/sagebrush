@@ -202,7 +202,7 @@ H.stop();
   const r2 = await ask(low, { reason: "again", source: "free" }), q2 = await get(r2.id);
   await call("chat.set", { conversation: low, mode: "default" });
   ok(/decided already/.test((await call("clone.approve", { id: r2.id, sha: q2.sha, freer: true })).error) && (await get(r2.id)).state === "void", "the mode of the agent that asks changed: void");
-  await call("chat.set", { conversation: free, mode: "plan", folder });
+  await call("chat.set", { conversation: free, mode: "dontAsk", folder });
   const less = await get((await ask(low, { reason: "less", source: "free" })).id), own = await get((await ask(low, { reason: "me" })).id);
   await call("chat.set", { conversation: free, folder: other });
   const away = await get((await ask(low, { reason: "elsewhere", source: "free" })).id);
@@ -224,7 +224,7 @@ H.stop();
     // (never both ways, but for the same)
     for (const x of all) for (const y of all) if (x !== y && !mayDoMore(M(agent, x), M(agent, y)) && !mayDoMore(M(agent, y), M(agent, x))) odd.push([x, y, "both within"]);
   }
-  for (const [a, b, want] of [["plan", "default", false], ["dontAsk", "default", false], ["default", "plan", true], ["acceptEdits", "default", true], ["default", "acceptEdits", false], ["auto", "acceptEdits", true], ["acceptEdits", "auto", true]]) is(M("claude", a), M("claude", b), want);
+  for (const [a, b, want] of [["plan", "default", true], ["plan", "acceptEdits", true], ["plan", "auto", true], ["plan", "dontAsk", true], ["default", "auto", true], ["dontAsk", "auto", true], ["dontAsk", "acceptEdits", false], ["dontAsk", "default", false], ["default", "plan", true], ["acceptEdits", "default", true], ["default", "acceptEdits", false], ["auto", "acceptEdits", true], ["acceptEdits", "auto", true]]) is(M("claude", a), M("claude", b), want);
   for (const [a, b, want] of [["read-only/never", "workspace-write/on-request", false], ["read-only/never", "workspace-write/never", false], ["workspace-write/never", "read-only/on-request", true], ["workspace-write/never", "workspace-write/untrusted", true], ["read-only/on-request", "read-only/never", true], ["workspace-write/untrusted", "workspace-write/on-request", false], ["danger-full-access/on-request", "workspace-write/on-request", true], ["workspace-write/on-request", "danger-full-access/on-request", false]]) is(M("codex", a), M("codex", b), want);
   is({ agent: "open", folder: "/w" }, { agent: "open", held: true, folder: "/w" }, true);
   ok(!odd.length, "may do more: every pair of modes, and no only where it's known", odd.slice(0, 5));
