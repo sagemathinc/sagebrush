@@ -65,6 +65,13 @@ class _FractionField(_ParentMethods):
         return hash(("Frac", repr(self._R)))
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['x'])[['y']]
+            Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -1480,6 +1487,13 @@ def _base_is_domain(B, proof=None):
 
 
 def _polynomial_ring(self, names):
+    """The polynomial ring over this ring, and with double brackets the power series ring.
+
+    EXAMPLES::
+
+        sage: QQ['x']['y'], QQ['x'][['y']]
+        (Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field, Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field)
+    """
     import _sage_poly
     return _sage_poly._bracket_ring(self, names)
 
