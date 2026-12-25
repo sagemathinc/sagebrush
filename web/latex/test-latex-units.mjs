@@ -1693,6 +1693,37 @@ const judgeNames = [...(/DESKTOP = \[([\s\S]*?)\]/.exec(readFileSync(new URL("..
 check("selftest-latex-phone-none", (await latexChecks({ desktop: false, on: true, menu: null, ws: null })).length === 0 && (await latexChecks({ on: true, menu: null, ws: null })).length === 0, null);
 const deskRows = await latexChecks({ desktop: true, on: false, menu: null, ws: null });
 check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r, i) => r[0] === LATEX_CHECKS[i] && r[1] === false), deskRows);
+// (\numexpr where a number is read, each value as pdfLaTeX prints it: e-TeX's rounding, x*y/z whole, its end, 0 past TeX's numbers)
+{
+  const nx = [["7/2", 4], ["-7/2", -4], ["7/-2", -4], ["5/3*2", 4], ["2*3/4", 2], ["100000*100000/50000", 200000], ["100000*100000", 0], ["1+(100000*100000)", 0], ["1/0", 0], ["1/0+5", 0], ["100000*100000*0+5", 0], ["2147483647+1", 0], ["-2147483647", -2147483647],
+    [" ( 1 + 2 ) * 3 - 4", 5], ["10-2-3", 5], ["5-2+3", 6], ["-2147483647-1", 0], ["2+3*4", 14], ["\\value{q}*2", -14], ["-\\value{q}", 7], ["1+\\numexpr2*3\\relax*2", 13], ["`A+\"F", 80], ["((2))", 2]];
+  const out = (b) => new Engine().update("\\documentclass{article}\\newcounter{q}\\newcounter{x}\\setcounter{q}{-7}\\begin{document}" + b + "\\end{document}", { cold: true }), txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").trim();
+  const got = nx.map(([e]) => txt(out("\\setcounter{x}{\\numexpr" + e + "\\relax}\\arabic{x}")));
+  check("numexpr", nx.every(([, v], k) => got[k] === String(v)), got);
+  const more = out("\\setcounter{x}{-\\numexpr3+4\\relax}\\arabic{x}: \\ifnum\\numexpr1+1\\relax=2 yes\\else no\\fi: \\number\\numexpr2+3 x");
+  check("numexpr-around", txt(more) === "-7: yes: 5x" && !more.problems.some((x) => x.name === "numexpr"), [txt(more), more.problems]);
+  // (its end by \relax's meaning, the primitive by any name, parentheses to any depth, a note's number, what TeX has as errors said, in math and the preamble too)
+  const said = (r) => r.problems.filter((x) => x.kind === "expansion").map((x) => x.name.slice(10)).join(";"), deep = "(".repeat(5000) + "42" + ")".repeat(5000), over = "arithmetic overflow, read as 0";
+  for (const [id, b, want, err = ""] of [
+    ["relax-alias", "\\let\\endnum=\\relax\\ifnum\\numexpr2+3\\endnum=5 YES\\else NO\\fi", "YES"],
+    ["constructed", "\\number\\numexpr\\csname numexpr\\endcsname2+3\\relax*4\\relax", "20"],
+    ["alias", "\\let\\nx\\numexpr\\number\\numexpr\\nx2+3\\relax*4\\relax", "20"],
+    ["defined", "\\ifdefined\\numexpr Y\\else N\\fi", "Y"],
+    ["deep", "\\number\\numexpr" + deep + "\\relax", "42"],
+    ["product-in-parentheses", "\\number\\numexpr7-(100000*(1+99999)/(2*25000)-1)*2/3\\relax", "-133326"],
+    ["footnote", "A\\footnote[\\numexpr2+3]{Hello}B tail.", "A5B tail.5 Hello"],
+    ["footnote-relax", "A\\footnote[\\numexpr2+3\\relax]{Hello}B tail.", "A5B tail.5 Hello"],
+    ["footnotemark", "A\\footnotemark[\\numexpr2+3]B\\footnotetext[\\numexpr2*3]{Hi}C tail.", "A5BC tail.6 Hi"],
+    ["by-0", "a\\number\\numexpr1/0\\relax b", "a0b", over],
+    ["too-big", "\\number\\numexpr(2147483647+1)*0\\relax", "0", over],
+    ["unclosed", "\\number\\numexpr((1+2 x", "3x", "a ) is missing"],
+    ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
+  ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
+  const bare = out("a \\numexpr b"); check("numexpr-where-no-number-is-read", bare.problems.some((x) => x.kind === "command" && x.name === "numexpr"), bare.problems);
+  const pe = new Engine().update("\\documentclass{article}\\begingroup\\begin{center}\\end{quote}\\endgroup\\begin{document}x\\end{document}", { cold: true }).problems.filter((x) => x.kind === "envend"); check("envend-not-said-in-preamble", pe.length === 0, pe);
+  const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });
+  check("numexpr-in-preamble", txt(pre) === "0" && said(pre) === over, [txt(pre), pre.problems]);
+}
 check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.stringify(judgeNames) === JSON.stringify(LATEX_CHECKS), judgeNames);
 
 // ---- the examples (the corpus's, scripts/latex-examples.mjs; William, Oct 29: "good tests to illustrate the breadth of editor support"): each one
@@ -3499,6 +3530,23 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["memoir-caption-below-0", "memoir", "\\setcounter{tocdepth}{-1}", "\\tableofcontents\\listoffigures A \\cite{a} \\section{S \\cite{d}} \\paragraph{P \\cite{b}} x \\begin{figure}\\caption{F \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "c,a,d,b"],
       ["mnras-section-at-0", "mnras", "\\setcounter{tocdepth}{0}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{section}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "b,a"],
       ["article-figure-at-0", "article", "\\setcounter{tocdepth}{0}", "\\tableofcontents\\listoffigures A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{lof}{figure}{F \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
+      ["book-computed-depth", "book", "\\setcounter{tocdepth}{\\numexpr\\value{tocdepth}-1\\relax}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{chapter}{L \\cite{c}}\\addcontentsline{toc}{subsection}{M \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["llncs-computed-depth", "llncs", "\\setcounter{tocdepth}{\\numexpr\\value{tocdepth}+1\\relax}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{section}{L \\cite{c}}\\addcontentsline{toc}{subsection}{M \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["book-computed-depth-chapter", "book", "\\setcounter{tocdepth}{\\numexpr\\value{tocdepth}-1\\relax}", "\\tableofcontents A \\cite{a} \\chapter{More \\cite{c}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["amsart-computed-depth-figure", "amsart", "\\setcounter{tocdepth}{\\numexpr\\value{tocdepth}-1\\relax}", "\\listoffigures A \\cite{a} \\begin{figure}\\caption[S \\cite{c}]{L \\cite{b}}\\end{figure}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["amsbook-computed-depth-figure", "amsbook", "\\setcounter{tocdepth}{\\numexpr\\value{tocdepth}-1\\relax}", "\\listoffigures A \\cite{a} \\begin{figure}\\caption[S \\cite{c}]{L \\cite{b}}\\end{figure}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["memoir-figure-at-any-depth", "memoir", "\\setcounter{tocdepth}{-2}", "\\listoffigures A \\cite{a} \\begin{figure}\\caption[S \\cite{c}]{L \\cite{b}}\\end{figure}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["mnras-section-at-any-depth", "mnras", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{part}{Q \\cite{b}}\\addcontentsline{toc}{section}{S \\cite{d}}\\addcontentsline{toc}{subsubsection}{T \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["ieeetran-section-at-any-depth", "IEEEtran", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{part}{Q \\cite{b}}\\addcontentsline{toc}{section}{S \\cite{d}}\\addcontentsline{toc}{subsubsection}{T \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["revtex-sections-at-any-depth", "revtex4-2", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{part}{Q \\cite{b}}\\addcontentsline{toc}{section}{S \\cite{d}}\\addcontentsline{toc}{subsubsection}{T \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,c,a"],
+      ["llncs-chapter-at-any-depth", "llncs", "\\setcounter{tocdepth}{-1}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{chapter}{C \\cite{c}}\\addcontentsline{toc}{section}{S \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title", "revtex4-2", "", "\\tableofcontents A \\cite{a}\\section[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title-any-depth", "revtex4-1", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\subsubsection[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "c,a"],
+      ["revtex-short-title-plain-long", "revtex4", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\section[Short \\cite{b}]{Long} X\n\\bibliographystyle{unsrt}", "a"],
+      ["revtex-part-short-title", "revtex4-2", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a}\\part[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "b,a,c"],
+      ["revtex-paragraph-short-title", "revtex4-2", "\\setcounter{tocdepth}{4}", "\\tableofcontents A \\cite{a}\\paragraph[Short \\cite{b}]{Long \\cite{c}} X\n\\bibliographystyle{unsrt}", "a,c"],
+      ["revtex-paragraph-by-hand", "revtex4-1", "\\setcounter{tocdepth}{5}", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{P \\cite{b}}\\addcontentsline{toc}{subparagraph}{Q \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
+      ["revtex-paragraph-not-listed", "revtex4-2", "", "\\setcounter{tocdepth}{2}\\tableofcontents A \\cite{a}\\addcontentsline{toc}{subsubsection}{C \\cite{c}}\\addcontentsline{toc}{paragraph}{S \\cite{b}}\n\\bibliographystyle{unsrt}", "c,a"],
       ["no-stepped-depth", "article", "", "\\tableofcontents A \\cite{a}\\addcontentsline{toc}{paragraph}{L \\cite{c}}\n\\bibliographystyle{unsrt}", "a"],
       ["llncs-part", "llncs", "", "\\tableofcontents A \\cite{a} \\part[S \\cite{d}]{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "d,a,c,b"],
       ["llncs-part-low", "llncs", "\\setcounter{tocdepth}{-2}", "\\tableofcontents A \\cite{a} \\part{L \\cite{c}} B \\cite{b}\n\\bibliographystyle{unsrt}", "c,a,b"],
