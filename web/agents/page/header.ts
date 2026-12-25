@@ -7,6 +7,7 @@ import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
 import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
+import { noAgent } from "./no-agent";
 import { agentName, current, live } from "./session";
 import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
@@ -54,6 +55,8 @@ export function renderHeader() {
     whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
   } else if (otherTabLive) {
     whoText(who, "", "Claude", "in another tab");
+  } else if (noAgent(current())) {
+    whoText(who, "", "Choose an agent", "");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
   } else if (LINUX_PROTO && linuxOf(current().id)) {
@@ -63,7 +66,7 @@ export function renderHeader() {
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
-  const words = waits ? firstPlaceholder() : `Message ${agentName()}…`;
+  const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}…`;
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
   placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
@@ -79,6 +82,8 @@ export function renderHeader() {
     ? "Reconnecting to Claude on your computer…"
     : pairing && pairing.state === "paired" && connectingTo === null
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
+    : noAgent(current())
+    ? `Nobody answers in this chat yet. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()

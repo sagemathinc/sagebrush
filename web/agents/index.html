@@ -299,6 +299,9 @@
   #empty .tries, #empty .try-lead { visibility: hidden; }
   body.ui-classic #empty .tries, body.ui-classic #empty .try-lead { visibility: visible; }
   body.ui-next #empty .tries, body.ui-next #empty .try-lead { display: none; }
+  /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
+  #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
+  #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
   #empty .try-end { display: none; } body.ui-next #empty .try-end { display: inline; }
 
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
@@ -1112,6 +1115,7 @@
       <div id="empty" hidden>
         <h1>What should we work on?</h1>
         <div>Ask anything<span class="try-lead">, or try one of these:</span><span class="try-end">.</span></div>
+        <p id="empty-start"></p>
         <div class="tries">
           <button data-try="Please fix the failing tests in src/stats.py">Fix the failing tests</button>
           <button data-try="Plot the first partial sums of a Fourier series">Plot a Fourier series</button>

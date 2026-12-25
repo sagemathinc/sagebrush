@@ -1,0 +1,116 @@
+// ci: web-runner-sync.1 order=64 runner=bun chrome
+// A chat nobody answers yet, on the new Agents page (page/no-agent.ts), in headless Chromium on the built page: no made-up
+// answer; the empty chat says in one line how to start, with a press for each way; a message sent stays in the box, and the
+// ways are shown; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
+// it was and gets no more of it; an open model chosen, the line is gone. The stand-in is there for
+// tests on this device alone, and on the old page as before.
+//   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-no-agent.mjs
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { check } from "../../host/test/kit.mjs";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const { ok, done } = check("agents-no-agent");
+let dist;
+const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+let errors; // (the page's exceptions, for a run that stops)
+const B = await browser({ args: ["--host-resolver-rules=MAP site.localhost 127.0.0.1"] });
+try {
+  const P = await B.tab();
+  errors = async () => P.errors;
+  const go = async (q, at = origin) => { await P.navigate(`${at}/agents/${q}`); await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next") === !${/ui=classic/.test(q)} && !document.querySelector("#first-note")?.checkVisibility()`); };
+  const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+  const text = (q) => P.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); return e && e.getClientRects().length ? e.innerText.replace(/\\s+/g, " ").trim() : ""; })()`);
+  const press = async (q) => {
+    const [x, y] = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const write = async (t) => {
+    if (!(await P.ev(`!!document.querySelector("#editor textarea")`))) { await press("#editor .mb-block"); await P.until(`!!document.querySelector("#editor textarea")`); }
+    await P.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    await P.send("Input.insertText", { text: t });
+  };
+  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
+  const entries = () => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => r.threads.find((t) => t.id === r.current)?.entries.map((e) => e.kind + ":" + (e.text ?? "")) ?? [])`);
+  const waysOpen = `!document.querySelector("#who-info").hidden && !!document.querySelector("#who-info .om-who-use")`;
+
+  const PLACE = `document.querySelector("#editor textarea")?.placeholder || document.querySelector("#editor [data-placeholder]")?.dataset.placeholder`;
+  const line = `document.querySelector("#empty-start").getClientRects().length > 0`;
+
+  // ---- a new chat
+  await go("?ui=next&new");
+  ok(await seen(line), "an empty chat: the line is there");
+  ok((await text("#empty")) === "What should we work on? To start, use an open model in this browser.", "…says how to start, no host where the page offers none", await text("#empty"));
+  ok((await text("#who")) === "Choose an agent" && !/demo|scripted/i.test(await P.ev(`document.querySelector("main").innerText`)), "…the header too, and no demo is spoken of", await text("#who"));
+  ok((await P.ev(PLACE)) === "Write a message…", "…the box names nobody", await P.ev(PLACE));
+  await write("what is 2 + 2?");
+  await enter();
+  ok(await seen(waysOpen, 3000), "a message sent: the ways to an agent are shown");
+  ok((await P.composer()) === "what is 2 + 2?" && (await entries()).length === 0, "…it stays in the box, and nothing is in the chat", [await P.composer(), await entries()]);
+  await enter();
+  ok(await P.ev(waysOpen), "…sent again: they stay shown");
+  ok((await P.ev(`(() => { const s = document.querySelector("#send"); return [s.getAttribute("aria-disabled"), document.getElementById(s.getAttribute("aria-describedby"))?.textContent]; })()`)).join() === "true,To start, use an open model in this browser.", "…Send says it can't, and why", await P.ev(`document.querySelector("#send").outerHTML`));
+  // (nothing comes later either: the stand-in's first words take well under a second)
+  await new Promise((r) => setTimeout(r, 1500));
+  ok((await P.ev(`document.querySelectorAll("#log .turn").length`)) === 0, "nobody answers it");
+
+  // ---- the line's presses
+  await P.ev(`(document.querySelector("#who").click(), true)`);
+  await press("#empty-start button");
+  ok(await seen(`[...document.querySelectorAll("dialog[open], [role=dialog]")].some((d) => /model/i.test(d.innerText))`), "the open models are chosen from the line");
+  await go("?ui=next&new");
+  await P.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await go("?ui=next&new");
+  await seen(line);
+  ok((await text("#empty-start")) === "To start, add a host or use an open model in this browser.", "where hosts are offered: the line has both", await text("#empty-start"));
+  await press("#empty-start button");
+  ok(await seen(`/^Add a host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.innerText ?? "")`), "…and Add a host opens from it");
+  await P.ev(`(document.querySelector("dialog.sb-hosts-dlg .sb-close").click(), true)`);
+
+  // ---- a note, which needs nobody
+  await P.ev(`(document.querySelector("#editor textarea")?.blur(), true)`);
+  await write("a note to myself");
+  await P.ev(`(document.querySelector("#note").click(), true)`);
+  ok(await seen(`document.querySelectorAll("#log .user").length === 1`) && (await entries()).join() === "user:a note to myself", "a note is kept", await entries());
+  ok((await text("#send-hint")) === "Nobody answers here yet. Choose an agent", "…and the box says why it can't send", await text("#send-hint"));
+  await press("#send-hint-act");
+  ok(await seen(waysOpen, 3000), "…with the ways to an agent, from there");
+
+  // ---- a chat that the old page's stand-in answered
+  const T = Date.parse("2026-12-20T10:00:00Z");
+  const old = { id: "c-old", title: "Of the old page", artifacts: [], applied_seq: 0, closed: [], entries: [{ kind: "user", id: "u1", mode: "sent", text: "hello", time: T }, { kind: "turn", turn_id: "t1", answers: "u1", here: true, state: "completed", outcome: "completed", parts: [{ kind: "message", id: "m", revision: 1, text: "a canned answer", truncated: false }], tools: {}, attention: {}, started: T, finished: T + 900 }] };
+  await P.ev(`(async () => { localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify({ current: "c-old", threads: [old] }))}); return true; })()`);
+  await go("?ui=next&chat=c-old");
+  ok(await seen(`document.querySelector("#log").innerText.includes("a canned answer")`) && /demo/.test(await text("#log .turn")), "a chat the old page's demo answered is there, still marked demo", await text("#log"));
+  await write("and more?");
+  await enter();
+  ok(await seen(waysOpen, 3000) && (await P.composer()) === "and more?" && (await P.ev(`document.querySelectorAll("#log .turn").length`)) === 1, "…and it answers no more", [await P.composer(), await P.ev(waysOpen), await text("#log")]);
+
+  // ---- an open model chosen: its chat
+  await P.ev(`(async () => { const s = window.__sbChatStore; await s.flush(); return true; })()`);
+  // (as the picker leaves it: the chat has its model)
+  const model = { ...old, id: "c-om", title: "With a model", entries: [], openModel: { provider: "endpoint", base: "http://127.0.0.1:1/v1", model: "tiny", name: "tiny" } };
+  await P.ev(`(async () => { localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify({ current: "c-om", threads: [old, model] }))}); return true; })()`);
+  await go("?ui=next&chat=c-om");
+  ok(await seen(`/tiny/.test(document.querySelector("#who").innerText)`) && !(await P.ev(`document.body.classList.contains("no-agent")`)) && /Ask anything/.test(await text("#empty")), "a chat with an open model: its name, no line, and it may be sent to", [await text("#who"), await text("#empty")]);
+
+  // ---- the stand-in: for tests on this device, and nowhere else on the new page
+  const answers = async () => { await write("What can you do?"); await enter(); return seen(`document.querySelectorAll("#log .turn").length > 0`, 3000); };
+  await go("?ui=next&new&speed=20");
+  ok(await answers(), "asked for on this device (?speed=): the stand-in answers");
+  await go("?new&speed=20", `http://site.localhost:${port}`);
+  await P.ev(`(localStorage.setItem("sb-agent-demo", "1"), true)`);
+  await go("?ui=next&new&speed=20", `http://site.localhost:${port}`);
+  ok(!(await answers()) && (await P.composer()) === "What can you do?", "asked for on any other address: it doesn't");
+  await go("?ui=classic&new");
+  ok(await answers(), "the old page: it answers, as before");
+  ok(P.errors.length === 0, "no exceptions on the page", P.errors);
+} catch (e) {
+  ok(false, "stopped", [String(e?.stack ?? e).slice(0, 300), await errors?.()]);
+} finally {
+  await B.close();
+  dist?.kill("SIGKILL");
+}
+done();

@@ -14,11 +14,13 @@ import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { pairPasted } from "./hosts";
+import { noAgent, showWays } from "./no-agent";
 import { renderComposer } from "./render";
 import { over } from "./left";
 import { cards, current, live, session } from "./session";
 import { hooks } from "./hooks";
-import { chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
+import { DEMO } from "./ui-flag";
+import { LINUX_PROTO, chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -28,7 +30,7 @@ import { chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pair
 const marked = (t: Thread) => session.marked(t);
 // (another Agents tab of this browser has the agent, as it answers "live": this one isn't the demo meanwhile, #1688)
 export let otherTabLive = false;
-export const mayDemo = (t: Thread) => !marked(t) && !connectedHere && !otherTabLive;
+export const mayDemo = (t: Thread) => (DEMO || LINUX_PROTO) && !marked(t) && !connectedHere && !otherTabLive;
 export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
@@ -124,10 +126,14 @@ export function renderConn() {
   $("#conn-x").hidden = !b || b.kind === "restoring";
   // Send: inert while not connected in a chat the demo may not answer, never `disabled` (C1), described by what says why
   const send = $("#send"), off = !session.canSend(current());
-  hint.hidden = !(off && !b);
+  // (nobody answers here yet: said by the empty chat itself, or, once something is in it (a note, say), by the hint)
+  const none = noAgent(current()), empty = none && !current().entries.length;
+  hint.hidden = !(off && !b) || empty;
+  setText($("#send-hint-text"), none ? "Nobody answers here yet." : "Not connected: Connect Claude to send");
+  if (none) setText(hact, "Choose an agent");
   if (off) {
     send.setAttribute("aria-disabled", "true");
-    send.setAttribute("aria-describedby", b ? (b.alert ? "conn-alert" : "conn-status") : "send-hint-text");
+    send.setAttribute("aria-describedby", b ? (b.alert ? "conn-alert" : "conn-status") : empty ? "empty-start" : "send-hint-text");
   } else {
     send.removeAttribute("aria-disabled");
     send.removeAttribute("aria-describedby");
@@ -143,6 +149,7 @@ export function renderConn() {
 
 /** The action, from the bar's button or the hint's: the same handler and the same states (C3, B-A14-3). */
 async function doAct(btn: HTMLElement) {
+  if (btn.id === "send-hint-act" && noAgent(current())) return showWays();
   if (reconnecting || rememberBusy || !agentUi) return;
   if ((connBar?.action ?? "connect") === "connect") {
     connectFrom = btn;
