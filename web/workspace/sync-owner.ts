@@ -447,7 +447,11 @@ export class SyncOwner {
         d = null;
       } else {
         this.clearRetry();
-        if (who === "no") d = null;
+        if (who === "no") {
+          // (signed out, or as somebody else: whether the site syncs at all doesn't depend on who asks)
+          void this.endIfNotHere(d);
+          d = null;
+        }
       }
     } else this.clearRetry();
     const same = !!d && !!this.life && d.ns === this.life.ns && d.epoch === this.life.epoch;
@@ -528,24 +532,27 @@ export class SyncOwner {
       cancel();
     }
   }
+  private asking: Life | null = null;
   /** Sync turned off in this browser, as "Turn off sync here" does, if the site itself says that it syncs nobody's files:
    * it did when this browser's sync was turned on.  Else this browser would try for good, and keep the files deleted here
-   * for an upload that can't come.  Its files stay as they are.  Whether it was turned off. */
-  private async endIfNotHere(l: Life): Promise<boolean> {
+   * for an upload that can't come.  Its files stay as they are.  Asked signed out too: the answer is about the site.  Only
+   * that answer counts, and only for the lifecycle `l`, whichever account's it is; asked once at a time for it. */
+  private async endIfNotHere(l: Life): Promise<void> {
+    if (this.asking?.ns === l.ns && this.asking.epoch === l.epoch) return;
+    const mine = (this.asking = { ns: l.ns, epoch: l.epoch });
     const ac = new AbortController();
     const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
     try {
       const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
       const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/status", { credentials: "same-origin", signal: ac.signal });
       const b = r.status === 200 ? ((await r.json()) as { available?: unknown; reason?: unknown } | null) : null;
-      if (b?.available !== false || b.reason !== NOT_HERE) return false;
-      if (!(await syncOffIf(this.w, { ns: l.ns, off: false, epoch: l.epoch }, "site"))) return false;
-      this.nudge("off");
-      return true;
+      if (b?.available !== false || b.reason !== NOT_HERE) return;
+      if (await syncOffIf(this.w, { ns: l.ns, off: false, epoch: l.epoch }, "site")) this.nudge("off");
     } catch {
-      return false;
+      // (no answer: sync stays on here, and is asked about again at a later reconcile)
     } finally {
       cancel();
+      if (this.asking === mine) this.asking = null;
     }
   }
   /** Whether the session's account is the namespace's (its hash, the namespace's first part): "unknown" when it
