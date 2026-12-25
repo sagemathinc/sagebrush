@@ -8643,7 +8643,7 @@ async function sealedTooLarge() {
     const marks = async () => { const r = await W.rowIcons(wa, [grow, bigId], []); return [r.tooLarge.has(grow), r.tooLarge.has(bigId), r.up.size]; };
     check(await until(async () => J(await marks()) === "[true,true,0]", 3000), `${t}: both marked too large on the device that has them, not waiting: ` + J(await marks()));
     const said = await refusalsSaid(wa, ns, /big\.bin/);
-    check(/2 changes couldn't sync/.test(said.foot) && said.rows.length === 2 && /^\/grow\.bin: too large to sync yet/.test(said.rows[0]) && /^\/big\.bin: too large to sync yet/.test(said.rows[1]) && said.rows.every((r) => /\(files of up to 5\.9 KB sync\)/.test(r) && !/missing/.test(r)), `${t}: the panel names both, with the limit: ` + J(said));
+    check(/2 changes couldn't sync/.test(said.foot) && said.rows.length === 2 && /^\/grow\.bin: too large to sync yet/.test(said.rows[0]) && /^\/big\.bin: too large to sync yet/.test(said.rows[1]) && said.rows.every((r) => /\(files of up to 5\.8 KB sync\)/.test(r) && !/missing/.test(r)), `${t}: the panel names both, with the limit: ` + J(said));
     const row = (await all(wa.ws, "syncLedger")).find((r) => r.lseq === bigSeq);
     check(row?.s === "refused" && row.d === 1 && row.code === "too_large", `${t}: who waits for that change to sync is told it was refused: ` + J(row));
     // (saved again, still too large: no second line)
@@ -9206,6 +9206,26 @@ async function sealedRebuildLess() {
           return out;
         };
       }],
+      // (two earlier ones, with more after them)
+      ["two earlier exchanged", /has other changes than those this device had verified/, async () => {
+        const pair = async (p, q) => {
+          await wa.mkdir(p);
+          check(await until(async () => !!(await wb.stat(p)) && (await both()), 15_000), `${tag}: (one more of its own, ${p})`);
+          await wb.mkdir(q);
+          check(await until(async () => !!(await wa.stat(q)) && (await both()), 15_000), `${tag}: (one of the other's, ${q})`);
+          return a.debug().cursor;
+        };
+        const n = await pair("/x3", "/x4");
+        await pair("/x5", "/x6");
+        return (ops) => {
+          const i = ops.findIndex((o) => o.seq === n - 1), k = ops.findIndex((o) => o.seq === n);
+          if (i < 0 || k < 0) return ops;
+          const out = [...ops];
+          out[i] = { ...ops[k], seq: n - 1 };
+          out[k] = { ...ops[i], seq: n };
+          return out;
+        };
+      }],
       ["its own accepted one missing", /lacks this device's change \d+, which it had accepted/, async () => {
         const p = await metaGet(wa.ws, prev);
         await metaPutRaw(wa.ws, prev, { dseq: p.dseq + 1, hash: p.hash });
@@ -9623,7 +9643,7 @@ async function sealedPutAnswers() {
     // (and lacking it again: said not to have been sent, never "Synced" alone)
     await put({ status: 200, body: { have: true }, times: 2 });
     await wa.create("/still.bin", { content: bytes(3000, 75) });
-    check(await until(async () => J(await said()) === '[["/still.bin","not_sent"]]' && (await settled(wa, a)), 15_000) && /^Synced, 1 file not \(not sent\)/.test(W.foot(a.status)), `${t}, lacking it twice: named: ` + J([await said(), W.foot(a.status)]));
+    check(await until(async () => J(await said()) === '[["/still.bin","not_sent"]]' && (await settled(wa, a)) && /^Synced, 1 file not \(not sent\)/.test(W.foot(a.status)), 15_000), `${t}, lacking it twice: named: ` + J([await said(), W.foot(a.status)]));
     await put(null);
     await wa.write("/still.bin", bytes(3000, 76));
     check(await until(() => isBytes(wb, "/still.bin", bytes(3000, 76)), 15_000) && (await until(async () => J(await said()) === "[]" && (await settled(wa, a)), 5000)), `${t}, lacking it twice: saved again, it goes up: ` + J(await said()));
@@ -9947,6 +9967,262 @@ async function sealedOnlySealed() {
     await ctl("set", { set: { serverNotices: false } });
     await stop(a);
     await stop(b);
+  }
+}
+
+async function sealedRebuildArrived() {
+  // (a rebuild has read the log, and the page is closed; files of the other device come into the index it is to replace, by the
+  // next connection, and wait to be downloaded.  Once its index is in place, which hasn't their addresses yet, they wait for the
+  // log to be read on; none is set apart for good)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), before = W.REBUILD.before, t = "sealed rebuild, files arriving meanwhile";
+  await f.provider.chain(true);
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), names = ["/n1.txt", "/n2.txt", "/n3.txt"];
+  const waiting = async () => (await Promise.all(names.map((p) => wa.stat(p)))).every((e) => e?.remote && !e.fetchFailed?.final);
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    const ns = nsOf(a), flag = `sync:${ns}:rebuild`;
+    await stop(a);
+    await obligeRebuild(wa, ns);
+    let read = false;
+    W.REBUILD.before = async (phase) => { if (phase === "capture" && !read) { read = true; void a.stop(); } };
+    a = viewClient(wa, sealedWith(f));
+    check(await until(() => read && a.status.state === "off", 20_000), `${t}: (the log read, and the page closed)`);
+    await a.run;
+    const why = await metaGet(wa.ws, flag);
+    await rawTx(wa.ws, ["meta"], (tx) => tx.objectStore("meta").delete(flag));
+    await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 503, body: { error: "busy", retry_after: 3000 }, times: 1 }] } });
+    for (const p of names) await wb.create(p, { content: "of " + p });
+    a = viewClient(wa, sealedWith(f));
+    check(await until(waiting, 15_000), `${t}: (they come into the index it had)`);
+    await stop(a);
+    await metaPutRaw(wa.ws, flag, why);
+    let after = null;
+    W.REBUILD.before = async (phase) => { if (phase === "announce" && after === null) { after = 0; await sleep(4000); after = [await waiting(), ...(await Promise.all(names.map((p) => wa.stat(p)))).map((e) => e?.fetchFailed?.why)]; } };
+    a = viewClient(wa, sealedWith(f));
+    check(await until(() => after, 20_000) && after[0], `${t}: (its index in place, their addresses not yet there): they wait: ` + J(after));
+    check(await until(async () => (await settled(wa, a)) && (await Promise.all(names.map((p) => contentOf(wa, p)))).join() === names.map((p) => "of " + p).join(), 15_000), `${t}: all here: ` + J([a.status, await Promise.all(names.map((p) => wa.stat(p)))]));
+  } finally {
+    W.REBUILD.before = before;
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedRebuildRoot() {
+  // (the one hash over the log's ops, kept with the cursor: the same read a page at a time or by the live pull; a state kept
+  // without one, by an earlier build, goes on without and is compared as it was then, and the next rebuild gives it one)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed rebuild, the log's hash";
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(both), `${t}: both synced`);
+    const ns = nsOf(a), pull = `sync:${ns}:sealedPull`, state = (w = wa, c = a) => metaGet(w.ws, `sync:${nsOf(c)}:sealedPull`);
+    const one = async (w, p) => { await w.mkdir(p); check(await until(async () => !!(await wa.stat(p)) && !!(await wb.stat(p)) && (await both()), 15_000), `${t}: (${p} on both)`); };
+    const rebuilt = async (what) => {
+      await stop(a);
+      await obligeRebuild(wa, ns);
+      a = viewClient(wa, { ...sealedWith(f), WebSocket: pagesAfter(() => true) });
+      check(await until(async () => a.stats.rebuildPasses >= 1 && (await both()), 20_000) && !a.debug().halted, `${t}, ${what}: rebuilt, not halted: ` + J([a.stats.rebuildPasses, a.debug().halted, a.stats.sealedHalt, a.status]));
+    };
+    for (const [w, p] of [[wa, "/a1"], [wb, "/b1"], [wa, "/a2"], [wb, "/b2"]]) await one(w, p);
+    const live = await state();
+    check(typeof live.log === "string" && live.log.length === 43 && live.log === (await state(wb, b)).log, `${t}: both devices have the same: ` + J([live.log, (await state(wb, b)).log]));
+    await rebuilt("a page at a time");
+    check((await state()).log === live.log, `${t}, a page at a time: the same again: ` + J([(await state()).log, live.log]));
+    await stop(a);
+    const { log: _l, ...without } = await state();
+    await metaPutRaw(wa.ws, pull, without);
+    a = viewClient(wa, sealedWith(f));
+    await one(wb, "/b3");
+    check((await state()).seq > live.seq && !("log" in (await state())), `${t}, kept without one: none begun in the middle: ` + J(await state()));
+    await rebuilt("kept without one");
+    check((await state()).log === (await state(wb, b)).log && (await state()).log !== live.log, `${t}, kept without one: the rebuild gives it: ` + J([(await state()).log, (await state(wb, b)).log]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedRefusedEdit() {
+  // (a file's version the server refuses, whatever for: it stays in the file here, named, until a later one goes up; a later
+  // edit, waiting already or not, is made from the version before it, so it replaces that one everywhere, with no copy)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, a refused edit";
+  await f.provider.chain(true);
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), names = async (w) => (await w.list("/")).map((e) => e.path).sort().join();
+  const said = async () => (await W.refusalsOf(wa.ws, nsOf(a))).filter((r) => r.id !== undefined).map((r) => [r.path, r.code]);
+  const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(both), `${t}: both synced`);
+    let all = "";
+    for (const [how, p, refuse] of [
+      ["too large (413), a second waiting", "/large.txt", () => ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1 }] } })],
+      ["invalid, a second waiting", "/invalid.txt", (n) => ctl("refuseSealed", { dseq: n, code: "invalid" })],
+      ["invalid, its answer lost, then a second", "/lost.txt", async (n) => { await ctl("set", { set: { dropAcks: 1, closeAfterDrop: true } }); await ctl("refuseSealed", { dseq: n, code: "invalid" }); }],
+    ]) {
+      await wa.create(p, { content: "original" });
+      check(await until(async () => (await contentOf(wb, p)) === "original" && (await both()), 15_000), `${t}, ${how}: (there on both)`);
+      const n = await metaGet(wa.ws, `sync:${nsOf(a)}:dseq`), lost = /lost/.test(how);
+      await stop(a);
+      await wa.write(p, "x".repeat(9000));
+      if (!lost) await wa.write(p, "second offline");
+      await refuse(n);
+      if (lost) {
+        let gone = 0;
+        class Once extends WebSocket { constructor(...x) { super(...x); this.addEventListener("close", () => gone++); } }
+        a = viewClient(wa, { ...sealedWith(f), WebSocket: Once });
+        check(await until(() => gone > 0, 15_000), `${t}, ${how}: (refused, the answer lost)`);
+        await stop(a);
+        check((await outbox(wa)) === 1, `${t}, ${how}: (it still waits here): ` + (await outbox(wa)));
+        await wa.write(p, "second offline");
+      }
+      a = viewClient(wa, sealedWith(f));
+      all += (all && ",") + p;
+      const want = all.split(",").sort().join();
+      check(await until(async () => (await contentOf(wb, p)) === "second offline" && (await both()), 20_000), `${t}, ${how}: the second on the other device: ` + J([await contentOf(wb, p), a.status]));
+      check((await contentOf(wa, p)) === "second offline" && (await names(wa)) === want && (await names(wb)) === want, `${t}, ${how}: one file on both, no copy: ` + J([await names(wa), await names(wb)]));
+      check(J(await said()) === "[]" && !a.status.stays, `${t}, ${how}: nothing said of the first: ` + J([await said(), a.status]));
+    }
+    // (alone: it stays in the file)
+    const p = "/invalid.txt", n = await metaGet(wa.ws, `sync:${nsOf(a)}:dseq`);
+    await ctl("refuseSealed", { dseq: n, code: "invalid" });
+    await wa.write(p, "only here");
+    check(await until(async () => (await said()).length === 1 && (await settled(wa, a)), 15_000), `${t}, alone: said: ` + J([await said(), a.status]));
+    check((await contentOf(wa, p)) === "only here" && (await contentOf(wb, p)) === "second offline" && a.status.stays?.n === 1 && J(await said()) === J([[p, "invalid"]]), `${t}, alone: in the file here, the version before it there, counted beside "Synced": ` + J([await contentOf(wa, p), await contentOf(wb, p), a.status, await said()]));
+    await stop(a);
+    a = viewClient(wa, sealedWith(f));
+    check(await until(() => settled(wa, a), 15_000) && (await contentOf(wa, p)) === "only here" && a.status.stays?.n === 1, `${t}, alone: the same after a reload: ` + J([await contentOf(wa, p), a.status]));
+    // (saved again as it is: tried once more)
+    await wa.write(p, "only here");
+    check(await until(async () => (await contentOf(wb, p)) === "only here" && (await both()), 15_000) && J(await said()) === "[]", `${t}, alone: saved again, it goes up: ` + J([await contentOf(wb, p), await said()]));
+    // (put back to what was refused, with another version between)
+    await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1 }] } });
+    await wa.write(p, "updated");
+    check(await until(async () => (await said()).length === 1 && (await settled(wa, a)), 15_000), `${t}, tried again later: (refused once)`);
+    await wa.write(p, "ok");
+    check(await until(async () => (await contentOf(wb, p)) === "ok" && (await both()), 15_000), `${t}, tried again later: (another one goes up)`);
+    await wa.write(p, "updated");
+    check(await until(async () => (await contentOf(wb, p)) === "updated" && (await both()), 15_000) && !a.status.stays, `${t}, tried again later: the same connection sends it: ` + J([await contentOf(wb, p), a.status]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [], dropAcks: 0, closeAfterDrop: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedRefusedSaid() {
+  // (what is said of the files that stay here is what is so: kept with the refusal itself, every file counted, under its present
+  // name, no longer once the server has the version or the file is gone, a new one never taken for seen, the limit a file's own)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), keep = { ...W.CLIENT }, t = "sealed, what is said";
+  await f.provider.chain(true);
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb)), ns = await until(() => nsOf(a)) && nsOf(a), list = () => W.refusalsOf(wa.ws, ns), paths = async () => (await list()).map((r) => r.path).sort().join();
+  const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+  const once413 = () => ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1 }] } });
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(both), `${t}: both synced`);
+    // (the page closed right after the answer was kept)
+    await wa.create("/kept.txt", { content: "before" });
+    check(await until(async () => (await contentOf(wb, "/kept.txt")) === "before" && (await both()), 15_000), `${t}: (there on both)`);
+    await once413();
+    const ob = a.conn.ob, acked = ob.acked.bind(ob);
+    let cut = false;
+    ob.acked = async (...x) => { await acked(...x); cut = true; await new Promise(() => {}); };
+    await wa.write("/kept.txt", "only here");
+    check(await until(() => cut, 15_000), `${t}: (refused, and the page closed there)`);
+    await stopD(a).catch(() => {});
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1, 15_000) && (await paths()) === "/kept.txt" && (await contentOf(wa, "/kept.txt")) === "only here", `${t}, the page closed right after the refusal: named and counted: ` + J([a.status, await list()]));
+    // (the other device renames it, then has the same contents)
+    await wb.rename("/kept.txt", "/renamed.txt");
+    check(await until(async () => (await paths()) === "/renamed.txt" && (await both()), 15_000), `${t}: under its present name: ` + J(await list()));
+    await wb.write("/renamed.txt", "only here");
+    check(await until(async () => (await both()) && !a.status.stays, 15_000) && (await paths()) === "", `${t}: the server has it after all: no longer said: ` + J([a.status, await list()]));
+    // (seen, taken back, and another: new)
+    W.CLIENT.maxPut = 1000;
+    const kit = f.kit, most = (() => { let n = 1000; while (kit.sealedSize(n) > 1000) n--; return n; })();
+    await wa.create("/fits.bin", { content: bytes(most, 1) });
+    await wa.create("/over.bin", { content: bytes(most + 1, 2) });
+    check(await until(async () => (await both()) && (await isBytes(wb, "/fits.bin", bytes(most, 1))), 15_000) && (await paths()) === "/over.bin" && (await list())[0].limit === most, `${t}: the limit said is the largest file that goes up: ` + J([most, await list()]));
+    await W.raiseSeen(wa.ws, ns, (await list())[0].n);
+    await wa.write("/over.bin", bytes(10, 3));
+    check(await until(async () => (await both()) && (await paths()) === "", 15_000), `${t}: (smaller: it goes up)`);
+    await wa.create("/over2.bin", { content: bytes(2000, 4) });
+    check(await until(async () => (await settled(wa, a)) && (await paths()) === "/over2.bin", 15_000) && W.unseenRefusals(await list(), await metaGet(wa.ws, `sync:${ns}:refusedSeen`)) === 1, `${t}: another one after the seen one is new: ` + J(await list()));
+    // (deleted for good, with its folder)
+    await wa.mkdir("/dir");
+    await wa.rename("/over2.bin", "/dir/over2.bin");
+    check(await until(async () => (await settled(wa, a)) && (await paths()) === "/dir/over2.bin", 15_000), `${t}: (moved into a folder: under its name there): ` + J(await list()));
+    await wa.remove("/dir");
+    await wa.emptyTrash();
+    check(await until(async () => (await settled(wa, a)) && !a.status.stays, 15_000) && (await list()).length === 0 && !((await metaGet(wa.ws, `sync:${ns}:refused`)) ?? []).length, `${t}: deleted for good with its folder: no longer said: ` + J([a.status, await list()]));
+    // (deleted for good before its answer)
+    W.CLIENT.maxPut = keep.maxPut;
+    await once413();
+    let hold = true, waits = 0;
+    const real = a.conn.ob.acked.bind(a.conn.ob);
+    a.conn.ob.acked = async (...x) => { if (x[0].some((d) => "code" in d)) { waits++; await until(() => !hold, 20_000); } return real(...x); };
+    await wa.create("/early.bin", { content: bytes(50, 5) });
+    check(await until(() => waits > 0, 15_000), `${t}: (its answer on its way)`);
+    await wa.remove("/early.bin");
+    await wa.emptyTrash();
+    hold = false;
+    check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 20_000) && !a.status.stays && (await list()).length === 0, `${t}: deleted for good before its answer: nothing said: ` + J([a.status, await list()]));
+    // (more of them than the list keeps of other refusals)
+    W.CLIENT.maxPut = 1000;
+    for (let i = 0; i < 101; i++) await wa.create(`/m${i}.bin`, { content: bytes(1500, i) });
+    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 101, 20_000), `${t}: every one counted: ` + J(a.status));
+    for (let i = 1; i < 101; i++) await wa.write(`/m${i}.bin`, bytes(20, i));
+    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1 && (await paths()) === "/m0.bin", 30_000), `${t}: the hundred others smaller now: the first still counted: ` + J([a.status, await paths()]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+    Object.assign(W.CLIENT, keep);
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedAgainRoom() {
+  // (a full outbox whose first record goes once more, each after it under the next number: within its bounds all the same,
+  // which are as large as a number of its records exactly)
+  const f = await sealedFixture(await account()), wa = await fresh(), t = "sealed, a full outbox and one sent again", was = W.OUTBOX.maxBytes, acked = W.Outbox.prototype.acked;
+  await f.provider.chain(true);
+  let a = viewClient(wa, sealedWith(f)), one = 0, top = 0, again = 0, full = 0;
+  W.Outbox.prototype.acked = async function (...x) {
+    if (!one) one = Math.max(...(await all(wa.ws, "outbox")).map(W.chargeOf));
+    const r = await acked.apply(this, x), s = await this.status();
+    if ([...r.values()].includes("again")) again++;
+    if (s.full) full++;
+    top = Math.max(top, s.charged);
+    return r;
+  };
+  try {
+    check(await until(() => settled(wa, a)), `${t}: synced`);
+    const ns = nsOf(a);
+    await stop(a);
+    // (every number of three digits from here on)
+    for (let i = 100; i < 210; i++) await wa.mkdir(`/d${i}`);
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 30_000) && one > 0, `${t}: (a record's charge): ` + J([one, a.status]));
+    await stop(a);
+    W.OUTBOX.maxBytes = 40 * one;
+    top = full = 0;
+    for (let i = 100; i < 160; i++) await wa.mkdir(`/e${i}`);
+    await ctl("refuseSealed", { dseq: await metaGet(wa.ws, `sync:${ns}:dseq`), code: "missing" });
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 30_000), `${t}: all of it goes up: ` + J(a.status));
+    check(again === 1 && top > 30 * one && top <= W.OUTBOX.maxBytes && full > 0, `${t}: never past its bound: ` + J([again, top, W.OUTBOX.maxBytes, full]));
+  } finally {
+    W.Outbox.prototype.acked = acked;
+    W.OUTBOX.maxBytes = was;
+    await stop(a);
   }
 }
 
@@ -10822,6 +11098,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
+  sealedRefusedEdit, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)

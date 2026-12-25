@@ -72,8 +72,8 @@ export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== u
  * takes `bytes` past it (the hardening review's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
  * (shown: status()). */
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
-/** Why a refused record's bytes weren't at the server: too large, or gone here. */
-export type Unsent = "large" | "gone";
+/** Why a file's version doesn't go up: too large, its bytes gone here, or the server refused it. */
+export type Unsent = "large" | "gone" | "refused";
 /** How many files have a version that stays here, and how many of them for it is too large. */
 export type Stays = { n: number; large: number };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
@@ -153,6 +153,8 @@ export function recordBytes(r: OutboxRecord): number {
 /** A record's charge against the bound: its size at its largest, accepted with the largest seq acked() takes
  * (Number.MAX_SAFE_INTEGER: sixteen digits), whether or not it is accepted yet. */
 export const chargeOf = (r: OutboxRecord) => recordBytes({ ...r, accepted: Number.MAX_SAFE_INTEGER });
+/** What sendAgain may add to a record's charge. */
+const AGAIN_BYTES = 2 * (',"resent":true'.length + 2);
 // (a namespace's form: what welcome gives, account hash, generation and device; nothing that could reach
 // another's keys)
 const NS = /^[0-9a-f]{16,64}:[0-9]{1,15}:[0-9a-f]{16}$/;
@@ -185,26 +187,43 @@ export type Refusal = { dseq: number; code: string; path: string; at: number; n?
 export const REFUSALS_KEPT = 100;
 export async function noteRefused(meta: IDBObjectStore, ns: string, add: Omit<Refusal, "n">[]) {
   const k = `sync:${ns}:refused`, list = ((await req(meta.get(k))) as Refusal[] | undefined) ?? [];
-  // (numbered on from the newest kept: the list is cut to its last REFUSALS_KEPT, which keeps the newest n)
-  let n = list.reduce((m, r) => (Number.isSafeInteger(r?.n) && r.n! > m ? r.n! : m), 0);
+  // (numbered on from the newest kept, and from the newest seen, whose entry may be gone: a new one is never taken for seen)
+  const seen = (await req(meta.get(`${k}Seen`))) as number | undefined;
+  let n = list.reduce((m, r) => (Number.isSafeInteger(r?.n) && r.n! > m ? r.n! : m), Number.isSafeInteger(seen) ? seen! : 0);
   for (const r of add) {
     // (the same file again, for the same reason: its own entry, seen if it was)
     const i = r.id === undefined ? -1 : list.findIndex((x) => x.id === r.id);
-    if (i >= 0 && list[i].code === r.code) list[i] = { ...r, n: list[i].n };
+    // (moved on, one the server refused still says how)
+    if (i >= 0 && (list[i].code === r.code || (r.code === STAYS_CODE.refused && !Object.values<string>(STAYS_CODE).includes(list[i].code)))) list[i] = { ...r, code: list[i].code, n: list[i].n };
     else {
       if (i >= 0) list.splice(i, 1);
       list.push({ ...r, n: ++n });
     }
   }
-  meta.put(list.slice(-REFUSALS_KEPT), k);
+  // (every file whose version stays here is kept, one entry each: they are counted, and named)
+  let over = list.filter((r) => r.id === undefined).length - REFUSALS_KEPT;
+  meta.put(list.filter((r) => r.id !== undefined || over-- <= 0), k);
 }
-/** A later version of file `id` goes up: its entry taken back. */
-async function unnoteRefused(meta: IDBObjectStore, ns: string, id: string) {
+/** The refusals kept for the Sync panel, as they are now: a file whose version stays here under its present name, and only
+ * while it is here and stays. */
+async function refusalsNow(tx: IDBTransaction, ns: string): Promise<Refusal[]> {
+  const list = ((await req(tx.objectStore("meta").get(`sync:${ns}:refused`))) as Refusal[] | undefined) ?? [], out: Refusal[] = [];
+  for (const r of list) {
+    if (r.id !== undefined) {
+      const e = stateOf(await pendingOf(tx, r.id), ns).stays && (await (await entriesOf(tx)).byIdent(r.id));
+      if (e) out.push({ ...r, path: e.trashed ? e.trashed.from : e.path });
+    } else out.push(r);
+  }
+  return out;
+}
+export const refusalsOf = (db: IDBDatabase, ns: string): Promise<Refusal[]> => inTx(db, ["meta", "pending", "entries"], "readonly", (tx) => refusalsNow(tx, ns));
+/** A later version of file `id` goes up, or the server has this one: its entry taken back. */
+export async function unnoteRefused(meta: IDBObjectStore, ns: string, id: string) {
   const k = `sync:${ns}:refused`, list = ((await req(meta.get(k))) as Refusal[] | undefined) ?? [];
   const left = list.filter((r) => r.id !== id);
   if (left.length !== list.length) meta.put(left, k);
 }
-const STAYS_CODE = { large: "too_large", gone: "not_sent" } as const;
+const STAYS_CODE = { large: "too_large", gone: "not_sent", refused: "refused" } as const;
 
 /** What the server receives for a local op, or null for one not sent. */
 export function wireOf(o: Op, dseq: number): WireOp | null {
@@ -330,16 +349,18 @@ export class Outbox {
    * nothing has gone on since): what the foot and the Sync panel show ("too many changes waiting to sync", §5),
    * so a full outbox is never a silent stall (the coordinator's (3)).  Readable under any lease. */
   async status(): Promise<{ scanned: number | undefined; nextDseq: number; journal: boolean; stays?: Stays } & Totals> {
-    return inTx(this.w.ws, "meta", "readonly", async (tx) => {
+    const s = await inTx(this.w.ws, "meta", "readonly", async (tx) => {
       const meta = tx.objectStore("meta");
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const nextDseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       // (`journal`: a first sync's or a rebuild's journal is still being sent)
-      // (`stays`: the files whose version stays here, NsState.stays, as the panel lists them)
-      const list = ((await req(meta.get(`sync:${this.ns}:refused`))) as Refusal[] | undefined)?.filter((r) => r.id !== undefined) ?? [];
-      return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...(list.length ? { stays: { n: list.length, large: list.filter((r) => r.code === STAYS_CODE.large).length } } : {}), ...t };
+      return { some: ((await req(meta.get(`sync:${this.ns}:refused`))) as Refusal[] | undefined)?.some((r) => r.id !== undefined), scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...t };
     });
+    const { some, ...st } = s;
+    // (`stays`: the files whose version stays here, NsState.stays, as the panel lists them)
+    const list = some ? (await refusalsOf(this.w.ws, this.ns)).filter((r) => r.id !== undefined) : [];
+    return { ...st, ...(list.length ? { stays: { n: list.length, large: list.filter((r) => r.code === STAYS_CODE.large).length } } : {}) };
   }
 
   /** One scan page, in ONE transaction (the coordinator's (1)): the lease checked; records made for the ops past the
@@ -367,8 +388,8 @@ export class Outbox {
       cut(3);
       const ops = (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(scanned, true), OUTBOX.page))) as Op[];
       cut(4);
-      let made = 0, full = false, waiting = false;
-      const fits = (r: OutboxRecord) => t.count + 1 <= OUTBOX.maxRecords && t.charged + chargeOf(r) <= OUTBOX.maxBytes;
+      let made = 0, full = false, waiting = false, forgot = false;
+      const fits = (r: OutboxRecord) => this.room(t, chargeOf(r));
       const admit = (r: OutboxRecord) => {
         out.add(r);
         t.count++;
@@ -512,6 +533,7 @@ export class Outbox {
             putPending(tx, held!, this.ns, rest, o.seq!);
             await unnoteRefused(meta, this.ns, id);
           } else if (hst?.stays && cant) await this.staysHere(tx, held!, hst, { sha256: o.sha256!, base: hst.unsent?.base, path: o.to ?? o.path, size: o.size }, cant, o.seq!);
+          if (op.op === "forget") forgot = true;
           await lg.scanned(o.seq!, "local", { dseq: r.dseq });
         } else if (o.origin !== "server") {
           // (the person's "delete old versions" (e2e PR 5d): the history of the files there, as this device verified it,
@@ -535,7 +557,7 @@ export class Outbox {
               const releases = pairs.slice(i, i + REFS.page).map((p) => ({ address: p.address, add: p.add }));
               recs.push({ ns: this.ns, dseq: d, lseq: 0, id: `release:${d}`, op: { dseq: d, t: Date.now(), by: o.by ?? "person", op: RELEASE_OP, path: "/", kind: "folder", releases }, at: atCursor, person: true });
             }
-            if (t.count + recs.length > OUTBOX.maxRecords || t.charged + recs.reduce((n, r) => n + chargeOf(r), 0) > OUTBOX.maxBytes) { full = true; break; }
+            if (!this.room(t, recs.reduce((n, r) => n + chargeOf(r), 0), recs.length)) { full = true; break; }
             for (const r of recs) admit(r);
             if (recs.length) meta.put(recs[recs.length - 1].dseq, key(this.ns, "releaseOut"));
           }
@@ -601,6 +623,8 @@ export class Outbox {
         putPending(tx, p, this.ns, next, at);
       }
       if (succ.length && left.length !== succ.length) meta.put(left, succKey);
+      // (deleted for good, with a folder: what was in it is no longer named)
+      if (forgot && ((await req(meta.get(`sync:${this.ns}:refused`))) as Refusal[] | undefined)?.some((r) => r.id !== undefined)) meta.put(await refusalsNow(tx, this.ns), `sync:${this.ns}:refused`);
       // (a page that stopped at a bound says so, until one goes on)
       if (full) t.full = { at: Date.now(), count: t.count, bytes: t.bytes };
       else delete t.full;
@@ -666,7 +690,7 @@ export class Outbox {
       let recs = await page();
       let made = 0, full = false;
       const now = Date.now();
-      const fits = (r: OutboxRecord) => t.count + 1 <= OUTBOX.maxRecords && t.charged + chargeOf(r) <= OUTBOX.maxBytes;
+      const fits = (r: OutboxRecord) => this.room(t, chargeOf(r));
       // (what is under a folder another device put in Trash goes up at the place it had: nothing can be made in Trash, and
       // its `parent` brings the folder back, for what is here may be an edit (#22868))
       const outOfTrash = async (p: string): Promise<string> => {
@@ -954,7 +978,7 @@ export class Outbox {
         let room = true;
         const tt = { ...t };
         for (const r of made1) {
-          if (tt.count + 1 > OUTBOX.maxRecords || tt.charged + chargeOf(r) > OUTBOX.maxBytes) { room = false; break; }
+          if (!this.room(tt, chargeOf(r))) { room = false; break; }
           tt.count++;
           tt.charged += chargeOf(r);
         }
@@ -1028,12 +1052,18 @@ export class Outbox {
     return r;
   }
 
+  /** Whether `n` more records, charged `bytes`, keep the outbox in its bounds.  (Sealed: with what sendAgain may add to each
+   * record: `resent`, once, and a digit in its two dseqs, one at most, since fewer were before it than its number) */
+  private room(t: Totals, bytes: number, n = 1): boolean {
+    return t.count + n <= OUTBOX.maxRecords && t.charged + bytes + (this.sealing ? AGAIN_BYTES * (t.count + n) : 0) <= OUTBOX.maxBytes;
+  }
+
   /** Why `sha`, a version of a file, isn't sent, if it isn't: too large, or it was found before not to go. */
-  private cantGo(st: NsState, sha: string, size: number | undefined): "large" | "gone" | undefined {
+  private cantGo(st: NsState, sha: string, size: number | undefined): Unsent | undefined {
     return this.over(size ?? 0) !== undefined ? "large" : st.stays?.sha256 === sha ? st.stays.why : undefined;
   }
   /** File `p`'s version `f` stays here (`base`: the version the server knows that it was made from), and the person is told. */
-  private async staysHere(tx: IDBTransaction, p: Pending, st: NsState, f: { sha256: string; base?: string; path: string; size?: number }, why: "large" | "gone", scanned: number | undefined) {
+  private async staysHere(tx: IDBTransaction, p: Pending, st: NsState, f: { sha256: string; base?: string; path: string; size?: number }, why: Unsent, scanned: number | undefined) {
     putPending(tx, p, this.ns, { ...st, unsent: { sha256: f.sha256, ...(f.base !== undefined ? { base: f.base } : {}) }, stays: { sha256: f.sha256, why } }, scanned);
     const limit = this.over(f.size ?? 0);
     await noteRefused(tx.objectStore("meta"), this.ns, [{ dseq: 0, id: p.id, code: STAYS_CODE[why], path: f.path, at: Date.now(), ...(limit !== undefined ? { limit } : {}) }]);
@@ -1066,9 +1096,10 @@ export class Outbox {
    * successor (its current state, based on that answer) is then scheduled for the scan.  A dseq with no record
    * (decided before) is passed over.  `unsent`: the refused records whose file's bytes couldn't be sent, and why;
    * returns what becomes of them: the version is still the file's newest here, and so "stays" (NsState.stays), or a "newer"
-   * one is to go up.  `again`: the refused records to go once more, in their place ("again" of those that do). */
-  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, Unsent> = new Map(), again: ReadonlySet<number> = new Set()): Promise<Map<number, "stays" | "newer" | "again">> {
-    const stay = new Map<number, "stays" | "newer" | "again">();
+   * one is to go up.  `again`: the refused records to go once more, in their place ("again" of those that do).  What the
+   * person has to know is noted in the same transaction (`at`, the time). */
+  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, Unsent> = new Map(), again: ReadonlySet<number> = new Set(), at = Date.now()): Promise<Map<number, "stays" | "newer" | "again">> {
+    const stay = new Map<number, "stays" | "newer" | "again">(), notes: Omit<Refusal, "n">[] = [];
     await inTx(this.w.ws, ["outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
       await fence(meta, this.lease);
@@ -1128,6 +1159,8 @@ export class Outbox {
           t.charged -= chargeOf(r);
           // (a release refused (e2e PR 5d): another device released an add first, or the log isn't what this device
           // verified. No rebuild: the next read of the log to its end decides which (sync-client.ts releaseCheck))
+          const code = d.code.slice(0, 64);
+          if (isRelease(r) || isDocKey(r)) notes.push({ dseq: r.dseq, code, path: r.op.path, at });
           if (isRelease(r)) {
             const list = ((await req(meta.get(key(this.ns, "releaseRefused")))) as ReleaseRefused[] | undefined) ?? [];
             meta.put([...list, { pairs: r.op.releases ?? [], retried: !!r.retry, person: !!r.person, at: r.at ?? 0 } satisfies ReleaseRefused], key(this.ns, "releaseRefused"));
@@ -1136,16 +1169,25 @@ export class Outbox {
           }
           // (a declaration refused: its declare told (sync-client.ts), nothing to rebuild; the provider mints again)
           if (isDocKey(r)) continue;
-          const left = await this.decided(tx, r, "refused", scanned, unsent.get(r.dseq));
-          if (left) stay.set(r.dseq, left);
+          // (sealed: a file's version the server refused, whatever for, stays here as the file, never put back to the version
+          // before it without a word)
+          const why = unsent.get(r.dseq) ?? (this.sealing && r.op.kind === "file" && r.op.sha256 !== undefined && ["create", "write", "adopt"].includes(r.op.op) ? "refused" : undefined);
+          const left = await this.decided(tx, r, "refused", scanned, why, t);
+          if (left && left !== "gone") stay.set(r.dseq, left);
+          // (an earlier version's bytes, a newer one going up, or a file since deleted for good: nothing for the person to do)
+          if (left !== "newer" && left !== "gone") {
+            const limit = why === "large" ? this.over(r.op.size ?? 0) : undefined;
+            notes.push({ dseq: r.dseq, path: r.op.path, at, ...(left === "stays" ? { id: r.id } : {}), code: why && why !== "refused" ? STAYS_CODE[why] : code, ...(limit !== undefined ? { limit } : {}) });
+          }
           const own = ownedSeq(r);
-          if (own !== undefined) await lg.decide(own, r.dseq, "refused", { code: d.code.slice(0, 64) });
+          if (own !== undefined) await lg.decide(own, r.dseq, "refused", { code });
           refused = true;
         }
       }
       // (a refusal's obligation, the rebuild (design/sync-client.md D6, D7), recorded in the transaction that removes
       // the record: a crash leaves both or neither.  A stronger reason already recorded (invalid, diverged) stays)
       if (refused) await obligate(meta, this.ns, "refused");
+      if (notes.length) await noteRefused(meta, this.ns, notes);
       if (undecidedFrom !== undefined) await this.unseal(tx, undecidedFrom);
       if (resend !== undefined) await this.sendAgain(tx, lg, resend, scanned, t);
       OUTBOX.cut?.(cuts);
@@ -1223,7 +1265,7 @@ export class Outbox {
       for (let i = 0; i < pairs.length; i += REFS.page) {
         const releases = pairs.slice(i, i + REFS.page).map((p) => ({ address: p.address, add: p.add }));
         const r: OutboxRecord = { ns: this.ns, dseq, lseq: 0, id: `release:${dseq}`, op: { dseq, t: Date.now(), by: "person", op: RELEASE_OP, path: "/", kind: "folder", releases }, at, ...(opts.retry ? { retry: true } : {}), ...(opts.person ? { person: true } : {}) };
-        if (t.count + 1 > OUTBOX.maxRecords || t.charged + chargeOf(r) > OUTBOX.maxBytes) break;
+        if (!this.room(t, chargeOf(r))) break;
         out.add(r);
         t.count++;
         t.bytes += recordBytes(r);
@@ -1247,7 +1289,7 @@ export class Outbox {
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       const at = ((await req(meta.get(cursorKey(this.ns)))) as number | undefined) ?? 0;
       const r: OutboxRecord = { ns: this.ns, dseq, lseq: 0, id: `dockey:${dseq}`, op: op(dseq), at };
-      if (t.count + 1 > OUTBOX.maxRecords || t.charged + chargeOf(r) > OUTBOX.maxBytes) return null;
+      if (!this.room(t, chargeOf(r))) return null;
       out.add(r);
       t.count++;
       t.bytes += recordBytes(r);
@@ -1283,7 +1325,7 @@ export class Outbox {
         for (; !full && i < x.pairs.length; i += REFS.page) {
           const releases = x.pairs.slice(i, i + REFS.page).map((p) => ({ address: p.address, add: p.add }));
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: 0, id: `release:${dseq}`, op: { dseq, t: Date.now(), by: "person", op: RELEASE_OP, path: "/", kind: "folder", releases }, at, ...(x.retried ? { retry: true } : {}), ...(x.person ? { person: true } : {}) };
-          if (t.count + 1 > OUTBOX.maxRecords || t.charged + chargeOf(r) > OUTBOX.maxBytes) { full = true; break; }
+          if (!this.room(t, chargeOf(r))) { full = true; break; }
           out.add(r);
           t.count++;
           t.bytes += recordBytes(r);
@@ -1438,10 +1480,11 @@ export class Outbox {
   }
   // (a record's decision, for its identity's pending state and its pin, in the deciding transaction: C2.  Of one refused for
   // its bytes couldn't be sent (`unsent`): whether its version stays here, or a newer one of the file is to go up)
-  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: Unsent): Promise<"stays" | "newer" | undefined> {
+  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: Unsent, t?: Totals): Promise<"stays" | "newer" | "gone" | undefined> {
     const p = await pendingOf(tx, r.id), st: NsState = { ...stateOf(p, this.ns) };
     const mine = st.allocated?.dseq === r.dseq;
     const sha = r.op.sha256;
+    let gone = false;
     // (its pin: kept while accepted (until the echo); released once refused or confirmed, not said as skipped: it
     // was decided)
     if (how !== "accepted" && r.pin !== undefined) {
@@ -1462,9 +1505,25 @@ export class Outbox {
       delete st.fromTrash;
       // (refused: its bytes never went up, so what was made from them was made from its own base)
       if (sha !== undefined) {
-        const base = baseOf(st, r.op), u = st.unsent;
-        if (u && u.base === sha) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
-        else if (!st.held && !st.successor) {
+        const base = baseOf(st, r.op), u = st.unsent, here = unsent === undefined || (await (await entriesOf(tx)).byIdent(r.id)) !== undefined;
+        // (sealed: a later write waiting in the outbox too: on this one's base it is no conflict with it.  It wasn't placed,
+        // and is sealed again)
+        let later = false;
+        if (this.sealing) for (const x of (await req(tx.objectStore("outbox").index("byIdent").getAll([this.ns, r.id]))) as OutboxRecord[]) {
+          if (x.dseq <= r.dseq || x.accepted !== undefined || x.op.sha256 === undefined || isRelease(x) || isDocKey(x)) continue;
+          later = true;
+          if (x.op.base !== sha) continue;
+          const { base: _b, ...op } = x.op, next: OutboxRecord = { ...x, op: { ...op, ...(base !== undefined ? { base } : {}) } };
+          tx.objectStore("outbox").put(next);
+          t!.bytes += recordBytes(next) - recordBytes(x);
+          t!.charged += chargeOf(next) - chargeOf(x);
+        }
+        if (!here) {
+          gone = true;
+          delete st.unsent;
+          delete st.stays;
+        } else if (u && u.base === sha) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
+        else if (!st.held && !st.successor && !later) {
           st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
           // (its bytes couldn't be sent, and it is the newest here: not tried again as it is)
           if (unsent && mine) st.stays = { sha256: sha, why: unsent };
@@ -1480,6 +1539,7 @@ export class Outbox {
     }
     putPending(tx, p, this.ns, st, scanned);
     if (unsent === undefined) return undefined;
+    if (gone) return "gone";
     return st.stays ? "stays" : st.held || st.successor || (st.allocated && st.allocated.dseq > r.dseq) ? "newer" : undefined;
   }
 }

@@ -32,7 +32,7 @@ export { SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, 
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";
 export { install as installFetched, queued as fetchQueue } from "./sync-fetch";
 export { readLife, syncOffIf, sameLife, type LifeMark } from "./sync-pins";
-export { switchToIf } from "./sync-outbox";
+export { switchToIf, refusalsOf, type Refusal as SyncRefusal } from "./sync-outbox";
 export { detectOldSync, classificationProblems, OLD_SYNC_HOOK, OldSyncError, OLD_SYNC_MESSAGE, OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, PROTO, PROTO_KEY, SIGNAL_FAMILIES, LOCAL_FAMILIES, RETIRED_FAMILIES, SIGNAL_META, LOCAL_META, SYNC_ONLY_STORES, HISTORY_DBS, type OldSync } from "./sync-old";
 export { resetSyncHere, SYNC_RESET_HOOK, RESET as SYNC_RESET, RESET_BUTTON, RESET_CONFIRM, RESET_DONE, RENAMED_NOTE, BLOCKED_LINE, type SyncBlocked, type SyncBlockedWhy } from "./sync-reset";
 export { syncSection, OLD_SYNC_LINE, PanelPoll, PANEL, clampDelay, askStatus, foot, sidebarLine, sidebarTitle, reasonWords, REASON_WORDS, readNotebooks, unseenRefusals, raiseSeen, type Notebooks } from "./sync-panel";
