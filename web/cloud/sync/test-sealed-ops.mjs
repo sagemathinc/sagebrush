@@ -261,8 +261,9 @@ const sealedPatch = (client, cseq = 1, body = Buffer.concat([Buffer.from([1, 0, 
 const pidOf = (client, cseq) => cseq.toString(36).padStart(11, "0") + "_" + client;
 /** What a client can ask of a document it has: every message that names one. */
 const everyPath = (doc, seq) => {
-  const { fgen, ...root } = sealedPatch("clientE001", 2);
+  const { fgen, ...root } = sealedPatch("clientE001", 2), { fgen: _, ...plain } = sealedPatch("clientE001", 2, Buffer.from('{"patch":"plain"}'));
   return Object.entries({
+    "a push in the clear": { t: "batch", doc, epoch: 1, kind: "notebook", ...plain, fgen }, "a clear in the clear": { t: "clear", doc, expect_head: { epoch: 1, seq }, root: plain, fgen },
     "a pull": { t: "pull", doc, epoch: 1, after: 0 }, "a ticket": { t: "ticket", doc }, "a claim": { t: "doc_claim", doc, epoch: 1, client: "clientE002" },
     "a fence": { t: "doc_fence", doc, epoch: 1, clients: [{ client: "clientE001", target: 1 }] }, "a push": { t: "batch", doc, epoch: 1, kind: "notebook", ...root, fgen }, "a clear": { t: "clear", doc, expect_head: { epoch: 1, seq }, root, fgen },
     "a snapshot": { t: "snapshot", doc, at_seq: 1, sha256: "a".repeat(64), bytes: 10 }, "a checkpoint": { t: "snapshot", doc, at_seq: 1, sha256: "a".repeat(64), bytes: 10, cut_patch: pidOf("clientE001", 1), chain: "a".repeat(64) },
@@ -899,7 +900,7 @@ await section("a notebook synced in the clear, then a key chain: it stays stored
   ws.ws.close();
 });
 
-await section("notebooks synced in the clear, one deleted for good before the key chain, one with its folder, one only in Trash, one kept", async () => {
+await section("notebooks synced in the clear, one deleted for good before the key chain, one with its folder, one only in Trash, one kept; some of which only the index had anything", async () => {
   const s = await enabled(ND), ws = await socket(s), dev = "00000000000000d1";
   let n = (await hello(ws, dev)).next_dseq;
   const DOCS = { alone: "f0f0f0f0f0a1", folder: "f0f0f0f0f0a2", trash: "f0f0f0f0f0a3", kept: "f0f0f0f0f0a4", again: "f0f0f0f0f0a5" }, seqs = {};
@@ -917,11 +918,20 @@ await section("notebooks synced in the clear, one deleted for good before the ke
     op({ op: "remove", path: "/trash.ipynb", ref: DOCS.trash }), op({ op: "remove", path: "/again.ipynb", ref: DOCS.again }), op({ op: "restore", path: TRASH + "/again.ipynb", ref: DOCS.again }),
   ] });
   ok(ops?.ops?.length === 13 && ops.ops.every((o) => Number.isInteger(o.seq)) && Object.values(seqs).every(Number.isInteger), "(five notebooks, synced in the clear)", ops);
+  // (only in the index, and from a device whose id isn't 16 hex: nothing was sent for them, or that device deleted them)
+  const NAMED = { named: "f0f0f0f0f0b1", namedGone: "f0f0f0f0f0b2", desktopGone: "f0f0f0f0f0b3" }, desk = await socket(s);
+  await ws.ask({ t: "doc_claim", doc: NAMED.desktopGone, epoch: 1, client: "clientE001" });
+  seqs[NAMED.desktopGone] = (await ws.ask({ t: "batch", doc: NAMED.desktopGone, epoch: 1, kind: "notebook", ...sealedPatch("clientE001", 1, Buffer.from('{"patch":"plain"}')) }))?.batch?.seq;
+  const more = await ws.ask({ t: "ops", ops: [op({ op: "create", path: "/named.ipynb", ref: NAMED.named }), op({ op: "create", path: "/n.ipynb", ref: NAMED.namedGone }), op({ op: "remove", path: "/n.ipynb", ref: NAMED.namedGone }), op({ op: "forget", path: TRASH + "/n.ipynb", ref: NAMED.namedGone })] });
+  n = (await hello(desk, "desktop-1")).next_dseq;
+  const theirs = await desk.ask({ t: "ops", ops: [op({ op: "create", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "remove", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "forget", path: TRASH + "/d.ipynb", ref: NAMED.desktopGone })] });
+  ok(more?.ops?.length === 4 && theirs?.ops?.length === 3 && [...more.ops, ...theirs.ops].every((o) => Number.isInteger(o.seq)), "(and three more: two only in the index, one deleted by a device with a name for its id)", { more, theirs });
+  desk.ws.close();
   ok((await post(s, ND, "/api/sync/v1/e2e/chain", (await account(ND).genesis()).body)).status === 201, "(the key chain)");
-  for (const [which, doc] of Object.entries(DOCS)) {
-    const gone = which === "alone" || which === "folder", got = [];
-    for (const [what, m] of everyPath(doc, seqs[doc])) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null]); }
-    ok(got.length === 8 && got.every(([, code, reason]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc")), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
+  for (const [which, doc] of Object.entries({ ...DOCS, ...NAMED })) {
+    const gone = which === "alone" || which === "folder" || which.endsWith("Gone"), got = [];
+    for (const [what, m] of everyPath(doc, seqs[doc] ?? 1)) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null]); }
+    ok(got.length === 10 && got.every(([, code, reason]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc")), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash", named: "only in the index", namedGone: "only in the index, deleted for good", desktopGone: "deleted for good by a device with a name for its id" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
   }
   ws.ws.close();
 });
