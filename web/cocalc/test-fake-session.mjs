@@ -88,6 +88,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   ok(c429.code === "RATE_LIMITED" && c429.retryMs === 1500, "C2's {code: 429, retry_after_ms} is RATE_LIMITED with retryMs", c429);
   ok(contractError({ code: 503 }).retryMs === DEFAULT_RETRY_MS, "the host-wide 503 with no wait given: the default wait, never 0");
   ok(contractError({ code: 429, retry_after_ms: 10 ** 9 }).retryMs === RETRY_MAX_MS, "a wait is capped");
+  ok(contractError({ code: 429, retry_after_ms: 0 }).retryMs === contractError({ code: 429 }).retryMs && contractError({ code: 429 }).retryMs > 0, "a wait of 0 is the default wait, never none (#22267)");
   ok(contractError({ code: "CONFLICT", version: "v9" }).version === "v9" && contractError({ code: "ENOENT" }).code === "NOT_FOUND" && contractError({ code: "ENOSPC" }).code === "DISK_FULL", "named codes and POSIX names map");
   ok(contractError({ code: 401 }).code === "AUTH_LAPSED" && contractError(new TypeError("fetch failed")).code === "OFFLINE", "401 is AUTH_LAPSED; anything unknown is OFFLINE");
 }

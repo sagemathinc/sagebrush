@@ -744,8 +744,10 @@ def set_subreaper():
         return False
 
 
-# (the five modules engine-wasm's build-engine.mjs writes; wasm/pins.json pins each)
-MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"]
+# (the six modules engine-wasm's build-engine.mjs writes; wasm/pins.json pins each, but pending pins may omit one just
+# added to MODULES, design/wasm-artifacts.md section 13 "Adding a module": its pin reads None, and there is no pin to
+# restore it to)
+MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]
 
 
 def module_shas():
@@ -760,14 +762,28 @@ def module_shas():
     return out
 
 
+# (a pin that can't be read: no sha256 ever equals it, so every module counts as not its pin, as before)
+UNREADABLE = "unreadable"
+
+
+def _no_duplicate_keys(pairs):
+    """json's object_pairs_hook: a key named twice in one object (after decoding, so an escaped spelling too) makes the
+    pins unreadable, never the last one silently winning (the Codex review of #16719)."""
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError("a key named twice")
+    return dict(pairs)
+
+
 def pin_shas():
-    """Each module's pin (wasm/pins.json); None for every one when the pins can't be read."""
+    """Each module's pin (wasm/pins.json); None for one readable pins omit (a module just added, its pins pending), and
+    UNREADABLE for every one when the pins can't be read (or name a key twice anywhere)."""
     try:
         with open(os.path.join(ROOT, "wasm", "pins.json")) as f:
-            mods = json.load(f)["modules"]
-        return {m: mods[m]["sha256"] for m in MODULES}
-    except (OSError, KeyError, ValueError, TypeError):
-        return dict.fromkeys(MODULES)
+            mods = json.load(f, object_pairs_hook=_no_duplicate_keys)["modules"]
+        return {m: mods[m]["sha256"] if m in mods else None for m in MODULES}
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return dict.fromkeys(MODULES, UNREADABLE)
 
 
 def fetch_pinned(names, seen):
@@ -782,9 +798,11 @@ def fetch_pinned(names, seen):
     try:
         os.makedirs(os.path.join(tmp, "wasm"))
         shutil.copy(os.path.join(ROOT, "wasm", "pins.json"), os.path.join(tmp, "wasm", "pins.json"))
+        # (only `names`: pending pins may omit a module just added, which has no pin to fetch, #16210; unpinned() never
+        # names one)
         r = subprocess.run(["node", "--input-type=module", "-e",
-                            "import { fetchModules } from './scripts/wasm-fetch.mjs'; await fetchModules({ root: process.env.CI_LOCAL_WASM_ROOT })"],
-                           cwd=ROOT, env={**os.environ, "CI_LOCAL_WASM_ROOT": tmp})
+                            "import { fetchModules } from './scripts/wasm-fetch.mjs'; await fetchModules({ root: process.env.CI_LOCAL_WASM_ROOT, modules: JSON.parse(process.env.CI_LOCAL_WASM_NAMES) })"],
+                           cwd=ROOT, env={**os.environ, "CI_LOCAL_WASM_ROOT": tmp, "CI_LOCAL_WASM_NAMES": json.dumps(list(names))})
         if r.returncode != 0:
             return "failed", list(names)
         for m in names:
@@ -1060,8 +1078,9 @@ def run_job(name, job, combo, args, state, index=0, total=1):
 
 
 def unpinned(start, pins):
-    """The modules that aren't their pin (a local build, or missing): engine-wasm's build would write over them."""
-    return [m for m in MODULES if start[m] is None or start[m] != pins[m]]
+    """The modules that aren't their pin (a local build, or missing): engine-wasm's build would write over them.  A
+    module without a pin yet (pending pins omit it) isn't one: there is no pin to restore it to, so its build is kept."""
+    return [m for m in MODULES if pins[m] is not None and (start[m] is None or start[m] != pins[m])]
 
 
 def restore_modules(state, start):
@@ -1074,6 +1093,10 @@ def restore_modules(state, start):
     for m in MODULES:
         if now[m] == start[m]:
             continue  # (unchanged by this run)
+        if pins[m] is None:
+            # (no pin yet: nothing to restore it to; this run's build stays, and is named)
+            print(f"ci-local: wasm/{m} has no pin yet (pending pins omit it): this run's build of it is left in place", flush=True)
+            continue
         if built is not None and now[m] == built[m] and start[m] is not None and start[m] == pins[m]:
             owned.append(m)
         else:

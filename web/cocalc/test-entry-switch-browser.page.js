@@ -5,13 +5,16 @@ import { createNotebook, WorkerKernel, CocalcProjectStore, fakeSession, wireEntr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PATH = "hw/lab1.ipynb", PATH_B = "hw/lab2.ipynb";
 const nbText = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] });
+// (an attach that a later attach overtakes while it loads shows nothing and rejects with navWon (#6278): true then, false
+//  if it attached; any other error is thrown)
+const overtaken = (p) => p.then(() => false, (e) => { if (e?.navWon) return true; throw e; });
 const codeOf = (text) => { try { const c = JSON.parse(text).cells[0].source; return Array.isArray(c) ? c.join("") : c; } catch { return null; } };
 const waitFor = async (f, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(50); } return false; };
 
 // (another notebook B: a minimal store the notebook can show, saving nowhere)
 const otherStore = () => ({ load: async () => ({ name: "b", mode: "python", cells: [{ id: "b1", type: "code", code: "b = 1" }] }), save: async () => "saved", subscribe: () => () => {} });
 
-async function setup() {
+async function setup({ writes = false } = {}) {
   const project = fakeSession({ projectId: "6a1d2c3b-0000-4000-8000-000000000001", files: { [PATH]: nbText("x = 1"), [PATH_B]: nbText("b = 1") } });
   // (a write can be held on the wire: `t.hold()` holds the next writes until `t.release()`; each then goes to the fake,
   //  which compares against the disk as it is then)
@@ -36,7 +39,7 @@ async function setup() {
   const delayVerb = (verb, ms, times = 1) => { verbDelay[verb] = { ms, times }; };
   const hold = () => { let r; held = { p: new Promise((ok) => (r = ok)), r }; };
   const release = () => { held?.r(); held = null; };
-  const store = new CocalcProjectStore({ files, session: project.session, path: PATH });
+  const store = new CocalcProjectStore({ files, session: project.session, path: PATH, writes });
   const root = document.body.appendChild(document.createElement("div"));
   const dialogRoot = document.body.appendChild(document.createElement("div"));
   const k = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
@@ -102,9 +105,9 @@ window.run = async () => {
     t.done();
   }
   // (two queued edits: x = 2 written; x = 3, x = 4 and x = 5 typed 700 ms apart; A -> B; once x = 3 lands, the file
-  //  changed outside; back to A: the newest, x = 5, is what's shown and what either choice writes)
+  //  changed outside or left alone; back to A: x = 5 is shown and saved, with or without a question)
   out.twoQueued = {};
-  for (const choice of ["copy", "overwrite"]) {
+  for (const choice of ["unchanged", "copy", "overwrite"]) {
     const t = await setup();
     t.type("x = 2");
     await waitFor(async () => (await t.file()) === "x = 2");
@@ -113,6 +116,14 @@ window.run = async () => {
     t.type("x = 5"); await sleep(700);
     await t.nb.attach(otherStore());
     const landed = await waitFor(async () => (await t.file()) === "x = 3", 12000);
+    if (choice === "unchanged") {
+      await t.nb.attach(t.store);
+      const back = t.editor();
+      const clean = await waitFor(() => t.store.state === "clean" && !t.store.ownUnsaved());
+      out.twoQueued.unchanged = { landed, back, clean, editor: t.editor(), file: await t.file() };
+      t.done();
+      continue;
+    }
     t.project.touch(PATH, nbText("x = 333"));
     await t.nb.attach(t.store);
     const asked = await waitFor(() => !!t.button("Overwrite"), 15000);
@@ -221,15 +232,15 @@ window.run = async () => {
     await t.nb.attach(t.storeB);
     t.project.touch(PATH, nbText("x = 4"));
     t.delayVerb("versions", 1100);
-    const lateA = t.nb.attach(t.store);
+    const lateA = overtaken(t.nb.attach(t.store));
     await sleep(240);
     await t.nb.attach(t.storeB);
     await sleep(550);
     const before = t.editor();
-    await lateA;
+    const lateOvertaken = await lateA;
     t.type("b = 2");
     await waitFor(async () => (await t.file(PATH_B)) === "b = 2", 12000);
-    out.lateAttach = { before, editor: t.editor(), shownB: t.nb.store === t.storeB, fileB: await t.file(PATH_B) };
+    out.lateAttach = { overtaken: lateOvertaken, before, editor: t.editor(), shownB: t.nb.store === t.storeB, fileB: await t.file(PATH_B) };
     t.done();
   }
   // (I2: A asked (x = 2 here, x = 3 on disk); B; A deleted or changed to x = 4; the recheck on return fails (OFFLINE):
@@ -353,7 +364,7 @@ window.run = async () => {
     const poll = t.store.check();
     await sleep(50);
     t.project.touch(PATH, nbText("x = 5"));
-    const a1 = t.nb.attach(t.store);
+    const a1 = overtaken(t.nb.attach(t.store)); // (overtaken or not, by how soon its read comes back: either is fine)
     await sleep(20);
     await t.nb.attach(otherStore());
     const letRecheck = t.holdVerb("read");
@@ -372,6 +383,82 @@ window.run = async () => {
     out.r6overlap[kind] = res;
     t.done();
   }
+  // (typed in place of the "Can't open" note while the file comes back changed: inside the autosave's delay when the
+  //  reopen's read answers ("typed"), over an edit saved before ("again"), or with a check's read out, then checked twice
+  //  ("poll"); then Overwrite. What is typed stays shown, nothing is written before the choice, and only that after it)
+  out.note = {};
+  for (const how of ["typed", "again", "poll"]) {
+    const t = await setup({ writes: true });
+    const was = t.project.disk.get(PATH).bytes;
+    t.project.disk.delete(PATH);
+    await t.nb.attach(t.store);
+    const note = /Can't open/.test(String(t.editor()));
+    if (how === "again") { t.type("y = 1"); await sleep(700); }
+    t.project.touch(PATH, was); t.project.touch(PATH, nbText("outside"));
+    const go = t.holdVerb("read"), p = how === "poll" ? t.store.check() : t.nb.attach(t.store);
+    await sleep(100);
+    t.type("y = 2"); if (how === "poll") await sleep(700);
+    go(); await p; if (how === "poll") await t.store.check();
+    await sleep(700);
+    const res = { note, cells: t.nb.cells().map((c) => c.ta.value), before: await t.file(), asked: !!t.button("Overwrite") && !t.button("Overwrite").disabled };
+    t.button("Overwrite")?.click();
+    await waitFor(async () => (await t.file()) !== "outside", 8000); await sleep(300);
+    const cells = JSON.parse(new TextDecoder().decode(t.project.disk.get(PATH).bytes)).cells;
+    out.note[how] = { ...res, file: cells.map((c) => [c.source].flat().join("")), sameIds: cells.map((c) => c.id).join() === t.nb.cells().map((c) => c.id).join(), left: !!t.button("Overwrite"), unsaved: t.store.unsynced() };
+    t.done();
+  }
+  // (the file reopened while shown, typed meanwhile, its save landed before the old read answers; and the file gone and
+  //  back with the same text, nothing typed)
+  {
+    const t = await setup({ writes: true });
+    const go = t.holdVerb("read"), p = t.nb.attach(t.store);
+    await sleep(100); t.type("x = 2");
+    const landed = await waitFor(async () => (await t.file()) === "x = 2", 8000);
+    go(); await p; await sleep(300);
+    const kept = t.editor(), f = t.project.disk.get(PATH).bytes;
+    t.project.disk.delete(PATH); await t.nb.attach(t.store);
+    const note = /Can't open/.test(String(t.editor()));
+    t.project.touch(PATH, f); await t.store.check(); await t.store.check(); await sleep(100);
+    out.reopened = { landed, kept, note, back: t.nb.cells().map((c) => c.ta.value), state: t.store.state };
+    t.done();
+  }
   return out;
 };
+
+// (after Overwrite the cell in the editor and the one in the file are one cell: a later edit from outside replaces its text,
+//  the next edit here is saved, and so is the cell emptied. Typed over the "Can't open" note and asked by a check ("poll")
+//  or by a reopen ("reopen", "asked twice": Cancel, then Overwrite), or a plain edit ("plain"); "emptied": no edit from
+//  outside, and no other here, before the cell is emptied. All at once, each with its own project)
+window.runAfter = async () => Object.fromEntries(await Promise.all(["poll", "reopen", "asked twice", "emptied", "plain"].map(async (how) => {
+  const t = await setup({ writes: true });
+  const cellsOf = (text) => JSON.parse(text).cells.map((c) => ({ id: c.id, code: [c.source].flat().join("") }));
+  const disk = () => new TextDecoder().decode(t.project.disk.get(PATH).bytes);
+  const look = () => ({ editor: t.nb.cells().map((c) => ({ id: c.id, code: c.ta.value })), file: cellsOf(disk()), state: t.store.state, unsaved: t.store.unsynced(), asked: !!t.button("Overwrite") });
+  const settled = async (code) => { await waitFor(() => cellsOf(disk()).some((c) => c.code === code) && !t.store.unsynced(), 12000); await sleep(700); return look(); };
+  const was = t.project.disk.get(PATH).bytes;
+  if (how === "plain") { t.type("my text"); t.project.touch(PATH, nbText("outside")); await t.store.check(); }
+  else {
+    t.project.disk.delete(PATH);
+    await t.nb.attach(t.store);
+    t.type("my text"); await sleep(700);
+    t.project.touch(PATH, was); t.project.touch(PATH, nbText("outside"));
+    if (how === "poll" || how === "emptied") await t.store.check(); else await t.nb.attach(t.store);
+    if (how === "asked twice") { t.button("Cancel").click(); await sleep(100); }
+  }
+  await waitFor(() => !!t.button("Overwrite") && !t.button("Overwrite").disabled);
+  await sleep(700); // (the autosave answered with the question: nothing is saved but by Overwrite)
+  t.button("Overwrite").click();
+  const res = { overwritten: await settled("my text") };
+  if (how !== "emptied") {
+    const next = JSON.parse(disk());
+    next.cells[0].source = "next version";
+    t.project.touch(PATH, JSON.stringify(next));
+    await t.store.check(); await sleep(700); // (past the autosave's delay: what the editor made of it would be saved)
+    res.outside = await settled("next version");
+    t.type("mine"); res.typed = await settled("mine");
+  }
+  t.type(""); res.emptied = await settled("");
+  t.done();
+  return [how, res];
+})));
 window.ready = true;

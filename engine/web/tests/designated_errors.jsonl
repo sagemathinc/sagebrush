@@ -7,6 +7,15 @@
 {"fn":"dims","n":11,"k":2147483648}
 {"fn":"dims","n":11,"k":18446744073709551615}
 {"fn":"dims","n":11,"k":1}
+{"fn":"dlog","h":"9","g":"2","p":"25","q":"11"}
+{"fn":"dlog","h":"9","g":"2","p":"23","q":"12"}
+{"fn":"dlog","h":"9","g":"5","p":"23","q":"11"}
+{"fn":"dlog","h":"5","g":"2","p":"23","q":"11"}
+{"fn":"dlog","h":"-9","g":"2","p":"23","q":"11"}
+{"fn":"dlog","h":"9","g":"2","p":"23"}
+{"fn":"dlog","h":"9","g":"2","p":"23","q":1.5}
+{"fn":"dlog","h":"9","g":"2","p":"-23","q":"11"}
+{"fn":"dlog","h":"9","g":"2","p":"23","q":"-11"}
 {"fn":"charpoly","n":11,"k":4294967296,"q":2}
 {"fn":"newforms","n":11,"k":4294967296}
 {"fn":"newforms","n":11,"bound":4294967296}
@@ -128,3 +137,8 @@
 {"fn":"cusp_hecke_matrix","n":11,"k":2,"q":4,"prec":4}
 {"fn":"cusp_hecke_matrix","n":11,"k":2,"q":2147483659,"prec":4}
 {"fn":"cusp_hecke_matrix","n":0,"k":2,"q":2,"prec":4}
+{"fn":"farey_space","n":0,"sign":0}
+{"fn":"farey_coordinates","n":11,"sign":2}
+{"fn":"farey_hecke","n":13,"sign":1,"p":4}
+{"fn":"_farey_sage","n":11,"sign":2}
+{"fn":"_farey_inverse","n":11,"sign":0,"kept":[1,9,99],"budget":100000}

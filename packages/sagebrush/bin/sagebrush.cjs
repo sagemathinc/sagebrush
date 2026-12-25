@@ -82,6 +82,24 @@ const { existsSync, openSync, readSync, closeSync } = require("node:fs");
 const bundle = [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));
 const argv = process.argv.slice(2);
 
+// `sagebrush host ...`: the agent host, a program of its own (sagebrush-host: host/ in the repository), found beside
+// this one, on the PATH, or where its installer put it (~/.sagebrush-host/bin/current, or SB_HOST_DIR's), and run with
+// the rest of the arguments; only a file that can run counts. As in Python, a file named host in this folder is still a
+// program to run (sagebrush host runs it); a folder named host isn't.
+const isFile = (f) => { try { return require("node:fs").statSync(f).isFile(); } catch { return false; } };
+if (argv[0] === "host" && !isFile("host")) {
+  const { dirname, delimiter } = require("node:path");
+  const fs = require("node:fs");
+  const exe = process.platform === "win32" ? "sagebrush-host.exe" : "sagebrush-host";
+  const runnable = (f) => { try { if (!fs.statSync(f).isFile()) return false; if (process.platform !== "win32") fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } };
+  const dirs = [dirname(process.execPath), __dirname, ...(process.env.PATH ?? "").split(delimiter).filter(Boolean)];
+  const installed = join(process.env.SB_HOST_DIR || join(require("node:os").homedir(), ".sagebrush-host"), "bin", "current");
+  const found = [...dirs.map((d) => join(d, exe)), installed].find(runnable);
+  if (!found) refuse("no sagebrush-host here: install the agent host (see https://sagebrush.space/agents/), then run sagebrush host again");
+  const r = require("node:child_process").spawnSync(found, argv.slice(1), { stdio: "inherit" });
+  process.exit(r.status ?? (r.signal ? 128 + (require("node:os").constants.signals[r.signal] ?? 0) : 1));
+}
+
 // The engine's limits (src/limits.ts has the same rules, for the bundle run
 // directly): --limits FILE among the interpreter's own options (taken out of
 // the arguments; after -c, -m, -, a script, a subcommand or --, it is the

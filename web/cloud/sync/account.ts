@@ -12,18 +12,19 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  SyncError, LIMITS, RECHECK_MS, PIN_MS, VERSION, Bucket, checkBatch, checkHead, checkOp, checkSealedOp, isChainHead, isChainGeneration, toB64, clientOf, type SealedOp, fields, has, isDevice, isDocId, isNat,
+  SyncError, LIMITS, RECHECK_MS, PIN_MS, VERSION, Bucket, checkBatch, checkHead, checkOp, checkSealedOp, isChainHead, isChainGeneration, accountHash, toB64, clientOf, type SealedOp, fields, has, isDevice, isDocId, isNat,
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, isKeyedAddress, isSealedSlice, checkRelease, NO_RELEASE, type Batch, type DocKind, type Head, type Result,
   type Release,
 } from "../../sync-protocol/protocol.ts";
+import { EMPTY_LOG, STEP, checkMarks, commonOf, nextDigest, type Mark } from "../../sync-protocol/marks.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
-import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
+import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
-import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
+import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
 import { sha256b64, unb64, verifyStrict } from "../../workspace/e2e/core/sealed-prims.mjs";
@@ -103,6 +104,19 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS batch_holds (id TEXT PRIMARY KEY, doc TEXT NOT NULL, bytes INTEGER NOT NULL, due INTEGER NOT NULL)",
 ];
 
+/** The index log's entries as a page gives them, but a sealed op's envelope */
+const LOG_COLUMNS = 'seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, head, adds, releases, chain_gen, signer, sig';
+/** The log's digest after every STEP entries (marks.ts), computed from the log when a hello first needs it */
+const LOG_DIGESTS = "CREATE TABLE IF NOT EXISTS log_digests (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL)";
+/** How many entries one hello may add to them: a log from before them is caught up over a few connections */
+const DIGEST_CATCH_UP = 16_384;
+/** An entry as a page gives it: its empty columns left out, a sealed op's references as the lists they were sent as */
+function shownEntry(r: Row): Record<string, unknown> {
+  const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
+  for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+  return o;
+}
+
 /** The least time between two purge steps of one account when a step stops at a full page (§6.2). */
 const PURGE_PACE_MS = 250;
 /** `versions`: at most this many listed, from at most this many of the file's newest ops. */
@@ -146,7 +160,7 @@ const EMAIL_PLAN_TTL_MS = 15 * 60_000;
 // dry run)
 const DEV_LIMITS: Limits = { tier: "Dev", upgrade: { storage_bytes: null, max_file_bytes: null }, storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, sync: { enabled: true, version_bytes: 256 << 20, read_bytes_per_day: 4 * 2 ** 30 } };
 /** How long an upload may take before its reservation is reaped (§5.4). */
-const RESERVE_MS = 3600_000;
+const UPLOAD_RESERVE_MS = 3600_000;
 /** Keys knownKeys checks in one statement (LIMIT-268-2). */
 const KNOWN_CHUNK = 100;
 /** Tickets issued a minute, per session and per account (LIMIT-6D6-3). */
@@ -204,6 +218,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eMail = new Bucket(E2E.mailPerMinute, E2E.mailPerMinute / 60);
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
+  private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
+  private e2eCloudProofs = new Bucket(E2E.cloudProofsPerMinute, E2E.cloudProofsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
@@ -277,6 +293,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         }
       }
       this.alarmAt = await ctx.storage.getAlarm();
+      if (testMode(env)) await this.testKept();
       // (a stored DEV test plan whose guard no longer holds, after a deploy changed the bindings: dropped, CORR-CLOUD26-1)
       if (this.exists()) this.revokeTestPlan();
       if (this.hasMeta()) this.arm();
@@ -430,18 +447,28 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private planFetch?: { account: string; p: Promise<Limits | null> };
   private planFailed?: { account: string; until: number };
   private planAsks = 0;
+  private planTime: number | null = null;
+  private planLookups = 0;
+  /** Tests only: set the shared lookup clock and return the number of requests to the plan source. */
+  async testPlanClock(a: { now: number | null }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.planTime = a.now;
+    return this.planLookups;
+  }
   private sharedPlan(account: string, remembered: boolean): Promise<Limits | null> {
-    const now = Date.now();
+    const now = this.planTime ?? Date.now();
     const test = testMode(this.env);
     // (tests only: how many asks have arrived here, so a test can wait for them all rather than for a time)
     if (test) this.planAsks++;
     if (remembered && this.planSeen?.account === account && now - this.planSeen.at <= (test ? 1000 : 60_000)) return Promise.resolve(this.planSeen.plan);
     if (this.planFetch?.account === account) return this.planFetch.p;
     if (this.planFailed?.account === account && now < this.planFailed.until) return Promise.resolve(null);
+    if (test) this.planLookups++;
     const p: Promise<Limits | null> = this.planOf(account)
       .then((plan) => {
-        if (plan) this.planSeen = { account, at: Date.now(), plan };
-        else this.planFailed = { account, until: Date.now() + (test ? 500 : PLAN_RETRY_MS) };
+        const at = this.planTime ?? Date.now();
+        if (plan) this.planSeen = { account, at, plan };
+        else this.planFailed = { account, until: at + (test ? 500 : PLAN_RETRY_MS) };
         return plan;
       })
       .finally(() => {
@@ -704,7 +731,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async handle(ws: WebSocket, att: Attachment, m: Record<string, unknown>) {
     const t = m.t;
     if (t === "hello") {
-      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release"], "hello");
+      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release", "marks"], "hello");
       const release = checkRelease(h.release);
       // (hello is checked against the floors before the device is registered: its check is hello's first statement)
       // (tests only: each hello's time, device and whether the floors refused it: T2's server-side count)
@@ -769,7 +796,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const b = checkBatch(m);
       const out = await this.batch(att, dev, b, fgenOf(m.fgen, b));
       send(ws, { t: "ack", req, batch: ackBatch(out) });
-      if (out.new > 0) this.changed(ws, m.doc as string, out.head, dev);
+      // (told for a resend with nothing new too: the first send may have been stored with its answer lost, and then
+      // nobody was told of it.  One that was told costs the others one empty pull)
+      this.changed(ws, m.doc as string, out.head, dev);
     } else if (t === "pull") {
       fields(m, PULL_FIELDS, "pull");
       if (!isDocId(m.doc) || !isNat(m.epoch) || !isNat(m.after) || (has(m, "limit") && !isNat(m.limit))) throw new SyncError("invalid", "pull");
@@ -812,6 +841,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (typeof m.name !== "string" || m.name.length > 100) throw new SyncError("invalid", "name");
     if (!isNat(m.index_after)) throw new SyncError("invalid", "index_after");
     if (has(m, "docs") && (!Array.isArray(m.docs) || m.docs.length > LIMITS.helloDocs)) throw new SyncError("limit", "hello: too many docs", { limit: "hello_docs", max: LIMITS.helloDocs });
+    const marks = has(m, "marks") ? checkMarks(m.marks) : null;
     this.admit(att.account, false);
     // (the client's binding: the account and generation whose outbox it sends.  A socket whose session is another
     // account's, or another generation, is refused before anything is sent on it (CORR-PR58-1))
@@ -824,7 +854,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     ws.serializeAttachment({ ...att, device: m.device, release, conn: att.conn ?? randomHex(16) } satisfies Attachment);
     const next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", m.device)!.next_dseq);
     const head = this.indexHead();
-    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now });
+    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now, ...(marks ? this.placeIn(marks, m.index_after, head) : {}) });
     send(ws, { t: "index", ...this.index(m.index_after) });
     // (welcome carried the head: this socket knows it)
     this.known.set(ws, head);
@@ -1137,19 +1167,48 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(after: number): { ops: Row[]; more: boolean } {
-    const rows = this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, env, head, adds, releases, chain_gen, signer, sig FROM ops WHERE seq > ? ORDER BY seq LIMIT ?', after, LIMITS.indexPage + 1).toArray() as Row[];
+    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, after, LIMITS.indexPage + 1).toArray() as Row[];
     const ops: Row[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
-      const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
-      // (a sealed op: its references as the lists they were sent as)
-      for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+      const o = shownEntry(r);
       const n = JSON.stringify(o).length;
       if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes) return { ops, more: true };
       bytes += n;
       ops.push(o);
     }
     return { ops, more: rows.length > LIMITS.indexPage };
+  }
+
+  /** What welcome says of a device's marks and of its place (marks.ts): nothing while the digests are being caught up. */
+  private placeIn(marks: readonly Mark[], after: number, head: number): { common?: number; place?: string } {
+    this.sql.exec(LOG_DIGESTS);
+    for (let left = DIGEST_CATCH_UP; ; left -= STEP) {
+      const last = this.digestUpTo(head, STEP);
+      if (last.seq === head) break;
+      if (left <= 0) return {};
+      this.sql.exec("INSERT INTO log_digests (seq, digest) VALUES (?, ?)", last.seq, last.digest);
+    }
+    const known = new Map<number, string | undefined>();
+    const at = (seq: number) => {
+      if (!known.has(seq)) {
+        const d = this.digestUpTo(seq);
+        known.set(seq, d.seq === seq && seq > 0 ? d.digest : undefined);
+      }
+      return known.get(seq);
+    };
+    const place = at(after);
+    return { common: commonOf(marks, at), ...(place ? { place } : {}) };
+  }
+  /** The log's digest at its newest entry up to `seq`, from the newest one kept and at most `most` entries after it. */
+  private digestUpTo(seq: number, most = -1): { seq: number; digest: string } {
+    const kept = this.one("SELECT seq, digest FROM log_digests WHERE seq <= ? ORDER BY seq DESC LIMIT 1", seq);
+    let at = kept ? Number(kept.seq) : 0, digest = kept ? String(kept.digest) : EMPTY_LOG;
+    for (const r of this.sql.exec(`SELECT ${LOG_COLUMNS} FROM ops WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`, at, seq, most).toArray() as Row[]) {
+      digest = nextDigest(digest, shownEntry(r));
+      at = Number(r.seq);
+    }
+    return { seq: at, digest };
   }
 
   // ---- batches (§4.3, §5.3)
@@ -1650,7 +1709,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // (the document socket's session and its end, as that socket last checked them: the forward is fenced and ends
       // with it, as an account socket's is, S07)
       const out = await this.batch({ account: a.account, session: a.session, expires: a.expires, checked: Date.now(), release }, a.device, b, fgenOf(a.batch.fgen, b), "doc");
-      if (out.new > 0) this.changed(null, b.doc, out.head, a.device);
+      // (for a resend with nothing new too, as an account socket's batch)
+      this.changed(null, b.doc, out.head, a.device);
       return out;
     }).catch((e) => { const r = floorResult(e); if (r) return r; throw e; });
   }
@@ -1753,7 +1813,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Renew a document socket's lease, or release it (LIMIT-D817-4); a lease that has ended can't be renewed. */
-  async lease(a: { socket: string; release?: boolean }): Promise<Result<null>> {
+  async lease(a: { socket: string; session?: string; release?: boolean }): Promise<Result<null>> {
     return attempt(() => {
       if (!this.exists()) throw new SyncError("forbidden", "no account");
       if (a.release) {
@@ -1762,7 +1822,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       const now = Date.now();
       const r = this.one("SELECT session_hash FROM doc_sockets WHERE socket = ? AND expires > ?", a.socket, now);
-      if (!r || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", r.session_hash)) throw new SyncError("forbidden", "this socket's lease ended");
+      // (the socket's own session, when the document names it: a revoke deletes the lease's row, and with it whose it was)
+      const session = r?.session_hash ?? a.session;
+      const revoked = session !== undefined && this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", session);
+      // (`lapsed`: nothing was revoked, the socket was only quiet for longer than its lease; it may connect again)
+      if (!r || revoked) throw new SyncError("forbidden", "this socket's lease ended", { lapsed: !revoked && a.session !== undefined });
       this.sql.exec("UPDATE doc_sockets SET expires = ? WHERE socket = ?", now + this.leaseMs(), a.socket);
       return null;
     });
@@ -2521,13 +2585,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private ensureCkHolds() {
     this.sql.exec(CK_HOLDS_DDL);
   }
-  /** Tests only: the reserve window (ms) for this object (the deployment's RESERVE_MS otherwise) */
+  /** Tests only: the reserve window (ms) for this object (the deployment's CK_RESERVE_MS otherwise) */
   private testReserve = 0;
   async testReserveMs(a: { ms: number }): Promise<void> {
     if (testMode(this.env)) this.testReserve = a.ms;
   }
   private reserveMs(): number {
-    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : RESERVE_MS;
+    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : CK_RESERVE_MS;
   }
   /** Tests only: a document's snapshot pins, and the account's held bytes (BH-0 r9 §6.4's physical liability) */
   async testCkPins(a: { doc: string }): Promise<{ pins: Row[]; held: number } | null> {
@@ -2553,8 +2617,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return (this.one("SELECT state FROM ck_holds WHERE doc = ?", a.doc)?.state as string | undefined) ?? "gone";
   }
   /** Tests only: run one settlement pass now, as the alarm would (`at`: as if it were then) */
-  async testSettleCks(): Promise<void> {
-    if (testMode(this.env)) await this.settleCks();
+  async testSettleCks(a?: { at: number }): Promise<void> {
+    if (testMode(this.env)) await this.settleCks(a?.at);
   }
   /** Tests only: a candidate's steps held at a gate, for the races (reserve, pin, forward) */
   private ckGates = new Map<string, { wait: Promise<void>; open: () => void }>();
@@ -2579,6 +2643,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (testMode(this.env)) this.sql.exec("UPDATE holdings SET size = ? WHERE sha256 = ?", a.size, a.sha256);
   }
   private ckOpened = new Map<string, { wait: Promise<void>; open: () => void }>();
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's session is judged live by (ckLive) runs `ms` ahead of
+   * the real one, so a test can end a session at the step it chooses instead of waiting the real time out.  Nothing
+   * else this object times is affected; 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
+  }
   private async ckGate(name: string): Promise<void> {
     const g = this.ckGates.get(name);
     if (g) {
@@ -2598,7 +2672,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** The session a checkpoint came from is live (CK-4): not expired, not revoked; checked after every wait */
   private ckLive(att: Attachment): void {
-    if (Date.now() >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
+    if (Date.now() + this.ckSessionSkew >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
   }
   /** The owner sessions revoked so far (r9 §5.3): sent with each pull and commit, so a document that hasn't seen the
    * count yet ends its coverage and tokens (doc.ts noteRev) */
@@ -2694,11 +2768,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** The alarm's settlement pass: rows due now, a few a run */
-  private async settleCks(): Promise<void> {
+  private async settleCks(at?: number): Promise<void> {
     if (!this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'ck_holds'")) return;
-    for (const r of this.sql.exec("SELECT hold FROM ck_holds WHERE due <= ? LIMIT 20", Date.now()).toArray() as Row[]) {
+    for (const r of this.sql.exec("SELECT hold FROM ck_holds WHERE due <= ? LIMIT 20", at ?? Date.now()).toArray() as Row[]) {
       try {
-        await this.settleCk(String(r.hold));
+        await this.settleCk(String(r.hold), at);
       } catch {
         this.sql.exec("UPDATE ck_holds SET due = ? WHERE hold = ?", Date.now() + this.backoff(1), r.hold);
       }
@@ -2715,7 +2789,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * 5. after the fixed window (the hold's expiry): a final reconcile (a late reservation's candidate, if any, released),
    *    then the row goes.
    */
-  private async settleCk(hold: string): Promise<void> {
+  private async settleCk(hold: string, at?: number): Promise<void> {
     const get = () => this.one("SELECT * FROM ck_holds WHERE hold = ?", hold);
     let h = get();
     if (!h) return;
@@ -2750,7 +2824,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.sql.exec("UPDATE ck_holds SET acked = 1, due = ? WHERE hold = ?", Number(h.expires) + this.settleMs() + 1, hold);
       h = get()!;
     }
-    if (h.state === "settled" && Number(h.acked) && Date.now() > Number(h.expires)) {
+    if (h.state === "settled" && Number(h.acked) && (at ?? Date.now()) > Number(h.expires)) {
       // (the final reconcile: a reservation delivered late, but before its deadline, made a candidate after the first
       // answer; it can't have been pinned (the row is settled), and is released here)
       const r = unwrap(await this.docStub(doc).settleCheckpoint({ hold }));
@@ -2780,15 +2854,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           // (a creation whose answer was lost, and that never made the document: its row goes, so a later batch makes it)
           if (info.exists === false) this.sql.exec("DELETE FROM docs WHERE doc = ? AND bytes = 0 AND head_seq = 0 AND total_rev = 0", doc);
         });
+        // (a write whose answer was lost, and that its device may never send again, may be in this head: nobody was told)
+        if (info.exists !== false && info.head.seq > 0) this.changed(null, doc, info.head, "");
       } catch {
         this.sql.exec("UPDATE batch_holds SET due = ? WHERE doc = ? AND due <= ?", Date.now() + this.backoff(1), doc, now);
       }
     }
   }
-  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would. */
+  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would.  Kept through
+   * a restart (testKept), whose first alarm may come before the next call here. */
   private failR2 = { delete: false, head: false };
   async testFailR2(a: { delete?: boolean; head?: boolean }): Promise<void> {
-    if (testMode(this.env)) this.failR2 = { delete: !!a.delete, head: !!a.head };
+    if (!testMode(this.env)) return;
+    this.failR2 = { delete: !!a.delete, head: !!a.head };
+    await this.ctx.storage.put("test:failR2", this.failR2);
   }
   /** The bucket the alarm's outbox work uses: SHARE_BUCKET, behind testFailR2's failures in test mode. */
   private r2(): R2Bucket | undefined {
@@ -3059,6 +3138,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   // ---- blobs (§5.4)
 
+  // Real uploads in the checkpoint fixture use the deployment's reservation. The short
+  // window is for tests which deliberately let an upload expire.
+  private realUploadWindow = false;
+  private uploadReserveMs(): number {
+    return testMode(this.env) && !this.realUploadWindow ? 3000 : UPLOAD_RESERVE_MS;
+  }
+  async testRealUploadWindow(a: { on: boolean }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.realUploadWindow = a.on;
+    return this.uploadReserveMs();
+  }
+
   /**
    * Reserve the bytes of one upload: one transaction, against the limits,
    * with at most uploadsAtOnce running.  A blob already held needs no upload.
@@ -3108,7 +3199,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (!this.fits(a.size, "file")) throw new SyncError("busy", "try again", { retry_after: 200 });
       const id = randomHex(16);
       const key = `s/${this.get("account_hash")!.slice(0, 32)}/${randomHex(18)}`;
-      const ends = now + (testMode(this.env) ? 3000 : RESERVE_MS);
+      const ends = now + this.uploadReserveMs();
       this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, ?, ?, ?, ?)", id, a.sha256, a.size, key, ends, a.ct_sha256);
       this.addUsed(a.size);
       // (a dead upload's bytes come back at its end, even if nothing else happens here: LIMIT-7FB-1)
@@ -3803,9 +3894,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async holdPurge(a: { on: boolean }): Promise<void> {
     if (!testMode(this.env)) return;
     this.purgeHeld = a.on;
+    await this.ctx.storage.put("test:purgeHeld", a.on);
     if (!a.on) this.wakeBy(Date.now());
   }
   private purgeHeld = false;
+  /** Tests only: the switches a restart keeps, as the outage or the hold they stand for would go on through it. */
+  private async testKept(): Promise<void> {
+    this.failR2 = (await this.ctx.storage.get<{ delete: boolean; head: boolean }>("test:failR2")) ?? this.failR2;
+    this.purgeHeld = (await this.ctx.storage.get<boolean>("test:purgeHeld")) ?? false;
+  }
   /** A purge step that stopped at a full page: the next runs at once (LIMIT-445-1). */
   private purgeAgain = false;
   private purgeSteps: number[] = [];
@@ -3848,6 +3945,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (!testMode(this.env)) return false;
     this.sql.exec("DROP TABLE IF EXISTS index_refs");
     return !this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'index_refs'");
+  }
+  /** Tests only: this object's log as an older copy of it, up to `seq`, then with entries of a device `fill` up to `to`. */
+  async testLog(a: { seq?: number; to?: number }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.ctx.storage.transactionSync(() => {
+      if (a.seq !== undefined) {
+        for (const t of ["ops", "log_digests"]) this.sql.exec(`DELETE FROM ${t} WHERE seq > ?`, a.seq);
+        this.sql.exec("UPDATE devices SET next_dseq = COALESCE((SELECT MAX(dseq) FROM ops WHERE ops.device = devices.device), 0) + 1");
+      }
+      for (let n = this.indexHead() + 1; n <= (a.to ?? 0); n++) this.sql.exec("INSERT INTO ops (seq, device, dseq, t, by, op, path, kind, recv) VALUES (?, 'fill', ?, ?, 'person', 'mkdir', ?, 'folder', 0)", n, n, n, `/fill ${n}`);
+    });
+    return this.indexHead();
   }
   /** Tests only: a holding's stored ct_sha256, as stored (null for a row from before the column). */
   async testHeldCt(a: { sha256: string }): Promise<string | null | undefined> {
@@ -3898,6 +4007,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       send(ws, { t: "revoked" });
       ws.close(4401, "session ended");
     }
+    this.feedsCheck();
     // (a test seam: the revoke recorded, its fences not yet delivered)
     if (a.testNoFence && testMode(this.env)) return { complete: false };
     // (the first FENCES_AT_ONCE now, the rest from the alarm; complete only when none is due)
@@ -3988,21 +4098,145 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.wakeBy(Math.min(...t));
   }
 
-  /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
+  /**
+   * What `device` is to this account's cloud volumes, now (cloud-route.ts and volume.ts ask on every call): "none"
+   * unless it is one of the key chain's current devices; or "session" while the account has no key chain, when a signed-in
+   * session is the device. Read from the chain's stored head (written in each append's own transaction) and never from the
+   * E2E switch or sync's own state: an account that has a chain is never taken for one that hasn't.
+   */
+  async cloudDevice(a: { device: string | null }): Promise<"session" | "current" | "none"> {
+    if (!this.encrypted()) return "session";
+    const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
+    return a.device !== null && devices.includes(a.device) ? "current" : "none";
+  }
+  /**
+   * Whether `device`, by `session`, may be told of a volume's changes (volume.ts, the feed): it is the account's now, and
+   * the session wasn't revoked here.  `feed`: the volume has a socket of theirs open until then, so it is asked to look
+   * again (feedCheck) when a device or a session may have ended.
+   */
+  async cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean> {
+    if (a.feed) {
+      this.feedsTable();
+      this.sql.exec("DELETE FROM cloud_feeds WHERE until <= ?", Date.now());
+      this.sql.exec("INSERT INTO cloud_feeds (vid, until) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET until = max(until, excluded.until)", a.feed.vid, a.feed.until);
+    }
+    if ((await this.cloudDevice(a)) === "none") return false;
+    return !this.exists() || !this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", a.session);
+  }
+  private feedsTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cloud_feeds (vid TEXT PRIMARY KEY, until INTEGER NOT NULL)");
+  }
+  /** The volumes with feed sockets open look at them again: after a change of the key chain, or a session's end.  Never
+   * awaited by what made it so: a volume that can't be asked now asks before it next sends anything. */
+  private feedsCheck() {
+    const ns = (this.env as { SYNC_VOLUME?: Namespace<{ feedCheck(): Promise<void> }> }).SYNC_VOLUME;
+    if (!ns || !this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'cloud_feeds'")) return;
+    const open = this.sql.exec("SELECT vid FROM cloud_feeds WHERE until > ?", Date.now()).toArray() as Row[];
+    this.ctx.waitUntil(Promise.allSettled(open.map((r) => ns.get(ns.idFromName("vol:" + r.vid)).feedCheck())));
+  }
+  /** Whether a device proved itself for a cloud token (web/workspace/e2e/cloud-token.mjs). */
+  async cloudProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<boolean>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account);
+      const wait = this.e2eCloudProofs.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many cloud tokens; wait", { retry_after: wait });
+      return store.cloudProof(a.device, a.challenge, a.sig);
+    });
+  }
+
+  /** What a command-line device's token must be bound to now (cloud-cli.ts asks on every request), or null: not one of
+   *  this account's current devices of that kind. */
+  async cliDevice(a: { account: string; device: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliBind(a.device));
+  }
+  /** Whether a command-line device proved itself for a token: what to bind it to, or null. Nothing here is counted for a
+   *  failure: a stranger who knows an account and a device can use nothing up. */
+  async cliProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliProof(a.device, a.challenge, a.sig, Date.now()));
+  }
+
+  /** Each joining device's own bucket (E2E.cliJoinPerMinute), by its code's session: one is made only for a code that is
+   *  in use, so there are never many. */
+  private cliJoins = new Map<string, Bucket>();
+  /** A browser's one-time code for a command-line device, opened or cancelled (cli-join.mjs). */
+  async cliOpen(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; access: unknown }): Promise<Result<{ expires: number }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eMail.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
+      return store.cliOpen(a.session, a.access, this.e2eNow());
+    });
+  }
+  async cliCancel(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown }): Promise<Result<{ cancelled: true }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      if (typeof a.session === "string") this.cliJoins.delete(a.session);
+      return store.cliCancel(a.session);
+    });
+  }
+  /** A command-line device's first request with a code: what its join token names, and how long it has; or null. Nothing
+   *  is counted here for a failure (cloud-cli.ts counts them by address). */
+  async cliJoin(a: { account: string; session: unknown; access: unknown; msg: unknown }): Promise<Result<{ first: string; lasts: number } | null>> {
+    return attemptAsync(async () => {
+      const now = this.e2eNow(), r = await (await this.e2eFor(a.account)).cliJoin(a.session, a.access, a.msg, now);
+      return r && { first: r.first, lasts: r.until - now };
+    });
+  }
+  /** What a join token opens. Each call asks first whether its code goes on; the chain and the account only once the
+   *  person approved this device in the browser (message 4). */
+  async cliJoinCall(a: { account: string; session: string; first: string } & ({ read: 2 | 4 } | { post: 3 | 5; msg: unknown } | { chain: number } | { approved: true })): Promise<Result<unknown>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account), now = this.e2eNow();
+      if (!store.cliJoined(a.session, a.first, now)) ended();
+      let bucket = this.cliJoins.get(a.session);
+      if (!bucket) {
+        if (this.cliJoins.size >= 64) this.cliJoins.delete(this.cliJoins.keys().next().value!);
+        this.cliJoins.set(a.session, (bucket = new Bucket(E2E.cliJoinPerMinute, E2E.cliJoinPerMinute / 60, now)));
+      }
+      const wait = bucket.take(1, now);
+      if (wait) throw new SyncError("rate", "too many requests; wait", { retry_after: wait });
+      if ("post" in a) return store.cliPost(a.session, a.first, a.post, a.msg, now);
+      const m = store.read(a.session, "read" in a ? a.read : 4, now);
+      if (!m) throw new SyncError("missing", "not there yet");
+      return "read" in a ? m : "chain" in a ? store.chain(a.chain) : { approved: true };
+    });
+  }
+
   // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
 
+  /** The account this object was found to be for while it holds no registration (sync off), and its hash. */
+  private e2eOwner: { account: string; hash: string } | null = null;
   /**
-   * The checks every E2E call makes: the switch, this account (read admission: E2E writes still go through while the
-   * account is read-only or full, since removing a device or recovering is a safety action, but never while it is
-   * being deleted), and the client's binding. Then the account's store, made once.
+   * E2E admission, on every call and again in every write's transaction. With sync on: read admission (E2E writes still go
+   * through while the account is read-only or full, since removing a device or recovering is a safety action, but never
+   * while it is being deleted). With sync off, an account that has a key chain keeps it ("Delete my synced data" does,
+   * E2E_KEEP), and its devices still use it: its cloud volumes open only by it, and a lost device must still be removable.
+   * So such an account's calls go through too; one with no chain turns sync on first, and a deleted account has nothing.
    */
+  private e2eAdmit(account: string) {
+    if (this.exists() && this.state() !== "registering") return this.admit(account, false);
+    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
+    if (!mine || this.deleted() || !this.encrypted()) throw new SyncError("forbidden", "turn on sync first");
+  }
+  /** The store, for a call from the Worker: with sync off nothing stored names the account, so whether this object is
+   * that account's is decided by the object's own id. */
+  private async e2eFor(account: string, bind?: { account?: string; generation?: number }): Promise<E2EStore> {
+    if (!this.exists() && this.e2eOwner?.account !== account) {
+      const hash = await accountHash(account), ns = this.env.SYNC_ACCOUNT;
+      if (ns?.idFromName("acct:" + hash).equals(this.ctx.id)) this.e2eOwner = { account, hash };
+    }
+    return this.e2e(account, bind);
+  }
+
+  /** The checks every E2E call makes: the switch, admission, and the client's binding. Then the account's store, made once. */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
     if (!e2eOn(this.env)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
-    this.admit(account, false);
+    this.e2eAdmit(account);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)
     return (this.e2eStore ??= new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(() => {
-      this.admit(account, false);
+      this.e2eAdmit(account);
       const r = f();
       // (tests only: a commit that fails after the writes, which roll back)
       if (testMode(this.env) && this.e2eFailCommit) {
@@ -4010,15 +4244,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         throw new Error("the commit failed (test seam)");
       }
       return r;
-    }), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount(this.get("account_hash")!) },
+    }), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount(this.get("account_hash") ?? this.e2eOwner!.hash) },
     // (tests only: an append held between its checks and its transaction)
     () => (testMode(this.env) && this.e2eHold > 0 ? new Promise((r) => setTimeout(r, this.e2eHold)) : Promise.resolve())));
   }
 
   /** Append a chain entry with its package (keyring, wrappers), checked and stored together. */
-  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown }): Promise<Result<{ seq: number; head: string }>> {
+  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }): Promise<Result<{ seq: number; head: string }>> {
     return attemptAsync(async () => {
-      const store = this.e2e(a.account, a.bind);
+      const store = await this.e2eFor(a.account, a.bind);
       // (a reset never draws on the appends' bucket, which a compromised device can drain: it is charged to its own
       // bucket, and only once its recovery signature and package have verified)
       let claimed: unknown = null;
@@ -4027,7 +4261,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         const wait = this.e2eAppends.take(1, this.e2eNow());
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
-      return store.append(a, {
+      const out = await store.append(a, {
         // (an account's index log is either plaintext or sealed, never both: no chain begins over changes already in the
         // clear, decided in the append's own transaction, so a plaintext op can't land between this check and the chain)
         genesis: () => {
@@ -4048,19 +4282,21 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           if (wait) throw new SyncError("rate", "too many resets; wait", { retry_after: wait });
         },
       });
+      this.feedsCheck();
+      return out;
     });
   }
 
 
   /** A page of the chain. */
   async e2eChain(a: { account: string; bind?: { account?: string; generation?: number }; from: number }): Promise<Result<ReturnType<E2EStore["chain"]>>> {
-    return attempt(() => this.e2e(a.account, a.bind).chain(a.from));
+    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).chain(a.from));
   }
 
   /** The latest current-epoch wrapper to a current device, or to the recovery key (by account alone). */
   async e2eWrapper(a: { account: string; bind?: { account?: string; generation?: number }; kind: unknown; id?: unknown }): Promise<Result<NonNullable<ReturnType<E2EStore["wrapper"]>>>> {
-    return attempt(() => {
-      const w = this.e2e(a.account, a.bind).wrapper(a.kind, a.id);
+    return attemptAsync(async () => {
+      const w = (await this.e2eFor(a.account, a.bind)).wrapper(a.kind, a.id);
       if (!w) throw new SyncError("missing", "no current wrapper for that recipient");
       return w;
     });
@@ -4068,17 +4304,38 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The current epoch's keyring. */
   async e2eKeyring(a: { account: string; bind?: { account?: string; generation?: number }; epoch: number }): Promise<Result<{ keyring: string }>> {
-    return attempt(() => {
-      const k = this.e2e(a.account, a.bind).keyring(a.epoch);
+    return attemptAsync(async () => {
+      const k = (await this.e2eFor(a.account, a.bind)).keyring(a.epoch);
       if (!k) throw new SyncError("missing", "no keyring for that epoch");
       return k;
     });
   }
 
+  /** A storage volume's wrapped master key, signed by a current device of the chain (volume-key.mjs). */
+  async e2eVolumeKeyPut(a: { account: string; bind?: { account?: string; generation?: number }; volume: string; body: Record<string, unknown> }): Promise<Result<Awaited<ReturnType<E2EStore["volumeKeyPut"]>>>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eVolumeKeyPuts.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many volume-key writes; wait", { retry_after: wait });
+      return store.volumeKeyPut(a.volume, a.body);
+    });
+  }
+
+  /** A storage volume's wrapped master keys. */
+  async e2eVolumeKeys(a: { account: string; bind?: { account?: string; generation?: number }; volume: string }): Promise<Result<ReturnType<E2EStore["volumeKeys"]>>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).volumeKeys(a.volume));
+  }
+
+  /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
+   * it. Called only by the volume's own object, whatever sync's state is, since the chain's rows outlive sync's. */
+  async volumeGone(a: { vid: string }): Promise<void> {
+    if (this.encrypted()) this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow()));
+  }
+
   /** The enrollment mailbox: post one phase's message. */
   async e2eMailPost(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown; msg: unknown }): Promise<Result<{ expires: number }>> {
-    return attempt(() => {
-      const store = this.e2e(a.account, a.bind);
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
       const wait = this.e2eMail.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
       return store.post(a.session, a.phase, a.msg, this.e2eNow());
@@ -4087,8 +4344,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The enrollment mailbox: read one phase's message. */
   async e2eMailRead(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown }): Promise<Result<{ msg: string; expires: number }>> {
-    return attempt(() => {
-      const store = this.e2e(a.account, a.bind);
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
       const wait = this.e2eMail.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
       const m = store.read(a.session, a.phase, this.e2eNow());
@@ -4104,7 +4361,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
@@ -4130,7 +4387,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
@@ -4837,6 +5094,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return { log: count("access_log"), grants: count("grants"), rates: count("agent_rates"), rateRows: rows, alarm: await this.ctx.storage.getAlarm() };
   }
 
+  /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
   async alarm(): Promise<void> {
     // (this alarm has fired: the next is whatever arm() sets at the end)
     this.alarmAt = null;

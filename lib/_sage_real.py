@@ -52,6 +52,13 @@ def _round_q(n, d, prec, rnd="RNDN", shift=0):
     """(m, e): the rational n/d * 2^shift (d > 0) rounded to prec bits."""
     if n == 0:
         return 0, 0
+    # (plain ints: an int subclass with fixed-width arithmetic of its own, a
+    # NumPy integer scalar, wraps the shifts below and never leaves the
+    # loop, #15491: np.int64(1) + RealField(80)(0) hung)
+    if type(n) is not int and isinstance(n, int):
+        n = int.__index__(n)
+    if type(d) is not int and isinstance(d, int):
+        d = int.__index__(d)
     neg = n < 0
     a = abs(n)
     e = a.bit_length() - d.bit_length() - prec
@@ -736,6 +743,8 @@ def _sci_latex(s):
 
 _SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<alt>#)?(?P<zero>0)?(?P<width>\d+)?(?P<grouping>[,_])?(?:\.(?P<precision>\d+))?(?P<type>[eEfFgG%])?\Z", _re.S)
 
+_Z_FLAG = _re.compile(r"((?:.?[<>=^])?[-+ ]?)z")
+
 
 def _dec_parse(s):
     """(negative, digits, exponent) of a decimal string: the value is
@@ -860,6 +869,49 @@ def _dec_format(neg, digits, exp, spec):
     sign = m.group("sign") or "-"
     s = "-" if neg else {"+": "+", " ": " "}.get(sign, "")
     return _pad(s, body, m)
+
+
+_COMPLEX_SPEC = _re.compile(r"(?:(.)?([<>=^]))?([-+ ])?(0)?(\d+)?")
+
+
+def _complex_format(z, spec):
+    """format(z, spec) of an element of CC, CDF or a ComplexField, as Sage's:
+    the parts each formatted as a real number, joined as str(z) joins them,
+    and the whole padded to the width.  Without a presentation type a part
+    that is zero is left out, as str(z) leaves it out.
+
+    EXAMPLES::
+
+        sage: '{:.3f}'.format(CC(1, 2)), format(CDF(1/3, -2), '.2f'), f'{ComplexField(100)(1/3, 1):.5f}'
+        ('1.000 + 2.000*I', '0.33 - 2.00*I', '0.33333 + 1.00000*I')
+        sage: format(CC(0, 1), '.2f'), format(CC(0, 1), '.3'), format(CC(1, 2), '>20.1f')
+        ('0.00 + 1.00*I', '1.00*I', '         1.0 + 2.0*I')
+    """
+    if spec == "":
+        return str(z)
+    m = _COMPLEX_SPEC.match(spec)
+    fill, align, sign, zero, width = m.groups()
+    if align == "=" and width:
+        raise ValueError("'=' alignment not allowed in complex format specifier")
+    # (what comes after the width, a # or z and another width among it, is for each part)
+    rest, sign = (zero or "") + spec[m.end():], sign or ""
+    a, b = z.real(), z.imag()
+    typed = rest[-1:] in tuple("eEfFgGn%")
+    if rest[-1:] == "N" and "," not in rest and "_" not in rest and type(z).__name__ != "ComplexDoubleElement":
+        rest = rest[:-1] + "G"  # (Decimal's N)
+    if not typed and b == 0:
+        s = format(a, sign + rest)
+    elif not typed and a == 0:
+        s = format(b, sign + rest) + "*I"
+    else:
+        s = format(b, "+" + rest)
+        s = "%s %s %s*I" % (format(a, sign + rest), s[:1], s[1:])
+    n = int(width or 0) - len(s)
+    if n <= 0:
+        return s
+    left = {"<": 0, "^": n // 2}.get(align, n)
+    fill = fill or " "
+    return fill * left + s + fill * (n - left)
 
 
 def _pad(sign, body, m):
@@ -1192,7 +1244,9 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-class RealField_:
+import _parents
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
     EXAMPLES::
@@ -1218,7 +1272,7 @@ class RealField_:
             Univariate Polynomial Ring in t over Real Field with 100 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec, rnd="RNDN"):
         self._prec, self._rnd = prec, rnd
@@ -1429,6 +1483,26 @@ class RealField_:
 _BIG = None
 
 
+_RR53 = _RR_CLASS = None
+
+
+def _rr_class():
+    """The class of RR's elements."""
+    global _RR_CLASS
+    if _RR_CLASS is None:
+        import _sage_lang
+        _RR_CLASS = _sage_lang.RealNumber
+    return _RR_CLASS
+
+
+def _rr53():
+    """RR as a field of RealNumberMPs."""
+    global _RR53
+    if _RR53 is None:
+        _RR53 = RealField_(53, "RNDN")
+    return _RR53
+
+
 def _rr_big_mp(x):
     """The 53-bit value of x when x is an element of RR past the doubles
     (lib/_sage_lang.py's _RealBig), else None.  (An isinstance test: a
@@ -1453,6 +1527,17 @@ def _lit_of(x):
     return getattr(x, "_lit", None)
 
 
+def _from_mpf(R, raw):
+    sign, mantissa, exponent, bits = raw
+    if not mantissa:
+        if not exponent:
+            return R(0)
+        from mpmath.libmp import fnan
+        return RealNumberMP(R, 0, 0, "nan" if raw == fnan else "-inf" if sign else "+inf")
+    m, e = _round_int(-int(mantissa) if sign else int(mantissa), int(exponent), R._prec, R._rnd)
+    return RealNumberMP(R, m, e)
+
+
 def _to_real(R, x, base=10):
     prec, rnd = R._prec, R._rnd
     if isinstance(x, _RealLiteralMP):
@@ -1474,9 +1559,12 @@ def _to_real(R, x, base=10):
         x = big
     if isinstance(x, RealNumberMP):
         if x._special:
-            return RealNumberMP(R, 0, 0, x._special)
+            # (a NaN keeps its sign bit, as MPFR's mpfr_set)
+            return RealNumberMP(R, 0, 0, x._special, x._neg)
         m, e = _round_int(x._m, x._e, prec, rnd) if x._m else (0, 0)
         return RealNumberMP(R, m, e, None, x._neg)
+    if type(x).__name__ == "mpf" and hasattr(x, "_mpf_"):
+        return _from_mpf(R, x._mpf_)
     if isinstance(x, bool):
         x = int(x)
     if isinstance(x, int):
@@ -1511,12 +1599,21 @@ def _to_real(R, x, base=10):
                 raise TypeError("unable to convert %r to a real number" % (x,))
             v = v._re
         return _to_real(R, v)
-    if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+    if _is_algebraic(x):
         # correctly rounded from certified balls (a fixed prec + 10 digits
         # gave wrong digits, 0 or the wrong sign after cancellation)
         if not x._is_real():
             raise TypeError("unable to convert %r to a real number" % (x,))
+        if x._is_rational() and x._q() == 0 and getattr(R, "_rnd", "RNDN") == "RNDU":
+            # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
+            return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+        z = _embedded_value(x)
+        if z is not None:
+            return _to_real(R, z)
+        # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
+        return _to_real(R, _F(x._rational_()))
     try:
         return _to_real(R, _F(x))
     except (TypeError, ValueError):
@@ -1579,6 +1676,27 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
+def _simplest_real(x):
+    """Search at the field's precision, even outside the double range."""
+    v = x if isinstance(x, RealNumberMP) else x._as_mp()
+    if v._special:
+        raise ValueError("cannot convert NaN or infinity to rational number")
+    if not v._m:
+        return _sa().QQ(0)
+    # Admit the endpoints and continued fraction workspace before making
+    # the power of two, as for conversion to a p-adic in sage_all.
+    import _capacity
+    p = v._R._prec
+    # Directed underflow can leave a one-bit significand after rescaling.
+    m, e = v._normal()
+    need = 48 * ((p + abs(e) + 7) // 8)
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
+
+
 class RealNumberMP:
     """A real number of a RealField(prec).
 
@@ -1612,12 +1730,80 @@ class RealNumberMP:
             # (a zero's exponent is 0; _underflow's -0 is marked by its)
             neg, e = neg or e is _NEGZ_E, 0
         self._R, self._m, self._e, self._special = R, m, e, special
-        # the sign of a zero (-0 is MPFR's, as Sage prints it); False for
-        # every nonzero or special number
-        self._neg = bool(neg) and not m and not special
+        # the sign of a zero (-0 is MPFR's, as Sage prints it) or of a NaN
+        # (MPFR's sign bit, which -x and abs(x) set: #4628); False for every
+        # nonzero number and the infinities
+        self._neg = bool(neg) and not m and special in (None, "nan")
+
+    def __getstate__(self):
+        # (a pickle keeps a zero's sign but not a NaN's, as Sage's: #4628;
+        # a subclass's own attributes are kept, as object's state)
+        d, s = object.__getstate__(self)
+        if self._special and s.get("_neg"):
+            s = dict(s, _neg=False)
+        return d, s
+
+    # (a copy of a RealNumberMP is the number itself, -NaN's sign included:
+    # numbers are immutable; an instance of a subclass, which may have
+    # attributes of its own, is copied as any object, its sign kept)
+    def __copy__(self):
+        return self if type(self) is RealNumberMP else self._copied(None)
+
+    def __deepcopy__(self, memo):
+        return self if type(self) is RealNumberMP else self._copied(memo)
+
+    def _copied(self, memo):
+        import copy
+        cls = type(self)
+        r = cls.__new__(cls)
+        if memo is not None:
+            memo[id(self)] = r
+        d, s = object.__getstate__(self)
+        for k, v in s.items():
+            object.__setattr__(r, k, v)
+        if d:
+            r.__dict__.update(d if memo is None else copy.deepcopy(d, memo))
+        return r
+
+    @property
+    def _mpf_(self):
+        # mpmath requires an odd mantissa. Keep all bits until it rounds
+        # to the caller's requested precision.
+        from mpmath.libmp import from_man_exp, finf, fninf, fnan
+        if self._special:
+            return {"+inf": finf, "-inf": fninf, "nan": fnan}[self._special]
+        return from_man_exp(self._m, self._e)
+
+    def zeta(self):
+        """Riemann zeta at this field's precision.
+
+        EXAMPLES::
+
+            sage: RealField(80)(0).zeta()
+            -0.50000000000000000000000
+        """
+        if self == 1:
+            return self._R("+inf")
+        from mpmath.libmp import mpf_zeta
+        raw = self._mpf_
+        if self._m < 0 and raw[2] > 0:
+            # A negative even integer, possibly far too large to expand.
+            return self._R(0)
+        # Keep the direction of corrections smaller than the working
+        # ulp. At large s, 0 < zeta(s)-1 <= 2^-s (1 + 2/(s-1)).
+        # Near zero zeta(0) = -1/2 and zeta'(0) = -log(2*pi)/2.
+        p = self._R._prec
+        if self._m and self > p + 3:
+            m, e = _round_int((1 << (p + 3)) + 1, -p - 3, p, self._R._rnd)
+            return RealNumberMP(self._R, m, e)
+        if self._m and raw[2] + raw[3] < -p - 3:
+            sticky = -1 if self._m > 0 else 1
+            m, e = _round_int(-(1 << (p + 3)) + sticky, -p - 4, p, self._R._rnd)
+            return RealNumberMP(self._R, m, e)
+        return _from_mpf(self._R, mpf_zeta(raw, p + 20, "n"))
 
     def _signbit(self):
-        """Whether the sign is negative, a zero's included (-0)."""
+        """Whether the sign is negative, a zero's (-0) and a NaN's included."""
         return self._m < 0 or self._neg or self._special == "-inf"
 
     # ---- data
@@ -1664,6 +1850,54 @@ class RealNumberMP:
         from _sage_poly import _norm
         return _norm(self._q())
 
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """Closest rational of bounded denominator, or simplest in an error interval."""
+        if (max_error is None) == (max_denominator is None):
+            raise ValueError("Must specify exactly one of max_error or max_denominator in nearby_rational()")
+        if self._special:
+            raise ValueError("cannot convert NaN or infinity to rational number")
+        sa = _sa()
+        x = self._q()
+        if not x:
+            return sa.QQ(0)
+        # Work on the magnitude so half-integer ties go towards zero.
+        if max_denominator is not None:
+            bound = sa._int_value(max_denominator)
+            if bound == 0:
+                raise ZeroDivisionError("Integer division by zero")
+            q = abs(x).limit_denominator(bound)
+        else:
+            # Round the endpoints in the real field before looking for
+            # the simplest fraction, e.g. RR(1.1) - RR(0.1) is exactly 1.
+            # A coarser real bound determines the field of both endpoints.
+            R = self._other(max_error)[1] or self._R
+            # A double bound uses the center rounded to double in its
+            # own rounding mode. Coercing directly to RR rounds to nearest.
+            center = R(float(self) if self._uses_double(max_error) else self)
+            error = abs(R(max_error))
+            if error >= abs(center):
+                return sa.QQ(0)
+            # Directed rounding does not commute with negation.
+            lo = _arith(center, error, "-", R)._q()
+            hi = _arith(center, error, "+", R)._q()
+            if x < 0:
+                lo, hi = -hi, -lo
+            q = sa._simplest_in(lo, hi, True, True)
+        return sa.QQ(-q if x < 0 else q)
+
+    def simplest_rational(self):
+        """Return the rational rounding to this value with the smallest
+        denominator, breaking ties by the smallest absolute numerator.
+
+        EXAMPLES::
+
+            sage: RealField(2)(8).simplest_rational()
+            7
+            sage: RealField(5, rnd='RNDU')(31/32).simplest_rational()
+            16/17
+        """
+        return _simplest_real(self)
+
     def is_zero(self):
         """Whether 0.
 
@@ -1676,6 +1910,17 @@ class RealNumberMP:
 
     def __bool__(self):
         return not self.is_zero()
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: x = RealField(100)(12); x.factor(), list(x.factor())
+            (12.000000000000000000000000000, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether infinite.
@@ -1739,8 +1984,9 @@ class RealNumberMP:
         """
         Z = _sa().Integer
         if self._special:
-            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's)
-            return Z(-1 if self._special == "-inf" else 1), Z(0), Z(_EMIN)
+            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's;
+            # -NaN's sign is -1, #4628)
+            return Z(-1 if self._signbit() else 1), Z(0), Z(_EMIN)
         return Z(-1 if self._signbit() else 1), Z(abs(self._m)), Z(self._e)
 
     # ---- printing
@@ -1758,7 +2004,7 @@ class RealNumberMP:
     __str__ = __repr__
 
     def str(self, base=10, digits=0, *args, no_sci=None, e=None, truncate=False, skip_zeroes=False):
-        """The decimal string: all the digits needed to read the number back
+        """The binary or decimal string: all the digits needed to read the number back
         (1 + ceil(prec log10 2)), or digits digits.
 
         EXAMPLES::
@@ -1766,6 +2012,12 @@ class RealNumberMP:
             sage: RealField(100)(1/3).str(), RealField(100)(1/3).str(digits=5)
             ('0.33333333333333333333333333333346', '0.33333')
         """
+        if base == 2 and not args:
+            if truncate:
+                raise ValueError("truncate is only supported in base 10")
+            if not self._special:
+                return self._binary_str(digits, no_sci, e, skip_zeroes)
+            base, e, skip_zeroes = 10, None, False
         _str_supported("RealField(%d)" % self._R._prec, base, e, skip_zeroes, args)
         _str_digits(digits, truncate)
         if self._special:
@@ -1776,6 +2028,26 @@ class RealNumberMP:
         if self._m and _huge(self._m, self._e):
             return _format_big(self._m, self._e, D, no_sci)
         return ("-" if self._neg else "") + _format(self._q(), D, no_sci)
+
+    def _binary_str(self, digits, no_sci, e, skip_zeroes):
+        """Round the dyadic mantissa directly, even for very large exponents."""
+        D = _sa()._int_value(digits) if digits else self._R._prec
+        if D < 0:
+            raise OverflowError("can't convert negative value to size_t")
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if 4 * D > limit:
+            import _memguard
+            raise _memguard.memory_guard("binary real string", 4 * D, limit, "one string")
+        m, exp = _round_int(self._m, self._e, D, self._R._rnd)
+        E = exp + D - 1 if m else 0
+        s = bin(abs(m))[2:] if m else "0" * D
+        if skip_zeroes:
+            s = s.rstrip("0") or "0"
+        sign = "-" if self._signbit() else ""
+        if _use_sci(no_sci, E):
+            return sign + s[0] + ("." + s[1:] if len(s) > 1 else "") + ("e" if e is None else e) + str(E)
+        return _layout(s, E, len(s), self._signbit(), no_sci)
 
     def _latex_(self):
         """The printed digits, an exponent as a power of ten (Sage's latex()).
@@ -1798,6 +2070,15 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
+        z = _Z_FLAG.match(spec)
+        if z:
+            s = format(self, z.group(1) + spec[z.end():])
+            # (z: no sign on what is 0 as printed)
+            if self._special or not s.lstrip().startswith("-") or any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+                return s
+            return format(abs(self), z.group(1) + spec[z.end():])
+        if spec[-1] == "n" and "," not in spec and "_" not in spec:
+            spec = spec[:-1] + "g"
         if self._special:
             m = _SPEC.match(spec)
             if m is None:
@@ -1917,8 +2198,11 @@ class RealNumberMP:
             return _to_real(R53, o), (R53 if self._R._prec > 53 else self._R)
         return None, None
 
+    def _uses_double(self, o):
+        return self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement")
+
     def _binop(self, o, op, rev=False):
-        if self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement"):
+        if self._uses_double(o):
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
             # the float 2.5)
@@ -2018,7 +2302,8 @@ class RealNumberMP:
 
     def __neg__(self):
         if self._special:
-            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"))
+            # (a NaN's sign bit flips, as MPFR's mpfr_neg: #4628)
+            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"), not self._neg)
         return RealNumberMP(self._R, -self._m, self._e, None, not self._m and not self._neg)
 
     def __pos__(self):
@@ -2206,10 +2491,69 @@ class RealNumberMP:
             return _cmp_special(self._special, None)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
+    def _cmp_coerced(self, o):
+        """_cmpq in the field where Sage compares the two: the coarser of two real fields, and self's for an integer
+        or a rational number.  (_cmpq is by the exact values.)
+
+        EXAMPLES::
+
+            sage: r = RealField(100)(1)/3
+            sage: r == 1/3, r == RR(1)/3, r > RR(1)/3, r >= RR(1)/3, N(pi, 100) == pi.n(), 1/3 == RR(1)/3
+            (True, True, False, True, True, True)
+            sage: r == RealField(100)(1/3) + RealField(100)(2)^-101, ComplexField(100)(1/3) == CC(1/3)
+            (False, True)
+            sage: x = 1.200000000000000; a = RealField(53, rnd='RNDU')(abs(x)); a == x, a > x  # by x's digits
+            (False, False)
+            sage: u = RealField(100)(2)^-1100; u == RDF(0), u == RR(0), 1/u == float('inf')  # a double's exponents
+            (True, False, True)
+        """
+        c = RealNumberMP._cmpq(self, o)
+        if c is None or c == "nan" or self._special:
+            return c
+        # (rounding keeps the order, so the two are then in the same order or equal; a decimal literal's digits are
+        # what is rounded, so it can differ from a number that has its value)
+        R = self._R
+        if not c and not (isinstance(self, _RealLiteralMP) or isinstance(o, _RealLiteralMP) or getattr(o, "_lit", None) is not None):
+            return c
+        b = _rr_big_mp(o) or o
+        if isinstance(b, (RealNumberMP, float)):
+            wide = isinstance(b, RealNumberMP)
+            if R._prec > 53 and not wide and not isinstance(b, _rr_class()):
+                # (a double, RDF's too, is met by self as a double, rounded its own way: 0 or an infinity past them)
+                x, y = float(self), float.__float__(b)
+                return (x > y) - (x < y)
+            if wide and b._special or not wide and b in (float("inf"), float("-inf")):
+                return c
+            S = b._R if wide else _rr53()
+            if S._prec == R._prec:
+                return c
+            if S._prec < R._prec:
+                return RealNumberMP._cmpq(_to_real(S, self), b)
+            return RealNumberMP._cmpq(self, _to_real(R, b if wide or getattr(b, "_lit_ambiguous", None) is None else _F(b)))
+        if isinstance(o, int):
+            return c if o.bit_length() <= R._prec else RealNumberMP._cmpq(self, _to_real(R, o))
+        if c and o and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
+            n, d = o.numerator, o.denominator
+            if n.bit_length() > _EXACT_BITS or d.bit_length() > _EXACT_BITS:
+                if _cmp_dyadic(self._m - 1, self._e, n, 0, d) == _cmp_dyadic(self._m + 1, self._e, n, 0, d):
+                    return c  # (more than a last digit apart: it doesn't round to self)
+                _rational_bits(o)  # (refused, as its conversion is)
+            m, e = _round_q(n, d, R._prec, R._rnd)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
+        return c
+
     def __eq__(self, o):
         if self._special == "nan":
             return False
-        c = self._cmpq(o)
+        if isinstance(o, complex):
+            z = complex(o)
+            if z.imag or z != z:
+                return False
+            R = self._R
+            if R._prec < 53:  # (in ComplexField(p), which rounds to nearest)
+                return RealNumberMP._cmpq(self, _to_real(RealField_(R._prec, "RNDN"), z.real)) == 0
+            return float(self) == z.real if type(o) is complex else self._cmp_coerced(_rr_class()(z.real)) == 0
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c == 0)
 
     def __ne__(self, o):
@@ -2217,19 +2561,19 @@ class RealNumberMP:
         return r if r is NotImplemented else not r
 
     def __lt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c < 0)
 
     def __le__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c <= 0)
 
     def __gt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c > 0)
 
     def __ge__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c >= 0)
 
     # ---- integer parts
@@ -2306,7 +2650,8 @@ class RealNumberMP:
             0.75000
         """
         if self._special == "nan":
-            return self
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special in ("+inf", "-inf"):
             # (an infinity's: a zero with its sign, as MPFR's)
             return RealNumberMP(self._R, 0, 0, None, self._special == "-inf")
@@ -2421,12 +2766,18 @@ class RealNumberMP:
 
             sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
             ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(80)('+infinity').sqrt(all=True), RealField(80)(0).sqrt(all=True)
+            ([+infinity, -infinity], [0.00000000000000000000000])
             sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
             'RNDN'
             sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
             (1.00000000000000e-400, 1.00000000000000e400)
         """
         R = self._R
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, and with all=True its negation, as Sage's: #4628)
+            r = self._nan()
+            return [r, -r] if all else r
         if self._special == "-inf" or self._m < 0:
             if not extend:
                 raise ValueError("negative number has no real square root")
@@ -2436,7 +2787,8 @@ class RealNumberMP:
             z = _complex_result(R._prec, R(0), r)
             return [z, -z] if all else z
         if self._m == 0:
-            return [self] if all else self
+            # (0 has one root, +infinity two)
+            return ([self, -self] if self._special else [self]) if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -2830,8 +3182,11 @@ class RealNumberMP:
         t = self._small("sinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
-            return self  # (sinh of +-oo and nan is itself)
+            return self  # (sinh of +-oo is itself)
         big = self._big_hyp()
         if big is not None:
             return big
@@ -2916,6 +3271,9 @@ class RealNumberMP:
         t = self._small("arcsinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
             return self
         if self._m < 0:
@@ -3093,7 +3451,10 @@ class RealNumberMP:
             (+infinity, +infinity, NaN)
         """
         R = self._R
-        if self._special == "+inf" or self._special == "nan":
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
+        if self._special == "+inf":
             return self
         if self._special == "-inf":
             raise NotImplementedError("log_gamma(-infinity) is not available in sagebrush yet (Sage raises an error too)")
@@ -3670,7 +4031,7 @@ class _RealLiteralMP(RealNumberMP):
 
     # (abs(x) and x^1 are plain numbers in Sage, while +x, x.real() and
     # x.conjugate() stay the literal: RealNumberMP's own return self there,
-    # astra's CORR-A29-1)
+    # the correctness review's CORR-A29-1)
     def __abs__(self):
         return RealNumberMP.__abs__(self._same())
 
@@ -3938,17 +4299,19 @@ def _cc_mp():
     return _CCMP
 
 
-def _cc_from_mp(v):
+def _cc_from_mp(v, allow_wide=False):
     """The element of CC with the value of v (a number of _cc_mp()): a
     ComplexNumber when each part is exactly a double (a zero, an infinity,
     NaN, a normal double, a subnormal one with no bits under 2^-1074), else
     NotImplementedError (a part past the doubles, which Sage's CC holds and
-    a ComplexNumber doesn't)."""
+    a ComplexNumber doesn't). With allow_wide keep those parts in MP."""
     import _sage_matrix
     fs = []
     for x in (v._re, v._im):
         f = float(x)
         if not (x._special or not x._m or (abs(f) < math.inf and f != 0 and x._cmpq(f) == 0)):
+            if allow_wide:
+                return _WideComplex(v._C, v._re, v._im)
             raise NotImplementedError("%s in CC, past the double range, is not available in sagebrush yet (CC holds doubles)" % (v,))
         fs.append(f)
     return _sage_matrix.ComplexNumber(*fs)
@@ -4251,7 +4614,26 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     return ComplexField(prec)(*parts)
 
 
-class ComplexField_:
+def _complex_contains(field, x):
+    # Explicit conversion also accepts strings and lifts of residues.
+    # Neither makes these elements of a complex field.
+    if isinstance(x, (str, bytes, RealIntervalElement)):
+        return False
+    if hasattr(x, "constant_coefficient") and hasattr(x, "is_constant"):
+        return x.is_constant() and _complex_contains(field, x.constant_coefficient())
+    if isinstance(x, (RealNumberMP, ComplexNumberMP, float, complex)):
+        return True
+    try:
+        parent = getattr(x, "parent", None)
+        if callable(parent) and getattr(parent(), "characteristic", lambda: 0)():
+            return False
+        field(x)
+        return True
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+class ComplexField_(_ParentMethods):
     """A complex field of a given precision.
 
     EXAMPLES::
@@ -4264,6 +4646,9 @@ class ComplexField_:
     _numeric = True
 
 
+    def __contains__(self, x):
+        return _complex_contains(self, x)
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 
@@ -4273,7 +4658,7 @@ class ComplexField_:
             Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec):
         from _sage_lang import _rr_mp
@@ -4402,7 +4787,10 @@ class ComplexField_:
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
-        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        z = _embedded_value(x)
+        if z is not None:
+            x = z
+        if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
             return ComplexNumberMP(self, R(re), R(im))
@@ -4425,6 +4813,33 @@ def _cc_complex(z):
             raise NotImplementedError("a %s number beyond the double range with a 53-bit number is not available in sagebrush yet"
                                       % ("ComplexField(p)" if isinstance(z, ComplexNumberMP) else "RealField(p)"))
     return complex(z) if isinstance(z, ComplexNumberMP) else complex(float(z), 0.0)
+
+
+def _nearest_double(x, what="CC"):
+    """x, a RealNumberMP of any precision and rounding mode, as the double nearest to
+    it (mpfr_get_d with RNDN): for CC, whose numbers are doubles. A part that a
+    double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits)
+    is refused, not rounded off: Sage's CC holds it (MPFR's exponents)."""
+    if x._special:
+        return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[x._special]
+    if not x._m:
+        return -0.0 if x._neg else 0.0
+    lit = _lit_of(x)
+    if lit is not None:
+        # (a decimal literal of more than 15 digits rounds once, from its digits, as every
+        # conversion of it to another precision does: rounding its p-bit value again made
+        # CC(0.3333333333333333) the double below 1/3's)
+        q = _F(lit)
+        m, e = _round_q(q.numerator, q.denominator, 53, "RNDN")
+    else:
+        m, e = _round_int(x._m, x._e, 53, "RNDN")
+    if m:
+        while not m & 1:
+            m, e = m >> 1, e + 1   # (2^-1074 is a double: compare its least bit, not 53 bits' worth)
+    t = e + abs(m).bit_length()
+    if t > 1024 or e < -1074:
+        raise NotImplementedError("%s of a number beyond the range of doubles is not available in sagebrush yet" % what)
+    return math.ldexp(m, e)
 
 
 def _sgn(x):
@@ -4566,6 +4981,80 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_compare(z, o, op):
+    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
+    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+
+    EXAMPLES::
+
+        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
+        (True, True, True, True)
+    """
+    kind, name = type(z).__name__, type(o).__name__
+    if name == "Expression" or not (
+            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
+            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
+        return NotImplemented
+    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
+        return NotImplemented  # (Sage has no common parent for these two)
+    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
+    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
+        # (in CDF: a number past the doubles is an infinity or 0 there)
+        a, b = _cdf_parts(z), _cdf_parts(o)
+    else:
+        C = _cc_mp()
+        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
+            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
+            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
+            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
+        if t is None:
+            return NotImplemented
+        a, b = ((x._re, x._im) for x in t)
+    return _parents.complex_order(a, b, op)
+
+
+def _cdf_parts(z):
+    """The real and the imaginary part of a number as doubles."""
+    if issubclass(type(z), complex):
+        z = complex(z)
+        return z.real, z.imag
+    if type(z).__name__ == "ComplexDoubleElement":
+        return z._z.real, z._z.imag
+    if isinstance(z, ComplexNumberMP):
+        return _to_double(z._re), _to_double(z._im)
+    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
+        try:
+            z = complex(z)
+            return z.real, z.imag
+        except OverflowError:
+            return _to_double(z.real()), _to_double(z.imag())
+    return _to_double(z), 0.0
+
+
+def _to_double(x):
+    """x rounded to a double, an infinity or a zero past them."""
+    try:
+        return float(x)
+    except OverflowError:
+        return math.inf if x > 0 else -math.inf
+
+
+def _complex_order(z):
+    """Recognize the four exact Gaussian units. Near the unit circle
+    the approximate coordinates alone cannot certify an order."""
+    sa = _sa()
+    if z == 1:
+        return sa.Integer(1)
+    if z == -1:
+        return sa.Integer(2)
+    if z.real() == 0 and abs(z.imag()) == 1:
+        return sa.Integer(4)
+    # Sage 10.10 leaves the order unknown within 0.1 of unit modulus.
+    if abs(abs(z) - 1) > 0.1:
+        return sa.Infinity
+    raise NotImplementedError("order of element not known")
+
+
 class ComplexNumberMP:
     """A complex number of a ComplexField(prec).
 
@@ -4576,6 +5065,9 @@ class ComplexNumberMP:
     """
 
     __slots__ = ("_C", "_re", "_im")
+
+    def __format__(self, spec):
+        return _complex_format(self, spec)
 
     def __init__(self, C, re, im):
         self._C, self._re, self._im = C, re, im
@@ -4848,13 +5340,50 @@ class ComplexNumberMP:
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
+            (True, True, True)
+        """
+        return _complex_compare(self, o, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
+        if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
+            equal = o._mp_log_equal(self)
+            if equal is not None:
+                return equal
+            if o.variables():
+                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        # (component by component, each in the coarser field)
+        if isinstance(o, complex):
+            z = complex(o)
+            K = float if type(o) is complex else _rr_class()  # (CC's have RR's exponents)
+            return self._re == K(z.real) and self._im == K(z.imag)
+        if type(o).__name__ == "ComplexDoubleElement":
+            return self == o._z
+        if isinstance(o, RealNumberMP) and o._R._rnd != "RNDN":
+            # (as a complex number of its precision, which rounds to nearest)
+            R = RealField_(min(self._C._prec, o._R._prec), "RNDN")
+            return self._im.is_zero() and RealNumberMP._cmpq(_to_real(R, self._re), _to_real(R, o)) == 0
+        if isinstance(o, float) and not isinstance(o, _rr_class()):
+            o = _rr_class()(float.__float__(o))  # (in a ComplexField(p), whose exponents are not a double's)
+        if isinstance(o, (RealNumberMP, float, int, _F)):
+            return self._im.is_zero() and self._re == o
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -4878,6 +5407,10 @@ class ComplexNumberMP:
         return (a * a + b * b).sqrt()
 
     __abs__ = abs
+
+    def multiplicative_order(self):
+        """The multiplicative order if known."""
+        return _complex_order(self)
 
     def norm(self):
         """|self|^2, as Sage's: RN(RN(a^2) + RN(b^2)).
@@ -5266,6 +5799,17 @@ class ComplexNumberMP:
         """
         return self._im.is_zero()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: z = ComplexField(30)(1, 2); z.factor(), list(z.factor())
+            (1.0000000 + 2.0000000*I, [])
+        """
+        return _sa()._unit_factorization(self)
+
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.
 
@@ -5311,6 +5855,26 @@ class ComplexNumberMP:
             (True, True, False)
         """
         return self._re.is_NaN() or self._im.is_NaN()
+
+
+class _WideComplex(ComplexNumberMP):
+    """An element of CC whose components need the MP exponent range."""
+    __slots__ = ()
+
+    def parent(self):
+        return _sa().CC
+
+    def real(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._re)
+
+    real_part = real
+
+    def imag(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._im)
+
+    imag_part = imag
 
 
 # (ComplexNumberMP._double's answer for self past the doubles against a
@@ -5463,7 +6027,33 @@ def _ev(s, R, prec):
     if tag.startswith("fun:"):
         name = tag[4:]
         a = args[0]
-        # the special functions: gamma and log_gamma of real arguments only
+        if name == "conjugate":
+            return a.conjugate() if isinstance(a, ComplexNumberMP) else a
+        if name == "max" and not cx:
+            return max(args)
+        if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
+            return a.zeta()
+        if name == _sage_expr._BESSEL_I:
+            order = _sage_expr._py_number(op[1])
+            if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
+                raise NotImplementedError("bessel_I needs an integer order and a finite real argument")
+            # N supplies guard bits. Transfer dyadics in both directions without
+            # rounding through a Python float or changing the user's precision.
+            try:
+                from mpmath import mp
+            except ImportError:
+                raise NotImplementedError("bessel_I numerical evaluation needs mpmath") from None
+            with mp.workprec(prec):
+                t = args[1]
+                # I_-n = I_n and I_n(-x) = (-1)^n I_n(x). Stay on the
+                # positive real axis where mpmath returns an mpf.
+                n = abs(int(order))
+                v = mp.besseli(n, mp.mpf((abs(t._m), t._e)))
+                if t._m < 0 and n % 2:
+                    v = -v
+                sign, m, e, _ = v._mpf_
+                return RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd))
+        # the remaining special functions: gamma and log_gamma of real arguments only
         # (the other ones are 53-bit only, from lib/_special.py)
         from _sage_expr import _SPECIAL_NAMES
         if name in _SPECIAL_NAMES and not (name in ("gamma", "log_gamma") and len(args) == 1 and not isinstance(a, ComplexNumberMP)):
@@ -5479,6 +6069,8 @@ def _ev(s, R, prec):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
+        if name in ("arcsin", "arccos") and len(args) == 1 and (isinstance(a, ComplexNumberMP) or abs(a) > 1):
+            return _ev_arcsin(name, a, prec)
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5494,11 +6086,59 @@ def _ev(s, R, prec):
             return args[0]._arctan2(args[1])
         if name == "exp":
             return a.exp()
+        if name == "arg" and len(args) == 1:
+            # (a real's argument, exactly: pi for a negative sign, -0.0 and
+            # -oo included, else 0; NaN's is NaN; as Sage's n(arg(-pi)))
+            P = a._R
+            return a if a._special == "nan" else (P.pi() if a._signbit() else P(0))
         f = getattr(a, alias.get(name, name), None)
+        if f is None and name in ("coth", "sech", "csch"):
+            # (RealField(200)(coth(2)))
+            return 1 / getattr(a, {"coth": "tanh", "sech": "cosh", "csch": "sinh"}[name])()
         if f is None:
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_arcsin(name, a, prec):
+    """arcsin or arccos of a complex number, or of a real one past 1 or -1 (where the real methods give NaN), on
+    Sage's branches: arcsin(x) is pi/2 - arccosh(x)*I for x > 1, and arcsin(-z) = -arcsin(z).
+
+    Kahan's formulas, with a = sqrt(1 - z) and b = sqrt(1 + z), in which nothing cancels however large or small z
+    is: arcsin(z) = atan2(x, Re(a*b)) + asinh(Im(conj(a)*b))*I, and
+    arccos(z) = 2*atan2(Re a, Re b) + asinh(Im(conj(b)*a))*I."""
+    x, y = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, a._R(0))
+    if x._special or y._special:
+        return RealField(prec)(float("nan"))
+    W = RealField(2 * prec + 80)
+    x, y = W(x), W(y)
+
+    def root(p, q):
+        # the principal square root u + v*I of p + q*I
+        m = (p * p + q * q).sqrt()
+        if p >= 0:
+            u = ((m + p) / 2).sqrt()
+            return u, q / (2 * u) if u != 0 else W(0)
+        v = ((m - p) / 2).sqrt()
+        return abs(q) / (2 * v), -v if q < 0 else v
+
+    def asinh(t):
+        if t == 0 or int(t._m.bit_length() + t._e) < -(prec + 20):
+            return t
+        s = abs(t)
+        s = (s + (s * s + 1).sqrt()).log()
+        return -s if t < 0 else s
+
+    # (on the cuts, y = 0, both roots take the side of Sage's value)
+    (ar, ai), (br, bi) = root(1 - x, -y), root(1 + x, y)
+    if name == "arcsin":
+        re, im = x._arctan2(ar * br - ai * bi), asinh(ar * bi - ai * br)
+    else:
+        re, im = 2 * ar._arctan2(br), asinh(br * ai - bi * ar)
+    R = RealField(prec) if prec != 53 else (a._re if isinstance(a, ComplexNumberMP) else a)._R
+    re, im = R(re), R(im)
+    return re if im == 0 else ComplexNumberMP(ComplexField_(prec), re, im)
 
 
 def _ev_arc_hyp(name, a, arg_s, R, prec):
@@ -5567,8 +6207,75 @@ def _simplify(v):
     return v
 
 
+def _certified_n(expr, prec):
+    """Round certified component bounds once, or return None for the base evaluator."""
+    import _sage_expr
+    from _sage_lang import _rr_from_mp, _rr_mp
+    R = _rr_mp() if prec == 53 else RealField(prec)
+    # The field's own precision ceiling also bounds the working integers.
+    limit = min(_EXACT_BITS, 64 * prec)
+    w = min(limit, prec + 24)
+    proof = ""
+    while True:
+        box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        if box[0] == "base":
+            return None
+        if box[0] == "complex_nan":
+            return ComplexField(prec)(float("nan"), float("nan"))
+        if box[0] in ("inf", "-inf", "nan"):
+            return RealField(prec)(box[0])
+        if box[0] != "retry":
+            # The exact dyadic endpoints must agree after rounding in
+            # *both* components. No midpoint or binary64 conversion.
+            ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
+                    for i in range(0, 8, 2)]
+            if ends[0] == ends[1] and ends[2] == ends[3]:
+                re = RealNumberMP(R, *ends[0])
+                if ends[2][0]:
+                    z = ComplexNumberMP(_complex_mp_field(prec), re, RealNumberMP(R, *ends[2]))
+                    if prec != 53:
+                        return z
+                    try:
+                        return _cc_from_mp(z)
+                    except NotImplementedError:
+                        raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (z,))
+                return _rr_from_mp(re) if prec == 53 else re
+            # First refine. The next enclosure may already exclude zero,
+            # in which case the engine skips the proof for that part.
+            if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                proof = "proof"
+        if w == limit:
+            raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
+        w = min(limit, 2 * w)
+
+
+def _is_algebraic(x):
+    """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
+    AlgebraicReal is an int; Codex review of #9255)."""
+    if type(x).__name__ not in ("AlgebraicNumber", "AlgebraicReal"):
+        return False
+    from _sage_qqbar import AlgebraicNumber
+    return isinstance(x, AlgebraicNumber)
+
+
+def _embedded_value(x):
+    """An irrational element of a number field with an embedding as an element of QQbar; None for anything else."""
+    if type(x).__name__ != "NumberFieldElement":
+        return None
+    import _sage_nf
+    if not isinstance(x, _sage_nf.NumberFieldElement) or x._is_rational() or not _sage_nf._nf_embedded(x._K):
+        return None
+    return _sage_nf._more()._algebraic(x)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -5592,7 +6299,13 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
-        v = evaluate(x, prec + 20)
+        if "F9:integrate4{" in s:
+            return x.n(prec)
+        v = _certified_n(x, prec)
+        if v is not None:
+            return v
+        # (past 53 bits a conjugate is one of the value at that precision: its parts as doubles gave 16 right digits)
+        v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
@@ -5635,8 +6348,37 @@ class RealIntervalField_:
         30
     """
 
+    def __getitem__(self, names):
+        """A ring over this one: RIF[['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: RIF[['w']]
+            Power Series Ring in w over Real Interval Field with 53 bits of precision
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, prec):
         self._prec = prec
+
+    def _ball_box(self, x):
+        """The ends of the engine's enclosure of the real constant x, narrower than this field's precision, or None
+        (a function without one, a value that isn't real, not separated from 0, or past 2^(10^6))."""
+        import _sage_expr
+        for w in (self._prec + 32, 4 * self._prec + 256, 16 * self._prec + 1024):
+            b = _sage_expr._ball(x, w)
+            if b == "base":
+                return None
+            if b is None or any(m for m, _ in b[1]):
+                continue
+            (a, i), (c, j) = b[0]
+            if max(abs(i), abs(j)) > 10 ** 6:
+                return None
+            lo, hi = (_F(m * 2 ** k) if k >= 0 else _F(m, 2 ** -k) for m, k in ((a, i), (c, j)))
+            if hi - lo <= min(abs(lo), abs(hi)) / 2 ** (self._prec + 2):
+                return lo, hi
+        return None
 
     def _tree(self, x, count, depth):
         """x evaluated in this field: rationals, pi, e, sums, products,
@@ -5765,6 +6507,26 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
+        z = _embedded_value(x)
+        if z is not None:
+            x = z
+        if _is_algebraic(x):
+            # (an algebraic real: a rational one is a point, another its certified ball rounded
+            # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined
+            # until it is narrower than the field's precision at its value, so a value left by cancellation,
+            # 10^40 sqrt(2) less a close integer, gets an enclosure of its own size; Codex review of #9255)
+            if not x._is_real():
+                raise TypeError("unable to convert %r to a real interval" % (x,))
+            if x._is_rational():
+                return self._mk(x._q(), x._q())
+            d = int(self._prec * 0.30103) + 20
+            for _ in range(12):
+                re, im, err = x._ball(d)
+                re, err = _F(re), _F(err)
+                if err == 0 or (re != 0 and err * (2 ** (self._prec + 2)) <= abs(re)):
+                    break
+                d *= 2
+            return self._mk(re - err, re + err)
         if isinstance(x, (int, _F)) or type(x).__name__ in ("Integer", "Rational"):
             q = _F(x)
             return self._mk(q, q)
@@ -5806,6 +6568,9 @@ class RealIntervalField_:
             except (_NoTree, RecursionError):
                 pass
             import _sage_expr
+            r = self._ball_box(x)
+            if r is not None:
+                return self._mk(*r)
             r = _sage_expr._call("enclose", s)
             if len(r) == 2:
                 return self._mk(_F(float(r[0])), _F(float(r[1])))
@@ -5858,6 +6623,16 @@ class RealIntervalElement:
 
         sage: I = RIF(1/3); I, I.lower(), I.upper(), I.endpoints()
         (0.3333333333333334?, 0.333333333333333, 0.333333333333334, (0.333333333333333, 0.333333333333334))
+
+    Membership of an algebraic real is decided from its exact value, refined
+    as far as needed. Known difference from Sage, by ruling (correctness over
+    bug-compatibility, #9255): Sage decides from whatever interval the number
+    holds at that moment, so a fresh ``AA(2).sqrt()^2 in RIF(2)`` is False
+    there and becomes True once the value has been compared with 2. The
+    value is exactly 2, so here it is True from the start:
+
+        sage: AA(1) in RIF(0, 2), AA(3) in RIF(0, 2), AA(2).sqrt()^2 in RIF(2)
+        (True, False, True)
 
     Powers are tight (an even power of an interval containing 0 starts at 0),
     and the printing follows sage.rings.real_mpfi.printing_style:
@@ -6027,6 +6802,14 @@ class RealIntervalElement:
         return self._lo <= 0 <= self._hi
 
     def __contains__(self, x):
+        # (whether x lies in the interval; an algebraic real by its exact value:
+        # see the class's examples for the known difference from Sage)
+        if _is_algebraic(x):
+            # (an algebraic real by its enclosure: AA(1) in RIF(0, 2) was False, audit B1876)
+            try:
+                x = self._F_(x)
+            except TypeError:
+                return False
         if isinstance(x, RealIntervalElement):
             # (an interval is in another when it is enclosed by it)
             return self._lo <= x._lo and x._hi <= self._hi
@@ -6121,6 +6904,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6136,11 +6921,45 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ in ("ndarray", "Series"):
+            return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
             return True
         return self._hi < o._lo or o._hi < self._lo
+
+    def _beside(self, o):
+        """o as an interval to order self with, or None (an array answers for each of its values)."""
+        if type(o).__name__ == "ndarray" or isinstance(o, (str, bytes)):
+            return None
+        try:
+            return self._o(o)
+        except (TypeError, ValueError):
+            return None
+
+    def __lt__(self, o):
+        """Certainly less, for every pair of numbers of the two intervals, as Sage's; likewise <=, > and >=.
+
+        EXAMPLES::
+
+            sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
+            (True, False, True, True, True)
+        """
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi < o._lo
+
+    def __le__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi <= o._lo
+
+    def __gt__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo > o._hi
+
+    def __ge__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo >= o._hi
 
     def __bool__(self):
         """False only for the interval [0, 0].

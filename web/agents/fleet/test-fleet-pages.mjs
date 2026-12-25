@@ -56,7 +56,7 @@ const ackAhead = F.objects.grant_acks.find((c) => c.name === "an ack of the curr
 const report = (over = {}, agent = {}) => ({ host: { reported_at_ms: NOW - 1500, last_seen_ms: NOW - 1000, health: "ok", health_reasons: [], ...over }, agents: { [AGENT]: { run: "running", fences: [], lease: "live", lease_expires_at_ms: NOW + 600_000, restore: null, ...agent } } });
 const hostRow = (over = {}) => ({ host: HOST, cert: F.objects.host_cert, revocation: null, grant_gen: 1, ack: ackAhead, ...over });
 const base = () => ({ fleet: F.ids.fleet, aud: F.aud, now_ms: NOW, chain: F.objects.chain, hosts: [hostRow()], grants: { [HOST]: [grant] }, state: { [HOST]: report() }, ops: {} });
-let fixtures = base();
+let fixtures = base(), jsNow = js;
 // (the service's routes, when a case turns them on: the person's reads, with the chain paged 2 entries at a time)
 let service = null;
 const served = [];
@@ -73,18 +73,21 @@ function api(u) {
   if (svc.status) return jsonRes({ error: svc.error }, svc.status);
   if (p === "/api/fleet/v1/fleet") return jsonRes(svc.fleetBody ?? { fleet: F.ids.fleet, aud: F.aud });
   if (p === "/api/fleet/v1/chain") {
-    const after = u.searchParams.has("after") ? Number(u.searchParams.get("after")) : -1, head = F.objects.chain.length - 1;
-    const entries = F.objects.chain.slice(after + 1, after + 3);
+    const after = u.searchParams.has("after") ? Number(u.searchParams.get("after")) : -1, all = svc.chain ?? F.objects.chain, head = all.length - 1;
+    const entries = all.slice(after + 1, after + 3);
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
+  if (p === "/api/fleet/v1/hosts" && svc.hostsStatus) return jsonRes({ error: "unavailable" }, svc.hostsStatus);
+  if (p === `/api/fleet/v1/hosts/${HOST}/state` && svc.stateBody) return jsonRes(svc.stateBody());
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
+  if (p === `/api/fleet/v1/hosts/${HOST}/grants` && svc.grantsStatus) return jsonRes({ error: "rate_limited" }, svc.grantsStatus);
   if (p === `/api/fleet/v1/hosts/${HOST}/grants`) return jsonRes(svc.grantsBody ?? { grants: [grant], head: 1 });
   return jsonRes({ error: "not_found" }, 404);
 }
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
   const u = new URL(r.url), p = u.pathname;
   if (p.startsWith("/api/")) return api(u);
-  if (p === "/agents/fleet/fleet.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (p === "/agents/fleet/fleet.js") return new Response(jsNow, { headers: { "content-type": "text/javascript" } });
   if (p === "/agents/fleet/fixtures.json") return new Response(JSON.stringify(fixtures), { headers: { "content-type": "application/json" } });
   if (p === "/agents/fleet/") return new Response(html, { headers: { "content-type": "text/html" } });
   return new Response("not found", { status: 404 });
@@ -129,17 +132,66 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    // (the caps, reads r4: /hosts at most 256 host rows and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
     //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
-    const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
-    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length })`); };
-    service = { hostsBody: rows(64) };
-    const c64 = await hostsText();
-    service = { hostsBody: rows(65) };
+    // (each row its own host, with its own certificate signed by the fixtures' native device, so every live row is a
+    //  verified host, not a refused one: a host refused by its certificate is drawn as li.host.refused)
+    const core0 = fleetCore(), C0 = JSON.parse(F.objects.host_cert);
+    const natKey = await core0.keyFromSeed(Uint8Array.from(Buffer.from(Object.values(F.keys).find((k) => k.key_id === C0.signer.key).seed, "hex")));
+    const certs = [F.objects.host_cert];
+    const raw = (k) => Uint8Array.from(Buffer.from(k, "base64url"));
+    const certOf = async (i) => (certs[i] ??= new TextDecoder().decode(await core0.seal(C0.type, C0.signer, { ...C0.body, host: other(i), name: `box-${i}`,
+      fingerprint: core0.b64(await core0.hostFingerprint(other(i), raw(C0.body.sign_key), raw(C0.body.enc_key))) }, natKey)));
+    const rowsOf = async (n, over = () => ({})) => ({ hosts: await Promise.all(Array.from({ length: n }, async (_, i) => hostRow({ ack: null, grant_gen: i ? null : 1, ...(i ? { host: other(i), cert: await certOf(i) } : {}), ...over(i) }))) });
+    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length, verified: document.querySelectorAll("li.host:not(.refused)").length, gone: [...document.querySelectorAll("li.host .gone")].map((g) => g.textContent) })`); };
+    service = { hostsBody: await rowsOf(256) };
+    const c256 = await hostsText();
+    service = { hostsBody: await rowsOf(257) };
+    const c257 = await hostsText();
+    ok(c256.n === 256 && c256.verified === 256 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c257.t.trim()) && c257.n === 0, "C-1: 256 host rows (the service's HOST_ROWS_MAX), each with its own certificate, are listed and verified; 257 are refused, never cut to 256", { n256: c256.n, verified: c256.verified, t257: c257.t });
+    // (#5732: the service caps LIVE hosts at 64 but lists every row, so 64 live hosts and the expired one a replacement
+    //  took the place of are 65 rows: listed whole, every one verified, the expired one marked so, not refused as too large)
+    service = { hostsBody: await rowsOf(65, (i) => (i === 64 ? { revoked: true, expired_ms: NOW - 60_000 } : {})) };
     const c65 = await hostsText();
-    ok(c64.n === 64 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c65.t.trim()) && c65.n === 0, "C-1: 64 hosts are listed; 65 are refused, never cut to 64", { n64: c64.n, t65: c65.t });
+    ok(c65.n === 65 && c65.verified === 65 && c65.gone.join() === "expired" && !/sent more than this page reads/.test(c65.t), "C-1b: 64 live hosts and 1 expired (a replacement paired at the live-host cap): all 65 listed and verified, one marked expired (#5732)", c65);
+    // (C-1c: the list reads the grants of its live hosts only: 192 expired rows each naming a grant cost no reads, so
+    //  the service's 120 reads a minute go to the 64 live hosts; an expired host's grant is read when it is opened)
+    {
+      service = { hostsBody: await rowsOf(256, (i) => ({ grant_gen: 1, ...(i < 192 ? { revoked: true, expired_ms: NOW - 60_000 } : {}) })) };
+      const from = served.length;
+      const c = await hostsText();
+      const reads = served.slice(from).filter((x) => /\/grants/.test(x));
+      ok(c.verified === 256 && c.gone.length === 192 && reads.length === 64 && !reads.some((x) => x.includes(`/hosts/${HOST}/`)), "C-1c: 64 live hosts and 192 expired ones, each naming a grant: only the 64 live hosts' grants are read", { verified: c.verified, gone: c.gone.length, reads: reads.length });
+      const P = last;
+      const t = await P.ev(`document.querySelector("li.host[data-host='${HOST}'] .grant").textContent`);
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const opened = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(t === "its grants are read when you open this host" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
+    }
+    // (C-1e: an expired host opened while the service refuses its grant read (429, its rate limit) says so, and that
+    //  failure isn't kept: opened again once the service answers, its grant is read and shown, with no reload)
+    {
+      service = { hostsBody: await rowsOf(2, (i) => (i === 0 ? { revoked: true, expired_ms: NOW - 60_000 } : {})), grantsStatus: 429 };
+      await hostsText();
+      const P = last;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/couldn't be read/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const limited = await P.ev(`document.querySelector(".card .grant").textContent`);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("li.host")`, 20000);
+      service = { ...service, grantsStatus: null };
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      let again = null;
+      try { await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000); } catch {}
+      again = await P.ev(`document.querySelector(".card .grant")?.textContent ?? null`);
+      const reads = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(limited === "its newest grants couldn't be read: not checked" && /grant 1/.test(again ?? "") && reads.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1e: an expired host's grant read refused (429) on opening isn't kept: opened again after, it is read and shown", { limited, again, reads });
+    }
     for (const stream of [false, true]) {
       service = { stream, hostsBody: padTo({ hosts: [hostRow({ ack: null })] }, 1_048_576) };
       const exact = await hostsText();
@@ -200,6 +252,31 @@ try {
     const r2 = await P.ev(`document.querySelector("li.agent .report").innerText`);
     ok(/restore\s+restored, waiting to resume/.test(r2) && !/restored and resumed/.test(r2), "P-9: running but the restore fence still up: \"restored, waiting to resume\", never \"restored and resumed\"", r2);
     ok(P.errors.length === 0, "no page errors (P-9)", P.errors);
+  }
+  {
+    // (T-1..T-4, #8130: the machine card's Terminal, beside Open notebook once this browser is allowed: offered exactly
+    //  when the host's verified grant turns its notebooks and terminals on (host_engine) and is in force; a click opens
+    //  the hosts page's terminal route, #terminal/<host>)
+    const G = (n) => F.objects.grants.find((c) => c.name === n && c.expect === "ok").bytes;
+    const bound = { not_after_ms: NOW + 7 * 86_400_000 };
+    const card = async (fx) => {
+      fixtures = fx; const P = await fresh();
+      await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent") && !!document.querySelector("#host-actions, #allow")`);
+      return { P, v: await P.ev(`({ nb: !!document.querySelector("#host-actions #open-notebook"), term: document.querySelector("#host-actions #open-terminal")?.textContent ?? null, href: document.querySelector("#open-terminal")?.getAttribute("href") ?? null })`) };
+    };
+    const on = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(on.v.nb && on.v.term === "Terminal" && on.v.href === `#terminal/${HOST}`, "T-1: a grant turning notebooks and terminals on, this browser allowed: the card offers Terminal (#terminal/<host>) beside Open notebook", on.v);
+    await on.P.ev(`(document.querySelector("#open-terminal").click(), true)`);
+    await on.P.until(`location.hash === ${JSON.stringify("#terminal/" + HOST)} && !!document.querySelector("#host-terminal")`, 10000);
+    ok(true, "T-2: clicking Terminal opens the hosts page's terminal on that host (#terminal/<host>, its #host-terminal view)");
+    const off = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine false")] } });
+    ok(off.v.nb && off.v.term === null, "T-3: a grant with notebooks and terminals off (host_engine false): no Terminal; Open notebook still offered", off.v);
+    const none = await card({ ...base(), binding: bound });
+    ok(none.v.nb && none.v.term === null, "T-3: and a plain grant (no host_engine): no Terminal", none.v);
+    const late = await card({ ...base(), now_ms: NOW + 2 * 3_600_000, binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(late.v.term === null, "T-4: the engine grant expired (now past its not_after): no Terminal", late.v);
+    const unbound = await card({ ...base(), grants: { [HOST]: [G("host_engine true")] } });
+    ok(unbound.v.term === null && unbound.v.nb === false, "T-4: this browser not allowed yet: the Allow card instead, no Terminal", unbound.v);
   }
   {
     // (A-1: an answer that arrives after the person moved on is dropped: the host's report held, the person goes to Hosts)
@@ -589,6 +666,146 @@ try {
     await P.until(`!!document.querySelector("#session")`, 10000);
     c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, reauth: !!document.querySelector("#reauth") })`);
     ok(c.line === null && c.reauth, "U-21: a session answer held 3 s with 2 s left when asked: shown as stale at once (Confirm it's you), no login line", c);
+  }
+  {
+    // ---- "Allow this browser…" when the keys page's answer can't be trusted to mean "nothing changed" (#7870): the write
+    //  may have reached the service although its window closed, or lost the answer. A stand-in keys page on another origin
+    //  (this page's one address for it replaced, nothing else) and a real chain, bound by the service when a case says so
+    const core = fleetCore(), D = await core.keyFromSeed(new Uint8Array(32).fill(21)), R = await core.keyFromSeed(new Uint8Array(32).fill(22));
+    const dec = (b) => new TextDecoder().decode(b);
+    let how = null, commit = null;
+    const start = async () => {
+      const fleet = core.newId(), dev = core.newId(), at = Date.now() - 60_000, signer = { kind: "device", id: dev, alg: "ed25519", key: D.key };
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(D.raw), name: "laptop", tier: "browser" }, recovery_key: { alg: "ed25519", key: core.b64(R.raw) } }, D);
+      const st = (await core.applyChainEntry(null, g, { aud: F.aud, fleet })).state;
+      const made = (service = { fleetBody: { fleet, aud: F.aud }, chain: [dec(g)], hostsBody: { hosts: [] } });
+      // (a machine of this fleet, for the cases on its own page)
+      const C = JSON.parse(F.objects.host_cert), raw = (k) => Uint8Array.from(Buffer.from(k, "base64url"));
+      made.withHost = async () => { made.hostsBody = { hosts: [hostRow({ ack: null, grant_gen: null, cert: dec(await core.seal(C.type, signer, { ...C.body, fleet, chain_seq: 0, at_ms: at, fingerprint: core.b64(await core.hostFingerprint(HOST, raw(C.body.sign_key), raw(C.body.enc_key))) }, D)) })] }; };
+      commit = async ({ key, request }) => {
+        const t = Date.now() - 1000;
+        made.chain.push(dec(await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 1, prev: st.head, op: "bind", at_ms: t, auth_time_ms: t, binding: core.newId(), device: dev, bound: [{ purpose: "channel-sign", alg: "ed25519", key }], not_after_ms: t + 7 * 86_400_000, request }, D)));
+      };
+    };
+    // (a fleet of its own per case, so a key of its own. bind: ms until the service commits the write, null for never; then: the keys page's answer, "close" for none)
+    const keysPage = `<!doctype html><script>
+      addEventListener("message", async (ev) => {
+        if (ev.source !== opener || ev.data?.type !== "sagebrush.bind.request") return;
+        const then = await (await fetch("/asked", { method: "POST", body: JSON.stringify(ev.data) })).text();
+        if (then === "close") close(); else opener.postMessage({ type: "sagebrush.bind.refused", reason: then }, ev.origin);
+      });
+      fetch("/how").then((r) => r.text()).then((h) => { if (h === "shut") close(); else opener.postMessage({ type: "sagebrush.bind.ready" }, "*"); });
+    </script>`;
+    const keys = Bun.serve({ port: 0, hostname: "localhost", fetch: async (r) => {
+      const p = new URL(r.url).pathname;
+      if (p === "/how") return new Response(how.then);
+      if (p !== "/asked") return new Response(keysPage, { headers: { "content-type": "text/html" } });
+      const asked = await r.json();
+      if (how.asked) await how.asked(asked);
+      if (how.down) service = { status: 503, error: "unavailable" };
+      if (how.bind === 0) await commit(asked); else if (how.bind) setTimeout(() => void commit(asked), how.bind);
+      return new Response(how.then);
+    } });
+    const real = '"https://dev.sagebrush.space": "https://keys-dev.sagebrush.space"';
+    ok(js.split(real).length === 2, "A-0: the page has one address for the DEV keys page (replaced below by the stand-in's)");
+    jsNow = js.replace(real, `${JSON.stringify(new URL(site).origin)}: "http://localhost:${keys.port}"`);
+    // (a change of hash alone loads nothing, so open() would wait 10 s for a load)
+    const go = async (P, hash) => { await P.ev(`(location.hash = ${JSON.stringify(hash)}, true)`); await P.until(`!!document.querySelector("#allow-btn")`, 20000); };
+    const allow = async (h) => {
+      how = h;
+      await start();
+      const P = await fresh();
+      await go(P, "#hosts");
+      // (this browser's key storage failing just as the refusal arrives, before the page checks the chain)
+      if (h.noStorage) await P.ev(`(addEventListener("message", (e) => { if (e.data?.type !== "sagebrush.bind.refused") return; const t = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { if (this.name === "sagebrush-site-key-v1") throw new Error("storage"); return t.apply(this, a); }; window.__broke = true; }, true), true)`);
+      await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`, { userGesture: true });
+      await P.until(`(() => { const b = document.querySelector("#allow-btn"); return !document.querySelector("#allow") ? false : !b || (!b.disabled && !!document.querySelector("#allow-msg").textContent); })()`, 20000);
+      return P.ev(`({ t: document.querySelector("#allow").innerText, btn: !!document.querySelector("#allow-btn"), heard: __heard.length, said: __said, broke: window.__broke === true })`);
+    };
+    const never = (r) => ![r.t, ...r.said].some((t) => /Nothing changed/.test(t));
+    for (const [what, h] of [["the window closed during the write, which the service kept", { bind: 0, then: "close" }], ["the keys page lost the answer to a write the service kept", { bind: 0, then: "failed" }], ["a write the service keeps a second after the window closed", { bind: 1000, then: "close" }]]) {
+      const r = await allow(h);
+      ok(!r.btn && /can open your machines until/.test(r.t) && /didn't mean to/.test(r.t) && /signing out of Sagebrush in this browser/.test(r.t) && never(r) && r.heard === 1, `A-1: ${what}: the page finds it allowed, says how to take it back, and never that nothing changed`, r);
+    }
+    for (const [what, then] of [["closed", "close"], ["failed", "failed"]]) {
+      const r = await allow({ bind: null, then });
+      ok(r.btn && /^Not confirmed/m.test(r.t) && /doesn't show this browser/.test(r.t) && never(r) && r.heard === 0, `A-2: ${what} after the request went out, and no write seen: "Not confirmed", never that nothing changed`, r);
+    }
+    {
+      const r = await allow({ bind: null, then: "failed", down: true });
+      ok(r.btn && /^Not confirmed/m.test(r.t) && /couldn't be checked/.test(r.t) && never(r), "A-3: the device list can't be read again: \"Not confirmed\", and that it couldn't be checked", r);
+      const k = await allow({ bind: 0, then: "failed", noStorage: true });
+      ok(k.broke && k.btn && /^Not confirmed/m.test(k.t) && /couldn't be checked/.test(k.t) && never(k), "A-3: this browser's key can't be read during the check: the same, and the button works again (not stuck at checking)", k);
+    }
+    {
+      const r = await allow({ bind: null, then: "declined" });
+      ok(r.btn && /Not allowed \(declined\)\. Nothing changed\./.test(r.t), "A-4: Don't allow: certain, so \"Nothing changed\"", r);
+      const c = await allow({ bind: null, then: "shut" });
+      ok(c.btn && /closed before you allowed it/.test(c.t) && !/Not confirmed/.test(c.t), "A-5: the window closed before the request was sent: nothing could have been signed, said as before", c);
+    }
+    // ---- the same on a machine's own page, with parts of the fleet unread, the view drawn again, a retry, another account
+    const click = `(window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`;
+    const settled = `(() => { const b = document.querySelector("#allow-btn"); return !document.querySelector("#allow") ? false : !b || (!b.disabled && !!document.querySelector("#allow-msg").textContent); })()`;
+    const seenNow = (P) => P.ev(`({ t: document.querySelector("#fleet").innerText, btn: !!document.querySelector("#allow-btn"), off: document.querySelector("#allow-btn")?.disabled ?? null, nb: !!document.querySelector("#open-notebook"), rows: document.querySelectorAll("li.host").length, said: window.__said ?? [] })`);
+    const at = async (h, hash, set = async () => {}) => { how = h; await start(); await set(service); const P = await fresh(); await go(P, hash); return P; };
+    const undo = /didn't mean to/;
+    {
+      const P = await at({ bind: 0, then: "failed" }, `#host/${HOST}`, (v) => v.withHost());
+      await P.ev(click, { userGesture: true });
+      await P.until(`!!document.querySelector("#open-notebook")`, 20000);
+      const r = await seenNow(P);
+      ok(r.nb && /can open your machines until/.test(r.t) && /Your keys page didn't confirm it/.test(r.t) && undo.test(r.t), "A-6: an unconfirmed Allow found on a machine's own page: Open notebook, and also until when, that it wasn't confirmed and how to undo it", r);
+    }
+    {
+      const P = await at({ bind: 0, then: "failed", asked: () => { service.hostsStatus = 503; } }, "#hosts", (v) => v.withHost());
+      await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), true)`);
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const r = await seenNow(P), heard = await P.ev("__heard.length");
+      ok(!r.btn && /can open your machines until/.test(r.t) && undo.test(r.t) && r.rows === 1 && heard === 1, "A-7: the machine list can't be read (503) after an unconfirmed Allow the device list shows: allowed, how to undo it, the machines as they were, and a waiting notebook is told", { r, heard });
+    }
+    {
+      // (the report turns stale, and the view is drawn again by itself, within the 3 s before the second read)
+      const P = await at({ bind: null, then: "failed" }, `#host/${HOST}`, async (v) => { await v.withHost(); v.stateBody = () => { const t = v.t ??= Date.now() - 27_000; return { host: { reported_at_ms: t, last_seen_ms: t, health: "ok", health_reasons: [] }, agents: {} }; }; });
+      await P.ev(`(window.__card = document.querySelector("#allow"), window.__log = [], true)`);
+      const left = service.t + 30_000 + 250 - Date.now() - 1000;
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      await P.ev(click, { userGesture: true });
+      await P.until(`!!document.querySelector("#allow") && document.querySelector("#allow") !== window.__card`, 20000);
+      const mid = await seenNow(P);
+      await P.until(settled, 20000);
+      const r = await seenNow(P);
+      ok(mid.off === true && /Checking your fleet's device list/.test(mid.t) && r.btn && !r.off && /Not confirmed: .*doesn't show this browser so far/.test(r.t) && /reload this page/.test(r.t), "A-8: the view drawn again by itself during the check: the button stays off and the check is still said, then \"Not confirmed\"", { mid, r });
+    }
+    {
+      // (the first request's write lands only during the second one)
+      let first = null;
+      const P = await at({ bind: null, then: "failed", asked: (a) => { first = a; } }, "#hosts");
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const one = await seenNow(P);
+      how = { bind: null, then: "failed", asked: () => commit(first) };
+      await P.ev(click, { userGesture: true });
+      await P.until(`!document.querySelector("#allow-btn") && !!document.querySelector("#allow")`, 20000);
+      const r = await seenNow(P);
+      ok(one.btn && /doesn't show this browser so far/.test(one.t) && !r.said.slice(-1).some((t) => /doesn't show this browser/.test(t)) && !/doesn't show this browser/.test(r.t) && /can open your machines until/.test(r.t) && undo.test(r.t) && /earlier request of this browser\. Your last one isn't confirmed/.test(r.t), "A-9: a retry during which only the first request's write lands: this browser is allowed, by the earlier request, and the last one isn't confirmed", { one: one.t, r });
+    }
+    {
+      const P = await at({ bind: 0, then: "failed", asked: async (a) => { await commit(a); const A = service; how.bind = null; await start(); how.back = A; } }, "#hosts");
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const r = await seenNow(P);
+      service = how.back;
+      await P.ev(`(location.hash = "#device", true)`);
+      await P.until(`!document.querySelector("#allow") && !/^Loading/.test(document.querySelector("#fleet").innerText)`, 20000);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("#allow")`, 20000);
+      const back = await seenNow(P);
+      ok(r.btn && /signed in to another account now, so the fleet you asked for couldn't be checked/.test(r.t) && !/doesn't show this browser/.test(r.t), "A-10: another account signed in before the check: the fleet asked for couldn't be checked, not \"doesn't show this browser\"", r);
+      ok(!back.btn && /can open your machines until/.test(back.t) && undo.test(back.t), "A-10: back with the first account, no reload: allowed, unconfirmed by the keys page, how to undo it", back);
+    }
+    keys.stop(true);
+    jsNow = js; service = null;
   }
   {
     // (a fork: this device pinned another hash at the head's seq; the page offers only Reset, which clears the pin)

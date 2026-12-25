@@ -19,6 +19,7 @@ function simply runs once with the defaults, as in Sage's text mode.
 
 import builtins
 import json
+import re
 
 _interacts = {}
 _next = [0]
@@ -39,7 +40,7 @@ class Control:
         self.default, self.label = default, label
 
     def __repr__(self):
-        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] != "kind"))
+        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] not in ("kind", "hex")))
 
     def spec(self):
         """The control's description sent to the page (kind, value, ...).
@@ -102,6 +103,28 @@ def _wide(n):
     return abs(int(n)) > 2**53
 
 
+def _snap(x, lo, step, hi):
+    """The number a page's range input shows for the number x: within [lo, hi], on the nearest step from lo (of two,
+    the greater), as the HTML standard sanitizes a range input's value; computed exactly on the decimals the page
+    writes for these floats (JavaScript's shortest, as repr's: 2^56 - 32 is 72057594037927900), then made a float.
+
+    EXAMPLES::
+
+        sage: from _interact import _snap  # sagebrush only
+        sage: _snap(5.0, 0.0, 2.0, 10.0), _snap(float(2^53 + 3), 0.0, 8.0, float(2^54)), _snap(11.0, 0.0, 3.0, 10.0)  # sagebrush only
+        (6.0, 9007199254741000.0, 9.0)
+        sage: _snap(float(2^56 - 31), 0.0, 64.0, float(2^57)) == 2^56 - 64  # sagebrush only
+        True
+    """
+    import math
+    from fractions import Fraction
+    if not (step > 0 and all(math.isfinite(t) for t in (x, lo, step, hi))):
+        return x
+    x, lo, step, hi = (Fraction(repr(float(t))) for t in (x, lo, step, hi))
+    y = lo + math.floor((min(max(x, lo), hi) - lo) / step + Fraction(1, 2)) * step
+    return float(y - step if y > hi and y - step >= lo else y)
+
+
 class _Slider(Control):
     """A slider as ipywidgets' IntSlider, FloatSlider or SelectionSlider
     (the base of Sage's slider).
@@ -156,8 +179,40 @@ class _Slider(Control):
         if self.values is not None:
             return self.values[int(v)]
         if self.ints:
-            return int(round(float(v)))
+            return self._exact(0, v, self.default)
         return float(v)
+
+    def _exact(self, i, v, default):
+        """An integer slider's value (end i of a range) for the page's number v: its exact default while it was never
+        moved and v is the page's drawing of it (its number, or that on the slider's steps: an unchanged slider,
+        which the page's numbers can't hold past 2^53), else v rounded to an integer.
+
+        EXAMPLES::
+
+            sage: from _interact import _Slider  # sagebrush only
+            sage: s = _Slider(0, 2^54, 8, 2^53 + 3)  # sagebrush only
+            sage: s.convert(float(2^53 + 3)), s.convert(2^53 + 8), s.convert(2^53 + 16), s.convert(2^53 + 8)  # sagebrush only
+            (9007199254740995, 9007199254740995, 9007199254741008, 9007199254741000)
+        """
+        moved = self.__dict__.setdefault("_moved", set())
+        if i not in moved and isinstance(default, int) and not isinstance(default, bool):
+            x = _num(default)
+            if _num(v) in (x, _snap(x, _num(self.vmin), _num(self.step), _num(self.vmax))):
+                return int(default)
+        moved.add(i)
+        return int(round(float(v)))
+
+    def _initial(self):
+        """The argument value before any change: an integer slider's exact default.
+
+        EXAMPLES::
+
+            sage: __import__('_interact')._Slider(0, 2^54, 1, 2^53 + 1)._initial()  # sagebrush only
+            9007199254740993
+        """
+        if self.values is None and self.ints:
+            return self._exact(0, _num(self.default), self.default)
+        return super()._initial()
 
 
 class _RangeSlider(_Slider):
@@ -195,8 +250,27 @@ class _RangeSlider(_Slider):
             sage: __import__('_interact')._RangeSlider(0, 10, 1, (2, 5)).convert([2, 6])  # sagebrush only
             (2, 6)
         """
-        conv = (lambda t: int(round(float(t)))) if self.ints else float
-        return (conv(v[0]), conv(v[1]))
+        if self.ints:
+            out = (self._exact(0, v[0], self.default[0]), self._exact(1, v[1], self.default[1]))
+            if out[0] > out[1]:
+                # (an end kept at its exact default past the other end, which the page drew at the same place (a step
+                # of 4: 5 drawn at 4, the other end moved to 4): the page's numbers, both ends then moved)
+                self._moved.update((0, 1))
+                out = (int(round(float(v[0]))), int(round(float(v[1]))))
+            return out
+        return (float(v[0]), float(v[1]))
+
+    def _initial(self):
+        """The argument value before any change: an integer range's exact default.
+
+        EXAMPLES::
+
+            sage: __import__('_interact')._RangeSlider(0, 2^54, 1, (2^53 + 1, 2^53 + 3))._initial()  # sagebrush only
+            (9007199254740993, 9007199254740995)
+        """
+        if self.ints:
+            return self.convert([_num(d) for d in self.default])
+        return super()._initial()
 
 
 class _Selector(Control):
@@ -324,8 +398,10 @@ class _ColorSelector(Control):
 
     def __init__(self, default="#1f77b4", label=None, widget=None, hide_box=False):
         from _graphics import to_color
+        # (a CSS color as given, a name as well as hex: the page draws any (web/color-picker.ts); else the default)
         c = to_color(default)
-        super().__init__(c if c.startswith("#") and len(c) == 7 else "#1f77b4", label)
+        css = isinstance(c, str) and (re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|(?:rgba?|hsla?)\([^()]*\)", c.strip()) is not None)
+        super().__init__(c.strip() if css else "#1f77b4", label)
 
 
 class _TextControl(Control):
@@ -367,7 +443,8 @@ class button(Control):
             sage: __import__('_interact').button('Go').spec()['text']  # sagebrush only
             'Go'
         """
-        return {"kind": "button", "value": 0, "text": self.text}
+        # (its clicks so far: 0 when drawn, the widget's count when lib/ipywidgets redraws it, so none is lost)
+        return {"kind": "button", "value": self.default if isinstance(self.default, int) else 0, "text": self.text}
 
     def convert(self, v):
         """The number of clicks.
@@ -426,6 +503,8 @@ def _ipy_abbreviate(default):
         step = default[2] if len(default) == 3 else None
         ints = all(isinstance(v, int) for v in default)
         mid = (a + b) // 2 if ints else (a + b) / 2
+        if step is not None and ints and step > 0:
+            mid = a + (mid - a) // step * step  # (as ipywidgets: (0, 10, 2) starts at 4, on a step)
         if step is not None and not ints:
             mid = a + round((mid - a) / step) * step
         return _Slider(a, b, step, mid)
@@ -535,6 +614,10 @@ class color_selector(_ColorSelector):
     def convert(self, v):
         return _si()._color_selector.convert(self, v)
 
+    def spec(self):
+        # (Sage's Color takes hex and names, not rgb() or hsl(): the page sends what is typed as #rrggbb)
+        return {**super().spec(), "hex": True}
+
 
 class text_control(_TextControl):
     """Static text among the controls, as Sage's: its argument is the text.
@@ -579,22 +662,61 @@ def _binding(f):
             [p.name for p in ps if p.kind in kinds and p.default is inspect.Parameter.empty])
 
 
+def _show_call(f, args, kwargs, own=False):
+    # f called: what it returns and the figures it leaves open shown, or its error, as ipywidgets' interact. (own: called
+    # amid a cell's code: only the figures f opened, and the cell's stay open, the current one current)
+    import sys
+    pyplot = sys.modules.get("matplotlib.pyplot") if own else None
+    if not hasattr(pyplot, "_flush_figures"):
+        pyplot = None
+    keep, current = (list(pyplot._figs), pyplot._cur[0]) if pyplot is not None else ((), None)
+    if pyplot is not None:
+        pyplot._cur[0] = None
+    try:
+        result = f(*args, **kwargs)
+        if result is not None:
+            from _graphics import host_display
+            if not host_display(result):
+                print(result)
+        plt = sys.modules.get("matplotlib.pyplot")
+        if plt is not None and hasattr(plt, "_flush_figures"):
+            plt._flush_figures(keep)
+    except Exception as err:
+        import traceback
+        traceback.print_exception(err)
+    finally:
+        if current is not None and current in pyplot._figs:
+            pyplot._cur[0] = current
+
+
 class _Interact:
+    drawn = False  # (the host draws its controls, and so has an area for its output)
+
     def __init__(self, f, controls, positional=()):
         self.f, self.controls, self.positional = f, controls, list(positional)
 
-    def run(self, values):
+    def run(self, values, partial=False):
         """Run the function with the given control values.
 
         EXAMPLES::
 
             sage: from _interact import _interacts  # sagebrush only
         """
+        # The fallback sends just the edit. A widget owns its live value, so leave
+        # omitted widgets out of the update. Abbreviations have no widget of
+        # their own: keep their last input here for the function's other arguments.
+        widgets = getattr(self.f, "__sb_widgets__", ()) if partial else ()
+        if partial:
+            previous = getattr(self, "_inputs", {})
+            values = {**previous, **values}
         # (a text control is an argument when it is Sage's text_control;
         # before any change, each control's own default)
         try:
             kwargs = {name: c.convert(values[name]) if name in values else c._initial()
-                      for name, c in self.controls.items() if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+                      for name, c in self.controls.items() if name in values or name not in widgets
+                      if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+            if partial:
+                self._inputs = {n: values[n] for n in kwargs if n in values and n not in widgets}
         except Exception as err:
             # (a control's value that can't be made, as an empty input box:
             # its error shown, and the function not run, as in Sage)
@@ -602,19 +724,7 @@ class _Interact:
             traceback.print_exception(err)
             return
         args = [kwargs.pop(name) for name in self.positional if name in kwargs]
-        try:
-            result = self.f(*args, **kwargs)
-            if result is not None:  # as ipywidgets' interact: show what it returns
-                from _graphics import host_display
-                if not host_display(result):
-                    print(result)
-            import sys
-            pyplot = sys.modules.get("matplotlib.pyplot")
-            if pyplot is not None and hasattr(pyplot, "_flush_figures"):
-                pyplot._flush_figures()
-        except Exception as err:
-            import traceback
-            traceback.print_exception(err)
+        _show_call(self.f, args, kwargs)
 
 
 class fixed:
@@ -668,14 +778,17 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     if f is None:
         return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
     make = _abbrev or _sage_control
-    names, defaults = _signature_defaults(f)
-    positional, required = _binding(f)
+    # (the function whose parameters these are, when f wraps it: lib/ipywidgets' interact of a widget sets
+    # __sb_params__ on its wrapper; an attribute, not a parameter, so every name stays a control's)
+    sig = getattr(f, "__sb_params__", None) or f
+    names, defaults = _signature_defaults(sig)
+    positional, required = _binding(sig)
     if _abbrev is not None and positional:
         # (as ipywidgets: a positional-only parameter gets no control and is not passed, so the function runs with
         # its own default; a control given for one is passed by keyword only to a function taking **kwargs)
         import inspect
         try:
-            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(f).parameters.values())
+            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(sig).parameters.values())
         except (TypeError, ValueError):
             varkw = False
         names = [n for n in names if n not in positional]
@@ -713,6 +826,9 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         s["label"] = c.label if c.label is not None else name
+        # (the boxes it is in (ipywidgets' HBox, VBox, GridBox): how the page lays it out with the others)
+        if getattr(c, "box", None):
+            s["box"] = c.box
         # (an integer slider's default past 2^53: its exact digits too, as the function gets it, for the Jupyter
         # kernel's note; the page's numbers stay floats. Only this module's sliders are asked their value here: another
         # Control's conversion runs once, when the function runs)
@@ -726,6 +842,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     # defaults, as Sage does on the command line
     host = getattr(builtins, "__pyjs_host__", None)
     if host is not None and host("interact", json.dumps(spec)):
+        it.drawn = True
         builtins.__pyjs_host__("target", iid)
         try:
             it.run({})
@@ -736,7 +853,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     return f
 
 
-def _update(iid, values_json):
+def _update(iid, values_json, partial=False):
     """Called by the host when a control changes."""
     it = _interacts.get(iid)
     if it is None:
@@ -744,6 +861,9 @@ def _update(iid, values_json):
         return
     builtins.__pyjs_host__("target", iid)
     try:
-        it.run(json.loads(values_json))
+        values = json.loads(values_json)
+        # (which options each selection was drawn with: ipywidgets drops a choice made among options since replaced)
+        it.revs = values.pop("$rev", None) or {}
+        it.run(values, partial)
     finally:
         builtins.__pyjs_host__("target", None)

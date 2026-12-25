@@ -9,8 +9,9 @@
 // ciphertext before decrypting a byte, and an old archive can't be relabelled as a new one.
 import * as age from "age-encryption";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { writeAll } from "../write-all.ts";
 
 export class BackupError extends Error {}
 
@@ -45,7 +46,7 @@ export const keyFileText = (k: BackupKey) => `# sagebrush-server backup key: it 
 export function writeKeyFile(path: string, k: BackupKey) {
   const fd = openSync(path, "wx", 0o600);
   try {
-    writeSync(fd, keyFileText(k));
+    writeAll(fd, keyFileText(k));
     fsyncSync(fd);
   } finally {
     closeSync(fd);

@@ -84,12 +84,12 @@ check(res.maxRSS > 0 && res.maxRSS < 96 * 1024, `jcs: 16 MiB of U+0001 refused b
   check(P.shapeMismatch(page, by("pull", "a page")) === null && P.shapeMismatch({ ...page, items: [] }, by("pull", "a page")) === null, "shapes: a page (and an empty one) matches, null chains too");
   check(/snapshot: not in the shape/.test(P.shapeMismatch({ ...page, snapshot: { at_seq: 1 } }, by("pull", "a page")) ?? ""), "shapes: a page with a snapshot key is refused");
   check(/items\[0\]\.device: missing/.test(P.shapeMismatch({ ...page, items: [{ ...page.items[0], device: undefined }].map(({ device, ...x }) => x) }, by("pull", "a page")) ?? ""), "shapes: an item without its device is refused");
-  // (daybreak4's item 4 review: a value of the wrong named type, a map's value of the wrong type, and a non-array
+  // (the hardening review's item 4 review: a value of the wrong named type, a map's value of the wrong type, and a non-array
   // where the shape is an array are each refused, so each of those three guards has a fixture that fails without it)
   check(/\$\.req: not number/.test(P.shapeMismatch({ ...ack, req: "3" }, by("batch", "a new patch")) ?? ""), "shapes: a req that is a string, not a number, is refused");
   check(/resent\.0{11}_c: not number/.test(P.shapeMismatch({ t: "ack", req: 4, batch: { new: 0, resent: { ["0".repeat(11) + "_c"]: "2" }, head } }, by("batch", "every patch a resend")) ?? ""), "shapes: a resent map's value that is a string, not a number, is refused");
   check(/\$\.items: not an array/.test(P.shapeMismatch({ ...page, items: { 0: page.items[0] } }, by("pull", "a page")) ?? ""), "shapes: items as an object, not an array, is refused");
-  // (astra's item 4 review: A2, a map's later value of the wrong type after valid ones; A1, a frame's own extra key that
+  // (the correctness review's item 4 review: A2, a map's later value of the wrong type after valid ones; A1, a frame's own extra key that
   // Object.prototype also has, from JSON as a peer would send it, is not in the shape; a shape's required key is the
   // frame's own; a shape naming a prototype property names no type)
   const ids = ["0".repeat(11) + "_a", "0".repeat(11) + "_b", "0".repeat(11) + "_c"];
@@ -109,7 +109,7 @@ check(res.maxRSS > 0 && res.maxRSS < 96 * 1024, `jcs: 16 MiB of U+0001 refused b
   check(P.shapeMismatch(ep, by("batch", "another epoch")) === null && P.shapeMismatch(ep, by("pull", "another epoch")) === null, "shapes: the cleared history's refusal matches, for batch and pull");
   check(/code: not "stale_epoch"/.test(P.shapeMismatch(ep, by("doc_claim", "another epoch")) ?? ""), "shapes: a claim's other epoch is stale_epoch, not epoch");
 }
-// ---- a refusal with a code this build doesn't know fails closed: "invalid", final, its code kept (daybreak3's U2)
+// ---- a refusal with a code this build doesn't know fails closed: "invalid", final, its code kept (the hardening review's U2)
 {
   const J = JSON.stringify;
   check(J([...R.CODES].sort()) === J([...new Set(R.CODES)].sort()) && R.CODES.length === 20 && R.isCode("unavailable") && R.isCode("stale_build") && R.isCode("floor_refresh") && !R.isCode("brand_new") && !R.isCode(5), "protocol.ts's CODES at runtime, and isCode");
@@ -401,7 +401,7 @@ throwsCode(() => P.jcs("é".repeat(10), 21), "limit", "jcs: two-byte characters 
   for (let i = 0; i < P.DOC_LIMITS.jcsDepth + 2; i++) deep = [deep];
   throwsCode(() => P.lreEncode(S.notebook, { type: "cell", id: "c", x: deep }), "limit", "lre encode: too deep");
 
-  // (astra's CORR-175-1: "__proto__", an ordinary JSON key, is kept as an own data property at every level, on the way out
+  // (the correctness review's CORR-175-1: "__proto__", an ordinary JSON key, is kept as an own data property at every level, on the way out
   // and on the way in, and never becomes a prototype; constructor and prototype are the controls)
   {
   try {
@@ -425,7 +425,7 @@ throwsCode(() => P.jcs("é".repeat(10), 21), "limit", "jcs: two-byte characters 
     check(false, `CORR-175-1 (__proto__): threw: ${e?.message ?? e}`);
   }
   }
-  // (daybreak3's LIMIT-2C1-2: a sparse array is no JSON value: refused on the way out and on the way in, never encoded or
+  // (the hardening review's LIMIT-2C1-2: a sparse array is no JSON value: refused on the way out and on the way in, never encoded or
   // skipped; a dense array with explicit nulls is lossless through the wire)
   {
   try {
@@ -448,7 +448,7 @@ throwsCode(() => P.jcs("é".repeat(10), 21), "limit", "jcs: two-byte characters 
     check(false, `LIMIT-2C1-2 (sparse arrays): threw: ${e?.message ?? e}`);
   }
   }
-  // (daybreak3's LIMIT-2C1-1, the maximum fixtures: a NUL-key-heavy record at the 256 KiB inline patch bound and a
+  // (the hardening review's LIMIT-2C1-1, the maximum fixtures: a NUL-key-heavy record at the 256 KiB inline patch bound and a
   // sidecar-heavy board at the 1 MiB batch bound.  Each: exact round trips (the wire, and the pinned codec from nothing);
   // its encoded size exactly the predicted expansion of its own JSON; and where it falls against the bounds and F8's
   // charge, measured on the ENCODED record (lreEncodedBytes), which is what every bound and charge counts)

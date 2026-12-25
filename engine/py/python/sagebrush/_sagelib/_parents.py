@@ -44,6 +44,7 @@ EXAMPLES::
 """
 
 import operator as _op
+from fractions import Fraction as _Fraction
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -187,6 +188,175 @@ def parent_of(x):
         except TypeError:
             pass
     return T
+
+
+def _in_one_parent(a, b):
+    """a and b in one parent where one's coerces into the other's: 1/10 and
+    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
+    P, Q = parent_of(a), parent_of(b)
+    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
+        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
+        # the two values' own comparison decides then)
+        try:
+            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
+                return Q(a), b
+            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
+                return a, P(b)
+        except (TypeError, ValueError, NotImplementedError):
+            pass
+    return a, b
+
+
+def _same_value(a, b):
+    """Whether two values or units of factorizations are equal."""
+    try:
+        a, b = _in_one_parent(a, b)
+        return bool(a == b)
+    except NotImplementedError:
+        # (a number field, or polynomials over one, with real numbers: no
+        # common parent yet.  A rational number is compared as one)
+        QQ = _ZZ[0].fraction_field()
+        try:
+            return bool((a if isinstance(a, float) else QQ(a)) == (b if isinstance(b, float) else QQ(b)))
+        except (TypeError, ValueError):
+            pass
+        raise
+
+
+class FactorizationOrder:
+    """Sage's comparison of two factorizations, for the classes that are
+    lists of (factor, exponent) pairs with a unit and value(): by the values,
+    then by the units, then by the lists.  What isn't such a factorization,
+    a list too, is never equal to one and has no order with one.
+
+    EXAMPLES::
+
+        sage: factor(12) == factor(12), factor(12) == list(factor(12)), factor(12.0) == factor(12)
+        (True, False, False)
+        sage: factor(7) < factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
+        (True, [1, 2.50000000000000, 3.00000000000000])
+        sage: factor(12) < [(13, 1)]
+        Traceback (most recent call last):
+        ...
+        TypeError: '<' not supported between instances of 'Factorization' and 'list'
+    """
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if not issubclass(type(other), FactorizationOrder):
+            # (not NotImplemented for a list: its own comparison would answer)
+            return False if issubclass(type(other), list) else NotImplemented
+        # (all three must agree; the values, the most work, last)
+        if not list.__eq__(self, other):
+            return False
+        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    __hash__ = None
+
+    def _ordered(self, other, op, sign):
+        if not issubclass(type(other), FactorizationOrder):
+            raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+                sign, type(self).__name__, type(other).__name__))
+        a, b = self.value(), other.value()
+        if _same_value(a, b):
+            a, b = self.unit(), other.unit()
+            if _same_value(a, b):
+                return op(list(self), list(other))
+        a, b = _in_one_parent(a, b)
+        try:
+            return op(a, b)
+        except (AttributeError, NotImplementedError):
+            pass  # (values without an order here, such as polynomials over a number field)
+        raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+            sign, type(a).__name__, type(b).__name__))
+
+    def __lt__(self, other):
+        return self._ordered(other, _op.lt, "<")
+
+    def __le__(self, other):
+        return self._ordered(other, _op.le, "<=")
+
+    def __gt__(self, other):
+        return self._ordered(other, _op.gt, ">")
+
+    def __ge__(self, other):
+        return self._ordered(other, _op.ge, ">=")
+
+
+# an order's operator, as it is written
+SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
+
+
+def is_exact_number(x):
+    """Whether x is an integer or a rational number, which every ring of characteristic 0 (an integer: every
+    ring) takes by coercion."""
+    return issubclass(type(x), (int, _Fraction))
+
+
+def order_methods():
+    """__lt__, __le__, __gt__ and __ge__ of a class that answers all four in _order(other, op)."""
+    return (lambda self, other: self._order(other, _op.lt), lambda self, other: self._order(other, _op.le),
+            lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
+
+
+def coefficient_index(i):
+    """i as the exponent of a coefficient: an integer, or what stands for one (4/2, an element of Zmod(n)), as in
+    Sage.  Anything else is a TypeError: a polynomial, which can be compared with 0 too, is no exponent.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]; f = t^2 + 3*t; f[1], f[4/2], f[-1], f[5]
+        (3, 1, 0, 0)
+        sage: f[t]
+        Traceback (most recent call last):
+        ...
+        TypeError: 'Polynomial' object cannot be interpreted as an integer
+    """
+    if type(i).__name__ == "Expression":
+        from sage_all import ZZ
+        return int(ZZ(i))
+    return i if issubclass(type(i), int) else _op.index(i)
+
+
+def polynomial_order(a, b, op):
+    """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
+    them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the
+    first coefficients that differ decide, from the leading one down.
+
+    EXAMPLES::
+
+        sage: import operator; from _parents import polynomial_order
+        sage: polynomial_order([5, 1], [0, 0, 1], operator.lt), polynomial_order([], [-1], operator.lt)
+        (True, False)
+    """
+    if len(a) <= 1 and len(b) <= 1:
+        return bool(op(a[0] if a else 0, b[0] if b else 0))
+    if len(a) != len(b):
+        return op(len(a), len(b))
+    strict, weak = (_op.lt, _op.le) if op in (_op.lt, _op.le) else (_op.gt, _op.ge)
+    for x, y in zip(reversed(a), reversed(b)):
+        if x == y:
+            continue
+        if strict(x, y):
+            return True
+        if not weak(x, y):
+            return False
+    return op is weak
+
+
+def complex_order(a, b, op):
+    """op of two complex numbers given as (real part, imaginary part): the real parts decide, then the
+    imaginary parts, as in Sage.  A NaN that is reached is neither smaller, equal nor larger."""
+    for x, y in zip(a, b):
+        if x != x or y != y:
+            return False
+        if x != y:
+            return bool(op(x, y))
+    return op in (_op.le, _op.ge)
 
 
 class SetPythonType:
@@ -443,7 +613,380 @@ class Action:
 
 # ------------------------------------------------------------------ parents
 
-class Parent:
+class ParentMethods:
+    """Sage's generic parent methods, as defaults for every parent: Parent
+    and the families not yet migrated onto the model (design section 9) take
+    them as their last base class, so a family's own method always wins.
+
+    Each default is derived from what a family already has: its conversion
+    (`self(x)`), `characteristic()`, `is_field()`, `order()`, `gen()`,
+    `base_ring()`, `prec()`.  Coercion between parents not yet on the model is
+    read from their arithmetic: S coerces into self when an element of self
+    plus one of S lands in self, the legacy cross-family rule.
+
+    EXAMPLES::
+
+        sage: [(R.is_exact(), R.zero(), R.one(), R.cardinality()) for R in [GF(5), RDF]]
+        [(True, 0, 1, 5), (False, 0.0, 1.0, +Infinity)]
+        sage: GF(5)['x'].is_integral_domain(), Zmod(6)['x'].is_integral_domain()
+        (True, False)
+        sage: RDF.has_coerce_map_from(QQ), QQ['x'].has_coerce_map_from(RDF)
+        (True, False)
+    """
+
+    def _own_(self, name):
+        """Whether the family itself (not these defaults) defines name."""
+        for k in type(self).__mro__:
+            if k is ParentMethods:
+                return False
+            if name in k.__dict__:
+                return True
+        return False
+
+    def is_exact(self):
+        """Whether elements are exact: a floating-point field isn't, and a ring over a base
+        ring (RR['x,y'], CC['x']) is exact when its base ring is.
+
+        EXAMPLES::
+
+            sage: RR['x,y'].is_exact(), CC['x'].is_exact(), QQ['x,y'].is_exact()
+            (False, False, True)
+        """
+        if self._own_("prec") or self._own_("precision"):
+            return False
+        B = self.base_ring()
+        if B is not self and B != self:
+            f = getattr(B, "is_exact", None)
+            if f is None:
+                raise NotImplementedError("whether %s is exact is not known in sagebrush yet" % (self,))
+            return f()
+        return True
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
+
+    def cardinality(self):
+        if self._own_("order"):
+            return self.order()
+        from _sage_expr import Infinity
+        if self.characteristic() == 0:
+            return Infinity
+        B = self.base_ring() if self._own_("base_ring") else self
+        if B is not self and B != self:
+            return Infinity   # a polynomial, series or fraction ring over a finite ring
+        raise NotImplementedError("the cardinality of %s is not available in sagebrush yet" % (self,))
+
+    def order(self):
+        return self.cardinality()
+
+    def is_finite(self):
+        if self.characteristic() == 0:
+            return False
+        B = self.base_ring()
+        if B is not self and B != self and not self.is_field():
+            return False   # a polynomial or series ring over a nonzero ring
+        from _sage_expr import Infinity
+        return self.cardinality() is not Infinity
+
+    def _real_or_complex_(self):
+        """'real' or 'complex' for a family of floating-point fields (RR,
+        RealField(p), CC, ComplexField(p), RDF, CDF), else None: until M3 puts
+        them on the model, not all of them say their characteristic."""
+        if not (self._own_("prec") or self._own_("precision")):
+            return None
+        s = str(self)
+        if s.startswith(("Real Field", "Real Double Field")):
+            return "real"
+        if s.startswith(("Complex Field", "Complex Double Field")):
+            return "complex"
+        return None
+
+    def characteristic(self):
+        if self._real_or_complex_():
+            return 0
+        B = self.base_ring()
+        if B is not self and B != self:
+            return B.characteristic()
+        raise NotImplementedError("the characteristic of %s is not available in sagebrush yet" % (self,))
+
+    def is_field(self, proof=True):
+        if self._real_or_complex_():
+            return True
+        raise NotImplementedError("whether %s is a field is not available in sagebrush yet" % (self,))
+
+    def gens(self):
+        if self._own_("gen"):
+            return (self.gen(),)
+        return (self.one(),)
+
+    def ngens(self):
+        return len(self.gens())
+
+    def base_ring(self):
+        if self._own_("prime_subfield"):
+            try:
+                return self.prime_subfield()   # GF(p^n) is a vector space over GF(p)
+            except Exception:
+                pass
+        if self._real_or_complex_() == "complex" and str(self).startswith("Complex Field"):
+            from _sage_real import RealField
+            return RealField(self.prec())      # ComplexField(p) over RealField(p); CDF is its own
+        return self
+
+    def is_integral_domain(self, proof=True):
+        if self.is_field():
+            return True
+        if self.is_finite():
+            return False   # a finite domain is a field
+        B = self.base_ring()
+        if B is not self and B != self:
+            return B.is_integral_domain()
+        return True
+
+    def _all_names_(self):
+        """The generator names a parent gives itself (its variables, or a field's generator)."""
+        for m in ("variable_names", "variable_name"):
+            if self._own_(m):
+                try:
+                    v = getattr(self, m)()
+                    return tuple(v) if isinstance(v, (tuple, list)) else (v,)
+                except Exception:
+                    pass
+        return ()
+
+    def _floating_prec_(self):
+        """The precision of a floating-point field (RR, RealField(p), CC, ComplexField(p), RDF, CDF), else None."""
+        if not self._real_or_complex_():
+            return None
+        for m in ("prec", "precision"):
+            try:
+                return int(getattr(self, m)())
+            except Exception:
+                pass
+        return None
+
+    def _variable_names_(self):
+        """The names of a ring in variables: a polynomial, series, Laurent series or fraction ring
+        (not a field whose generator is algebraic: GF(9, 'a'), a number field, CC's I)."""
+        if type(self).__name__ in ("FiniteField_ext", "NumberField_absolute") or self._real_or_complex_():
+            return ()
+        return self._all_names_()
+
+    def has_coerce_map_from(self, S):
+        """Whether S coerces into this parent, by rules that hold for every
+        ring until its family is on the model (design section 9): each rule
+        either decides or passes, and what no rule decides is refused, never
+        guessed (an error saying so).
+
+        EXAMPLES::
+
+            sage: GF(5)['x'].has_coerce_map_from(ZZ['x']), GF(5)['x'].has_coerce_map_from(GF(3))
+            (True, False)
+            sage: RR.has_coerce_map_from(float), RealField(100).has_coerce_map_from(float)
+            (True, False)
+
+        Where Sage 10.10 is wrong, this differs on purpose: QQ has no ring map into
+        characteristic 5, so it doesn't coerce into GF(5)(x) (Sage says True)::
+
+            sage: GF(5)['x'].fraction_field().has_coerce_map_from(QQ)  # sagebrush only
+            False
+        """
+        S = _as_parent(S)
+        if S is self:
+            return True
+        try:
+            if type(S) is type(self) and S == self and repr(S) == repr(self):
+                return True
+        except Exception:
+            pass
+        # Python's types: int and bool into every ring; float and complex only into the
+        # floating-point fields of at most 53 bits (complex into the complex ones)
+        if isinstance(S, type):
+            if S is int or S is bool:
+                return True
+            if S is float or S is complex:
+                p = self._floating_prec_()
+                if p is not None:
+                    return p <= 53 and (S is float or self._real_or_complex_() == "complex")
+                if any(isinstance(B, ParentMethods) and B._floating_prec_() is not None for B in _base_chain_(self)):
+                    raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (_name(S), _name(self)))
+                return False
+            return False
+        if S is _ZZ[0]:
+            return True
+        # characteristic c > 0 only into a characteristic d dividing it (Zmod(10) into GF(5)['x'],
+        # not GF(3) into GF(5)); characteristic 0 into d > 0 only when built on ZZ (ZZ['x'] into
+        # GF(5)['x']; QQ has no ring map into GF(5)(x), where Sage 10.10 says it coerces: a
+        # documented divergence); inexact never into exact
+        try:
+            c, d = S.characteristic(), self.characteristic()
+            if c != 0 and (d == 0 or c % d != 0):
+                return False
+            if c == 0 and d != 0 and not _on_zz_(S):
+                return False
+        except Exception:
+            pass
+        try:
+            if self.is_exact() and not S.is_exact():
+                return False
+        except Exception:
+            pass
+        # a power or Laurent series ring goes only into series rings: its elements are not
+        # polynomials or fractions, whatever the variable names
+        if isinstance(S, ParentMethods) and S._own_("default_prec") and not self._own_("default_prec"):
+            return False
+        # a ring's base ring, or a fraction field's ring, is inside it
+        B = self.base_ring()
+        if B is not self and B != self and _decides_(B, S):
+            return True
+        if self._own_("ring"):
+            if _decides_(self.ring(), S):
+                return True
+        # an exact algebraic field into the floating-point fields: AA, or a number field
+        # embedded in the reals, into real and complex ones; QQbar, or one embedded off the
+        # real line, into complex ones; a number field without an embedding into none
+        if self._floating_prec_() is not None:
+            # another floating-point field: one of at least this precision, a real one into a
+            # real or complex one, a complex one only into a complex one; an interval field
+            # into none (its elements are intervals, not numbers)
+            if isinstance(S, ParentMethods) and S._floating_prec_() is not None:
+                return S._floating_prec_() >= self._floating_prec_() and (
+                    S._real_or_complex_() == "real" or self._real_or_complex_() == "complex")
+            if str(S).startswith(("Real Interval Field", "Complex Interval Field")):
+                return False
+            t = type(S).__name__
+            real = None
+            if t == "_AlgebraicRealField":
+                real = True
+            elif t == "_AlgebraicField":
+                real = False
+            elif t == "NumberField_absolute":
+                emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
+                if emb is None and n is None:
+                    return False
+                real = (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+            if real is not None:
+                return real or self._real_or_complex_() == "complex"
+            # a ring in variables (polynomials, series, rational functions) or the symbolic
+            # ring: its elements are not numbers, so it goes into no floating-point field
+            if str(S) == "Symbolic Ring" or _in_variables_(S):
+                return False
+        if isinstance(S, Parent):
+            # QQ: into a field of characteristic 0 (a ring that isn't a field took it through its base)
+            return self.is_field() and self.characteristic() == 0
+        # a field goes into a ring that isn't one only through its base ring (declined above)
+        try:
+            if S.is_field() and not self.is_field():
+                return False
+        except Exception:
+            pass
+        # rings in variables: S's variables among ours and S's base ring into ours
+        theirs, mine = _variable_names_(S), _variable_names_(self)
+        if theirs:
+            if not mine or not set(theirs) <= set(mine):
+                return False
+            return bool(_decides_(B, S.base_ring()))
+        names_s, names_self = _all_names_(S), _all_names_(self)
+        if names_s and names_self and not set(names_s) <= set(names_self):
+            return False
+        raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (_name(S), _name(self)))
+
+    def coerce(self, x):
+        """x as an element of this parent, when its parent coerces in (else TypeError).
+
+        Where Sage 10.10 raises, this differs: GF(5) and Zmod(5) are one parent in
+        sagebrush until their family is on the model (M5), and the value is right::
+
+            sage: Zmod(5).coerce(GF(5)(2))  # sagebrush only
+            2
+        """
+        S = parent_of(x)
+        if S is self:
+            return x
+        if not self.has_coerce_map_from(S):
+            raise TypeError("no canonical coercion from %s to %s" % (_name(S), _name(self)))
+        return self(x)
+
+    def convert_map_from(self, S):
+        return Map(_as_parent(S), self, lambda x: self(x), kind="Conversion map")
+
+
+def _all_names_(P):
+    return P._all_names_() if isinstance(P, ParentMethods) else ()
+
+
+def _variable_names_(P):
+    return P._variable_names_() if isinstance(P, ParentMethods) else ()
+
+
+def _in_variables_(P):
+    """Whether P is a ring in variables: a polynomial, series, Laurent series or fraction ring,
+    by its parent defaults or, for a family not yet on them, by the names it gives itself (a
+    field with a named algebraic generator was decided before this is asked)."""
+    if isinstance(P, ParentMethods) and P._variable_names_():
+        return True
+    # a fraction field is in its ring's variables (the multivariate one names none itself)
+    f = getattr(P, "ring", None)
+    if callable(f):
+        try:
+            R = f()
+            if R is not P and _in_variables_(R):
+                return True
+        except Exception:
+            pass
+    if isinstance(P, ParentMethods):
+        return False
+    for m in ("variable_names", "variable_name"):
+        f = getattr(P, m, None)
+        if callable(f):
+            try:
+                if f():
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def _base_chain_(P):
+    """P's base rings, innermost last (a polynomial or series ring over a ring over ...)."""
+    out = []
+    while True:
+        try:
+            B = P.base_ring()
+        except Exception:
+            return out
+        if B is P or B == P or len(out) > 20:
+            return out
+        out.append(B)
+        P = B
+
+
+def _decides_(R, S):
+    """R.has_coerce_map_from(S) as True or False, an undecided answer as False (for a rule that
+    only needs a sufficient condition)."""
+    try:
+        return bool(R.has_coerce_map_from(S))
+    except NotImplementedError:
+        return False
+
+
+def _on_zz_(S):
+    """Whether S is ZZ or a polynomial-like ring built on ZZ (it then goes into every characteristic)."""
+    if S is _ZZ[0]:
+        return True
+    try:
+        if S.is_field():
+            return False
+        B = S.base_ring()
+    except Exception:
+        return False
+    return B is not S and B != S and _on_zz_(B)
+
+
+class Parent(ParentMethods):
     """A set with structure, whose elements know it (design section 3).
 
     The coercion data, everything discovery reads (`_coerce_map_from_`, the

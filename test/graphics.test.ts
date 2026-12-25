@@ -91,8 +91,8 @@ def e(x=(1, 9)): print('e', x)
   const want = [
     "a 5",
     "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 1.0, 'value': 5.0, 'ints': True}}",
-    "b 5",
-    "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 2.0, 'value': 5.0, 'ints': True}}",
+    "b 4",
+    "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 2.0, 'value': 4.0, 'ints': True}}",
     "c 0.5",
     "{'x': {'kind': 'slider', 'min': 0.0, 'max': 1.0, 'step': 0.01, 'value': 0.5, 'ints': False}}",
     "d 0.5",
@@ -100,10 +100,137 @@ def e(x=(1, 9)): print('e', x)
     "e 5",
   ].join("\n") + "\n";
   assert.equal(cli("-c", prog("from ipywidgets import interact")), want);
-  // (Sage's: a stepped slider starts at the middle's step below, 4 for
-  // (0, 10, 2), and a float slider's step is 0.1)
-  const sage = want.replace("b 5", "b 4").replace("'step': 2.0, 'value': 5.0", "'step': 2.0, 'value': 4.0").replace("'step': 0.01", "'step': 0.1");
+  // (a stepped slider starts at the middle's step below, 4 for (0, 10, 2), in both, as ipywidgets 8.1.9's; Sage's
+  // float slider's step is 0.1)
+  const sage = want.replace("'step': 0.01", "'step': 0.1");
   assert.equal(cli("--sage", "-c", prog("")), sage);
+});
+
+test("interact: an ipywidgets integer slider passes its exact default past 2^53 (#6169)", () => {
+  // (as ipywidgets: an IntSlider's value is an exact int; the page's numbers are doubles, so its unchanged value, sent
+  // back as the default's double, is the exact default too, while a moved one is the page's number rounded)
+  const out = cli("-c", `from ipywidgets import interact, IntSlider, IntRangeSlider
+import _interact
+def last(k): return _interact._interacts[max(_interact._interacts)].controls[k]
+@interact(n=IntSlider(value=2**53 + 1, min=0, max=2**54))
+def f(n): print(repr(n))
+c = last('n')
+print(c.convert(float(2**53 + 1)), c.convert(9007199254740992), c.convert(1152921504606847000), c.convert(4.6))
+@interact(n=IntRangeSlider(value=(2**53 + 1, 2**53 + 3), min=0, max=2**54))
+def g(n): print(repr(n))
+c = last('n')
+print(c.convert([float(2**53 + 1), 9007199254741000]))
+@interact(n=IntRangeSlider(value=(2**53 + 1, 2**53 + 3), min=0, max=2**54))
+def g2(n): pass
+print(last('n').convert([2.4, float(2**53 + 3)]))
+@interact(n=2**53 + 1)
+def h(n): print(repr(n))
+@interact(n=-2**53 - 1)
+def h2(n): print(repr(n))
+@interact(n=(1, 2**54 + 2))
+def k(n): print(repr(n))
+def m(n=2**53 + 1): print(repr(n))
+interact(m, n=(0, 2**54))
+@interact(n=IntSlider(value=7, min=0, max=10))
+def small(n): print(repr(n))
+print(last('n').convert(3.0), last('n').convert(7))
+@interact(x=(0.0, 1.0))
+def fl(x=0.3): print(repr(x))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "9007199254740993",
+    "9007199254740993 9007199254740993 1152921504606846976 5",
+    "(9007199254740993, 9007199254740995)",
+    "(9007199254740993, 9007199254741000)",
+    "(2, 9007199254740995)",
+    "9007199254740993",
+    "-9007199254740993",
+    "9007199254740993",
+    "9007199254740993",
+    "7",
+    "3 7",
+    "0.3",
+  ]);
+});
+
+test("interact: an ipywidgets slider past 2^53 as the page draws and moves it, and its ends, steps and types as ipywidgets 8.1.9's (#6169)", () => {
+  // (the page sends every control's value on each change: an untouched slider's is its default's double, or that on
+  // the slider's steps, as the browser draws it (a range's other end always so); once moved, the page's number is the
+  // value, even back where it started; N = 2^53)
+  const out = cli("-c", `from ipywidgets import interact, IntSlider, IntRangeSlider, FloatRangeSlider
+import _interact
+from decimal import Decimal
+N = 2**53
+def f(**kw): print(*(repr(kw[k]) for k in sorted(kw)))
+def edit(**values): _interact._interacts[max(_interact._interacts)].run(values)
+interact(f, n=IntSlider(value=N + 1, min=0, max=2 * N, step=8))
+edit(n=N + 8); edit(n=N)
+interact(f, c=True, n=IntSlider(value=N + 3, min=0, max=2 * N, step=8))
+edit(c=False, n=N + 8); edit(c=True, n=N + 8); edit(c=True, n=N + 16); edit(c=True, n=N + 8)
+interact(f, n=IntRangeSlider(value=(N + 3, N + 11), min=0, max=2 * N, step=8))
+edit(n=[N + 8, N + 24]); edit(n=[N + 8, N + 16])
+interact(f, n=IntRangeSlider(value=(N - 2, N + 1), min=0, max=N))
+interact(f, n=IntRangeSlider(value=(-5, 20), min=0, max=10))
+interact(f, n=FloatRangeSlider(value=(N + 1, N + 3), min=0, max=2 * N, step=1))
+interact(f, n=FloatRangeSlider())
+interact(f, n=IntRangeSlider(value=(N + 1, N + 3), min=0, max=2 * N, step=1.5))
+interact(f, n=IntRangeSlider(value=(Decimal(N + 1), Decimal(N + 3)), min=0, max=2 * N))
+interact(f, n=(N, N + 2, 2))
+interact(f, n=(0, 9, 2))
+interact(f, n=(-5, 4, 3))
+interact(f, n=IntRangeSlider(value=(5, 7), min=0, max=16, step=4))
+edit(n=[4, 4]); edit(n=[4, 8])
+interact(f, n=IntRangeSlider(value=("2", "4"), min=0, max=10))
+interact(f, n=FloatRangeSlider(value=("2.5", "4.5"), min=0, max=10, step=0.5))
+M = 2**56
+interact(f, c=True, n=IntSlider(value=M - 31, min=0, max=2 * M, step=64))
+edit(c=False, n=72057594037927870)
+`);
+  const N = 2n ** 53n, s = (k: bigint) => String(N + k);
+  assert.deepEqual(out.trim().split("\n"), [
+    s(1n), s(8n), s(0n),
+    "True " + s(3n), "False " + s(3n), "True " + s(3n), "True " + s(16n), "True " + s(8n),
+    `(${s(3n)}, ${s(11n)})`, `(${s(3n)}, ${s(24n)})`, `(${s(3n)}, ${s(16n)})`,
+    `(${s(-2n)}, ${s(0n)})`,
+    "(0, 10)",
+    "(9007199254740992.0, 9007199254740996.0)",
+    "(25.0, 75.0)",
+    `(${s(1n)}, ${s(3n)})`,
+    `(${s(1n)}, ${s(3n)})`,
+    s(0n),
+    "4",
+    "-2",
+    // (a range of step 4 drawn at (4, 8), its upper end moved down to 4: the page's (4, 4), never (5, 4))
+    "(5, 7)", "(4, 4)", "(4, 8)",
+    // (strings made numbers, as ipywidgets' CInt and CFloat)
+    "(2, 4)", "(2.5, 4.5)",
+    // (2^56 - 31: the page writes its double, 2^56 - 32, as 72057594037927900, and the browser puts that on a step of
+    // 64 at 2^56 - 64, which JavaScript writes 72057594037927870: still the untouched slider's exact default)
+    "True 72057594037927905", "False 72057594037927905",
+  ]);
+});
+
+test("Sage expression animations draw all curves with the animation's domain and common limits", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    const out = cli("--sage", "--figures", dir, "-c", `
+a = animate([[x, x^k] for k in (2,3)], xmin=-2, xmax=3, ymin=-1, ymax=4, figsize=[5,3],
+            plot_points=6, adaptive_recursion=0, randomize=False)
+a.show()
+a.save('${dir}/saved.svg')
+`);
+    assert.match(out, /^Animation with 2 frames\n/);
+    for (const name of ["saved.svg", "figure-1.svg"]) {
+      const svg = readFileSync(join(dir, name), "utf8");
+      assert.match(svg, /width="500" height="300"/);
+      assert.equal(svg.match(/class="sb-frame"/g)?.length, 2);
+      assert.equal(svg.match(/data-xr="-2.0 3.0" data-yr="-1.0 4.0"/g)?.length, 2);
+      assert.match(svg, /first frame: Plot: line through 6 points, line through 6 points/);
+      assert.match(svg, /last frame: Plot: line through 6 points, line through 6 points/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {
@@ -160,7 +287,7 @@ print(g._svg() == g._svg())
   assert.match(readFileSync(join(dir, "a.svg"), "utf8"), /^<svg [^>]*aria-label="3D plot: surface z = sin\(x\*y\)/);
   const html = readFileSync(join(dir, "a.html"), "utf8");
   assert.match(html, /^<!DOCTYPE html>/);
-  assert.match(html, /SagebrushViewer3d\.mount\(document\.getElementById\("sb3d-/);
+  assert.match(html, /<script type="application\/json" class="sb3d-scene">\{"version":1,/);
 });
 
 test("3D: Platonic solids, translate, rotate and scale", () => {
@@ -366,4 +493,37 @@ g.pixel_size(u)
 `);
   // (each: the fast mapping is map()'s, the circles and the pixels are the per-point ones, and some point clamped)
   assert.deepEqual(out.trim().split("\n"), Array(4).fill("True True True True"));
+});
+
+test("Sage renders reversed contours, complex phase images and styled polar curves", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    cli("--sage", "-c", `
+z = var('z')
+g = contour_plot(x+z,(x,1,0),(z,0,1),plot_points=(3,5),contours=[1],fill=False)
+g.save('${dir}/contour.svg')
+complex_plot(arg(z),(-1,1),(-1,1),plot_points=3).save('${dir}/phase.svg')
+p = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+p.save('${dir}/polar.svg')
+a = polar_plot([1,2],(x,0,pi),legend_label='automatic',color='automatic',linestyle='automatic')
+a.save('${dir}/automatic.svg', axes=False)
+`);
+    const contour = readFileSync(join(dir, "contour.svg"), "utf8");
+    assert.match(contour, /data-xr="0.0 1.0" data-yr="0.0 1.0"/);
+    assert.match(contour, /<path d="M[^"]+L[^"]+" fill="none" stroke="#[0-9a-f]{6}"/);
+    const phase = readFileSync(join(dir, "phase.svg"), "utf8");
+    assert.match(phase, /<image href="data:image\/png;base64,iVBOR/);
+    const polar = readFileSync(join(dir, "polar.svg"), "utf8");
+    assert.equal(polar.match(/<path [^>]*fill="none" stroke="#ff0000"/g)?.length, 2);
+    assert.match(polar, /fill="none" stroke="#ff0000"[^>]*stroke-dasharray=/);
+    assert.equal(polar.match(/>curve<\/text>/g)?.length, 2);
+    const automatic = readFileSync(join(dir, "automatic.svg"), "utf8");
+    assert.doesNotMatch(automatic, />automatic<\/text>/);
+    assert.match(automatic, />1<\/text>/);
+    assert.match(automatic, />2<\/text>/);
+    assert.match(automatic, /fill="none" stroke="#0000cc"/);
+    assert.match(automatic, /fill="none" stroke="#3ccc00"[^>]*stroke-dasharray=/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

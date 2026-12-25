@@ -105,7 +105,7 @@ closed, as a base record does. A change into a track that brings no new master
 commits has no side and is gated as before. When one bundle's growth is over the
 limit against both parents (the track's own growth and master's each too large
 for it), the sync fails: sync master in smaller steps, or ask the merger for a
-ruling. (Ruling by @sagebrush, Nov 26 2026,
+ruling. (Ruling by the coordinator, Nov 26 2026,
 after a master sync into `track/numeric` carried 85 master pull requests' growth
 as one transition.)
 
@@ -115,11 +115,13 @@ old-toolchain migration builds. No allowance is carried forward or refilled.
 ## Measurement and CI
 
 CI builds the event's base and tested merge with pinned Bun 1.4.4 and Node
-24.21.0. Both records use the current run's measurement script. It preserves
+24.22.3. Both records use the current run's measurement script. It preserves
 the existing bundle census and normalization: checkout paths and the known
 VERSION/BUILD_ID assignments only. Each expected assignment count is checked.
 Records bind the repository, commit, tree, recipe hash, toolchain, event, run,
-attempt and producer job. Missing, malformed, oversized or mismatched records
+attempt and producer job. A record from an earlier attempt of the same run is
+accepted, so GitHub's "Re-run failed jobs" works for the gate: the jobs that
+passed keep their records. A later attempt's is refused. Missing, malformed, oversized or mismatched records
 fail closed. The job summary contains every bundle's base, merge, delta and
 limit; the JSON records and result remain downloadable CI artifacts.
 

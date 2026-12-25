@@ -127,7 +127,8 @@ const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.que
 //  can see a blank canvas (master runs 48168477418 and 48170253335: [0,0], and a JPEG 2000 page read before it was drawn))
 const shares = (cs) => ev(`(() => { const cs = ${JSON.stringify(cs)}, n = cs.map(() => 0), cv = ${V}?.querySelector("canvas"); if (!cv?.width) return n; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < cs.length; k++) if (Math.abs(d[i] - cs[k][0]) <= 8 && Math.abs(d[i + 1] - cs[k][1]) <= 8 && Math.abs(d[i + 2] - cs[k][2]) <= 8) n[k]++; return n.map((x) => x / (d.length / 4)); })()`);
 const settled = async (cs, ok, ms = 15000) => { const t = Date.now(); let s = await shares(cs); while (!ok(s) && Date.now() - t < ms) { await sleep(100); s = await shares(cs); } return s; };
-const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
+const pdfButtonSel = (label) => `.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`;
+const pdfButton = (label) => click(pdfButtonSel(label));
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
 try {
@@ -300,10 +301,22 @@ try {
   check(asked[0] === 0 && asked[1] === 1, "a page opened asks nothing; the first edit asks the browser to keep the storage, once: " + JSON.stringify(asked));
   // what a preview reads (LIMIT-F85-1): a file too large to preview, or a
   // kind with none, isn't read at all; Download reads it
+  // Finish supplying the new files to Python before counting what Preview itself reads.
+  await ev(`(async () => {
+    const k = sagebrush.kernel, post = k.post.bind(k);
+    window.__sent = new Set();
+    k.post = (m) => {
+      post(m);
+      if (m.fsPut && m.data) __sent.add(m.fsPut);
+      if (__sent.has("/huge.csv") && __sent.has("/other.bin")) k.post = post;
+    };
+    await ${W}.create("/huge.csv", { content: new Uint8Array(5 * 2 ** 20).fill(44) });
+    await ${W}.create("/other.bin", { content: new Uint8Array([1, 2, 3]) });
+  })()`);
+  check(await until('__sent.has("/huge.csv") && __sent.has("/other.bin")'), "both files sent to the interpreter before preview");
   await ev(`(() => { window.__reads = []; const g = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { if (this.name === "files" || this.name === "fileBytes") __reads.push(String(k)); return g.apply(this, arguments); }; return 1; })()`);
   // (a data file's bytes are read by its path where kept the old way, by its fid beside the index: capabilities §2a)
   const readOf = (p) => `${W}.stat(${JSON.stringify(p)}).then((e) => __reads.includes(${JSON.stringify(p)}) || (!!e?.fid && __reads.includes(e.fid)))`;
-  await ev(`(async () => { const b = new Uint8Array(5 * 2 ** 20).fill(44); await ${W}.create("/huge.csv", { content: b }); await ${W}.create("/other.bin", { content: new Uint8Array([1, 2, 3]) }); return 1; })()`);
   await openRow("/huge.csv");
   check(await until(`/too large to preview here \\(5\\.0 MB\\)/.test(${P}?.textContent ?? "")`) && !(await ev(readOf("/huge.csv"))), "a 5 MB table isn't read to be previewed: too large, said: " + JSON.stringify(await ev(`__reads`)));
   await panelButton(/^Download$/);
@@ -398,39 +411,39 @@ try {
   }
   check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
-  // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
-  // Fit width fits it in the viewer, below the least zoom)
+  // (zoom, through the viewer's own drawing: a small page's Fit width is past the largest zoom, and Zoom in from it
+  // draws it no smaller. Deterministic (#13505): the scroll area's scrollbar is kept on, so its width can't change
+  // between the two, and each reading waits for the viewer's next drawing (data-draws), never for a time. The rule's
+  // arithmetic, and a width changed between Fit width and Zoom in: web/pdf/test-pdf-zoom.mjs, no browser)
   await openRow("/small.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  // (the two widths compared only when taken at the same width of the PDF's scroll area, .sbpdf-view, the element Fit
-  // width measures and a scrollbar narrows: the panel's layout may still settle after the first page is shown, and the
-  // page is fitted again to it, which is no zoom. Fit width is asked for afresh before each pair; a pair is eligible
-  // only if Fit width settled (the canvas within the scroll area) and the scroll area kept its width across Zoom in.
-  // No eligible pair in 5 tries is a failure, with the pairs: a mismatched pair is never compared)
-  const SV = `${V}?.querySelector(".sbpdf-view")`;
-  // (and the viewer's own scale (data-scale, set when a drawing lands): a failure's pairs then say whether Zoom in made
-  // the scale smaller, or a re-fit to a changed width did, #13505)
-  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth, Number(${V}.dataset.scale)]`;
-  let pair = null;
-  const pairs = [];
-  for (let i = 0; i < 5 && !pair; i++) {
-    await pdfButton("Fit width");
-    const settled = await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${SV}.clientWidth`, 10000);
-    const [w0, v0, s0] = await ev(widths);
-    await pdfButton("Zoom in");
-    await sleep(500);
-    const [w1, v1, s1] = await ev(widths);
-    pairs.push({ settled, w0, v0, s0, w1, v1, s1 });
-    if (settled && v0 === v1) pair = [w0, w1];
-  }
-  check(!!pair && pair[0] > 0 && pair[1] >= pair[0], "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify(pair ?? { "no pair at a steady scroll-area width": pairs }) + (pairs.length > 1 ? ` (tries: ${JSON.stringify(pairs)})` : ""));
+  const SV = `${V}.querySelector(".sbpdf-view")`;
+  const zoomRead = `[parseFloat(${V}.querySelector("canvas").style.width), Number(${V}.dataset.scale), ${SV}.clientWidth]`;
+  const drawAfter = async (label) => {
+    // A pending Fit width redraw can finish between two evaluations. Read and click in the same task.
+    const before = await ev(`(() => {
+      const draws = Number(${V}.dataset.draws ?? 0);
+      document.querySelector(${JSON.stringify(pdfButtonSel(label))}).click();
+      return draws;
+    })()`);
+    if (!(await until(`Number(${V}.dataset.draws ?? 0) > ${before}`, 10000))) {
+      throw new Error(`${label}: no drawing after ${before}: ` + JSON.stringify(await ev(`({ viewer: { ...${V}?.dataset }, label: ${V}?.querySelector(".sbpdf-page")?.textContent })`)));
+    }
+  };
+  await ev(`(() => { const v = ${SV}; v.style.overflowY = "scroll"; return 1; })()`);
+  await drawAfter("Fit width");
+  const [zw0, zs0, zv0] = await ev(zoomRead);
+  await drawAfter("Zoom in");
+  const [zw1, zs1, zv1] = await ev(zoomRead);
+  check(zv0 === zv1 && zw0 > 0 && zw1 >= zw0 && zs1 >= zs0, "a 72-point page at Fit width: Zoom in draws it no smaller: " + JSON.stringify({ zw0, zw1, zs0, zs1, zv0, zv1 }));
   await closePanel();
+  // (on a very wide page Fit width fits it in the viewer, below the least zoom)
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  await pdfButton("Zoom in");
-  await sleep(300);
-  await pdfButton("Fit width");
-  await sleep(500);
+  await drawAfter("Zoom in");
+  const [zoomed, , view] = await ev(zoomRead);
+  check(zoomed > view, "the wide page overflows before Fit width: " + JSON.stringify({ zoomed, view }));
+  await drawAfter("Fit width");
   const wide = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"); return { canvas: parseFloat(v.querySelector("canvas").style.width), view: v.clientWidth, scroll: v.scrollWidth - v.clientWidth }; })()`);
   check(wide.canvas > 0 && wide.canvas <= wide.view && wide.scroll <= 0, "a 7200-point-wide page: Fit width fits it in the viewer, no scrolling across: " + JSON.stringify(wide));
   await closePanel();

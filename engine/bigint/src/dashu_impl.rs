@@ -279,12 +279,22 @@ pub const NTT_ALWAYS_WORDS: usize = 4000;
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_LONG_RATIO: usize = 16;
 
+// A truncated transform still builds a power-of-two table. For 4096 and
+// 8192 points, use it when each input fills at least 3/8 of the table.
+// EPYC 9B14: at 1536 words about even cold and 0.72–0.78 of dashu warm.
+// Reset the decision after the table doubles, including for squares.
+#[inline]
+fn filled_transform(lo: usize, hi: usize) -> bool {
+    (lo >= 1536 && lo + hi <= 4097) || (lo >= 3072 && lo + hi <= 8193)
+}
+
 /// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
 /// (64-bit targets), chosen from the two lengths alone:
 /// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
 /// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT while its padded transform is at most 2 NTT_LONG_RATIO times
 ///   the shorter side;
-/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
+/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, on well-filled medium transforms (see `filled_transform`),
+///   then by the older cost model with a margin. The model approximates dashu's route as
 ///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
 ///   transform length n (the power of two at or above la + lb - 1), about 12.5 n log2 n ns.  The NTT is chosen only
 ///   when that is at most 0.65 of Toom-3's, so that a first product, whose transform tables are built inside it, is
@@ -305,6 +315,9 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
         // (the padded transform: a power of two, so on this band at most 65536 points)
         return (la + lb - 1).checked_next_power_of_two().is_some_and(|n| n <= 2 * NTT_LONG_RATIO * lo);
     }
+    if filled_transform(lo, hi) {
+        return true;
+    }
     // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
     // the lengths only)
     let n = (la + lb - 1).next_power_of_two() as f64;
@@ -313,13 +326,11 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
     ntt <= 0.65 * toom
 }
 
-/// Whether the square of an `l`-word integer is the NTT's (64-bit targets): above NTT_ALWAYS_WORDS, where dashu's
-/// own square would be its NTT.  Below, dashu's Toom-3 square: a square takes two transforms per prime where a
-/// product takes three, so building the tables weighs more, and a first square at 3968-4000 words came out about
-/// 1.2 times Toom-3's (warm, 0.8).
+/// Native squares use the same well-filled medium transforms as products
+/// and always take the NTT above dashu's own transform crossover.
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub fn ntt_route_sqr(l: usize) -> bool {
-    l > NTT_ALWAYS_WORDS
+    l > NTT_ALWAYS_WORDS || filled_transform(l, l)
 }
 
 /// The wasm32 threshold is in 32-bit Dashu words.  It is kept separate
@@ -363,7 +374,7 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
 #[inline(never)]
 pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "32")]
@@ -388,11 +399,24 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 }
 
 /// a^2 for a signed integer (see [`sqr_ubig`]).
-#[inline(never)]
+#[inline(always)]
 pub fn sqr_ibig(a: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let (_, [x]) = a.as_sign_words() {
+        return IBig::from_parts_const(dashu_int::Sign::Positive, *x as u128 * *x as u128);
+    }
+    sqr_large(a)
+}
+
+#[inline(never)]
+fn sqr_large(a: &IBig) -> IBig {
     // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
+        let (_, x) = a.as_sign_words();
+        if (3..=4).contains(&x.len()) {
+            return crate::short::mul(dashu_int::Sign::Positive, x, x);
+        }
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
@@ -415,7 +439,17 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
 }
 
 /// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
+#[inline(always)]
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let ((sa, [x]), (sb, [y])) = (a.as_sign_words(), b.as_sign_words()) {
+        return IBig::from_parts_const(sa * sb, *x as u128 * *y as u128);
+    }
+    mul_large(a, b)
+}
+
+#[inline(never)]
+fn mul_large(a: &IBig, b: &IBig) -> IBig {
     if std::ptr::eq(a, b) {
         return sqr_ibig(a);
     }
@@ -423,10 +457,11 @@ pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
     {
         let (sa, wa) = a.as_sign_words();
         let (sb, wb) = b.as_sign_words();
+        if wa.len() == wb.len() && (3..=8).contains(&wa.len()) {
+            return crate::short::mul(sa * sb, wa, wb);
+        }
         if ntt_route(wa.len(), wb.len()) {
-            let mag = mul_ubig(&UBig::from_words(wa), &UBig::from_words(wb));
-            let neg = (sa == dashu_int::Sign::Negative) != (sb == dashu_int::Sign::Negative);
-            return IBig::from_parts(if neg { dashu_int::Sign::Negative } else { dashu_int::Sign::Positive }, mag);
+            return IBig::from_sign_words(sa * sb, &crate::ntt::mul_words(wa, wb));
         }
     }
     #[cfg(target_pointer_width = "32")]
@@ -536,48 +571,79 @@ macro_rules! ubinop_mul {
 
 
 
+#[cfg(target_pointer_width = "64")]
+macro_rules! borrowed {
+    ($a:expr, +, $b:expr) => { crate::short::add($a, $b, false) };
+    ($a:expr, -, $b:expr) => { crate::short::add($a, $b, true) };
+    ($a:expr, $op:tt, $b:expr) => { routed!(signed, $a, $op, $b) };
+}
+
+// a / b and a % b, by Newton's reciprocal when both the divisor and the
+// quotient are huge (crate::newton), else dashu's
+macro_rules! routed {
+    ($by:ident, $a:expr, /, $b:expr) => {
+        if crate::newton::$by::large(&$b) { crate::newton::$by::div_rem(&$a, &$b).0 } else { $a / $b }
+    };
+    ($by:ident, $a:expr, %, $b:expr) => {
+        if crate::newton::$by::large(&$b) { crate::newton::$by::div_rem(&$a, &$b).1 } else { $a % $b }
+    };
+    ($by:ident, $a:expr, $op:tt, $b:expr) => { $a $op $b };
+}
+// a /= b and a %= b: the huge ones from a reference, so that a stop inside
+// the division leaves a as it was
+macro_rules! routed_assign {
+    ($by:ident, $a:expr, /, $b:expr) => {
+        if crate::newton::$by::large(&$b) { $a = crate::newton::$by::div_rem(&$a, &$b).0 } else { let a = std::mem::take(&mut $a); $a = a / $b }
+    };
+    ($by:ident, $a:expr, %, $b:expr) => {
+        if crate::newton::$by::large(&$b) { $a = crate::newton::$by::div_rem(&$a, &$b).1 } else { let a = std::mem::take(&mut $a); $a = a % $b }
+    };
+    ($by:ident, $a:expr, $op:tt, $b:expr) => {{ let a = std::mem::take(&mut $a); $a = a $op $b }};
+}
+
 macro_rules! binop {
     ($tr:ident, $m:ident, $atr:ident, $am:ident, $op:tt) => {
         impl $tr<BigInt> for BigInt {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: BigInt) -> BigInt {
-                BigInt(self.0 $op r.0)
+                BigInt(routed!(signed, self.0, $op, r.0))
             }
         }
         impl $tr<&BigInt> for BigInt {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: &BigInt) -> BigInt {
-                BigInt(self.0 $op &r.0)
+                BigInt(routed!(signed, self.0, $op, &r.0))
             }
         }
         impl $tr<BigInt> for &BigInt {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: BigInt) -> BigInt {
-                BigInt(&self.0 $op r.0)
+                BigInt(routed!(signed, &self.0, $op, r.0))
             }
         }
         impl $tr<&BigInt> for &BigInt {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: &BigInt) -> BigInt {
-                BigInt(&self.0 $op &r.0)
+                #[cfg(target_pointer_width = "64")]
+                return BigInt(borrowed!(&self.0, $op, &r.0));
+                #[cfg(not(target_pointer_width = "64"))]
+                BigInt(routed!(signed, &self.0, $op, &r.0))
             }
         }
         impl $atr<BigInt> for BigInt {
             #[inline]
             fn $am(&mut self, r: BigInt) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = a $op r.0;
+                routed_assign!(signed, self.0, $op, r.0);
             }
         }
         impl $atr<&BigInt> for BigInt {
             #[inline]
             fn $am(&mut self, r: &BigInt) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = a $op &r.0;
+                routed_assign!(signed, self.0, $op, &r.0);
             }
         }
         binop_prims!($tr, $m, $atr, $am, $op, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
@@ -733,42 +799,40 @@ macro_rules! ubinop {
             type Output = BigUint;
             #[inline]
             fn $m(self, r: BigUint) -> BigUint {
-                BigUint(self.0 $op r.0)
+                BigUint(routed!(unsigned, self.0, $op, r.0))
             }
         }
         impl $tr<&BigUint> for BigUint {
             type Output = BigUint;
             #[inline]
             fn $m(self, r: &BigUint) -> BigUint {
-                BigUint(self.0 $op &r.0)
+                BigUint(routed!(unsigned, self.0, $op, &r.0))
             }
         }
         impl $tr<BigUint> for &BigUint {
             type Output = BigUint;
             #[inline]
             fn $m(self, r: BigUint) -> BigUint {
-                BigUint(&self.0 $op r.0)
+                BigUint(routed!(unsigned, &self.0, $op, r.0))
             }
         }
         impl $tr<&BigUint> for &BigUint {
             type Output = BigUint;
             #[inline]
             fn $m(self, r: &BigUint) -> BigUint {
-                BigUint(&self.0 $op &r.0)
+                BigUint(routed!(unsigned, &self.0, $op, &r.0))
             }
         }
         impl $atr<BigUint> for BigUint {
             #[inline]
             fn $am(&mut self, r: BigUint) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = a $op r.0;
+                routed_assign!(unsigned, self.0, $op, r.0);
             }
         }
         impl $atr<&BigUint> for BigUint {
             #[inline]
             fn $am(&mut self, r: &BigUint) {
-                let a = std::mem::take(&mut self.0);
-                self.0 = a $op &r.0;
+                routed_assign!(unsigned, self.0, $op, &r.0);
             }
         }
         ubinop_prims!($tr, $m, $atr, $am, $op, u8, u16, u32, u64, u128, usize);
@@ -1022,15 +1086,19 @@ impl num_integer::Integer for BigInt {
         self.div_mod_floor(d).1
     }
     fn div_mod_floor(&self, d: &Self) -> (Self, Self) {
-        let (q, r) = (&self.0).div_rem(&d.0);
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         if !r.is_zero() && ((r < IBig::ZERO) != (d.0 < IBig::ZERO)) {
             (BigInt(q - IBig::ONE), BigInt(r + &d.0))
         } else {
             (BigInt(q), BigInt(r))
         }
     }
+    #[inline]
     fn div_rem(&self, d: &Self) -> (Self, Self) {
-        let (q, r) = (&self.0).div_rem(&d.0);
+        #[cfg(target_pointer_width = "64")]
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { crate::short::div_rem(&self.0, &d.0) };
+        #[cfg(not(target_pointer_width = "64"))]
+        let (q, r) = if crate::newton::signed::large(&d.0) { crate::newton::signed::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         (BigInt(q), BigInt(r))
     }
     fn gcd(&self, other: &Self) -> Self {
@@ -1074,10 +1142,10 @@ impl num_integer::Integer for BigInt {
 
 impl num_integer::Integer for BigUint {
     fn div_floor(&self, d: &Self) -> Self {
-        BigUint(&self.0 / &d.0)
+        BigUint(routed!(unsigned, &self.0, /, &d.0))
     }
     fn mod_floor(&self, d: &Self) -> Self {
-        BigUint(&self.0 % &d.0)
+        BigUint(routed!(unsigned, &self.0, %, &d.0))
     }
     fn gcd(&self, other: &Self) -> Self {
         if self.0.is_zero() && other.0.is_zero() {
@@ -1111,9 +1179,68 @@ impl num_integer::Integer for BigUint {
         self.0.bit(0)
     }
     fn div_rem(&self, d: &Self) -> (Self, Self) {
-        let (q, r) = (&self.0).div_rem(&d.0);
+        let (q, r) = if crate::newton::unsigned::large(&d.0) { crate::newton::unsigned::div_rem(&self.0, &d.0) } else { (&self.0).div_rem(&d.0) };
         (BigUint(q), BigUint(r))
     }
+}
+
+/// r = floor(a^(1/k)) for a >= 1 and k >= 2, and how many Newton steps it
+/// took from `start` >= 1.
+///
+/// The step x -> floor(((k-1) x + floor(a / x^(k-1))) / k) never gives less
+/// than r (the inequality of the means), and it goes down from any x > r.  So
+/// after the first step x is at least r, and the first x whose step doesn't go
+/// down is r: whatever the start, which only decides how many steps there are.
+fn newton_root(a: &UBig, k: u32, start: UBig) -> (UBig, usize) {
+    let step = |x: &UBig| (x * (k - 1) + a / x.pow(k as usize - 1)) / k;
+    let mut x = step(&start);
+    let mut steps = 1;
+    loop {
+        let y = step(&x);
+        steps += 1;
+        if y >= x {
+            return (x, steps);
+        }
+        x = y;
+    }
+}
+
+/// The k-th root of a, rounded down, and how many square roots and Newton
+/// steps it took.
+///
+/// The start is just above the root.  Below a small root it would cost many
+/// steps: for k = 437 and the root 7.86, the step from 7 goes up by about
+/// (7.86/7)^436 / 437, and then comes down by a factor 1 - 1/k a step.
+fn nth_root(mut a: UBig, mut k: u32) -> (UBig, usize) {
+    if a.bit_len() <= 1 {
+        return (a, 0);
+    }
+    if k as usize >= a.bit_len() {
+        return (UBig::ONE, 0); // a < 2^bits <= 2^k: no square root of a long a first
+    }
+    // (square roots are the fastest, and rounding down between them loses
+    // nothing: r^(2j) <= a exactly when r^j <= floor(sqrt(a)); k stays below
+    // the number of bits, which is halved and rounded up)
+    let mut roots = 0;
+    while k % 2 == 0 {
+        a = a.sqrt();
+        k /= 2;
+        roots += 1;
+    }
+    if k == 1 {
+        return (a, roots);
+    }
+    let bits = a.bit_len();
+    // a^(1/k) = 2^whole (1 + m / 2^52), to about bits / k 2^-52
+    let shift = bits.saturating_sub(64);
+    let top = u64::try_from(&a >> shift).expect("at most 64 bits") as f64;
+    let lg = (top.log2() + shift as f64) / k as f64;
+    let whole = lg.floor();
+    let m = (((lg - whole).exp2() * (1u64 << 52) as f64) as u64).clamp(1 << 52, 1 << 53);
+    let (whole, m) = (whole as usize, m + (m >> 30) + 1);
+    let start = if whole < 52 { UBig::from((m >> (52 - whole)) + 1) } else { UBig::from(m) << (whole - 52) };
+    let (r, steps) = newton_root(&a, k, start);
+    (r, roots + steps)
 }
 
 impl num_integer::Roots for BigInt {
@@ -1123,9 +1250,9 @@ impl num_integer::Roots for BigInt {
         assert!(n > 0, "root degree 0");
         if self.0 < IBig::ZERO {
             assert!(n % 2 == 1, "even root of a negative number");
-            return BigInt(-IBig::from((&self.0).unsigned_abs().nth_root(n as usize)));
+            return BigInt(-IBig::from(nth_root((&self.0).unsigned_abs(), n).0));
         }
-        BigInt(IBig::from((&self.0).unsigned_abs().nth_root(n as usize)))
+        BigInt(IBig::from(nth_root((&self.0).unsigned_abs(), n).0))
     }
     fn sqrt(&self) -> Self {
         BigInt::sqrt(self)
@@ -1469,4 +1596,105 @@ pub fn from_num(x: &num_bigint::BigInt) -> BigInt {
         num_bigint::Sign::Plus => Sign::Plus,
     };
     BigInt::from_bytes_le(sign, &bytes)
+}
+
+#[cfg(test)]
+mod nth_root_tests {
+    use super::*;
+
+    /// The root, checked against its definition, and its step count, bounded.
+    fn check(a: &UBig, k: u32) -> UBig {
+        let (r, steps) = nth_root(a.clone(), k);
+        assert!(r.pow(k as usize) <= *a, "root {k} of {a} is not {r}, but less");
+        assert!((&r + UBig::ONE).pow(k as usize) > *a, "root {k} of {a} is not {r}, but more");
+        // no work at all when the length of a gives the root; else a square
+        // root for each factor 2 of k, and Newton steps (about 30 good bits
+        // at the start, twice as many after each step)
+        let bound = if k as usize >= a.bit_len() { 0 } else { 4 + (r.bit_len() / 24 + 1).ilog2() as usize + k.trailing_zeros() as usize };
+        assert!(steps <= bound, "root {k} of a {} bit number: {steps} steps, not {bound}", a.bit_len());
+        r
+    }
+
+    #[test]
+    fn small_numbers_every_degree() {
+        for a in 0u32..3000 {
+            for k in 1..15 {
+                check(&UBig::from(a), k);
+            }
+        }
+        for a in [0u32, 1, 2, 3] {
+            // (not check(): 2^4000000000 would take 500 MB)
+            assert_eq!(nth_root(UBig::from(a), 4_000_000_000).0, UBig::from(a.min(1)));
+        }
+    }
+
+    #[test]
+    fn any_start_gives_the_root() {
+        for a in (1u32..400).chain([1 << 20, (1 << 20) - 1, 65_535]) {
+            let a = UBig::from(a);
+            for k in 2..12 {
+                let r = check(&a, k);
+                for start in [1u32, 2, 3, 7, 1000, 1_000_000] {
+                    assert_eq!(newton_root(&a, k, UBig::from(start)).0, r, "root {k} of {a} from {start}");
+                }
+                assert_eq!(newton_root(&a, k, r.clone()).0, r);
+            }
+        }
+    }
+
+    // Degrees whose root is just above an integer, or just below, took one
+    // step for each part in k: 25 s for the 437th root of 2^1299 - 1.
+    #[test]
+    fn every_degree_takes_few_steps() {
+        for bits in [64usize, 65, 200, 400, 700, 1299] {
+            let two = UBig::ONE << bits;
+            let mixed = UBig::from(3u8).pow(bits * 53 / 84) * UBig::from(1_000_003u32);
+            for k in 2..bits as u32 + 3 {
+                check(&(&two - UBig::ONE), k);
+                check(&two, k);
+                check(&mixed, k);
+            }
+        }
+    }
+
+    #[test]
+    fn at_and_beside_exact_powers() {
+        for (r, ks) in [("2", 2..900), ("3", 2..600), ("7", 2..450), ("8", 2..450), ("4503599627370495", 2..40),
+                        ("4503599627370497", 2..40), ("18446744073709551615", 2..40), ("18446744073709551617", 2..40),
+                        ("1000000000000000000000000000000000000000000000000000000000057", 2..20)] {
+            let r: UBig = r.parse().unwrap();
+            for k in ks {
+                let a = r.pow(k as usize);
+                assert_eq!(check(&a, k), r);
+                assert_eq!(check(&(&a + UBig::ONE), k), r);
+                assert_eq!(check(&(&a - UBig::ONE), k), &r - UBig::ONE);
+            }
+        }
+    }
+
+    // An even degree must not take square roots of a long number whose root is 1.
+    #[test]
+    fn degrees_about_the_length() {
+        for bits in [2usize, 3, 63, 64, 65, 128, 4096, 1 << 20] {
+            for a in [(UBig::ONE << bits) - UBig::ONE, UBig::ONE << (bits - 1)] {
+                for k in (bits as u32 - 1).max(1)..bits as u32 + 3 {
+                    check(&a, k);
+                }
+                for k in [2 * bits as u32, 1 << 31, !0] {
+                    assert_eq!(nth_root(a.clone(), k), (UBig::ONE, 0));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_numbers() {
+        for bits in [10_000usize, 60_000] {
+            let a = UBig::from(3u8).pow(bits * 53 / 84);
+            for k in [2u32, 3, 5, 17, 100, 1001, 9_999] {
+                check(&a, k);
+                check(&((UBig::ONE << bits) - UBig::ONE), k);
+            }
+        }
+    }
 }

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // str.encode and bytes.decode through every Unicode codec and error
-// handler, a lone surrogate never silently replaced (sage2's time/datetime
+// handler, a lone surrogate never silently replaced (the engine review's time/datetime
 // cases found '\ud800'.encode('utf-8') giving b'\xef\xbf\xbd'), and the
-// Unicode errors, int's conversions and rounding dunders, and a getset's
-// __get__ (test/surrogate_cases.py, test/builtin_fixes2_cases.py), compared
-// with CPython 3.14.
+// Unicode errors, int's conversions and rounding dunders, a getset's
+// __get__, and codecs.encode/decode (test/surrogate_cases.py,
+// test/builtin_fixes2_cases.py, test/codecs_api_cases.py), compared with
+// CPython 3.14.
 const TEST = __dirname + "/../../test/";
-for (const name of ["surrogate_cases.py", "builtin_fixes2_cases.py"]) {
+for (const name of ["surrogate_cases.py", "builtin_fixes2_cases.py", "codecs_api_cases.py"]) {
   test(`${name}: CPython's`, () => {
     const want = execFileSync("python3", [TEST + name], { encoding: "utf8" }).split("\n");
     const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" }).split("\n");
@@ -26,7 +27,7 @@ test("the namereplace handler refuses a named character, escapes a surrogate", (
   assert.equal(out, "NotImplementedError\nNotImplementedError\nb'\\\\ud800'\n");
 });
 
-// (daybreak2 HARD-1F3-1: results built in typed buffers with a bound, no
+// (the hardening review HARD-1F3-1: results built in typed buffers with a bound, no
 // boxed per-character arrays: under a constrained heap these expansions
 // succeed or are MemoryError, never a crash)
 test("encoding and decoding expansions run in a constrained heap", () => {

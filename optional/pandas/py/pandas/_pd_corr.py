@@ -651,10 +651,10 @@ def _np_cov(arrays, ddof):
         return np.zeros((0, 0))
     n = len(arrays[0])
     X = np.array(arrays, dtype=np.float64).reshape((k, n))
-    # (NumPy's floating-point errors and warnings, step by step: Sagebrush's numpy doesn't report them)
+    # (NumPy's floating-point errors and warnings, step by step: the mean's overflow and invalid value are numpy's
+    # own, its reduction reporting them; the later steps' are checked here)
     if n:
         avg = X.mean(axis=1)
-        _checked("reduce", avg, *_rows_ok(X))
     else:
         warnings.warn("Mean of empty slice", RuntimeWarning, stacklevel=4)
         _fp_error("invalid", "divide")

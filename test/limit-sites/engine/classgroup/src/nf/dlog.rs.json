@@ -1,0 +1,47 @@
+{
+ "engine/classgroup/src/nf/dlog.rs ::  :: const D_MAX: u32 = 58; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's bound on the zero bits asked of a distinguished point (dlog::D_MAX) and its cap on the points kept (dlog::TABLE_MAX): at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs ::  :: const TABLE_MAX: usize = 1 << 12; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: a_full_table_drops_half_its_points :: assert_eq!(solve(&h, &g, &p, &q, 5, 40, usize::MAX, &mut all), Ok(x)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: dlog_with :: solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, stats) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: rho :: fn rho(m: &Mont, g: &E, h: &E, q: &BigUint, seed: u64, table_bits: u64, table_max: usize, stats: &mut Stats) -> BigUint { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: rho :: if table.len() > table_max && d < D_MAX { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's bound on the zero bits asked of a distinguished point (dlog::D_MAX) and its cap on the points kept (dlog::TABLE_MAX): at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: rho :: let mut d = ((q.bits() / 2).saturating_sub(table_bits) as u32).min(D_MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's bound on the zero bits asked of a distinguished point (dlog::D_MAX) and its cap on the points kept (dlog::TABLE_MAX): at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: solve :: None => rho(&m, &gm, &hm, q, seed, table_bits, table_max, stats), #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: solve :: fn solve(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, table_bits: u64, table_max: usize, stats: &mut Stats) -> Result<BigUint, String> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ }
+}

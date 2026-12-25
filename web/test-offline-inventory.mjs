@@ -20,6 +20,11 @@ ok(LAZY.includes("sagebrush-plotly.js") && !SHELL.includes("sagebrush-plotly.js"
 ok(["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"].every((f) => LAZY.includes(f) && !SHELL.includes(f) && DIGESTS[f]?.size > 0), "the PDF preview's chunk and worker are lazy, never installed as shell, and verified by their digests");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
 
+const jit = LAZY.filter(f => /^lib\/mod-jit\.pre\.[0-9a-f]{16}\.json$/.test(f));
+const broker = JSON.parse(readFileSync(join(here, "dist", "runner-fetch.json"), "utf8"));
+ok(jit.length === 1 && !SHELL.includes(jit[0]) && DIGESTS[jit[0]]?.size > 0 && broker.files.includes(jit[0]),
+  "one lazy JIT chunk in the offline and runner lists, outside the shell");
+
 // K3: the built inventory partitions LAZY exactly, and names no path or hash
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 const owner = (p) => {
@@ -27,6 +32,18 @@ const owner = (p) => {
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
+const widgets = LAZY.filter((p) => CHUNK.exec(p)?.[1] === "mod-ipywidgets");
+ok(widgets.length === 2 && ["src", "pre"].every((kind) => widgets.some((p) => p.includes("." + kind + "."))) &&
+  widgets.every((p) => owner(p)[0] === "scientific" && !SHELL.includes(p)) && !inv.items.some((it) => it.id === "ipywidgets"),
+  "ipywidgets's two lazy files, in their own group, are the Scientific item's (as they were inside sci): " + JSON.stringify(widgets));
+// (a browser that chose "keep everything downloaded" with Scientific Python before ipywidgets left sci: sw.js's keepUp
+// fetches only the item ids it consented to, never a new one; those ids still cover the widgets, so they stay offline)
+{
+  const consented = ["python", "scientific", "modules"];
+  const kept = LAZY.filter((_, i) => consented.includes(owners[i][0]));
+  ok(widgets.every((p) => kept.includes(p)) && LAZY.filter((p) => CHUNK.exec(p)?.[1] === "sci").every((p) => kept.includes(p)),
+    "a profile that consented to python, scientific and modules before the split still keeps sci and the widget files: " + JSON.stringify(widgets.map((p) => kept.includes(p))));
+}
 ok(owners.every((o) => o.length === 1), `K3: each of the ${LAZY.length} LAZY paths is in exactly one item (${owners.filter((o) => o.length !== 1).length} not)`);
 const files = Object.fromEntries(inv.items.map((it) => [it.id, owners.filter((o) => o[0] === it.id).length]));
 ok(inv.items.every((it) => it.files === files[it.id] && it.files > 0), "K3: each item's file count is its paths' count, and none is empty");
@@ -40,7 +57,7 @@ const sageItem = inv.items.find((it) => it.id === "sage"), modulesItem = inv.ite
 ok(["mod-sage-ffmat", "mod-sage-ec-ff", "mod-sage-ffsub"].every((g) => sageItem?.groups.includes(g)), "the Sage item holds mod-sage-ffmat, mod-sage-ec-ff and mod-sage-ffsub: " + JSON.stringify(sageItem?.groups));
 ok(!(modulesItem?.groups ?? []).some((g) => g.startsWith("mod-sage-")), "the modules item holds no mod-sage- group");
 
-// Hidden items (@sagebrush's ruling on #847, Nov 8; agents-ui's three points): the Rill and Sprig items are in the
+// Hidden items (the coordinator's ruling on #847, Nov 8; the agents UI agent's three points): the Rill and Sprig items are in the
 // inventory, so every control above counts them, but each is hidden until the page can run its mode (Sprig's S7;
 // Rill's, R, is shown now), and the service worker drops a hidden item where it loads the inventory, so it is never listed, in
 // "download all", or named as a new item
@@ -67,7 +84,15 @@ const sizes = (ps, s) => new Map(ps.map((p) => [p, s]));
 const build = (ps, s, t) => offlineInventory(ps, sizes(ps, s), sizes(ps, t));
 ok(!refuses(() => build(lazy(OFFLINE_CAPS.files), 1, 1), /./), "K2: exactly the file cap passes");
 ok(refuses(() => build(lazy(OFFLINE_CAPS.files + 1), 1, 1), /files >/), "K2: one file over the cap is refused");
-ok(!refuses(() => build(lazy(4), OFFLINE_CAPS.stored / 4, 1), /./) && refuses(() => offlineInventory(lazy(4), new Map(lazy(4).map((p, i) => [p, OFFLINE_CAPS.stored / 4 + (i === 0 ? 1 : 0)])), sizes(lazy(4), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+{
+  // (split into equal entries under the entry cap, so only the stored cap is at its boundary: the first count over the
+  // fewest that divides the cap exactly; 80 MiB in 6 isn't whole bytes, in 8 it's 10 MiB each)
+  let n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1;
+  while (OFFLINE_CAPS.stored % n) n++;
+  const each = OFFLINE_CAPS.stored / n;
+  ok(Number.isInteger(each) && each < OFFLINE_CAPS.maxEntry && n <= OFFLINE_CAPS.files, `K2 (setup): ${n} entries of ${each} bytes`);
+  ok(!refuses(() => build(lazy(n), each, 1), /./) && refuses(() => offlineInventory(lazy(n), new Map(lazy(n).map((p, i) => [p, each + (i === 0 ? 1 : 0)])), sizes(lazy(n), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+}
 ok(!refuses(() => build(lazy(2), 1, OFFLINE_CAPS.transfer / 2), /./) && refuses(() => offlineInventory(lazy(2), sizes(lazy(2), 1), new Map(lazy(2).map((p, i) => [p, OFFLINE_CAPS.transfer / 2 + i]))), /transfer bytes >/), "K2: the transfer cap: exactly passes, 1 byte over is refused");
 ok(!refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry, 1), /./) && refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry + 1, 1), /an entry of/), "K2: the largest-entry cap: exactly passes, 1 byte over is refused");
 ok(refuses(() => offlineInventory(["lib/core.src.0123456789abcdef.json", "lib/core.src.0123456789abcdef.json"], sizes(["lib/core.src.0123456789abcdef.json"], 1), sizes(["lib/core.src.0123456789abcdef.json"], 1)), /twice/), "K2: a path listed twice is refused");

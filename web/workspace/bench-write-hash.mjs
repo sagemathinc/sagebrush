@@ -13,7 +13,7 @@ const here = new URL(".", import.meta.url).pathname;
 const SIZES = (process.env.SIZES ?? "1,16,64,200").split(",").map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// (the new bytes' hash and the copy taken at the call (astra's CORR-9C2-1) taken out of create and of a data
+// (the new bytes' hash and the copy taken at the call (the correctness review's CORR-9C2-1) taken out of create and of a data
 // file's write: the code before this step)
 const unhash = {
   name: "unhash",
@@ -96,7 +96,7 @@ async function run(variant, mib) {
     try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
     server.stop(true);
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     rmSync(site, { recursive: true, force: true });
   }
 }

@@ -1,4 +1,4 @@
-# Graph.plot (lib/_sage_graph.py): checked by test/graph-plot.test.ts
+# Graph.plot (lib/_sage_graph_plot.py): checked by test/graph-plot.test.ts
 import math, re, _graph_spring
 # named graphs at their positions; others laid out by _graph_spring
 C = graphs.CycleGraph(4)
@@ -45,7 +45,7 @@ assert _rects() == _rects(edge_labels_background='transparent') + 1, (_rects(), 
 svg = DiGraph([(0, 1), (1, 0)]).plot(pos={0: (0, 0), 1: (1, 0)})._svg()
 ys = sorted({m for m in re.findall(r'<path d="M[-0-9.]+ ([-0-9.]+)L', svg)})
 assert len(ys) >= 2 and abs(float(ys[0]) - float(ys[-1])) > 5, ys
-# astra's CORR-896: callables (1), vertex_colors over partition (2),
+# the correctness review's CORR-896: callables (1), vertex_colors over partition (2),
 # unhashable labels (3), loop_size the radius (4), arrowshorten at both
 # ends (5), text backgrounds with any alignment and rotation (6)
 from _graphics import to_color

@@ -450,6 +450,12 @@ def _labels(ax, xlabel=None, ylabel=None):
 
 def _vector(data, x, name="x"):
     """The values to plot: data itself (a sequence or an array), or data's column x."""
+    a = _values(data, x)
+    return a[np.isfinite(a)]
+
+
+def _values(data, x):
+    """_vector's values before its missing ones are left out."""
     if x is None:
         v = data
     elif data is None:
@@ -460,8 +466,57 @@ def _vector(data, x, name="x"):
         v = data[x]
     else:
         v = x
-    a = np.asarray(v, dtype=float).ravel()
-    return a[np.isfinite(a)]
+    return np.asarray(v, dtype=float).ravel()
+
+
+def _weighted(data, x, weights):
+    """histplot's x values and weights, as seaborn pairs them in a frame: weights a column of data by its key or a
+    vector; two Series by their labels (a label one lacks missing), else by position, of the same length."""
+    if x is None:
+        raise ValueError("The following variable cannot be assigned with wide-form data: `weights`")
+    xo = data[x] if data is not None and (isinstance(x, str) or _is_key(data, x)) else x
+    if isinstance(weights, str) or (data is not None and _is_key(data, weights)):
+        if data is None:
+            raise ValueError("Could not interpret value `%s` for `weights`. Value is a string, but `data` was not "
+                             "passed." % weights)
+        if not _is_key(data, weights):
+            raise ValueError("Could not interpret value `%s` for `weights`. An entry with this name does not appear in "
+                             "`data`." % weights)
+        wo = data[weights]
+    else:
+        wo = weights
+    if np.ndim(wo) > 1:
+        raise ValueError("Per-column arrays must each be 1-dimensional")
+    wa = np.asarray(wo)
+    if wa.dtype.kind == "O":
+        # (a list holding None: missing, as in pandas' float column)
+        wa = np.asarray([np.nan if e is None else e for e in wa.tolist()])
+    if wa.dtype.kind in "USO":
+        raise TypeError("unsupported operand type(s) for +: 'int' and 'str'")
+    v = np.asarray(xo, dtype=float).ravel()
+    if _is_series(xo) and _is_series(wo) and list(xo.index) != list(wo.index):
+        xl, wl = list(xo.index), list(wo.index)
+        if len(_builtins.set(xl)) < len(xl) or len(_builtins.set(wl)) < len(wl):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        at = {k: i for i, k in enumerate(wl)}
+        if all(k in at for k in xl):
+            # (every label found: pandas' reindex keeps the weights' dtype, int64 exact)
+            return v, wa[np.array([at[k] for k in xl], dtype=int)]
+        wv = wa.tolist()
+        return v, np.array([float(wv[at[k]]) if k in at else np.nan for k in xl])
+    if v.size != wa.size:
+        raise ValueError("All arrays must be of the same length")
+    return v, wa
+
+
+def _is_key(data, k):
+    # (k names an entry of data: a frame's column or a dict's key)
+    if not (isinstance(data, dict) or _is_frame(data)):
+        return False
+    try:
+        return k in (data.columns if _is_frame(data) else data)
+    except TypeError:  # (an unhashable value, a vector rather than a key)
+        return False
 
 
 def _label(data, x):
@@ -520,24 +575,40 @@ def _edges(x, bins, binwidth, binrange, discrete):
     return np.asarray(bins, dtype=float)
 
 
-def _hist(x, edges, stat):
-    counts = np.histogram(x, bins=edges)[0].astype(float)
+def _hist(x, edges, stat, weights=None, cumulative=False, uniform=False, wnorm=1.0):
+    # (seaborn hands NumPy a number of bins and their range for bins given as a number or a rule, else the edges)
+    if uniform:
+        counts = np.histogram(x, bins=edges.size - 1, range=(float(edges[0]), float(edges[-1])), weights=weights)[0]
+    else:
+        counts = np.histogram(x, bins=edges, weights=weights)[0]
+    counts = counts.astype(float)
     widths = np.diff(edges)
     # (seaborn normalizes by the values the bins count: those outside a binrange or explicit bins are left out; none
-    # counted, NaN)
+    # counted, or weights cancelling, NaN or infinite as NumPy divides)
     n = counts.sum()
     if stat == "count":
         h = counts
     elif stat == "frequency":
         h = counts / widths
     elif stat in ("probability", "proportion"):
-        h = counts / n if n else np.full(counts.size, np.nan)
+        h = counts / n
     elif stat == "percent":
-        h = counts / n * 100 if n else np.full(counts.size, np.nan)
+        h = counts / n * 100
     elif stat == "density":
-        h = counts / n / widths if n else np.full(counts.size, np.nan)
+        h = counts / widths / n  # (NumPy's density=True, in its order)
     else:
         raise ValueError("stat must be one of count, frequency, probability, proportion, percent, density")
+    if cumulative:
+        # (seaborn's running total after the normalization: of the bars' areas for density and frequency; a NaN bar
+        # stays NaN and is skipped, as pandas' cumsum)
+        a = h * widths if stat in ("density", "frequency") else h
+        gap = np.isnan(a)
+        h = np.cumsum(np.where(gap, 0.0, a))
+        h[gap] = np.nan
+    if stat != "count":
+        # (common_norm: seaborn scales each group by its share of the weights, here the total over itself: NaN
+        # when the weights cancel or are infinite)
+        h = h * wnorm
     return h, widths
 
 
@@ -595,17 +666,44 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
              element="bars", fill=True, shrink=1, kde=False, kde_kws=None, line_kws=None, thresh=0, pthresh=None,
              pmax=None, cbar=False, cbar_ax=None, cbar_kws=None, palette=None, hue_order=None, hue_norm=None,
              color=None, log_scale=None, legend=True, ax=None, **kwargs):
-    for name, value in (("y", y), ("hue", hue), ("weights", weights), ("log_scale", log_scale)):
+    for name, value in (("y", y), ("hue", hue), ("log_scale", log_scale)):
         if value is not None:
             raise _unsupported("histplot(%s=...)" % name)
-    if cumulative or element != "bars" or not fill or multiple != "layer":
-        raise _unsupported("histplot's cumulative, element, fill and multiple options")
-    v = _vector(data, x)
+    if element != "bars" or not fill or multiple != "layer":
+        raise _unsupported("histplot's element, fill and multiple options")
+    if kde and (weights is not None or cumulative):
+        raise _unsupported("histplot(kde=True) with weights or cumulative")
+    wnorm = 1.0
+    if weights is None:
+        v, wv = _vector(data, x), None
+        empty = np.size(_values(data, x)) == 0
+    else:
+        v, wv = _weighted(data, x, weights)
+        empty = v.size == 0
+        # (seaborn leaves out the rows missing x or a weight)
+        keep = np.isfinite(v) & (~np.isnan(wv) if wv.dtype.kind in "fc" else True)
+        v, wv = v[keep], wv[keep]
+        if common_norm:
+            # (pandas' sum: exact for int64 weights, in the weights' own dtype for floats, float32 rounding)
+            t = float(_builtins.sum(wv.tolist()) if wv.dtype.kind in "iu" else wv.sum())
+            wnorm = 1.0 if t != 0 and _math.isfinite(t) else np.nan
     if ax is None:
         ax = plt.gca()
     color = _DEEP[0] if color is None else color
+    if empty:
+        # (no values: seaborn draws no bars)
+        _labels(ax, _label(data, x), {"count": "Count", "frequency": "Frequency", "probability": "Probability",
+                                      "proportion": "Proportion", "percent": "Percent", "density": "Density"}[stat])
+        return ax
+    if wv is not None and isinstance(bins, str) and bins == "auto" and binwidth is None and not discrete:
+        import warnings
+        warnings.warn("`bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to "
+                      "adjust.", UserWarning, stacklevel=2)
+        bins = 10
+    # (seaborn decides by bins alone: a binwidth or discrete bins with bins a rule go to NumPy as a count and range)
+    uniform = isinstance(bins, str) or np.ndim(bins) == 0
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
-    h, widths = _hist(v, edges, stat)
+    h, widths = _hist(v, edges, stat, wv, bool(cumulative), uniform, wnorm)
     left = edges[:-1] + (1 - shrink) / 2 * widths
     bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", kwargs.pop("ec", "white"))}
     lw = kwargs.pop("linewidth", kwargs.pop("lw", None))
@@ -2140,6 +2238,32 @@ class _HeatMappable:
         return self.cmap
 
 
+def _mask_by_label(mask, data):
+    """a DataFrame mask as seaborn lays it over data (mask | data.isnull()): where the labels of an axis differ from
+    the data's, their outer join in sorted order, or in the mask's and then the data's when they can't be sorted (a label
+    found several times on both sides every pair of them), a column the mask doesn't have hidden, a row it doesn't have
+    shown; the data's own missing values join by their labels too"""
+    import builtins
+    m, null = mask.to_numpy().tolist(), np.isnan(np.asarray(data.to_numpy(), dtype=float)).tolist()
+    axes = []
+    for a, b in ((mask.index, data.index), (mask.columns, data.columns)):
+        a, b = list(a), list(b)
+        if a == b:
+            axes.append([(k, k) for k in range(len(a))])
+            continue
+        try:
+            union = sorted(builtins.set(a) | builtins.set(b))
+        except TypeError:
+            union = list(dict.fromkeys(a + b))
+        axes.append([(i, j) for v in union for i in [i for i, u in enumerate(a) if u == v] or [None]
+                     for j in [j for j, u in enumerate(b) if u == v] or [None]])
+    if (len(axes[0]), len(axes[1])) != tuple(data.shape):
+        raise IndexError("Inconsistent shape between the condition and the input (got %s and %s)"
+                         % ((len(axes[0]), len(axes[1])), tuple(data.shape)))
+    return np.array([[j is None or i is not None and bool(m[i][j]) or p is not None and q is not None and null[p][q]
+                      for j, q in axes[1]] for i, p in axes[0]], dtype=bool).reshape(data.shape)
+
+
 def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False, annot=None, fmt=".2g",
             annot_kws=None, linewidths=0, linecolor="white", cbar=True, cbar_kws=None, cbar_ax=None, square=False,
             xticklabels="auto", yticklabels="auto", mask=None, ax=None, **kwargs):
@@ -2168,16 +2292,31 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     nr, nc = values.shape
     hidden = np.isnan(values)
     if mask is not None:
-        m = np.asarray(mask.to_numpy() if _is_frame(mask) else mask, dtype=bool)
-        if m.shape != values.shape:
-            raise ValueError("Mask must have the same shape as data.")
-        hidden = hidden | m
+        if _is_frame(mask):
+            # (a DataFrame's mask by its labels, as seaborn's: other rows refused, other columns lined up by name; an
+            # array's rows and columns are labelled from 0)
+            frame = data
+            if not _is_frame(data):
+                import pandas as pd
+                frame = pd.DataFrame(values)
+            if not mask.index.equals(frame.index) and mask.columns.equals(frame.columns):
+                raise ValueError("Mask must have the same index and columns as data.")
+            hidden = hidden | _mask_by_label(mask, frame)  # (and a missing value where it is)
+        else:
+            m = np.asarray(mask, dtype=bool)
+            if m.shape != values.shape:
+                raise ValueError("Mask must have the same shape as data.")
+            hidden = hidden | m
     shown = values[~hidden]
+    ranged = shown.size > 0 or vmin is not None and vmax is not None
     if vmin is None:
         vmin = float(np.percentile(shown, 2)) if robust and shown.size else float(shown.min()) if shown.size else 0.0
     if vmax is None:
         vmax = float(np.percentile(shown, 98)) if robust and shown.size else float(shown.max()) if shown.size else 1.0
     vmin, vmax = float(vmin), float(vmax)
+    backward = vmin > vmax and ranged
+    if backward and not cbar:
+        raise ValueError("minvalue must be less than or equal to maxvalue")  # (matplotlib's Normalize's)
     if cmap is None:
         tab = _seaborn_cmap("icefire" if center is not None else "rocket")
     else:
@@ -2188,9 +2327,17 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         base = _Cmap(tab)
         r = max(vmax - center, center - vmin)
         lo, hi = center - r, center + r
+        if lo > hi and ranged:
+            raise ValueError("minvalue must be less than or equal to maxvalue")
         # (no range at all, every value the center: matplotlib's Normalize maps both ends to 0)
         cmin, cmax = ((vmin - lo) / (hi - lo), (vmax - lo) / (hi - lo)) if hi > lo else (0.0, 0.0)
         tab = [base(t) for t in np.linspace(cmin, cmax, 256).tolist()]
+    if backward:
+        # (the colorbar puts its norm's ends in order, the low one a tenth of it lower, as matplotlib's does while the
+        # two are the same for a moment; the cells are colored by it)
+        vmin, vmax = vmax - 0.1 * abs(vmax) if vmax else -0.1, vmin
+    elif cbar and ranged and vmin == vmax:
+        vmin, vmax = (vmin - 0.1 * abs(vmin), vmax + 0.1 * abs(vmax)) if vmin else (-0.1, 0.1)
     cm = _Cmap(tab)
     ax = _ax(ax)
     from matplotlib.colors import to_hex
@@ -2221,9 +2368,9 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         for x, y, c, i, j in texts:
             val = labels[i, j]
             val = val.item() if hasattr(val, "item") else val
-            col = kws.get("color", ".15" if _luminance(c) > 0.408 else "w")
-            ax.text(x, y, ("{:" + fmt + "}").format(val), color=col, ha="center", va="center",
-                    fontsize=kws.get("fontsize", kws.get("size", 10)))
+            # (annot_kws: the text's properties, over the color and alignment, as seaborn's)
+            ax.text(x, y, ("{:" + fmt + "}").format(val), **{
+                "color": ".15" if _luminance(c) > 0.408 else "w", "ha": "center", "va": "center", **kws})
     # (tick labels: every one, every k-th to fit (auto), none (False), every k-th (an int), or the given list)
     fig = getattr(ax, "figure", None)
     try:

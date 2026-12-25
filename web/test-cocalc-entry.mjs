@@ -34,7 +34,7 @@ const HEADERS = [
 ].join("\n");
 const PAGE = "<!doctype html><html><head><title>Sagebrush</title><script>boot()</script></head><body></body></html>";
 const record = (page) => ({ sha256: createHash("sha256").update(page).digest("hex"), size: Buffer.byteLength(page), headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": POLICY("'self'"), "X-Frame-Options": "SAMEORIGIN" } });
-const SW = (page) => `const VERSION = "x";\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1, headers: {} } })};\nself.addEventListener("fetch", () => {});\n`;
+const SW = (page) => `const VERSION = "x";\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1 } })};\nself.addEventListener("fetch", () => {});\n`;
 
 function site(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sb-entry-site-"));
@@ -102,7 +102,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const sw = readFileSync(join(out, "sw.js"), "utf8"), d = JSON.parse(/const DIGESTS = (.*);\n/.exec(sw)[1]);
   ok(d["./"].sha256 === createHash("sha256").update(page).digest("hex") && d["./"].size === page.length, "the service worker's record of the page: its new SHA-256 and size");
   ok(/frame-ancestors 'none'$/.test(d["./"].headers["Content-Security-Policy"]) && d["./"].headers["X-Frame-Options"] === "DENY" && d["./"].headers["Content-Type"] === "text/html; charset=utf-8", "…and the entry's headers (the rest kept)");
-  ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1, headers: {} }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records and the script unchanged");
+  ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1 }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records (one in the short form, no headers) and the script unchanged");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
 {

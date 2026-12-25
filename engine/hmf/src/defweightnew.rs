@@ -336,7 +336,7 @@ impl WeightNewspaces {
     /// The pairs of places new_charpolys(op) uses and its modular work:
     /// the coefficient bound of the largest new dimension over the divisors
     /// of N (a divisor's can exceed N's), on every divisor space. The
-    /// separating search reserves exactly this (daybreak HARD-F86-1).
+    /// separating search reserves exactly this (the hardening review HARD-F86-1).
     fn recovery(&self, op: &Op) -> Result<(usize, u128), String> {
         let d = self.new_dimensions()?.values().copied().max().unwrap_or(0);
         let k = pairs_needed(coefficient_bits(d, &self.op_bound(op)?))?;
@@ -392,7 +392,7 @@ impl WeightNewspaces {
     }
 
     /// The search for a separating operator, with `test` deciding each
-    /// candidate. One budget of `cap` covers the whole search (daybreak
+    /// candidate. One budget of `cap` covers the whole search (the hardening review
     /// HARD-A95-1): a candidate is tested only if the work of the failed
     /// tests so far, its own test (one place) and the recovery of its
     /// characteristic polynomial it would start (recovery(), the same
@@ -576,7 +576,7 @@ const SPARE_PAIRS: usize = 400;
 
 /// The first `need` pairs of conjugate places at which `at` succeeds, with
 /// its results, trying at most need + SPARE_PAIRS pairs (the number
-/// budgeted; daybreak LIM-A95-4), else an error.
+/// budgeted; the hardening review LIM-A95-4), else an error.
 fn usable_pairs<T>(alg: &QuatAlg, need: usize, mut at: impl FnMut(&(WPlace, WPlace)) -> Result<Option<T>, String>) -> Result<Vec<((WPlace, WPlace), T)>, String> {
     let mut kept = vec![];
     for (tries, pp) in place_pairs(alg)?.enumerate() {

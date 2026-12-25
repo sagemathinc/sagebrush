@@ -93,7 +93,7 @@ class Release:
     """A fake release: a Node archive, an agent tarball whose shrinkwrap names two packages (one this platform's, one
     another's), served by get(origin, path, max_bytes)."""
 
-    def __init__(self, shrink_edit=None, node=None, agent_extra=None, packages=None):
+    def __init__(self, shrink_edit=None, node=None, agent_extra=None, packages=None, manifest=None):
         self.files = {}
         self.node = node if node is not None else node_archive()
         self.files["https://nodejs.org/dist/v%s/%s.tar.xz" % (T.NODE_VERSION, NODE_DIR)] = self.node
@@ -110,7 +110,8 @@ class Release:
             shrink["packages"]["node_modules/" + name] = e
         if shrink_edit:
             shrink_edit(shrink)
-        self.agent = tar([("package/package.json", "file", b'{"name":"sagebrush-agent","version":"0.0.1"}'),
+        man = {"name": "sagebrush-agent", "version": "0.0.1", **(manifest or {})}
+        self.agent = tar([("package/package.json", "file", json.dumps(man).encode()),
                           ("package/bin/sagebrush-agent.mjs", "file", AGENT_JS, 0o755),
                           ("package/npm-shrinkwrap.json", "file", json.dumps(shrink).encode())] + (agent_extra or []))
         self.files["https://agents.sagebrush.cloud/agents/sagebrush-agent-0.0.1.tgz"] = self.agent
@@ -194,7 +195,7 @@ def test_a_build_and_what_it_holds():
 def test_the_real_pins_are_the_reviewed_ones():
     # (the wheel's own pins: the reviewed agent release and Node 24.22.3's official, release-key-signed SHA-256s; and a
     # tree digest for every platform with a Node pin)
-    assert REAL["AGENT"]["sha256"] == "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237"
+    assert REAL["AGENT"]["sha256"] == "b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da"
     assert REAL["NODE"]["linux-x64-gnu"][1] == "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
     assert set(REAL["TREE_PINS"]) == set(REAL["NODE"]) == set(T.runtime.PLATFORMS)
 
@@ -240,8 +241,19 @@ def test_resolved_hosts():
 
 def test_shrinkwrap_entries_refused():
     for edit, words in ((lambda s: s["packages"]["node_modules/ws"].update(hasInstallScript=True), "install script"),
-                        (lambda s: s["packages"]["node_modules/ws"].update(link=True), "linked or dev"),
-                        (lambda s: s["packages"]["node_modules/ws"].update(dev=True), "linked or dev"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(link=True), "linked package"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(link=True, dev=True), "linked package"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(devOptional=True), "dev-and-optional"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev="true"), "dev entry this runner doesn't read"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev=False), "dev entry this runner doesn't read"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev=True, optional=True), "dev entry this runner doesn't read"),
+                        # (a runtime package, or the agent itself, needing a dev entry: refused at install, never left to fail at run time)
+                        (lambda s: (s["packages"].__setitem__("node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"]["node_modules/ws"].__setitem__("dependencies", {"devonly": "1.0.0"})), "needs a development-only one: node_modules/ws needs node_modules/devonly"),
+                        (lambda s: (s["packages"].__setitem__("node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"][""].__setitem__("dependencies", {"devonly": "1.0.0"})), "needs a development-only one: the agent needs node_modules/devonly"),
+                        (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"]["node_modules/ws"].__setitem__("optionalDependencies", {"devonly": "1.0.0"})), "node_modules/ws needs node_modules/ws/node_modules/devonly"),
                         (lambda s: s["packages"].__setitem__("node_modules/../x", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
                         (lambda s: s["packages"].__setitem__("node_modules/Upper", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
                         (lambda s: s["packages"].__setitem__("node_modules/.hidden", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
@@ -249,6 +261,47 @@ def test_shrinkwrap_entries_refused():
         rel = Release(edit)
         rel.install_pins()
         refused(lambda: ensure(rel), words)
+    dev_entry = {"version": "1.0.0", "dev": True}
+    nested_dev = lambda s: s["packages"].__setitem__("node_modules/ws/node_modules/x", dict(dev_entry))
+    for edit, words in (
+            # (a dev flag that isn't exactly the boolean true, or that is also peer: refused)
+            (lambda s: s["packages"]["node_modules/ws"].update(dev=1), "dev entry this runner doesn't read"),
+            (lambda s: s["packages"]["node_modules/ws"].update(dev=True, peer=True), "dev entry this runner doesn't read"),
+            # (a peer dependency landing on a dev entry)
+            (lambda s: (s["packages"].__setitem__("node_modules/devonly", dict(dev_entry)),
+                        s["packages"]["node_modules/ws"].__setitem__("peerDependencies", {"devonly": "1"})), "node_modules/ws needs node_modules/devonly"),
+            # (an intermediate ancestor: a needs x, found at ws's level, the one between a and the top)
+            (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/a", dict(s["packages"]["node_modules/ws"], dependencies={"x": "1"})), nested_dev(s)),
+             "node_modules/ws/node_modules/a needs node_modules/ws/node_modules/x"),
+            # (a platform-excluded nested entry is not on disk: Node walks past it, onto the root's dev entry)
+            (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/demo-x", dict(s["packages"]["node_modules/ws"], os=["darwin"])),
+                        s["packages"].__setitem__("node_modules/demo-x", dict(dev_entry)),
+                        s["packages"]["node_modules/ws"].__setitem__("optionalDependencies", {"demo-x": "2"})), "node_modules/ws needs node_modules/demo-x")):
+        rel = Release(edit)
+        rel.install_pins()
+        refused(lambda: ensure(rel), words)
+    # (the agent's own package.json: a runtime dependency the shrinkwrap has only as dev, or doesn't install at all)
+    rel = Release(lambda s: s["packages"].__setitem__("node_modules/devonly", dict(dev_entry)), manifest={"dependencies": {"devonly": "1.0.0"}})
+    rel.install_pins()
+    refused(lambda: ensure(rel), "the agent needs node_modules/devonly")
+    rel = Release(manifest={"dependencies": {"missing": "1.0.0"}})
+    rel.install_pins()
+    refused(lambda: ensure(rel), "doesn't install a package the agent needs: missing")
+
+
+
+def test_shrinkwrap_dev_entries_skipped():
+    # (a dev entry, the agent's own development dependency, is never fetched or installed, as npm installs a dependency:
+    #  even one that names another host, an install script or a bad integrity, any of which is refused when installed)
+    def dev(s):
+        s["packages"]["node_modules/devonly"] = {"version": "1.0.0", "dev": True, "hasInstallScript": True,
+                                                 "resolved": "https://registry.evil.example/devonly/-/devonly-1.0.0.tgz", "integrity": "sha512-AAAA"}
+    rel = Release(dev)
+    pinned(rel)
+    inst = ensure(rel)
+    assert not any("devonly" in u for u in rel.gets), rel.gets
+    mods = sorted(os.listdir(os.path.join(inst.root, "package", "node_modules")))
+    assert mods == ["sdk-linux-x64", "ws", "zod"], mods  # (the runtime packages, as without the dev entry; devonly isn't there)
 
 
 # ---- unpacking
@@ -477,7 +530,7 @@ def test_live_fetch_with_no_node_on_path():
     assert first["method"] == "agent.ready" and first["params"]["agent"]["version"] == REAL["AGENT"]["version"], p.stdout[:300]
 
 
-# ---- provider endpoints (sec2's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
+# ---- provider endpoints (the security review's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
 # the agent's child, both unless --allow-agent-endpoint
 
 def test_endpoint_refusals():

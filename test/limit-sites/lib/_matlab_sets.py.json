@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_sets.py :: _setfn :: raise _err(\"%s: unsupported option '%s'.\" % (op, _text(o[i]))) #0": {
+  "class": "coverage",
+  "owner": "MATLAB front end",
+  "reason": "an option the set functions don't take, and too many outputs: moved from lib/_matlab.py"
+ },
+ "lib/_matlab_sets.py :: _setfn :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "coverage",
+  "owner": "MATLAB front end",
+  "reason": "an option the set functions don't take, and too many outputs: moved from lib/_matlab.py"
+ }
+}

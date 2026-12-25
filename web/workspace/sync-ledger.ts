@@ -123,7 +123,7 @@ export class Hub {
    * message claiming a newer epoch than a sure one is neither applied here nor allowed to fence the current epoch's
    * messages (waits drop it by its epoch anyway); with no sure entry its claim is only tentative, for its own epoch, so
    * it neither holds a later durable registration at an older epoch nor discards that epoch's announced generation
-   * (astra3's CORR-PR128-6 and -R4); where a bound may have dropped one, the registration is unknown (-R5). */
+   * (the correctness review's CORR-PR128-6 and -R4); where a bound may have dropped one, the registration is unknown (-R5). */
   fence(ns: string, epoch: number, gen: number, advance = false): boolean {
     const had = this.gens.get(ns);
     // (an entry made after the hub lost a namespace starts lossy: what it knew before may be gone)
@@ -867,4 +867,17 @@ export async function driveObsolete(w: Workspace, pause: (ms: number) => Promise
   };
   if (!locks?.request) return go();
   await locks.request("sagebrush-sync-clean", { ifAvailable: true }, (lock: unknown) => (lock ? go() : undefined));
+}
+
+/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
+// (here and not in sync-outbox.ts: api.ts needs it, and the Terminal's chunk carries whatever api.ts imports)
+export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
+  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
+  let low: number | undefined;
+  for (const k of keys) {
+    if (!k.endsWith(":scanned")) continue;
+    const v = (await req(meta.get(k))) as number | undefined;
+    if (typeof v === "number" && (low === undefined || v < low)) low = v;
+  }
+  return low;
 }

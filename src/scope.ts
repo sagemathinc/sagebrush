@@ -21,6 +21,8 @@ export class Scope {
   // a comprehension).  Annotations of other names are evaluated later, in
   // scopes of their own (Python 3.14), so they are not uses.
   before = new Map<string, number>();
+  // the names a del, or the end of an `except ... as name`, unbinds
+  deleted = new Set<string>();
   nonlocalLines = new Map<string, number>();
   isGenerator = false;
   isAsync = false;
@@ -192,7 +194,8 @@ export function sortedNames(xs: Iterable<string>): string[] {
   });
 }
 
-const USE = 1, ANNOT = 2, BOUND = 4;
+export const USE = 1;
+const ANNOT = 2, BOUND = 4;
 
 export class SyntaxErr extends Error {
   constructor(
@@ -220,6 +223,8 @@ function checkNonlocals(s: Scope) {
 }
 
 class Collector {
+  // (inside an assert statement compile()'s optimize drops)
+  private dropped = false;
   constructor(private s: Scope) {}
 
   bindTarget(t: A.Expr) {
@@ -300,8 +305,10 @@ class Collector {
         return st.targets.forEach((t) => this.bindTarget(t));
       case "AugAssign":
         this.expr(st.value);
-        if (st.target.k === "Name") this.bind(st.target.id);
-        else this.expr(st.target);
+        if (st.target.k === "Name") {
+          this.bind(st.target.id);
+          if (st.target.alt !== undefined) this.mark(this.s, st.target.alt, USE);
+        } else this.expr(st.target);
         return;
       case "AnnAssign": {
         if (st.value) this.expr(st.value);
@@ -404,7 +411,7 @@ class Collector {
         this.stmts(st.body);
         for (const h of st.handlers) {
           if (h.type) this.expr(h.type);
-          if (h.name) this.bind(h.name);
+          if (h.name) this.bind(h.name), this.s.deleted.add(h.name);
           this.stmts(h.body);
         }
         this.stmts(st.orelse);
@@ -416,11 +423,21 @@ class Collector {
         }
         return this.stmts(st.body);
       case "Assert":
+        // (one compile()'s optimize drops still makes its names and generators, CPython's symbol table reading it; the
+        // code generator's own errors, a yield outside a function, are not found in it)
+        this.dropped = !!st.dropped;
         this.expr(st.test);
         if (st.msg) this.expr(st.msg);
+        this.dropped = false;
         return;
-      case "Delete":
+      case "Delete": {
+        const names = (t: A.Expr): void => {
+          if (t.k === "Name") this.s.deleted.add(t.id);
+          else if (t.k === "Tuple" || t.k === "List") t.elts.forEach(names);
+        };
+        st.targets.forEach(names);
         return st.targets.forEach((t) => this.bindTarget(t));
+      }
       default:
         return;
     }
@@ -431,6 +448,7 @@ class Collector {
     switch (e.k) {
       case "Name":
         this.mark(this.s, e.id, USE);
+        if (e.alt !== undefined) this.mark(this.s, e.alt, USE);
         return;
       case "Const":
         return;
@@ -508,7 +526,9 @@ class Collector {
       case "Yield":
       case "YieldFrom":
         if (this.s.annotation) throw new SyntaxErr("yield expression cannot be used within an annotation", e.line);
+        if (this.dropped && (this.s.kind === "module" || this.s.kind === "class")) return this.expr(e.value);
         if (this.s.kind !== "function") throw new SyntaxErr("'yield' outside function", e.line);
+        if (this.dropped && this.s.isAsync && e.k === "YieldFrom") return this.expr(e.value);
         if (this.s.isAsync) throw new SyntaxErr(e.k === "YieldFrom" ? "'yield from' inside async function" : "async generators are not supported yet", e.line);
         this.s.isGenerator = true;
         return this.expr(e.value);

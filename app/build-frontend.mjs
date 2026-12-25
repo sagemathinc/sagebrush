@@ -11,8 +11,8 @@
 // app served something else for a chunk and every Sage cell failed ("not
 // the chunk this worker was built with", the app workflow from 5ba5afdd on).
 // The pinned zone data (web/tzdata-chunks.mts) is checked the same way: the
-// index the worker names, by its SHA-256, and each zone file the index names,
-// by its own, with nothing else in lib/tzdata.
+// index the worker names, by its SHA-256, and each pack of zones the index
+// names, by its own, with nothing else in lib/tzdata.
 //
 //   node app/build-frontend.mjs              build app/dist, then check it
 //   node app/build-frontend.mjs --check DIR  check DIR only (web/test-app-frontend.mjs)
@@ -29,7 +29,85 @@ const out = checkOnly ? process.argv[3] : join(here, "dist");
 if (!checkOnly) {
   // (everything below comes from a complete `bun web/build.ts`: it can stop part way, with index.html written but
   // not the notices or the icons, when web/js-dependencies.json changed; scripts/build-all.sh handles that)
-  const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-console.js", "sagebrush-math.js", "output-shell-math.js", "output-shell-math.css", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js", "sagebrush-latex.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js", "sagebrush-latex-run.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-graphview.js", "sagebrush-selftest.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js", "sagebrush-desktop.js", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt", "katex", "icons", "lib"];
+  const FILES = [
+    "index.html",
+    "sagebrush-app.js",
+    "sagebrush-worker.js",
+    "sagebrush-engine.wasm",
+    "sagebrush-raster.wasm",
+    "sagebrush-nd.wasm",
+    "sagebrush-mp.wasm",
+    "sagebrush-skltree.wasm",
+    "sagebrush-console.js",
+    "sagebrush-math.js",
+    "output-shell-math.js",
+    "output-shell-math.css",
+    "sagebrush-myst.js",
+    "sagebrush-plotly.js",
+    "sagebrush-pdf.js",
+    "sagebrush-pdf-worker.js",
+    "sagebrush-pdf-cmaps.bin",
+    "sagebrush-pdf-openjpeg.wasm",
+    "sagebrush-pdf-jbig2.wasm",
+    "sagebrush-viewer3d.js",
+    "sagebrush-viewer3d-xr.js",
+    "sagebrush-history.js",
+    "sagebrush-analyze.js",
+    "sagebrush-remote.js",
+    "sagebrush-remote-terminal.js",
+    "sagebrush-export.js",
+    "sagebrush-export-worker.js",
+    "sagebrush-gitpush-panel.js",
+    "sagebrush-examples-panel.js",
+    "sagebrush-gradescope.js",
+    "sagebrush-code.js",
+    "sagebrush-gitpush-worker.js",
+    // (the LaTeX editor's files: one a line and sorted, so that two changes that each add one don't conflict)
+    "sagebrush-latex-agent.js",
+    "sagebrush-latex-algorithms.js",
+    "sagebrush-latex-beamer.js",
+    "sagebrush-latex-bib.js",
+    "sagebrush-latex-boxes.js",
+    "sagebrush-latex-comments-doc.js",
+    "sagebrush-latex-comments.js",
+    "sagebrush-latex-doc.js",
+    "sagebrush-latex-docnames.js",
+    "sagebrush-latex-exam.js",
+    "sagebrush-latex-figures.js",
+    "sagebrush-latex-frontmatter.js",
+    "sagebrush-latex-geometry.js",
+    "sagebrush-latex-hl.js",
+    "sagebrush-latex-interact.js",
+    "sagebrush-latex-journals.js",
+    "sagebrush-latex-math.js",
+    "sagebrush-latex-names.js",
+    "sagebrush-latex-natbib.js",
+    "sagebrush-latex-refnames.js",
+    "sagebrush-latex-sageshow.js",
+    "sagebrush-latex-present.js",
+    "sagebrush-latex-pythontex.js",
+    "sagebrush-latex-run.js",
+    "sagebrush-latex-share.js",
+    "sagebrush-latex-tables.js",
+    "sagebrush-latex-lengths.js",
+    "sagebrush-latex-tools.js",
+    "sagebrush-latex-view.js",
+    "sagebrush-latex-worker.js",
+    "sagebrush-latex.js",
+    "sagebrush-graphview.js",
+    "sagebrush-selftest.js",
+    "sagebrush-ipc-probe.js",
+    "sagebrush-terminal-probe.js",
+    "sagebrush-desktop.js",
+    "sagebrush-share-deps.js",
+    "sagebrush-share-folder.js",
+    "sagebrush-share-mine.js",
+    "docs-index.json",
+    "THIRD-PARTY-NOTICES.txt",
+    "katex",
+    "icons",
+    "lib",
+  ];
   const missing = [...FILES, "shell", "pkg", "pkgset", "pkgmeta", "board", "sagebrush-notebook.js"].filter((f) => !existsSync(join(src, f)));
   if (missing.length) throw new Error(`web/dist is missing ${missing.join(", ")}: run \`bun web/build.ts\` to the end (if it stops with "web/js-dependencies.json changed", run node scripts/third-party-notices.mjs and build again), or scripts/build-all.sh, which does both`);
   if (!existsSync(join(here, "THIRD-PARTY-NOTICES-native.txt"))) throw new Error("app/THIRD-PARTY-NOTICES-native.txt is missing: run node scripts/third-party-notices.mjs (or git checkout -- app/THIRD-PARTY-NOTICES-native.txt)");
@@ -84,7 +162,7 @@ for (const [f, want] of named) {
 }
 // The pinned zone data: the index the worker's manifest names ({file:
 // "lib/tzdata/index-<sha256>.json", sha256: ...}) with that SHA-256, and each
-// zone file its index names (lib/tzdata/<sha256>.tzif) with its own
+// pack of zones its index names (lib/tzdata/<sha256>.tzif) with its own
 const tzRef = worker.match(/tzdata:\s*\{\s*file:\s*"(lib\/tzdata\/index-[0-9a-f]{64}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/);
 const tzFiles = new Set();
 let zones = 0;
@@ -118,7 +196,7 @@ for (const f of readdirSync(join(out, "lib"))) {
 // sagebrush-*.js and *.wasm, the documentation indexes, and the math frame's
 // output-shell-*.js and .css, web/build.ts's __SB_OUTPUT_MATH__) in app/dist:
 // one left off the list above failed only where it was used (graph output's
-// sagebrush-graphview.js: astra's PKG-70B-1; the math assets, #4884: a remote
+// sagebrush-graphview.js: the security review's PKG-70B-1; the math assets, #4884: a remote
 // kernel's math quietly shown as its text)
 const pageFiles = [...readdirSync(out).filter((f) => /\.(html|m?js)$/.test(f)), ...(existsSync(join(out, "board")) ? readdirSync(join(out, "board")).filter((f) => /\.(html|m?js)$/.test(f)).map((f) => join("board", f)) : [])];
 const refs = new Set();
@@ -127,7 +205,7 @@ for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").ma
 // the page never shows in the app (web/tauri-ipc.ts): a page there is one the agent's program doesn't accept; and an
 // agent's runs of code, which the app refuses (no sandbox there: chat plan PR 4a); and the 3D view's hooks, offered only
 // on the hosts web/build.ts lists for them)
-const SITE_ONLY = new Set(["sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"]);
+const SITE_ONLY = new Set(["sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js", "sagebrush-cloud.js"]);
 for (const r of [...refs].sort()) if (!SITE_ONLY.has(r) && !existsSync(join(out, r))) bad.push(`${r}: the page names it, but app/dist has no ${r}`);
 for (const r of SITE_ONLY) if (existsSync(join(out, r))) bad.push(`${r}: the site's only, but it is in app/dist`);
 // ...and every module or wasm the page names by a path from its own directory
@@ -156,7 +234,7 @@ const NOT_IN_APP = new Map([
   ["nb", "the local server's notebook addresses (sagebrush notebook), not the app's"],
   ["tmp", "a path in the interpreter's own file system, not a page"],
   ["fallback", "the fallback runtimes' frame (?fallback-runtimes, web/fallback/index.html): a website prototype that downloads Pyodide and webR from their CDNs; in the app their cells fail, saying so (web/notebook/fallback-kernel.js)"],
-  ["space", "3D view examples (web/workspace/browser.ts): offered only on the site's listed hosts (web/build.ts SPACE_HOSTS), never in the app"],
+  ["space", "3D view examples (web/workspace/browser.ts): offered on the site's hosts (web/build.ts SPACE_HOSTS, web/workspace/space-gate.ts), never in the app"],
 ]);
 const goesTo = new Set();
 for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/["'`]\/([a-z][a-z0-9-]*)\/(?:\?|["'`])/g)) goesTo.add(m[1]);
@@ -197,4 +275,4 @@ if (bad.length) {
   console.error(`${checkOnly ? out : "app/dist"}: the worker and its library chunks do not match:\n  ` + bad.join("\n  "));
   process.exit(1);
 }
-console.log(`${checkOnly ? out : "app/dist"}: the notebook page for the app (the worker's ${named.size} library chunks, ${tzRef ? `its zone data's index and ${tzFiles.size - 1} zone files for ${zones} zones` : "no zone data"}, and the ${refs.size} files the page names checked, ${relRefs.size} by a relative path; the Terminal's set with ${shellPkgs} package${shellPkgs === 1 ? "" : "s"}; the examples gallery with ${examples})`);
+console.log(`${checkOnly ? out : "app/dist"}: the notebook page for the app (the worker's ${named.size} library chunks, ${tzRef ? `its zone data's index and ${tzFiles.size - 1} packs for ${zones} zones` : "no zone data"}, and the ${refs.size} files the page names checked, ${relRefs.size} by a relative path; the Terminal's set with ${shellPkgs} package${shellPkgs === 1 ? "" : "s"}; the examples gallery with ${examples})`);

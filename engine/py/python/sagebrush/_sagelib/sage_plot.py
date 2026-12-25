@@ -3,7 +3,7 @@
     plot(sin(x^2), (x, 0, 2*pi), color='red') + point((1, 0), size=30)
 
 Graphics keep their primitives and data; they display as SVG in the
-notebook and save to .svg files.
+notebook and save to .svg, .png and .pdf files.
 """
 
 import math
@@ -46,6 +46,47 @@ def _label(s):
     # is drawn, the rest stays as written, as Sage shows them through
     # matplotlib; '\\pi(x)' without dollars is those six characters there too)
     return str(s)
+
+
+def _save_name(filename):
+    """The file a picture is saved to, a path or a file object, and its
+    format's extension: one reading of the name for its size and format."""
+    if hasattr(filename, "write"):
+        return filename, "svg"
+    from _graphics import save_name
+    return save_name(filename)
+
+
+def _svg_for(ext, svg):
+    """svg(), a picture's SVG, drawn for the PDF writer if ext is pdf."""
+    if ext != "pdf":
+        return svg()
+    from _graphics import for_pdf
+    old = for_pdf(True)
+    try:
+        return svg()
+    finally:
+        for_pdf(old)
+
+
+def _pdf_figsize(size):
+    # A PDF uses the whole figure (as with fig_tight=False), in inches.
+    if size is None:
+        return 6.4, 4.8
+    if isinstance(size, (tuple, list)):
+        if len(size) != 2:
+            raise ValueError("figsize should be a positive number or a list of two positive numbers, not %s" % (size,))
+        w, h = map(float, size)
+        if w <= 0 or h <= 0:
+            raise ValueError("figsize should be positive numbers, not %s and %s" % (w, h))
+    else:
+        w = float(size)
+        if w <= 0:
+            raise ValueError("figsize should be positive, not %s" % w)
+        h = w * 0.75
+    if not math.isfinite(w * 100) or not math.isfinite(h * 100):
+        raise ValueError("figure size must be positive finite not %s" % ((w, h),))
+    return w, h
 
 
 class Graphics(_InlineFigure):
@@ -345,12 +386,17 @@ class Graphics(_InlineFigure):
         if cb is not None:
             # (matrix_plot's colorbar=True: the colormap from vmin to vmax in
             # its own axes at the right, as pyplot's colorbar places it)
-            import numpy as np
+            from sage_plot_fields import _matrix_rgba, _numpy
             from _graphics import Image, image_rgba, png_url
             cmap, lo, hi = cb
             if not hi > lo:
                 lo, hi = lo - 0.5, hi + 0.5
-            px = image_rgba(np.linspace(hi, lo, 256).reshape(256, 1), cmap, lo, hi)
+            np = _numpy()
+            if np is None:
+                step = (lo - hi) / 255
+                px = _matrix_rgba([[hi + i * step] for i in range(255)] + [[lo]], cmap, lo, hi)
+            else:
+                px = image_rgba(np.linspace(hi, lo, 256).reshape(256, 1), cmap, lo, hi)
             bar = Panel([Image(png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar")],
                         xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side="right", frame=True)
             return render_svg([(panel, (0, 0, 0.82, 1)), (bar, (0.85, 0.05, 0.04, 0.9))], w, h)
@@ -408,29 +454,39 @@ class Graphics(_InlineFigure):
         """Save the graphics to a file: SVG for a .svg name, PNG for .png
         (figsize inches at dpi pixels per inch: 640 x 480 by default; Sage
         crops its PNG to the drawing, so its sizes are a little smaller).
-        transparent=True leaves a PNG's background transparent.
+        A .pdf uses the full figure size at 72 points per inch.
+        transparent=True leaves a PNG or PDF background transparent. A name
+        without an extension is refused, and that file left as it is (Sage
+        writes the plot to NAME.sobj).
 
         EXAMPLES::
 
             sage: import os, tempfile; d = tempfile.mkdtemp()
-            sage: G = plot(sin(x), (x, 0, 1), axes_labels=['$x$', '$\\sin(x)$'])
+            sage: G = plot(sin(x), (x, 0, 1), axes_labels=['$x$', r'$\\sin(x)$'])
             sage: G.save(os.path.join(d, 'sin.png')); open(os.path.join(d, 'sin.png'), 'rb').read(4)
             b'\\x89PNG'
             sage: G.save(os.path.join(d, 'sin.jpg'))
             Traceback (most recent call last):
             ...
             ValueError: allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+            sage: G.save('report')  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: saving a picture as 'report.sobj' (Sage's .sobj files) is not available in Sagebrush: give the file name an extension, such as .svg
         """
         dpi = options.pop("dpi", self._options.get("dpi"))
         transparent = options.pop("transparent", self._options.get("transparent", False))
-        if str(filename).lower().endswith(".png"):
+        filename, ext = _save_name(filename)
+        if ext == "pdf":
+            options["figsize"] = _pdf_figsize(options.get("figsize", self._options.get("figsize")))
+        elif ext == "png":
             # (the size and dpi checked before the picture is drawn at them)
             import _png
             fs = options.get("figsize", self._options.get("figsize", (6.4, 4.8)))
             if isinstance(fs, (int, float)):
                 fs = (fs, fs * 0.75)
             _png.check_size(fs[0], fs[1], 100 if dpi is None else dpi)
-        save_figure(self._svg(**options), filename, dpi, transparent)
+        save_figure(_svg_for(ext, lambda: self._svg(**options)), filename, dpi, transparent)
 
     def plot(self):
         """The graphics itself (so that plot(G) works).
@@ -491,7 +547,11 @@ def _color(p, default="blue"):
 
 
 def _line_options(p, default_color="blue"):
-    o = {"color": _color(p, default_color), "thickness": p.pop("thickness", p.pop("linewidth", 1.0)) * 1.5,
+    thickness = p.pop("thickness", p.pop("linewidth", 1.0))
+    # A sequence stays on each primitive. Only drawing requires a number.
+    if not isinstance(thickness, (list, tuple)):
+        thickness = thickness * 1.5
+    o = {"color": _color(p, default_color), "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
     m = p.pop("marker", None)
@@ -759,6 +819,47 @@ def _range(args, kw):
     return float(kw.pop("xmin", -1)), float(kw.pop("xmax", 1))
 
 
+def _curve_option(value, i, default=None):
+    if isinstance(value, dict):
+        return value.get(i, default)
+    if isinstance(value, (list, tuple)):
+        return value[i] if i < len(value) else default
+    if isinstance(value, str) and value == "automatic":
+        return default
+    return value
+
+
+def _plot_many(draw, functions, args, options):
+    """Distribute indexed options and share scalar options across curves."""
+    g = Graphics()
+    colors = _color(options, None)
+    # A numeric RGB(A) sequence is itself one color.
+    rgb = (isinstance(colors, (list, tuple)) and len(colors) in (3, 4)
+           and all(not isinstance(c, (str, tuple, list)) for c in colors))
+    styles = ("-", "--", "-.", ":")
+    for i, fi in enumerate(functions):
+        o = dict(options)
+        color = colors if rgb else _curve_option(colors, i)
+        if color is None:
+            # Sage spaces successive hues by the golden ratio, starting at blue.
+            from _sage_interact import Color
+            from sage_all import hue
+            color = Color(hue(0.66666666666666 + i * 0.61803398875, 1, 0.8))
+        o["color"] = color
+        if "legend_label" in o:
+            o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
+        if "linestyle" in o:
+            o["linestyle"] = _curve_option(o["linestyle"], i, styles[i % len(styles)])
+        fill = _curve_option(o.get("fill"), i)
+        if isinstance(fill, (list, tuple)):
+            # A single index denotes the curve to fill against.
+            index = fill[0]
+            fill = functions[index] if -len(functions) <= index < len(functions) else None
+        o["fill"] = fill
+        g = g + draw(fi, *args, **o)
+    return g
+
+
 def plot(f, *args, **options):
     """Plot a function (a Python callable or an expression in x) over a range.
 
@@ -855,16 +956,7 @@ def plot(f, *args, **options):
     if own is not None and callable(own) and not _samples(f):
         return own(*args, **options)
     if isinstance(f, (list, tuple)):
-        g = Graphics()
-        colors = options.pop("color", None)
-        labels = options.pop("legend_label", None)
-        for i, fi in enumerate(f):
-            o = dict(options)
-            o["color"] = colors[i] if isinstance(colors, (list, tuple)) else (colors or TAB10[i % 10])
-            if isinstance(labels, (list, tuple)):
-                o["legend_label"] = labels[i]
-            g = g + plot(fi, *args, **o)
-        return g
+        return _plot_many(plot, f, args, options)
     gopts, p = _split(options)
     if ("xmin" in options or "xmax" in options) and not args:
         a, b = float(gopts.pop("xmin", -1)), float(gopts.pop("xmax", 1))
@@ -965,6 +1057,8 @@ def polar_plot(r, *args, **options):
         sage: polar_plot(1 + cos(x), (x, 0, 2*pi))
         Graphics object consisting of 1 graphics primitive
     """
+    if isinstance(r, (list, tuple)):
+        return _plot_many(polar_plot, r, args, options)
     gopts, p = _split(options)
     a, b = _range(args, p)
     if a == b:
@@ -977,16 +1071,27 @@ def polar_plot(r, *args, **options):
     # Sage's polar plots: a parametric plot's stays linear)
     good, cuts, _ = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     p.pop("detect_poles", None)
-    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in good]
+    samples = good
+    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in samples]
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
+    lo["rgbcolor"] = lo["color"]
     prims = []
     if fill is not None and fill is not False and good:
-        # (as Sage's polar fill: the origin, r = 0 at each sample, then the
-        # curve)
-        poly = [(0.0, 0.0)] * len(good) + [(q[1], q[2]) for q in good]
+        # Trace the other radius backwards, then the sampled curve.
+        if fill is True or (isinstance(fill, str) and fill == "axis"):
+            poly = [(0.0, 0.0)] * len(good)
+        else:
+            if isinstance(fill, str) and fill in ("min", "max"):
+                fill = (min if fill == "min" else max)(r for _, _, r in samples)
+            base = _callable(fill)
+            poly = []
+            for _, th, _ in reversed(samples):
+                radius = float(base(th))
+                poly.append((radius * math.cos(th), radius * math.sin(th)))
+        poly.extend((q[1], q[2]) for q in good)
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly], color=fillcolor or lo["color"], alpha=fillalpha))
     prims += _piece_lines(_pieces(good, cuts), lo)
     gopts.setdefault("aspect_ratio", 1.0)
@@ -1248,7 +1353,7 @@ def polygon(points, **options):
         from sage_plot3d import polygon3d
         return polygon3d(pts, **options)
     gopts, p = _split(options)
-    o = {"color": _color(p), "alpha": p.pop("alpha", None), "fill": p.pop("fill", True),
+    o = {"color": _color(p), "alpha": p.get("alpha"), "edge_alpha": p.pop("alpha", None), "fill": p.pop("fill", True),
          "edgecolor": p.pop("edgecolor", None), "thickness": p.pop("thickness", 1),
          "legend_label": p.pop("legend_label", None)}
     if "linestyle" in p:
@@ -1318,7 +1423,7 @@ def circle(center, radius, **options):
     color = _color(p)
     fill = p.pop("fill", False)
     o = {"fill": fill, "color": p.pop("facecolor", color), "edgecolor": p.pop("edgecolor", color),
-         "thickness": p.pop("thickness", 1) * 1.5, "alpha": p.pop("alpha", None),
+         "thickness": p.pop("thickness", 1) * 1.5, "alpha": p.get("alpha"), "edge_alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None), "linestyle": p.pop("linestyle", "-")}
     return Graphics([Polygon([q[0] for q in pts], [q[1] for q in pts], **o)], **gopts)
 
@@ -1440,7 +1545,7 @@ class GraphicsArray(_InlineFigure):
         _show(self._with(**kwds) if kwds else self, "plots")
 
     def save(self, filename, dpi=None, transparent=False, figsize=None, **kwds):
-        """Save the grid: SVG for a .svg name, PNG for .png (see
+        """Save the grid as SVG, PNG or PDF (see
         Graphics.save). figsize is the whole grid's; the other options apply
         to each graphics, as Sage's. (Sage's second positional parameter is
         figsize; here it stays dpi, as before: give figsize by name.)
@@ -1452,13 +1557,19 @@ class GraphicsArray(_InlineFigure):
             sage: G.save(os.path.join(d, 'a.png'), figsize=[8, 3]); open(os.path.join(d, 'a.png'), 'rb').read(4)
             b'\\x89PNG'
         """
+        filename, ext = _save_name(filename)
+        if ext == "pdf":
+            figsize = _pdf_figsize(self._figsize if figsize is None else figsize)
         G = self._with(figsize, **kwds)
-        if str(filename).lower().endswith(".png"):
+        if ext == "png":
             # (the size and dpi checked before the picture is drawn at them)
             import _png
             w, h = G._size()
             _png.check_size(w, h, 100 if dpi is None else dpi)
-        save_figure(G._svg(), filename, dpi, transparent)
+        save_figure(_svg_for(ext, G._svg), filename, dpi, transparent)
+
+    # Sage reports the inherited method's name in argument errors.
+    save.__qualname__ = "MultiGraphics.save"
 
 
 def graphics_array(array, nrows=None, ncols=None, figsize=None):
@@ -1490,9 +1601,6 @@ class Animation:
 
     def __init__(self, v=None, **kwds):
         self._frames = list(v or [])
-        for f in self._frames:
-            if not isinstance(f, Graphics):
-                raise TypeError("animate() needs Graphics objects, got %s" % type(f).__name__)
         self._kwds = kwds
 
     def __repr__(self):
@@ -1509,10 +1617,15 @@ class Animation:
     def __iter__(self):
         return iter(self._frames)
 
+    def _plots(self):
+        # Keep the original frames for indexing. The animation's x limits
+        # are also the domain on which to sample each expression.
+        return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._frames]
+
     def __add__(self, other):
-        """Frame by frame: a + b draws b's frames over a's."""
+        """Add corresponding frames before rendering expressions as plots."""
         if isinstance(other, Graphics):
-            return Animation([f + other for f in self._frames], **self._kwds)
+            return Animation([f + other for f in self._plots()], **self._kwds)
         if not isinstance(other, Animation):
             return NotImplemented
         kw = dict(self._kwds)
@@ -1527,9 +1640,9 @@ class Animation:
         kw.update(other._kwds)
         return Animation(self._frames + other._frames, **kw)
 
-    def _common(self):
+    def _common(self, plots):
         # Sage animates on axes that fit every frame, so nothing jumps
-        boxes = [b for b in (Panel(f._primitives).data_bbox() for f in self._frames) if b is not None]
+        boxes = [b for b in (Panel(f._primitives).data_bbox() for f in plots) if b is not None]
         out = {}
         if boxes:
             out = {"xmin": min(b[0] for b in boxes), "xmax": max(b[1] for b in boxes),
@@ -1538,11 +1651,12 @@ class Animation:
         return out
 
     def _svg(self, delay=None, iterations=None):
-        opts = self._common()
+        plots = self._plots()
+        opts = self._common(plots)
         delay = opts.pop("delay", 20) if delay is None else delay
         iterations = opts.pop("iterations", 0) if iterations is None else iterations
         frames, size = [], (640, 480)
-        for f in self._frames:
+        for f in plots:
             panel, size = f._panel(**opts)
             frames.append(render_frame([(panel, (0, 0, 1, 1))], size[0], size[1]))
         return render_animation(frames, size[0], size[1], float(delay) * 10, iterations)
@@ -1571,7 +1685,13 @@ class Animation:
             a._kwds["delay"] = delay
         if iterations is not None:
             a._kwds["iterations"] = iterations
-        _show(a, "animation")
+        # A text display shows the frame count. Rich displays render the SVG.
+        import builtins
+        from _graphics import host_display
+        if hasattr(builtins, "__pyjs_display__") or getattr(builtins, "__sagebrush_catalog__", None) is not None:
+            _show(a, "animation")
+        elif not host_display(a):
+            print(a)
 
     def save(self, filename, delay=None, iterations=None, **kwds):
         """Save as an animated .svg (plays in web browsers).
@@ -1581,6 +1701,8 @@ class Animation:
             sage: animate([point((k, k)) for k in range(3)]).save('/tmp/a.svg')  # not tested
         """
         name = str(filename)
+        if name.lower().endswith(".gif"):
+            raise OSError("Cannot generate GIF animation in Sagebrush. Save as .svg for an animated SVG.")
         if not name.lower().endswith(".svg"):
             raise ValueError("animations save as .svg (an animated SVG that plays in any web browser); GIF and video are not available")
         save_svg(Animation(self._frames, **dict(self._kwds, **kwds))._svg(delay, iterations), filename)
@@ -1593,12 +1715,14 @@ class Animation:
             sage: animate([point((k, k)) for k in range(3)]).graphics_array()
             Graphics Array of size 1 x 3
         """
+        if any(not isinstance(f, Graphics) for f in self._frames):
+            raise TypeError("every element of array must be a Graphics object")
         return graphics_array(self._frames, ncols=ncols)
 
 
 def animate(frames, **kwds):
-    """An Animation of a list of Graphics; options (xmin, ymax, figsize, ...)
-    apply to every frame.
+    """An Animation of graphics, expressions or lists of expressions.
+    Options (xmin, ymax, figsize, ...) apply to every frame.
 
     EXAMPLES::
 
@@ -1608,13 +1732,18 @@ def animate(frames, **kwds):
     return Animation(frames, **kwds)
 
 
-def show(obj, **options):
-    """Show a picture (or print anything else).
+def show(obj, *more, **options):
+    """Show a picture or display the positional values together.
 
     EXAMPLES::
 
         sage: show(plot(x, (x, 0, 1)))  # random
+        sage: show(1, 2)
+        1 2
     """
+    if more:
+        from sage_all import show as sage_show
+        return sage_show(obj, *more, **options)
     if isinstance(obj, Animation):
         return obj.show(**options)
     if isinstance(obj, (Graphics, GraphicsArray)):

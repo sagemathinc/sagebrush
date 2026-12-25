@@ -61,8 +61,11 @@ export default {
       });
       areq = new Request(req.url, { method: req.method, headers: req.headers, body: counted, duplex: "half", cf: (req as { cf?: unknown }).cf } as RequestInit);
     }
-    const active = await handleActive(areq, env.SHARE_DB ? { ...env, SHARE_DB: wrapD1(env.SHARE_DB) } : env, ctx);
-    if (active) return active;
+    // (work the handler leaves for after its answer is done before the answer goes out here, so a case that reads the
+    // rows next never races it, whatever a control moved there (K-12).  Not with D1 delayed: T-B5 checks just that order)
+    const later: Promise<unknown>[] = [], hold = d1Mode !== "delay";
+    const active = await handleActive(areq, env.SHARE_DB ? { ...env, SHARE_DB: wrapD1(env.SHARE_DB) } : env, { waitUntil(p: Promise<unknown>) { later.push(p); ctx.waitUntil(p); } });
+    if (active) { if (hold) await Promise.allSettled(later); return active; }
     const admin = await handleAdmin(req, env, ctx, {
       build: "test-build",
       hooks: { beforeRender: async (view) => { const r = await env.SHARE_DB!.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE view = ?1").bind(view).first<{ n: number }>().catch(() => null); beforeRender = { view, rows: r?.n ?? -1 }; } },

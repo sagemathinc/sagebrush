@@ -16,7 +16,7 @@ import json as _json
 from types import MethodType as _MethodType
 import math
 
-from _graphics import _esc, _fmt, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
+from _graphics import _esc, _fmt, shift_text as _shift_text, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
 
 __all__ = ["Graphics3d", "plot3d", "parametric_plot3d", "implicit_plot3d", "spherical_plot3d",
            "cylindrical_plot3d", "revolution_plot3d", "sphere", "point3d", "line3d", "text3d",
@@ -671,9 +671,9 @@ class Graphics3d:
 
             sage: sphere().save('/tmp/s.svg')  # not tested
         """
+        from _graphics import save_name
+        name, ext = save_name(filename)
         g = self._with(options)
-        name = str(filename)
-        ext = name.rsplit(".", 1)[-1].lower() if "." in name else "svg"
         if ext == "html":
             text = g._html(standalone=True)
         elif ext == "svg":
@@ -700,28 +700,37 @@ _uid = 0
 def viewer_html(scene_json, svg, title, standalone=False, full=False):
     """HTML showing a scene in the 3D viewer (embedded), over its SVG
     (shown when scripts or WebGL are unavailable).  full: fill the window
-    (a standalone page like k3d's snapshots).
+    (a standalone page like k3d's snapshots).  A standalone page states its
+    page policy: the viewer's script, by its hash, inline styles, and the
+    viewer's pictures of the scene (blob:).  Its scene is a block of data,
+    so that the script is the same in every page.
 
     EXAMPLES::
 
         sage: from sage_plot3d import viewer_html  # sagebrush only
         sage: viewer_html('{}', '<svg/>', 'scene').startswith('<')  # sagebrush only
         True
+        sage: 'Content-Security-Policy' in viewer_html('{}', '<svg/>', 'scene', standalone=True)  # sagebrush only
+        True
     """
-    from _viewer3d import VIEWER_JS
+    from _viewer3d import VIEWER_JS, PAGE_JS, PAGE_HASH
     global _uid
     _uid += 1
     uid = "sb3d-%d-%d" % (_uid, abs(hash(title)) % 100000)
     style = "width:100%" if full else "max-width:640px"
-    body = ('<div id="%s" class="sb3d" style="%s">%s</div>'
+    if standalone:
+        return ('<!DOCTYPE html><html><head><meta charset="utf-8">'
+                "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src '%s'; "
+                "style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'\">"
+                '<meta name="viewport" content="width=device-width">'
+                '<title>%s</title></head><body style="font-family:system-ui,sans-serif;margin:0;padding:8px">'
+                '<div id="%s" class="sb3d" style="%s">%s</div>'
+                '<script type="application/json" class="sb3d-scene">%s</script><script>%s%s</script></body></html>') % (
+                    PAGE_HASH, _esc(title[:80]), uid, style, svg, scene_json.replace("<", "\\u003c"), VIEWER_JS, PAGE_JS)
+    return ('<div id="%s" class="sb3d" style="%s">%s</div>'
             '<script>(function(){if(!window.SagebrushViewer3d){%s}'
             'window.SagebrushViewer3d.mount(document.getElementById("%s"),%s);})();</script>') % (
                 uid, style, svg, VIEWER_JS, uid, scene_json.replace("</", "<\\/"))
-    if standalone:
-        return ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-                '<title>%s</title></head><body style="font-family:system-ui,sans-serif;margin:0;padding:8px">%s</body></html>') % (
-                    _esc(title[:80]), body)
-    return body
 
 
 # Jupyter front ends cap a cell's output (CoCalc at 1 MB), so a bigger scene
@@ -959,7 +968,7 @@ def _write_page(path, text):
             pass
         raise
     # (published: tmp's name is free, and another writer may have it already, so
-    # nothing from here removes it (astra's PLOT694-OWNERSHIP-2).  The
+    # nothing from here removes it (the correctness review's PLOT694-OWNERSHIP-2).  The
     # temporary's directories, if empty: .sagebrush holds only the pages; an
     # rmdir of a directory another writer uses fails)
     for d in (os.path.dirname(tmp), os.path.dirname(os.path.dirname(tmp))):
@@ -1210,7 +1219,7 @@ def _render_svg(g, edges=None):
                 _f1(pq[0]), _f1(pq[1]), fill, _esc(p.string))))
     labels = []
     if o.get("frame", True):
-        _frame(items, labels, lo, hi, disp, proj, o.get("axes_labels") or ["x", "y", "z"], W, H)
+        _frame(items, labels, lo, hi, disp, proj, o.get("axes_labels") or ["x", "y", "z"], W, H, o.get("_tick_labels"))
     items.sort(key=lambda t: t[0])
     desc = g.description()
     out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s" role="img" aria-label="%s" '
@@ -1223,7 +1232,7 @@ def _render_svg(g, edges=None):
     out.append("</g>")
     out.extend(labels)
     out.append("</svg>")
-    return "".join(out)
+    return _shift_text("".join(out))
 
 
 _SVG_FACES = 4000  # more polygons than this are simplified in the SVG
@@ -1294,9 +1303,10 @@ except ImportError:  # (CPython)
     pass
 
 
-def _frame(items, labels, lo, hi, disp, proj, names, W, H):
+def _frame(items, labels, lo, hi, disp, proj, names, W, H, tick_labels=None):
     """The bounding box's 12 edges (depth-sorted with the rest) and tick
-    labels on three of its outer edges."""
+    labels on three of its outer edges (tick_labels: an axis's own
+    (position, text) ticks by its index, for plotly's category and date axes)."""
     P = {}
     for i, a in enumerate((lo[0], hi[0])):
         for j, b in enumerate((lo[1], hi[1])):
@@ -1333,6 +1343,9 @@ def _frame(items, labels, lo, hi, disp, proj, names, W, H):
         s, t = outer(axis)
         a, b = lo[axis], hi[axis]
         ticks, step = nice_ticks(a, b, 4)
+        own = dict((tick_labels or {}).get(axis) or ())
+        if axis in (tick_labels or {}):
+            ticks = list(own)
         pa, pb = P[s], P[t]
         mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
         dx, dy = mx - cx, my - cy
@@ -1347,7 +1360,7 @@ def _frame(items, labels, lo, hi, disp, proj, names, W, H):
                 _f1(x), _f1(y), _f1(x + 4 * ox), _f1(y + 4 * oy)))
             anchor = "middle" if abs(ox) < 0.5 else ("start" if ox > 0 else "end")
             labels.append('<text x="%s" y="%s" text-anchor="%s" dominant-baseline="middle" font-size="10">%s</text>' % (
-                _f1(x + 13 * ox), _f1(y + 11 * oy), anchor, _esc(_num(v, step))))
+                _f1(x + 13 * ox), _f1(y + 11 * oy), anchor, _esc(own[v] if v in own else _num(v, step))))
         name = names[axis] if axis < len(names) else ""
         if name:
             labels.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-style="italic" font-size="12">%s</text>' % (

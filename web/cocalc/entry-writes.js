@@ -131,7 +131,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
   const earlier = (item) => !item.legacy || confirm("This was kept by an earlier version of Sagebrush, and who wrote it isn't recorded. Use it anyway?");
   const saveCopy = (item) => async (say) => {
     if (!earlier(item)) return false;
-    const p = await store.saveAsCopy(item.entry.doc);
+    const p = await store.saveAsCopy(item.entry.doc, undefined, { userEntry: item.entry.placeholder === false });
     onCopy(p);
     if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) { say(`Saved as a copy (${p}); this entry changed since it was offered, so it's still offered.`); return false; }
     return true;
@@ -183,7 +183,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
       try { e = await drafts().kv.get(item.key); } catch { return; }
       const cur = shown.get(item.key);
       if (closed || rereads.get(item.key) !== n || !cur) return;
-      if (!e?.doc || e.handled) { cur.row.remove(); shown.delete(item.key); show(); return; }
+      if (!e?.doc || e.handled || drafts().placeholder(e, item.key)) { cur.row.remove(); shown.delete(item.key); show(); return; }
       if (!same(cur.entry, e)) render({ ...item, entry: e });
       show();
     })();
@@ -296,6 +296,9 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
   };
   watch();
+  // (a reopen while this file is still shown: what was typed inside the autosave's 500 ms is handed over before the store
+  //  decides what the page shows next, or the editor would lose it to an older text)
+  store.onHandOver?.(() => { if (notebook.store === store) notebook.flush?.(); });
   const offs = [
     // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
     //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
@@ -311,6 +314,6 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     notebook.on("attached", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy, ...(confirm ? { confirm } : {}) }),
   ];
-  function off() { closed = true; putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  function off() { closed = true; store.onHandOver?.(null); putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
   return off;
 }

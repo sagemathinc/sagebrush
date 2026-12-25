@@ -9,7 +9,7 @@ import { hatches } from "./tsc-web-hatches";
 // The browser code's type check (tooling plan r2, T1; William, Oct 27 2026): tsconfig.web.json's explicit roots,
 // each with its whole import closure, under tsc with checkJs.  Here (node-tests runs on every web/ change, and on a
 // change to tsconfig.web.json itself, which ci-paths' workflowOrBuildPaths matches as a tsconfig*.json; every import a
-// future root pulls in must also sit in a path class that selects node, astra2 #232):
+// future root pulls in must also sit in a path class that selects node, the correctness review #232):
 // - the real check, its exit propagated (a nonzero status, a signal or a timeout fails; nothing is ignored);
 // - its elapsed time and closure, against the ceiling (G-C1: 120 s, shard trigger 90 s);
 // - the config's shape (explicit files only, checkJs and noEmit on);
@@ -69,6 +69,15 @@ test("the type check passes, within its ceiling, with no escape hatch in its clo
   assert.deepEqual(bad, [], `escape hatches in the checked closure:\n${bad.join("\n")}`);
 });
 
+test("the Agents page's windows (Memory, Activity) have no type error of their own", () => {
+  const r = tsc("tsconfig.web-windows.json");
+  assert.equal(r.error, undefined, `tsc could not run: ${r.error}`);
+  assert.equal(r.signal, null);
+  const closure = closureOf(r.out);
+  for (const f of ["memory/view.ts", "memory/data.ts", "activity/view.ts", "activity/data.ts", "window/window.ts"]) assert.ok(closure.includes(`web/agents/${f}`), `${f} was checked`);
+  assert.deepEqual(r.out.split("\n").filter((l) => /^web\/agents\/(memory|activity|window)\/.*error TS|^error TS/.test(l)), []);
+});
+
 test("the negative control: a planted error in a root, and one in a file it only imports, both fail the check", () => {
   const r = tsc(join("test", "fixtures", "tsc-web-negative"));
   assert.equal(r.signal, null);
@@ -80,7 +89,7 @@ test("the negative control: a planted error in a root, and one in a file it only
 
 const FIX = join(ROOT, "test", "fixtures", "tsc-web-hatches");
 const fx = (f: string) => readFileSync(join(FIX, f), "utf8");
-// every shape astra2 found, r2-r5 (a division or a regex a lexer could misread, then a hatch it would hide), plus a
+// every shape the correctness review found, r2-r5 (a division or a regex a lexer could misread, then a hatch it would hide), plus a
 // hashbang; tsc accepts every file
 const SHAPES: [string, keyof ReturnType<typeof hatches>["counts"]][] = [
   ["postinc.mjs", "jsdoc-any"], ["postdec.mjs", "jsdoc-any"], ["paren.mjs", "jsdoc-any"], ["brace.mjs", "jsdoc-any"],

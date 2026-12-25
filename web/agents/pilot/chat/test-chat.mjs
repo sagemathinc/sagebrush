@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort, devtoolsTargets } from "../../../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,8 +34,9 @@ const check = (ok, what, d) => { checks++; if (!ok) fails.push(what + (d === und
 let chrome, ws;
 try {
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,1100", "about:blank"], { stdio: "ignore", detached: true });
-  let port; for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  // (the port once Chrome has written its whole line, then its targets once its listener answers: #13411)
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
+  const targets = await devtoolsTargets(port);
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];
@@ -74,10 +76,12 @@ try {
   check(await until("pilot.agents[0].thread.entries.some(e => e.kind === 'user' && e.text === 'And the changelog')", 30000), "the queued message is sent when the turn ends");
   // (a message from another agent: one line (who, its first line, when); a click shows all of it and where it went; the
   //  other agent's name opens that agent's chat)
+  // At 20x even a short delay before the next CDP read can age the message by seconds.
+  await ev("pilot.speed = 0");
   await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList()\\n\\nPlease update the README example and the two snippets in docs/usage.md.')");
   check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
   const line = await ev("document.querySelector('.pc-msg.in .pc-line').textContent.replace(/\\s+/g, ' ').trim()");
-  check(/test-fixer/.test(line) && /I renamed parse\(\) to parseList\(\) …/.test(line) && /(just now|min ago)/.test(line) && !/docs\/usage/.test(line), "…as one line: who, the subject, when", line);
+  check(/test-fixer/.test(line) && /I renamed parse\(\) to parseList\(\) …/.test(line) && line.endsWith("just now") && !/docs\/usage/.test(line), "…as one line: who, the subject, when", line);
   check(await ev("!document.querySelector('.pc-msg.in .pc-reply') && !/Delivered|Recorded/.test(document.querySelector('.pc-msg.in').textContent)"), "…no Reply button, no delivery line");
   await ev("document.querySelector('.pc-msg.in .pc-subj').click()");
   check(await until("/docs\\/usage\\.md/.test(document.querySelector('.pc-msg.in .pc-msg-body')?.textContent ?? '') && /relay \\(across hosts\\)/.test(document.querySelector('.pc-msg.in .pc-meta').textContent)"), "a click shows the whole text, its route and ids");
@@ -92,6 +96,8 @@ try {
   await ev("document.querySelector('.pc-msg.in time').click()");
   check(await until(`document.querySelector('.pc-msg.in time').textContent !== ${JSON.stringify(rel)} && /\\d:\\d\\d/.test(document.querySelector('.pc-msg.in time').textContent)`), "a click on a time shows clock times", rel);
   await ev("document.querySelector('.pc-msg.in time').click()");
+  check(await ev("document.querySelector('.pc-msg.in time').textContent === 'just now'"), "back to relative time for the new message");
+  await ev("pilot.speed = 20");
   // (scrolled up while the agent writes: the pane keeps its place and offers New activity; at the bottom it follows)
   await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('One more pass over the docs'); f.requestSubmit(); })()");
   await until("pilot.agents[0].status === 'working'");
@@ -183,6 +189,6 @@ try {
   if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) { check(false, "threw: " + String(e?.stack ?? e).slice(0, 500)); }
-finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true }); }
+finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

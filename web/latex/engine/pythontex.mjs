@@ -1,4 +1,4 @@
-// PythonTeX, step (a) (plan r3.1, CLEAR by daybreak3, astra and board): the results pass, as a lazy chunk of the worker's
+// PythonTeX, step (a) (plan r3.1, CLEAR by the hardening review, the correctness review and board): the results pass, as a lazy chunk of the worker's
 // own (dist/sagebrush-latex-pythontex.js, web/build.ts), fetched only by a document with a PythonTeX result to read
 // back: a document without one never pays for it. The CLI and the tests install it at once (pipeline.mjs
 // installPythontex). It imports nothing, so the chunk has no copy of the expander or the pipeline: what it needs comes
@@ -49,7 +49,7 @@ export function install(Machine, deps) {
     pushList(toks, kind, extra) { pushList.call(this, toks, kind, this.rt ? Object.assign({ t: 1 }, extra) : extra); },
     openFile(path) { const ok = openFile.call(this, path); if (ok && this.rt) this.stack[this.stack.length - 1].t = 1; return ok; },
     // (a meaning set while tainted: a copy that taints whoever uses it; the copy keeps vh, so \ifx and sameMeaning still
-    //  see it as the same meaning (daybreak3, plan r3))
+    //  see it as the same meaning (the hardening review, plan r3))
     setS(k, v, global) {
       if (this.rt && v && typeof v === "object" && !v.t && k.startsWith("m:")) {
         const fn = v.fn;
@@ -127,7 +127,7 @@ function resultsPass(events, out, files, prev = null) {
   if (!push.size) return null;
   // (the same text and the same results read back: the last results pass's expansion, not expanded again (ENGINE r1);
   //  its display states are made again below, from the source's states now: a Sage item's new value, or any state not
-  //  read back, isn't in the key (astra's PTX-CACHE-1))
+  //  read back, isn't in the key (the correctness review's PTX-CACHE-1))
   const key = JSON.stringify([...push]);
   if (prev && prev.key === key) return Object.assign({}, prev, { states: display(S, st, prev.ev, prev.refused) });
   const SH = byH(S), refused = new Map();

@@ -24,13 +24,13 @@
 // (openSync, writeSync, closeSync) or the web build's shim (onceOpen,
 // onceWrite: a handle on the file, not its path); TextEncoder; the exception types,
 // callObj/markRaised/isinstance/typeName/unbox, to raise and to read a str
-// subclass's text; memoryview and bufferOf, for a bytes-like S; hostPath,
-// the path as _fs reads it.  Nothing here is reached through a Python module
+// subclass's text; memoryview, bufferOf and bufferViewOf (is it C-contiguous),
+// for a bytes-like S; hostPath, the path as _fs reads it.  Nothing here is reached through a Python module
 // attribute, a class attribute or a global: patching builtins.open declines
 // the site, and patching _pyjs_open, its classes, _unwritten, _fs or io
 // changes nothing here (deliberately: a patched private method is bypassed).
 import { T, PyBytes, callObj, markRaised, isinstance, typeName, unbox } from "./object";
-import { bufferOf } from "./ops";
+import { bufferOf, bufferViewOf } from "./ops";
 import { hostPath } from "./modules";
 
 // (the builtin open object, index.ts's, set once at start-up)
@@ -59,7 +59,7 @@ const nodeOps = (fs: any): FileOps => ({
 // The web build's in-memory fs has no descriptors: its onceOpen returns a
 // handle on the file itself (web/shims/fs.ts), not its path, so a rename, an
 // unlink or a new file at the path while S is evaluated leaves the write
-// where a descriptor's would go (astra2's CORR-FV-R3-1); onceWrite writes at
+// where a descriptor's would go (the correctness review's CORR-FV-R3-1); onceWrite writes at
 // the handle's position, or at the end when appending
 const shimOps = (fs: any): FileOps => {
   const open = new Map<number, any>();
@@ -190,8 +190,18 @@ export interface FileOnce {
 }
 // The open, at the position CPython calls open(F, M): create or truncate
 // ("w", "wb"), or create and append ("a", "ab"), mode 0o666 less the umask
+// (told to lib/_pyjs_open.py: an "a" site before it opens its file, so that what older unclosed writers hold is written
+// first, as at an open(); a "w" site after, so that an older writer of the file it truncated is not shown over it at a
+// later read. index.ts sets this to _pyjs_open._statement)
+let statement: (f: string, append: boolean) => void = () => {};
+export function setStatement(fn: (f: string, append: boolean) => void): void {
+  statement = fn;
+}
 export function fileOnceBegin(f: string, m: string, ops: FileOps = fsOps()): FileOnce {
-  const fd = openWith(ops, hostPath(f), m[0] === "a", f);
+  const append = m[0] === "a";
+  if (append) statement(f, true);
+  const fd = openWith(ops, hostPath(f), append, f);
+  if (!append) statement(f, false);
   return { ops, fd, binary: m.length === 2, closed: false };
 }
 // S, from the site: set after S is evaluated, taken by the end (or by the
@@ -229,6 +239,8 @@ function bytesOf(s: any): [Uint8Array, number] {
   }
   const b = bufferOf(view);
   if (b === undefined) throw notBuffer(s);
+  // (a view that isn't C-contiguous, memoryview(b)[::2]: CPython's BufferError, nothing written)
+  if (bufferViewOf(view) === undefined) throw markRaised(callObj(T.BufferError, ["memoryview: underlying buffer is not C-contiguous"]));
   return [b, b.length];
 }
 

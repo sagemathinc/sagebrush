@@ -33,6 +33,28 @@ export function exitCode(c: any): number {
   return 1;
 }
 
+// A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
+// exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
+// otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
+// asked), the status this runtime keeps (exc.$code).  If the lookup raises, the
+// status is the exception itself, written as text, as CPython's; but where a class has its own __getattribute__, that
+// kept status: the runtime doesn't model every descriptor-bound one (#16428's review).  src/cli.ts, src/exit-status.ts and
+// src/notebook-session.ts (the cell's and the kernel's) each have this rule.
+function systemExitCode(exc: any): any {
+  let asked = false, custom = false;
+  for (const c of R.typeOf(exc).$mro) {
+    if (c === R.T.SystemExit) break;
+    if (c.$dict.get("code") !== undefined) asked = true;
+    if (c.$dict.get("__getattribute__") !== undefined) asked = custom = true;
+  }
+  if (!asked) return exc.$code ?? null;
+  try {
+    return R.getattr(exc, "code");
+  } catch {
+    return custom ? (exc.$code ?? null) : exc;
+  }
+}
+
 // Run fn, reporting an uncaught exception as CPython does; returns the exit code.
 // (an uncaught KeyboardInterrupt: after its traceback the process ends by
 // SIGINT, as CPython's does, so a shell sees 130: endByInterrupt)
@@ -42,7 +64,7 @@ export function guarded(fn: () => void, onInterrupt?: () => void): number | null
     return null;
   } catch (e: any) {
     const exc = R.toPyExc(e);
-    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(exc.code);
+    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(systemExitCode(exc));
     R.stdout.flush();
     R.stderr.write(R.formatException(exc));
     if (R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt)) {

@@ -35,7 +35,7 @@ function admit(need: number, used: number | null, freed: number | null = null) {
 
 test("admitHeap: a small request never reads the host's figures or collects; past the whole limit, refused at once", () => {
   for (const need of [0, 1, L / 64 - 1]) assert.deepEqual(admit(need, L).calls, { used: 0, collect: 0 }, `need ${need}`);
-  // (grader's TESTS958-1: exactly a sixty-fourth is large, and reads the heap once)
+  // (the test review's TESTS958-1: exactly a sixty-fourth is large, and reads the heap once)
   assert.deepEqual(admit(L / 64, 0), { ok: true, msg: "", calls: { used: 1, collect: 0 } });
   const r = admit(L + 1, 0);
   assert.equal(r.ok, false);
@@ -68,7 +68,7 @@ test("admitHeap: a large request against the heap free now; one full collection 
   }
 });
 
-// (grader's TESTS958-2: the default reading is Node's used_heap_size, not total_heap_size; none from a host that
+// (the test review's TESTS958-2: the default reading is Node's used_heap_size, not total_heap_size; none from a host that
 // answers node:v8 with another engine's numbers (Bun, Deno); a browser's usedJSHeapSize)
 test("admitHeap's reading: Node's used heap, nothing from Bun or Deno, a browser's usedJSHeapSize", () => {
   const g: any = globalThis;

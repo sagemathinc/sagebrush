@@ -7,15 +7,15 @@
 //   defaults (1 hour, 100,000 commands, 100,000 loop iterations, 100,000,000 work units) never apply.
 // - B, memory guards: on.
 // - C, shared resources: on, cumulative per run.
-// Who enforces each key (step 3's explicit exception, @sagebrush's amended ruling of Oct 28, astra2's wording):
+// Who enforces each key (step 3's explicit exception, the coordinator's amended ruling of Oct 28, the correctness review's wording):
 // - "page" or "module": the 12 keys whose limit is a typed outcome: terminal, exit 125 and `bash: <key> exceeded
 //   (<value>)`, HostOutcome row 4, non-refundable accounting and the workspace fence.
 // - "upstream": the 6 keys just-bash itself enforces (commands, loop_iterations, work_units, memory_bytes,
 //   call_depth, glob_paths). They keep the pinned upstream scope and command behaviour and are ORDINARY outcomes:
 //   never promised to stop the whole invocation (sed and awk convert the error; shell control flow can continue,
 //   even to exit 0), and no limit key is ever inferred from their text.
-// output_bytes (@sagebrush's FINAL ruling, Oct 28: proposal C, with astra5's conditions; astra5 c3848925, daybreak2
-// d5bcdf0b, daybreak3's binding):
+// output_bytes (the coordinator's FINAL ruling, Oct 28: proposal C, with the correctness review's conditions; the correctness review c3848925, the hardening review
+// d5bcdf0b, the hardening review's binding):
 // - just-bash's maxOutputSize is OUTPUT_BACKSTOP (32 MiB), a fixed constant: its output collector (which checks only
 //   maxOutputSize) keeps a finite aggregate bound.  It is a RESULT cap, not a heap guarantee (neither is memory_bytes).
 // - Below it, output_bytes is typed.  The module (optional/bash/src/shell.js) counts each result in exact UTF-8,
@@ -29,8 +29,8 @@
 //   attributed to any key: the OUTPUT-BACKSTOP EXCEPTION, beside the six-key exception.
 // - So the typed range is per invocation: output_bytes (default 64 MiB) is cumulative across a run's invocations, and
 //   each invocation's output is typed only up to the backstop (one invocation of more than 32 MiB is the ordinary 126).
-// - The transfer is one message of at most min(the remaining allowance, OUTPUT_BACKSTOP).  daybreak2's chunked pull/ack
-//   transport (<= 64 KiB chunks) is its own later step, and daybreak2 must clear the transfer and heap gates before
+// - The transfer is one message of at most min(the remaining allowance, OUTPUT_BACKSTOP).  the hardening review's chunked pull/ack
+//   transport (<= 64 KiB chunks) is its own later step, and the hardening review must clear the transfer and heap gates before
 //   any UI surface delivers large outputs.
 
 export type LimitKey =
@@ -68,14 +68,14 @@ export const LIMIT_KEYS = Object.freeze(Object.keys(BASH_RANGES) as LimitKey[]);
 /** The config's largest serialized size (r3 §4.1). */
 export const CONFIG_MAX_BYTES = 4 * KiB;
 /**
- * (r3, astra5 B3R2-A5-1: declared before any module-level call uses it: MAPPED_LIMITS below calls
+ * (r3, the correctness review B3R2-A5-1: declared before any module-level call uses it: MAPPED_LIMITS below calls
  * executionLimitsOf() at load, and a const read before its declaration is a TDZ ReferenceError in native ESM.)
  * The host's wrapper around every script it sends (D8 point 1: `{ SCRIPT\n}`, web/shell/host.ts wrap()): its bytes.
  * The page checks bash.source_bytes on the script itself; just-bash's maxSourceBytes, which checks the script exec()
  * is given (the wrapped script), is the key plus these bytes, so a script at the key's value runs.  It does NOT
  * bound a sourced file: the pinned just-bash checks maxSourceBytes in exec() and transform() only, and its `source`
  * and `.` parse what they read with no size check (PR 279's first CI).  A sourced file is a read, bounded by
- * bash.read_bytes, typed (@sagebrush's ruling A); source_bytes bounds only the script the page sends.
+ * bash.read_bytes, typed (the coordinator's ruling A); source_bytes bounds only the script the page sends.
  */
 export const WRAPPER_BYTES = 4;
 export const wrap = (script: string) => `{ ${script}\n}`;

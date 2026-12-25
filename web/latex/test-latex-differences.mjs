@@ -26,14 +26,14 @@ const rows = (text) => text.split("\n").filter((l) => l.startsWith("| ") && !/^\
 
 // ---- Supported: a snippet for every name (syntax and file names, not names, are in NOT_NAMES)
 const NOT_NAMES = new Set(["$…$", "\\[…\\]", "[n]", "<2->", ".sty", ".tex", "../", "@interact"]);
-const PRE = String.raw`\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
+const PRE = String.raw`\usepackage{xcolor,framed,tcolorbox}\definecolor{shadecolor}{gray}{0.9}\newtcolorbox{answer}[1]{title=#1}\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
 const S = {
   "\\newcommand": "\\mine{a}", "\\renewcommand": "\\mine{b}", "\\def": "\\other", "\\newenvironment": "\\begin{env}x\\end{env}",
   "\\input": "\\input{part}", "\\include": "\\include{part}",
   "\\part": "\\part{P}", "\\subparagraph": "\\subparagraph{S}", "\\maketitle": "\\title{T}\\author{A}\\maketitle", "\\tableofcontents": "\\tableofcontents",
   abstract: "\\begin{abstract}x\\end{abstract}", "\\appendix": "\\appendix",
   "\\textbf": "\\textbf{x}", "\\textit": "\\textit{x}", "\\emph": "\\emph{x}", "\\texttt": "\\texttt{x}", "\\textsc": "\\textsc{x}", "\\underline": "\\underline{x}",
-  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
+  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\footnotemark": "x\\footnotemark{} y\\footnotemark[7]", "\\footnotetext": "\\footnotetext{x}\\footnotetext[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
   itemize: "\\begin{itemize}\\item x\\end{itemize}", enumerate: "\\begin{enumerate}\\item x\\end{enumerate}", description: "\\begin{description}\\item[a] x\\end{description}",
   equation: "\\begin{equation}x\\end{equation}", align: "\\begin{align}x&=1\\tag{A}\\\\\\intertext{and}y&=\\text{t}\\boxed{z}\\cancel{w}\\end{align}", gather: "\\begin{gather}x\\end{gather}",
   multline: "\\begin{multline}x\\\\y\\end{multline}", split: "\\[\\begin{split}x\\end{split}\\]", aligned: "\\[\\begin{aligned}x\\end{aligned}\\]", cases: "\\[\\begin{cases}x\\end{cases}\\]",
@@ -48,6 +48,8 @@ const S = {
   "\\multicolumn": "", "\\hline": "", "\\cline": "", "\\toprule": "", "\\midrule": "", "\\bottomrule": "", "\\cmidrule": "",
   "\\url": "\\url{https://example.org}", "\\href": "\\href{https://example.org}{x}", "\\hyperref": "\\hyperref[l]{x}", "\\textcolor": "\\textcolor{red}{x}", "\\color": "{\\color{red}x}",
   "\\colorbox": "\\colorbox{yellow}{x}", "\\definecolor": "\\textcolor{dark}{x}",
+  framed: "\\begin{framed}x\\end{framed}", shaded: "\\begin{shaded}x\\end{shaded}", snugshade: "\\begin{snugshade}x\\end{snugshade}", leftbar: "\\begin{leftbar}x\\end{leftbar}",
+  tcolorbox: "\\begin{tcolorbox}[colback=yellow!10]x\\end{tcolorbox}", "\\tcbox": "\\tcbox{x}", "\\newtcolorbox": "\\begin{answer}{Title}x\\end{answer}",
   lstlisting: "\\begin{lstlisting}\nx\n\\end{lstlisting}", minted: "\\begin{minted}{python}\nx\n\\end{minted}", Verbatim: "\\begin{Verbatim}\nx\n\\end{Verbatim}",
   "\\lstinline": "\\lstinline|x|",
   "\\cite": "\\cite{k}", "\\citet": "\\citet{k}", "\\citep": "\\citep{k}", thebibliography: "\\begin{thebibliography}{9}\\bibitem{k} K.\\end{thebibliography}", "\\bibitem": "",
@@ -77,25 +79,26 @@ for (const cls of CLASSES) {
 
 // ---- Not supported: a snippet for every name, each reported (by its name), or, for BibTeX, its line shown
 const U = {
-  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}", "\\footnotetext": "\\footnotetext{x}",
+  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}",
   "\\rotatebox": "\\rotatebox{90}{x}", "\\mintinline": "\\mintinline{python}|x|", "\\resizebox": "\\resizebox{1cm}{!}{x}", "\\scalebox": "\\scalebox{2}{x}", "\\reflectbox": "\\reflectbox{x}",
   "\\SI": "\\SI{3}{m}", "\\si": "\\si{m}", "\\num": "\\num{3}", "\\qty": "\\qty{3}{m}", "\\unit": "\\unit{m}", "\\ang": "\\ang{30}",
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",
   "\\selectlanguage": "\\selectlanguage{french}", "\\foreignlanguage": "\\foreignlanguage{french}{x}", otherlanguage: "\\begin{otherlanguage}{french}x\\end{otherlanguage}", "\\enquote": "\\enquote{x}",
   subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
-  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}", tcolorbox: "\\begin{tcolorbox}x\\end{tcolorbox}",
-  mdframed: "\\begin{mdframed}x\\end{mdframed}", framed: "\\begin{framed}x\\end{framed}", landscape: "\\begin{landscape}x\\end{landscape}",
-  tikzpicture: "\\begin{tikzpicture}\\clip (0,0) rectangle (1,1);\\end{tikzpicture}",
+  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}",
+  mdframed: "\\begin{mdframed}x\\end{mdframed}", landscape: "\\begin{landscape}x\\end{landscape}",
+  tikzpicture: "\\begin{tikzpicture}\\pic {x};\\end{tikzpicture}",
 };
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);
 const uns = rows(section("Not supported, and what you see instead")).flatMap((l) => ticks(l.split(" | ")[0])).filter((t) => !UNOT.has(t));
 const umiss = uns.filter((t) => !(t in U));
-ok(uns.length > 30 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
+// (the count only shows that the page's table was read: a name that becomes supported leaves the list)
+ok(uns.length > 25 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
 for (const [name, snip] of Object.entries(U)) {
   const f = "u-" + name.replace(/\W/g, "") + ".tex";
   writeFileSync(join(dir, f), "\\documentclass{article}\n\\begin{document}\n" + snip + "\n\\end{document}\n");
   const r = latex("check", "--json", f), nm = name.replace(/^\\/, "");
-  // (a picture's problem names what it needs: "tikzpicture (\\clip isn't drawn by the preview yet)")
+  // (a picture's problem names what it needs: "tikzpicture (\\pic isn't drawn by the preview yet)")
   ok(r.json?.problems?.some((p) => (p.name === nm || p.name.startsWith(nm + " (")) && ["command", "environment", "not-rendered"].includes(p.kind)), "Not supported: " + name + " reported by check", r.json?.problems);
 }
 writeFileSync(join(dir, "bib.tex"), "\\documentclass{article}\n\\begin{document}\n\\cite{knuth84}\n\\bibliography{refs}\n\\end{document}\n");
@@ -116,7 +119,7 @@ const html2 = existsSync(join(dir, "bib2.html")) ? readFileSync(join(dir, "bib2.
 ok(!html2.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html2.replace(/<[^>]+>/g, "")) && /Literate programming, 1984/.test(html2), "a .bbl beside the .tex: its references shown, and \\cite numbered, as the page says", html2.length);
 ok(/\\bibliography reads the \.bbl BibTeX made beside the \.tex/.test(PAGE), "the page says a .bbl beside the .tex is read");
 
-// ---- PythonTeX's indented code (@sagebrush's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
+// ---- PythonTeX's indented code (the coordinator's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
 {
   const DEDENT = "Code in `pycode` or `pyblock` that is indented as a whole (every line by the same amount) is dedented first and runs; real PythonTeX stops there with an IndentationError.";
   writeFileSync(join(dir, "ind.tex"), "\\documentclass{article}\n\\begin{document}\n\\begin{pycode}\n    x = 6\n    print(x * 7)\n\\end{pycode}\n\\begin{pyblock}\n  print('B')\n\\end{pyblock}\n\\end{document}\n");

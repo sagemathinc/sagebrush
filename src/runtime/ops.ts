@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -151,6 +151,67 @@ export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
   return o;
+}
+// NumPy's integer and bool scalar classes, each with its version when registered (lib/numpy's register_scalar): one of
+// them compared with a Python float, complex or bool as NumPy compares them, as doubles, whatever the integer's size
+const npInts = new Map<any, number>();
+export function registerNpInt(cls: any): void {
+  npInts.set(cls, cls.$ver);
+}
+// (an array's bytes in C order if it is contiguous, else undefined: a bytearray on the left compares them, as CPython's
+// buffer comparison does)
+let arrayBytes: (x: any) => Uint8Array | null | undefined = () => undefined;
+export function registerArrayBytes(f: (x: any) => Uint8Array | null | undefined): void {
+  arrayBytes = f;
+}
+// The comparison of a Python float, complex or bool with a NumPy integer or bool, on either side (undefined for any
+// other pair)
+function npIntCompare(a: any, b: any, ta: any, tb: any, op: string): any {
+  if (npInts.size === 0 || f64True === null) return undefined;
+  const pa = ta === T.float || ta === T.bool || ta === T.complex, pb = tb === T.float || tb === T.bool || tb === T.complex;
+  if (pa === pb) return undefined;
+  const nt = pa ? tb : ta;
+  if (npInts.get(nt) !== nt.$ver) return undefined;
+  const u = unbox(pa ? b : a), w = pa ? a : b;
+  if (typeof u !== "number" && typeof u !== "bigint" && typeof u !== "boolean") return undefined;
+  const n = Number(u);
+  let r: boolean;
+  if (typeOf(w) === T.complex) {
+    // (ordered by the real parts, then the imaginary ones, false with a NaN, as NumPy orders complex numbers)
+    const xr = pa ? w.re : n, xi = pa ? w.im : 0, yr = pa ? n : w.re, yi = pa ? 0 : w.im, clean = xi === xi && yi === yi;
+    switch (op) {
+      case "__eq__": r = xr === yr && xi === yi; break;
+      case "__ne__": r = xr !== yr || xi !== yi; break;
+      case "__lt__": r = (xr < yr && clean) || (xr === yr && xi < yi); break;
+      case "__le__": r = (xr < yr && clean) || (xr === yr && xi <= yi); break;
+      case "__gt__": r = (xr > yr && clean) || (xr === yr && xi > yi); break;
+      default: r = (xr > yr && clean) || (xr === yr && xi >= yi);
+    }
+    return r ? f64True : f64False;
+  }
+  const v = w instanceof FloatBox ? w.v : Number(w), x = pa ? v : n, y = pa ? n : v;
+  switch (op) {
+    case "__eq__": r = x === y; break;
+    case "__ne__": r = x !== y; break;
+    case "__lt__": r = x < y; break;
+    case "__le__": r = x <= y; break;
+    case "__gt__": r = x > y; break;
+    default: r = x >= y;
+  }
+  return r ? f64True : f64False;
+}
+// Whether two dict keys (or set elements) in one hash slot are the same key. The slot's hash is a rounded number, and
+// NumPy compares a large integer with a float as doubles: the two may compare equal while their full hashes differ,
+// which CPython compares first. Those of an integer and a float (or a complex) are the same only for equal values.
+function keyEq(a: any, b: any): boolean {
+  if (!eqBool(a, b)) return false;
+  if (Array.isArray(a) || npInts.size === 0) return true;
+  const an = a !== null && typeof a === "object" && npInts.has(typeOf(a)), bn = b !== null && typeof b === "object" && npInts.has(typeOf(b));
+  if (an === bn) return true;
+  const n = unbox(an ? a : b);
+  if (typeof n !== "bigint" && !(typeof n === "number" && !Number.isSafeInteger(n))) return true;
+  const f = unbox(an ? b : a), x = f instanceof FloatBox ? f.v : typeof f === "number" ? f : typeOf(f) === T.complex ? f.re : undefined;
+  return x === undefined || BigInt(n) === BigInt(x);
 }
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
@@ -383,7 +444,14 @@ function seqBase(x: any): PyType | undefined {
   if (Array.isArray(x)) return (x as any).$t ? T.tuple : T.list;
   if (x instanceof PyByteArray) return T.bytearray;
   if (x instanceof PyBytes) return T.bytes;
+  if (arrayHooks.cls !== null && x instanceof arrayHooks.cls) return (T as any).$arrayType;
   return undefined;
+}
+// Whether t's method name is base's own: inherited, or assigned in a class body
+// (`__iter__ = dict.__iter__` holds base's self-checking form, CORR-57F-1).
+export function inheritsNative(t: PyType, base: PyType, name: string): boolean {
+  const m = lookupType(t, name), b = lookupType(base, name);
+  return m === b || (b !== undefined && m === b.$selfChecked);
 }
 function nativeSeqMethod(x: any, name: string): boolean {
   const base = seqBase(x);
@@ -419,7 +487,7 @@ export function ssizeCount(n: any): Count {
 }
 // A repeat count, never below 0: a number while it is exact, else the
 // bigint itself, so a length past Py_ssize_t is told from one within it
-// exactly (sys.maxsize as a number is 2**63; daybreak2's LIMIT-51B-2)
+// exactly (sys.maxsize as a number is 2**63; the hardening review's LIMIT-51B-2)
 export type Count = number | bigint;
 function exactCount(k: number | bigint): Count {
   if (k < 0) return 0;
@@ -440,10 +508,17 @@ function seqRepeat(seq: any, n: any): any {
   if (seq instanceof PrimBox) seq = seq.$v;
   if (typeof seq === "string") return strRepeat(seq, c);
   if (Array.isArray(seq)) return repeatArray(seq, c);
-  return repeatBytes(seq, c);
+  if (seq instanceof PyBytes) return repeatBytes(seq, c);
+  return lookupType((T as any).$arrayType, "__mul__")(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, bsym] = OPS[op];
+  // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
+  // CPython's binary_iop: taken here, for these operands, before any method
+  // runs, so that an operator a method runs names its own, #3473)
+  // (Object.is: a NaN operand is the same operand, #8790)
+  const sym = iopOp === op && Object.is(iopA, a) && Object.is(iopB, b) ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -460,13 +535,18 @@ export function binaryDunder(a: any, b: any, op: string): any {
   // types' own name)
   if (op === "add" && nativeSeqMethod(a, "__add__")) {
     const base = seqBase(a)!;
-    if (base === T.bytes || base === T.bytearray) raise(T.TypeError, `can't concat ${tb.$name} to ${ta.$name}`);
+    if (base === (T as any).$arrayType) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
+    if (base === T.bytes || base === T.bytearray) {
+      // (an ndarray adds its items in NumPy, never its bytes)
+      if (ndarrayBytes.of?.(b, true) !== undefined) raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+      return lookupType(base, "__add__")(a, b);
+    }
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
-  // (array.array's, likewise, if its type keeps array's __add__)
-  const arrayType = (T as any).$arrayType;
-  if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${ta.$name}' and '${tb.$name}'`);
+  // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && typeof (ta as any).$sqConcat === "function") return (ta as any).$sqConcat(a, b);
+  if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -474,7 +554,12 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
-  const left = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, name));
+  // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
+  const left = (x: any) => {
+    if ((seqMul && seqRepeats(x)) || (op === "add" && x instanceof PyBytes && nativeSeqMethod(x, name))) return undefined;
+    if (op === "add" && (typeOf(x) as any).$sqConcat === true) return undefined;
+    return special(x, name);
+  };
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
   // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
   // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)
@@ -522,14 +607,34 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// The in-place operator whose binary fallback is running, and its operands,
+// for binaryDunder's message (#3473)
+let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  if ((numPrim(a) || a instanceof FloatBox) && (numPrim(b) || b instanceof FloatBox)) {
+    // (two builtin numbers, an integral float's box too: the binary operator at once, every `x += 1`, no method of
+    // theirs being Python code; only its TypeError (True @= 1) runs it again below, under the in-place operator's
+    // name for binaryDunder's message, numbers having no side effect to repeat)
+    try {
+      return BIN[op](a, b);
+    } catch (e) {
+      if (!(e !== null && typeof e === "object" && isinstance(e, T.TypeError))) throw e;
+    }
+  } else {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
-  return BIN[op](a, b);
+  iopOp = op;
+  iopA = a;
+  iopB = b;
+  try {
+    return BIN[op](a, b);
+  } finally {
+    iopOp = iopA = iopB = undefined;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -550,7 +655,12 @@ function overrides(x: any, name: string): boolean {
   const base = x.$t ? T.tuple : T.list;
   return lookupType(typeOf(x), name) !== lookupType(base, name);
 }
+// A bool beside a plain number is the int 0 or 1 (counting: n += x > 0).
+function bools(a: any, b: any): boolean {
+  return (typeof a === "boolean" && (typeof b === "number" || typeof b === "boolean")) || (typeof b === "boolean" && typeof a === "number");
+}
 function addSlow(a: any, b: any): any {
+  if (bools(a, b)) return add(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] + p[1];
@@ -565,16 +675,20 @@ function addSlow(a: any, b: any): any {
     const r = a.concat(b);
     return (a as any).$t ? tuple(r) : r;
   }
-  if (a instanceof PyBytes) {
-    const bb = bufferOf(b);
-    if (bb !== undefined) {
-      const r = new Uint8Array(a.n + bb.length);
-      r.set(a.a.subarray(0, a.n), 0);
-      r.set(bb, a.n);
-      return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
-    }
-  }
+  if (a instanceof PyBytes && typeOf(a) === seqBase(a) && b instanceof PyBytes && typeOf(b) === seqBase(b)) return concatBytes(a, b);
   return binaryDunder(a, b, "add");
+}
+
+export function concatBytes(a: PyBytes, b: any): PyBytes {
+  const got = whileHeld(a, () => takeOrNone(b)) ?? raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+  try {
+    const r = new Uint8Array(a.n + got[0].length);
+    r.set(a.a.subarray(0, a.n), 0);
+    r.set(got[0], a.n);
+    return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
+  } finally {
+    got[1]();
+  }
 }
 
 export function sub(a: any, b: any): any {
@@ -586,6 +700,7 @@ export function sub(a: any, b: any): any {
   return subSlow(a, b);
 }
 function subSlow(a: any, b: any): any {
+  if (bools(a, b)) return sub(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] - p[1];
@@ -623,6 +738,7 @@ function repeatCount(n: any): Count | undefined {
   return exactCount(typeof n === "boolean" ? +n : n);
 }
 function mulSlow(a: any, b: any): any {
+  if (bools(a, b)) return mul(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] * p[1];
@@ -930,7 +1046,8 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
+    // (both converted to float first, as CPython's int power: an operand past
+    // float's range is its OverflowError, before zero's ZeroDivisionError)
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
@@ -1125,6 +1242,16 @@ export function iadd(a: any, b: any): any {
     listExtend(a, b);
     return a;
   }
+  // (a bytearray has no number slots: the right operand's __radd__ first, then its own in-place concat, which is a
+  // subclass's nb_inplace_add, so asked first there)
+  if (a instanceof PyByteArray && nativeSeqMethod(a, "__iadd__")) {
+    const tb = typeOf(b), f = tb === T.bytes || tb === T.bytearray || typeOf(a) !== T.bytearray ? undefined : special(b, "__radd__");
+    if (f !== undefined) {
+      const r = f(b, a);
+      if (r !== NotImplemented) return r;
+    }
+    return lookupType(T.bytearray, "__iadd__")(a, b);
+  }
   return inplace(a, b, "add", "__iadd__");
 }
 export function isub(a: any, b: any): any {
@@ -1136,7 +1263,7 @@ export function isub(a: any, b: any): any {
 // (OverflowError past it, naming n's type); below 1 the list is emptied;
 // an empty list, or n of 1, is left as it is; else the repeat, a
 // MemoryError past what an array holds, before anything is copied
-// (daybreak2's LIMIT-COL-1)
+// (the hardening review's LIMIT-COL-1)
 // (the count converted first: what its __index__ does to the list is
 // then repeated, CORR-72B-1; list.__imul__ called itself converts it as
 // its slot's wrapper, "cannot be interpreted as an integer")
@@ -1155,7 +1282,7 @@ export function listInplaceRepeat(a: any[], n: any, direct = false): any[] {
 // bytearray *= n as CPython's bytearray_irepeat: in place, the count
 // converted first; a length past Py_ssize_t a MemoryError; then a resize
 // refused under an export, before the new contents are made (a size it
-// already has is no resize, so no export check; daybreak2's LIMIT-51B-1)
+// already has is no resize, so no export check; the hardening review's LIMIT-51B-1)
 export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): PyByteArray {
   const c = direct ? ssizeCount(n) : seqCount(n);
   if (c === 1) return b;
@@ -1194,9 +1321,13 @@ function imulSlow(a: any, b: any): any {
   if (r !== NotImplemented) return r;
   if (Array.isArray(a) && (a as any).$t !== true && nativeSeqMethod(a, "__imul__")) return listInplaceRepeat(a, b);
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__imul__")) return bytearrayInplaceRepeat(a, b);
+  if (seqBase(a) === (T as any).$arrayType && nativeSeqMethod(a, "__imul__")) {
+    return lookupType((T as any).$arrayType, "__imul__")(a, seqCount(b));
+  }
   if (seqRepeats(a)) return seqRepeat(a, b);
-  if (seqRepeats(b)) return seqRepeat(b, a);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`);
+  // A heap type's inplace slot does not fall back to repeating the right sequence.
+  if (seqRepeats(b) && (typeOf(a) as any).$heap !== true) return seqRepeat(b, a);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
@@ -1344,15 +1475,41 @@ export function richCompare(a: any, b: any, op: string): any {
     return op === "__eq__" ? same : !same;
   }
   const ta = typeOf(a), tb = typeOf(b);
+  // Sage Integer is represented by int. As for Rational in sage_all,
+  // coerce a left integer before ordering number field elements: in an
+  // unordered field x > y need not be equivalent to y < x.
+  if (ta === T.int && (tb.$module === "_sage_nf" || tb.$module === "_sage_nf_ideal") && op !== "__eq__" && op !== "__ne__") {
+    const cmp = typeDunder(tb, "_cmp_scalar_left");
+    if (cmp !== undefined) return cmpResult(cmp(b, a), op);
+  }
+  const ni = npIntCompare(a, b, ta, tb, op);
+  if (ni !== undefined) return ni;
+  // (a bytearray, or a subclass's instance that keeps its comparison)
+  if ((op === "__eq__" || op === "__ne__") && a instanceof PyBytes && (ta === T.bytearray || (ta.$mro.includes(T.bytearray) && lookupType(ta, op) === lookupType(T.bytearray, op)))) {
+    const m = arrayBytes(b);
+    if (m !== undefined && m !== null) {
+      let same = m.length === a.n;
+      for (let i = 0; same && i < m.length; i++) same = a.a[i] === m[i];
+      return same === (op === "__eq__");
+    }
+  }
   const rop = REFLECT[op];
   // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
   // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
-  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
+  // (and a NumPy scalar's, a subclass's too, for a builtin bool, float or complex on the left, as in binaryNumeric)
+  const reflectedFirst = ta !== tb && (tb.$mro.includes(ta)
+    || ((ta === T.bool || ta === T.float || ta === T.complex) && lookupType(tb, "_pyjs_numpy_scalar") === true)) && typeDunder(tb, rop) !== undefined;
   const left = () => {
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);
   };
   const right = () => {
+    // (Sage's symbolic expressions keep a relation's sides as typed, 2 == x and 1/2 < x: the class gets the
+    // comparison itself, not its mirror image, and answers NotImplemented to have the usual one)
+    if (tb.$mro.length > 1 && lookupType(tb, "_sage_rel_from_left_") !== undefined) {
+      const v = typeDunder(tb, "_sage_rel_from_left_")(b, a, op);
+      if (v !== NotImplemented) return v;
+    }
     const f = typeDunder(tb, rop);
     return f === undefined ? NotImplemented : f(b, a);
   };
@@ -1376,24 +1533,28 @@ export function dictEquals(a: PyDict, b: PyDict): boolean {
 
 export function lt(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a < b;
+  if (bools(a, b)) return +a < +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] < p[1] ? f64True : f64False;
   return richCompare(a, b, "__lt__");
 }
 export function le(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a <= b;
+  if (bools(a, b)) return +a <= +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] <= p[1] ? f64True : f64False;
   return richCompare(a, b, "__le__");
 }
 export function gt(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a > b;
+  if (bools(a, b)) return +a > +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] > p[1] ? f64True : f64False;
   return richCompare(a, b, "__gt__");
 }
 export function ge(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a >= b;
+  if (bools(a, b)) return +a >= +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] >= p[1] ? f64True : f64False;
   return richCompare(a, b, "__ge__");
@@ -1403,6 +1564,7 @@ export function eq(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return a === b;
   if (a === null && b === null) return true;
   if (identityEq(a, b)) return a === b;
+  if (bools(a, b)) return +a === +b;
   return richCompare(a, b, "__eq__");
 }
 export function ne(a: any, b: any): any {
@@ -1410,6 +1572,7 @@ export function ne(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return a !== b;
   if (a === null && b === null) return false;
   if (identityEq(a, b)) return a !== b;
+  if (bools(a, b)) return +a !== +b;
   return richCompare(a, b, "__ne__");
 }
 
@@ -1446,6 +1609,56 @@ export function arrContains(c: any[], x: any): boolean {
   for (let i = 0; i < c.length; i++) if (c[i] === x || eqBool(c[i], x)) return true;
   return false;
 }
+// (types.ts's: a PyObject_GetBuffer of any exporter, as [its bytes, its release], undefined for what is none; apart: one
+// whose bytes are not together is copied, not refused)
+// (pin: x's memory held where it is until the release)
+export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean; pin: (x: any) => () => void } = {
+  take: () => undefined,
+  cleared: () => false,
+  pin: () => () => {},
+};
+// (f run while b, when it is a bytearray, may not be re-sized: a buffer's own code run in the middle of b's method)
+export function whileHeld<R>(b: any, f: () => R): R {
+  if (!(b instanceof PyByteArray)) return f();
+  b.$exports++;
+  try {
+    return f();
+  } finally {
+    b.$exports--;
+  }
+}
+// (take, where CPython puts an error of its own in place of whatever PyObject_GetBuffer raised)
+export function takeOrNone(x: any): [Uint8Array, () => void] | undefined {
+  try {
+    return bytesHooks.take(x);
+  } catch (e: any) {
+    if (!bytesHooks.cleared(e)) throw e;
+    return undefined;
+  }
+}
+const holds = (c: PyBytes, b: Uint8Array): boolean => Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(b.buffer, b.byteOffset, b.length));
+// (CPython's _Py_bytes_contains: an int, or an object whose __index__ gives one, is a byte; anything else, one whose
+// __index__ raises too, a buffer)
+export function bytesContains(c: PyBytes, x: any): boolean {
+  if (isPyInt(x)) return c.a.subarray(0, c.n).includes(byteValue(x));
+  const t = typeOf(x);
+  if (t === T.bytes || t === T.bytearray) return holds(c, x.a.subarray(0, x.n));
+  if (special(x, "__index__") !== undefined) {
+    let v: any = null;
+    try {
+      v = index(x);
+    } catch (e: any) {
+      if (!bytesHooks.cleared(e)) throw e;
+    }
+    if (v !== null) return c.a.subarray(0, c.n).includes(byteValue(v));
+  }
+  const b = whileHeld(c, () => bytesHooks.take(x)) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+  try {
+    return holds(c, b[0]);
+  } finally {
+    b[1]();
+  }
+}
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
@@ -1455,17 +1668,8 @@ export function contains(c: any, x: any): boolean {
     return SP.indexOf(c, x, 0) >= 0;
   }
   if (c instanceof PyDict && c.$cls === T.dict) return dictGet(c, x) !== undefined;
-  if (c instanceof PySet && (c.$cls === T.set || c.$cls === T.frozenset)) return dictGet(c.$d, x) !== undefined;
-  if (c instanceof PyBytes) {
-    if (isPyInt(x)) {
-      const v = Number(x);
-      if (v < 0 || v > 255) raise(T.ValueError, "byte must be in range(0, 256)");
-      return c.a.subarray(0, c.n).includes(v);
-    }
-    const xb = bufferOf(x);
-    if (xb === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
-    return Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(xb.buffer, xb.byteOffset, xb.length));
-  }
+  if (c instanceof PySet && (c.$cls === T.set || c.$cls === T.frozenset)) return setLookup(c, x);
+  if (c instanceof PyBytes && ((c as any).$cls === T.bytes || (c as any).$cls === T.bytearray || nativeSeqMethod(c, "__contains__"))) return bytesContains(c, x);
   const f = special(c, "__contains__");
   if (f !== undefined) return truth(f(c, x));
   // (no __contains__: a search of its iterator; a TypeError getting that
@@ -1491,6 +1695,8 @@ export function truth(x: any): boolean {
 }
 function truthSlow(x: any): boolean {
   if (x === null) return false;
+  // (Python 3.14's: NotImplemented has no truth value)
+  if (x === NotImplemented) raise(T.TypeError, "NotImplemented should not be used in a boolean context");
   if (typeof x === "string") return x.length !== 0;
   if (typeof x === "bigint") return x !== 0n;
   if (x instanceof FloatBox) return x.v !== 0;
@@ -1591,7 +1797,7 @@ export function lengthHint(x: any): void {
     // binds it)
     if (method) call = () => f(x);
     else if (typeof f === "function" && f.$owner !== undefined) {
-      if (!isinstance(x, f.$owner)) raise(T.TypeError, `descriptor '${f.__name__}' for '${f.$owner.$name}' objects doesn't apply to a '${typeName(x)}' object`);
+      if (!isinstance(x, f.$owner)) raise(T.TypeError, `descriptor '${f.__name__}' for '${f.$owner.$tpName ?? f.$owner.$name}' objects doesn't apply to a '${typeName(x)}' object`);
       call = () => f(x);
     } else {
       const get = lookupType(typeOf(f), "__get__");
@@ -1655,9 +1861,9 @@ export function hashExact(x: any): any {
     if (isInt(v)) return normBig(hashIntExact(BigInt(v)));
     return normBig(hashFloatExact(v));
   }
-  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; grader's
+  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; the test review's
   // TYPE-HASH-ROUND-1, a metaclass's result was rounded)
-  const cls = x !== null && typeof x === "object" && x.$cls !== undefined && !(x instanceof PySet) ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
+  const cls = x !== null && typeof x === "object" && x.$cls !== undefined ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
   if (cls !== undefined) {
     // (cls is typeOf(x))
     const f = hashSlot(x, cls);
@@ -1673,7 +1879,6 @@ export function hashExact(x: any): any {
     }
   }
   if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t === true) return normBig(hashTupleExact(x));
-  if (x instanceof PySet && x.$frozen) return normBig(hashFrozensetExact(x));
   return hashAny(x);
 }
 
@@ -1751,10 +1956,9 @@ export function hashAny(x: any): number {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
-  if (x instanceof PySet && x.$frozen) return Number(hashFrozensetExact(x));
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
-    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
+    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeName(x)}'`);
     let r = f(x);
     if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
@@ -1785,34 +1989,89 @@ function hashTuple(a: any[]): number {
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
-// CPython's tuplehash (xxHash-based) on 64-bit lanes.
+// CPython's tuplehash (xxHash-based) on 64-bit lanes, computed once per tuple: CPython 3.14 caches a tuple's hash
+// (an element's __hash__ is called the first time only). The mix runs on 32-bit halves, not BigInt: the same
+// value, about 4x faster per element.
 function hashTupleExact(a: any[]): bigint {
-  const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
-    acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+  const cached = (a as any).$hx;
+  if (cached !== undefined) return cached;
+  // P1 0x9E3779B1_85EBCA87, P2 0xC2B2AE3D_27D4EB4F, P5 0x27D4EB2F_165667C5 (CPython's _PyHASH_XXPRIME_*)
+  let ah = 0x27d4eb2f, al = 0x165667c5;
+  for (let i = 0; i < a.length; i++) {
+    const h = hashExact(a[i]);
+    let lh: number, ll: number;
+    if (typeof h === "number") {
+      ll = h >>> 0;
+      lh = Math.floor(h / 4294967296) >>> 0;
+    } else {
+      const u = BigInt.asUintN(64, BigInt(h));
+      lh = Number(u >> 32n);
+      ll = Number(u & 0xffffffffn);
+    }
+    // acc += lane * P2; acc = rotl(acc, 31); acc *= P1 (mod 2**64)
+    mul64(lh, ll, 0xc2b2ae3d, 0x27d4eb4f);
+    const lo = al + MUL_LO;
+    al = lo >>> 0;
+    ah = (ah + MUL_HI + (lo >= 4294967296 ? 1 : 0)) >>> 0;
+    const rh = ((ah << 31) | (al >>> 1)) >>> 0, rl = ((al << 31) | (ah >>> 1)) >>> 0;
+    mul64(rh, rl, 0x9e3779b1, 0x85ebca87);
+    ah = MUL_HI;
+    al = MUL_LO;
   }
-  acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
-  if (acc === M64) return 1546275796n;
-  return BigInt.asIntN(64, acc);
+  // acc += len ^ (P5 ^ 3527539), the constant's low half 0x165667C5 ^ 0x0035D373
+  const lo = al + (((0x165667c5 ^ 0x0035d373) ^ a.length) >>> 0);
+  al = lo >>> 0;
+  ah = (ah + 0x27d4eb2f + (lo >= 4294967296 ? 1 : 0)) >>> 0;
+  const r = ah === 0xffffffff && al === 0xffffffff ? 1546275796n : BigInt.asIntN(64, (BigInt(ah) << 32n) | BigInt(al));
+  (a as any).$hx = r;
+  return r;
 }
-// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+// The low 64 bits of (ah:al) * (bh:bl), in MUL_HI:MUL_LO, by 16-bit limbs (every partial product exact in a double)
+let MUL_HI = 0, MUL_LO = 0;
+function mul64(ah: number, al: number, bh: number, bl: number): void {
+  const a48 = ah >>> 16, a32 = ah & 0xffff, a16 = al >>> 16, a00 = al & 0xffff;
+  const b48 = bh >>> 16, b32 = bh & 0xffff, b16 = bl >>> 16, b00 = bl & 0xffff;
+  let c48 = 0, c32 = 0, c16 = 0, c00 = a00 * b00;
+  c16 += c00 >>> 16; c00 &= 0xffff;
+  c16 += a16 * b00; c32 += c16 >>> 16; c16 &= 0xffff;
+  c16 += a00 * b16; c32 += c16 >>> 16; c16 &= 0xffff;
+  c32 += a32 * b00; c48 += c32 >>> 16; c32 &= 0xffff;
+  c32 += a16 * b16; c48 += c32 >>> 16; c32 &= 0xffff;
+  c32 += a00 * b32; c48 += c32 >>> 16; c32 &= 0xffff;
+  c48 += a48 * b00 + a32 * b16 + a16 * b32 + a00 * b48; c48 &= 0xffff;
+  MUL_HI = ((c48 << 16) | c32) >>> 0;
+  MUL_LO = ((c16 << 16) | c00) >>> 0;
+}
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term. A slice nested
+// in a slice is hashed on an explicit stack, not by recursion, so a deep chain (slice(1, s, 3) thousands deep) still
+// hashes, as in CPython
 export function hashSliceOf(a: any[]): any {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  const mix = (acc: bigint, lane: bigint): bigint => {
+    acc = (acc + lane * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+    return (acc * P1) & M64;
+  };
+  const stack: { items: any[]; acc: bigint; i: number }[] = [{ items: a, acc: P5, i: 0 }];
+  for (;;) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.items.length) {
+      const v = f.items[f.i];
+      if (v instanceof PySlice) stack.push({ items: [v.start, v.stop, v.step], acc: P5, i: 0 });
+      else { f.acc = mix(f.acc, hashLane(v)); f.i++; }
+      continue;
+    }
+    const h = f.acc === M64 ? 1546275796 : normBig(BigInt.asIntN(64, f.acc));
+    stack.pop();
+    if (stack.length === 0) return h;
+    const p = stack[stack.length - 1];
+    p.acc = mix(p.acc, BigInt.asUintN(64, BigInt(h)));
+    p.i++;
   }
-  if (acc === M64) return 1546275796;
-  return normBig(BigInt.asIntN(64, acc));
 }
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
-function hashFrozensetExact(x: PySet): bigint {
+export function hashFrozensetExact(x: PySet): bigint {
   return hashOfLanes(Array.from(setItems(x), hashLane));
 }
 // (a frozenset's hash from its members' own (hashLane), already computed, as CPython's frozenset_hash: what a union
@@ -1853,7 +2112,7 @@ export const objectNe = markPy(function __ne__(self: any, other: any) {
 
 hooks.hash = hashAny;
 hooks.special = special;
-hooks.eq = eqBool;
+hooks.eq = keyEq;
 
 // ------------------------------------------------------------------ iteration
 //
@@ -2148,7 +2407,10 @@ export class BytesIter {
   i = 0;
   constructor(public b: PyBytes) {}
   $next(): any {
-    return this.i < this.b.n ? this.b.a[this.i++] : DONE;
+    if (this.i < this.b.n) return this.b.a[this.i++];
+    // (at its end for good, whatever a bytearray gets later)
+    this.i = Infinity;
+    return DONE;
   }
 }
 export class GenIter {
@@ -2193,12 +2455,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
-      hooks.genRaised(e);
-      const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
-      err.__cause__ = e;
-      throw err;
-    }
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) throw genStopped(e, g.$async ? "coroutine" : "generator");
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
@@ -2209,6 +2466,15 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
       if (paused) g.$exc = own;
     }
   }
+}
+// PEP 479: a StopIteration raised inside a generator (or a generator expression run eagerly, R.genStopped) leaves it
+// as RuntimeError("generator raised StopIteration"), the StopIteration its __cause__; anything else unchanged
+export function genStopped(e: any, what: "generator" | "coroutine" = "generator"): any {
+  if (!isExc(e, T.StopIteration)) return e;
+  hooks.genRaised(e);
+  const err = markRaised(T.RuntimeError(`${what} raised StopIteration`));
+  err.__cause__ = e;
+  return err;
 }
 // (out of genStep's line, the rare work: a generator resuming with its own
 // handled exceptions, their tracebacks' new outer frames; an exception
@@ -2387,8 +2653,10 @@ export function iterOrNull(x: any): any {
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
-    const gi = special(x, "__getitem__");
-    if (gi !== undefined) return new GetitemIter(x, gi);
+    // (a NumPy scalar's subscript is a mapping's, as its C type's: no sequence to iterate, CPython's TypeError; a
+    // subclass's own __getitem__ is a sequence's)
+    const gi = special(x, "__getitem__"), t = typeOf(x);
+    if (gi !== undefined && lookupType(t, "__getitem__") !== lookupType(t, "_pyjs_numpy_subscript")) return new GetitemIter(x, gi);
   }
   return null;
 }
@@ -2428,7 +2696,7 @@ export function stopIteration(value: any): any {
 // math.fsum(range(10**12)) say, can be interrupted)
 // (an array: by its items when it is an exact list or tuple, or a subclass keeping the base __iter__; a subclass with
 // its own __iter__ through the iteration protocol, as CPython's PySequence_Fast and PySequence_Tuple iterate it)
-const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
+export const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
 export function forEach(x: any, f: (v: any) => void) {
   if (arrayByItems(x)) {
     for (let i = 0; i < x.length; i++) {
@@ -2447,6 +2715,23 @@ export function forEach(x: any, f: (v: any) => void) {
     f(v);
   }
 }
+
+// forEach as CPython's PyObject_GetIter loops: a list or tuple subclass's own __iter__ is called (math.fsum,
+// statistics.fmean). (forEach itself now does too, for a subclass with its own __iter__; callers that read stored
+// items as CPython's PySequence_Fast or PySequence_GetItem do, math.dist's tuples and __all__, read them directly)
+export function forEachIterated(x: any, f: (v: any) => void) {
+  if (Array.isArray(x) && (x as any).$cls !== undefined && !layoutPlain((x as any).$cls)) {
+    const it = iter(x);
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0) pollInterrupt();
+      const v = next(it, ITER_DONE);
+      if (v === ITER_DONE) return;
+      f(v);
+    }
+  }
+  forEach(x, f);
+}
+const ITER_DONE = {};
 
 export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
@@ -2502,6 +2787,13 @@ const tooMany = (x: any, n: number) => {
   const known = t === T.list || t === T.tuple || t === T.dict ? `, got ${len(x)}` : "";
   return raise(T.ValueError, `too many values to unpack (expected ${n}${known})`);
 };
+// (numpy.ts: `x, y, z = a` of an exact 1-d ndarray of a plain real numeric dtype (bool, int, uint, float; never str,
+// object or complex) of exactly that length, its elements made as ndarray's __iter__ makes them, without the
+// iterator and its list; undefined for anything else, which iterates as before)
+let ndUnpack: ((x: any, n: number) => any[] | undefined) | null = null;
+export function registerNdUnpack(f: (x: any, n: number) => any[] | undefined): void {
+  ndUnpack = f;
+}
 export function unpack(x: any, n: number): any[] {
   if (Array.isArray(x)) {
     const c = (x as any).$cls;
@@ -2510,6 +2802,9 @@ export function unpack(x: any, n: number): any[] {
       if (x.length < n) raise(T.ValueError, `not enough values to unpack (expected ${n}, got ${x.length})`);
       tooMany(x, n);
     }
+  } else if (ndUnpack !== null && x !== null && typeof x === "object") {
+    const r = ndUnpack(x, n);
+    if (r !== undefined) return r;
   }
   const it = unpackIter(x);
   const out: any[] = [];
@@ -2567,6 +2862,24 @@ export function setAdd(s: PySet, v: any) {
 }
 // (each stored member of `from` added to `into` with its stored hash, never hashed again, an equal member already in
 // `into` kept, as CPython's set_merge)
+// Containment, discard, and remove retry an unhashable mutable set as a frozenset, as CPython's set_contains and
+// set_discard_key. Insertion still requires a hashable element.
+export function setLookup(s: PySet, key: any, remove = false): boolean {
+  let h: number | undefined;
+  if (key instanceof PySet && !key.$frozen) {
+    try {
+      h = dictKeyHash(s.$d, key);
+    } catch (e) {
+      if (!isExc(e, T.TypeError)) throw e;
+      const frozen = new PySet();
+      frozen.$frozen = true;
+      frozen.$d = key.$d;
+      key = frozen;
+    }
+  }
+  return remove ? dictDelete(s.$d, key, h) : dictGet(s.$d, key, h) !== undefined;
+}
+
 export function setMergeInto(into: PySet, from: PySet): void {
   const fd = from.$d, td = into.$d;
   if (fd.$buckets === null && td.$buckets === null) {
@@ -2700,9 +3013,46 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
+// A copy of a dict, as CPython 3.14's dict.copy (copy_lock_held). A compact
+// dict, one whose keys are at least two thirds of its entries counting the
+// deleted ones, has its table cloned: each entry keeps the hash stored with
+// it, so no key's __hash__ or __eq__ runs again. Any other is rebuilt by
+// inserting each key with its stored hash, in order (dict_dict_merge): no
+// __hash__ runs, but colliding keys are compared with __eq__, so a key made
+// equal to an earlier one since it was stored merges into it (the earlier
+// key, the later value). Deleted entries are counted since the dict was
+// made, cleared or copied compactly; CPython's resizes on growth, which also
+// drop them, are not modelled.
 export function dictCopy(d: PyDict): PyDict {
+  const used = d.$m.size;
+  if (d.$dead > 0 && d.$m.constructor === Map && used < Math.floor(((used + d.$dead) * 2) / 3)) {
+    const r = new PyDict();
+    for (const [k, v] of [...d.$m]) {
+      if (k !== null && typeof k === "object") dictSet(r, k.k, v, k.h);
+      else dictSet(r, dictKeyOf(d, k), v);
+      if (d.$m.size !== used) raise(T.RuntimeError, "dict mutated during update");
+    }
+    return r;
+  }
   const r = new PyDict();
-  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
+  r.$dead = d.$dead;
+  const m = r.$m;
+  let buckets: Map<number, any[]> | null = null;
+  for (const [k, v] of d.$m) {
+    if (k !== null && typeof k === "object") {
+      // (an object key's entry {k, h}: a new one, so that the two dicts'
+      // buckets stay apart)
+      const e = { k: k.k, h: k.h };
+      buckets ??= new Map();
+      const list = buckets.get(e.h);
+      if (list === undefined) buckets.set(e.h, [e]);
+      else list.push(e);
+      m.set(e, v);
+    } else m.set(k, v);
+  }
+  r.$buckets = buckets;
+  if (d.$orig !== null && d.$orig.size > 0) r.$orig = new Map(d.$orig);
+  r.$hasNum = d.$hasNum;
   return r;
 }
 const NO_KEYS = {};
@@ -2757,7 +3107,8 @@ export function index(x: any): number | bigint {
   const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
   const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
+  // (a NumPy scalar named as CPython names NumPy's C types, 'numpy.complex64', shimName)
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : (shimName(x, "index") ?? typeName(x))}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__
@@ -2894,18 +3245,24 @@ export function seqIndexRaw(i: any, what: string): number {
   let j: number;
   if (typeof i === "number" && isInt(i)) j = i;
   else if (typeof i === "boolean") j = +i;
-  else if (typeof i === "bigint") j = i < 0n ? -Infinity : Infinity;
+  else if (typeof i === "bigint") j = hugeIndex(i, i, what);
   else if (i instanceof PrimBox && typeOf(i).$mro.includes(T.int) && shimName(i, "int") === null) {
     // (an int subclass: its own value, as O.index)
     const v = i.$v;
-    j = typeof v === "bigint" ? (v < 0n ? -Infinity : Infinity) : v;
+    j = typeof v === "bigint" ? hugeIndex(v, i, what) : v;
   } else {
     const f = special(i, "__index__");
-    if (f === undefined) raise(T.TypeError, `${what} indices must be integers or slices, not ${typeName(i)}`);
+    if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what === "range object" ? "range" : what} indices must be integers or slices, not ${typeName(i)}`);
     const r = intResult("__index__", f(i));
-    j = typeof r === "bigint" ? (r < 0n ? -Infinity : Infinity) : r;
+    j = typeof r === "bigint" ? hugeIndex(r, i, what) : r;
   }
   return j;
+}
+// (an index past 2^53: out of any sequence's range; past a C ssize_t CPython's PyNumber_AsSsize_t refuses it first, by
+// its type's name, but for a range's, which takes any int)
+function hugeIndex(v: bigint, i: any, what: string): number {
+  if ((v > 9223372036854775807n || v < -9223372036854775808n) && what !== "range object") raise(T.IndexError, `cannot fit '${typeName(i)}' into an index-sized integer`);
+  return v < 0n ? -Infinity : Infinity;
 }
 
 function strGetitemPairs(o: string, p: SP.Pos, k: any): string {
@@ -2939,7 +3296,8 @@ export function arrGet(o: any[], k: any): any {
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o[j];
       return (o as any).$t === true ? tuple(r) : r;
     }
-    return o[seqIndex(k, o.length, (o as any).$t === true ? "tuple" : "list")];
+    const what = (o as any).$t === true ? "tuple" : "list";
+    return o[seqIndexIn(seqIndexRaw(k, what), o.length, what)];
   }
 }
 export function dictGetitem(o: PyDict, k: any): any {
@@ -2959,8 +3317,15 @@ export const bufferHooks: ((x: any) => Uint8Array | undefined)[] = [];
 // reader that reads them once and keeps nothing (int()).  A hook's null:
 // an object whose bytes have no such view (a non-contiguous or released
 // memoryview), not bytes-like for this reader, never copied (CPython's
-// int() refuses it too, daybreak2 PR134-MEM-1).
+// int() refuses it too, the hardening review PR134-MEM-1).
 export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = [];
+// The raw bytes of an ndarray in C order, a copy, for bytes(), bytearray()
+// and bytearray.extend (numpy.ts; null until it is loaded): undefined, x is
+// not an ndarray.  An ndarray is not bytes-like elsewhere in the runtime, so
+// it is not in bufferHooks.  `simple`: only a C-contiguous one has them, as
+// NumPy exports a simple buffer.
+// (ofStr: np.str_'s own __buffer__)
+export const ndarrayBytes: { of: ((x: any, simple: boolean) => Uint8Array | null | undefined) | null; ofStr: any } = { of: null, ofStr: null };
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {
     const r = h(x);
@@ -2998,12 +3363,14 @@ function getitemSlow(o: any, k: any): any {
   if (o instanceof PyBytes) {
     if (typeof k === "number" && k >= 0 && k < o.n && isInt(k)) return o.a[k];
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.n);
+      const [start, step, n] = sliceIndices(k, () => o.n);
       const r = new Uint8Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o.a[j];
       return o instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
     }
-    return o.a[seqIndex(k, o.n, "index")];
+    // (named "byte" in the TypeError, and by nothing in the IndexError, for a bytes; "bytearray" in both for one)
+    const j = seqIndexRaw(k, o instanceof PyByteArray ? "bytearray" : "byte"), i = j < 0 ? j + o.n : j;
+    return i >= 0 && i < o.n ? o.a[i] : raise(T.IndexError, o instanceof PyByteArray ? "bytearray index out of range" : "index out of range");
   }
   if (typeof o === "string") {
     // (positions are code points: a string with surrogate pairs converts)
@@ -3047,26 +3414,60 @@ function dictMissing(d: PyDict, k: any): any {
   throw markRaised(T.KeyError(k));
 }
 
-function byteValue(v: any): number {
-  if (!isPyInt(v)) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
-  const n = Number(v);
+// (a bytearray's item: an int, or an object with __index__)
+export function byteValue(v: any): number {
+  const n = Number(index(v));
   if (n < 0 || n > 255) raise(T.ValueError, "byte must be in range(0, 256)");
   return n;
 }
 
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
-  const src: Uint8Array = bufferOf(v)?.slice() ?? Uint8Array.from(toArray(v).map(byteValue));
-  const [start, step, n] = sliceIndices(k, o.n);
+  // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
+  // before the iterator's later error)
+  // (the slice itself first; read again, as CPython's, when v is made a bytearray of its own: anything but another one)
+  let at = sliceIndices(k, () => o.n);
+  const refuse = () => raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+  if (ndarrayBytes.of?.(v, true) !== undefined) refuse(); // (NumPy's arrays are numbers here, and refused)
+  if (typeof v === "string" || v instanceof StrLayout) refuse();
+  let src: Uint8Array;
+  const b = bytesHooks.take(v, true);
+  if (b !== undefined) {
+    src = b[0].slice();
+    b[1]();
+  } else {
+    if (["__index__", "__int__", "__float__"].some((n) => special(v, n) !== undefined) || (v !== null && typeOf(v) === T.complex)) refuse();
+    const it = iterOrNull(v) ?? raise(T.TypeError, `cannot convert '${typeName(v)}' object to bytearray`);
+    const out: number[] = [];
+    for (let x = it.$next(); x !== DONE; x = it.$next()) out.push(byteValue(x));
+    src = Uint8Array.from(out);
+  }
+  if (v === o || !(v instanceof PyByteArray)) at = sliceIndices(k, () => o.n);
+  const [start, step, n] = at;
   if (step === 1) {
-    if (src.length !== n) checkResizable(o);
-    const r = new Uint8Array(o.n - n + src.length);
+    if (src.length === n) {
+      // (the same length: in place, so a loop of small writes into a large buffer is linear)
+      o.a.set(src, start);
+      return;
+    }
+    checkResizable(o);
+    if (start === o.n && o.n + src.length <= o.a.length) {
+      // (at the end, where there is room: as extend)
+      o.a.set(src, start);
+      o.n += src.length;
+      return;
+    }
+    // (at the end, room to grow into, as extend's: a loop of appends is linear)
+    const m = o.n - n + src.length;
+    const r = new Uint8Array(start + n === o.n && src.length > n ? Math.max(16, m * 2) : m);
     r.set(o.a.subarray(0, start), 0);
     r.set(src, start);
     r.set(o.a.subarray(start + n, o.n), start + src.length);
     o.a = r;
-    o.n = r.length;
+    o.n = m;
     return;
   }
+  // (an extended slice given nothing is deleted)
+  if (src.length === 0) return deleteBytes(o, start, step, n);
   if (src.length !== n) raise(T.ValueError, `attempt to assign bytes of size ${src.length} to extended slice of size ${n}`);
   const a = o.a;
   for (let i = 0, j = start; i < n; i++, j += step) a[j] = src[i];
@@ -3105,7 +3506,9 @@ export function setitem(o: any, k: any, v: any): void {
   if (arrayHooks.cls !== null && o instanceof arrayHooks.cls) return arrayHooks.set(o, k, v);
   if (o instanceof PyByteArray) {
     if (k instanceof PySlice) return bytearraySetSlice(o, k, v);
-    o.a[seqIndex(k, o.n, "bytearray")] = byteValue(v);
+    // (the index's type, then the value, then the index's range, as CPython's)
+    const j = seqIndexRaw(k, "bytearray"), b = byteValue(v);
+    o.a[seqIndexIn(j, o.n, "bytearray")] = b;
     return;
   }
   const f = special(o, "__setitem__");
@@ -3116,15 +3519,43 @@ export function setitem(o: any, k: any, v: any): void {
   raise(T.TypeError, `'${typeName(o)}' object does not support item assignment`);
 }
 
+// (o[k] = v, in list_ass_subscript's order: the slice's step, start and stop converted, the new items collected, then
+// the slice adjusted to o's length as it is now)
 function setSlice(o: any[], k: PySlice, v: any) {
-  const items = toArray(v);
-  const [start, step, n] = sliceIndices(k, () => o.length);
+  const by = k.step === null ? null : sliceIndex(k.step, 1);
+  if (by === 0) raise(T.ValueError, "slice step cannot be zero");
+  const from = k.start === null ? null : sliceIndex(k.start, 0), to = k.stop === null ? null : sliceIndex(k.stop, 0);
+  const items = sliceItems(o, v);
+  const [start, step, n] = sliceIndices(new PySlice(from, to, by), o.length);
   if (step === 1) {
-    o.splice(start, n, ...items);
+    if (items.length < 10000) o.splice(start, n, ...items);
+    else {
+      // (each argument of a JS call takes stack: 130,000 items were a RecursionError)
+      const tail = o.slice(start + n);
+      o.length = start;
+      for (let i = 0; i < items.length; i++) o.push(items[i]);
+      for (let i = 0; i < tail.length; i++) o.push(tail[i]);
+    }
     return;
   }
   if (items.length !== n) raise(T.ValueError, `attempt to assign sequence of size ${items.length} to extended slice of size ${n}`);
   for (let i = 0, j = start; i < n; i++, j += step) o[j] = items[i];
+}
+
+// The new items of a slice of o, always a new array: o's own for o itself, whatever its __iter__; else as
+// PySequence_Fast, whose iterator is asked its length hint before o changes
+function sliceItems(o: any[], v: any): any[] {
+  if (v === o) return o.slice();
+  if (arrayByItems(v)) return toArray(v);
+  let it: any;
+  try {
+    it = iter(v);
+  } catch (e) {
+    if (!isExc(e, T.TypeError)) throw e;
+    raise(T.TypeError, "must assign iterable to extended slice");
+  }
+  // (the iterator's own object, itself iterated: its __iter__, then its length hint)
+  return listItems(it instanceof ProtoIter ? it.o : it instanceof SlotIter ? it.it : it);
 }
 
 export function delitem(o: any, k: any): void {
@@ -3141,43 +3572,37 @@ export function delitem(o: any, k: any): void {
   }
   raise(T.TypeError, `'${typeName(o)}' object does not support item deletion`);
 }
+// (the n bytes of a slice deleted)
+function deleteBytes(o: PyByteArray, start: number, step: number, n: number): void {
+  // (an extended slice is refused under an export even when it is empty, as CPython's; a linear one only
+  // when it deletes something)
+  if (step !== 1) checkResizable(o);
+  if (n === 0) return;
+  checkResizable(o);
+  const r = new Uint8Array(o.n - n);
+  if (step === 1) {
+    r.set(o.a.subarray(0, start), 0);
+    r.set(o.a.subarray(start + n, o.n), start);
+  } else {
+    // (the kept bytes, in order: i is deleted when (i - start) / step is an integer q in [0, n), either sign
+    // of step; no set of the deleted indices)
+    for (let i = 0, j = 0; i < o.n; i++) {
+      const d = i - start;
+      const q = d / step;
+      if (d % step === 0 && q >= 0 && q < n) continue;
+      r[j++] = o.a[i];
+    }
+  }
+  o.a = r;
+  o.n = r.length;
+}
 // del b[k] of a bytearray, an index or a slice (CPython's bytearray_ass_subscript with no value): a deletion
 // re-sizes, so an export of the buffer refuses it (BufferError); deleting nothing doesn't
 export function bytearrayDel(o: PyByteArray, k: any): void {
   if (k instanceof PySlice) {
-    // (the slice's step, start and stop converted first, each a user __index__ that may re-size o, as
-    // PySlice_Unpack; then adjusted to o's length as it is now, PySlice_AdjustIndices)
-    const step = k.step === null ? 1 : sliceIndex(k.step, 1);
-    if (step === 0) raise(T.ValueError, "slice step cannot be zero");
-    const start0 = k.start === null ? null : sliceIndex(k.start, 0);
-    const stop0 = k.stop === null ? null : sliceIndex(k.stop, 0);
-    const len = o.n;
-    const lo = step < 0 ? -1 : 0, hi = step < 0 ? len - 1 : len;
-    const fix = (v: number | null, dflt: number) => (v === null ? dflt : v < 0 ? Math.max(v + len, lo) : Math.min(v, hi));
-    const start = fix(start0, step < 0 ? hi : lo), stop = fix(stop0, step < 0 ? lo : hi);
-    const n = (step > 0 ? start < stop : start > stop) ? Math.floor((stop - start - (step > 0 ? 1 : -1)) / step) + 1 : 0;
-    // (an extended slice is refused under an export even when it is empty, as CPython's; a linear one only
-    // when it deletes something)
-    if (step !== 1) checkResizable(o);
-    if (n === 0) return;
-    checkResizable(o);
-    const r = new Uint8Array(o.n - n);
-    if (step === 1) {
-      r.set(o.a.subarray(0, start), 0);
-      r.set(o.a.subarray(start + n, o.n), start);
-    } else {
-      // (the kept bytes, in order: i is deleted when (i - start) / step is an integer q in [0, n), either sign
-      // of step; no set of the deleted indices)
-      for (let i = 0, j = 0; i < o.n; i++) {
-        const d = i - start;
-        const q = d / step;
-        if (d % step === 0 && q >= 0 && q < n) continue;
-        r[j++] = o.a[i];
-      }
-    }
-    o.a = r;
-    o.n = r.length;
-    return;
+    // (each of the slice's parts a user __index__ that may re-size o: adjusted to o's length after them)
+    const [start, step, n] = sliceIndices(k, () => o.n);
+    return deleteBytes(o, start, step, n);
   }
   // (the index converted first, a user __index__ that may re-size o; then checked against o's length now)
   const i = seqIndexIn(seqIndexRaw(k, "bytearray"), o.n, "bytearray");
@@ -3193,12 +3618,15 @@ export function arrDel(o: any[], k: any): void {
     if (k instanceof PySlice) {
       const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) o.splice(start, n);
-      else {
-        const drop = new Set<number>();
-        for (let i = 0, j = start; i < n; i++, j += step) drop.add(j);
-        const keep = o.filter((_, i) => !drop.has(i));
-        o.length = 0;
-        o.push(...keep);
+      else if (n > 0) {
+        // (the items kept move down in place, from the first one deleted on)
+        const first = step > 0 ? start : start + (n - 1) * step, by = Math.abs(step);
+        let j = first;
+        for (let i = first; i < o.length; i++) {
+          const d = i - first;
+          if (d % by !== 0 || d / by >= n) o[j++] = o[i];
+        }
+        o.length = j;
       }
       return;
     }

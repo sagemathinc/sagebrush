@@ -1,0 +1,548 @@
+// ci: web-runner order=609 runner=bun
+// The page's side of P1 (web/workspace/hostlink): this browser's device key (non-extractable WebCrypto X25519, no
+// fallback), the pairing link (in the fragment only), and the page's client against the real relay program and a real
+// host transport (host/src): pairing with the host's code through the relay, the host's key pinned from the link,
+// reconnecting by the device key alone, over loopback too, forgetting a host (the host drops the key), and sign-out's
+// forgetHosts closing every open connection (and a pairing under way keeping nothing).
+//   bun web/workspace/hostlink/test-hostlink.mjs
+import { x25519 } from "@noble/curves/ed25519.js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tokenHash, TOKENS } from "../../../host/src/relay/admission.ts";
+import { pairingQuery, pairingUrl } from "../../../host/src/link/pair-link.ts";
+import { writeState } from "../../../host/src/state-file.ts";
+import { startTransport } from "../../../host/src/transport.ts";
+import { VerbTable } from "../../../host/src/verbs.ts";
+import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
+import { deviceKey } from "./device-key.ts";
+import { ASK_MS, b64u, connectHost, hello, socketUrl } from "./host-client.ts";
+import { askNote, loopbackState, whyNot } from "./loopback.ts";
+import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
+import { forgetHosts, linkEpoch } from "./sign-out.ts";
+import { hostReleasesFrom, installLine, maySite, releaseFolder } from "./install-line.ts";
+import { compare, losses, plain, readStatus, troubleWords, versionWords } from "./host-update.ts";
+import { runOptions } from "../../../host/src/options.ts";
+import { allowedRelay, ownRelay, pageRelays, readPairing, relayAddress, scrubbed, siteServesRelay } from "./pair-url.ts";
+
+const { ok, done } = check("hostlink");
+const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; };
+const memStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const rejects = async (p) => { try { await p; return false; } catch { return true; } };
+
+// ---- the device key
+{
+  const store = memStore();
+  const d = await deviceKey(store);
+  const kept = await store.get();
+  ok(kept.privateKey.extractable === false && kept.privateKey.algorithm.name === "X25519", "the device key is WebCrypto X25519, made non-extractable");
+  ok(await rejects(crypto.subtle.exportKey("pkcs8", kept.privateKey)) && await rejects(crypto.subtle.exportKey("jwk", kept.privateKey)) && await rejects(crypto.subtle.exportKey("raw", kept.privateKey)), "exportKey of its private half fails (pkcs8, jwk, raw)");
+  ok(d.publicRaw.length === 32 && b64u((await deviceKey(store)).publicRaw) === b64u(d.publicRaw), "the same key every time (kept), its public half 32 bytes");
+  const peer = x25519.utils.randomSecretKey(), peerPub = x25519.getPublicKey(peer);
+  const k = await d.noiseKey([peerPub]);
+  ok(b64u(k.dh(peerPub)) === b64u(x25519.getSharedSecret(peer, d.publicRaw)), "its shared secret with a peer, worked out by WebCrypto, is X25519's");
+  ok(k.dh(x25519.getPublicKey(x25519.utils.randomSecretKey())) === null, "a peer not worked out gives no secret (the core then refuses the handshake)");
+  const real = crypto.subtle.generateKey.bind(crypto.subtle);
+  crypto.subtle.generateKey = async () => { throw new Error("no X25519 here"); };
+  const empty = memStore();
+  let msg = "";
+  try { await deviceKey(empty); } catch (e) { msg = e.message; }
+  crypto.subtle.generateKey = real;
+  ok(/can't hold a Sagebrush device key/.test(msg) && (await empty.get()) === undefined, "without WebCrypto X25519: a plain failure, and no fallback key kept", msg);
+}
+
+// ---- the line that installs a host (install-line.ts), as a shell reads it and the host's own options take it
+{
+  const bin = tempHome();
+  writeFileSync(join(bin, "curl"), `#!/bin/sh\necho "$@" > "${bin}/got"\necho 'for a in "$@"; do printf "%s\\n" "$a"; done'\n`, { mode: 0o755 });
+  const sh = (line) => { const r = Bun.spawnSync(["/bin/sh", "-c", line], { env: { PATH: `${bin}:/usr/bin:/bin` }, cwd: bin }); return { args: r.stdout.toString().split("\n").slice(0, -1), err: r.stderr.toString(), curl: readFileSync(join(bin, "got"), "utf8").trim() }; };
+  const line = installLine("https://get.example/host/dev", { site: "https://sage.example", relay: "wss://sage.example/relay" }), r = sh(line);
+  const o = runOptions(r.args.slice(1));
+  ok(r.curl === "-fsSL https://get.example/host/dev/install.sh" && r.args[0] === "https://get.example/host/dev" && o.relay === "wss://sage.example/relay" && o.site === "https://sage.example" && o.origins.join() === "https://sage.example", "the install line: the release folder, and the relay, site and origin as the host's options take them", { line, r, o });
+  ok(sh(installLine("https://get.example/host/dev")).args.length === 1, "…over a host that's there: no options, so it keeps its own");
+  { const own = sh(installLine("https://get.example/host/dev", { dir: "/srv/a b/it's $(x)" })).args; ok(own.length === 3 && own[1] === "--dir" && own[2] === "/srv/a b/it's $(x)", "…or, on a computer that may have several, the one in this folder", own); }
+  const evil = "wss://x/'; touch pwned; '$(touch pwned)`touch pwned`&& [a]*\nz", e = sh(installLine("https://get.example/a", { site: "http://[::1]:80", relay: evil }));
+  ok(e.args.join("\n") === ["https://get.example/a", "--relay", evil, "--site", "http://[::1]:80", "--origin", "http://[::1]:80"].join("\n") && !existsSync(join(bin, "pwned")), "…every word quoted: a shell runs nothing of it", e);
+  const list = hostReleasesFrom("dev.example=https://get.example/host/dev/, https://get.example/host/stable");
+  const on = (l, origin) => releaseFolder(l, new URL(origin));
+  ok(on(list, "https://dev.example") === "https://get.example/host/dev" && on(list, "https://example.org") === "https://get.example/host/stable" && on(hostReleasesFrom("dev.example=https://get.example/x"), "https://example.org") === null && on([], "https://dev.example") === null, "the build's setting: a site's own folder first, then every site's; else none", list);
+  ok(on(hostReleasesFrom("/agent-host"), "https://sage.example") === "https://sage.example/agent-host" && on(hostReleasesFrom("/agent-host"), "http://sage.example") === null, "a path: the site's own copy, over https: only (install.sh takes nothing else)");
+  const bad = ["http://get.example/x", "https://get.example/a b", "https://get.example/$(x)", "https://u:p@get.example/", "https://get.example/x?y", "/a/../b", "//get.example/x", "ftp://x/y", "a b=https://get.example", "x=", "get.example"].filter((v) => { try { hostReleasesFrom(v); return true; } catch { return false; } });
+  ok(bad.length === 0 && hostReleasesFrom(undefined).length === 0 && hostReleasesFrom(" ").length === 0, "a setting that isn't one fails the build; none is none", bad);
+  ok(maySite("https://a.example") && maySite("http://127.0.0.1:8000") && maySite("http://sb.localhost:1") && !maySite("http://10.0.0.5:8000") && !maySite("null"), "only a site a host's pairing link may open");
+}
+
+// ---- what a host says of its version (host-update.ts)
+{
+  const S = (x) => versionWords(readStatus({ version: "0.1.3", status: "up to date", service: true, installed: true, url: true, ...x }));
+  ok(compare("0.1.9", "0.1.10") < 0 && compare("0.1.0-dev", "0.1.0") < 0 && compare("0.1.3", "0.1.3") === 0, "versions compare by number");
+  ok(S({}).text === "0.1.3, up to date" && S({}).check && S({ status: "ready 0.1.4", ready: "0.1.4" }).text === "0.1.3 · 0.1.4 is ready" && S({ status: "downloading 0.1.4" }).text === "0.1.3, downloading 0.1.4…", "a host's version, in a few words");
+  ok(S({ status: "error HTTP 500", ready: "0.1.4" }).ready === "0.1.4" && S({ ready: "0.1.2" }).ready === undefined && S({ ready: "0.1.3" }).ready === undefined, "one downloaded before a failed look is still there to install; one not newer never is");
+  ok(S({ status: "no updates (not installed from a release)", url: false }).hand && S({ service: false }).hand && S({ installed: false, ready: "0.1.4" }).ready === undefined, "a host that can't replace itself is updated by hand");
+  // (the updater's own words for each failure, host/src/release/upgrade.ts)
+  const words = [["the manifest expired 2026-01-01T00:00:00Z (an old release replayed, or updates frozen)", /past its date/], ["the manifest's signature doesn't match an accepted release key", /isn't signed/], ["the key statement isn't signed by the recovery key", /isn't signed/], ["this host has no release key built in", /isn't signed/],
+    ["the manifest is for the dev channel, not this host's stable", /another channel/], ["0.1.4 has no build for darwin-x64", /no program for that computer/], ["0.1.4 is already here (bin/current or bin/previous) with other bytes than the release's: not replaced", /number of one/],
+    ["ENOSPC: no space left on device, write", /disk is full/], ["sagebrush-host-linux-x64's sha256 is aaaa…, not the manifest's bbbb…", /threw it away/], ["manifest.json: HTTP 404", /couldn't download/], ["the download stalled", /couldn't download/], ["Unable to connect. Is the computer able to access the url?", /couldn't download/], ["the manifest isn't JSON", /failed/]].filter(([w, re]) => !re.test(troubleWords(w)));
+  ok(words.length === 0, "each of the updater's failures in plain words", words);
+  ok([null, 5, "x", [], {}, { version: 3 }, { version: "1" }, { version: "0.1.3\n" }].every((x) => readStatus(x) === null) && readStatus({ version: "0.1.3", draining: { to: "x" }, note: "x", turns: -1 }).draining === undefined, "what isn't a host's status isn't read as one");
+  const D = (d) => readStatus({ version: "0.1.3", draining: { to: "0.1.4", ...d } }).draining;
+  ok(D({}).paused && D({ paused: true }).paused && !D({ paused: false }).paused && readStatus({ version: "0.1.3", notebooks: -1, terminals: "2" }).notebooks === undefined, "a host that waits for its turns takes no messages, unless it says it still does");
+  ok(losses({}) === null && losses({ turns: 1 }).now === "stops 1 running turn" && losses({ turns: 2, notebooks: 1, terminals: 3 }).there === "2 running turns, 1 notebook with variables and 3 open terminals" && losses({ turns: 2, notebooks: 1, terminals: 3 }).now === "stops 2 running turns, loses 1 notebook's variables and ends 3 terminals", "what a restart would cut short, in words", losses({ turns: 2, notebooks: 1, terminals: 3 }));
+  ok(plain("a\u202eb\n\tc\u0000d") === "a b c d" && [...plain("x".repeat(1e6), 50)].length === 50 && plain({}) === "", "a host's text: one line, cut short, no control or direction characters");
+}
+
+// ---- the pairing link: the fragment, never the query
+{
+  const q = "pair=ABCDEFGHIJKLMNOPQRSTUVWXYZ&host=abcdefghijklmnopqrstuvwxyz&key=" + "A".repeat(43) + "&relay=wss%3A%2F%2Frelay.example&port=41999";
+  const url = pairingUrl("https://sagebrush.example", q);
+  ok(url === `https://sagebrush.example/agents/#${q}` && !new URL(url).search, "the host's link puts the pairing in the fragment, nothing in the query", url);
+  const r = readPairing(url);
+  ok(r.pairing?.code === "ABCDEFGHIJKLMNOPQRSTUVWXYZ" && r.pairing.host === "abcdefghijklmnopqrstuvwxyz" && r.pairing.relay === "wss://relay.example" && r.pairing.port === 41999, "the page reads it from the fragment", r);
+  const inQuery = readPairing(`https://sagebrush.example/agents/?${q}`);
+  ok(typeof inQuery.refused === "string" && /servers can log/.test(inQuery.refused), "a link with the pairing in its query: refused", inQuery);
+  ok(readPairing(`https://sagebrush.example/agents/?host=abcdefghijklmnopqrstuvwxyz&pair=X`).refused, "…any host pairing's fields in the query");
+  ok(readPairing("https://sagebrush.example/agents/?pair=ABC&port=4100").none, "a sagebrush-agent's own loopback link (?pair=&port=, ../pair-link.ts's) isn't a host's: left alone");
+  const s = new URL(scrubbed(`https://sagebrush.example/agents/?pair=X&host=y&keep=1#${q}&other=2`));
+  ok(!s.searchParams.has("pair") && s.searchParams.get("keep") === "1" && !/pair=|key=|host=/.test(s.hash) && /other=2/.test(s.hash), "scrubbed: every pairing field gone from the address, the rest kept", s.toString());
+  ok(readPairing(url.replace("wss%3A%2F%2F", "https%3A%2F%2F")).refused && readPairing(url.replace("wss%3A%2F%2Frelay.example", "ws%3A%2F%2Frelay.example")).refused, "a relay that isn't wss: (or ws: on loopback) is refused");
+  ok(allowedRelay("wss://relay.example", ["wss://relay.example"]) && !allowedRelay("wss://relay.example.evil", ["wss://relay.example"]) && !allowedRelay("wss://other.example", ["wss://relay.example"]) && allowedRelay("ws://127.0.0.1:41970", []), "a relay is allowed only by exact origin (or on loopback)");
+  let threw = false; try { pairingUrl("http://sagebrush.example", q); } catch { threw = true; }
+  ok(threw, "the host makes links only for an https: site (or http: on loopback)");
+  // (every link the host can make, the page reads: each relay spelling the host's relay link accepts, either way in)
+  const base = { code: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", host: "abcdefghijklmnopqrstuvwxyz", key: "A".repeat(43) };
+  const shapes = [
+    [{ relay: "wss://relay.example" }, "wss://relay.example"], [{ relay: "https://relay.example" }, "wss://relay.example"], [{ relay: "https://relay.example:8443/" }, "wss://relay.example:8443"],
+    [{ relay: "ws://127.0.0.1:41970" }, "ws://127.0.0.1:41970"], [{ relay: "http://127.0.0.1:41970" }, "ws://127.0.0.1:41970"], [{ relay: "http://localhost:41970/" }, "ws://localhost:41970"],
+    [{ relay: "https://relay.example", port: 41999 }, "wss://relay.example"], [{ port: 41999 }, undefined],
+  ];
+  const bad = shapes.filter(([w, want]) => { const r = readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, ...w }))); return !r.pairing || r.pairing.relay !== want || r.pairing.port !== w.port || r.pairing.code !== base.code || (want && !allowedRelay(r.pairing.relay, ["wss://relay.example", "wss://relay.example:8443"])); });
+  ok(bad.length === 0, "C3: every link shape the host makes (relay as wss:/https:/ws:/http:, with or without a port) is one the page reads and allows", bad);
+  // (a relay under a base path, as the hosted relay is under /relay on its site: the link names the base whole, the page
+  //  keeps it, allows it by its origin, and dials the connect path joined onto it, never the bare origin's /v1/connect)
+  const site = readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, relay: "https://dev.sagebrush.example/relay/" }))).pairing;
+  ok(site?.relay === "wss://dev.sagebrush.example/relay", "a relay with a base path: the page reads the base whole (wss://.../relay)", site);
+  ok(allowedRelay(site.relay, ["wss://dev.sagebrush.example"]) && !allowedRelay(site.relay, ["wss://other.example"]), "…allowed by its origin's being named, and not otherwise");
+  const dial = socketUrl({ host: base.host, key: base.key, way: { relay: site.relay } });
+  ok(dial === `wss://dev.sagebrush.example/relay/v1/connect?host=${base.host}`, "…and the page dials <base>/v1/connect", dial);
+  ok(socketUrl({ host: base.host, key: base.key, way: { relay: "wss://relay.example" } }) === `wss://relay.example/v1/connect?host=${base.host}`, "a relay at its root: <origin>/v1/connect, as before");
+  // (the page's own origin as a relay, on the hosts its build names (DEV's): over https: only, and only there)
+  const dev = { protocol: "https:", host: "dev.sagebrush.example", hostname: "dev.sagebrush.example" };
+  const mine = pageRelays([], ["dev.sagebrush.example"], dev);
+  ok(JSON.stringify(mine) === '["wss://dev.sagebrush.example"]' && allowedRelay(site.relay, mine), "on a host named for it, the page's own origin is an allowed relay (wss://<host>/relay)", mine);
+  ok(pageRelays(["wss://r.example"], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" }).join() === "wss://r.example" && !allowedRelay("wss://sagebrush.example/relay", pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" })), "on any other host, only the named origins (production's page doesn't use its own)");
+  ok(pageRelays([], ["dev.sagebrush.example"], { ...dev, protocol: "http:" }).length === 0 && pageRelays([], ["dev.sagebrush.example"], undefined).length === 0, "…and not over http:, nor with no location");
+  ok(JSON.stringify(pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "dev.sagebrush.example:8443", hostname: "dev.sagebrush.example" })) === '["wss://dev.sagebrush.example:8443"]', "…its own origin exactly, port and all");
+  // (Codex #21808 r1: a link's relay that the URL parser would resolve to another base, or that has an empty query or
+  //  fragment delimiter, is refused, never normalised: by relayAddress, by readPairing, and so never saved or dialed)
+  const tricky = ["wss://r.example/relay/%2e%2e", "wss://r.example/relay/%2E%2E", "wss://r.example/relay/%2e.", "wss://r.example/relay/.%2E", "wss://r.example/relay/%2E/child",
+    "wss://r.example/relay?", "wss://r.example/relay#", "wss://r.example?", "wss://r.example#", "wss://r.example/relay/..", "wss://r.example/relay/.", "wss://r.example/relay/./child",
+    "wss://r.example/a/../relay", "ws://127.0.0.1:41970/relay/%2e%2e", "ws://127.0.0.1:41970/relay?"];
+  const kept = tricky.filter((r) => relayAddress(r) !== null);
+  ok(kept.length === 0, "relayAddress refuses encoded or plain dot segments and empty ? or # delimiters (remote and loopback)", kept);
+  const readOk = tricky.filter((r) => !readPairing(url.replace("wss%3A%2F%2Frelay.example", encodeURIComponent(r))).refused);
+  ok(readOk.length === 0, "…and a pairing link naming any of them is refused", readOk);
+  ok(tricky.every((r) => !allowedRelay(r, ["wss://r.example"])), "…and none is an allowed relay, even on an allowed origin");
+  const saved = (relay) => { const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ id: base.host, name: "x", key: base.key, relay, paired: 1 }])); return hostRecords(st).length; };
+  ok(saved("wss://r.example/relay/%2e%2e") === 0 && saved("wss://r.example/relay?") === 0 && saved("wss://r.example/relay") === 1, "…and a saved record holding one is dropped (a clean base is kept)");
+  ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
+}
+
+// ---- a self-hosted site's own relay: the page's origin plus /relay, only where the site says it serves it
+{
+  const loc = (href) => { const u = new URL(href); return { protocol: u.protocol, host: u.host, hostname: u.hostname, origin: u.origin }; };
+  const own = (href) => ownRelay(loc(href));
+  ok(own("https://math.example.edu/agents/") === "wss://math.example.edu/relay" && own("https://math.example.edu:8443/") === "wss://math.example.edu:8443/relay", "over https: the page's own host and port, wss:, plus /relay");
+  ok(own("http://site.localhost:8787/") === "ws://site.localhost:8787/relay" && own("http://localhost:1/") === "ws://localhost:1/relay" && own("http://127.0.0.1:1/") === "ws://127.0.0.1:1/relay" && own("http://[::1]:1/") === "ws://[::1]:1/relay", "over http: from this computer (localhost, 127.0.0.1, [::1], a .localhost name): ws:, the same host and port");
+  const none = ["http://192.168.1.5:8787/", "http://10.0.0.2/", "http://math/", "http://math.example.edu/", "http://notlocalhost/", "http://site.localhost.example.edu/", "http://127.0.0.2/", "file:///x"].filter((h) => own(h) !== null);
+  ok(none.length === 0, "over http: from any other address or name (a LAN address, a plain name): none", none);
+  const at = loc("https://math.example.edu/"), mine = [own("https://math.example.edu/")];
+  ok(allowedRelay("wss://math.example.edu/relay", mine, at), "the site's own relay, named: allowed");
+  const others = ["wss://math.example.edu", "wss://math.example.edu/relay2", "wss://math.example.edu/relay/x", "wss://math.example.edu/other/relay", "wss://math.example.edu/Relay", "wss://math.example.edu:444/relay", "wss://evil.example/relay", "ws://math.example.edu/relay"].filter((r) => allowedRelay(r, mine, at));
+  ok(others.length === 0, "…and nothing else: no other path on the same origin, no other port, no other origin", others);
+  ok(!allowedRelay("wss://math.example.edu/relay", [], at), "…and not without the site's word");
+  const local = loc("http://site.localhost:8787/"), lmine = [own("http://site.localhost:8787/")];
+  ok(allowedRelay("ws://site.localhost:8787/relay", lmine, local) && !allowedRelay("ws://site.localhost:8787/relay", [], local) && !allowedRelay("ws://site.localhost:8787/x", lmine, local) && !allowedRelay("ws://other.localhost:8787/relay", lmine, local) && !allowedRelay("ws://site.localhost:9000/relay", lmine, local), "the same on http://site.localhost: that relay only, and only with the site's word");
+  ok(!allowedRelay("ws://127.0.0.1:8787/relay", [], loc("http://127.0.0.1:8787/")) && allowedRelay("ws://127.0.0.1:41970", [], loc("http://127.0.0.1:8787/")), "a page on loopback: its own origin needs the site's word too; a relay program on another port doesn't");
+
+  const linkTo = (r) => pairingUrl("https://sagebrush.example", pairingQuery({ code: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", host: "abcdefghijklmnopqrstuvwxyz", key: "A".repeat(43), relay: "wss://r.example" })).replace("wss%3A%2F%2Fr.example", encodeURIComponent(r));
+  const hosted = loc("https://sagebrush.example/");
+  ok(readPairing(linkTo("ws://site.localhost:8787/relay"), local).pairing?.relay === "ws://site.localhost:8787/relay" && [hosted, at, loc("http://site.localhost:9000/"), loc("http://127.0.0.1:8787/"), undefined].every((l) => readPairing(linkTo("ws://site.localhost:8787/relay"), l).refused), "a link's ws: .localhost relay is read only on that very page: any other site, a hosted one too, refuses the link at once");
+  const answer = (body, o = {}) => async (url, init) => {
+    answer.asked = { url, init };
+    const r = new Response(typeof body === "string" ? body : JSON.stringify(body), { status: o.status ?? 200, headers: { "content-type": o.type ?? "application/json", ...(o.cache === null ? {} : { "cache-control": o.cache ?? "no-store" }) } });
+    Object.defineProperty(r, "url", { value: o.url ?? "https://math.example.edu/api/share/me" });
+    Object.defineProperty(r, "redirected", { value: o.redirected ?? false });
+    return r;
+  };
+  ok((await siteServesRelay(at, answer({ account_id: "a", relay: "self" }))) === true, "the site's account answer says relay \"self\": yes");
+  ok(answer.asked.url === "/api/share/me" && answer.asked.init.cache === "no-store" && answer.asked.init.credentials === "same-origin" && answer.asked.init.redirect === "error", "…asked of the page's own origin, never from a cache, no redirect followed", answer.asked);
+  const nos = {
+    missing: answer({ account_id: "a" }), true: answer({ relay: true }), "an address": answer({ relay: "wss://evil.example/relay" }), "its own address": answer({ relay: "wss://math.example.edu/relay" }), Self: answer({ relay: "Self" }), "self ": answer({ relay: "self " }), "a list": answer({ relay: ["self"] }),
+    "a list as the answer": answer(["self"]), null: answer("null"), "a string": answer('"self"'), "not JSON": answer("self"), HTML: answer("<!doctype html>", { type: "text/html" }), "JSON sent as HTML": answer({ relay: "self" }, { type: "text/html" }),
+    401: answer({ relay: "self" }, { status: 401 }), 500: answer({ relay: "self" }, { status: 500 }), "may be stored": answer({ relay: "self" }, { cache: null }), "max-age": answer({ relay: "self" }, { cache: "max-age=60" }),
+    "another origin's": answer({ relay: "self" }, { url: "https://evil.example/api/share/me" }), redirected: answer({ relay: "self" }, { redirected: true }), "a network error": async () => { throw new TypeError("failed"); }, "__proto__'s": answer('{"__proto__":{"relay":"self"}}'),
+  };
+  const yes = [];
+  for (const [k, ask] of Object.entries(nos)) if ((await siteServesRelay(at, ask)) !== false) yes.push(k);
+  ok(yes.length === 0, `anything else is a no (${Object.keys(nos).length} answers: missing, another value, HTML, an error, one that may be stored, another origin's)`, yes);
+}
+
+// ---- against the relay program and a host
+const home = tempHome();
+const HOST_TOKEN = "host-" + crypto.randomUUID(), CLIENT_TOKEN = "client-" + crypto.randomUUID();
+const tokens = join(home, "tokens.json");
+writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(HOST_TOKEN), account: "acct" }, { sha256: tokenHash(CLIENT_TOKEN), account: "acct" }] });
+const rport = await freePort();
+const front = `ws://127.0.0.1:${rport}`;
+const out = [];
+const relay = spawnTracked(process.execPath, [new URL("../../../host/src/relay/main.ts", import.meta.url).pathname, "--port", String(rport), "--origin", front, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] });
+relay.stdout.on("data", (b) => out.push(String(b)));
+relay.stderr.on("data", (b) => out.push(String(b)));
+ok(await until(() => out.join("").includes("listening"), 10_000), "the relay program starts", out.join(""));
+const verbs = new VerbTable();
+verbs.register({ name: "chat.echo", params: (r) => r, handler: (p) => ({ said: p?.text }) });
+const H = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "lab box" }, relay: { url: front, token: HOST_TOKEN }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
+
+const storage = memStorage();
+const device = await deviceKey(memStore());
+const opts = { device, relays: [], storage, token: async () => CLIENT_TOKEN, name: "test browser" };
+{
+  const { query } = H.pairing();
+  const p = readPairing(pairingUrl("https://sagebrush.example", query)).pairing;
+  const relayOnly = { ...p, port: undefined };
+  const noToken = await pairFromLink(relayOnly, { ...opts, token: async () => undefined });
+  ok(!noToken.ok && /4403|admitted/.test(noToken.message) && hostRecords(storage).length === 0, "without the account's token the relay refuses the client, and nothing is kept", noToken);
+  const wrongKey = await pairFromLink({ ...relayOnly, key: b64u(x25519.getPublicKey(x25519.utils.randomSecretKey())) }, opts);
+  ok(!wrongKey.ok && hostRecords(storage).length === 0, "a link with another key than the host's: no channel (the key is pinned), nothing kept", wrongKey);
+}
+{
+  const { query } = H.pairing();
+  const p = readPairing(pairingUrl("https://sagebrush.example", query)).pairing;
+  const r = await pairFromLink(p, opts);
+  ok(r.ok && r.record.name === "lab box" && r.record.id === H.keys.id && r.record.relay === front && hostRecords(storage).length === 1, "pairing from the link through the relay, with the host's code: the host kept, by its name", r);
+  ok(!JSON.stringify(hostRecords(storage)).includes(p.code) && !/session|secret/i.test(JSON.stringify(hostRecords(storage))), "the kept record holds no code and no secret");
+  const again = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: memStorage() });
+  ok(!again.ok, "the code works once: another browser can't pair with it again", again);
+}
+const rec = hostRecords(storage)[0];
+{
+  const o = await openHost(rec, opts);
+  ok("client" in o && o.hello.result?.paired === "known", "reconnecting by the device key alone, through the relay", o);
+  const list = await o.client.call("device.list");
+  ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
+  ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
+  o.client.close();
+  // (only a no is a no: a host that couldn't answer just now, or a relay that couldn't check, may the next time)
+  const saying = (...rs) => async () => ({ client: { call: async () => rs.length > 1 ? rs.shift() : rs[0], close() {} } });
+  const two = { ...rec, port: H.loopbackPort }, says = async (code) => { let ways = 0; const r = await openHost(two, { ...opts, connect: async (a, o) => ("port" in a.way ? (ways++, connectHost(a, o)) : (ways++, saying({ error: { code, message: "no" } })())) }); r.client?.close(); return [ways, !!r.client]; };
+  const full = await says(-32603), not = await says(-32003);
+  ok(full.join() === "2,true" && not.join() === "1,false", "an error that isn't a no: the host's other way in is tried; its no is a no", { full, not });
+  // (let go at the host only when the host says so: a relay's own "not admitted" isn't that)
+  const letGo = async (reason) => { let n = 0; return (await forgetHost(rec, { ...opts, storage: memStorage(), connect: async () => ({ client: { call: async () => (n++ ? { closed: { code: 4403, reason } } : { result: {} }), close() {} } }) })).removedAtHost; };
+  ok(await letGo("this device was removed") === true && !(await Promise.all(["not admitted: sign in", "no device was removed", "another device was removed"].map(letGo))).some(Boolean), "forgetting a host: it let this browser go only if it's the host that says so");
+  const code = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, st0 = memStorage();
+  const late = await pairFromLink(code, { ...opts, storage: st0, connect: saying({ timeout: true }) });
+  ok(!late.ok && /may have this browser now\. Open the same link again to finish/.test(late.message) && !/refused/.test(late.message), "a pairing that got no answer: not said to be refused", late.message);
+  const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
+  ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
+  if ("client" in loop) loop.client.close();
+  const other = await openHost(rec, { ...opts, device: await deviceKey(memStore()) });
+  ok("failed" in other, "another browser's key, without a code: refused", other);
+}
+// ---- the ways in, failing cleanly (Codex round 1)
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("still pending"), ms))]);
+{
+  // (C3: a host given the relay's http: spelling makes a link this page reads and pairs with)
+  const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front.replace(/^ws/, "http"), token: HOST_TOKEN }, log: () => {} });
+  ok(await until(() => H2.link.up, 10_000), "C3: a second host registers with the relay's http: spelling");
+  const read = readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query));
+  const r2 = read.pairing ? await pairFromLink(read.pairing, { ...opts, storage: memStorage() }) : read;
+  ok(r2.ok === true && r2.record.relay === front, "C3: …its link is read (relay as ws:) and pairing through it works", r2);
+  H2.stop();
+}
+{
+  // (C4: a connection that closes at hello isn't a client)
+  const closing = async () => ({ client: { call: async () => ({ closed: { code: 4410, reason: "the host is stopping" } }), close() {}, closed: Promise.resolve({ code: 4410, reason: "" }) } });
+  const o = await openHost(rec, { ...opts, connect: closing });
+  ok("failed" in o && /stopping/.test(o.failed), "C4: reconnect where the host closes at hello: a failure, never a closed client", o);
+}
+const dead = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { message() {}, open() {} } });
+const deadRelay = `ws://127.0.0.1:${dead.port}`;
+{
+  // (C5: a relay that takes the socket but never answers: the handshake times out, and loopback is used)
+  const t0 = Date.now();
+  const o = await within(openHost({ ...rec, relay: deadRelay, port: H.loopbackPort }, { ...opts, handshakeMs: 400 }), 5000);
+  ok(o !== "still pending" && "client" in o && o.hello.result?.paired === "known" && Date.now() - t0 < 4000, "C5: reconnect past a relay that never answers the handshake: bounded, then loopback", o === "still pending" ? o : { ms: Date.now() - t0, failed: o.failed });
+  if (o !== "still pending" && "client" in o) o.client.close();
+}
+{
+  // (C6: a sign-in that fails fails the relay only: loopback still works, for reconnect and for pairing)
+  const offline = async () => { throw new Error("offline"); };
+  let o; try { o = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, token: offline }); } catch (e) { o = { threw: e.message }; }
+  ok(o && "client" in o && o.hello.result?.paired === "known", "C6: reconnect with a failing sign-in: the relay is skipped, loopback used", o);
+  if (o && "client" in o) o.client.close();
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r; try { r = await pairFromLink(p, { ...opts, token: offline, device: await deviceKey(memStore()), storage: memStorage() }); } catch (e) { r = { threw: e.message }; }
+  ok(r?.ok === true && r.record.port === H.loopbackPort, "C6: pairing with a failing sign-in: through loopback", r);
+}
+{
+  // (C8: a full localStorage: found before the host is asked; and a write that fails after hello undoes the pairing)
+  const devices = () => H.sessions.list().devices.length;
+  const full = { ...memStorage(), setItem: () => { throw new DOMException("quota", "QuotaExceededError"); } };
+  const n0 = devices();
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
+  ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
+  // (a storage that takes the room check, then fails the record's own write: the room left between confirming and saving)
+  const failing = (m) => { let writes = 0; return { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } }; };
+  // (a NEW pairing whose record can't be written: the host keeps the key, the person is told, and the same link,
+  //  opened again once there's room, finishes it: nothing is lost, and no key is left that can never pair again)
+  const m = memStorage(), dev = await deviceKey(memStore());
+  const p2 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r2; try { r2 = await pairFromLink(p2, { ...opts, device: dev, storage: failing(m) }); } catch (e) { r2 = { threw: e.message }; }
+  ok(r2?.ok === false && /open the same link again/.test(r2.message) && devices() === n0 + 1, "C8: a new pairing whose record can't be written: the host keeps it, and the person is told to open the link again", { r2, devices: devices(), n0 });
+  let r3; try { r3 = await pairFromLink(p2, { ...opts, device: dev, storage: m }); } catch (e) { r3 = { threw: e.message }; }
+  ok(r3?.ok === true && hostRecords(m).some((x) => x.id === p2.host) && devices() === n0 + 1, "C8 (Codex round 2, backlog): …the same link, once there's room, finishes the pairing (no second device)", { r3, devices: devices() });
+  // (Codex round 2, item 8: a browser ALREADY paired pairs again with a fresh link, and its record's write fails:
+  //  its pairing at the host stays, its record stays, and it still connects; a later fresh link works)
+  const before = devices();
+  const p4 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r4; try { r4 = await pairFromLink(p4, { ...opts, device: dev, storage: failing(m) }); } catch (e) { r4 = { threw: e.message }; }
+  ok(r4?.ok === false && /still paired/.test(r4.message) && devices() === before && hostRecords(m).some((x) => x.id === p4.host), "C8 (Codex round 2, item 8): an already-paired browser whose record can't be rewritten keeps its pairing at the host and its record", { r4, devices: devices(), before });
+  const again = await openHost(hostRecords(m).find((x) => x.id === p4.host), { ...opts, device: dev });
+  ok("client" in again && again.hello.result?.paired === "known", "…and it still connects with its key", "client" in again ? "ok" : again);
+  if ("client" in again) again.client.close();
+  const p5 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r5; try { r5 = await pairFromLink(p5, { ...opts, device: dev, storage: m }); } catch (e) { r5 = { threw: e.message }; }
+  ok(r5?.ok === true && devices() === before, "…and a fresh link pairs it again once there's room (never refused as removed)", r5);
+}
+{
+  // (C5 for Forget: past a relay that never answers, the host still drops this browser)
+  const f = await within(forgetHost({ ...rec, relay: deadRelay, port: H.loopbackPort }, { ...opts, handshakeMs: 400 }), 5000);
+  ok(f !== "still pending" && f.removedAtHost, "C5: Forget past a relay that never answers: bounded, and the host drops the key over loopback", f);
+}
+// ---- this device as the way in: the browser may hold the socket while it asks the person (Local Network Access)
+{
+  // (a browser that asks: the socket opens only after `ms`, when the person answers)
+  const slow = (ms) => class extends EventTarget {
+    constructor(url) { super(); const t = setTimeout(() => { const w = (this.w = new WebSocket(url)); w.binaryType = "arraybuffer"; w.onopen = () => this.onopen?.(); w.onmessage = (e) => this.onmessage?.(e); w.onclose = (e) => this.onclose?.(e); }, ms); this.cancel = () => clearTimeout(t); }
+    send(m) { this.w.send(m); }
+    close(c, r) { this.cancel(); this.w?.close(c, r); }
+  };
+  const loop = { ...rec, relay: undefined, port: H.loopbackPort };
+  const mine = { ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined };
+  const o = await within(pairFromLink(mine, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), handshakeMs: 300, WebSocketImpl: slow(900) }), 5000);
+  ok(o.ok === true, "N-1: a person who takes longer than the handshake's limit to answer the browser still pairs", o);
+  const t0 = Date.now();
+  const never = await within(connectHost({ host: rec.id, key: rec.key, way: { port: H.loopbackPort } }, { ...opts, handshakeMs: 100, askMs: 500, WebSocketImpl: slow(60_000) }), 5000);
+  ok(never.failed?.unopened === true && never.failed.code === 4408 && Date.now() - t0 >= 450, "N-2: a question never answered: bounded by askMs, and known never to have opened", never);
+  const mute = await within(connectHost({ host: rec.id, key: rec.key, way: { port: dead.port } }, { ...opts, handshakeMs: 300, askMs: 60_000 }), 5000);
+  ok(mute.failed?.code === 4408 && !mute.failed.unopened, "N-3: a socket on this device that opens but never answers: the handshake's own limit", mute);
+  const remote = await within(connectHost({ host: rec.id, key: rec.key, way: { relay: "wss://relay.example" } }, { ...opts, handshakeMs: 200, WebSocketImpl: slow(60_000) }), 3000);
+  ok(remote.failed?.code === 4408, "N-4: a remote relay that doesn't open: the handshake's limit, as before", remote);
+
+  // (why it failed, for the person: a cause only when the browser says it)
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  const only = { ...p, relay: undefined, port: await freePort() }, both = { ...p, port: only.port };
+  const why = async (link, s, over = {}) => (await pairFromLink(link, { ...opts, storage: memStorage(), loopback: async () => s, ...over })).message;
+  const m = { denied: await why(only, "denied"), prompt: await why(only, "prompt"), unknown: await why(only, undefined), granted: await why(only, "granted") };
+  ok(/is blocking this site/.test(m.denied) && /Apps on device/.test(m.denied) && !/couldn't be reached/.test(m.denied), "N-5: the browser says it's denied: blocked, and where to allow it", m.denied);
+  ok([m.prompt, m.unknown].every((x) => /^The host couldn't be reached\. The host may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
+  ok(m.granted === "The host couldn't be reached. The host may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
+  const down = async () => { throw new Error("offline"); };
+  const b = await why(both, "denied", { token: down });
+  ok(/^The host couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
+  const shut = async () => ({ failed: { code: 4403, reason: "origin refused" } });
+  ok((await why(only, "denied", { connect: shut })) === "The host couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
+  const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ ...loop, port: only.port }]));
+  const f = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: st, loopback: async () => "denied" });
+  const g = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: memStorage(), loopback: async () => "prompt" });
+  ok(f.blocked && !f.removedAtHost && hostRecords(st).length === 0 && !g.blocked, "N-10: Forget says when the browser blocks the way to the host (and only then)", { f, g });
+
+  // (allowed so late that the host had dropped the silent connection: dialed once more, and only then)
+  const late = async (before, after, failed) => {
+    let dials = 0, s = before;
+    const connect = async (a, c) => { dials++; if (dials > 1) return connectHost(a, c); s = after; return { failed }; };
+    const r = await pairFromLink({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined }, { ...opts, device: await deviceKey(memStore()), storage: memStorage(), connect, loopback: async () => s });
+    return { ok: r.ok, dials };
+  };
+  const lost = { code: 1006, reason: "", unopened: true };
+  const a1 = await late("prompt", "granted", lost);
+  ok(a1.ok && a1.dials === 2, "N-16: allowed after the host dropped the waiting connection: dialed once more, and paired", a1);
+  const no = [await late("prompt", "prompt", lost), await late("prompt", "denied", lost), await late("granted", "granted", lost), await late(undefined, undefined, lost), await late("prompt", "granted", { code: 1006, reason: "" })];
+  ok(no.every((x) => !x.ok && x.dials === 1), "N-17: …never otherwise: not allowed, allowed all along, a browser that doesn't say, or a socket that did open", no);
+
+  const never4408 = await why(only, "prompt", { connect: async () => ({ failed: { code: 4408, reason: "the host didn't answer in time", unopened: true } }) });
+  ok([never4408, ...Object.values(m), b].every((x) => !/closed \(|in time/.test(x)), "N-18: a socket to this device that never opened: no code, and nothing about the host's not answering", never4408);
+  // (Forget and reconnecting dial once more too; a second connection that fails is the last; a remote relay gets none)
+  const flips = (...s) => async () => (s.length > 1 ? s.shift() : s[0]);
+  const dialing = (n) => { const f = async (a, c) => (++f.dials <= n ? { failed: lost } : connectHost(a, c)); f.dials = 0; return f; };
+  const dev = await deviceKey(memStore()), st2 = memStorage();
+  const paired = await pairFromLink({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined }, { ...opts, device: dev, storage: st2 });
+  const c1 = dialing(1), again = await openHost(paired.record, { ...opts, device: dev, connect: c1, loopback: flips("prompt", "granted") });
+  ok("client" in again && c1.dials === 2, "N-19: reconnecting, allowed late: dialed once more, and connected", { dials: c1.dials, failed: again.failed });
+  if ("client" in again) again.client.close();
+  const c2 = dialing(9), twice = await openHost(paired.record, { ...opts, device: dev, connect: c2, loopback: flips("prompt", "granted", "prompt", "granted", "prompt", "granted") });
+  ok("failed" in twice && c2.dials === 2, "N-20: at most one second connection, whatever the permission does", { dials: c2.dials });
+  const c3 = dialing(9), far = await openHost({ ...paired.record, port: undefined, relay: "wss://relay.example" }, { ...opts, relays: ["wss://relay.example"], device: dev, connect: c3, loopback: flips("prompt", "granted") });
+  ok("failed" in far && c3.dials === 1, "N-21: a remote relay is never dialed again", { dials: c3.dials });
+  // (a relay on this device is asked about the same, also over wss:)
+  for (const relay of ["wss://127.0.0.1:41970", "wss://localhost:41970/relay", "wss://[::1]:41970"]) {
+    const c5 = dialing(9), near = await openHost({ ...paired.record, port: undefined, relay }, { ...opts, relays: [new URL(relay).origin], device: dev, connect: c5, loopback: flips("prompt", "granted", "denied") });
+    ok(near.blocked === true && c5.dials === 2, `N-37: a relay at ${relay}, allowed late: dialed once more; then denied: said to be blocked`, { dials: c5.dials, near });
+    const held = await within(connectHost({ host: rec.id, key: rec.key, way: { relay } }, { ...opts, handshakeMs: 100, askMs: 400, WebSocketImpl: slow(60_000) }), 3000);
+    ok(held.failed?.unopened === true && await (async () => { const t = Date.now(); await within(connectHost({ host: rec.id, key: rec.key, way: { relay } }, { ...opts, handshakeMs: 100, askMs: 400, WebSocketImpl: slow(60_000) }), 3000); return Date.now() - t >= 350; })(), `N-38: …and the person has askMs to answer, for ${relay}`, held);
+  }
+  const c4 = dialing(1), gone = await forgetHost(paired.record, { ...opts, device: dev, storage: st2, connect: c4, loopback: flips("prompt", "granted") });
+  ok(gone.removedAtHost && c4.dials === 2 && hostRecords(st2).length === 0, "N-22: Forget, allowed late: the host drops this browser's key", { dials: c4.dials, gone });
+  const mixed = async (a) => ("port" in a.way ? { failed: lost } : { client: { call: async () => ({ closed: { code: 4410, reason: "stopping" } }), close() {}, closed: Promise.resolve({ code: 4410, reason: "" }) } });
+  const half = await openHost({ ...paired.record, relay: front }, { ...opts, device: dev, connect: mixed, loopback: async () => "denied" });
+  ok("failed" in half && half.blocked === false, "N-23: a relay that opened and then failed at hello: the browser's block isn't given as the reason", half);
+
+  // (the time itself: a minute to answer, and the handshake's whole limit after that)
+  const waits = [], real = globalThis.setTimeout;
+  const loopWay = { host: rec.id, key: rec.key, way: { port: H.loopbackPort } };
+  globalThis.setTimeout = (f, ms, ...x) => { waits.push(ms); return real(f, ms, ...x); };
+  const quick = await connectHost(loopWay, { ...opts });
+  globalThis.setTimeout = real;
+  if ("client" in quick) quick.client.close();
+  ok(ASK_MS >= 60_000 && waits[0] === ASK_MS, "N-24: by default the person has a minute to answer the browser", waits);
+  const t1 = Date.now();
+  const late2 = await within(connectHost({ ...loopWay, way: { port: dead.port } }, { ...opts, askMs: 700, handshakeMs: 600, WebSocketImpl: slow(500) }), 5000);
+  ok(late2.failed?.code === 4408 && Date.now() - t1 >= 1000, "N-25: a socket that opens late still has the handshake's whole limit", { late2, ms: Date.now() - t1 });
+
+  // (WebKit: a socket to this device from an https: page is CLOSED with no event)
+  class Mute extends EventTarget { constructor(_url, ms = 0) { super(); this.readyState = 0; setTimeout(() => { this.readyState = 3; }, ms); } close() {} send() {} }
+  const t2 = Date.now();
+  const mute2 = await within(connectHost(loopWay, { ...opts, WebSocketImpl: Mute }), 5000);
+  ok(mute2.failed?.silent === true && mute2.failed.unopened && Date.now() - t2 < 1000, "N-26: a socket closed with no event: fails at once, and is known by it", { mute2, ms: Date.now() - t2 });
+  const plain = await within(connectHost({ ...loopWay, way: { port: only.port } }, { ...opts }), 5000);
+  ok(plain.failed?.unopened && !plain.failed.silent, "N-27: a socket closed with its event isn't taken for one", plain);
+  const said = (loc, f = {}) => whyNot([{ way: { port: 1 }, code: 1006, reason: "", unopened: true, silent: true, ...f }], async () => "prompt", loc);
+  const https = { hostname: "sagebrush.example", protocol: "https:" };
+  ok(/^This browser doesn't let an https site connect/.test(await said(https)) && ![await said({ ...https, protocol: "http:" }), await said(https, { silent: undefined })].some((x) => /^This browser/.test(x)), "N-28: …the person is told this browser doesn't allow it, on an https: page only");
+
+  // (stopping: until the code is sent, and not after)
+  const devices = () => H.sessions.list().devices.length;
+  const link = () => ({ ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined });
+  const stopping = async (o, when) => {
+    const ac = new AbortController(), sockets = [], n = devices();
+    let codes = 0;
+    const Base = o.WebSocketImpl ?? WebSocket;
+    const WS = class extends Base { constructor(u) { super(u); sockets.push(this); } close(c, r) { this.shut = true; super.close(c, r); } };
+    const p = within(pairFromLink({ ...link(), ...o.link }, { ...opts, signal: ac.signal, onCode: () => { codes++; if (when === "code") ac.abort(); }, device: await deviceKey(memStore()), storage: memStorage(), ...o, WebSocketImpl: WS }), 3000);
+    if (typeof when === "number") setTimeout(() => ac.abort(), when); else if (when === "before") ac.abort();
+    const r = await p;
+    await new Promise((f) => setTimeout(f, 700));
+    return { ok: r.ok, pending: r === "still pending", codes, sockets: sockets.length, shut: sockets.every((s) => s.shut), added: devices() - n };
+  };
+  const s1 = await stopping({ WebSocketImpl: slow(600), loopback: flips("prompt", "granted") }, 200);
+  ok(s1.ok === false && s1.codes === 0 && s1.sockets === 1 && s1.shut && s1.added === 0, "N-29: stopped while the browser asks, then allowed: the socket closed, no second one, nothing paired", s1);
+  const s2 = await stopping({ link: { relay: deadRelay } }, 200);
+  ok(s2.ok === false && s2.codes === 0 && s2.sockets === 1 && s2.shut && s2.added === 0, "N-30: stopped while a relay doesn't answer: this device isn't tried after it", s2);
+  const s3 = await stopping({}, "before");
+  ok(s3.ok === false && s3.codes === 0 && s3.sockets === 0 && s3.added === 0, "N-31: stopped before the first socket: none is made", s3);
+  const s4 = await stopping({}, "code");
+  ok(s4.ok === true && s4.codes === 1 && s4.added === 1, "N-32: once the code is sent, the pairing goes on to its end", s4);
+
+  // (…at each step, the connection's part played by a stand-in that stops it there)
+  const stepping = async (connect, loopback, before = false, over = {}) => {
+    const ac = new AbortController(), n = devices(); let calls = 0, codes = 0;
+    if (before) ac.abort();
+    const r = await within(pairFromLink({ ...link(), ...over }, { ...opts, signal: ac.signal, onCode: () => { codes++; }, device: await deviceKey(memStore()), storage: memStorage(), loopback, connect: async (a, c) => { calls++; return connect(a, c, ac); } }), 3000);
+    return { ok: r.ok, message: r.message, calls, codes, added: devices() - n };
+  };
+  let kept = null;
+  const s5 = await stepping(async (a, c, ac) => { const r = await connectHost(a, c); kept = r.client; ac.abort(); return r; }, async () => "granted");
+  ok(s5.ok === false && s5.codes === 0 && s5.added === 0 && !!kept && (await within(kept.closed, 2000))?.code !== undefined, "N-33: stopped just as the connection is up: closed, and the code never sent", s5);
+  const s6 = await stepping(async (_a, _c, ac) => { ac.abort(); return { failed: lost }; }, flips("prompt", "granted"));
+  ok(s6.ok === false && s6.calls === 1 && s6.codes === 0, "N-34: stopped as its socket is lost, then allowed: not dialed once more", s6);
+  const s7 = await stepping(async () => ({ failed: lost }), async () => "granted", true, { relay: deadRelay });
+  ok(s7.ok === false && s7.calls === 0 && /cancelled/.test(s7.message), "N-35: stopped before the first way: none is tried", s7);
+  // (a socket already CLOSED whose event is still to come isn't a silent one)
+  class Tardy extends Mute { constructor(url) { super(url, 40); setTimeout(() => this.onclose?.({ code: 1006, reason: "" }), 75); } }
+  const tardy = await within(connectHost(loopWay, { ...opts, WebSocketImpl: Tardy }), 5000);
+  ok(tardy.failed?.unopened && !tardy.failed.silent, "N-36: a socket seen closed just before its event comes isn't taken for a silent one", tardy);
+
+  // (the permission: names a browser doesn't know throw; a page served from this device is never asked)
+  const at = (hostname) => ({ hostname });
+  const says = (state) => ({ query: async ({ name }) => { if (name !== "loopback-network") throw new TypeError("unknown name"); return { state }; } });
+  const throwing = { query: () => { throw new TypeError("unknown name"); } }, rejecting = { query: async () => { throw new TypeError("unknown name"); } };
+  ok((await loopbackState(at("sagebrush.example"), says("denied"))) === "denied" && (await loopbackState(at("sagebrush.example"), throwing)) === undefined && (await loopbackState(at("sagebrush.example"), rejecting)) === undefined, "N-11: the permission as the browser says it; a browser that doesn't know the name says nothing");
+  const local = ["localhost", "site.localhost", "127.0.0.1", "[::1]"];
+  ok((await Promise.all(local.map((h) => loopbackState(at(h), says("denied"))))).every((s) => s === "granted"), "N-12: a page served from this device isn't restricted, whatever the permission says");
+  const R = { ...only, port: undefined, relay: "wss://relay.example" }, site = at("sagebrush.example");
+  ok(/^Your browser may ask .*Choose Allow/.test(askNote(only, site)) && ["ws://127.0.0.1:41970", "wss://127.0.0.1:41970", "wss://localhost/relay", "wss://[::1]:8443"].every((relay) => askNote({ ...R, relay }, site) === askNote(only, site)) && askNote({ ...R, relay: "wss://localhost.example" }, site) === "", "N-13: a link to this device (its port, or a relay on it): told the browser may ask");
+  ok(askNote(R, site) === "" && /^If the relay can't be reached/.test(askNote({ ...R, port: 1 }, site)), "N-14: through a remote relay only: nothing; with a port too: only if the relay can't be reached");
+  ok(local.every((h) => askNote(only, at(h)) === "") && ["notlocalhost", "127.0.0.1.example", "192.168.1.5"].every((h) => askNote(only, at(h)) !== ""), "N-15: nothing on a page served from this device, which is never asked");
+}
+dead.stop(true);
+{
+  // (sign-out: forgetHosts closes every open host connection, through the relay and over loopback. A browser of its
+  //  own: Forget above had the host drop this one's key)
+  const so = { ...opts, device: await deviceKey(memStore()), storage: memStorage() };
+  const paired = await pairFromLink(readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, so);
+  const r0 = paired.ok ? paired.record : null;
+  const a = r0 ? await openHost(r0, so) : {}, b = r0 ? await openHost({ ...r0, relay: undefined, port: H.loopbackPort }, so) : {};
+  ok("client" in a && "client" in b, "S: two connections to the host open", { paired, a, b });
+  const e0 = linkEpoch();
+  await forgetHosts();
+  const ends = await within(Promise.all([a.client.closed, b.client.closed]), 2000);
+  ok(Array.isArray(ends) && ends.every((c) => c.reason === "signed out") && linkEpoch() > e0, "S: forgetHosts closes both at once", ends);
+  ok((await a.client.call("chat.echo", { text: "hi" })).closed?.reason === "signed out", "S: …and a call on one answers closed, never reaching the host");
+  // (a pairing under way when the sign-out comes: no socket, nothing kept)
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  const m = memStorage();
+  const count = () => H.sessions.list().devices.length, n0 = count();
+  const under = pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: m });
+  await forgetHosts();
+  const r = await under;
+  ok(!r.ok && /Signed out while pairing/.test(r.message) && hostRecords(m).length === 0 && count() === n0, "S: a pairing under way at a sign-out keeps nothing, and the host isn't given the code", r);
+  // (a connection whose relay sign-in is waiting when the sign-out comes: its other way in isn't tried either)
+  {
+    let free; let sockets = 0;
+    class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
+    const opening = openHost({ ...r0, port: H.loopbackPort }, { ...so, token: () => new Promise((r) => { free = r; }), WebSocketImpl: Counted }).catch((e) => ({ threw: String(e) }));
+    ok(await until(() => !!free, 5000), "S: a connection waits for its relay's sign-in, with loopback next");
+    await forgetHosts(); free(CLIENT_TOKEN);
+    const o = await opening;
+    ok(sockets === 0 && o.failed === "signed out", "S: …and a sign-out then stops it: no socket opened, by the relay or over loopback", { o, sockets });
+  }
+  // (a host on this device, the sign-out coming while the browser is asked about its permission: before the socket, and
+  //  before the second try of one that was lost while the person was asked)
+  for (const [what, tries, answers] of [["before its socket", 0, ["prompt"]], ["before its second try", 1, ["prompt", "granted"]]]) {
+    const here = { ...r0, relay: undefined, port: H.loopbackPort }, link = { ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined, port: H.loopbackPort };
+    for (const [how, go] of [["opening", (o) => openHost(here, { ...so, ...o })], ["pairing", (o) => pairFromLink(link, { ...so, storage: memStorage(), ...o })]]) {
+      let n = 0, left = [...answers], codes = 0;
+      const connect = async () => (n++, { failed: { code: 1006, reason: "", unopened: true } });
+      const r = await go({ connect, onCode: () => codes++, loopback: async () => { const s = left.shift(); if (!left.length) await forgetHosts(); return s; } });
+      ok(n === tries && codes === 0 && /signed out/i.test(r.failed ?? r.message), `S: ${how} a host on this device, signed out ${what}: no socket after it`, { r, n });
+    }
+  }
+  // (nothing open, and again: nothing thrown)
+  let threw = null; try { await forgetHosts(); await forgetHosts(); } catch (e) { threw = String(e); }
+  ok(threw === null, "S: forgetHosts with nothing open, twice: safe", threw);
+  // (this browser's own storage, of what a sign-out leaves: nothing of the hosts, whose they were, nor words typed for a chat there)
+  {
+    const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), m = new Map([["sb-hosts-v1", "[]"], ["sb-hosts-owner", "acct-1"], ["sb-host-early-v1", '[{"text":"private words"}]'], ["sb-host-answers-v1", "{}"], ["mine", "kept"]]);
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) } });
+    try { await forgetHosts(); } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
+    ok([...m.keys()].join() === "mine", "S: a sign-out leaves nothing of the hosts in this browser's storage, words typed early among it", [...m]);
+  }
+  // (the record is still usable afterwards here: the stand-in storage and key aren't the page's)
+  const c = await openHost(r0, so);
+  ok("client" in c, "S: …and a connection opened after it is a new one, not closed by it");
+  if ("client" in c) c.client.close();
+}
+{
+  const f = await forgetHost(rec, opts);
+  ok(hostRecords(storage).length === 0, "forgetting the host: the record goes (the host dropped this browser's key just before)", f);
+  const back = await connectHost({ host: rec.id, key: rec.key, way: { relay: front } }, { ...opts });
+  const h = "client" in back ? await hello(back.client) : null;
+  ok(h?.error?.data?.reason === "removed", "…so the host refuses its key from then on", h);
+}
+
+H.stop();
+relay.kill();
+cleanup();
+done();

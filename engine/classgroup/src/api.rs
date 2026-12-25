@@ -32,9 +32,27 @@ pub fn factor_integer_typed(n: &BigInt) -> Result<Vec<(BigInt, u32)>, crate::nf:
 
 /// Whether n is prime: proven below 2^64, Baillie-PSW beyond (no known
 /// counterexample, not a proof; "composite" is proven); false for n < 2
-/// (Astra's audit, F7: -7 was "prime").
+/// (the correctness review's audit, F7: -7 was "prime").
 pub fn is_prime(n: &BigInt) -> bool {
     *n >= BigInt::from(2) && crate::nf::factor::is_probable_prime(n)
+}
+
+/// The x in [0, q) with g^x = h modulo p, in the subgroup of prime order q
+/// of (Z/p)^*: p an odd prime of at most 1024 bits, q prime, g of order q
+/// and h a power of g, each checked (nf::dlog).  h and g are any integers,
+/// taken modulo p.  The powers of g are tried in turn for q below 2^16.
+/// Beyond, the first sqrt(q) / 8 or so are tried and then Pollard's rho
+/// finds x, in about sqrt(q) products; Stop interrupts it.
+pub fn dlog(h: &BigInt, g: &BigInt, p: &BigInt, q: &BigInt) -> Result<BigInt, String> {
+    // (a p or q below 1 gets the refusal of one that is not prime)
+    let (pu, qu) = match (p.to_biguint(), q.to_biguint()) {
+        (Some(p), _) if p.is_zero() => return Err("dlog: p must be an odd prime of at most 1024 bits".into()),
+        (Some(p), Some(q)) => (p, q),
+        (None, _) => return Err("dlog: p must be an odd prime of at most 1024 bits".into()),
+        (_, None) => return Err("dlog: q must be a prime below p".into()),
+    };
+    let residue = |a: &BigInt| a.mod_floor(p).to_biguint().unwrap_or_default();
+    crate::nf::dlog::dlog(&residue(h), &residue(g), &pu, &qu).map(BigInt::from)
 }
 
 /// A number field and its maximal order.
@@ -53,8 +71,8 @@ pub struct NfData {
     /// w is proven (the roots of unity found, verified exactly, are all
     /// there can be by the residue fields); else w is a lower bound
     pub w_proven: bool,
-    /// probable primes (BPSW, above 2^64) whose squares divide disc(f):
-    /// the order's maximality assumes they are prime
+    /// Factors of disc(f) left unproven by work or memory limits, even
+    /// at exponent one. The order's maximality assumes they are prime.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -172,8 +190,7 @@ pub struct PrimeData {
     pub f: u32,
     pub pi: Vec<BigInt>,
     pub pi_den: BigInt,
-    /// the probable primes (BPSW, above 2^64) that the maximal order, and so
-    /// this decomposition, assumes prime
+    /// The same outstanding primality assumptions as NfData::assumed_primes.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -220,6 +237,61 @@ pub fn primes_above(f: &[BigInt], p: u64) -> Result<Vec<PrimeData>, crate::nf::f
     }).collect())
 }
 
+/// The local classes of elements of K = Q[x]/(f) modulo m-th powers (m
+/// prime) at every prime ideal above p: for each prime its (e, f) and the
+/// dimension of K_P^* / K_P^{*m} over F_m, and for each element (power-basis
+/// numerators over a common denominator, nonzero) its coordinates there
+/// (nf::localunits).
+pub struct LocalClassesData {
+    pub primes: Vec<(u32, u32, usize)>,
+    pub coords: Vec<Vec<Vec<u64>>>,
+    /// the exact valuation of each element at each prime
+    pub vals: Vec<Vec<i64>>,
+    pub assumed_primes: Vec<BigInt>,
+}
+
+pub fn nf_local_classes(f: &[BigInt], p: u64, m: u64, elems: &[(Vec<BigInt>, BigInt)]) -> Result<LocalClassesData, crate::nf::factor::FactorError> {
+    monic(f)?;
+    if f.len() < 3 {
+        return Err("the degree must be at least 2".into());
+    }
+    if !crate::relations::is_prime_u64(p) || !crate::relations::is_prime_u64(m) {
+        return Err("p and m must be primes".into());
+    }
+    if p >= 1 << 32 || m >= 1 << 16 {
+        return Err(format!("local classes need p < 2^32 and m < 2^16 (p = {}, m = {})", p, m).into());
+    }
+    let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
+    let n = o.n;
+    for (num, den) in elems {
+        if num.len() != n || den.is_zero() || num.iter().all(|c| c.is_zero()) {
+            return Err("each element must be n power-basis numerators, not all zero, over a nonzero denominator".into());
+        }
+    }
+    let dk = o.disc()?;
+    let ps = crate::nf::prime::decompose(&o, &dk, p)?;
+    let mut lcs = vec![];
+    for q in &ps {
+        lcs.push(crate::nf::localunits::LocalPowerClasses::new(&o, q, m).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+    }
+    let primes = ps.iter().zip(&lcs).map(|(q, l)| (q.e, q.f, l.dim())).collect();
+    let mut coords = vec![];
+    let mut vals = vec![];
+    for (num, den) in elems {
+        let v: Vec<sagebrush_bigint::BigRational> = num.iter().map(|c| sagebrush_bigint::BigRational::new(c.clone(), den.clone())).collect();
+        let x = o.from_power(&v);
+        let mut per = vec![];
+        let mut pv = vec![];
+        for l in &lcs {
+            per.push(l.coords(&x).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+            pv.push(l.valuation_of(&x).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+        }
+        coords.push(per);
+        vals.push(pv);
+    }
+    Ok(LocalClassesData { primes, coords, vals, assumed_primes })
+}
+
 /// Class group, regulator and roots of unity (GRH).
 pub struct BnfData {
     pub degree: usize,
@@ -233,8 +305,8 @@ pub struct BnfData {
     /// the number of roots of unity, and whether that is proven
     pub w: u32,
     pub w_proven: bool,
-    /// h and the regulator proven under GRH alone (the analytic
-    /// certificate, nf/certify.rs)
+    /// Analytic certificate for h and the regulator under GRH (nf/certify.rs).
+    /// Maximal-order primality assumptions are separate.
     pub certified: bool,
     /// probable primes the maximal order's maximality assumes prime
     pub assumed_primes: Vec<BigInt>,
@@ -1095,6 +1167,27 @@ mod tests {
         for a in shapes {
             assert_eq!(elementary_divisors(&a), elementary_divisors_elim(&a), "{:?}", a);
         }
+    }
+
+    // dlog: BigInt in and out, h and g taken modulo p.
+    #[test]
+    fn dlog_in_a_prime_field() {
+        let b = |s: &str| s.parse::<BigInt>().unwrap();
+        // 2 has order 11 modulo 23, and 2^5 = 9
+        assert_eq!(dlog(&b("9"), &b("2"), &b("23"), &b("11")), Ok(b("5")));
+        // p = 2 q + 1 for q = 1000000000061, and 4^987654321 = 649007966595
+        assert_eq!(dlog(&b("649007966595"), &b("4"), &b("2000000000123"), &b("1000000000061")), Ok(b("987654321")));
+        // h and g modulo p: -14 = 32 = 9 and -21 = 25 = 2
+        for (h, g) in [("-14", "2"), ("32", "25"), ("9", "-21"), ("-37", "-44")] {
+            assert_eq!(dlog(&b(h), &b(g), &b("23"), &b("11")), Ok(b("5")), "{} {}", h, g);
+        }
+        for p in ["-23", "0"] {
+            assert_eq!(dlog(&b("9"), &b("2"), &b(p), &b("11")).unwrap_err(), "dlog: p must be an odd prime of at most 1024 bits");
+        }
+        for q in ["-11", "0"] {
+            assert_eq!(dlog(&b("9"), &b("2"), &b("23"), &b(q)).unwrap_err(), "dlog: q must be a prime below p");
+        }
+        assert_eq!(dlog(&b("5"), &b("2"), &b("23"), &b("11")).unwrap_err(), "dlog: h is not a power of g modulo p");
     }
 
     #[test]

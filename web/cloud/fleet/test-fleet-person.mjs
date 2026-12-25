@@ -40,7 +40,7 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++ & 255).map((x
 const text = (b) => new TextDecoder().decode(b);
 const rand = (n) => core.b64(core.random(n));
 
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 // (AUTH_PROVIDER "local": the site's sessions of kind 'local', written straight into SHARE_DB as a deployment's own
 // sign-in would, as share/test-local-sessions.mjs does)
 const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script: src, compatibilityDate: "2026-10-01", d1Databases: d1, bindings }] }));
@@ -137,7 +137,7 @@ const agentEntry = (agent, extra = {}) => ({ agent, name: "worker", client: "cla
   spend_cap_cents: 0, config_schema: 1, config: {}, ...extra });
 const grantOf = (f, h, gen, agents, { by = f.by, ...extra } = {}) => core.seal("sb.host-grant.v1", by.s, { fleet: f.fleet, aud: AUD, host: h.host, gen, cert: h.cert, chain_seq: f.seq - 1,
   at_ms: NOW - 1000, not_before_ms: NOW - 1000, not_after_ms: NOW + 3_600_000, auth_time_ms: NOW, agents, tags: [], subscriptions: [], offline: { revocation_check_s: 900, horizon_s: 3600 }, ...extra }, by.k);
-const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, grant: bytes, transfers: [], now: NOW, serviceKeys: [] });
+const grant = (f, bytes, now = NOW) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, grant: bytes, transfers: [], now, serviceKeys: [] });
 
 // ---- P-0: the write gate (signer-session-gate-d1.md §3): on the public path an append is 403 signer_required before the
 // session, the rate or the body is read, so nothing is written, whatever the request carries
@@ -786,7 +786,8 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const ha = await pairOf(f);
   const appGrant = await core.seal("sb.host-grant.v1", f.by.s, { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())], host_engine: undefined }, f.by.k).catch(() => null)
     ?? await core.seal("sb.host-grant.v1", f.by.s, (() => { const b = { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())] }; delete b.host_engine; return b; })(), f.by.k);
-  ok((await grant(f, appGrant)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
+  // (applied at t, the time it was made for: NOW, the suite's start, is before its not_before_ms on a slow host)
+  ok((await grant(f, appGrant, t)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
   const engineOnly = await core.seal("sb.host-grant.v1", f.by.s, { ...body(2), host: ha.host, cert: ha.cert }, f.by.k);
   r = await postG(engineOnly, { path: `/api/fleet/v1/hosts/${ha.host}/grants` });
   ok(r.status === 403 && errorOf(r) === "not_granted" && JSON.stringify(await grantsOf(f, ha.host)) === "[1]", "G10: an engine-only grant over a grant that lists agents: refused, the agents' grant kept (nothing retired)", r.json);

@@ -53,7 +53,7 @@ checks need exactly:
 | tool | version | why this one | install |
 |---|---|---|---|
 | Rust | via rustup | `engine/rust-toolchain.toml` pins the engine's toolchain (1.99.1, with `wasm32-unknown-unknown`); rustup installs it on first use | `curl https://sh.rustup.rs -sSf \| sh` |
-| Node.js | **24.21.0** | `heap-budget.json` records V8's load heap, which differs between Node versions | [nodejs.org](https://nodejs.org/dist/v24.21.0/), or `fnm install 24.21.0` |
+| Node.js | **24.22.3** | `heap-budget.json` records V8's load heap, which differs between Node versions | [nodejs.org](https://nodejs.org/dist/v24.22.3/), or `fnm install 24.22.3` |
 | pnpm | 11 | the lock file is pnpm's (`npm ci` doesn't apply) | `npm install -g pnpm@11` |
 | bun | **1.4.4** | `size-budget.json` records exact bytes, and bun's output differs between releases; an older bun's `Bun.build` gives `web/build.ts` no metafile (1.2.21's doesn't), so `build-all.sh` refuses one | `curl -fsSL https://bun.sh/install \| bash -s bun-v1.4.4` |
 | Deno | 2.x | a few tests and the conformance suite run under Deno too | `curl -fsSL https://deno.land/install.sh \| sh` |
@@ -143,7 +143,7 @@ processes go. A later `continue-on-error` step that relied on such a background 
 
 `build-all.sh` first isn't needed: each job builds what it needs, as in CI. The jobs, in the order they run, with
 their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.yml` now also has the Linux jobs
-`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-artifacts`, `mpmath-suite`,
+`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-hosts`, `web-artifacts`, `mpmath-suite`,
 `engine-clippy`, `examples` and `examples-census`, which this table doesn't list yet):
 
 | job | what it runs | time |
@@ -152,7 +152,8 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `census` | the limits census and the limits sweep's manifest | 0.3 min |
 | `node-tests` (2 shards) | the Node tests (`dist/test`, `target`) | 24.0 min |
 | `language-node` (3 shards since Dec 5 2026) | the Magma and MATLAB case tests under Node | 23.2 min |
-| `checks` | security, bundles, generated files and web assets; the size record; the npm package metrics; Mermaid | 3.9 min |
+| `checks` | security, bundles, generated files and web assets; Mermaid | 3.9 min |
+| `size-totals` | the size record, the offline catalog's totals and the npm package metrics, on a build of its own | |
 | `web-sync` | sharing, sync, the engines and the PWA, in Chrome | 22.2 min |
 | `web-runner` | the runner, the workspace and the board frame, in Chrome | 11.8 min (8 cores; below) |
 | `interrupt-matrix` | Stop and Ctrl-C across hosts and modes (CI's set) | 6.5 min |
@@ -162,7 +163,7 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `engine-rust` | `cargo test` over the engine's workspace | 5.6 min |
 | `engine-unsafe-sweep` | the unsafe boundary's compiler sweep | 0.4 min |
 | `engine-wasm` | a fresh WebAssembly engine, built and smoke-tested | 1.3 min |
-| `engine-modes` | Sage, calculus, Magma and MATLAB on it | 4.2 min |
+| `engine-modes` (sage; magma, matlab) | Sage, calculus, Magma and MATLAB on it | 4.2 min |
 | `engine-cpython` | the CPython extension, audit regressions, MCP and Sage | 4.3 min (warm; below) |
 
 The engine jobs run last: `engine-wasm` builds a fresh engine, and `node-tests`, `language-node` and the `engine-*`

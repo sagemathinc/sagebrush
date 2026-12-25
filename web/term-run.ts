@@ -17,6 +17,7 @@ import { TermOutput, PromptOutput, utf8Prefix } from "../src/term-output";
 import { PromptSession } from "../src/repl-step";
 import { raise, T, builtin, getattr } from "../src/runtime/object";
 import { stdinReadline } from "../src/runtime/builtins";
+import { readSource } from "../src/runtime/source-coding";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "../src/magma";
 import { magmaSessionRan } from "../src/magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage } from "../src/matlab";
@@ -92,10 +93,17 @@ function mainModule(file: string, sage: boolean): any {
 // the command's own message and status)
 function sourceText(plan: RunPlan, src: Source, stdin: Uint8Array): { text: string } | { code: number } {
   if (src.kind === "code") return { text: src.code };
-  if (src.kind === "stdin") return { text: new TextDecoder().decode(stdin) };
+  // (Python's in the codec its coding declaration names, else UTF-8, and a SyntaxError if it isn't, as the CLI's)
+  const decoded = (b: Uint8Array, name: string) => {
+    if (plan.mode !== "python" && plan.mode !== "sage") return { text: new TextDecoder().decode(b) };
+    let text = "";
+    const code = guarded(() => void (text = readSource(b, name, "file")));
+    return code === null ? { text } : { code };
+  };
+  if (src.kind === "stdin") return decoded(stdin, "<stdin>");
   try {
     if (src.path === "-") throw Object.assign(new Error("-"), { code: "ENOENT" });
-    return { text: readFileSync(src.path, "utf8") };
+    return decoded(readFileSync(src.path), src.path);
   } catch (e: any) {
     // (a Python exception, a Stop's KeyboardInterrupt: never a file that can't be read)
     if (e?.$cls !== undefined) throw e;
@@ -112,7 +120,7 @@ function sourceText(plan: RunPlan, src: Source, stdin: Uint8Array): { text: stri
 }
 
 // (python FILE where FILE is a folder: CPython runs its __main__.py; here, a folder without one gets CPython's line and 1,
-// and one with it is refused for now, @sagebrush's ruling on #976: running a package folder can come later)
+// and one with it is refused for now, the coordinator's ruling on #976: running a package folder can come later)
 function folderAsFile(plan: RunPlan, src: Source): number | null {
   if (plan.mode !== "python" || src.kind !== "file") return null;
   let folder = false;
@@ -181,7 +189,7 @@ const interrupt = (e: unknown) => {
 
 function runMagma(plan: RunPlan, stdin: Uint8Array): number {
   // (an interrupt anywhere in the session, a file being read included: Magma 2.18's own end, a blank line and
-  // "[Interrupted]" on stdout, no Python frames, no later file, status 0 (@sagebrush's ruling; the CLI keeps 130))
+  // "[Interrupted]" on stdout, no Python frames, no later file, status 0 (the coordinator's ruling; the CLI keeps 130))
   try {
     return magmaFiles(plan, stdin);
   } catch (e) {

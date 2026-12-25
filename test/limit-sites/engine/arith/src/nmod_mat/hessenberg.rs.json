@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/nmod_mat/hessenberg.rs :: charpoly :: let mut kernel = Kernel { m, pinv: u64::MAX / m.n, fold: fold64(&m), poll: Poll::new() }; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "Barrett reciprocal for the delayed sums in Hessenberg reduction."
+ }
+}

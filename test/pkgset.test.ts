@@ -75,6 +75,12 @@ test("a set is admitted only from the exact bytes its id names", () => {
   refused(() => P.admitIndex(s.S, flipped, BUILD, reserved), /not the one its id names/);
 });
 
+test("a package at this engine's own Core API level is admitted", () => {
+  // (admission compares against CORE_API_LEVEL itself, not a lower constant)
+  const s = makeSet([{ ...hello, level: P.CORE_API_LEVEL }]);
+  assert.ok(P.admitIndex(s.S, s.index, BUILD, reserved).modules.has("hello"));
+});
+
 test("strict JSON: duplicate keys, prototype keys, depth and trailing text are refused", () => {
   refused(() => P.strictJson('{"a":1,"a":2}'), /duplicate key/);
   refused(() => P.strictJson('{"__proto__":{}}'), /forbidden key/);
@@ -116,7 +122,7 @@ test("hash-valid hostile sets are refused before anything changes (§4.2)", () =
   const ok = makeSet(chain.slice(1));
   assert.equal(P.admitIndex(ok.S, ok.index, BUILD, reserved).closure.get("@sagebrush/b@0.1.0").length, 5);
   // the same chain the other way round, the leaf visited first, so every
-  // deeper visit reuses a cached closure (astra's CORR-PR68-1)
+  // deeper visit reuses a cached closure (the correctness review's CORR-PR68-1)
   const up: Pkg[] = ["a", "b", "c", "d", "e", "f"].map((n, i, all) => ({ name: n, modules: ["m" + n], files: { [`py/m${n}.py`]: "" }, requires: i ? [`@sagebrush/${all[i - 1]}@0.1.0`] : [] }));
   const upDeep = makeSet(up);
   refused(() => P.admitIndex(upDeep.S, upDeep.index, BUILD, reserved), /deeper than 4/);
@@ -219,7 +225,7 @@ test("the grader's admission: measured costs for this build only, summed over th
 
 test("no grading context admits pandas yet: graderAdmission refuses it, itself or as a dependency, within budget and with measured costs", () => {
   // (plan-pandas r7 §E: until M2's memory gate and LIMIT-PANDAS-M1-1 §E 1b and M1-2 are measured and enforced;
-  // daybreak3's condition for publishing pandas to notebooks, Nov 4)
+  // the hardening review's condition for publishing pandas to notebooks, Nov 4)
   const pd: Pkg = { name: "pandas", modules: ["pandas"], files: { "py/pandas/__init__.py": "X = 1\n" } };
   const uses: Pkg = { name: "uses", modules: ["uses"], files: { "py/uses.py": "import pandas\n" }, requires: ["@sagebrush/pandas@0.1.0"] };
   const other: Pkg = { name: "other", modules: ["other"], files: { "py/other.py": "" } };
@@ -323,6 +329,15 @@ test("an optional package imports after sys.path, the library and bundled packag
   assert.equal(await run("import hello, hello.sub\nprint(hello.GREETING, hello.sub.X, hello.__file__.startswith('/$pyjs/optional/'))", s), "hi 2 True\n");
 });
 
+test("an admitted level-107 package can show two positional values", async () => {
+  const s = makeSet([{
+    ...hello, level: 107,
+    files: { ...hello.files, "py/hello/__init__.py": "from sage_plot import show\nshow(1, 2)\n" },
+  }]);
+  const code = "import builtins\nbuiltins.__pyjs_display__ = lambda value: print(repr(value))\nimport hello";
+  assert.equal(await run(code, s), "1 2\n");
+});
+
 test("while a grading allowance is armed, pandas doesn't import, itself or through a package that requires it; other packages do, and without the allowance pandas does", async () => {
   const pd: Pkg = { name: "pandas", modules: ["pandas", "pandas.sub"], files: { "py/pandas/__init__.py": "X = 1\n", "py/pandas/sub.py": "Y = 2\n" } };
   const uses: Pkg = { name: "uses", modules: ["uses"], files: { "py/uses.py": "import pandas\nZ = pandas.X\n" }, requires: ["@sagebrush/pandas@0.1.0"] };
@@ -383,7 +398,7 @@ test("pandas's mounted files are refused under a fresh name once a grading allow
   assert.equal(await run(before + "\nimport sub, side, core\nprint(sub.Y, side.Z, core.W)", s), "1\n2 3 4\n");
   assert.equal(await run(before, s, { armThen: tryImport("sub") }), "1\n | refused True\nran False\n");
   assert.equal(await run(before, s, { armThen: tryImport("side") }), "1\n | refused True\nran False\n");
-  // (a subpackage's __init__.py under a fresh name, never loaded: grader's Q7b)
+  // (a subpackage's __init__.py under a fresh name, never loaded: the test review's Q7b)
   assert.equal(await run(before, s, { armThen: tryImport("core") }), "1\n | refused True\nran False\n");
   // (the control: an allowed package's mounted file under a fresh name still imports while grading)
   assert.equal(await run("import hello, sys\nsys.path.insert(0, hello.__path__[0])\nprint(1)", s, { armThen: "import sub\nprint(sub.X)" }), "1\n | 2\n");

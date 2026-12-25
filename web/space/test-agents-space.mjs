@@ -137,7 +137,18 @@ ok(box[0] > 500 && box[1] > 600, "the frame fills the pane", box);
 // ---- the person selects an object: the agent reads it in the file
 const pick = space.nodes.find((x) => x.kind === "code");
 await ev(`(${W}).select(${JSON.stringify(pick.id)})`);
-await sleep(1500);
+// (and the camera's flight to it over, 0.9 s: it stands still from frame to frame, however slow the machine)
+await ev(`new Promise((r) => {
+  const t = performance.now();
+  let last = "", still = 0;
+  const step = () => {
+    const at = (${W}).camera.position.toArray().join();
+    still = at === last && performance.now() - t > 1500 ? still + 1 : 0;
+    last = at;
+    if (still >= 5) r(true); else requestAnimationFrame(step);
+  };
+  step();
+})`);
 const read1 = await call("workspace.read", { path });
 ok(JSON.parse(textOf(read1)).selected === pick.id, `the selection is in the file: "selected": ${JSON.stringify(pick.id)}`, JSON.parse(textOf(read1)).selected);
 const camBefore = await ev(`(${W}).camera.position.toArray().map((x) => +x.toFixed(2))`);
@@ -158,8 +169,12 @@ await until(`!!${DOC}.querySelector('[data-c="overlay"] .md b')`, 10000);
 ok((await ev(`${DOC}.querySelector('[data-c="overlay"] .md b')?.textContent ?? null`)) === "bold", "a note's formatting HTML is kept");
 await sleep(300);
 ok((await ev(`window.__pwned ?? null`)) === null && (await ev(`${DOC}.querySelectorAll('[data-c="overlay"] .md script, [data-c="overlay"] .md [onerror]').length`)) === 0, "a note's script and handlers never run (nor are kept)");
-await sleep(1200);
-const read2 = await call("workspace.read", { path });
+let read2;
+for (const start = Date.now(); Date.now() - start < 10000;) {
+  read2 = await call("workspace.read", { path });
+  if (JSON.parse(textOf(read2)).selected === "added") break;
+  await sleep(150);
+}
 ok(JSON.parse(textOf(read2)).selected === "added" && JSON.parse(textOf(read2)).nodes.length === space.nodes.length + 1, "a new selection replaces it, and keeps the agent's objects");
 
 // ---- a selection is written only when it names an object of the space shown
@@ -206,6 +221,73 @@ await sleep(2000);
 const after4 = JSON.parse(textOf(await call("workspace.read", { path })));
 ok(after4.nodes.some((x) => x.id === "newer") && after4.selected === held, "a selection written on an old revision is refused, and made again on the agent's newer text, which is kept", { selected: after4.selected, newer: after4.nodes.some((x) => x.id === "newer") });
 
+// ---- edits go to this file even after selection-only writes. Never replace a dirty view.
+const press = (id) => ev(`${DOC}.querySelector('[data-c="${id}"]').click()`);
+await press("edit");
+await press("add");
+await press("note");
+await press("save");
+await until(`!${W}.unsaved`, 10000);
+const edited = await call("workspace.read", { path });
+const written = JSON.parse(textOf(edited));
+ok(written.nodes.length === after4.nodes.length + 1 && written.nodes.at(-1).groundPosition?.length === 2 && written.selected === held,
+  "an edit is saved on the selected file's revision");
+await press("delete");
+await call("workspace.write", { path, content: { text: JSON.stringify({ ...written, title: "Another version" }) }, base: edited.rev });
+await until(`!${DOC}.querySelector('[data-c="copy"]').hidden`, 10000);
+ok(await ev(`(${W}).unsaved && (${W}).space.nodes.length === ${after4.nodes.length} && !${DOC}.querySelector('[data-c="save"]').disabled`),
+  "an external change leaves the draft intact and offers Save a copy");
+await press("save");
+await until(`!${DOC}.querySelector('[data-c="save"]').disabled`, 10000).catch(() => false);
+ok(JSON.parse(textOf(await call("workspace.read", { path }))).title === "Another version", "retry never overwrites the external revision");
+await ev(`window.cleared = false;
+  window.addEventListener("message", e => {
+    if (e.data?.sagebrush === "space-select" && e.source === ${DOC}.defaultView && e.data.selection === null) window.cleared = true;
+  })`);
+await press("undo");
+ok(await until(`!${W}.unsaved && ${W}.space.title === "Another version"`, 10000).catch(() => false),
+  "undo after conflict shows the latest revision before Saved");
+if (await ev(`${DOC}.querySelector('[data-c="tools"]').hidden`)) await press("edit");
+await press("add");
+await press("note");
+ok(await ev(`${W}.unsaved && !${DOC}.querySelector('[data-c="save"]').disabled`), "Save enabled after conflict recovery");
+await press("save");
+const savedAgain = await until(`!${W}.unsaved`, 10000).catch(() => false);
+const latest = JSON.parse(textOf(await call("workspace.read", { path })));
+ok(!await ev("window.cleared") && latest.selected === held, "undo does not write the editor highlight over the file selection");
+ok(savedAgain && latest.title === "Another version" && latest.nodes.length === written.nodes.length + 1,
+  "next edit saves to the new revision", { savedAgain, title: latest.title, count: latest.nodes.length });
+await press("edit");
+
+// ---- a space closed right after a selection, before its delayed write: it is written
+const chosen = async () => JSON.parse(textOf(await call("workspace.read", { path }))).selected;
+const [one, two] = latest.nodes.filter((x) => x.kind === "note" && x.id !== held).map((x) => x.id);
+// (the write of it slow, and an edit made in the view meanwhile: looked at again once it is written, and it stays open)
+await ev(`(async () => {
+  const m = await import(new URL("/sagebrush-space3d.js", location.href).href);
+  window.__held = false;
+  m.SPACE3D_TESTING.beforeSelectionWrite = () => new Promise((r) => { window.__held = true; window.__release = () => { m.SPACE3D_TESTING.beforeSelectionWrite = null; r(); }; });
+  (${W}).select(${JSON.stringify(one)});
+  setTimeout(() => document.querySelector('#artifacts [data-close]').click(), 130);
+  return true;
+})()`);
+await until(`window.__held === true`, 10000);
+if (await ev(`${DOC}.querySelector('[data-c="tools"]').hidden`)) await press("edit");
+await press("add");
+await press("note");
+await ev(`(window.__release(), true)`);
+for (let i = 0; i < 100 && (await chosen()) !== one; i++) await sleep(100); // (closing waits 3 s for the write, which may end after)
+await until(`!(${W}) || !!document.querySelector('.pane-bar:not([hidden])')`, 10000);
+const left = await ev(`({ open: !!${W}, nodes: (${W})?.space.nodes.length, unsaved: !!(${W})?.unsaved, bar: document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "" })`).catch((e) => ({ error: String(e) }));
+ok(left.open && left.unsaved && left.nodes === latest.nodes.length + 1 && /Unsaved changes in the 3D view/.test(left.bar) && (await chosen()) === one, "a space closed as its selection is still being written, an edit made meanwhile: it stays open with the edit, and says so", left);
+await press("undo");
+await until(`!(${W}).unsaved`, 10000);
+await press("edit");
+await ev(`((${W}).select(${JSON.stringify(two)}), setTimeout(() => document.querySelector('#artifacts [data-close]').click(), 130), true)`);
+await until(`!document.querySelector('#artifacts .pane-host:not([hidden]) .space-frame')`);
+await sleep(300);
+ok((await chosen()) === two, "a space closed right after a selection: it is in the file", { chosen: await chosen(), two });
+
 // ---- a .space.json larger than a space may be isn't read whole: the pane says so
 //      (written by the person, in another tab: an agent's write is at most 8 MiB a call)
 const bigPath = "/huge.space.json";
@@ -241,6 +323,32 @@ const refused = await inFrame(`new Promise((res) => { const h = (e) => { if (e.d
   addEventListener("message", h); window.parent.postMessage({ sagebrush: "space-read", version: 1, id: 7001, path: "intro.space.json" }, location.origin);
   setTimeout(() => res("no answer"), 3000); })`);
 ok(/only Open in 3D reads your files/.test(refused), "a read asked of the Agents pane is refused at once", refused);
+
+// ---- the page into the browser's back/forward cache and back right after a selection: written, then the page loads
+//      afresh (its file read by the new page: the stand-in isn't paired with that one); with an edit in the view not saved
+//      the page stays
+{
+  const HIDE = `dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))`, SHOW = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
+  const t3 = `t${++turnN}`;
+  event(t3, { type: "turn_started" });
+  event(t3, { type: "artifact", id: path, kind: "code", lang: "json", title: "intro.space.json", path, body: "" });
+  event(t3, { type: "turn_finished", outcome: "completed" });
+  const shown = `(${W})?.space?.nodes?.length === ${latest.nodes.length}`;
+  // (selected at once, before the viewer selects what the file names: the person's selection stays)
+  await until(shown, 30000);
+  await ev(`(window.__old = true, (${W}).select(${JSON.stringify(one)}), setTimeout(() => { ${HIDE}; ${SHOW}; }, 130), true)`);
+  const row = `document.querySelector('#side-files-body .frow[data-path="${path}"]')`;
+  await until(`!window.__old && !!${row}`, 30000);
+  await ev(`(${row}.click(), true)`);
+  await until(shown, 30000);
+  ok(await until(`(${W}).selection?.id === ${JSON.stringify(one)}`, 5000).catch(() => false), "back from the browser's cache right after a selection: it is in the file", { now: await ev(`(${W}).selection?.id ?? null`), one });
+  await ev(`(window.__old = true, true)`);
+  await press("edit"); await press("add"); await press("note");
+  await until(`(${W}).unsaved`);
+  await ev(`(${HIDE}, ${SHOW}, true)`);
+  await sleep(2500);
+  ok(await ev(`!!window.__old && (${W})?.unsaved && /older copy of the page.*isn't saved/.test(document.querySelector("#older-copy").textContent)`), "with an edit in the view not saved, the page stays with it and says so");
+}
 
 if (logs.length) console.log("page logs:", logs.slice(-10));
 ok(!logs.some((l) => l.startsWith("exception")), "no page errors", logs.slice(-3));

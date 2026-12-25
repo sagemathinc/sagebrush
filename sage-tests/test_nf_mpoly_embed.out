@@ -1,0 +1,233 @@
+s a*y + z QQbar | 1.414213562373095?*y + z | Algebraic Field
+s a*y, y over QQbar | 1.414213562373095?*y | Algebraic Field
+s a*y + z AA | 1.414213562373095?*y + z | Algebraic Real Field
+s a*y, y over AA | 1.414213562373095?*y | Algebraic Real Field
+s a*y + z RR40 | 1.4142135624*y + z | Real Field with 40 bits of precision
+s a*y, y over RR40 | 1.4142135624*y | Real Field with 40 bits of precision
+s a*y + z CC40 | 1.4142135624*y + z | Complex Field with 40 bits of precision
+s a*y, y over CC40 | 1.4142135624*y | Complex Field with 40 bits of precision
+s a*y + z Q | a*y + z | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+s a*y, y over Q | q*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+s a*y + z C8 | (-z8^3 + z8)*y + z | Cyclotomic Field of order 8 and degree 4
+s a*y, y over C8 | (-z8^3 + z8)*y | Cyclotomic Field of order 8 and degree 4
+s a*y + z C12 | TypeError
+s a*y, y over C12 | TypeError
+s a*y + z W | TypeError
+s a*y, y over W | TypeError
+s q*y | a*y | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+s sqrt(2) in AA | 2.000000000000000?*y | Algebraic Real Field
+s == True False False False False
+-s a*y + z QQbar | (-1.414213562373095?)*y + z | Algebraic Field
+-s a*y, y over QQbar | (-1.414213562373095?)*y | Algebraic Field
+-s a*y + z AA | -1.414213562373095?*y + z | Algebraic Real Field
+-s a*y, y over AA | -1.414213562373095?*y | Algebraic Real Field
+-s a*y + z RR40 | -1.4142135624*y + z | Real Field with 40 bits of precision
+-s a*y, y over RR40 | -1.4142135624*y | Real Field with 40 bits of precision
+-s a*y + z CC40 | (-1.4142135624)*y + z | Complex Field with 40 bits of precision
+-s a*y, y over CC40 | (-1.4142135624)*y | Complex Field with 40 bits of precision
+-s a*y + z Q | a*y + z | Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+-s a*y, y over Q | (-q)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+-s a*y + z C8 | (z8^3 - z8)*y + z | Cyclotomic Field of order 8 and degree 4
+-s a*y, y over C8 | (z8^3 - z8)*y | Cyclotomic Field of order 8 and degree 4
+-s a*y + z C12 | TypeError
+-s a*y, y over C12 | TypeError
+-s a*y + z W | TypeError
+-s a*y, y over W | TypeError
+-s q*y | (-a)*y | Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+-s sqrt(2) in AA | -2.000000000000000?*y | Algebraic Real Field
+-s == False True False False False
+h a*y + z QQbar | 0.7071067811865475?*y + z | Algebraic Field
+h a*y, y over QQbar | 0.7071067811865475?*y | Algebraic Field
+h a*y + z AA | 0.7071067811865475?*y + z | Algebraic Real Field
+h a*y, y over AA | 0.7071067811865475?*y | Algebraic Real Field
+h a*y + z RR40 | 0.70710678119*y + z | Real Field with 40 bits of precision
+h a*y, y over RR40 | 0.70710678119*y | Real Field with 40 bits of precision
+h a*y + z CC40 | 0.70710678119*y + z | Complex Field with 40 bits of precision
+h a*y, y over CC40 | 0.70710678119*y | Complex Field with 40 bits of precision
+h a*y + z Q | a*y + z | Number Field in a with defining polynomial 2*x^2 - 1 with a = 0.7071067811865475?
+h a*y, y over Q | (1/2*q)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+h a*y + z C8 | (-1/2*z8^3 + 1/2*z8)*y + z | Cyclotomic Field of order 8 and degree 4
+h a*y, y over C8 | (-1/2*z8^3 + 1/2*z8)*y | Cyclotomic Field of order 8 and degree 4
+h a*y + z C12 | TypeError
+h a*y, y over C12 | TypeError
+h a*y + z W | TypeError
+h a*y, y over W | TypeError
+h q*y | (2*a)*y | Number Field in a with defining polynomial 2*x^2 - 1 with a = 0.7071067811865475?
+h sqrt(2) in AA | y | Algebraic Real Field
+h == False False True False False
+-h a*y + z QQbar | (-0.7071067811865475?)*y + z | Algebraic Field
+-h a*y, y over QQbar | (-0.7071067811865475?)*y | Algebraic Field
+-h a*y + z AA | -0.7071067811865475?*y + z | Algebraic Real Field
+-h a*y, y over AA | -0.7071067811865475?*y | Algebraic Real Field
+-h a*y + z RR40 | -0.70710678119*y + z | Real Field with 40 bits of precision
+-h a*y, y over RR40 | -0.70710678119*y | Real Field with 40 bits of precision
+-h a*y + z CC40 | (-0.70710678119)*y + z | Complex Field with 40 bits of precision
+-h a*y, y over CC40 | (-0.70710678119)*y | Complex Field with 40 bits of precision
+-h a*y + z Q | a*y + z | Number Field in a with defining polynomial 2*x^2 - 1 with a = -0.7071067811865475?
+-h a*y, y over Q | (-1/2*q)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+-h a*y + z C8 | (1/2*z8^3 - 1/2*z8)*y + z | Cyclotomic Field of order 8 and degree 4
+-h a*y, y over C8 | (1/2*z8^3 - 1/2*z8)*y | Cyclotomic Field of order 8 and degree 4
+-h a*y + z C12 | TypeError
+-h a*y, y over C12 | TypeError
+-h a*y + z W | TypeError
+-h a*y, y over W | TypeError
+-h q*y | (-2*a)*y | Number Field in a with defining polynomial 2*x^2 - 1 with a = -0.7071067811865475?
+-h sqrt(2) in AA | -y | Algebraic Real Field
+-h == False False False True False
+r a*y + z QQbar | (-0.7071067811865475?)*y + z | Algebraic Field
+r a*y, y over QQbar | (-0.7071067811865475?)*y | Algebraic Field
+r a*y + z AA | -0.7071067811865475?*y + z | Algebraic Real Field
+r a*y, y over AA | -0.7071067811865475?*y | Algebraic Real Field
+r a*y + z RR40 | -0.70710678119*y + z | Real Field with 40 bits of precision
+r a*y, y over RR40 | -0.70710678119*y | Real Field with 40 bits of precision
+r a*y + z CC40 | (-0.70710678119)*y + z | Complex Field with 40 bits of precision
+r a*y, y over CC40 | (-0.70710678119)*y | Complex Field with 40 bits of precision
+r a*y + z Q | a*y + z | Number Field in a with defining polynomial x^2 - 1/2 with a = -0.7071067811865475?
+r a*y, y over Q | (-1/2*q)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+r a*y + z C8 | (1/2*z8^3 - 1/2*z8)*y + z | Cyclotomic Field of order 8 and degree 4
+r a*y, y over C8 | (1/2*z8^3 - 1/2*z8)*y | Cyclotomic Field of order 8 and degree 4
+r a*y + z C12 | TypeError
+r a*y, y over C12 | TypeError
+r a*y + z W | TypeError
+r a*y, y over W | TypeError
+r q*y | (-2*a)*y | Number Field in a with defining polynomial x^2 - 1/2 with a = -0.7071067811865475?
+r sqrt(2) in AA | -y | Algebraic Real Field
+r == False False False True False
+b a*y + z QQbar | (-0.4142135623730951?)*y + z | Algebraic Field
+b a*y, y over QQbar | (-0.4142135623730951?)*y | Algebraic Field
+b a*y + z AA | -0.4142135623730951?*y + z | Algebraic Real Field
+b a*y, y over AA | -0.4142135623730951?*y | Algebraic Real Field
+b a*y + z RR40 | -0.41421356237*y + z | Real Field with 40 bits of precision
+b a*y, y over RR40 | -0.41421356237*y | Real Field with 40 bits of precision
+b a*y + z CC40 | (-0.41421356237)*y + z | Complex Field with 40 bits of precision
+b a*y, y over CC40 | (-0.41421356237)*y | Complex Field with 40 bits of precision
+b a*y + z Q | a*y + z | Number Field in a with defining polynomial x^2 - 2*x - 1 with a = -0.4142135623730951?
+b a*y, y over Q | (-q + 1)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+b a*y + z C8 | (z8^3 - z8 + 1)*y + z | Cyclotomic Field of order 8 and degree 4
+b a*y, y over C8 | (z8^3 - z8 + 1)*y | Cyclotomic Field of order 8 and degree 4
+b a*y + z C12 | TypeError
+b a*y, y over C12 | TypeError
+b a*y + z W | TypeError
+b a*y, y over W | TypeError
+b q*y | (-a + 1)*y | Number Field in a with defining polynomial x^2 - 2*x - 1 with a = -0.4142135623730951?
+b sqrt(2) in AA | -0.5857864376269049?*y | Algebraic Real Field
+b == False False False False True
+B a*y + z QQbar | 2.414213562373095?*y + z | Algebraic Field
+B a*y, y over QQbar | 2.414213562373095?*y | Algebraic Field
+B a*y + z AA | 2.414213562373095?*y + z | Algebraic Real Field
+B a*y, y over AA | 2.414213562373095?*y | Algebraic Real Field
+B a*y + z RR40 | 2.4142135624*y + z | Real Field with 40 bits of precision
+B a*y, y over RR40 | 2.4142135624*y | Real Field with 40 bits of precision
+B a*y + z CC40 | 2.4142135624*y + z | Complex Field with 40 bits of precision
+B a*y, y over CC40 | 2.4142135624*y | Complex Field with 40 bits of precision
+B a*y + z Q | a*y + z | Number Field in a with defining polynomial x^2 - 2*x - 1 with a = 2.414213562373095?
+B a*y, y over Q | (q + 1)*y | Number Field in q with defining polynomial x^2 - 2 with q = 1.414213562373095?
+B a*y + z C8 | (-z8^3 + z8 + 1)*y + z | Cyclotomic Field of order 8 and degree 4
+B a*y, y over C8 | (-z8^3 + z8 + 1)*y | Cyclotomic Field of order 8 and degree 4
+B a*y + z C12 | TypeError
+B a*y, y over C12 | TypeError
+B a*y + z W | TypeError
+B a*y, y over W | TypeError
+B q*y | (a - 1)*y | Number Field in a with defining polynomial x^2 - 2*x - 1 with a = 2.414213562373095?
+B sqrt(2) in AA | 3.414213562373095?*y | Algebraic Real Field
+B == False False False False False
+-i a*y + z QQbar | (-1.414213562373095?*I)*y + z | Algebraic Field
+-i a*y, y over QQbar | (-1.414213562373095?*I)*y | Algebraic Field
+-i a*y + z AA | TypeError
+-i a*y, y over AA | TypeError
+-i a*y + z RR40 | (-1.4142135624*I)*y + z | Complex Field with 40 bits of precision
+-i a*y, y over RR40 | (-1.4142135624*I)*y | Complex Field with 40 bits of precision
+-i a*y + z CC40 | (-1.4142135624*I)*y + z | Complex Field with 40 bits of precision
+-i a*y, y over CC40 | (-1.4142135624*I)*y | Complex Field with 40 bits of precision
+-i a*y + z Q | TypeError
+-i a*y, y over Q | TypeError
+-i a*y + z C8 | (-z8^3 - z8)*y + z | Cyclotomic Field of order 8 and degree 4
+-i a*y, y over C8 | (-z8^3 - z8)*y | Cyclotomic Field of order 8 and degree 4
+-i a*y + z C12 | TypeError
+-i a*y, y over C12 | TypeError
+-i a*y + z W | TypeError
+-i a*y, y over W | TypeError
+-i q*y | TypeError
+-i == False False False False False
+w a*y + z QQbar | (-0.50000000000000000? + 0.866025403784439?*I)*y + z | Algebraic Field
+w a*y, y over QQbar | (-0.50000000000000000? + 0.866025403784439?*I)*y | Algebraic Field
+w a*y + z AA | TypeError
+w a*y, y over AA | TypeError
+w a*y + z RR40 | (-0.50000000000 + 0.86602540378*I)*y + z | Complex Field with 40 bits of precision
+w a*y, y over RR40 | (-0.50000000000 + 0.86602540378*I)*y | Complex Field with 40 bits of precision
+w a*y + z CC40 | (-0.50000000000 + 0.86602540378*I)*y + z | Complex Field with 40 bits of precision
+w a*y, y over CC40 | (-0.50000000000 + 0.86602540378*I)*y | Complex Field with 40 bits of precision
+w a*y + z Q | TypeError
+w a*y, y over Q | TypeError
+w a*y + z C8 | TypeError
+w a*y, y over C8 | TypeError
+w a*y + z C12 | (z12^2 - 1)*y + z | Cyclotomic Field of order 12 and degree 4
+w a*y, y over C12 | (z12^2 - 1)*y | Cyclotomic Field of order 12 and degree 4
+w a*y + z W | a*y + z | Number Field in a with defining polynomial x^2 + x + 1 with a = -0.50000000000000000? + 0.866025403784439?*I
+w a*y, y over W | (1/2*w - 1/2)*y | Number Field in w with defining polynomial x^2 + 3 with w = 1.732050807568878?*I
+w q*y | TypeError
+w == False False False False False
+-w a*y + z QQbar | (-0.50000000000000000? - 0.866025403784439?*I)*y + z | Algebraic Field
+-w a*y, y over QQbar | (-0.50000000000000000? - 0.866025403784439?*I)*y | Algebraic Field
+-w a*y + z AA | TypeError
+-w a*y, y over AA | TypeError
+-w a*y + z RR40 | (-0.50000000000 - 0.86602540378*I)*y + z | Complex Field with 40 bits of precision
+-w a*y, y over RR40 | (-0.50000000000 - 0.86602540378*I)*y | Complex Field with 40 bits of precision
+-w a*y + z CC40 | (-0.50000000000 - 0.86602540378*I)*y + z | Complex Field with 40 bits of precision
+-w a*y, y over CC40 | (-0.50000000000 - 0.86602540378*I)*y | Complex Field with 40 bits of precision
+-w a*y + z Q | TypeError
+-w a*y, y over Q | TypeError
+-w a*y + z C8 | TypeError
+-w a*y, y over C8 | TypeError
+-w a*y + z C12 | (-z12^2)*y + z | Cyclotomic Field of order 12 and degree 4
+-w a*y, y over C12 | (-z12^2)*y | Cyclotomic Field of order 12 and degree 4
+-w a*y + z W | a*y + z | Number Field in a with defining polynomial x^2 + x + 1 with a = -0.50000000000000000? - 0.866025403784439?*I
+-w a*y, y over W | (-1/2*w - 1/2)*y | Number Field in w with defining polynomial x^2 + 3 with w = 1.732050807568878?*I
+-w q*y | TypeError
+-w == False False False False False
+c a*y + z QQbar | 1.259921049894873?*y + z | Algebraic Field
+c a*y, y over QQbar | 1.259921049894873?*y | Algebraic Field
+c a*y + z AA | 1.259921049894873?*y + z | Algebraic Real Field
+c a*y, y over AA | 1.259921049894873?*y | Algebraic Real Field
+c a*y + z RR40 | 1.2599210499*y + z | Real Field with 40 bits of precision
+c a*y, y over RR40 | 1.2599210499*y | Real Field with 40 bits of precision
+c a*y + z CC40 | 1.2599210499*y + z | Complex Field with 40 bits of precision
+c a*y, y over CC40 | 1.2599210499*y | Complex Field with 40 bits of precision
+c a*y + z Q | TypeError
+c a*y, y over Q | TypeError
+c a*y + z C8 | TypeError
+c a*y, y over C8 | TypeError
+c a*y + z C12 | TypeError
+c a*y, y over C12 | TypeError
+c a*y + z W | TypeError
+c a*y, y over W | TypeError
+c q*y | TypeError
+c sqrt(2) in AA | 1.781797436280679?*y | Algebraic Real Field
+c == False False False False False
+none a*y + z QQbar | TypeError
+none a*y, y over QQbar | TypeError
+none a*y + z AA | TypeError
+none a*y, y over AA | TypeError
+none a*y + z RR40 | TypeError
+none a*y, y over RR40 | TypeError
+none a*y + z CC40 | TypeError
+none a*y, y over CC40 | TypeError
+none a*y + z Q | TypeError
+none a*y, y over Q | TypeError
+none a*y + z C8 | TypeError
+none a*y, y over C8 | TypeError
+none a*y + z C12 | TypeError
+none a*y, y over C12 | TypeError
+none a*y + z W | TypeError
+none a*y, y over W | TypeError
+none q*y | TypeError
+none == False False False False False
+zeta3 y + z W | zeta3*y + z | Cyclotomic Field of order 3 and degree 2
+zeta3 y + z C12 | (z12^2 - 1)*y + z | Cyclotomic Field of order 12 and degree 4
+zeta3 y + z CC40 | (-0.50000000000 + 0.86602540378*I)*y + z | Complex Field with 40 bits of precision
+zeta4 y + z W | TypeError
+zeta4 y + z C12 | (z12^3)*y + z | Cyclotomic Field of order 12 and degree 4
+zeta4 y + z QQbar | I*y + z | Algebraic Field
+zeta6 y + z W | zeta6*y + z | Cyclotomic Field of order 6 and degree 2
+zeta6 y + z C12 | (z12^2)*y + z | Cyclotomic Field of order 12 and degree 4
+zeta6 y + z CC40 | (0.50000000000 + 0.86602540378*I)*y + z | Complex Field with 40 bits of precision

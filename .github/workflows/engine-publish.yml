@@ -6,8 +6,13 @@
 #     environment (wasm-publish, deployment branches: master) holds the bucket credential and checks that again.
 #   - build: no secret.  The engine of exactly that commit, built with CI's pinned Bun and Node: an engine's id is the
 #     hash of its bytes, and another Bun minifies differently, so the id would differ from a deploy's build.
-#   - publish: installs nothing and runs only scripts/engine-publish.mjs on the build's artifact.  An engine is
+#   - publish: installs nothing and runs only scripts/engine-publish.mjs, of the commit this workflow file is from, on
+#     the build's artifact.  An engine is
 #     immutable: an id already published with this manifest is kept, another manifest under it refuses.
+#   - one publish of an engine at a time, different engines side by side.  (One group for the whole workflow lost
+#     engines: GitHub keeps one run waiting per group, so any later end of ci, a red one's too, cancelled the publish that
+#     waited, and a deploy of that green commit found no engine.)  A waiting publish can still be cancelled, only by
+#     another of the same engine.
 # scripts/test-engine-publish-workflow.mjs holds these properties.
 name: engine-publish
 
@@ -19,10 +24,6 @@ on:
   workflow_dispatch:
 
 permissions: {}
-
-concurrency:
-  group: engine-publish
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -56,9 +57,16 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
+      - name: the Node version, this checkout's .node-version, else (a commit from before it) the fallback
+        id: node
+        shell: bash
+        run: |
+          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.22.3; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }
+          echo "node=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.21.0"
+          node-version: ${{ steps.node.outputs.node }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -90,17 +98,29 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    concurrency:
+      group: engine-publish-${{ needs.build.outputs.id }}
+      cancel-in-progress: false
     environment: wasm-publish
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.build.outputs.sha }}
+          # (the publisher of this workflow's own commit, never the engine's: an older one, run for a ci that ends after a
+          # change here, wouldn't keep to these groups' rules)
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - name: the Node version, this checkout's .node-version, else (a commit from before it) the fallback
+        id: node
+        shell: bash
+        run: |
+          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.22.3; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }
+          echo "node=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.21.0"
+          node-version: ${{ steps.node.outputs.node }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: engine-${{ needs.build.outputs.id }}

@@ -100,7 +100,7 @@ class Model(unittest.TestCase):
         self.assertEqual(gen.stmt_info(a)[2]["wrote"], gen.stmt_info(a)[0]["elems"][""][1:])
 
     def test_exact_powers(self):
-        # numeric-review, probed on NumPy 2.5.1: only the ** and **= operators on an array take
+        # Probed on NumPy 2.5.1: only the ** and **= operators on an array take
         # the square/sqrt/reciprocal fast path; np.power(x, e) calls keep the power tolerance.
         for e, tol in [(lit("int", 2), None), (flit(0.5), None), (lit("int", -1), None),
                        (flit(2.), None), (flit(-1.), None), (lit("int", 3), "power"), (flit(2.5), "power")]:

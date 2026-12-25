@@ -20,18 +20,20 @@
 //   watermark, sequence and records, and one never sends another's.
 // - One sender per device and namespace: the tab holding the Web Lock `sagebrush-sync:<ns>` (sender()).
 // - dropOps (Workspace) never deletes ops past any namespace's watermark: they haven't been scanned yet.
-import { TRASH, within, type Kind } from "./paths";
+import { MAX_DEPTH, MAX_NAME, MAX_PATH, TRASH, parentOf, splitExt, within, type Kind } from "./paths";
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
+import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
+import { adoptPrefix, trashedHere } from "./sync-adopt";
 
 export const OUTBOX = {
   /** ops read per scan page */
@@ -48,7 +50,7 @@ export const OUTBOX = {
  * outbox, and every read of what to send, is made only under the current lease, checked in its own
  * transaction; a switch of namespace (another account, another generation) or a new connection starts a new
  * generation, so nothing taken under an older one, mid-flight across the switch, is ever sent or changes
- * anything (@sagebrush's (4)). */
+ * anything (the coordinator's (4)). */
 export type Lease = { ns: string; gen: number };
 export class Fenced extends Error {
   constructor(lease: Lease) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
@@ -66,12 +68,12 @@ export type OutboxRecord = { ns: string; dseq: number; lseq: number; id: string;
 export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== undefined ? (r.heldSeq > 0 ? r.heldSeq : undefined) : r.lseq > 0 ? r.lseq : undefined;
 /** The outbox's totals: `bytes`, what its records hold now; `charged`, what they may come to hold, each at its
  * largest (accepted with the largest seq there is: chargeOf), the sum the bound is kept on, so accepting never
- * takes `bytes` past it (daybreak2's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
+ * takes `bytes` past it (the hardening review's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
  * (shown: status()). */
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
 
-const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
+const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "again" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
 /** A release record's refusal (e2e PR 5d), kept until the next read of the log to its end decides what it was: the
  * pairs it named, whether it was a resend after a race, and whether the person asked for it ("delete old versions":
  * a file's history may be released only so). */
@@ -100,7 +102,17 @@ export async function bumpIntents(meta: IDBObjectStore, ns: string) {
   meta.put((((await req(meta.get(intentRevKey(ns)))) as number | undefined) ?? 0) + 1, intentRevKey(ns));
 }
 const JOURNAL_PAGE = 100;
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string };
+/** What is in Trash here by itself has a place in the queue, `q`: they went to Trash in that order.  A folder of these is
+ * `made` first (`mine`: by this drain, at a name of its own), and what is in it follows; `placed`: it is where it was, for
+ * what was in it and went to Trash before it.  `used`: something in it was sent, which may have brought it back.  `held`:
+ * something in it waits for what had its name before.  `under`: the folder in Trash this one is in. */
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true };
+/** Beside the journal's records, while it drains: the queue ("t:q:<q>"), and what in it had a place ("t:at:<path>", in
+ * order: each one's `q`, and its identity if it is a folder that was there). */
+type JQueued = { ns: string; id: string; of: string };
+type JPlace = { ns: string; id: string; had: [q: string, folder: string][] };
+const LAST = "\uffff", PLACE_HAD = 200;
+const placeKey = (p: string) => p.normalize("NFC");
 /** A record's size, as the bound counts it: its JSON text, keys and all, as the workspace's inert JSON writer
  * writes it (notebook/stores.js, as TimeTravel's backlog counts an entry: 2a), two bytes a character, as the page
  * holds it. */
@@ -151,7 +163,7 @@ export function wireOf(o: Op, dseq: number): WireOp | null {
 export async function switchTo(w: Workspace, ns: string): Promise<Lease> {
   return (await switchToIf(w, ns))!;
 }
-/** switchTo, and with `expect` only as a compare-and-set (step 5, astra3's CORR-PR130-1): if this browser's lifecycle is
+/** switchTo, and with `expect` only as a compare-and-set (step 5, the correctness review's CORR-PR130-1): if this browser's lifecycle is
  * still the one the action saw, in the same transaction; otherwise nothing is written and null is returned (a late
  * enable never replaces a newer lifecycle).  EXACT-ONLY: refused (OldSyncError, nothing written) where this browser
  * holds sync state from a build before the cutover (sync-old.ts), read afresh; the lease written with this build's
@@ -231,6 +243,9 @@ export class Outbox {
   /** This namespace's records are sealed (e2e PR 5d), set by the client that has the sealing module: a "delete old
    * versions" then waits in the scan until the verified index has this device's own writes. */
   sealing = false;
+  /** Whether the server's log goes on past what is applied here, set by the client: what another device deleted for good is
+   * made again (#22856) only once it is read to its end, for another device may have made it again, and deleted it since. */
+  behind: () => boolean = () => false;
   constructor(readonly w: Workspace, readonly lease: Lease) {
     checkNs(lease.ns);
     this.ns = lease.ns;
@@ -251,24 +266,25 @@ export class Outbox {
 
   /** The watermark, the next dseq, and the outbox's totals, with `full` when a scan last stopped at a bound (and
    * nothing has gone on since): what the foot and the Sync panel show ("too many changes waiting to sync", §5),
-   * so a full outbox is never a silent stall (@sagebrush's (3)).  Readable under any lease. */
-  async status(): Promise<{ scanned: number | undefined; nextDseq: number } & Totals> {
+   * so a full outbox is never a silent stall (the coordinator's (3)).  Readable under any lease. */
+  async status(): Promise<{ scanned: number | undefined; nextDseq: number; journal: boolean } & Totals> {
     return inTx(this.w.ws, "meta", "readonly", async (tx) => {
       const meta = tx.objectStore("meta");
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const nextDseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
-      return { scanned, nextDseq, ...t };
+      // (`journal`: a first sync's or a rebuild's journal is still being sent)
+      return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...t };
     });
   }
 
-  /** One scan page, in ONE transaction (@sagebrush's (1)): the lease checked; records made for the ops past the
+  /** One scan page, in ONE transaction (the coordinator's (1)): the lease checked; records made for the ops past the
    * watermark, with the next dseqs; the watermark advanced past every op looked at (made or not sent); the
    * next dseq and the totals written; the bounds kept.  A crash at any point of it leaves all of it or none.
    * `full`: it stopped at a bound (said in status() until a page goes on); `more`: ops may remain. */
   async scanPage(): Promise<{ made: number; full: boolean; more: boolean }> {
     const cut = (at: number) => OUTBOX.cut?.(at);
-    const r = await inTx(this.w.ws, ["ops", "outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
+    const r = await inTx(this.w.ws, ["ops", "outbox", "adoptJournal", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), out = tx.objectStore("outbox");
       await fence(meta, this.lease);
       await bumpIntents(meta, this.ns);
@@ -279,7 +295,7 @@ export class Outbox {
       cut(1);
       if (scanned === undefined) throw new Error(`sync: ${this.ns} has no scan watermark yet (begin)`);
       // (a committed journal still draining: the scanner waits, so the journal's records come before any made for ops
-      // after W1 (C3, astra's (b)))
+      // after W1 (C3, the correctness review's (b)))
       if ((await req(meta.get(JOURNAL(this.ns)))) !== undefined) return { made: 0, full: false, more: false };
       let dseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       cut(2);
@@ -298,39 +314,89 @@ export class Outbox {
         made++;
       };
       let at = scanned;
-      for (const o of ops) {
+      // (first what another device deleted for good without having read that it was in place (#22856): made again as it is
+      // here now, under its own identity, before the ops on it, which would find nothing there, and before what is made in
+      // it; its folder before it.  One put in Trash here since waits there, as a successor does)
+      const againKey = key(this.ns, "again"), agains = ((await req(meta.get(againKey))) as string[] | undefined) ?? [], kept: string[] = [];
+      // (not while a large deletion's view is under way: its folders are noted after what is in them)
+      const replaying = agains.length > 0 && (this.behind() || (await req(meta.get(markerKey(this.ns)))) !== undefined);
+      let folderFirst = false;
+      const goneThere = async (id: string) => {
+        const gen = genPrefix(this.ns, ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0);
+        if (!((await req(tx.objectStore("syncIndex").get([gen, id]))) as { gone?: true } | undefined)?.gone) return false;
+        // (nor on its way already)
+        return !((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "mkdir");
+      };
+      const makeAgain = async (id: string, holds = false): Promise<boolean> => {
+        const p = await pendingOf(tx, id), { again: noted, ...st } = stateOf(p, this.ns);
+        // (`holds`: a folder with something to be made again in it.  If it was deleted for good too, as one another device
+        // made again and then deleted, it is made with that, under its own identity: else it would be there twice)
+        if (!noted && !(holds && (await goneThere(id)))) return true;
+        const ev = await entriesOf(tx), e = await ev.byIdent(id);
+        if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
+        if (within(e.path, TRASH)) return false;
+        const up = e.path.slice(0, e.path.lastIndexOf("/")), folder = up ? await ev.get(up) : undefined;
+        if (folder?.ident && !(await makeAgain(folder.ident, true))) return false;
+        // (a folder made, moved or brought back here since: its own op first, below)
+        if (folder?.ident && ((await pendingOf(tx, folder.ident)).latest?.seq ?? -1) > scanned) { folderFirst = true; return false; }
+        const file = e.kind === "file", ident = file || e.kind === "folder" ? { fid: e.fid! } : { ref: id };
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path: e.path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
+        const lseq = p.latest?.seq ?? 0, r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: 0 };
+        if (!file) {
+          if (!fits(r)) { full = true; return false; }
+          admit(r);
+          putPending(tx, p, this.ns, st, at);
+          return true;
+        }
+        const cur = await pinOfCurrent(tx, e.fid!, e.sha256!);
+        r.pin = cur ? cur.seq : lseq;
+        if (!fits(r)) { full = true; return false; }
+        if (cur) tx.objectStore("pins").put({ ...cur, owner: { ns: this.ns, dseq } } satisfies Pin);
+        else await pinPresent(tx, id, lseq, e.path, e.sha256!, e.size ?? 0, e.fid!, { ns: this.ns, dseq });
+        admit(r);
+        // (its writes so far are in it)
+        const { unsent: _u, ...was } = st;
+        putPending(tx, p, this.ns, { ...was, cutoff: Math.max(st.cutoff ?? 0, lseq), allocated: { dseq: r.dseq, sha256: e.sha256!, pinned: true, state: "undecided" } }, at);
+        return true;
+      };
+      for (const id of agains) if (full || replaying || !(await makeAgain(id))) kept.push(id);
+      if (kept.length !== agains.length) meta.put(kept, againKey);
+      for (const o of full ? [] : ops) {
         const op = wireOf(o, dseq);
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
+          // (the same bytes again: nothing for the server to do, unless they never went up)
+          if (sameAgain(o) && !again(stateOf(await pendingOf(tx, id), this.ns), o)) {
+            await lg.scanned(o.seq!, "none", { reason: "not-synced" });
+            at = o.seq!;
+            continue;
+          }
           if (o.kind === "file" && o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt")) {
             const p = await pendingOf(tx, id), st = stateOf(p, this.ns);
             const pin = (await req(tx.objectStore("pins").get([id, o.seq!]))) as Pin | undefined;
             const waiting = st.successor !== undefined || st.held || (st.allocated?.state === "undecided" && !st.allocated.pinned);
             const covered = o.seq! <= (st.collapsed ?? -1) || o.seq! <= (st.cutoff ?? -1);
+            // (its base: the version it was made from (#22836), whatever has come down since: this device's own last
+            // write, sent or not, or the server's version it was made on)
+            const base = baseOf(st, o);
+            // (one held by an earlier build has no `unsent`: none is begun here, and its successor goes on its record's answer)
+            const unsent = (st.held || st.successor) && !st.unsent ? undefined : { sha256: o.sha256, ...(base !== undefined ? { base } : {}) };
             // (collapsed or already represented: not sent, its pin let go; while a successor waits or an unpinned
             // record awaits its decision: held, not sent, its pin let go: its state goes as the current one)
             if (covered || waiting) {
               if (pin && !pin.owner) await release(tx, pin, true);
-              if (covered) await lg.scanned(o.seq!, "superseded", { reason: "local" });
-              else {
+              if (covered) {
+                await lg.scanned(o.seq!, "superseded", { reason: "local" });
+                // (one already in a successor's snapshot did go up, with it)
+                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, ...(unsent ? { unsent } : {}) }, o.seq!);
+              } else {
                 // (held: the identity's newest held write, whose row the successor will own; an earlier held one is
                 // superseded by it, its content going with the same successor)
                 if (st.heldSeq !== undefined) await lg.supersede(st.heldSeq, "local", o.seq!);
                 await lg.scanned(o.seq!, "local");
-                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq! }, o.seq!);
+                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, ...(unsent ? { unsent } : {}) }, o.seq!);
               }
-              at = o.seq!;
-              continue;
-            }
-            // (its base: the newest record it follows, undecided or accepted; else the newest accepted, not yet
-            // confirmed; else the confirmed index's (its active generation's); else the op's own)
-            const gen = ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0;
-            const confirmed = (await req(tx.objectStore("syncIndex").get([genPrefix(this.ns, gen), id]))) as { sha256?: string; gone?: true } | undefined;
-            const base = (st.allocated && st.allocated.state !== "confirmed" ? st.allocated.sha256 : undefined) ?? st.acceptedTip?.sha256 ?? confirmed?.sha256 ?? o.base;
-            // (the same bytes as its base: nothing for the server to do)
-            if (o.op === "write" && base === o.sha256) {
-              await lg.scanned(o.seq!, "none", { reason: "not-synced" });
               at = o.seq!;
               continue;
             }
@@ -339,7 +405,8 @@ export class Outbox {
             if (pin) r.pin = pin.seq;
             if (!fits(r)) { full = true; break; }
             if (pin) tx.objectStore("pins").put({ ...pin, owner: { ns: this.ns, dseq } } satisfies Pin);
-            putPending(tx, p, this.ns, { ...st, allocated: { dseq, sha256: o.sha256, pinned: !!pin, state: "undecided" } }, o.seq!);
+            const { unsent: _u, ...sent } = st;
+            putPending(tx, p, this.ns, { ...sent, allocated: { dseq, sha256: o.sha256, pinned: !!pin, state: "undecided" } }, o.seq!);
             admit(r);
             await lg.scanned(o.seq!, "local", { dseq: r.dseq });
             at = o.seq!;
@@ -379,10 +446,10 @@ export class Outbox {
         at = o.seq!;
       }
       // (then, once this page has read every op logged (caught up, in this transaction), held identities'
-      // successors whose records were decided: each the identity's current state, while there is room (C2, astra's
+      // successors whose records were decided: each the identity's current state, while there is room (C2, the correctness review's
       // schedules 1, 2 and 5).  Only then: every op before it, of the identity and of the folders it is in (a
       // mkdir, a rename, a move, a removal), already has its record, so the successor comes after all of them,
-      // with the state and place they left (astra's CORR-E5C-1).  One in Trash (itself, or a folder it is in)
+      // with the state and place they left (the correctness review's CORR-E5C-1).  One in Trash (itself, or a folder it is in)
       // waits there: a write would bring it back, and its removal stands (no resurrection, CORR-E5C-2); it goes
       // once restored, or ends as gone if it is deleted for good)
       const succKey = key(this.ns, "successors");
@@ -398,6 +465,7 @@ export class Outbox {
         const next: NsState = { ...st, held: false, cutoff: Math.max(st.cutoff ?? 0, lseq) };
         delete next.successor;
         delete next.heldSeq;
+        delete next.unsent;
         // (its current state gone (a forget or emptying Trash came first): no write made, no identity brought back;
         // the held write's row superseded by the op that took it)
         if (!e || e.kind !== "file" || !e.migrated || !e.sha256 || p.latest?.after === null) {
@@ -405,8 +473,11 @@ export class Outbox {
           putPending(tx, p, this.ns, next, at);
           continue;
         }
-        if (e.trashed || within(e.path, TRASH)) { left.push(id); continue; }
-        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(st.successor.base ? { base: st.successor.base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
+        // (but one another device put in Trash under other bytes, this device's never having gone up, goes: the edit wins)
+        if (within(e.path, TRASH) && (!st.successor.out || (await trashedHere(tx, this.ns, this.w.device, e)))) { left.push(id); continue; }
+        // (its base: what the held writes were made from; one held before `unsent` was kept: its record's answer)
+        const base = st.unsent?.sha256 === e.sha256 ? st.unsent.base : st.successor.base;
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(base ? { base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
         // (heldSeq always set on a successor: 0 when its held write isn't known (held before task #14): then it owns no
         // row, never its bookkeeping lseq's)
         const r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: st.heldSeq ?? 0 };
@@ -433,7 +504,7 @@ export class Outbox {
       cut(5);
       // (waiting at a "delete old versions": no more this run, whatever the page held; the watermark stays before it, so
       // the next run reads it again in order, once what it waits for has come)
-      return { made, full, more: !waiting && (full || ops.length === OUTBOX.page) };
+      return { made, full, more: !waiting && (full || folderFirst || ops.length === OUTBOX.page) };
     });
     // (a pin released by the scan: its version prunable again, its file due; the cleanup begun)
     afterReleases(this.w);
@@ -445,16 +516,23 @@ export class Outbox {
    * outbox has room.  Journal records are taken in rounds over their key order: a record goes once its folder has
    * gone (or is no journal record, or is the root), so parents go before their children.  Each is diffed against the
    * active confirmed index:
-   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin);
+   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin).
+   *   Another device may have put a data file there, unseen here: the adopt then does nothing, and if the bytes are
+   *   others, this device's go up after it as a write (sync-confirmed.ts adoptedOver, #22868);
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
-   * - another hash: `write`, its `base` the index's hash;
-   * - in Trash here, not there: `remove`; out of Trash here, in it there: `restore`;
+   * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
+   *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
+   *   here (the index's version is shown).  With an earlier write of it still in the outbox, its `base` is that one's;
+   * - in Trash here, not there: `remove` (a folder's after what is in it); out of Trash here, in it there: `restore` (in a first sync `mkdir` or `adopt`:
+   *   nothing says the person here took it out);
    * - gone here, present there (`forget`), after every present record has gone.
    * Each record is marked sent with its outbox records made, its pin handed to them.  When nothing is left the
    * journal is done: its key cleared and its prefix to the cleanup list; the scanner, idle until then, goes on from
    * the watermark (C3: the journal drains before anything the scanner makes for ops after W1).
+   * `indexed`: whether this device has read the server's log to where it was as it connected; if not, a journal with
+   * something in Trash waits for that (`wait`).
    */
-  async drainJournal(): Promise<{ made: number; full: boolean; more: boolean }> {
+  async drainJournal(indexed = true): Promise<{ made: number; full: boolean; more: boolean; wait?: true }> {
     // (no journal (the usual case, and always without the confirmed index): one read, nothing else)
     if ((await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(JOURNAL(this.ns))))) === undefined) return { made: 0, full: false, more: false };
     const r = await inTx(this.w.ws, ["outbox", "adoptJournal", "entries", "syncIndex", ...RELEASE_STORES], "readwrite", async (tx) => {
@@ -465,64 +543,303 @@ export class Outbox {
       if (!jp) return { made: 0, full: false, more: false };
       const posKey = JOURNAL(this.ns) + ":at";
       // (the position is the journal's own: one recorded for another generation (an earlier journal a rebuild
-      // replaced) never applies, astra's CORR-PR65-IMPL-1; the installer also clears it with the switch)
-      const fresh = { jp, round: 0, key: "", progress: false, gone: false };
+      // replaced) never applies, the correctness review's CORR-PR65-IMPL-1; the installer also clears it with the switch)
+      // (`stage`: undefined, the queue made first; then 0 to 3, below.  `q`: how far the queue is done; `todo`:
+      // what goes before the next in it, `all`: with what is in it; `back`: which one that was for.
+      // `leave`: stage 1 over, but for what must leave a folder of the queue first)
+      const fresh = { jp, round: 0, key: "", progress: false, tops: false, stage: undefined as undefined | 0 | 1 | 2 | 3, gone: false, q: "", back: "", todo: [] as [id: string, all: boolean][], leave: false };
       const saved = (await req(meta.get(posKey))) as typeof fresh | undefined;
-      const pos = saved && saved.jp === jp ? saved : fresh;
+      // (a drain an earlier build began: its records sent stay so; the rest from the start)
+      const pos = saved && saved.jp === jp && "stage" in saved ? saved : fresh;
       const gp = genPrefix(this.ns, ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0);
       let dseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
-      const recs = (await req(j.getAll(IDBKeyRange.bound([jp, pos.key], [jp, "\uffff"], true), JOURNAL_PAGE))) as JRec[];
+      const page = async () => pos.stage === 2 && pos.todo.length ? (pos.todo.slice(0, JOURNAL_PAGE).map(([id]) => ({ ns: jp, id })) as JRec[]) : (await req(j.getAll(pos.stage === 2 ? IDBKeyRange.bound([jp, "t:q:" + pos.q], [jp, "t:q:" + LAST], true) : IDBKeyRange.bound([jp, pos.key], [jp, "t:"], true), JOURNAL_PAGE))) as (JRec | JQueued)[];
+      let recs = await page();
       let made = 0, full = false;
       const now = Date.now();
       const fits = (r: OutboxRecord) => t.count + 1 <= OUTBOX.maxRecords && t.charged + chargeOf(r) <= OUTBOX.maxBytes;
+      // (what is under a folder another device put in Trash goes up at the place it had: nothing can be made in Trash, and
+      // its `parent` brings the folder back, for what is here may be an edit (#22868))
+      const outOfTrash = async (p: string): Promise<string> => {
+        const cut = within(p, TRASH) ? p.indexOf("/", TRASH.length + 1) : -1;
+        if (cut < 0) return p;
+        const was = ((await (await entriesOf(tx)).get(p.slice(0, cut)))?.trashed?.from ?? p.slice(TRASH.length, cut)) + p.slice(cut);
+        // (too long there, for the folder was moved before it went: by its folder's name alone, which `parent` places)
+        return was.length > MAX_PATH ? p.slice(TRASH.length) : was;
+      };
       // (a folder's path, here or in the index: where a record's own path is derived from; its `parent` decides)
       const pathOf = async (fid: string): Promise<string | undefined> => ((await (await entriesOf(tx)).byIdent(fid))?.path) ?? (((await req(ix.get([gp, fid]))) as { path?: string } | undefined)?.path);
-      for (const jr of recs) {
-        const before = pos.key;
-        pos.key = jr.id;
-        if (jr.id.startsWith("e:") || jr.sent) continue;
-        // (gone ones after every present one: a second phase of rounds)
+      const recOf = async (id: string) => (await req(j.get([jp, id]))) as JRec | undefined;
+      const confOf = async (id: string) => (await req(ix.get([gp, id]))) as (Record<string, unknown> & { path?: string; sha256?: string; trashed?: unknown; gone?: true }) | undefined;
+      const hadAt = async (p: string) => ((await req(j.get([jp, "t:at:" + placeKey(p)]))) as JPlace | undefined)?.had ?? [];
+      /** Whether something still in the queue, before `end`, had the place `p`: what is there now goes up after it, or one
+       * of them would have to give way. */
+      const waits = async (p: string, end = LAST) => pos.tops && (await hadAt(p)).some(([q]) => q > pos.q && q < end);
+      /** Whether what `there` names is in Trash there only inside another folder that isn't in Trash here (`q`: its own place in
+       * the queue; a folder that held it and went to Trash here later has one after it). */
+      const amiss = async (there: { path?: string; trashed?: unknown } | undefined, p: string, q: string) => {
+        if (!there?.path || !within(there.path, TRASH) || there.trashed) return false;
+        for (let a = parentOf(p); a !== "/"; a = parentOf(a)) if ((await hadAt(a)).some(([k, f]) => f && k > q)) return false;
+        return true;
+      };
+      /** Whether `jr`, still to go to its place here, is in a folder of the queue on the server: out of that one first, under
+       * a name of its own, or it would go to Trash with it.  (What moves with the folder it is in goes with that.) */
+      const leaves = async (jr: JRec, live: { path?: string } | undefined) => {
+        if (jr.trashed || jr.placed || !live?.path || within(live.path, TRASH)) return false;
+        const up = parentOf(live.path);
+        if (jr.parent && (await confOf(jr.parent))?.path === up) return false;
+        for (let a = up; a !== "/"; a = parentOf(a)) if (await waits(a)) return true;
+        return false;
+      };
+      const fromOf = (jr: JRec) => jr.from ?? "/" + jr.name;
+      /** A name of its own at the root: never longer than its path in Trash, so all that is in it fits. */
+      const ownName = (jr: JRec) => {
+        const [base, ext] = jr.kind === "folder" || splitExt(jr.name)[1].length > 100 ? [jr.name, ""] : splitExt(jr.name), end = ` ${jr.id.slice(0, 5)}${ext}`;
+        return "/" + base.slice(0, Math.max(0, MAX_NAME - end.length)).replace(/[\ud800-\udbff]$/, "") + end;
+      };
+      /** Whether the server has it at its place to go to Trash from: in that very folder, not one that had the name before,
+       * which may have gone to Trash with it since (what this device sent is in the index only once its echo has come). */
+      const sits = async (there: { path?: string }, place: { to: string; parent?: string }) => {
+        if (placeKey(there.path!) !== placeKey(place.to)) return false;
+        const up = parentOf(there.path!);
+        return !place.parent || up === "/" || ((await req(ix.index("byKey").get([gp, placeKey(up)]))) as { id?: string } | undefined)?.id === place.parent;
+      };
+      /** Where one goes to Trash from if the folder it was in is there no more: by its name alone, if that is free. */
+      const alone = async (jr: JRec) => {
+        const [base, ext] = splitExt(jr.name);
+        for (const p of ["/" + jr.name, `/${base} (2)${ext}`]) if (p.length <= MAX_NAME && placeKey(p) !== TRASH && !(await (await entriesOf(tx)).get(p)) && !(await hadAt(p)).length) return p;
+        return ownName(jr);
+      };
+      /** The folder that held `p` when `q` went to Trash, on the server: by identity (none: the root), with the steps that
+       * put it there again (`steps`), if it is in Trash by itself since.  `wait`: one still to be sent first.  `none`: not there now,
+       * or in Trash there, where another device put it: it isn't brought back for this. */
+      type Step = { rec: JRec; to: string; parent?: string; now: Partial<JRec> };
+      const folderOf = async (p: string, q: string, steps: Step[]): Promise<{ id?: string; wait?: string; none?: true }> => {
+        const up = parentOf(p);
+        if (up === "/") return {};
+        const ev = await entriesOf(tx);
+        let best: [q: string, folder: string, at: string] | undefined;
+        for (let a = up; a !== "/"; a = parentOf(a)) for (const [k, f] of await hadAt(a)) if (f && k > q && (!best || k < best[0])) best = [k, f, a];
+        const t = best && (await recOf(best[1]));
+        if (best && t && !t.sent && t.made) {
+          const rest = up.slice(best[2].length), top = await ev.byIdent(t.id), f = rest ? top && (await ev.get(top.path + rest)) : top;
+          const there = await confOf(t.id), fr = rest && f?.ident ? await recOf(f.ident) : undefined;
+          // (that one made again where another in the queue was, say: it had to wait for that)
+          if (f?.kind === "folder" && f.ident && fr && !fr.sent && !fr.gone) return { wait: f.ident };
+          if (f?.kind === "folder" && f.ident && (!rest || fr?.sent !== undefined) && (t.mine || t.used || t.placed || !there?.path || !within(there.path, TRASH))) {
+            if (t.placed || steps.some((s) => s.rec.id === t.id)) return { id: f.ident };
+            const c = await folderOf(best[2], best[0], steps);
+            if (c.wait) return c;
+            if (!c.none) {
+              steps.push({ rec: t, to: fromOf(t), ...(c.id ? { parent: c.id } : {}), now: { placed: true } });
+              return { id: f.ident };
+            }
+          }
+        }
+        const here = await ev.get(up);
+        if (here?.kind !== "folder" || !here.ident) return { none: true };
+        const rec = await recOf(here.ident), there = await confOf(here.ident);
+        if (rec && !rec.sent && !rec.gone) return { wait: here.ident };
+        if (there ? there.gone || within(there.path!, TRASH) : !rec?.sent) return { none: true };
+        return { id: here.ident };
+      };
+      // (the queue, first; a journal of one page goes on at once, so its first records go up now)
+      if (pos.stage === undefined) {
+        for (const r of recs) {
+          pos.key = r.id;
+          const jr = r as JRec;
+          if (jr.id.startsWith("e:") || jr.sent || !jr.trashed || jr.gone) continue;
+          // (what is in Trash goes by where the server has things: nothing goes before that is known)
+          if (!indexed) return { made: 0, full: false, more: true, wait: true as const };
+          pos.tops = true;
+          // (by when each went; at the same moment what was deeper first)
+          const from = fromOf(jr), at = (await (await entriesOf(tx)).byIdent(jr.id))?.trashed?.at;
+          const q = `${String(Math.max(0, Math.floor(at || 0))).padStart(16, "0")}:${String(999 - from.split("/").length)}:${jr.id}`;
+          j.put({ ...jr, q });
+          j.put({ ns: jp, id: "t:q:" + q, of: jr.id } satisfies JQueued);
+          const there = await confOf(jr.id);
+          const places = [from, ...(there?.path && !there.gone && !within(there.path, TRASH) && placeKey(there.path) !== placeKey(from) ? [there.path] : [])];
+          for (const [i, p] of places.entries()) {
+            const had: JPlace["had"] = [...(await hadAt(p)), [q, i === 0 && jr.kind === "folder" ? jr.id : ""]];
+            j.put({ ns: jp, id: "t:at:" + placeKey(p), had: had.sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-PLACE_HAD) } satisfies JPlace);
+          }
+        }
+        if (recs.length === JOURNAL_PAGE) {
+          meta.put(pos, posKey);
+          return { made: 0, full: false, more: true };
+        }
+        // (read again, from the first)
+        Object.assign(pos, { stage: 0, key: "" });
+        recs = await page();
+      }
+      const todo = pos.stage === 2 && pos.todo.length > 0, stage = todo ? 1 : (pos.stage ?? 0);
+      const inside = async (id: string) => ((await req(j.index("byParent").getAll([jp, id]))) as JRec[]).map((x): [string, boolean] => [x.id, true]);
+      let back = false;
+      for (const r of recs) {
+        // (its place in `todo` left once it is done, or can't be; what is in it after it)
+        const beforeTodo = todo ? [...pos.todo] : [], one = todo ? pos.todo.shift() : undefined;
+        if (one?.[1]) pos.todo.push(...(await inside(one[0])));
+        const before = pos.key, beforeQ = pos.q, q = stage === 2 ? r.id.slice(4) : "";
+        if (!todo && stage !== 2) pos.key = r.id;
+        if (r.id.startsWith("e:")) continue;
+        // (as it is now: what went before it in this page may have noted something on it)
+        const jr: JRec | undefined = pos.tops ? await recOf(stage === 2 ? (r as JQueued).of : r.id) : (r as JRec);
+        if (!jr || jr.sent) {
+          if (stage === 2) pos.q = q;
+          continue;
+        }
+        // (stages, each but 2 of its own rounds.  0: what is in place.  1: the folders in Trash, each at a name of its own,
+        // with all that is in them, so the server has those files too (#22984).  2: what is in Trash by itself, in the order it
+        // went there: put where it was, in the folder it was in, and to Trash from there.  That is where a restore puts it back,
+        // on every device.  What has such a place now goes after it, and keeps its name: in stage 1 again if a folder in the
+        // queue needs it first, else in 3.  Then what is gone)
+        const top = jr.trashed && jr.kind === "folder" && !jr.gone;
         if (!!jr.gone !== pos.gone) continue;
-        const conf = (await req(ix.get([gp, jr.id]))) as (Record<string, unknown> & { path?: string; sha256?: string; trashed?: unknown; gone?: true }) | undefined;
+        if (stage !== 2 && jr.trashed && !jr.gone && !(top && stage === 1 && !jr.made)) continue;
+        const conf = await confOf(jr.id);
         const live = conf && !conf.gone ? conf : undefined;
         const ops: WireOp[] = [];
+        /** what the record becomes, if not sent; the folders put where they were for it; whether it only asks for its place there */
+        let next: Partial<JRec> | undefined, asks = false, out1 = false, unsaid = false;
+        const steps: Step[] = [];
+        /** where it goes to Trash from, and that folder */
+        let place: { to: string; parent?: string; none?: true } = { to: fromOf(jr) };
+        if (stage === 2) {
+          // (`back`: what this one waited for last; nothing twice)
+          const wait = top && jr.held && !pos.back.startsWith(q);
+          // (by itself, then)
+          out1 = !jr.mine && (await amiss(live, fromOf(jr), q));
+          const c = wait || jr.placed || (live && within(live.path!, TRASH) && !jr.used && !jr.mine && !out1) ? {} : await folderOf(fromOf(jr), q, steps);
+          if (wait || (c.wait && pos.back !== `${q}:${c.wait}`)) {
+            // (first what waits in it, or the folder it goes in, after those that one is in)
+            if (wait) pos.todo = await inside(jr.id);
+            else for (let f = await recOf(c.wait!); f && !f.sent && !f.trashed && pos.todo.length < MAX_DEPTH; f = await recOf(f.parent)) pos.todo.unshift([f.id, false]);
+            pos.back = wait ? q : `${q}:${c.wait}`;
+            back = true;
+            break;
+          }
+          if (c.none || c.wait) {
+            steps.length = 0;
+            place = { to: await alone(jr), none: true };
+          } else if (c.id) place.parent = c.id;
+          pos.q = q;
+        }
         const ident: Partial<WireOp> = jr.kind === "file" || jr.kind === "folder" ? { fid: jr.id } : { ref: jr.id };
         const mk = (op: string, path: string, more: Partial<WireOp> = {}): WireOp => ({ dseq: 0, t: now, by: "person", op, path, kind: jr.kind, ...ident, ...more });
+        let under: string | undefined;
         if (jr.gone) {
           if (live) ops.push(mk("forget", live.path!));
+        } else if (top && stage === 1) {
+          // (there already at that name: from a drain a rebuild cut short)
+          const own = ownName(jr);
+          // (or in Trash there inside another folder, which isn't in Trash here: out of it, or it would come back with that one)
+          const out = await amiss(live, fromOf(jr), jr.q!);
+          next = { made: true, ...(!live || out || placeKey(live.path!) === placeKey(own) ? { mine: true as const } : {}) };
+          if (!live) ops.push(mk("mkdir", own));
+          else if (out) ops.push(mk("rename", live.path!, { to: own }));
+        } else if (top) {
+          // (one in Trash there too, with nothing sent under it, stays as it is)
+          if (jr.mine || jr.used || jr.placed || out1 || !live || !within(live.path!, TRASH)) {
+            const at = live && !within(live.path!, TRASH) ? live.path! : place.to, stays = place.none && !jr.mine && !out1;
+            if (!jr.placed && !(live && (await sits(live, place))) && !stays) ops.push(mk("rename", at, { to: place.to, ...(place.parent ? { parent: place.parent } : {}) }));
+            ops.push(mk("remove", stays ? at : place.to, { to: TRASH + "/" + jr.name }));
+          }
+        } else if (pos.leave && stage === 1 && !todo && (await leaves(jr, live))) {
+          next = { placed: true };
+          ops.push(mk("rename", live!.path!, { to: ownName(jr) }));
         } else {
           // (its folder first: a parent still unsent in this journal waits for the next round)
           if (jr.parent) {
             const pj = (await req(j.get([jp, jr.parent]))) as (JRec & { skipped?: true }) | undefined;
-            // (under a folder in Trash, gone, or itself not adopted: not adopted (C3), so nothing brings it back)
-            if (pj && (pj.trashed || pj.gone || pj.skipped)) {
+            // (under one that is gone: not sent.  Nor once the `remove` of a folder in Trash is sent (by an earlier build's
+            // drain, before what is in it): nothing may bring it back)
+            if (pj && (pj.gone || pj.skipped || (pj.trashed && pj.sent))) {
               j.put({ ...jr, sent: true, skipped: true });
               pos.progress = true;
               continue;
             }
-            if (pj && !pj.sent) continue;
+            if (pj && !pj.sent && !pj.made) continue;
+            under = pj?.trashed ? pj.id : pj?.under;
           }
           const folder = jr.parent ? ((await pathOf(jr.parent)) ?? "/") : "/";
           const placed = (folder === "/" ? "" : folder) + "/" + jr.name;
           const parent = jr.parent ? { parent: jr.parent } : {};
           const content = jr.kind === "file" ? { ...(jr.sha256 ? { sha256: jr.sha256 } : {}), ...(jr.size !== undefined ? { size: jr.size } : {}) } : {};
           const trashTo = TRASH + "/" + jr.name;
-          if (!live) {
-            const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
-            ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
+          // (something in the queue had its place: after it.  In a folder in Trash, the place it had there)
+          if (pos.tops && !jr.trashed) {
+            const f = under === undefined ? undefined : await recOf(under), was = f && (await pathOf(f.id));
+            const inPlace = live && !(jr.placed && !f) && placeKey(live.path!) === placeKey(f ? `${(await confOf(jr.parent))?.path}/${jr.name}` : placed);
+            if (!inPlace && (!f || was) && (await waits(f ? fromOf(f) + placed.slice(was!.length) : await outOfTrash(placed), f?.q))) {
+              if (f && !f.held) j.put({ ...f, held: true });
+              continue;
+            }
+          }
+          // (a file whose earlier write is still in the outbox (the server hadn't decided it when the rebuild began): that
+          // write goes up first, so this one is made on it, not on the index's version: #22836)
+          const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256 && (r.op.op === "create" || r.op.op === "write" || r.op.op === "adopt")).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
+          // (a first sync can't say its person took anything out of Trash, only that it is here: what another device put there
+          // since goes up as if unknown, which leaves it there but for other bytes (sync-confirmed.ts adoptedOver))
+          unsaid = live !== undefined && !jr.trashed && jp === adoptPrefix(this.ns) && within(live.path!, TRASH);
+          if (!live && before) {
+            const at = jr.trashed ? place.to : await outOfTrash(placed), into = jr.trashed ? (place.parent ? { parent: place.parent } : {}) : parent;
+            if (before.path !== at) ops.push(mk("rename", before.path, { to: at, ...into }));
+            if (jr.sha256 !== before.sha256) ops.push(mk("write", at, { ...(jr.trashed ? {} : parent), ...content, base: before.sha256 }));
+            if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
+          } else if (!live || unsaid) {
+            const at = jr.trashed ? place.to : await outOfTrash(placed), into = jr.trashed ? (place.parent ? { parent: place.parent } : {}) : parent;
+            ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...into, ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
-            if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
-            else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
-            else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
-            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== live.sha256) ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(live.sha256 ? { base: live.sha256 as string } : {}) }));
+            if (under !== undefined) {
+              // (in a folder in Trash here: there by its folder's place in the index, not by its place here, in Trash)
+              const f = ((await req(ix.get([gp, jr.parent]))) as { path?: string } | undefined)?.path;
+              if (!within(live.path!, TRASH) && (f === undefined || live.path!.normalize("NFC") !== `${f}/${jr.name}`.normalize("NFC"))) ops.push(mk("rename", live.path!, { to: await outOfTrash(placed), ...parent }));
+            } else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
+            // (one that left a folder of the queue is at a name of its own, whatever the index has yet)
+            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: placed, ...parent }));
+            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
+              // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
+              // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
+              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
+              ops.push(mk("write", jr.trashed || under !== undefined ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
+            }
+            // (after its write, which would bring it back out)
+            // (nor one in Trash there in a folder, but for what was sent of it)
+            if (jr.trashed && !inTrash && (ops.length || out1 || !within(live.path!, TRASH))) {
+              const moved = out1 || (!within(live.path!, TRASH) && !place.none && !(await sits(live, place)));
+              if (moved) ops.push(mk("rename", live.path!, { to: place.to, ...(place.parent ? { parent: place.parent } : {}) }));
+              ops.push(mk("remove", moved ? place.to : live.path!, { to: trashTo }));
+            }
+          }
+        }
+        // (something new in a folder in Trash here.  Those it is in that are in Trash by themselves there: each into its own
+        // first, or it would come back alone, and stay.  And the one in Trash here, if it is inside another in Trash there, or in
+        // the very one that goes in it: out of it, or that one would come back, or couldn't go)
+        if (under !== undefined && ops.length && !(unsaid && ops.length === 1)) {
+          const f = (await recOf(under))!, was = await pathOf(f.id), top = await confOf(f.id);
+          for (let g = await recOf(jr.parent); was && g && g.id !== f.id; g = await recOf(g.parent)) {
+            const here = (await (await entriesOf(tx)).byIdent(g.id))?.path, there = await confOf(g.id);
+            if (here && there?.trashed && !g.placed) steps.unshift({ rec: g, to: fromOf(f) + here.slice(was.length), parent: g.parent, now: { placed: true } });
+          }
+          if (top?.path && !f.mine && (within(top.path, TRASH) ? !top.trashed : live && within(top.path, live.path!))) steps.unshift({ rec: f, to: ownName(f), now: { mine: true } });
+        }
+        // (in Trash on both sides, but elsewhere there, and nothing to send: another device put it there by itself, say.  This
+        // device takes the server's place for it with the echo of its next op, so it asks with one that does nothing there, whatever it is by then)
+        if (!ops.length && !next && live && (jr.trashed || under !== undefined) && within(live.path!, TRASH)) {
+          const f = under === undefined ? undefined : ((await req(ix.get([gp, jr.parent]))) as { path?: string } | undefined)?.path;
+          const here = under === undefined ? (await (await entriesOf(tx)).byIdent(jr.id))?.path : f === undefined ? undefined : `${f}/${jr.name}`;
+          if (here !== undefined && placeKey(here) !== placeKey(live.path!)) {
+            ops.push(mk("rename", live.path!, { to: live.path! }));
+            asks = true;
           }
         }
         // (all of its records fit, or none of them now: the page stops, the record waits for room)
-        const made1: OutboxRecord[] = ops.map((op, i) => ({ ns: this.ns, dseq: dseq + i, lseq: 0, id: jr.id, op: { ...op, dseq: dseq + i } }));
+        const first = ops.length ? steps.map((s) => ({ ...mk("rename", s.to, { to: s.to, ...(s.parent ? { parent: s.parent } : {}) }), kind: "folder" as const, ref: undefined, fid: s.rec.id })) : [];
+        const made1: OutboxRecord[] = [...first.map(({ ref: _r, ...op }) => op as WireOp), ...ops].map((op, i) => ({ ns: this.ns, dseq: dseq + i, lseq: 0, id: first[i]?.fid ?? jr.id, op: { ...op, dseq: dseq + i } }));
         let room = true;
         const tt = { ...t };
         for (const r of made1) {
@@ -531,7 +848,7 @@ export class Outbox {
           tt.charged += chargeOf(r);
         }
         // (no room: read again from just before it once records are decided)
-        if (!room) { full = true; pos.key = before; break; }
+        if (!room) { full = true; pos.key = before; pos.q = beforeQ; pos.todo = beforeTodo; break; }
         for (const r of made1) {
           // (a data file's bytes: its pin (the journal's, from retire), else its present bytes' if they are the record's)
           if ((r.op.op === "adopt" || r.op.op === "write") && r.op.sha256) {
@@ -547,8 +864,8 @@ export class Outbox {
                 r.pin = np.seq;
               }
             }
-            const pd = await pendingOf(tx, jr.id), st = stateOf(pd, this.ns);
-            putPending(tx, pd, this.ns, { ...st, allocated: { dseq: r.dseq, sha256: r.op.sha256, pinned: r.pin !== undefined, state: "undecided" } }, scanned);
+            const pd = await pendingOf(tx, jr.id), { unsent: _u, fromTrash: _f, ...st } = stateOf(pd, this.ns);
+            putPending(tx, pd, this.ns, { ...st, ...(under !== undefined && r.op.op === "adopt" ? { fromTrash: true as const } : {}), allocated: { dseq: r.dseq, sha256: r.op.sha256, pinned: r.pin !== undefined, state: "undecided" } }, scanned);
           }
           out.add(r);
           t.count++;
@@ -557,13 +874,23 @@ export class Outbox {
           made++;
         }
         dseq += made1.length;
-        j.put({ ...jr, sent: true });
+        j.put({ ...jr, ...(next ?? { sent: true as const }), ...(under !== undefined ? { under } : {}) });
+        const uses = async (id: string) => {
+          const t = (await req(j.get([jp, id]))) as JRec | undefined;
+          if (t && !t.used) j.put({ ...t, used: true });
+        };
+        if (under !== undefined && made1.length && !asks) await uses(under);
+        if (first.length) for (const s of steps) j.put({ ...((await recOf(s.rec.id)) ?? s.rec), ...s.now });
         pos.progress = true;
       }
       let more = true;
-      if (!full && recs.length < JOURNAL_PAGE) {
-        // (the end of a round: another, while the last one made progress; then the gone phase; then done)
-        if (pos.progress) Object.assign(pos, { round: pos.round + 1, key: "", progress: false });
+      if (back || todo) pos.progress = false;
+      else if (!full && recs.length < JOURNAL_PAGE) {
+        // (the end of a round: another, while the last one made progress; then the next stage; then what is gone; then done)
+        if (stage === 2) Object.assign(pos, { stage: 3, round: 0, key: "", progress: false, q: LAST });
+        else if (pos.progress) Object.assign(pos, { round: pos.round + 1, key: "", progress: false });
+        else if (stage === 1 && !pos.leave) Object.assign(pos, { leave: true, round: 0, key: "" });
+        else if (pos.tops && !pos.gone && stage < 3) Object.assign(pos, { stage: stage + 1, round: 0, key: "" });
         else if (!pos.gone) Object.assign(pos, { gone: true, round: 0, key: "", progress: false });
         else {
           // (drained: what is left unsent (under a folder that never went: the server refuses it, or a cycle) is
@@ -926,14 +1253,23 @@ export class Outbox {
       if (sha !== undefined && (!st.acceptedTip || st.acceptedTip.dseq < r.dseq)) st.acceptedTip = { dseq: r.dseq, sha256: sha };
     } else if (how === "confirmed") {
       if (mine) st.allocated = { ...st.allocated!, state: "confirmed" };
+      // (its newest write is the server's, and nothing here is unscanned or held: no write is made from unsent bytes)
+      if (mine && !st.held && !st.successor && (!p.latest || (scanned !== undefined && p.latest.seq <= scanned))) delete st.unsent;
       if (st.acceptedTip && st.acceptedTip.dseq <= r.dseq) delete st.acceptedTip;
-    } else if (mine) delete st.allocated;
+    } else {
+      if (mine) delete st.allocated;
+      delete st.fromTrash;
+      // (refused: its bytes never went up, so what was made from them was made from its own base)
+      if (sha !== undefined) {
+        const base = baseOf(st, r.op), u = st.unsent;
+        if (u && u.base === sha) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
+        else if (!st.held && !st.successor) st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
+      }
+    }
     // (a held identity's record decided: its successor scheduled, based on the answer: this record's hash if it was
-    // accepted (an echo first counts so), else the newest accepted, else the confirmed index's)
+    // accepted (an echo first counts so), else what this record was made from)
     if (st.held && mine) {
-      const gen = ((await req(tx.objectStore("meta").get(genKey(this.ns)))) as number | undefined) ?? 0;
-      const confirmedSha = ((await req(tx.objectStore("syncIndex").get([genPrefix(this.ns, gen), r.id]))) as { sha256?: string } | undefined)?.sha256;
-      const base = how === "refused" ? (st.acceptedTip?.sha256 ?? confirmedSha) : sha;
+      const base = how === "refused" ? r.op.base : sha;
       st.held = false;
       st.successor = base !== undefined ? { base } : {};
       const meta = tx.objectStore("meta"), k = key(this.ns, "successors");
@@ -952,16 +1288,4 @@ export async function sender<T>(ns: string, f: (held: boolean) => Promise<T>, op
   const locks = (globalThis.navigator as any)?.locks;
   if (!locks?.request) throw new Error("sync: this browser has no Web Locks");
   return locks.request(`sagebrush-sync:${ns}`, { ifAvailable: !!opts.ifAvailable, ...(opts.signal ? { signal: opts.signal } : {}) }, (lock: unknown) => f(!!lock));
-}
-
-/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
-export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
-  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
-  let low: number | undefined;
-  for (const k of keys) {
-    if (!k.endsWith(":scanned")) continue;
-    const v = (await req(meta.get(k))) as number | undefined;
-    if (typeof v === "number" && (low === undefined || v < low)) low = v;
-  }
-  return low;
 }

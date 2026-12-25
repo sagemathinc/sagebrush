@@ -23,7 +23,12 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_numeric_more.py**: rref, nextpow2, cumtrapz, unwrap, deg2rad,
     rad2deg, cart2pol and pol2cart, loaded lazily (stubs in lib/_matlab.py import it
     on the first call, so it is in the matlab-more chunk, not MATLAB mode's start);
-  - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
+  - **lib/_matlab_matfun.py**: sqrtm, logm and funm's work and expm's triangular
+    case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
+    and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
+    call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
+  - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
+    import it on the first call): data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
@@ -31,21 +36,28 @@ and runs on a runtime library with MATLAB's semantics:
     `'omitnan'`, filled NaNs are left out). For a vector and no `dim`,
     quantile and prctile return `p`'s orientation ("the same length as
     p"; only generated code follows the data's);
-  - **lib/_matlab_ode.py**: odeset, odeget, ode45, ode23 and deval:
+  - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
+    import it on the first call): odeset, odeget, ode45, ode23 and deval:
     the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
     Shampine's (1986) interpolant for ode45 and cubic Hermite
     interpolation for ode23; the step size control is SciPy's (BSD, from
     Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
     so steps and Stats counts differ from MATLAB's published ones while
     solutions agree to the tolerances; the error test is odeset's
-    documented one. Also Sagebrush's own: RelTol raised to 100*eps,
+    documented one. ode23's first step is refused where
+    its slopes are those of a decay y' = L (y - c) and its error on
+    that decay is above the tolerance, unless InitialStep is given: the
+    pair's own estimate is 0 at h = 1/L, where the rule for the
+    starting step lands on a fast decay (design/scipy-deviations.md has
+    the proof). Also Sagebrush's own: RelTol raised to 100*eps,
     events located by regula falsi on the interpolant, the smallest step
     (100 spacings of the floating-point numbers at t, so that a step
     cannot straddle a pole where the error estimates of its two sides
     cancel) and the warning when a step must be smaller, a plot after (not during) the
     integration when there is no output, and sol.idata's contents. Mass,
     NonNegative and the DAE options are refused;
-  - **lib/_matlab_funfun.py**: function functions: the optimization options
+  - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
+    import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply) and the
@@ -63,7 +75,13 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
-  - **lib/_matlab_eigs.py**: eigs, a direct (thick) Ritz-vector
+  - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
+    matlab-numeric): the matrix factorizations, and the polynomial, interpolation
+    and counting functions
+  - **lib/_matlab_validate.py** (lazy, in the chunk matlab-more): the validation
+    functions, mustBeNumeric to mustBeFolder
+  - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
+    imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
     with the interface of its documentation page. The Arnoldi extension and
     the Ritz estimate follow Lehoucq and Sorensen (Rice CAAM TR94-13,
@@ -78,7 +96,9 @@ and runs on a runtime library with MATLAB's semantics:
     double, the order for a numeric sigma (nearest first), which the page
     leaves open, IsSymmetricDefinite required for a sparse B of more than
     2000 rows, and the messages;
-  - **lib/_matlab_more.py**: split, join and replace, dec2bin, dec2hex, bin2dec
+  - **lib/_matlab_sets.py**, **lib/_matlab_random.py** (lazy, in the chunk matlab-arrays) and **lib/_matlab_str2num.py**
+    (lazy, in matlab-text): the set functions, the random numbers and str2num
+  - **lib/_matlab_more.py** (lazy, in the chunk matlab-text): split, join and replace, dec2bin, dec2hex, bin2dec
     and hex2dec, sub2ind and ind2sub, and mat2cell, from their
     documentation pages. Negative numbers in dec2bin and dec2hex are two's
     complement in the narrowest of 8, 16, 32 and 64 bits holding every
@@ -86,6 +106,19 @@ and runs on a runtime library with MATLAB's semantics:
     the pages leave open is refused (Not yet);
   - lib/_matlab_sparse.py, lib/_matlab_mat.py and lib/_matlab_plot.py
     (below).
+
+**Where new built-ins go (ruling, December 15, 2026).** MATLAB mode's start
+(the matlab chunk, `engine/lib/matlab.pre`) holds only what starting needs.
+A new family of MATLAB functions goes in its own lib module, which no start
+module imports at module level: its built-ins import it on the first call.
+The module gets its own lazy group in web/lib-chunks.mts (`matlab-<family>`,
+as matlab-lu and matlab-matfun are), with rows in web/test-lib-chunks.mjs
+(its files and only they, sources only, fetched by no start) and a test that
+its built-ins import it on first use (as test/matlab-matfun-lazy.test.ts
+does). Then using one family doesn't fetch the others, and growing one
+doesn't spend matlab-more's or the start's size budget. Nothing new goes in
+the start set, `_matlab.py` or matlab-more's existing modules unless starting
+needs it.
 
 ## The translator
 
@@ -224,7 +257,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - **linear algebra** (`_mat`/`_unmat`): `\`, `/`, `inv`, `eig`, `lu`,
     `qr` and `chol` on non-symmetric input, in test_linalg;
   - **later** `.mat` files and plotting, which are not done yet.
-- **Sparse matrices** (lib/_matlab_sparse.py) are stored as MATLAB stores
+- **Sparse matrices** (lib/_matlab_sparse.py, lazy, its own chunk matlab-sparse: the first call that needs it
+  imports it, and it then registers its built-ins over the start's) are stored as MATLAB stores
   them, in compressed sparse column form: m-by-n, column starts, row indices
   and the nonzeros (double, single or logical, real or complex). They are
   immutable, so never copied.
@@ -274,6 +308,12 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - comparisons always;
     - most elementwise functions, reductions and shape functions.
 - **Other classes:** `Char` stores its character codes the same way.
+  - **A deliberate difference:** a character outside the 16-bit range (an
+    emoji, U+1F600) is one character: it counts once in `length`, `size` and
+    indexing, and `double` gives its one code, 128512. MATLAB stores two
+    UTF-16 codes, 55357 and 56832. Sagebrush's strings hold such a character
+    as one, so the positions that `strfind`, `regexp` and indexing use agree
+    with each other (test/matlab-wide-characters.test.ts).
   `Cell`, `Struct` (one dict per element, fields in order) and `StrArr` keep
   their elements in column-major order. Function handles are `Anon`,
   `Handle`, `Function` and `Builtin`.
@@ -294,6 +334,15 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - an integer combined with a double is the integer class, with values
     rounded half away from zero and saturated;
   - single with double is single;
+  - the numerical functions follow the same rule where their pages state no class for the result:
+    toeplitz, hankel (integers too), vander, polyder, polyvalm, mkpp, ppval, spline, pchip, cond, condest, normest,
+    sqrtm, logm, funm and linsolve compute single input in double and round the result; the nearly singular warning
+    of `\`, `/` and inv takes `eps('single')` for it. The rank of a rectangular single matrix in `\` and `/`: the QR
+    leaves out a column whose distance from the span of the columns chosen before it is at most
+    `eps('single')/2*(norm(a_k) + sum |c_j| norm(a_j))`, with c its combination of them. That is the most by which
+    rounding its entries to single can move a dependent column (entries below `realmin('single')` count half their
+    fixed spacing, `2^-150`), whatever the number of rows, so rounded dependent columns get coefficient 0 and long
+    fits such as `single([ones(10000,1) x])\y` keep their intercept;
   - assigning into an array keeps the array's class, except an empty `[]`,
     which takes the class of the value;
   - concatenation takes the leftmost integer class, then char, then single;
@@ -445,7 +494,12 @@ Format":
 - compressed (`-v7`, the default) or not (`-v6`);
 - `S = load(f)`, `load(f, 'x', 'y')`, `save(f, 'x', '-append')` and
   `save(f, '-struct', 's')`;
-- `-ascii` files both ways.
+- `load` and `save` with `-regexp`, `save -fromstruct`, `-nocompression`;
+- `-append` keeps the other variables' bytes as they are, so what Sagebrush
+  does not hold (an object, say) survives, and so do global flags;
+- Level 4 files (`-v4`), read in both byte orders;
+- `-ascii` files both ways, in the columns `save`'s page shows (8 digits, or
+  17 with `-double`).
 
 MAT-files store arrays column-major, which is the C order of Sagebrush's
 reversed-axes arrays, so this boundary needs no transpose. Tests pin it in
@@ -821,7 +875,9 @@ They also settled several function rules:
   the others) and refuses ones it does not know; `'names'` returns a 1×n
   struct array when there are several matches;
 - `[C{:}] = ...` and `[C{i}] = ...` take one output per selected cell, the
-  count admitted as for structs (growing C this way is refused);
+  count admitted as for structs; cells past the end, and a C without a
+  value yet, are made (`[C{1:2}] = deal(1, 2)`, `[varargout{1:nargout}] =
+  f(x)`), but `[C{:}]` of an undefined C is an error;
 - string arrays: `strcat` and `fileparts` work element by element, and
   `cellfun` passes each element as a character vector, as their pages say;
   `strjoin` takes one fewer delimiters than C, as literal text;

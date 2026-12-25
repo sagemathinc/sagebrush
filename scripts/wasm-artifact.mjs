@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The five WebAssembly modules as one CI artifact (design/wasm-artifacts.md section 4).
+// The six WebAssembly modules as one CI artifact (design/wasm-artifacts.md section 4).
 //
 //   node scripts/wasm-artifact.mjs pack <dir>     after a build: the five modules from wasm/ plus wasm-manifest.json
 //                                                 (their sha256 and length, this run's id and head commit) into <dir>;
@@ -20,7 +20,7 @@ import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, formatPins, loadPins, matches, modulePath, pinsState, recordInstalled, sha256, sourceOf } from "./wasm-modules.mjs";
+import { MODULES, ROOT, formatPins, matches, modulePath, pinsState, recordInstalled, sha256, sourceOf, readPins } from "./wasm-modules.mjs";
 
 export const MANIFEST = "wasm-manifest.json";
 const MAX_BYTES = 64 * 1024 * 1024;
@@ -78,7 +78,7 @@ export function readArtifact(dir, { env = process.env } = {}) {
       problems.push(`${MANIFEST} is from run ${manifest.run_id} at ${manifest.sha}, not this run (${run.run_id} at ${run.sha})`);
     }
     const names = Object.keys(manifest.modules ?? {}).sort();
-    if (names.join() !== [...MODULES].sort().join()) problems.push(`${MANIFEST} names ${names.join(", ") || "no modules"}, not exactly the five`);
+    if (names.join() !== [...MODULES].sort().join()) problems.push(`${MANIFEST} names ${names.join(", ") || "no modules"}, not exactly the six`);
   }
   const bytes = {};
   for (const name of MODULES) {
@@ -102,13 +102,14 @@ export const isTagRun = (env = process.env) => env.GITHUB_REF_TYPE === "tag" || 
 // The pin policy on a set of modules ({name: {sha256, bytes}}).  Returns the mode ("pinned" or "fresh") and the lines
 // to print; throws when a mismatch isn't allowed here.  `source` stands in for this tree's (a self-test's fixture).
 export function policy(modules, { root = ROOT, env = process.env, source = sourceOf(root) } = {}) {
-  const pins = loadPins(root);
-  const stale = MODULES.filter((n) => modules[n].sha256 !== pins[n].sha256 || modules[n].bytes !== pins[n].bytes);
+  // (pending pins may omit a module new in MODULES, readPins: this run's build of it is always fresh)
+  const { pins, state } = readPins(root, { source });
+  const stale = MODULES.filter((n) => pins[n] === undefined || modules[n].sha256 !== pins[n].sha256 || modules[n].bytes !== pins[n].bytes);
   if (!stale.length) return { mode: "pinned", lines: MODULES.map((n) => `${n}: pinned`) };
-  const lines = MODULES.map((n) => stale.includes(n)
-    ? `${n}: fresh build (pin mismatch): sha256 ${modules[n].sha256}, ${modules[n].bytes} bytes; pinned ${pins[n].sha256}, ${pins[n].bytes} bytes`
-    : `${n}: pinned`);
-  if (pinsState(root, { source }) === "current") {
+  const lines = MODULES.map((n) => !stale.includes(n) ? `${n}: pinned`
+    : pins[n] === undefined ? `${n}: fresh build (no pin yet: a module new in MODULES): sha256 ${modules[n].sha256}, ${modules[n].bytes} bytes`
+    : `${n}: fresh build (pin mismatch): sha256 ${modules[n].sha256}, ${modules[n].bytes} bytes; pinned ${pins[n].sha256}, ${pins[n].bytes} bytes`);
+  if (state === "current") {
     throw new Error(`${lines.join("\n")}\nwasm/pins.json records this very source (${source.slice(0, 12)}), but this build differs from it: the build isn't reproducible here (the toolchain, engine/rust-toolchain.toml, or an input that SOURCE_PATHS in scripts/wasm-modules.mjs misses), or the pins were edited by hand`);
   }
   if (isTagRun(env)) {
