@@ -398,8 +398,8 @@ try {
 
   // ---- Copy address: the canonical address, to the clipboard
   await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);
-  // (what is said is there for 2.5 s: noted as it's drawn, so that a slow machine doesn't look for it too late)
-  await ev(`(() => { const t = document.querySelector('#toast'); window.__said = []; (window.__saying = new MutationObserver(() => window.__said.push(t.textContent))).observe(t, { childList: true, characterData: true, subtree: true }); return true; })()`);
+  // (what is said is there for 2.5 s: noted when it's shown, so that a slow machine doesn't look for it too late)
+  await ev(`(() => { const t = document.querySelector('#toast'); window.__said = []; (window.__saying = new MutationObserver(() => { if (t.matches(':not([hidden])') && t.offsetHeight) window.__said.push(t.textContent); })).observe(t, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); return true; })()`);
   await rightClick(row("/notes.md"));
   await until(`!!document.querySelector('.ft-menu')`, 5000);
   const ctx = await menuItems();
