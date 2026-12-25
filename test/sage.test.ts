@@ -373,6 +373,18 @@ test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)",
   assert.ok(Date.now() - t < WALL(60000));
 });
 
+test("CombinatorialFreeModule over QQ refuses a coefficient from another ring", () => {
+  // Sage keeps it (1.41421356237310*B[1]); QQ(c) would make a real number a fraction without a word.
+  const src = `
+E = CombinatorialFreeModule(QQ, [1, 2]); e = E.term(1)
+for f in (lambda: RR(2).sqrt()*e, lambda: e*1.5, lambda: float(2)*e, lambda: RDF(2)*e, lambda: RealField(100)(2)*e, lambda: Qp(5)(3)*e, lambda: SR(2)*e,
+          lambda: E.term(1, 1.5), lambda: E.module_morphism(diagonal=lambda i: 1.5, codomain=E)(e)):
+    try: print(f())
+    except TypeError as x: print(str(x).split(":")[0])
+`;
+  assert.equal(cli("--sage", "-c", src), "a coefficient outside QQ is not available here\n".repeat(9));
+});
+
 test("free modules over ZZ refuse fractional generators", () => {
   // Sagebrush cannot preserve the entry ring of a fractional lattice.
   // Refuse at construction, before membership or arithmetic can use it.

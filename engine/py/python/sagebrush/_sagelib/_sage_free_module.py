@@ -101,7 +101,7 @@ class _ModuleVector(Vector):
         if type(other) is Vector and other.base_ring() is self._ring and self._ring in (_sa().ZZ, _sa().QQ):
             P = FreeModule(self._ring, len(other)) if other._space is None else other._space
             return _ModuleVector(P, other) + self
-        return NotImplemented
+        return super().__radd__(other)  # (raises for a list)
 
     def __sub__(self, other):
         if isinstance(other, int) and other == 0:
@@ -1057,6 +1057,13 @@ _qq_with_basis = _VectorSpacesWithBasis(True)
 _qq_with_basis_general = _VectorSpacesWithBasis(False)
 
 
+def _scalar(c):
+    QQ = _sa().QQ
+    if not QQ.has_coerce_map_from(_sa().parent(c)):
+        raise TypeError("a coefficient outside QQ is not available here: %s" % (c,))
+    return QQ(c)
+
+
 class CombinatorialFreeModule:
     """A finite free module over QQ with basis indexed by a finite set.
 
@@ -1114,7 +1121,7 @@ class CombinatorialFreeModule:
         return self._basis
 
     def term(self, index, coeff=1):
-        c = _sa().QQ(1 if coeff is None else coeff)
+        c = _scalar(1 if coeff is None else coeff)
         return _ModuleElement(self, {index: c} if c else {})
 
     def zero(self):
@@ -1228,7 +1235,7 @@ class _ModuleElement:
         return self * (_sa().QQ(1) / _sa().QQ(scalar))
 
     def __mul__(self, scalar):
-        c = _sa().QQ(scalar)
+        c = _scalar(scalar)
         return _ModuleElement(self._module, {k: c*v for k, v in self._terms.items()} if c else {})
 
     __rmul__ = __mul__

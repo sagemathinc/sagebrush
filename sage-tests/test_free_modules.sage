@@ -343,3 +343,14 @@ print(U == K, K == U, U == E, E == U, W == QQ^2, QQ^2 == W, L == Z, Z == P, Z.sp
 print(len({A.right_kernel(), (QQ^2).subspace([[2, -1]])}), len({Z, FreeModule(ZZ, 2)}), len({Z.span([[2, 0]]), Z.span([[2, 0], [4, 0]])}))
 O = (QQ^2).subspace([]); x = SR.var("x")
 print(vector([x, 1]) in O, vector(SR, [0, 0]) in O, vector([x - x, 0]) in O, vector(SR, [0, 0, 0]) in O)
+g = matrix(QQ, [[1,-1]]).right_kernel().gen(0)
+for a in (lambda: [1,2] + g, lambda: sum([g], []), lambda: [1,2] + matrix(ZZ, [[1,-1]]).right_kernel().gen(0), lambda: [1,2] + matrix(QQ, [[1,2]]).row_space().gen(0)):
+    try: print(a())
+    except TypeError: print('TypeError')
+print(sum([g, g]), 0 + g, vector(QQ, [1,2]) + g, (1,2) + (3,))
+# Sage keeps the real, p-adic or other coefficient (1.41421356237310*B[1]); ours stay in QQ and refuse it
+e = CombinatorialFreeModule(QQ, [1,2]).term(1)
+print(e/1.5, 2*e, 1/2*e, e*int(3), e*True)
+for a in (lambda: '3'*e,):
+    try: print(a())
+    except TypeError: print('TypeError')
