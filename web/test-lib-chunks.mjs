@@ -224,11 +224,12 @@ ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"
 {
   const { familyOf } = await import("../scripts/lazy-lib.mjs");
   const files = { "core.py": "", "_rill/__init__.py": "", "_rill/adapt.py": "", "_rill/parts/__init__.py": "", "_rill/parts/names/__init__.py": "", "_rill/parts/names/dist_t.py": "",
-    "_rill/parts/dist_t/__init__.py": "", "_rill/parts/dist_t/joined.py": "J = 1\n", "_rill/parts/dist_t/tails/deep.py": "", "_rill/parts/optim/joined.py": "" };
+    "_rill/parts/dist_t/__init__.py": "", "_rill/parts/dist_t/joined.py": "J = 1\n", "_rill/parts/dist_t/tails/deep.py": "", "_rill/parts/optim/joined.py": "", "_rill/parts/time_series_more/joined.py": "" };
   const start = ["_rill/__init__.py", "_rill/parts/__init__.py", "_rill/parts/names/__init__.py", "_rill/parts/names/dist_t.py"];
   const recs = (paths) => ({ py: rec({ "py|core": mod("core.py") }), rill: rec(Object.fromEntries(["core.py", ...paths].map((p) => ["py|" + p, mod(p)]))) });
   const { manifest } = libChunks(files, recs(start), "b"), f = manifest.files;
   ok(["__init__.py", "joined.py", "tails/deep.py"].every((p) => f["_rill/parts/dist_t/" + p] === "rill-dist-t") && f["_rill/parts/optim/joined.py"] === "rill-optim", "each part's folder: rill-<part>");
+  ok(f["_rill/parts/time_series_more/joined.py"] === "rill-time-series-more" && familyOf("_rill/parts/time_series_more/joined.py") === "rill-time-series-more", "every _ of a folder's name is a - in its group and its family");
   ok(start.every((p) => f[p] === "rill") && f["_rill/adapt.py"] === "rill-adapt", "the parts' names: rill, the start's; adapt.py: rill-adapt");
   ok(!manifest.modes.rill.some((g) => /^rill-/.test(g)), "R's start fetches no part: " + JSON.stringify(manifest.modes.rill));
   ok(["rill-dist-t", "rill-optim", "rill-adapt"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every part's group");
