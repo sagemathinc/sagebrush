@@ -1,6 +1,7 @@
 // ci: web-sync.13 order=42
-// The key chain of an account that never turned workspace sync on, as My files needs it: begun and read where cloud
-// volumes are on, only in the account's own object; the list of new browsers that wait to be answered; and the
+// The key chain of an account that never turned workspace sync on, and may not, as My files needs it: begun and read where
+// cloud volumes are on, by the accounts listed for it, only in the account's own object; one that may only sync gets a 404 on
+// every route of the chain, and one that has only the chain nothing of sync; the list of new browsers that wait to be answered; and the
 // account's deletion, which leaves none of it. Miniflare with real Durable Objects.
 //
 //   node web/cloud/sync/test-my-files-chain.mjs
@@ -25,7 +26,7 @@ const J = JSON.stringify;
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0, 32), "hex")));
 const text = (b) => new TextDecoder().decode(b);
-const A = "f11e5000-0001-4e2e-8e2e-e2e2e2e2e201", B = "f11e5000-0002-4e2e-8e2e-e2e2e2e2e202", OUT = "f11e5000-0003-4e2e-8e2e-e2e2e2e2e203";
+const A = "f11e5000-0001-4e2e-8e2e-e2e2e2e2e201", B = "f11e5000-0002-4e2e-8e2e-e2e2e2e2e202", OUT = "f11e5000-0003-4e2e-8e2e-e2e2e2e2e203", SYNCS = "f11e5000-0004-4e2e-8e2e-e2e2e2e2e204";
 const CHAIN = "/api/sync/v1/e2e/chain", ENROLL = "/api/sync/v1/e2e/enroll";
 
 /** An account's first device and its genesis, made as a browser makes them. */
@@ -42,8 +43,10 @@ async function genesis(id) {
   return { ctx, id: did, sign, append: { entry: text(entry), keyring: null, wrappers } };
 }
 
+const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
-const drive = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", ...R2 } });
+// (two lists with nobody on both: A and B may begin a chain, SYNCS may sync)
+const drive = await startCloud({ accounts: [A, B, SYNCS], cloud: true, bindings: { SYNC_ACCOUNTS: SYNCS, CLOUD_ACCOUNTS: `${A},${B}`, SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", ...R2 }, limits: { CLOUD_DEVICE_IP: rate("71401"), CLOUD_DEVICE_FAIL: rate("71402") } });
 const plain = await startCloud({ accounts: [A], bindings: { SYNC_E2E: "1" } });
 try {
   const caller = (c) => async (s, method, path, body, headers = {}) => {
@@ -76,7 +79,30 @@ try {
   ok(again.status === 400 && (await call(s, "GET", CHAIN)).entries[0] === g.append.entry, `a second first entry: refused, the first kept (${again.status})`);
   ok((await call(await drive.signIn(B), "GET", CHAIN)).head === null, "another account sees nothing of it");
   const out = await call(await drive.signIn(OUT), "GET", CHAIN);
-  ok(out.status >= 400 && !out.entries, `an account that isn't let in: refused (${out.status})`);
+  ok(out.status === 404 && !out.entries, `an account on no list: a 404 (${out.status})`);
+
+  // ---- who may begin a chain, and who may sync, are two lists
+  {
+    const x = newId(), vid = "a".repeat(26), hash = "0".repeat(64);
+    const routes = [["GET", "chain"], ["GET", "wrapper?kind=recovery"], ["GET", "keyring/1"], ["GET", "volume-key"], ["GET", "volume-key/" + vid], ["PUT", "volume-key/" + vid, {}], ["GET", "enroll-cli"], ["POST", "enroll-cli", { session: x, access_hash: hash }], ["POST", `enroll-cli/${x}/cancel`, {}], ["GET", "enroll"], ["GET", `enroll/${x}/1`], ["POST", `enroll/${x}/2`, { msg: "hello" }], ["POST", "chain", {}]];
+    const each = async (s) => { const said = []; for (const [m, p, b] of routes) { const r = await call(s, m, "/api/sync/v1/e2e/" + p, b); said.push([`${m} ${p.replace(x, "<id>")}`, r.status, r.error, r.message]); } return said; };
+    const syncs = await drive.signIn(SYNCS), ours = await each(s), theirs = await each(syncs);
+    // (what is refused is refused for what was asked, in the route's own words)
+    ok(ours.every(([, status, error, message]) => status !== 403 && !(status === 404 && error === "not found") && !/isn't enabled/.test(message ?? "")), `it may not sync, and every route of the chain answers it ${J(ours)}`);
+    ok(theirs.every(([, status, error]) => status === 404 && error === "not found"), `one that may only sync: the same 404 on every one ${J(theirs)}`);
+    ok(Object.values(await tables(drive, SYNCS)).every((n) => n === -1), "and nothing was stored for it");
+    // (nothing of sync comes with the chain)
+    const up = { upgrade: "websocket" }, doc = `/api/sync/v1/doc/${hashOf(A)}/0123456789ab`, addr = "a".repeat(64);
+    const sync = [["GET", "/api/sync/v1/account", undefined, up], ["GET", doc, undefined, up], ["POST", "/api/sync/v1/enable", {}], ["POST", "/api/sync/v1/delete", { confirm: "delete", generation: 1 }], ["POST", "/api/sync/v1/blobs/check", { blobs: [] }], ["GET", "/api/sync/v1/compat"], ["GET", "/api/sync/v1/versions"], ["GET", "/api/sync/v1/grants"], ["GET", "/api/sync/v1/manifest/" + addr], ["POST", "/api/sync/v1/index/rebuild", {}]], got = [];
+    for (const [m, p, b, more] of sync) got.push([`${m} ${p}`, (await call(s, m, p, b, more)).status]);
+    ok(got.every(([, status]) => status === 403), `it gets nothing of sync, also with a chain: no socket, document, upload or grant ${J(got)}`);
+    const st = [await call(s, "GET", "/api/sync/v1/status"), await call(syncs, "GET", "/api/sync/v1/status")];
+    ok(st[0].available === false && st[1].available === true && (await drive.enable(syncs)).status === 200, `only the other may turn sync on ${J(st.map((x) => x.available))}`);
+  }
+
+  // ---- its volumes are open to an account on either list, and to no other
+  const door = []; for (const id of [B, SYNCS, OUT]) { const r = await call(await drive.signIn(id), "GET", "/api/cloud/v1/token"); door.push([r.status, !!r.token]); }
+  ok(J(door) === "[[200,true],[200,true],[404,false]]", `cloud volumes: for one that may begin a chain, one that may sync, and not for one on no list ${J(door)}`);
 
   // ---- its device opens the account's volumes, a session alone doesn't
   const asked = await call(s, "GET", "/api/cloud/v1/token");

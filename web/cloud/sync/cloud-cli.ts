@@ -31,7 +31,7 @@
 // - The token names the account, the device, and the device's key with the chain's generation (`bind`). Every request asks
 //   the account for the last two again. It travels in Authorization only.
 import { accountHash, hmacHex, same, type Result } from "../../sync-protocol/protocol.ts";
-import { allowed } from "../../sync/env.ts";
+import { driveFor } from "../../sync/env.ts";
 import { CLI_ENDED, E2E } from "../../sync/e2e-chain.ts";
 import { CLI_CHALLENGE } from "../../workspace/e2e/cli-token.mjs";
 import { cliOn, joinOn } from "./cli-on.ts";
@@ -76,7 +76,7 @@ const lives = (ms: number, life: number) => ms > Date.now() && ms <= Date.now() 
  *  (Disabling an account ends its sessions; a command-line device has none, so it is asked here, on every request.) Read
  *  before its object is touched, so a made-up account makes nothing. */
 async function known(env: CloudEnv, account: string, hash: string): Promise<boolean> {
-  if (!allowed(env, account)) return false;
+  if (!driveFor(env, account)) return false;
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM accounts a JOIN sync_accounts s ON s.account_hash = ?2 WHERE a.account_id = ?1 AND a.deleting IS NULL AND a.disabled IS NULL").bind(account, hash).first());
 }
 

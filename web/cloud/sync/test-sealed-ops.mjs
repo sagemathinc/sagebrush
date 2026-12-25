@@ -80,10 +80,10 @@ const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled:
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
 const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV, OL, OP].join(",");
-/** The workers, with these accounts on the list of who may begin a key chain; and its switch. */
-const options = (list, e2e = "1") => convertV4MiniflareOptions({
+/** The workers, with these accounts on the list of who may begin a key chain; its switch; and who may sync. */
+const options = (list, e2e = "1", sync = listed) => convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: e2e, ...(list === undefined ? {} : { CLOUD_ACCOUNTS: list }), SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: sync, SYNC_E2E: e2e, ...(list === undefined ? {} : { CLOUD_ACCOUNTS: list }), SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
 });
@@ -1232,6 +1232,22 @@ await section("a key chain begun by an account on the list goes on when the list
     ok(Object.values(await seam(OP, {})).every((n) => n === -1), `${at0}: nothing was stored for it`);
     const p = await fresh(o, OP);
     ok(p.kind === "plain", `${at0}: it syncs as before ${J(p)}`);
+  }
+  // (who may sync is apart: off that list too, the chain is read and changed as before, and what is synced isn't)
+  {
+    await mf.setOptions(options(A, "1", A));
+    const me = await signIn(OL), at0 = "on neither list";
+    const ch = await answer(await get(me, OL, "/api/sync/v1/e2e/chain"));
+    ok(ch.status === 200 && ch.head?.hash === st.head && ch.entries.length === st.seq + 1, `${at0}: the account reads its chain (${ch.status})`);
+    const add = await W.add(st, by);
+    await grow(me, `${at0}: another device is added`, add);
+    W.devices.push(add.nd);
+    await grow(me, `${at0}: and removed`, await W.remove(st, by, add.nd));
+    const no = await objectOf(OL), socketed = await at(SITE, "/api/sync/v1/account", { headers: { cookie: me, origin: SITE, upgrade: "websocket" } }), turned = await at(SITE, "/api/sync/v1/enable", { method: "POST", headers: { cookie: me, origin: SITE, "content-type": "application/json" }, body: "{}" });
+    const checks = await no.missing({ account: OL, blobs: [], bind: {} }), status = await (await get(me, OL, "/api/sync/v1/status")).json();
+    ok(socketed.status === 403 && turned.status === 403 && checks.error?.code === "forbidden" && status.available === false, `${at0}: no socket, no blobs, and sync can't be turned on ${J([socketed.status, turned.status, checks, status.available])}`);
+    await mf.setOptions(options(undefined));
+    await enabled(OL);
   }
   // (the switch is over all of it: a chain begun, and an account on the list)
   await mf.setOptions(options(listed, "0"));

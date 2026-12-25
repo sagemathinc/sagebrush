@@ -499,10 +499,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  /** The checks every request makes first: this account, sync on, allowed (§2, §11). */
-  private admit(account: string, write: boolean) {
+  /** The checks every request makes first: this account, sync on, allowed (§2, §11); `sync` false: not whether it may
+   *  sync (the key chain's calls: e2eAdmit). */
+  private admit(account: string, write: boolean, sync = true) {
     if (!this.exists() || this.get("account_id") !== account) throw new SyncError("forbidden", "turn on sync first");
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (sync && !allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
     const st = this.state();
     // (not yet in D1: nothing is taken until the Worker confirms the registration, CORR-00F-1)
     if (st === "registering") throw new SyncError("forbidden", "turn on sync first");
@@ -4234,10 +4235,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * E2E_KEEP), and its devices still use it: its cloud volumes open only by it, and a lost device must still be removable.
    * So such an account's calls go through too. One with no chain may begin one where there are cloud volumes, whose keys
    * are kept under it: its files need no workspace sync. Elsewhere it turns sync on first; a deleted account has nothing.
+   * Who may sync (allowed) isn't asked for the same reason: who may begin a chain, or has one, is (e2eMay). What is synced
+   * asks it as ever.
    */
   private e2eAdmit(account: string) {
-    if (this.exists() && this.state() !== "registering") return this.admit(account, false);
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (this.exists() && this.state() !== "registering") return this.admit(account, false, false);
     const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
     const { CLOUD_VOLUMES, SYNC_VOLUME } = this.env as { CLOUD_VOLUMES?: string; SYNC_VOLUME?: unknown };
     if (!mine || this.deleted() || !(this.encrypted() || (CLOUD_VOLUMES === "1" && SYNC_VOLUME))) throw new SyncError("forbidden", "turn on sync first");

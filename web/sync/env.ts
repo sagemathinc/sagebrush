@@ -47,8 +47,8 @@ export interface SyncEnv {
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, only where SHARE_DEV is
    * "1" (DEV), begun only by the accounts in CLOUD_ACCOUNTS; unset, off */
   SYNC_E2E?: string;
-  /** comma-separated account ids that may begin a key chain, apart from who may sync; unset, empty, or with an entry that
-   * is no account id, nobody */
+  /** comma-separated account ids that may begin a key chain and have cloud volumes, whether they may sync or not; unset,
+   * empty, or with an entry that is no account id, nobody */
   CLOUD_ACCOUNTS?: string;
   /** the key of a grant token's tag (design/agent-endpoint.md §2): a secret, the owner's; without it agents are off */
   GRANT_TAG_KEY?: string;
@@ -112,6 +112,12 @@ const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export function e2eFor(env: SyncEnv, account: string): boolean {
   const list = (env.CLOUD_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return e2eOn(env) && list.every((s) => ACCOUNT_ID.test(s)) && list.includes(account);
+}
+
+/** Whether `account` may have cloud volumes (My files) here: who may sync, and who may begin a key chain, which their keys
+ * are kept in.  One list is enough: My files needs no sync of notebooks, and nothing of sync comes with it. */
+export function driveFor(env: SyncEnv, account: string): boolean {
+  return allowed(env, account) || e2eFor(env, account);
 }
 
 /** Whether `account` may sync here (§11): every signed-in account when SYNC_ADMIT is exactly "all" (its plan governs

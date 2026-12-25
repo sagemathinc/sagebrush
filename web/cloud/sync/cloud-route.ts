@@ -1,7 +1,8 @@
 // /api/cloud/v1: a cloud volume from the browser (plans/cloud-drive-interfaces.md §1–§3; the DEV subset of A1).  A device
 // reaches R2 two ways: through this Worker (the staging PUT and the object GETs below), or directly with A2's presigned
 // staging PUTs and read credentials (./r2-auth.mjs; 503 until the R2 values are set).  DEV only: every route answers 404 unless CLOUD_VOLUMES
-// is "1" and the bucket and the volume objects are bound, and the account may sync (the sync allowlist).
+// is "1" and the bucket and the volume objects are bound, and the account may have them
+// (web/sync/env.ts driveFor: it may sync, or begin a key chain).
 //
 // Every request (all of them, not only the first):
 //   - is same-origin (Origin, or Sec-Fetch-Site for a GET that has none) and answers with no CORS headers;
@@ -51,7 +52,7 @@
 //                                                              its own if it has none, else the one it has (set once)
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
-import { allowed, testMode } from "../../sync/env.ts";
+import { driveFor, testMode } from "../../sync/env.ts";
 import { LOC_SHARD, r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { FEED_PROTOCOL, HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
@@ -232,7 +233,7 @@ export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ w
   if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
   const who = await sessionOf(req, env);
   if (!who) return no(401, "forbidden", "sign in");
-  if (!allowed(env, who.id)) return no(404, "missing", "not found");
+  if (!driveFor(env, who.id)) return no(404, "missing", "not found");
   // (a browser's WebSocket can't send Authorization: its token is offered as a subprotocol, and only there)
   const offered = req.headers.get("upgrade")?.toLowerCase() === "websocket" ? (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim()) : null;
   const bearer = offered ? (offered.length === 2 && offered[0] === FEED_PROTOCOL ? "Bearer " + offered[1] : null) : req.headers.get("authorization");
@@ -258,7 +259,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
     const who = await sessionOf(req, env);
     if (!who) return no(401, "forbidden", "sign in");
-    if (!allowed(env, who.id)) return no(404, "missing", "not found");
+    if (!driveFor(env, who.id)) return no(404, "missing", "not found");
     const key = env.SYNC_URL_KEY, account = accountOf(env, await accountHash(who.id));
     const expires = Date.now() + CLOUD.tokenMs;
     if (req.method === "GET") {
@@ -276,7 +277,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (proved === null) return unsaid();
     if ("error" in proved) {
       const c = proved.error.code;
-      return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
+      return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "this account has no key chain here") : no(503, "unavailable", "this device couldn't be checked; try again");
     }
     if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Sync panel)");
     return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
