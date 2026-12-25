@@ -6445,7 +6445,8 @@ class Axes:
         for k in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
             self._opts.pop(a + k, None)
             self._opts.pop("_" + a + k + "_other", None)
-        self._opts.pop(a + "tick_left", None)
+        for k in ("left", "right", "labels_left", "labels_right"):
+            self._opts.pop(a + "tick_" + k, None)
 
     def _tick_geo_set(self, axes, which, kw):
         # (tick_params' length= (size=), width=, direction= (tickdir=) and pad= in points, of the major ticks, the minor
@@ -6541,12 +6542,16 @@ class Axes:
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if kw.get("reset"):
             self._tick_rc("xy" if axis == "both" else axis)
-            for a in "xy" if self._opts.get("_colorbar") else "":
-                if axis in (a, "both") and self._opts.get(a + "axis_side"):
-                    # (a bar's on the right or on top: their labels on the usual side then, as matplotlib's)
+            for a in "xy" if self._opts.get("_colorbar") and which != "minor" else "":
+                side = self._opts.get(a + "axis_side")
+                if axis in (a, "both") and side:
+                    # (a bar's on the right or on top: their labels on the usual side then, marks on both sides of a
+                    # vertical one, as matplotlib's)
                     self._ticks_shown(a)
                     self._opts.update({"xtick_labels": True, "_xtick_labels_other": False} if a == "x" else
-                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True})
+                                      {"ytick_right": True} if side == "left" else
+                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True,
+                                       "ytick_labels_left": True})
         if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
             self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
         self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
@@ -6607,6 +6612,12 @@ class Axes:
             if kw.get(other) is not None and axis in (a, "both"):
                 for k in keys:
                     self._opts["_" + a + k + "_other"] = bool(kw[other])
+        if self._opts.get("_colorbar") and which != "minor" and axis != "x" and self._opts.get("yaxis_side"):
+            # (a vertical bar's ticks on its other side)
+            for name, k in (("left", "left"), ("labelleft", "labels_left")) if twin else \
+                    (("right", "right"), ("labelright", "labels_right")):
+                if kw.get(name) is not None:
+                    self._opts["ytick_" + k] = bool(kw[name])
 
     def _draw_rect(self):
         """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;

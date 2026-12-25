@@ -95,3 +95,26 @@ offset text | b 234 574 251 372
 offset text, major labels above | b 226 574 25 372
 colorbar top, turned | g 342 360 72 81 | b 345 355 89 181
 colorbar top, turned, hidden | g 343 360 171 181 | b none
+ticks and labels hidden | g 305 335 318 327 | b 141 150 173 210
+labels hidden | g 306 335 323 332 | b 136 145 173 210
+labels empty | g 303 335 327 337 | b 131 140 173 210
+ticks and labels hidden, tight | g 313 345 451 461 | b 15 25 211 249
+labels hidden, tight | g 315 348 451 460 | b 15 25 209 246
+labels empty, tight | g 317 350 451 461 | b 15 25 207 244
+colorbar right, reset | r 251 279 237 242 | g 286 295 226 253 | b 225 244 235 244
+colorbar right, reset, minor | r 276 279 237 242 | g 313 322 226 253 | b 286 304 235 244
+colorbar right, reset, left hidden | r 276 279 237 242 | g 286 295 226 253 | b none
+colorbar right, reset, right hidden | r 251 255 237 242 | g 281 291 226 253 | b 225 244 235 244
+colorbar right, reset, labels right | r 251 279 237 242 | g 313 322 226 253 | b 286 304 235 244
+colorbar left, reset | r 251 279 237 242 | g 205 214 226 253 | b 225 244 235 244
+colorbar left, reset, minor | r 251 255 237 242 | g 205 214 226 253 | b 225 244 235 244
+colorbar left, reset, left hidden | r 276 279 237 242 | g 236 246 226 253 | b none
+colorbar left, reset, right hidden | r 251 255 237 242 | g 205 214 226 253 | b 225 244 235 244
+colorbar left, reset, labels right | r 251 279 237 242 | g 231 241 226 253 | b 286 304 235 244
+math on a second line at 0 | g 299 340 362 374 | b 214 435 323 349
+math on a second line at 0, tight | g 319 360 452 463 | b 172 518 413 439
+math on a second line at 45 | g 299 340 403 415 | b 214 421 325 381
+math on a second line at 45, tight | g 319 360 452 463 | b 172 504 373 430
+math on a second line at 90 | g 299 340 401 412 | b 224 410 322 393
+math on a second line at 90, tight | g 319 360 452 463 | b 182 493 373 444
+math on both lines | g 319 360 452 463 | b 190 485 414 440

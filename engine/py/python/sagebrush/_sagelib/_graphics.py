@@ -3224,6 +3224,10 @@ class Panel:
         # (what is drawn beside the major ticks and their labels added to them; True: all of it put in out already)
         return False
 
+    def _ylabel_measured(self, yt):
+        # (whether the y label's place is measured, _ylabel_start, rather than estimated)
+        return False
+
     def _title_lift(self, P, xt):
         return 0
 
@@ -3717,11 +3721,11 @@ class Panel:
                 lwr = self._left_room(yt, P.ylo, P.yhi, P.ylog)
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
-                    cx = P.left + pw + (self._ylabel_start(P, yt) + yls / 2 if o.get("colorbar") or self._tick_reach("y") else
+                    cx = P.left + pw + (self._ylabel_start(P, yt) + yls / 2 if self._ylabel_measured(yt) else
                                         self._right_room(yt) + yls * 0.55) + pad
                     rot = 90 if o.get("ylabel_rotation") == 90 else -90
                 else:
-                    cx, rot = P.left - (self._ylabel_start(P, yt) + yls / 2 if o.get("colorbar") or self._tick_reach("y") else lwr + yls * 0.55) - pad, -90
+                    cx, rot = P.left - (self._ylabel_start(P, yt) + yls / 2 if self._ylabel_measured(yt) else lwr + yls * 0.55) - pad, -90
                 cy, by = P.top + ph / 2, o.get("ylabel_weight") == "bold"
                 out.append(own["y"].svg(P, cx, cy, o) if own.get("y") else '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
                     _fmt(cx), _fmt(cy), _fmt(yls), rot, _fmt(cx), _fmt(cy), _BOLD if by else "", _fill(o.get("label_color")),

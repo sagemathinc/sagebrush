@@ -319,3 +319,58 @@ def above(**params):
 
 case("colorbar top, turned", above(), "gb")
 case("colorbar top, turned, hidden", above(labeltop=False, labelbottom=False), "gb")
+
+
+# the axis labels beside ticks that are hidden or have no text
+HIDDEN = dict(bottom=False, labelbottom=False, left=False, labelleft=False)
+
+
+def bare(*steps, tight=False):
+    def draw():
+        f, a = plt.subplots() if tight else axes(False)
+        a.plot([0, 10], color="black")
+        a.set_xlabel("Time", color="lime")
+        a.set_ylabel("Value", color="blue")
+        for step in steps:
+            step(a)
+        if tight:
+            f.tight_layout()
+        return f
+    return draw
+
+
+for tight in (False, True):
+    end = ", tight" if tight else ""
+    case("ticks and labels hidden" + end, bare(lambda a: a.tick_params(**HIDDEN), tight=tight), "gb")
+    case("labels hidden" + end, bare(lambda a: a.tick_params(labelbottom=False, labelleft=False), tight=tight), "gb")
+    case("labels empty" + end, bare(lambda a: (a.set_xticks([0, 1], ["", ""]), a.set_yticks([0, 5], ["", ""])), tight=tight), "gb")
+
+# a colorbar's ticks reset, whichever side they are on
+OFF = dict(left=False, labelleft=False)
+for side in ("right", "left"):
+    for name, steps in (("reset", [dict(reset=True)]), ("reset, minor", [dict(reset=True, which="minor")]),
+                        ("reset, left hidden", [dict(reset=True), OFF]),
+                        ("reset, right hidden", [dict(reset=True), dict(right=False)]),
+                        ("reset, labels right", [dict(reset=True), dict(labelleft=False, labelright=True)])):
+        case("colorbar %s, %s" % (side, name),
+             bar(lambda b, im: ([b.ax.tick_params(**kw) for kw in steps], b.ax.tick_params(labelcolor="blue", color="red", width=4)), side), "rgb")
+
+
+# labels of two lines with math in them
+def groups(turn, tight, names=("Control\n$n=100$", "Treatment\n$n=95$")):
+    def draw():
+        f, a = plt.subplots() if tight else axes(False)
+        a.bar([0, 1], [1, 2], color="black")
+        a.set_xlim(-.5, 1.5)
+        a.set_xticks([0, 1], names, rotation=turn, color="blue")
+        a.set_xlabel("Group", color="lime")
+        if tight:
+            f.tight_layout()
+        return f
+    return draw
+
+
+for turn in (0, 45, 90):
+    for tight in (False, True):
+        case("math on a second line at %d%s" % (turn, ", tight" if tight else ""), groups(turn, tight), "gb")
+case("math on both lines", groups(0, True, ("$x_1$\n$x^2$", "$a$\n$b$")), "gb")
