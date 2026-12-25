@@ -480,6 +480,12 @@ def _fraction_polynomial(R, x):
         (3, 3)
         sage: GF(7)['s'](QQ['t'].fraction_field().gen()/3)
         5*s
+        sage: g = RR['s'].fraction_field().gen(); QQ['s'](g/2), GF(5)['s'](2*g + 1)
+        (1/2*s, 2*s + 1)
+        sage: GF(5)['s'](g/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
     ff = _sys.modules.get("_sage_ff")
     num, den = x._num, x._den
@@ -528,8 +534,9 @@ def _fraction_polynomial(R, x):
                 raise
             raise refused from None
         return R(cs)
-    QQ = _sa().QQ
-    return R([QQ(c) for c in num.list()])
+    # (a real coefficient is a residue only as an integer: 1/2 is no 3 modulo 5)
+    T = _sa().ZZ if kind == "PolynomialInexact" and B.characteristic() else _sa().QQ
+    return R([T(c) for c in num.list()])
 
 
 def _only_converts(o, R):

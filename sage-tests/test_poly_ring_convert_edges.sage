@@ -39,6 +39,13 @@ for A in Src:
 F = QQ['t'].fraction_field()
 print([val(lambda: B['s'](F.gen()/3 + 1/7)) for B in Dst])
 
+# (a real coefficient is a residue only when it is an integer; one of a number field is reduced)
+for A in (RR, RealField(100), RealField(20), K):
+    for v in 'st':
+        g = A[v].fraction_field().gen()
+        for e in (g/2, g/3, A(1/10)*g, g/3 + 1, 2*g + 1, g + 1/2, -3*g, A(10^20)*g, A(10^40)*g + 7, 5*g/5, A(3/2)*g^2, g + A(1/10^30)):
+            print(A, v, e, [val(lambda: B['s'](e)) for B in Dst])
+
 # (no None in the binary fields of 2^16 elements and more)
 for q in (2, 4, 2^15, 2^16, 2^17, 3^11, 65537):
     R = GF(q, 'b')['s']
