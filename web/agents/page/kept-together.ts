@@ -15,8 +15,19 @@ interface Kept { writes: Write[]; texts: Map<string, string | null>; own?: strin
 const RACE_MS = 6000, MARK = 12, MARKS = 48, KINDS = " \t\n\r";
 const kept = new Map<string, Kept>();
 const of = (key: string): Kept => { let k = kept.get(key); if (!k) kept.set(key, (k = { writes: [], texts: new Map(), wrote: 0, soon: 0 })); return k; };
-/** (the first letter says whether it only puts lost changes back) */
-const newMark = (again: boolean) => (again ? "\r" : " ") + Array.from(crypto.getRandomValues(new Uint8Array(MARK - 1)), (n) => KINDS[n & 3]).join("");
+/** (the first letter says whether it only puts lost changes back.) Never one of `not`, those the record has or
+ *  had: a write with such a mark, lost to another tab's, would look as if it were stored, and its words be gone with no
+ *  word; or what was sent would be put back. */
+function newMark(again: boolean, not: string[]): string {
+  const taken = new Set(not.map((m) => m.slice(1)));
+  for (;;) {
+    const mark = Array.from(crypto.getRandomValues(new Uint8Array(MARK - 1)), (n) => KINDS[n & 3]).join("");
+    if (!taken.has(mark)) return (again ? "\r" : " ") + mark;
+  }
+}
+/** The last marks this tab wrote or was told of, also of a record since taken out. */
+let seen: string[] = [];
+const saw = (l: string[]) => { seen = [...new Set([...l, ...seen])].slice(0, 4 * MARKS); };
 /** What a record without marks is known by: two tabs that start from the same one know it. */
 function markOf(text: string | null): string {
   let a = 0x811c9dc5, b = 0x9e3779b9, out = "\n";
@@ -45,7 +56,8 @@ const marksNow = (k: Kept, text: string | null) => (text === null && k.own === n
 export function writeKept(key: string, json: string, lost?: string[]) {
   const k = of(key), base = localStorage.getItem(key), had = marksNow(k, base), from = [...(lost ?? []), ...(had.length ? had : [markOf(base)])].slice(0, MARKS - 1);
   if (!had.length && (k.own !== undefined || k.heard !== undefined)) k.writes = [];
-  const mark = newMark(!!lost), text = json + mark + from.join("");
+  const mark = newMark(!!lost, [...from, ...seen]), text = json + mark + from.join("");
+  saw([mark, ...from]);
   k.wrote = Date.now();
   k.gone = undefined;
   try {
@@ -85,6 +97,7 @@ export function follow(keys: string[], after: () => void) {
     k.heard = e.newValue;
     k.soon ||= window.setTimeout(() => { k.soon = 0; mend(key); after(); }, 60);
     if (!m.length) { k.writes = []; k.gone = undefined; return; }
+    saw(m);
     k.texts.set(m[0], e.newValue);
     if (Date.now() - k.wrote > RACE_MS) return k.texts.clear();
     // (what it changed, by the version it was made from: the one it replaced may be another)
@@ -92,4 +105,5 @@ export function follow(keys: string[], after: () => void) {
     if (m[0][0] !== "\r" && was !== undefined && !k.writes.some((w) => w.mark === m[0])) note(k, { mark: m[0], from: m.slice(1), changes: changes(was, e.newValue), at: Date.now() });
     recent(k);
   });
+  for (const k of keys) try { saw(marks(localStorage.getItem(k))); } catch {}
 }

@@ -5,7 +5,8 @@
 // was sent, or changed by one who had it, never comes back; what was typed last is in the tab it was typed in, and there
 // after a reload unless the box said it wouldn't be.
 //   bun web/agents/test-agents-drafts-random.mjs [sequences] [first seed]
-const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
+// Every run is the same: what the page takes from chance and the clock is made from the seed (CHANCE=n: made otherwise).
+const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), CHANCE = +(process.env.CHANCE ?? 0), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
 const STUBS = {
   "./session": `export const chatStore = T.chatStore, state = T.state, current = () => ({ id: T.state.current });`,
@@ -24,12 +25,21 @@ const out = await Bun.build({
 });
 if (!out.success) { console.log("FAIL the drafts' module builds", out.logs.join("\n")); process.exit(1); }
 const code = await out.outputs[0].text(), tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
+const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", "crypto", "Date", "Math", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
 
 const CHATS = ["a", "b", "c"], tokens = (t) => t.match(/v\d+/g) ?? [], key = (t) => tokens(t).join();
 async function run(seed) {
   let s = seed * 2654435761 >>> 0;
   const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  // (chance in the page itself (a tab's name, the marks of what it writes) and its clock come from the seed too, apart
+  //  from the steps' own; another CHANCE: other names, marks and times for the same steps)
+  const chance = (n) => { let x = (Math.imul(seed, 1597334677) ^ Math.imul(CHANCE * 8 + n, 0x5851f42d)) >>> 0; return () => { x = (x + 0x6d2b79f5) >>> 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const names = chance(1), marks = chance(2), passes = chance(3);
+  let time = Date.UTC(2026, 0, 1);
+  // (now and then a mark drawn is one the tab has met in what it read or was told of. One it never met, or that another tab
+  //  draws in the same moment, comes up again once in millions, and nothing here could tell)
+  const met = (T, x) => { const end = /[ \t\n\r]*$/.exec(x ?? "")[0]; for (let i = end.length; i >= 12; i -= 12) T.met.add(end.slice(i - 11, i)); return x; };
+  const its = (T) => [{ getRandomValues: (a) => { const l = [...T.met], old = l.length && marks() < 0.2 ? l[Math.floor(marks() * l.length)] : null; for (let i = 0; i < a.length; i++) a[i] = old ? " \t\n\r".indexOf(old[i]) : Math.floor(marks() * 256); return a; } }, { now: () => (time += passes() < 0.05 ? 1 : 0) }, Object.assign(Object.create(Math), { random: names })];
   const pick = (l) => l[Math.floor(rnd() * l.length)], log = [], store = new Map(), locks = new Set(), tabs = [];
   let v = 0, clock = 0;
   /** (events for the other tabs, each tab's in order, given to it at once or some steps later) */
@@ -38,16 +48,16 @@ async function run(seed) {
   // (what a tab was told comes before its timers, as in a browser, where it reads another tab's change no sooner than that)
   const due = async (T, told = true) => { for (let i = 0; i < 20 && T.timers.size; i++) { if (told) await hear(T); const [k, f] = [...T.timers][0]; T.timers.delete(k); f(); await tick(); } };
   const start = async (T, chat) => {
-    Object.assign(T, { open: true, inbox: [], timers: new Map(), on: new Map(), chatStore: { storedIds: () => new Set(CHATS), save() {} }, state: { current: chat, threads: CHATS.map((id) => ({ id })) }, editor: { value: "" }, held: [], said: null, session: T.session ?? new Map() });
+    Object.assign(T, { open: true, inbox: [], timers: new Map(), on: new Map(), chatStore: { storedIds: () => new Set(CHATS), save() {} }, state: { current: chat, threads: CHATS.map((id) => ({ id })) }, editor: { value: "" }, held: [], said: null, met: new Set(), session: T.session ?? new Map() });
     const own = [];
-    const local = { getItem: (k) => (T.stale?.has(k) ? T.stale.get(k) : store.get(k)) ?? null, setItem(k, x) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (oldValue !== x) { store.set(k, x); tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: x }))); } }, removeItem(k) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (store.delete(k)) tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: null }))); } };
+    const local = { getItem: (k) => met(T, (T.stale?.has(k) ? T.stale.get(k) : store.get(k)) ?? null), setItem(k, x) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (oldValue !== x) { store.set(k, x); tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: met(o, x) }))); } }, removeItem(k) { T.stale?.delete(k); const oldValue = store.get(k) ?? null; if (store.delete(k)) tell(T, (o) => o.on.get("storage")?.forEach((f) => f({ key: k, oldValue, newValue: null }))); } };
     const setT = (f) => { T.timers.set(++clock, f); return clock; }, clearT = (k) => T.timers.delete(k);
     const win = { addEventListener: (k, f) => T.on.set(k, [...(T.on.get(k) ?? []), f]), setTimeout: setT, clearTimeout: clearT, setInterval: () => 0 };
     const nav = { locks: { request: (name, f) => { locks.add(name); own.push(name); return Promise.resolve(f()).finally(() => locks.delete(name)); }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } };
     const doc = { createElement: () => ({ style: {}, setAttribute() {}, set textContent(x) { T.said = x; }, get textContent() { return T.said; } }), querySelector: () => null };
     class Channel { constructor() { T.chan = this; } postMessage(data) { const c = structuredClone(data); tell(T, (o) => o.chan?.onmessage?.({ data: c })); } close() {} }
     T.locks = own;
-    T.m = make({ __tab: T }, win, local, { getItem: (k) => T.session.get(k) ?? null, setItem: (k, x) => T.session.set(k, x), removeItem: (k) => T.session.delete(k) }, nav, doc, Channel, setT, clearT);
+    T.m = make({ __tab: T }, win, local, { getItem: (k) => T.session.get(k) ?? null, setItem: (k, x) => T.session.set(k, x), removeItem: (k) => T.session.delete(k) }, nav, doc, Channel, setT, clearT, ...its(T));
     T.m.showDraft(); await tick();
   };
   const leave = (T) => { T.m.flushDrafts(); T.on.get("pagehide")?.forEach((f) => f({})); T.open = false; for (const l of T.locks) locks.delete(l); };
@@ -57,7 +67,7 @@ async function run(seed) {
   // (a text there was no room for, which the box says: the last copy that had stays stored, and is back after a reload)
   const before = new Map(), isStored = (c, k) => [JSON.parse(store.get("drafts") ?? "{}")[c] ?? "", ...JSON.parse(store.get("early") ?? "[]").filter((e) => e.chat === c).map((e) => e.text)].some((t) => k.split(",").every((x) => tokens(t).includes(x)));
   const at = (T) => T.state.current, box = (T) => T.editor.value;
-  const fail = (why, T) => { throw new Error(`seed ${seed}: ${why}\n  ${log.join("\n  ")}\n  box of ${T.name} in ${at(T)}: ${key(box(T)) || "empty"} (${box(T).length}); stored: ${Object.entries(JSON.parse(store.get("drafts") ?? "{}")).map(([k, t]) => `${k || "marks"}=${typeof t === "string" ? key(t) + ":" + t.length : JSON.stringify(t)}`).join(" ")}; beside: ${JSON.parse(store.get("early") ?? "[]").map((e) => e.chat + "=" + key(e.text)).join(" ")}`); };
+  const fail = (why, T) => { throw new Error(`seed ${seed}${CHANCE ? `, CHANCE=${CHANCE}` : ""}: ${why}\n  ${log.join("\n  ")}\n  box of ${T.name} in ${at(T)}: ${key(box(T)) || "empty"} (${box(T).length}); stored: ${Object.entries(JSON.parse(store.get("drafts") ?? "{}")).map(([k, t]) => `${k || "marks"}=${typeof t === "string" ? key(t) + ":" + t.length : JSON.stringify(t)}`).join(" ")}; beside: ${JSON.parse(store.get("early") ?? "[]").map((e) => e.chat + "=" + key(e.text)).join(" ")}`); };
   const seen = (T, must) => {
     const c = at(T), k = tokens(box(T)), live = new Set([...alive[c]].flatMap((x) => [x, ...(isStored(c, x) ? [] : before.get(x) ?? [])]).flatMap((x) => x.split(",")));
     for (const x of k) if (!live.has(x)) fail(`${x} came back in ${T.name}, sent or changed before`, T);
