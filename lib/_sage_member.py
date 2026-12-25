@@ -281,8 +281,12 @@ def polynomial_member(R, x, B=None):
         if _is_a(_one(B), _NUMBER_FIELD) and not _has_embedding(B):
             return False
         if p:
-            q = _rational(x) if several else None
-            return q is not None and q.denominator() == 1 and q.numerator() % p == 0
+            if not _is_a(_one(R), _SEVERAL):
+                return False
+            try:
+                return not R(x)  # (Sage: only what is 0 there, as 5*x in GF(5)['x,y'])
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                return False
         try:
             if several or R.ngens() != 1:
                 return _all_in(R(x).coefficients(), B) and bool(R(x) == x)
@@ -653,6 +657,8 @@ def fraction_member(F, x):
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             pass  # (or a number of the ring: pi in Frac(RR['x,y']))
+    if q and getattr(parent_of(x), "_symbolic_ring", False):
+        return False
     return polynomial_member(R, x, B)
 
 

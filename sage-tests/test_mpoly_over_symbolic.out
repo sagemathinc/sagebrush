@@ -1,0 +1,256 @@
+x + y | x + y
+x + y | (x + y)*u
+x + y | u + x + y
+x + y | u - x - y
+x + y | (x + y)*u + v
+x + y | u + (x + y)*v
+x + y | (-x - y)*u*v + x + y
+-x | -x
+-x | (-x)*u
+-x | u - x
+-x | u + x
+-x | (-x)*u + v
+-x | u + (-x)*v
+-x | x*u*v - x
+-x + y | -x + y
+-x + y | (-x + y)*u
+-x + y | u - x + y
+-x + y | u + x - y
+-x + y | (-x + y)*u + v
+-x + y | u + (-x + y)*v
+-x + y | (x - y)*u*v - x + y
+x - y | x - y
+x - y | (x - y)*u
+x - y | u + x - y
+x - y | u - x + y
+x - y | (x - y)*u + v
+x - y | u + (x - y)*v
+x - y | (-x + y)*u*v + x - y
+-x - y | -x - y
+-x - y | (-x - y)*u
+-x - y | u - x - y
+-x - y | u + x + y
+-x - y | (-x - y)*u + v
+-x - y | u + (-x - y)*v
+-x - y | (x + y)*u*v - x - y
+x*y + 1 | x*y + 1
+x*y + 1 | (x*y + 1)*u
+x*y + 1 | u + x*y + 1
+x*y + 1 | u - x*y - 1
+x*y + 1 | (x*y + 1)*u + v
+x*y + 1 | u + (x*y + 1)*v
+x*y + 1 | (-x*y - 1)*u*v + x*y + 1
+-x*y | -x*y
+-x*y | (-x*y)*u
+-x*y | u - x*y
+-x*y | u + x*y
+-x*y | (-x*y)*u + v
+-x*y | u + (-x*y)*v
+-x*y | x*y*u*v - x*y
+-1 | -1
+-1 | -u
+-1 | u - 1
+-1 | u + 1
+-1 | -u + v
+-1 | u - v
+-1 | u*v - 1
+-2 | -2
+-2 | (-2)*u
+-2 | u - 2
+-2 | u + 2
+-2 | (-2)*u + v
+-2 | u + (-2)*v
+-2 | 2*u*v - 2
+pi - 1 | pi - 1
+pi - 1 | (pi - 1)*u
+pi - 1 | u + pi - 1
+pi - 1 | u - pi + 1
+pi - 1 | (pi - 1)*u + v
+pi - 1 | u + (pi - 1)*v
+pi - 1 | (-pi + 1)*u*v + pi - 1
+-pi + 1 | -pi + 1
+-pi + 1 | (-pi + 1)*u
+-pi + 1 | u - pi + 1
+-pi + 1 | u + pi - 1
+-pi + 1 | (-pi + 1)*u + v
+-pi + 1 | u + (-pi + 1)*v
+-pi + 1 | (pi - 1)*u*v - pi + 1
+x == y | 0
+x == y | 0
+x == y | u
+x == y | u
+x == y | v
+x == y | u
+x == y | 0
+-x - 1 | -x - 1
+-x - 1 | (-x - 1)*u
+-x - 1 | u - x - 1
+-x - 1 | u + x + 1
+-x - 1 | (-x - 1)*u + v
+-x - 1 | u + (-x - 1)*v
+-x - 1 | (x + 1)*u*v - x - 1
+(x + 2)*(x + 1) | (x + 2)*(x + 1)
+(x + 2)*(x + 1) | ((x + 2)*(x + 1))*u
+(x + 2)*(x + 1) | u + (x + 2)*(x + 1)
+(x + 2)*(x + 1) | u - (x + 2)*(x + 1)
+(x + 2)*(x + 1) | ((x + 2)*(x + 1))*u + v
+(x + 2)*(x + 1) | u + ((x + 2)*(x + 1))*v
+(x + 2)*(x + 1) | (-(x + 2)*(x + 1))*u*v + (x + 2)*(x + 1)
+(x + 1)/(x + 2) | (x + 1)/(x + 2)
+(x + 1)/(x + 2) | ((x + 1)/(x + 2))*u
+(x + 1)/(x + 2) | u + (x + 1)/(x + 2)
+(x + 1)/(x + 2) | u - (x + 1)/(x + 2)
+(x + 1)/(x + 2) | ((x + 1)/(x + 2))*u + v
+(x + 1)/(x + 2) | u + ((x + 1)/(x + 2))*v
+(x + 1)/(x + 2) | (-(x + 1)/(x + 2))*u*v + (x + 1)/(x + 2)
+-(x + 1)*y | -(x + 1)*y
+-(x + 1)*y | (-(x + 1)*y)*u
+-(x + 1)*y | u - (x + 1)*y
+-(x + 1)*y | u + (x + 1)*y
+-(x + 1)*y | (-(x + 1)*y)*u + v
+-(x + 1)*y | u + (-(x + 1)*y)*v
+-(x + 1)*y | ((x + 1)*y)*u*v - (x + 1)*y
+x^2 | x^2
+x^2 | x^2*u
+x^2 | u + x^2
+x^2 | u - x^2
+x^2 | x^2*u + v
+x^2 | u + x^2*v
+x^2 | (-x^2)*u*v + x^2
+-x^2 + 1 | -x^2 + 1
+-x^2 + 1 | (-x^2 + 1)*u
+-x^2 + 1 | u - x^2 + 1
+-x^2 + 1 | u + x^2 - 1
+-x^2 + 1 | (-x^2 + 1)*u + v
+-x^2 + 1 | u + (-x^2 + 1)*v
+-x^2 + 1 | (x^2 - 1)*u*v - x^2 + 1
+sqrt(2) | sqrt(2)
+sqrt(2) | sqrt(2)*u
+sqrt(2) | u + sqrt(2)
+sqrt(2) | u - sqrt(2)
+sqrt(2) | sqrt(2)*u + v
+sqrt(2) | u + sqrt(2)*v
+sqrt(2) | (-sqrt(2))*u*v + sqrt(2)
+-sqrt(2) | -sqrt(2)
+-sqrt(2) | (-sqrt(2))*u
+-sqrt(2) | u - sqrt(2)
+-sqrt(2) | u + sqrt(2)
+-sqrt(2) | (-sqrt(2))*u + v
+-sqrt(2) | u + (-sqrt(2))*v
+-sqrt(2) | sqrt(2)*u*v - sqrt(2)
+I | I
+I | I*u
+I | u + I
+I | u - I
+I | I*u + v
+I | u + I*v
+I | (-I)*u*v + I
+-I | -I
+-I | (-I)*u
+-I | u - I
+-I | u + I
+-I | (-I)*u + v
+-I | u + (-I)*v
+-I | I*u*v - I
+I + 1 | I + 1
+I + 1 | (I + 1)*u
+I + 1 | u + I + 1
+I + 1 | u - I - 1
+I + 1 | (I + 1)*u + v
+I + 1 | u + (I + 1)*v
+I + 1 | (-I - 1)*u*v + I + 1
+0.500000000000000 | 0.500000000000000
+0.500000000000000 | 0.500000000000000*u
+0.500000000000000 | u + 0.500000000000000
+0.500000000000000 | u - 0.500000000000000
+0.500000000000000 | 0.500000000000000*u + v
+0.500000000000000 | u + 0.500000000000000*v
+0.500000000000000 | (-0.500000000000000)*u*v + 0.500000000000000
+-0.500000000000000 | -0.500000000000000
+-0.500000000000000 | (-0.500000000000000)*u
+-0.500000000000000 | u - 0.500000000000000
+-0.500000000000000 | u + 0.500000000000000
+-0.500000000000000 | (-0.500000000000000)*u + v
+-0.500000000000000 | u + (-0.500000000000000)*v
+-0.500000000000000 | 0.500000000000000*u*v - 0.500000000000000
+1/x | 1/x
+1/x | 1/x*u
+1/x | u + 1/x
+1/x | u - 1/x
+1/x | 1/x*u + v
+1/x | u + 1/x*v
+1/x | (-1/x)*u*v + 1/x
+-1/x | -1/x
+-1/x | (-1/x)*u
+-1/x | u - 1/x
+-1/x | u + 1/x
+-1/x | (-1/x)*u + v
+-1/x | u + (-1/x)*v
+-1/x | 1/x*u*v - 1/x
+e^(-x) | e^(-x)
+e^(-x) | (e^(-x))*u
+e^(-x) | u + e^(-x)
+e^(-x) | u - e^(-x)
+e^(-x) | (e^(-x))*u + v
+e^(-x) | u + (e^(-x))*v
+e^(-x) | (-e^(-x))*u*v + e^(-x)
+x^(y + 1) | x^(y + 1)
+x^(y + 1) | (x^(y + 1))*u
+x^(y + 1) | u + x^(y + 1)
+x^(y + 1) | u - x^(y + 1)
+x^(y + 1) | (x^(y + 1))*u + v
+x^(y + 1) | u + (x^(y + 1))*v
+x^(y + 1) | (-x^(y + 1))*u*v + x^(y + 1)
+x,y x | x True 0 x x True | x + x True x*x 1 (False, False) [x, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y pi*x | pi*x True 0 pi*x pi*x True | x + pi*x True pi*x*x 1 (False, False) [pi*x, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x + y | x + y True 0 x + y x + y True | x + x + y True (x + y)*x 1 (False, False) [x + y, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x*y + 1 | x*y + 1 True 0 x*y + 1 x*y + 1 True | x + x*y + 1 True (x*y + 1)*x 1 (False, False) [x*y + 1, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y z | z True 0 z z True | x + z True z*x 1 (False, False) [z, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y sin(x) | sin(x) True 0 sin(x) sin(x) True | x + sin(x) True sin(x)*x 1 (False, False) [sin(x), 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y 1/x | 1/x True 0 1/x 1/x True | x + 1/x True 1/x*x 1 (False, False) [1/x, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x^2 | x^2 True 0 x^2 x^2 True | x + x^2 True x^2*x 1 (False, False) [x^2, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x^z | x^z True 0 x^z x^z True | x + x^z True x^z*x 1 (False, False) [x^z, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y 2 | 2 True 0 2 2 True | x + 2 True 2*x 1 (False, False) [2, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x == 1 | 0 True -1 0 0 True | x True 0 -1 (False, False) [1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y x < 1 | 0 True -1 0 0 True | x True 0 -1 (False, False) [1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y 0.500000000000000*x | 0.500000000000000*x True 0 0.500000000000000*x 0.500000000000000*x True | x + 0.500000000000000*x True 0.500000000000000*x*x 1 (False, False) [0.500000000000000*x, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+x,y 1/3 | 1/3 True 0 1/3 1/3 True | x + 1/3 True 1/3*x 1 (False, False) [1/3, 1] Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+y,z x | x True 0 x x True | y + x True x*y 1 (False, False) [x, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z pi*x | pi*x True 0 pi*x pi*x True | y + pi*x True pi*x*y 1 (False, False) [pi*x, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x + y | x + y True 0 x + y x + y True | y + x + y True (x + y)*y 1 (False, False) [x + y, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x*y + 1 | x*y + 1 True 0 x*y + 1 x*y + 1 True | y + x*y + 1 True (x*y + 1)*y 1 (False, False) [x*y + 1, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z z | z True 0 z z True | y + z True z*y 1 (False, False) [z, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z sin(x) | sin(x) True 0 sin(x) sin(x) True | y + sin(x) True sin(x)*y 1 (False, False) [sin(x), 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z 1/x | 1/x True 0 1/x 1/x True | y + 1/x True 1/x*y 1 (False, False) [1/x, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x^2 | x^2 True 0 x^2 x^2 True | y + x^2 True x^2*y 1 (False, False) [x^2, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x^z | x^z True 0 x^z x^z True | y + x^z True x^z*y 1 (False, False) [x^z, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z 2 | 2 True 0 2 2 True | y + 2 True 2*y 1 (False, False) [2, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x == 1 | 0 True -1 0 0 True | y True 0 -1 (False, False) [1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z x < 1 | 0 True -1 0 0 True | y True 0 -1 (False, False) [1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z 0.500000000000000*x | 0.500000000000000*x True 0 0.500000000000000*x 0.500000000000000*x True | y + 0.500000000000000*x True 0.500000000000000*x*y 1 (False, False) [0.500000000000000*x, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+y,z 1/3 | 1/3 True 0 1/3 1/3 True | y + 1/3 True 1/3*y 1 (False, False) [1/3, 1] Fraction Field of Multivariate Polynomial Ring in y, z over Symbolic Ring
+'x^2/3 # test' 2*x^2
+'x^2/3 # test' 1/3*x^2
+'x # y\n' x
+'x # y\n' x
+'# x' TypeError
+'# x' TypeError
+'(x # a\n + y)' x + y
+'(x # a\n + y)' x + y
+'x + 1 #' x + 1
+'x + 1 #' x + 1
+Ring of integers modulo 6 x == 1.20000000000000*y TypeError
+Ring of integers modulo 6 x == 2.00000000000000*y x + 4*y
+Ring of integers modulo 6 1.20000000000000*y TypeError
+Ring of integers modulo 6 2.00000000000000*y 2*y
+Ring of integers modulo 6 x == 0.500000000000000 TypeError
+Ring of integers modulo 4 x == 1.20000000000000*y TypeError
+Ring of integers modulo 4 x == 2.00000000000000*y x + 2*y
+Ring of integers modulo 4 1.20000000000000*y TypeError
+Ring of integers modulo 4 2.00000000000000*y 2*y
+Ring of integers modulo 4 x == 0.500000000000000 TypeError
+Finite Field of size 5 x == 1.20000000000000*y TypeError
+Finite Field of size 5 x == 2.00000000000000*y x - 2*y
+Finite Field of size 5 1.20000000000000*y TypeError
+Finite Field of size 5 2.00000000000000*y 2*y
+Finite Field of size 5 x == 0.500000000000000 TypeError

@@ -333,10 +333,20 @@ def _compare(f, g):
     leading one in the generator only (it has a < a + 1 and a + 1 < a); here
     the next ones decide.  Residues have signs, so 0 < 3*x < 4*x < 0 over
     GF(7), as in Sage."""
-    from _sage_mpoly import _ring_kind
+    from _sage_mpoly import _ring_kind, _sa
     R = f._ring
     dom, key = R._dom, R._key
     kind = "mod" if dom.p is not None else "QQ" if not dom.generic else _ring_kind(dom.base)
+    if R._base is _sa().SR:
+        # (term by term, as Sage: two coefficients that are not known to differ in this order, x and y, decide nothing)
+        for (d, a), (e, b) in zip(f._cmp_key(), g._cmp_key()):
+            if d != e:
+                return 1 if d > e else -1
+            if bool(a < b):
+                return -1
+            if bool(a > b):
+                return 1
+        return (len(f._d) > len(g._d)) - (len(f._d) < len(g._d))
     if kind not in ("mod", "QQ", "ff", "nf"):
         a, b = f._cmp_key(), g._cmp_key()
         return (a > b) - (a < b)
