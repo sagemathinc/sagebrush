@@ -99,3 +99,9 @@ end
 % fractional powers with eigenvalues near the cut: a double one at -4-0.25i, a normal matrix's pair, a pair beside a double -1
 C = {[2 4; -9 -10] - 0.25i*eye(2), [-1 8e-15; -8e-15 -1], blkdiag([0 1; -1 -2], [-1 0.05; -0.05 -1])};
 for k = 1:3, P = C{k}^0.5; show([round(real(trace(P))*1e4) round(imag(trace(P))*1e4)]); show(norm(P*P - C{k}) < 1e-9); end
+% a double -1 beside -1-1/128 (its pair is further apart than a double one's alone), a reflection with sensitive eigenvalues
+% -1 and 1, and its conjugate: powers, sqrtm and logm have the angle pi, by A = X^2 = expm(L) and the traces of the exact X, L
+r = 1 + 1/128; C = {[0 0 -r; 1 0 -(1+2*r); 0 1 -(2+r)], [-1-24i 24; 24-2i 1+24i], [-1+24i 24; 24+2i 1-24i]};
+warning('off', 'all');
+for k = 1:3, A = C{k}; P = {A^0.5, sqrtm(A), logm(A)}; show([norm(P{1}^2 - A) norm(P{2}^2 - A) norm(expm(P{3}) - A)] < 1e-9 * norm(A)); show(round(1e4 * [imag(trace(P{1})) imag(trace(P{2})) imag(trace(P{3}))])); end
+warning('on', 'all');

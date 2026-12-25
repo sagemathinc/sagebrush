@@ -1729,57 +1729,70 @@ def _eig_basis(A):
     return w, V, W
 
 
-def _rounding_moves(A, w, V, W):
-    """how far rounding may have moved each of A's computed eigenvalues w (V the eigenvectors, W their inverse or None),
-    the smaller of two estimates. To first order it is c n eps |W| |A| |V| (on its diagonal), c growing with the
-    eigenvalue's condition number |W| |V|: 2 for a normal matrix, whose [-1 8e-15; -8e-15 -1] has a pair off the axis
-    (random matrices with a double eigenvalue stay under it). That is no bound where eigenvectors are nearly dependent:
-    an m-fold eigenvalue moves by about |A| eps^(1/m), and then m of the computed ones are that near each other"""
-    eps = 2.220446049250313e-16
-    n = w.shape[0]
-    top = float(np.max(np.abs(A)))
-    size = top * float(np.sqrt(np.sum((np.abs(A) / top) ** 2)))
-    apart = np.abs(w.reshape((-1, 1)) - w.reshape((1, -1)))
-    most = np.zeros(n)
-    for m in range(1, n + 1):
-        d = (4 * n * eps) ** (1.0 / m) * size
-        most = np.where(np.sum(apart <= 2 * d, axis=1) >= m, d, most)
-    if W is None or not np.all(np.isfinite(W)):
-        return most
-    cond = np.sum(np.abs(W) * np.abs(V.T), axis=1)
-    first = np.minimum(2 * cond, 50.0) * n * eps * np.sum(np.abs(W) * ((np.abs(A) @ np.abs(V)).T), axis=1)
-    return np.minimum(first, most)
+def _evened(A):
+    """D^-1 A D for the diagonal D of powers of 2 that evens out the sizes of A's rows and columns (LAPACK's balancing,
+    which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
+    n = A.shape[0]
+    A = np.array(A)
+    out = 1.0 - np.eye(n)
+    for _ in range(40):
+        size = np.abs(A) * out
+        c, r = np.sum(size, axis=0), np.sum(size, axis=1)
+        d = np.where((c > 0) & (r > 0), np.round(np.log2(np.where(r > 0, r, 1.0) / np.where(c > 0, c, 1.0)) / 2), 0.0)
+        if not np.any(d):
+            break
+        # (one row and column at a time: the largest)
+        k = int(np.argmax(np.abs(d)))
+        A[:, k] = A[:, k] * 2.0 ** float(d[k])
+        A[k, :] = A[k, :] * 2.0 ** -float(d[k])
+    return A
 
 
-def _cut_turn(A, w, V, W):
-    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding (_rounding_moves) may
-    leave a negative eigenvalue just under the axis, and a double one at -4 as a pair about it, whose logarithms are
-    2 pi i apart. Those that can't be told from negative ones have the angle pi, as negative numbers do: w with them on
-    the axis, and the angle t to turn the cut by so that it passes under all of them (0 where none is under it). A
-    triangular A's eigenvalues are its diagonal, as given"""
+def _from_axis(B, z):
+    """whether rounding may have moved the eigenvalue z of B (_evened) there from the real axis. A number is an eigenvalue
+    of a matrix within e of B where B - x I's least singular value is at most e, however sensitive the eigenvalue: so for
+    z's real part, and halfway to it (else the real part is only another eigenvalue: -1 for the pair -1+-0.05i beside
+    a -1). e is 2 n eps |B|; what eig moves stays under half that"""
+    n = B.shape[0]
+    e = 2 * n * 2.220446049250313e-16 * float(np.sqrt(np.sum(np.abs(B) ** 2)))
+    return all(_svals(B - x * np.eye(n))[-1] <= e for x in (z.real, complex(z.real, z.imag / 2)))
+
+
+def _cut_turn(A, w, exact=None):
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis: rounding may leave a negative
+    eigenvalue just under the axis, and a double one at -4 as a pair about it, whose logarithms are 2 pi i apart. Those
+    that can't be told from negative ones have the angle pi, as negative numbers do: w with them on the axis, and the
+    angle t to turn the cut by so that it passes under all of them (0 where none is under it). That is decided for
+    eig's eigenvalues: the ones nearest to w's, given as exact where w are the less accurate ones of the Schur form,
+    computed without balancing. A triangular A's eigenvalues are its diagonal, as given"""
     import _matlab_matfun as mn
     w = np.array(w, dtype=np.complex128)
-    n = w.shape[0]
     if mn._tri_perm(A) is not None:
         return w, 0.0
-    size = np.abs(w)
-    move = _rounding_moves(A, w, V, W)
+    exact = w if exact is None else exact
+    B = None
+    known = {}
     near = 0.0
     rest = _math.pi
     turned = False
-    for k in range(n):
+    for k in range(w.shape[0]):
         z = complex(w[k])
-        if not z.real < 0:
-            if z.imag < 0:
-                rest = min(rest, _cmath.phase(z) + _math.pi)
-            continue
-        off = abs(z.imag) / size[k]
-        if off <= 0.1 and abs(z.imag) <= move[k]:
-            w[k] = z.real
-            near = max(near, off, min(2 * move[k] / size[k], 0.1))
-            turned = True
-        elif z.imag < 0:
-            rest = min(rest, off)
+        e = complex(exact[int(np.argmin(np.abs(exact - z)))])
+        if e.real < 0 and abs(e.imag) <= 0.1 * abs(e):
+            if e.imag != 0 and e not in known:
+                if B is None:
+                    B = _evened(A)
+                known[e] = _from_axis(B, e)
+                if A.dtype.kind != "c":
+                    known[e.conjugate()] = known[e]
+            if e.imag == 0 or known[e]:
+                w[k] = -abs(z)
+                if z.imag < 0:
+                    near = max(near, _cmath.phase(z) + _math.pi)
+                turned = True
+                continue
+        if z.imag < 0:
+            rest = min(rest, _cmath.phase(z) + _math.pi)
     if not turned:
         return w, 0.0
     if near >= rest:
@@ -1799,7 +1812,7 @@ def _frac_power(A, p):
     if basis is not None:
         w, V, W = basis
         if w.shape[0]:
-            w, _ = _cut_turn(A, w, V, W)
+            w, _ = _cut_turn(A, w)
         with np.errstate(all="ignore"):
             d = w ** p
         if not np.all(np.isfinite(d)):

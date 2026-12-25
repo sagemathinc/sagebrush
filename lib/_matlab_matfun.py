@@ -734,16 +734,13 @@ def _unperm(F, p):
     return np.array(np.array(F[q])[:, q])
 
 
-def _off_cut(A, w, V=None):
+def _off_cut(A, w, exact=None):
     """(w, t) for the branch cut of log and sqrt (_matlab._cut_turn) where rounding left an eigenvalue in the third
-    quadrant, else (w, 0): a double one at -4 comes out as a pair about the axis, whose square roots are 2i and -2i"""
+    quadrant, else (w, 0): a double one at -4 comes out as a pair about the axis, whose square roots are 2i and -2i. exact: eig's eigenvalues, if known"""
     w = np.asarray(w, dtype=np.complex128)
     if not np.any((np.real(w) < 0) & (np.imag(w) < 0)):
         return w, 0.0
-    if V is None:
-        w, V = np.linalg.eig(A)
-    W = _m._held(_m._solve, V, np.eye(w.shape[0]))[0] if _m._lu_factors(V) is not None else None
-    return _m._cut_turn(A, w, V, W)
+    return _m._cut_turn(A, w, np.linalg.eig(A)[0] if exact is None else exact)
 
 
 def _finish_real(F, A, real):
@@ -774,7 +771,7 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
         w = np.asarray(w).astype(np.complex128)
         V = np.asarray(V).astype(np.complex128)
         if cut and np.all(np.isfinite(w)):
-            w, _t = _off_cut(A, w, V)
+            w, _t = _off_cut(A, w, w)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
     if not cplx and cut and _neg_real(w):
