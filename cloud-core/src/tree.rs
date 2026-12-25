@@ -298,6 +298,38 @@ impl Repo {
         self.bytes(n.size, &n.content, fetch, &mut cache).await
     }
 
+    // Whether the snapshot has a file at `path` with exactly these bytes: its chunk list is that of `bytes`, cut where
+    // it says. No data pack is fetched, and nothing there is an answer (false), not an error.
+    pub async fn holds(
+        &self,
+        id: &str,
+        path: &str,
+        bytes: &[u8],
+        fetch: &mut impl Fetch,
+    ) -> Result<bool> {
+        check(path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let tree = self.dir(id, dir, fetch, &mut Cache::default()).await?;
+        let Some(n) = tree.get(name) else {
+            return Ok(false);
+        };
+        if n.kind != "file" || n.size != bytes.len() as u64 {
+            return Ok(false);
+        }
+        let mut rest = bytes;
+        for id in n.content.iter().flatten() {
+            let len = self.index.plain_len(Kind::Data, id)?;
+            let Some((part, after)) = rest.split_at_checked(len) else {
+                return Ok(false);
+            };
+            if crate::hash(part) != *id {
+                return Ok(false);
+            }
+            rest = after;
+        }
+        Ok(rest.is_empty())
+    }
+
     // A file's bytes from its chunk list, each chunk checked, the total exactly its size.
     async fn bytes(
         &self,
