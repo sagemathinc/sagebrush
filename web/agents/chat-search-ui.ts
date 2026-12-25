@@ -91,6 +91,8 @@ export interface FindBarOptions {
   active(e: KeyboardEvent): boolean;
   /** focus back to the chat as the bar closes */
   focusBack?(): void;
+  /** the log is about to be scrolled to a match */
+  going?(): void;
 }
 
 export interface FindBar {
@@ -248,8 +250,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       }
       for (const d of opened) if (!keep.has(d)) { d.open = false; opened.delete(d); }
       if (scroll) {
-        if (cur) scrollToRange(cur, o.log);
-        else { const e = fieldEl(h); if (e) scrollToRange(e, o.log); }
+        const to = cur ?? fieldEl(h);
+        if (to) { o.going?.(); scrollToRange(to, o.log); }
       }
       // (no match drawn to highlight (or no Custom Highlight API): the field is outlined instead)
       if (!cur || !hasHighlights()) { const e = fieldEl(h); if (e) { e.classList.add("sb-find-flash"); flashEl = e; } }

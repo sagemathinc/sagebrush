@@ -14,6 +14,7 @@ import { fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { placeAt, toPlace } from "./read-place";
 import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -67,7 +68,7 @@ export function chatHeld() {
 let taking: Promise<unknown> | null = null;
 /** At the chat's very end (what's drawn in its place may be a pixel or two taller). */
 const atEnd = (l: HTMLElement) => l.scrollHeight - l.scrollTop - l.clientHeight <= 3;
-/** Whether the chat was drawn at its end, and the scroll it then had. */
+/** Whether the chat was drawn at its end or its place in this tab, and the scroll it then had. */
 let ended = false, scrolled = -1;
 /** The chat's drawn in the record's place, at the same scroll. */
 function takeChat() {
@@ -79,7 +80,10 @@ function takeChat() {
   renderThread();
   document.body.classList.remove("first-chat");
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
-  if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
+  if (now) placeAt(at!.dataset.was!, y - top);
+  // (left further up, and gone to its end since: its end; else where it was read in this tab (read-place.ts), or its end)
+  else if (end && was.length && F?.end === undefined) scrollToEnd(true);
+  else toPlace(state.current);
   ended = !now; scrolled = log.scrollTop;
 }
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */

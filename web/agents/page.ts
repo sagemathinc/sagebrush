@@ -78,7 +78,8 @@ import { offerLinuxClaude } from "./page/linux";
 import { followLinuxMay, leaveLinux, onlyAsk, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
@@ -463,6 +464,7 @@ try {
 renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+mountReadPlaces();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -604,8 +606,9 @@ mountLayout();
 {
   // (drawn already, and read since: left where it is)
   const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  keepPlace();
   renderAll();
-  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+  if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them)
