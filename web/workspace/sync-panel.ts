@@ -201,7 +201,8 @@ function style() {
 type DetailsRead = (ns: string) => Promise<[Listed | undefined, Refusal[] | undefined, number?]>;
 /** The notebooks with edits the server hasn't acknowledged (their ids), or `over` when there are too many to count
  * (a seam for tests). */
-export type ReadUnacked = () => Promise<{ ids: string[]; over: boolean }>;
+/** (`place`: where this page's notebooks sync, SyncOwner.docPlace) */
+export type ReadUnacked = (place?: string) => Promise<{ ids: string[]; over: boolean }>;
 /** Records that this device's refusals up to number `n` were looked at (a seam for tests). */
 type MarkSeen = (ns: string, n: number) => Promise<void>;
 export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, opts: { fetch?: Fetch; random?: () => number; after?: (ms: number, f: () => void) => () => void; readDetails?: DetailsRead; markSeen?: MarkSeen; readUnacked?: ReadUnacked } = {}): { dispose: () => void; poll: PanelPoll; refresh: () => void } {
@@ -462,11 +463,17 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       }
       box.replaceChildren(...parts);
       // (notebooks (2c-3), as the sidebar's line reads them too (readNotebooks))
-      const nb = await readNotebooks(owner, readUnacked);
-      if (!current()) return;
-      lastNb = nb;
-      const footEl = sec.querySelector(".sync-foot");
-      if ((unseen || nb) && footEl) footEl.textContent = `Sync is on: ${foot(owner.view().s, Date.now(), unseen, nb)}`;
+      // (read again while notebooks go up after Files is synced: nothing else says when they are done)
+      for (let had = false; ; had = true) {
+        const nb = await readNotebooks(owner, readUnacked);
+        if (!current()) return;
+        lastNb = nb;
+        const footEl = sec.querySelector(".sync-foot");
+        if ((unseen || nb || had) && footEl) footEl.textContent = `Sync is on: ${foot(owner.view().s, Date.now(), unseen, nb)}`;
+        if (owner.view().s.state !== "synced" || !nb?.waiting) return;
+        await new Promise((r) => setTimeout(r, NB_AGAIN_MS));
+        if (!current()) return;
+      }
     } catch {
       if (current()) box.replaceChildren(h("p", { className: "note", textContent: "This browser's sync details can't be read now" }));
     }
@@ -705,6 +712,8 @@ export function sidebarTitle(s: { state: string; reason?: string }): string | un
 /** Notebooks for the foot (2c-3): how many have edits waiting to go up, how many this page's document sync stopped
  * (they won't go up), and whether the waiting ones couldn't be counted (then said without a number). */
 export type Notebooks = { waiting: number; stopped: number; unknown?: boolean };
+/** How soon the notebooks still going up once Files is synced are counted again. */
+export const NB_AGAIN_MS = 3000;
 /** The foot's words for a snapshot (r2 §2.3); while sync is on, the notebooks' (`nb`: edits waiting, said while
  * offline or syncing, and those that can't sync), and how many changes the server refused that nobody has looked at
  * yet, pointing to their list (the panel's "changes the server refused", below the foot). */
@@ -738,8 +747,8 @@ function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMor
   const notSent = hasUnsent(s) ? ` · ${unsentWords(s)}` : "";
   if (s.full) return "too many changes waiting to sync";
   switch (s.state) {
-    // (never "Synced" while a change of this browser hasn't gone up)
-    case "synced": return hasUnsent(s) ? unsentWords(s) : s.lastSynced ? `Synced · ${ago(now - s.lastSynced)}` : "Synced";
+    // (never "Synced" while a change of this browser hasn't gone up, or a notebook's edits: Files is done first)
+    case "synced": return hasUnsent(s) ? unsentWords(s) : nb?.waiting ? `Syncing ${waitingWords(0, nb)}…` : s.lastSynced ? `Synced · ${ago(now - s.lastSynced)}` : "Synced";
     case "syncing": return `Syncing ${waitingWords(n, nb)}`.trimEnd() + "…";
     case "offline": return `Offline: ${waitingWords(n, nb) || `${n} changes`} wait`;
     case "paused": return `Paused: ${s.reason ?? "waiting"}${notSent}`;
@@ -752,29 +761,33 @@ function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMor
 let unackedDb: Promise<IDBDatabase> | null = null;
 let unackedLast: { key: string; ids: string[]; over: boolean } | null = null;
 /** The notebooks' words for the foot (2c-3), for `owner`'s view now: those its document sync stopped, which won't send,
- * and, while offline or syncing, those with edits waiting; the count read never holds the foot back: a failed or too
+ * and, while offline or syncing, or synced on a page that syncs notebooks' contents (`docPlace`), those with edits waiting; the count read never holds the foot back: a failed or too
  * large one says "notebook edits".  Nothing to say: undefined.  Read by the panel's foot and the sidebar's line. */
-export async function readNotebooks(owner: { view(): { s: { state: string } }; stoppedDocs(): string[]; keptDocs?(): Promise<string[]> }, read: ReadUnacked = unackedNotebooks): Promise<Notebooks | undefined> {
+export async function readNotebooks(owner: { view(): { s: { state: string } }; stoppedDocs(): string[]; keptDocs?(): Promise<string[]>; docPlace?(): string | undefined }, read: ReadUnacked = unackedNotebooks): Promise<Notebooks | undefined> {
   const s0 = owner.view().s, stopped = owner.stoppedDocs();
-  if (s0.state !== "offline" && s0.state !== "syncing") return stopped.length ? { waiting: 0, stopped: stopped.length } : undefined;
+  const place = owner.docPlace?.();
+  if (s0.state !== "offline" && s0.state !== "syncing" && !(s0.state === "synced" && place !== undefined)) return stopped.length ? { waiting: 0, stopped: stopped.length } : undefined;
+  const said = (waiting: number) => (s0.state === "synced" && !waiting && !stopped.length ? undefined : { waiting, stopped: stopped.length });
   try {
-    const u = await read();
+    const u = await read(place);
     const halted = new Set([...stopped, ...((await owner.keptDocs?.()) ?? [])]);
-    return u.over ? { waiting: 0, stopped: stopped.length, unknown: true } : { waiting: u.ids.filter((id) => !halted.has(id)).length, stopped: stopped.length };
+    return u.over ? { waiting: 0, stopped: stopped.length, unknown: true } : said(u.ids.filter((id) => !halted.has(id)).length);
   } catch {
     return { waiting: 0, stopped: stopped.length, unknown: true };
   }
 }
 /** The notebooks with edits the server hasn't acknowledged: the debt row read first (cheap), the registry and slots
  * (one transaction) only when it changed since the last count. */
-async function unackedNotebooks(): Promise<{ ids: string[]; over: boolean }> {
+async function unackedNotebooks(place?: string): Promise<{ ids: string[]; over: boolean }> {
   unackedDb ??= openHistoryDb({ onVersionChange: () => { void unackedDb?.then((db) => db.close()); unackedDb = null; } }).catch((e: unknown) => { unackedDb = null; throw e; });
   const db = await unackedDb;
   const d = await readDebt(db);
-  if (!d.count) return { ids: [], over: false };
-  if (unackedLast?.key === `${d.count}:${d.bytes}`) return unackedLast;
-  const r = await unackedDocs(db);
-  unackedLast = { key: `${r.debt.count}:${r.debt.bytes}`, ids: r.ids, over: r.over };
+  // (`n`: raised by what changes the count and leaves the debt as it is, as a notebook that goes again whole)
+  const keyOf = (v: { count: number; bytes: number; n?: number }) => `${v.count}:${v.bytes}:${v.n ?? 0}:${place ?? ""}`;
+  if (!d.count && !d.n && place === undefined) return { ids: [], over: false };
+  if (unackedLast?.key === keyOf(d)) return unackedLast;
+  const r = await unackedDocs(db, { place });
+  unackedLast = { key: keyOf(r.debt), ids: r.ids, over: r.over };
   return unackedLast;
 }
 /** Raises namespace `ns`'s refusals' seen mark to `n` in the workspace database `db`; never lowers it: read and raised in

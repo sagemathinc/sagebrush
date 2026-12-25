@@ -180,7 +180,7 @@ export const DOC_SYNC_RELOAD = "Notebook sync was turned on for this browser, bu
 /** The channel the pages of one workspace use for document sync (a notebook saved here; the switch on here). */
 export const docSyncChannel = (wsName: string) => "sagebrush-docsync:" + wsName;
 type Channel = { postMessage(m: unknown): void; onmessage: ((ev: { data: unknown }) => void) | null };
-type Docs = { kick(id: string, startHere?: boolean): void; kickStarted?(): Promise<void>; stopped?: ReadonlyMap<string, { code: string }> };
+type Docs = { kick(id: string, startHere?: boolean): void; kickStarted?(): Promise<void>; stopped?: ReadonlyMap<string, { code: string }>; absent?: ReadonlySet<string> };
 // (a message on the channel: a notebook saved in some tab (`kick`), one a page asks to have pulled and started here (`pull`:
 // a notebook listed by sync whose history this device hasn't yet), or the switch turned on in some tab (`on`))
 const kickOf = (data: unknown) => { const k = (data as { kick?: unknown } | null)?.kick; return typeof k === "string" ? k : null; };
@@ -265,7 +265,13 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
     // whichever page holds the connection; a pull of one the server doesn't have yet does nothing (unknown_doc))
     mod.DOC_SYNC.pull = (id) => { docs.kick(id, true); try { ch?.postMessage({ pull: id }); } catch {} };
     // (a notebook this page's DocSync stopped (a snapshot start, a chain, an invalid answer): never "still arriving")
-    mod.DOC_SYNC.stoppedOf = (id) => docs.stopped?.get(id) ?? null;
+    // (nor one no device has sent since the account was encrypted: said, and asked for again)
+    mod.DOC_SYNC.stoppedOf = (id) => {
+      const s = docs.stopped?.get(id);
+      if (s || !docs.absent?.has(id)) return s ?? null;
+      mod.DOC_SYNC.pull?.(id);
+      return { code: "plain_doc" };
+    };
     // (another tab's save kicks this DocSync; another tab's switch turned on kicks every notebook started (its reopened
     // notebook's start was told to no one), whichever tab's connection this is)
     if (ch) ch.onmessage = (ev) => {

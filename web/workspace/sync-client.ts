@@ -959,6 +959,7 @@ export class SyncClient {
       console.warn("sync: an end-to-end client was given notebooks' sync without keys: not connected");
     } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
+      place: c.ns,
       reserve: () => ++c.req,
       kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", async (tx) => (await keptOut(tx, c.ns)).has(id)),
       ask: (req, msg) => new Promise((answer) => {

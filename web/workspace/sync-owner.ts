@@ -308,6 +308,8 @@ export class SyncOwner {
     const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
     return s instanceof Map ? [...s.keys()] : [];
   }
+  /** Where this page's notebooks sync (doc-sync.ts DocLink.place: this namespace), while it has document sync, sealed. */
+  docPlace(): string | undefined { return this.opts.docs?.sealed ? this.life?.ns : undefined; }
   /** The notebooks kept off sync here (sync-kept.ts): nothing of theirs waits to be sent. */
   keptDocs(): Promise<string[]> { return keptNow(this.w); }
   /** Whether this page's sync client runs, waiting up to `ms` for one to start (the switch's third condition). */

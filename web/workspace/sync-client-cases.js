@@ -5568,6 +5568,14 @@ async function s5SidebarLine() {
   answer = "fail"; r.failed = await W.readNotebooks(fake, read);
   r.none = await W.readNotebooks({ view: () => ({ s: { state: "synced" } }), stoppedDocs: () => [] }, read);
   check(J(r.offline) === J({ waiting: 2, stopped: 1 }) && J(r.synced) === J({ waiting: 0, stopped: 1 }) && r.syncedReads === 0 && J(r.over) === J({ waiting: 0, stopped: 1, unknown: true }) && J(r.failed) === J({ waiting: 0, stopped: 1, unknown: true }) && r.none === undefined, "readNotebooks: offline counted less the stopped; synced reads nothing, the stopped said; over and failed unknown; nothing to say, none: " + J(r));
+  // (on a page that syncs notebooks' contents, synced is Files alone: the notebooks still going up are read, and said)
+  state = "synced"; answer = { ids: ["n1", "n3"], over: false };
+  let place;
+  const page = { ...fake, docPlace: () => "acct:1" }, read2 = async (p) => { place = p; return answer; };
+  const busy = await W.readNotebooks(page, read2), says = W.sidebarLine({ state: "synced", lastSynced: now }, now, busy);
+  answer = { ids: ["n3"], over: false };
+  const done = W.sidebarLine({ state: "synced", lastSynced: now }, now, await W.readNotebooks(page, read2));
+  check(place === "acct:1" && says === "Syncing edits in 1 notebook… · 1 notebook can't sync" && done === "Synced · just now · 1 notebook can't sync", "sidebar line: Files synced, notebooks still going up: not Synced until they are: " + J([says, done]));
   // (the Files sidebar, mounted: its line reads the owner's view and the notebooks; a stopped notebook is said there)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "e"));

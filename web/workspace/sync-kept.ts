@@ -104,13 +104,14 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   // edit taken back, or a run, left more)
   const hdb = await openHistoryDb();
   try {
-    const [own, synced, { slot }, { cursor }] = await inTx(hdb, "history", "readonly", (tx) => {
+    const [own, synced, { slot, wire }, { cursor }] = await inTx(hdb, "history", "readonly", (tx) => {
       const st = tx.objectStore("history"), count = (a: string, b: string) => req(st.count(IDBKeyRange.bound([a, ""], [b, "\uffff"])));
       return Promise.all([count(e.ref!, e.ref!), count(e.ref! + ":s", e.ref! + ":s\uffff"), readSync(st, e.ref!), readCursor(st, e.ref!)]);
-    }) as [number, number, { slot: any }, { cursor: unknown }];
+    }) as [number, number, { slot: any; wire: unknown }, { cursor: unknown }];
     // (the page's own first save may come after sync is turned on and before this look, and make that root: it is this
-    // browser's alone while its first client has claimed nothing, which comes before any send, and nothing was pulled)
-    const here = !synced || (slot?.gen === 1 && slot.claimed === null && cursor === null);
+    // browser's alone while its first client has claimed nothing, which comes before any send, nothing was pulled, and
+    // it goes as no other document (one that synced before: rows.js goesAs))
+    const here = !synced || (slot?.gen === 1 && slot.claimed === null && cursor === null && !wire);
     return own <= 1 && synced <= 1 && own + synced > 0 && (!first || here);
   } finally { hdb.close(); }
 }

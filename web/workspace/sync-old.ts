@@ -23,7 +23,7 @@ export const SYNC_ONLY_STORES = ["outbox", "syncIndex", "adoptJournal", "pins", 
  * history asks for, is local: a .sbreplay restore wrote it with sync never on (P2b's keepBundle; sync-docs' ruling).
  * RETIRED: letters no longer in FAMILIES that old browsers may still hold.  SIGNAL ∪ LOCAL = FAMILIES ∪ RETIRED,
  * disjoint. */
-export const SIGNAL_FAMILIES = ["l", "m", "s", "k", "c", "o", "x", "z"] as const;
+export const SIGNAL_FAMILIES = ["l", "m", "s", "k", "w", "c", "o", "x", "z"] as const;
 export const LOCAL_FAMILIES = ["j", "p", "r", "g", "a"] as const;
 export const RETIRED_FAMILIES = ["a"] as const;
 /** The rows under the bare SYNC_NB (the registry's nb), by their time's prefix: sync's debt (a signal), and the

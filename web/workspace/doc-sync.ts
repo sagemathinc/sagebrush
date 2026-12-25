@@ -10,18 +10,33 @@
 // binding's owner, then applied in one history transaction under a compare and swap of the cursor (journal-rows.js
 // applyPage), and told to the notebook's history in every tab; the writer then makes the record the merged value
 // (web/notebook/journal.js).  One flight per notebook: a pull and a send of one notebook never overlap here.
-import { applyPage, acked, markSent, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
+//
+// A notebook that goes as another document.  Once an account is end-to-end encrypted, its server refuses every document it
+// synced in the clear, for good (`unknown_doc`, reason `plain_doc`).  Such a notebook goes on as a new document there,
+// whose id is made from its own (docOf), so every tab and device names the same one with nothing chosen or told.  On
+// the device it stays what it was: its id, its history, its record, its place in Files and in the index.
+// - All of its history goes again (journal/rows.js goesAs): a patch as it was made, with its own id and parents, inside a
+//   carrying patch of a client this device has only for that.  So a device's part is the same patches wherever it is sent
+//   from, and two devices that both send it again make one history, never two that would have to be merged: the
+//   document is pulled first, what it has isn't sent, and a patch that comes twice all the same is stored once.
+// - The server sees the carrying patches alone, which name no parent: a patch comes after its parents since each
+//   device sends in the order its history has.
+// - The same is done, under the notebook's own id, when the account's synced data was deleted and sync begins again
+//   (another generation): what the server has now is not what this device had read.
+import { applyPage, acked, carried, carrier, goesAs, markSent, notePlace, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
 // @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
 import { chainStartAt, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
-import { toB64, fromB64, LIMITS } from "../sync-protocol/protocol";
+import { toB64, fromB64, isPatchId, LIMITS } from "../sync-protocol/protocol";
 import { openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
 
 /** What the account connection gives document sync: a request and its answer (an `ack`, a `batches`, or an `error`). */
 export interface DocLink {
   /** the binding's account hash: `owner` on every message, and checked on every answer */
   owner: string;
+  /** where its documents are: the account and its generation (another one after its synced data was deleted) */
+  place?: string;
   /** the next request id (a batch's rows are marked with it before it is sent) */
   reserve(): number;
   /** send `m` as request `req`; resolves its answer (`ack`, `batches` or `error`) */
@@ -31,9 +46,9 @@ export interface DocLink {
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
 export type Stopped = { code: string; detail?: string; at: number };
-/** A notebook synced in the clear before the account's key chain started: the server refuses its id for good. It stops
- * here with this code, whatever asked, everything of it kept in this browser, and nothing asked again; it needs a new
- * document id to sync. (`unknown_doc` without the reason is a document the server doesn't have, or a deleted one.) */
+/** A notebook synced in the clear before the account's key chain started: the server refuses its id for good. It goes on
+ * as another document (above); one that can't stops here with this code, whatever asked, everything of it kept in this
+ * browser, and nothing asked again. (`unknown_doc` without the reason is a document the server doesn't have, or a deleted one.) */
 export const PLAIN_DOC = "plain_doc";
 const plainDoc = (a: Record<string, unknown>) => a.code === "unknown_doc" && (a.detail as { reason?: unknown } | null | undefined)?.reason === PLAIN_DOC;
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
@@ -46,6 +61,22 @@ const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavaila
 export const SEALED_SENDS: ReadonlySet<string> = new Set(["doc_claim", "batch", "pull"]);
 export const SEALED_ANSWERS: ReadonlySet<string> = new Set(["ack", "batches", "error"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
+
+/** The document notebook `id` goes as where its own id is refused for good: the same UUID with the top bit of its version
+ * digit set, which no made id has (a random UUID's is 4, and goes as c).  Null for an id that has no such other form. */
+export function docOf(id: string): string | null {
+  const m = /^([0-9a-f]{8}-[0-9a-f]{4}-)([0-7])([0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(id);
+  return m && m[1] + (parseInt(m[2], 16) | 8).toString(16) + m[3];
+}
+/** The notebook a document of the server's is: docOf's, back. */
+export function notebookOf(doc: string): string {
+  const m = /^([0-9a-f]{8}-[0-9a-f]{4}-)([89a-f])([0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(doc);
+  return m ? m[1] + (parseInt(m[2], 16) & 7).toString(16) + m[3] : doc;
+}
+const placeOf = (link: DocLink) => link.place ?? link.owner;
+/** The times a carrying client's place in the document is asked again without one of its patches going through. */
+const CARRY_TRIES = 5;
+type Wire = { place: string; doc: string; client: string; last: string | null };
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
  * request lost on a socket gone dead is retried this soon, while the account socket's liveness check replaces the
@@ -70,6 +101,9 @@ export class DocSync {
   private pullsOf = "";
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
+  /** the notebooks asked for that aren't here, and that no device has sent since the account was encrypted: what the
+   * server has of them is refused for good, so they wait for a device that has them (one that arrives leaves this) */
+  readonly absent = new Set<string>();
   /** what happened, for tests and the driver: acks, refusals, applied pages */
   readonly events: Record<string, unknown>[] = [];
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
@@ -124,7 +158,7 @@ export class DocSync {
   /** Another device changed `doc` (`changed {owner, doc, head}`): pulled (and started here if it wasn't). */
   changed(m: Record<string, unknown>) {
     if (!this.link || m.owner !== this.link.owner || typeof m.doc !== "string") return;
-    this.kick(m.doc, true);
+    this.kick(this.sealed ? notebookOf(m.doc) : m.doc, true);
   }
   /** A notebook's local patches or the server's head moved: one flight for it, run again if asked meanwhile. */
   kick(id: string, startHere = false) {
@@ -196,6 +230,7 @@ export class DocSync {
     for (let round = 0; round < 64; round++) {
       const js = await readJournal(await this.db(), id);
       if (!js.start || !js.slot) return;
+      if (js.wire) return this.sealed ? this.carry(id, link, conn) : undefined;
       const slot = js.slot, epoch = js.cursor?.epoch ?? 1;
       const rows = (await unsent(await this.db(), id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes })).filter((r: any) => r.gen === slot.gen && r.client === slot.client);
       if (!rows.length) return;
@@ -204,7 +239,11 @@ export class DocSync {
         if (!this.live(id, conn)) return;
         const req = link.reserve();
         const a = await this.ask(link, req, { t: "doc_claim", owner: link.owner, doc: id, epoch, client: slot.client });
-        if (a.t === "error") { this.refused(id, a, conn); return; }
+        if (a.t === "error") {
+          if (await this.asAnother(id, id, a, link, conn)) this.again.add(id);
+          else this.refused(id, a, conn);
+          return;
+        }
         const c = a.claim as { client?: string; fgen?: number; next_cseq?: number } | undefined;
         if (!c || c.client !== slot.client || !Number.isSafeInteger(c.fgen)) return this.stop(id, "invalid", "a claim's answer", conn);
         await this.tx(id, js.start.n, (st) => recordClaim(st, id, { gen: slot.gen, client: slot.client, epoch, fgen: c.fgen }));
@@ -267,7 +306,100 @@ export class DocSync {
         await this.tx(id, js.start.n, (st) => recordClaim(st, id, { gen: slot.gen, client: slot.client, epoch: null, fgen: slot.fgen }));
         continue;
       }
-      this.refused(id, a, conn, envs[envs.length - 1].id as string);
+      if (await this.asAnother(id, id, a, link, conn)) this.again.add(id);
+      else this.refused(id, a, conn, envs[envs.length - 1].id as string);
+      return;
+    }
+  }
+  /** `a` refuses the notebook's document, `asked`, as one synced in the clear before the account was encrypted: from now on it goes
+   * as another one, all of it again (true), or it can't, and stops here (true too: said).  False: another refusal. */
+  private async asAnother(id: string, asked: string, a: Record<string, unknown>, link: DocLink, conn: number): Promise<boolean> {
+    if (!this.sealed || !plainDoc(a)) return false;
+    if (conn !== this.conn) return true;
+    const doc = docOf(id), place = placeOf(link), was = (await this.read(id)).wire;
+    // (another tab of this browser made it go so while this one asked)
+    if (was?.place === place && was.doc !== asked) return true;
+    if (!doc || doc === asked) this.stop(id, PLAIN_DOC, "this notebook can't be sent again as a new document", conn);
+    else await this.goAs(id, place, doc);
+    return true;
+  }
+  private async goAs(id: string, place: string, doc: string, whole = true) {
+    const { start } = await this.read(id);
+    const n = await this.tx(id, start?.n ?? 1, (st) => goesAs(st, id, { place, doc, client: makeClientId(), whole }));
+    this.events.push({ t: "goes as", doc: id, as: doc, place, n });
+  }
+  /** Sends what waits of a notebook that goes as another document (above): each patch whole inside a carrying one. */
+  private async carry(id: string, link: DocLink, conn: number) {
+    let at: { epoch: number; fgen: number; next: number } | null = null;
+    for (let tries = 0; ;) {
+      const { cursor, start, wire } = await this.read(id), hdb = await this.db();
+      if (!start || !wire || wire.place !== placeOf(link)) return;
+      const rows = await unsent(hdb, id, { max: LIMITS.batchPatches, maxBytes: LIMITS.batchBytes }) as { j: number; time: string }[];
+      if (!rows.length || !this.live(id, conn)) return;
+      const epoch = cursor?.epoch ?? 1, place = wire.place, client = wire.client;
+      // (what the server has of the carrying client, asked at each flight's start and after every answer that isn't an
+      // ack, and kept nowhere)
+      if (at?.epoch !== epoch) {
+        const a = await this.ask(link, link.reserve(), { t: "doc_claim", owner: link.owner, doc: wire.doc, epoch, client });
+        if (a.t === "error") {
+          // (another device's, as after this browser became a new one: another client, which carries as well)
+          if (a.code === "forbidden" && tries++ < CARRY_TRIES && conn === this.conn && (await this.tx(id, start.n, (st) => carrier(st, id, { place, client, next: makeClientId() })))) continue;
+          if (await this.asAnother(id, wire.doc, a, link, conn)) this.again.add(id);
+          else this.refused(id, a, conn);
+          return;
+        }
+        const c = a.claim as { client?: string; fgen?: number; next_cseq?: number } | undefined;
+        if (!c || c.client !== client || !Number.isSafeInteger(c.fgen) || !Number.isSafeInteger(c.next_cseq)) return void this.stop(id, "invalid", "a claim's answer", conn);
+        at = { epoch, fgen: c.fgen!, next: c.next_cseq! };
+      }
+      const key = syncedKey(id, start.n), stored = await new Promise<any[]>((ok, no) => {
+        const st = hdb.transaction("history").objectStore("history"), out: any[] = [];
+        rows.forEach((r, i) => { const g = st.get([key, r.time]); g.onsuccess = () => { out[i] = g.result; }; g.onerror = () => no(g.error); });
+        st.transaction.oncomplete = () => ok(out);
+      });
+      const parts: Uint8Array[] = [], envs: Record<string, unknown>[] = [];
+      // (its ids: after every one it had, and no earlier than now)
+      let bytes = 0, ms = Math.max(Date.now(), wire.last ? parseInt(wire.last.slice(0, 11), 36) + 1 : 0);
+      for (const [i, r] of rows.entries()) {
+        const env = stored[i]?.env;
+        if (!env) return void this.stop(id, "invalid", "an unsent patch isn't stored", conn);
+        const w = { cseq: at.next + i, id: `${(ms + i).toString(36).padStart(11, "0")}_${client}`, parents: [] as string[] };
+        let b: Uint8Array;
+        try {
+          b = await sealSlice(this.opts.keys!, { doc: wire.doc, epoch, client, ...w }, enc.encode(JSON.stringify({ ...env, time: r.time, parents: env.parents ?? [] })));
+        } catch (e) {
+          return void this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+        }
+        if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
+        if (b.length > LIMITS.batchBytes) return void this.stop(id, "limit", "a patch over 1 MiB (blobs are 2c-4's)", conn);
+        bytes += b.length;
+        parts.push(b);
+        envs.push({ ...w, size: b.length });
+      }
+      const body = new Uint8Array(bytes);
+      for (let i = 0, to = 0; i < parts.length; to += parts[i++].length) body.set(parts[i], to);
+      if (!this.live(id, conn)) return;
+      const last = envs[envs.length - 1].id as string, sent = rows.slice(0, envs.length);
+      // (the last id kept before it is sent; not this client's any more: another tab changed it)
+      if (!(await this.tx(id, start.n, (st) => carrier(st, id, { place, client, last })))) { this.again.add(id); return; }
+      if (!this.live(id, conn)) return;
+      const a = await this.ask(link, link.reserve(), { t: "batch", owner: link.owner, doc: wire.doc, epoch, kind: "notebook", patches: envs, body: toB64(body), fgen: { [client]: at.fgen } });
+      if (a.t === "ack") {
+        if (await this.tx(id, start.n, (st) => carried(st, id, sent))) tellAcked(key);
+        this.events.push({ t: "ack", doc: id, as: wire.doc, patch: sent[sent.length - 1].time, seq: (a.batch as any)?.seq, n: sent.length });
+        at.next += envs.length;
+        tries = 0;
+        continue;
+      }
+      // (the client's place there isn't what it was taken for, as after an answer that never came: asked again, once what
+      // the document has is pulled, so nothing of it goes twice)
+      if (["order", "conflict", "fenced", "unknown_client"].includes(String(a.code)) && tries++ < CARRY_TRIES) {
+        at = null;
+        if (!(await this.pull(id, false, link, conn))) return;
+        continue;
+      }
+      if (await this.asAnother(id, wire.doc, a, link, conn)) this.again.add(id);
+      else this.refused(id, a, conn, last);
       return;
     }
   }
@@ -292,31 +424,46 @@ export class DocSync {
   // (true: the flight goes on to send; false: the notebook was held or stopped, or the connection is gone)
   private async pull(id: string, startHere: boolean, link: DocLink, conn: number): Promise<boolean> {
     for (let page = 0; page < 1000; page++) {
-      const { cursor, start } = await this.read(id);
+      const { cursor, start, wire } = await this.read(id), place = placeOf(link);
       if (!start && !startHere) return true;
-      if (!this.live(id, conn)) return false;
+      if (!this.live(id, conn) || (wire && !this.sealed)) return false;
+      // (what it had read and sent was of another generation of the account's synced data, or another account's)
+      const known = wire?.place ?? start?.place;
+      if (this.sealed && known !== undefined && known !== place) { await this.goAs(id, place, id); continue; }
+      const doc = wire?.doc ?? id;
       let epoch = cursor?.epoch ?? 1;
       const after = cursor?.after ?? 0;
-      let a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      let a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc, epoch, after, limit: 100 });
       // (a device with no cursor yet, on a document whose history was cleared: the server names the epoch it is in,
       // and that epoch is read from its start, asked once. With a cursor, a clear stops the notebook as before)
       const now = (a.detail as { epoch?: unknown } | undefined)?.epoch;
       if (!cursor && a.t === "error" && a.code === "epoch" && Number.isSafeInteger(now) && (now as number) > epoch) {
         if (!this.live(id, conn)) return false;
         epoch = now as number;
-        a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+        a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc, epoch, after, limit: 100 });
       }
       if (a.t === "error") {
+        // (synced in the clear before the account was encrypted: it goes as another document, pulled next)
+        if (await this.asAnother(id, doc, a, link, conn)) { if (!this.live(id, conn)) return false; continue; }
         // (not on the server yet (its first claim makes it): nothing to pull)
-        if (a.code === "unknown_doc" && !plainDoc(a)) return true;
+        if (a.code === "unknown_doc" && !plainDoc(a)) {
+          // (synced before places were noted, and none of it here: the account's synced data was deleted since, and it goes
+          // again whole, under its own id; or this notebook was, and then its claim is refused, and it stops)
+          if (this.sealed && start && !wire && start.place === undefined && (cursor || (await readJournal(await this.db(), id)).slot?.claimed)) {
+            if (!this.live(id, conn)) return false;
+            await this.goAs(id, place, id);
+            continue;
+          }
+          return this.answered(id, start, place, conn, !!wire);
+        }
         this.refused(id, a, conn);
         return false;
       }
-      if (a.t !== "batches" || a.owner !== link.owner || a.doc !== id || !Array.isArray(a.items)) return this.stop(id, "invalid", "a pull's answer", conn);
+      if (a.t !== "batches" || a.owner !== link.owner || a.doc !== doc || !Array.isArray(a.items)) return this.stop(id, "invalid", "a pull's answer", conn);
       // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (the correctness review's A5))
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
-      if (!items.length) return true;
+      if (!items.length) return this.answered(id, start, place, conn);
       // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
       // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
       // server gives. With an honest server, only the epoch's first batch chains from the seed (its seq inside that
@@ -324,13 +471,14 @@ export class DocSync {
       // as it wasn't from seq 0 either)
       const first = items[0].seq;
       if (!cursor && !(Number.isSafeInteger(first) && (first as number) >= 1)) return this.stop(id, "chain", "a pull's first batch has no seq", conn);
-      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStartAt(link.owner, id, epoch, first as number);
+      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStartAt(link.owner, doc, epoch, first as number);
       const page: ChainedBatch[] = items.map((b) => ({ seq: b.seq as number, recv: b.recv as number, epoch, author: String(b.author), writer: String(b.writer), envs: JSON.stringify(b.patches), body: fromB64(b.body, LIMITS.batchBytes), chain: String(b.chain) }));
       const v = verifyChainPage({ epoch }, from, page);
       if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
       // (each patch: its envelope and its payload slice, the stored patch again; one that carries its own time or
       // parents is refused, as sync-server §5.2 says)
       const rows: { time: string; env: Record<string, unknown> }[] = [];
+      let whole = false;
       for (let i = 0; i < items.length; i++) {
         let at = 0;
         for (const e of items[i].patches as { id: string; cseq: number; parents: string[]; size: number }[]) {
@@ -340,30 +488,53 @@ export class DocSync {
           if (this.opts.keys) {
             if (!Number.isSafeInteger(e.cseq)) return this.stop(id, "e2e", "a sealed patch's envelope has no cseq", conn);
             try {
-              bytes = await openSlice(this.opts.keys, whereOf(id, epoch, e), bytes);
+              bytes = await openSlice(this.opts.keys, whereOf(doc, epoch, e), bytes);
             } catch (err) {
               return this.stop(id, "e2e", (err as Error)?.message ?? String(err), conn);
             }
           }
           const payload = JSON.parse(dec.decode(bytes));
+          // (sealed: a patch carried by this one, as its device made it)
+          if (this.sealed && payload && isPatchId(payload.time) && Array.isArray(payload.parents) && payload.parents.every(isPatchId)) {
+            whole = true;
+            rows.push({ time: payload.time, env: payload });
+            continue;
+          }
           if (payload && ("time" in payload || "parents" in payload)) return this.stop(id, "invalid", "a payload with its own time or parents", conn);
           rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });
         }
       }
       const next = { epoch, after: v.state.seq, recv: v.state.recv, chain: hex(v.state.chain) };
-      const out = await this.tx(id, start?.n ?? 1, (st) => applyPage(st, id, { expect: cursor, next, rows, start: start ? undefined : { client: makeClientId() } }));
-      for (const r of rows) tellHistory(syncedKey(id, start?.n ?? 1), r.env);
+      // (its patches are carried here, whoever began it: this device's are too from now on, as the server knows none of
+      // them by its own id)
+      if (whole && !wire) { await this.goAs(id, place, doc, false); continue; }
+      let out: any;
+      try { out = await this.tx(id, start?.n ?? 1, (st) => applyPage(st, id, { expect: cursor, next, rows, start: start ? undefined : { client: makeClientId() }, place: this.sealed ? place : undefined, wire: this.sealed ? wire?.doc ?? null : undefined })); } catch (e) {
+        // (another tab of this browser, whose connection this one takes over or gives up, applied it: read again from there)
+        if ((e as { moved?: boolean })?.moved && this.live(id, conn)) continue;
+        throw e;
+      }
+      for (const r of wire ? out.fresh : rows) tellHistory(syncedKey(id, start?.n ?? 1), r.env);
+      if (out.own) tellAcked(syncedKey(id, start?.n ?? 1));
+      this.absent.delete(id);
       this.events.push({ t: "page", doc: id, through: next.after, applied: out.applied });
       if (out.applied > 0 && this.opts.onPage) {
         try {
-          this.opts.onPage({ doc: id, applied: out.applied, at: Math.max(...page.map((b) => b.recv)) });
+          this.opts.onPage({ doc: id, applied: out.applied, at: wire ? Math.max(...out.fresh.map((r: { time: string }) => parseInt(r.time.slice(0, 11), 36))) : Math.max(...page.map((b) => b.recv)) });
         } catch {}
       }
       if (!a.more) return true;
     }
     return true;
   }
-  private async read(id: string): Promise<{ cursor: { epoch: number; after: number; recv: number; chain: string } | null; start: { n: number } | null }> {
+  // (nothing (more) of it there: the server's word on it is had, noted once, by a sealed one alone (what is said synced in
+  // the clear isn't, once the account is encrypted); not written, noted at a later pull)
+  private async answered(id: string, start: { n: number; place?: string } | null, place: string, conn: number, wire?: boolean): Promise<true> {
+    if (!start && wire && conn === this.conn) this.absent.add(id);
+    if (this.sealed && start && start.place !== place && conn === this.conn) await this.tx(id, start.n, (st) => notePlace(st, id, place)).catch(() => {});
+    return true;
+  }
+  private async read(id: string): Promise<{ cursor: { epoch: number; after: number; recv: number; chain: string } | null; start: { n: number; place?: string } | null; wire: Wire | null }> {
     const hdb = await this.db();
     return new Promise((ok, no) => {
       const tx = hdb.transaction("history", "readonly");
