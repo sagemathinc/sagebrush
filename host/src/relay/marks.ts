@@ -5,8 +5,8 @@
 // on to an end that takes part: so a text frame such an end gets is always the relay's.
 //   relay to an end that reads:  {"t":"mark","v":"<random>"}, and the end's answer: the same text. One at a time.
 //   relay to a sender, when both ends take part:  {"t":"read","n":N,"max":M}: of what it sent since the pipe opened
-//   (after its connect or accept), N bytes are read, and it keeps at most M more on the way. The newest one holds. The
-//   first says N 0, when the pipe opens: without it a sender doesn't pace itself.
+//   (after its connect or accept), N bytes are read, and it sends nothing more while M or more are on the way (so the last
+//   frame may go past M). The newest one holds. The first says N 0, when the pipe opens: without it a sender doesn't pace itself.
 // No Node or Bun module: the hosted relay (web/cloud/hostrelay, a Worker) uses this file as the self-hosted one does.
 import type { DEFAULTS } from "../defaults.ts";
 import { b64u } from "./wire.ts";
@@ -28,7 +28,8 @@ export function ask(f: Flow, sent: number, L: Limits, now = Date.now()): { flow:
 /** What an end that reads said: the flow after it, when it's the answer to the mark on its way; else null. */
 export const answered = (f: Flow, m: unknown): Flow | null => (f.mark && m === markText(f.mark.v) ? { read: f.mark.to } : null);
 
-/** When the end is given up if its answer hasn't come, or null: too little is unproven. It has stalledMs, and the time
+/** When the end is given up if its answer hasn't come, or null: no more than stalledBytes is unproven, so little that it may
+ *  stay (a laptop that sleeps), as on a socket that says what waits. It has stalledMs, and the time
  *  what's before the mark takes on the slowest line there is room for. */
 export const dueAt = (f: Flow, sent: number, L: Limits): number | null =>
   f.mark && sent - f.read > L.stalledBytes ? f.mark.at + L.stalledMs + ((f.mark.to - f.read) * 1000) / L.slowestBytesPerS : null;

@@ -854,7 +854,8 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
         if (sent < 16 * MiB) { if (m?.t !== "read") break; read = m.n; max = m.max; }
       }
       a.send("end"); await r.done;
-      ok(first?.t === "read" && first.n === 0 && r.bytes === sent && sent >= 16 * MiB && c.closed === null, "both ends take part: a message of 16 MiB goes across within the window", { first, sent, bytes: r.bytes, most, closed: c.closed });
+      ok(first?.t === "read" && first.n === 0 && r.bytes === sent && sent >= 16 * MiB && c.closed === null, "both ends take part: a message of 16 MiB goes across", { first, sent, bytes: r.bytes, most, closed: c.closed });
+      ok(max === 2 * MiB && most < max + 60_000, "…with the window on the way, and never a whole frame more", most);
       ok(r.texts[0] === JSON.stringify(first) && r.texts.slice(1, -1).every(isMark), "…the reader is told the same window, and gets marks", r.texts.slice(0, 2));
       h.L.close();
     })(),
@@ -901,6 +902,22 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       fill(q.a, 2 * MiB);
       ok((await p.a.closedWith(8000)) === 4413 && q.a.closed === null && w.a.closed === null, "over it: the pipe with the most ends, and only that one", [p.a.closed, q.a.closed, w.a.closed]);
       p.h.L.close();
+    })(),
+    says ? null : (async () => {
+      // (over it by one frame, far less than a mark's worth)
+      const p = await open({ unprovenBytesPerId: 4 * MiB }, READS, {}), q = await p.pipe(), F = 32_768, send = (l, n) => { for (let i = 0; i < n; i++) l.send(new Uint8Array(F)); };
+      reader(p.c, false); reader(q.c, false);
+      send(p.a, 60); await sleep(200); send(q.a, 68); await sleep(300);
+      ok(p.a.closed === null && q.a.closed === null, "exactly what one host's readers may have unproven: both pipes stay", [p.a.closed, q.a.closed]);
+      send(q.a, 1);
+      ok((await q.a.closedWith(5000)) === 4413 && p.a.closed === null, "one frame more: the pipe with the most ends", [p.a.closed, q.a.closed]);
+      // (what the ended one had no longer counts, and what's answered doesn't either)
+      send(p.a, 60); await sleep(300);
+      ok(p.a.closed === null, "…and what it had counts no more", p.a.closed);
+      const s = await open({ unprovenBytesPerId: 4 * MiB }, READS, {}), r = reader(s.c, true);
+      for (let i = 0; i < 10; i++) { send(s.a, 32); await sleep(60); }
+      ok(await (async () => { for (let i = 0; i < 40 && r.bytes < 320 * F; i++) await sleep(50); return r.bytes === 320 * F && s.a.closed === null; })(), "a reader that answers gets far more than that in all", [r.bytes, s.a.closed]);
+      p.h.L.close(); s.h.L.close();
     })(),
   ]);
 }

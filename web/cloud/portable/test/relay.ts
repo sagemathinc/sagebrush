@@ -264,6 +264,26 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   await Bun.sleep(300); left.a.ws.close(4001, "done"); const t2 = Date.now();
   await Bun.sleep(4000); left.c.rate = 64 * MiB;
   ok(await until(() => left.c.gone, 5000) && left.c.bytes < k, "…and one that takes nothing is given up, though the sender is gone", [left.c.bytes, k, Date.now() - t2]);
+  // (one that says what it has read goes on saying so: so slow that nothing leaves this machine's buffers for longer than
+  // stalledMs, it gets the rest all the same)
+  {
+    const slowest = HOST_RELAY_LIMITS.slowestBytesPerS;
+    HOST_RELAY_LIMITS.stalledMs = 400; HOST_RELAY_LIMITS.slowestBytesPerS = 100_000;
+    const says = async (answers: boolean) => {
+      const c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { rate: MiB / 4, host, headers: { origin, cookie: annC } });
+      if (answers) c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) c.say(t); };
+      const a = await accept(K, (await H.c.json()).pipe), n = send(a, 8 * MiB);
+      await Bun.sleep(300); a.ws.close(4001, "done");
+      // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
+      await Bun.sleep(answers ? 3400 : 6000); c.rate = 64 * MiB;
+      await until(() => c.gone, 15_000);
+      return { n, bytes: c.bytes, code: c.code };
+    };
+    const yes = await says(true), no = await says(false);
+    ok(yes.bytes === yes.n && yes.code === 4001, "a sender closes while much waits for a very slow reader that answers its marks: it gets the whole message, then the close", yes);
+    ok(no.bytes < no.n && no.code !== 4001, "…and one that doesn't answer them is given up", no);
+    HOST_RELAY_LIMITS.stalledMs = 1500; HOST_RELAY_LIMITS.slowestBytesPerS = slowest;
+  }
   // (clients that read nothing, one after another until the 64 MiB of one host are passed; the first has the most.)
   HOST_RELAY_LIMITS.stalledMs = 60_000;
   const many = [await open(0)];
