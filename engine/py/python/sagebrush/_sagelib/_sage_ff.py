@@ -5788,20 +5788,41 @@ class Polynomial_ff:
                     a[i - db + j] = a[i - db + j] - c * b._c[j]
         return Polynomial_ff(self._ring, q), Polynomial_ff(self._ring, a[:db])
 
+    def _constant_divisor(self, b):
+        """The divisor b of a polynomial over AA or QQbar: the number that a
+        constant polynomial or fraction of another exact ring is, as Sage's
+        // converts it, and b itself when it is neither."""
+        from _parents import _OF_POLYNOMIALS, _characteristic, _is_a
+        import _sage_member
+        if not _is_a(b, _OF_POLYNOMIALS):
+            return b
+        c, R = _sage_member._number(b), b.parent()
+        while type(R).__name__ == "_FractionField" or _is_a(_sage_member._one(R), _OF_POLYNOMIALS):
+            R = R.base_ring()
+        if _is_a(c, _OF_POLYNOMIALS) or _characteristic(b) or not (
+                getattr(R, "_symbolic_ring", False) or getattr(R, "is_exact", lambda: True)()):
+            raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % (self._ring, b.parent()))
+        return self._ring._base(c)
+
     def __floordiv__(self, b):
         import _sage_series
         if isinstance(b, _sage_series.Series):
             # (Sage's series have no //, though quo_rem and % take them)
             P = self._outer_parent(b)
             raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % ((P, P) if P is not None else (self._ring, b.parent())))
-        if type(b).__name__ == "AlgebraicNumber" and type(self._ring._base).__name__ == "_AlgebraicRealField":
-            b = self._ring._base(b)  # (// converts the divisor into AA, as Sage's)
+        if type(self._ring._base).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+            if _parents.parent_of(b) is not self._ring:
+                # (// converts the divisor into AA, as Sage's)
+                b = self._ring._base(b) if type(b).__name__ == "AlgebraicNumber" else self._constant_divisor(b)
+                if not self:
+                    try:
+                        return self.quo_rem(b)[0]
+                    except ZeroDivisionError:
+                        return self  # (Sage's zero over AA has the quotient 0 by the zero of another ring)
         elif not _is_ff_base(self._ring._base):
             import _sage_poly
-            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b) or type(b).__name__ == "Polynomial_nf") and b.parent() is not self._ring:
-                # (nor has it a common ring for two polynomials, as Sage's; a constant one is converted into the base ring)
-                if b.degree() <= 0:
-                    return self.quo_rem(self._ring._base(b[0]))[0]
+            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b)) and b.parent() is not self._ring:
+                # (nor has it a common ring for two polynomials, as Sage's)
                 raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % (self._ring, b.parent()))
         return self.quo_rem(b)[0]
 
