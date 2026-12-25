@@ -77,6 +77,8 @@ async function want(command, cancel = false) {
   act(a.updatedInput?.command ?? command);
   return "did it";
 }
+// (STUB_SLOW_END=1: something it started keeps its error output open for 5 s, also after it has ended)
+if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
 process.on("SIGINT", () => {
   out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "The user doesn't want to proceed with this tool use. STOP what you are doing and wait for the user to tell you how to proceed." }] } });
   out({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } });

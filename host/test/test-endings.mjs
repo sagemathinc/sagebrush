@@ -78,14 +78,19 @@ for (const agent of ["claude", "codex"]) {
   await only("said");
 
   // ---- its service stopped: the program is ended too, at the same moment, and the host while it finds out why
+  C.stopAll(); process.env.STUB_SLOW_END = "1"; C = open(name);
   await running();
-  process.kill(pids.get(agent), "SIGTERM");
-  await until(() => !C[agent].running(id), 5000, 1);
-  { const early = !C.isRunning(id); C.stopAll(); await idle();
-    ok(ends().at(-1).outcome === (early ? "error" : "interrupted") && ends().at(-1).ended?.by === (early ? "program" : "host"), `${agent}: the host and its program stopped together: the turn has an end`, [early, ends().at(-1)]); }
+  { const k = ends().length;
+    process.kill(pids.get(agent), "SIGTERM");
+    await until(() => !C[agent].running(id), 5000, 5);
+    // (looked at before anything else runs: the host exits right after)
+    const during = C.isRunning(id); C.stopAll(); const said = ends().slice(k);
+    await idle();
+    ok(during && said.length === 1 && said[0].ended?.by === "host", `${agent}: the host and its program stopped together: the turn has an end`, [during, said]); }
+  delete process.env.STUB_SLOW_END;
   C = open(name);
   t = await next("go on");
-  ok(t.startsWith(FROM) && /Nobody stopped you/.test(t), `${agent}: …and nobody stopped it`, t);
+  ok(NOBODY("this host stopped or restarted")(t), `${agent}: …and nobody stopped it`, t);
 
   // ---- the host killed (what's on disk at that moment is all there is)
   await running();

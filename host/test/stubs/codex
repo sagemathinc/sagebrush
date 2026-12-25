@@ -46,6 +46,8 @@ const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_L
 log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() });
 if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }
 
+// (STUB_SLOW_END=1: something it started keeps its error output open for 5 s, also after it has ended)
+if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
 const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"); } catch { return ""; } };
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
