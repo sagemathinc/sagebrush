@@ -8,7 +8,6 @@ test_integer_functions.out is SageMath 10.10's output (the project's oracle), ve
 | `prime_range(2.5, 7.5)` | `[2, 3, 5, 7]` | `[3, 5, 7]` | 2 < 2.5. Sage's own `prime_range(7/2, 20)` starts at 5. |
 | `prime_range(sqrt(50))`, `prime_range(pi, 20)` | `[2, 3, 5]`, starts at 3 | `[2, 3, 5, 7]`, starts at 5 | 7^2 = 49 < 50, and 3 < pi. |
 | `sigma(6, -1)`, `sigma(6, -2)` | AttributeError | `2`, `25/18` | 1 + 1/2 + 1/3 + 1/6 = 2 and 1 + 1/4 + 1/9 + 1/36 = 25/18. |
-| `power_mod(2, 0, -1)` | `1` | `0` | The only residue modulo 1, and Sage's own `power_mod(2, 0, 1)`. |
 | `divmod(1r, QQ(2))` | `(1/2, 1)` | `(1/2, 0)` | q*2 + r = 1 holds for r = 0 only. |
 | `lcm(float(4), 6)` | `12` (an Integer) | `12.0` | The value is the same; a float's gcd is a float in Sage too. |
 | `lcm(6.0, Mod(3,8))`, `gcd([6.0, Mod(3,8)])` | `6`, `0` | TypeError | A real number and a residue modulo 8 have no common ring; Sage's own `gcd(6.0, Mod(3,8))` is a TypeError. |
