@@ -78,8 +78,8 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
-import { copyText, fileLinks, keepEnd, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
+import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
+import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -625,7 +625,7 @@ mountLayout();
   if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
-//  come in the message box, and Enter send them)
+//  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
 if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
