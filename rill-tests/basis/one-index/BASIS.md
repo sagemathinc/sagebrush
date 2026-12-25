@@ -53,6 +53,7 @@
 | 53 | Order of evaluation: the object, then subscripts and `drop` as they are written, each once | observed for a vector, matrix, array and one-way table, with `drop` first, in the middle and last: programs whose arguments print a word, and `set.seed(1)` with two and three random subscripts (`programs.json`). Rill's evaluator does it, not this part | 22:43 UTC, join |
 | 54 | Adds to row 36: numbers as subscripts reserve their places, and beside them the whole numbers made of doubles; the table of labels reserves a dict's entries with their growth | measured, `peaks.py` | 22:43 UTC, join |
 | 55 | The warning of row 17 names no call of `[`; inside a function it names that function's call | observed: `matrix(1:6, 2)[2^31, 1:2]` alone and in a function | 22:43 UTC, join |
+| 56 | One cell, `m[i, j]`, which Rill's own `[` reads: it has the label of the one side that has labels, and no name if both or neither has. A place from 2^31 on is row 17's, not an error | drop, Value; observed: `cbind(a = 1:2, b = 3:4)[1, 2]` is named b, a matrix with row labels alone, one with both; `matrix(1:6, 2)[2^31, 1]` | 22:43 UTC, join |
 
 Rows 42 to 46 (the rule for time series) were taken out in round 3. The numbers aren't used again.
 
