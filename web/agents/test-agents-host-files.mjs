@@ -116,6 +116,8 @@ try {
   ok("HF-saved", await savedOnHost("# Notes\n\nfirst plus mine"), "the edit is saved to the host's file", readFileSync(file, "utf8"));
 
   // ---- a change on the host while the person's text isn't saved: the bar, nothing written over it
+  // (that save answered first: text typed before then is saved the moment it is)
+  await until(`/\\bSaved\\b/.test(document.querySelector('#artifacts')?.innerText ?? "")`, 5000);
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
