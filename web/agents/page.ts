@@ -75,7 +75,7 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
-import { followLinuxMay, leaveLinux, onlyAsk, stayedLinux } from "./page/linux-may";
+import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
@@ -614,4 +614,4 @@ if (!document.activeElement || document.activeElement === document.body) editor.
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
-if (uiNext()) void followLinuxMay();
+if (uiNext()) startLinuxMay();

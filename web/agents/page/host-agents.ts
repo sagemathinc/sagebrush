@@ -22,7 +22,7 @@ import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks, saysWaits } from "./hooks";
 import { fileMode, leaveFiles, syncPlaceUrl, toHomeUnsaved } from "./home";
-import { over } from "./left";
+import { over, ran } from "./left";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { factsOf } from "./host-facts";
 import { addModel, type Call, type Done, type May, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
@@ -1299,7 +1299,8 @@ if (typeof window !== "undefined" && uiNext()) {
     else if (opening) opened();
     else if (ownerSettled()) { begin(); earlyDrafts(isHere); }
   });
-  const changed = () => { sync(); settle(); };
+  // (while the page's modules still load no chat is shown yet)
+  const changed = () => { sync(); if (ran) settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
@@ -1308,7 +1309,7 @@ if (typeof window !== "undefined" && uiNext()) {
     wanted = null; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
-    settle(false);
+    if (ran) settle(false);
     // (words shown a moment before, as the records went: not left on the screen either)
     for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
   });
