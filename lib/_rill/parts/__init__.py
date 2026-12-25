@@ -21,8 +21,12 @@ class Joined:
         self.name, self.part, self.method, self.function = name, part, method, None
 
     def __call__(self, sess, call, args):
-        from ..adapt import run_method, run
-        return (run_method if self.method else run)(self, sess, call, args)
+        from ..adapt import run, run_method, settled, view
+        if not self.method:
+            return run(self, sess, call, args)
+        # (called outside the evaluator's loop, as by a part's function that asked for it: its value; in it dispatch.py
+        # calls run_method)
+        return settled(view(sess).rill, run_method(self, sess, call, args))
 
 
 def add(part, load, functions="", methods="", values=""):

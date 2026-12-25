@@ -6,15 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// Rill's parts (lib/_rill/parts/): the form a joined part has, with a small one, test/rill-parts/form/, registered in a
-// temporary copy of lib/_rill, never in the tree; the helpers of lib/_rill/adapt.py; and that R's start, and a call
+// Rill's parts (lib/_rill/parts/): the form a joined part has, with a small one, test/rill-parts/form/, and a second,
+// wide/, that uses what the first doesn't (methods and replacement functions that call the program's own functions, every
+// kind of signature and argument), both registered in a temporary copy of lib/_rill, never in the tree; the helpers of lib/_rill/adapt.py; and that R's start, and a call
 // that needs no part, import none.
 
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
-const FORM = join(ROOT, "test", "rill-parts", "form");
+const PARTS = join(ROOT, "test", "rill-parts");
+const FORM = join(PARTS, "form");
 
-/** Runs a Python program beside a copy of lib/_rill that has the part "form" (or the files `change` makes of it). */
+/** Runs a Python program beside a copy of lib/_rill that has the parts "form" and "wide" (or the files `change` makes of them). */
 function beside<T>(use: (run: (program: string) => string, dir: string) => T, change?: (dir: string) => void): T {
   const dir = mkdtempSync(join(tmpdir(), "rill-parts-"));
   const remove = () => rmSync(dir, { recursive: true, force: true });
@@ -22,9 +24,11 @@ function beside<T>(use: (run: (program: string) => string, dir: string) => T, ch
   try {
     cpSync(join(ROOT, "lib", "_rill"), join(dir, "_rill"), { recursive: true, filter: (p) => !p.endsWith("__pycache__") });
     const parts = join(dir, "_rill", "parts");
-    cpSync(join(FORM, "names.py"), join(parts, "names", "form.py"));
-    cpSync(join(FORM, "part_form"), join(parts, "form"), { recursive: true });
-    appendFileSync(join(parts, "names", "__init__.py"), "\nfrom . import form\n");
+    for (const part of ["form", "wide"]) {
+      cpSync(join(PARTS, part, "names.py"), join(parts, "names", `${part}.py`));
+      cpSync(join(PARTS, part, `part_${part}`), join(parts, part), { recursive: true });
+      appendFileSync(join(parts, "names", "__init__.py"), `\nfrom . import ${part}\n`);
+    }
     change?.(dir);
     const result = use((program) => {
       writeFileSync(join(dir, "program.py"), `import _rill\nassert _rill.__file__.startswith(${JSON.stringify(dir)}), _rill.__file__\n${program}`);
@@ -88,6 +92,94 @@ test("a part's functions, replacement functions, methods and values behave as Ri
   beside((run) => {
     const got = outputs(run, CASES.map(([src]) => src));
     for (const [i, [src, want]] of CASES.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (money() and coin() give a value a class, plain() takes it away; a method of wide/ calls the program's function `hook` if
+// there is one, and says what it got.  What R 4.5.3 prints for the same methods written in R: the lines "Calls:", the calls
+// in the errors, the names x$name gives, return() in eval(), and that 400 calls deep is no error and an endless one is)
+const WIDE: [string, string][] = [
+  // recursion: as deep as a function called directly, and endless it is R's error, which tryCatch() catches
+  ["x <- money(1); f <- function(n) if (n == 0) 0 else gen(x, function() f(n - 1)) + 1; f(400)", "[1] 400\n"],
+  ["options(expressions = 800); x <- money(1); f <- function() gen(x, f); f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["x <- money(1); f <- function() gen(x, f); tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["f <- function(n) { y <- 1; if (n > 0) gen(y, function() f(n - 1)) <- n; y }; f(400)", "[1]   1 400\n"],
+  ["f <- function(n) { y <- money(1); if (n > 0) gen(y, function() f(n - 1)) <- n; y }; plain(f(400))", "[1]   1 400\n"],
+  ["options(expressions = 800); f <- function() { y <- 1; gen(y, f) <- 2; y }; f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["options(expressions = 800); f <- function() { y <- 1; gen(y, f) <- 2; y }; tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["x <- money(1); f <- function(n) { hook <- function() if (n > 0) f(n - 1); x + 1 }; f(400)", "[1] \"Ops\"  \"e1=1\" \"e2=1\"\n"],
+  ["x <- money(1); f <- function(n) { hook <- function() if (n > 0) f(n - 1); x$foo }; f(400)", "[1] \"$\"        \"x=1\"      \"name=foo\"\n"],
+  ["x <- money(1); f <- function(n) { hook <- function() if (n > 0) f(n - 1); x[[2]] }; f(400)", "[1] \"[[\"  \"x=1\" \"i=2\"\n"],
+  ["x <- money(1); f <- function(n) { hook <- function() if (n > 0) f(n - 1); x[1] <- n; plain(x) }; f(400)", "[1] \"set\"       \"i=1\"       \"value=400\"\n"],
+  ["options(expressions = 800); x <- money(1); f <- function() { hook <- f; x[1] <- 2 }; tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  // (a part's function that asks for a value outside the evaluator's loop: less deep, and never the host's error)
+  ["f <- function(n) if (n > 0) lazily(f(n - 1)) else 1; g <- function() lazily(g()); tryCatch(g(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["f <- function() applied(f); f()", "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\n"],
+  ["x <- money(1); asks(x, function() 7); f <- function() asks(x, f); tryCatch(f(), error = function(e) \"caught\"); asks(x, function() stop(\"no\"))", "[1] 7\n[1] \"caught\"\nError in (function ()  : no\nCalls: asks -> gen.money -> <Anonymous>\n"],
+  // a method and a replacement function on the line "Calls:"
+  ["x <- money(1); h <- function() stop(\"no\"); k <- function(...) gen(...); k(x, h)", "Error in (function ()  : no\nCalls: k -> gen -> gen.money -> <Anonymous>\n"],
+  ["x <- 1; h <- function() stop(\"no\"); gen(x, h) <- 1", "Error in (function ()  : no\nCalls: gen<- -> <Anonymous>\n"],
+  ["x <- money(1); h <- function() stop(\"no\"); f <- function() gen(x, h) <- 1; f()", "Error in (function ()  : no\nCalls: f -> gen<-.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() x - 1; f()", "Error in (function ()  : no\nCalls: f -> Ops.money -> <Anonymous>\n"],
+  ["x <- coin(1); hook <- function() stop(\"no\"); f <- function() x + 1; f()", "Error in (function ()  : no\nCalls: f -> +.coin -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() x$foo; f()", "Error in (function ()  : no\nCalls: f -> $ -> $.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() x[1]; f()", "Error in (function ()  : no\nCalls: f -> [ -> [.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() x[1] <- 2; f()", "Error in (function ()  : no\nCalls: f -> [<-.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() abs(x); f()", "Error in (function ()  : no\nCalls: f -> abs.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); f <- function() length(x); f()", "Error in (function ()  : no\nCalls: f -> length -> length.money -> <Anonymous>\n"],
+  ["x <- money(1); hook <- function() stop(\"no\"); g <- mean; g(x)", "Error in (function ()  : no\nCalls: g -> mean.money -> <Anonymous>\n"],
+  // the name in x$name and x@name reaches a method as a string; [[ evaluates its subscript
+  ["x <- money(1); x$foo; x$\"bar\"; x$`a b`; do.call(\"$\", list(x, \"foo\"))", "[1] \"$\"        \"x=1\"      \"name=foo\"\n[1] \"$\"        \"x=1\"      \"name=bar\"\n[1] \"$\"        \"x=1\"      \"name=a b\"\n[1] \"$\"        \"x=1\"      \"name=foo\"\n"],
+  ["x <- money(1); n <- \"q\"; x[[\"foo\"]]; x[[n]]; x@foo; plain(x)@foo", "[1] \"[[\"    \"x=1\"   \"i=foo\"\n[1] \"[[\"  \"x=1\" \"i=q\"\n[1] \"@\"        \"object=1\" \"name=foo\"\n[1] \"@ own\"    \"object=1\" \"name=foo\"\n"],
+  // arguments that don't match a method's: named as the caller wrote them
+  ["x <- money(1); y <- 7; mean(x, 1, 2 + 3)", "Error in mean.money(x, 1, 2 + 3) : unused argument (2 + 3)\nCalls: mean\n"],
+  ["x <- money(1); y <- 7; mean(x, 1, y, foo = c(1, 2))", "Error in mean.money(x, 1, y, foo = c(1, 2)) : \n  unused arguments (y, foo = c(1, 2))\nCalls: mean\n"],
+  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(1, 2), 2 + 3, 1:3, list(1, \"a\"), sum)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(1, 2), 5, 1:3, list(1, \"a\"), sum)\nCalls: k -> mean\n"],
+  ["x <- money(1); k <- function(...) mean(x, 1, ...); k(c(TRUE, NA), c(\"a\", \"b\"), c(1L, 3L), 1:3 > 5)", "Error in mean.money(x, 1, ...) : \n  unused arguments (c(TRUE, NA), c(\"a\", \"b\"), c(1L, 3L), c(FALSE, FALSE, FALSE))\nCalls: k -> mean\n"],
+  ["x <- money(1); x[1, 2]", "Error in `[.money`(x, 1, 2) : unused argument (2)\nCalls: [\n"],
+  ["x <- money(1); x[1, ]", "Error in `[.money`(x, 1, ) : unused argument (alist())\nCalls: [\n"],
+  ["x <- money(1); x$foo; x[1, 2] <- c(1, 2)", "[1] \"$\"        \"x=1\"      \"name=foo\"\nError in `[<-.money`(`*tmp*`, 1, 2, value = c(1, 2)) : \n  unused argument (2)\n"],
+  ["x <- money(1); lapply(list(x), mean, 1, 2 + 3)", "Error in mean.money(X[[i]], ...) : unused argument (5)\nCalls: lapply -> FUN\n"],
+  ["x <- money(1); do.call(mean, list(x, 1, c(1, 2)))", "Error in mean.money(1, 1, c(1, 2)) : unused argument (c(1, 2))\nCalls: do.call -> <Anonymous>\n"],
+  ["x <- money(1); needs(x)", "Error in needs.money(x) : argument \"a\" is missing, with no default\nCalls: needs -> needs.money\n"],
+  ["x <- money(1); x[[]]", "Error in `[[.money`(x) : argument \"i\" is missing, with no default\nCalls: [[ -> [[.money\n"],
+  // a return() in what a function evaluates for itself ends that alone, in the global environment too
+  ["returns(return(4)); returns({return(5); 3}); f <- function(x) x; returns(f(return(6)))", "went on\n[1] 4\nwent on\n[1] 5\nwent on\n[1] 6\n"],
+  ["returns(sapply(1:2, function(i) i) + return(3)); return(4)", "went on\n[1] 3\nError: no function to return from, jumping to top level\n"],
+  ["f <- function() { returns(return(7)); returns(return(7), globalenv()); 8 }; f()", "went on\nwent on\n[1] 8\n"],
+  ["f <- function() { written(return(7)); 8 }; f(); written(return(cat(\"x\\n\")))", "evaluated return(7)\n[1] 7\nevaluated return(cat(\"x\\n\"))\nError: no function to return from, jumping to top level\n"],
+  // the method of the argument the first formal matches, wherever it stands; two that differ; a replacement of Rill's own
+  ["x <- money(1); mean(trim = 0, x = x); mean(trim = 0, x); mean(0, x = x)", "[1] \"mean\"   \"x=1\"    \"trim=0\"\n[1] \"mean\"   \"x=1\"    \"trim=0\"\n[1] \"mean\"   \"x=1\"    \"trim=0\"\n"],
+  ["y <- coin(2); y + y; y + 1; 1 + y; money(1) - 1; money(1) + money(2); money(1) + y", "[1] \"+\"    \"e1=2\" \"e2=2\"\n[1] \"+\"    \"e1=2\" \"e2=1\"\n[1] \"+\"    \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=1\" \"e2=1\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\nError: Sagebrush's R doesn't support an operator on two values whose classes have different methods yet\n"],
+  ["x <- money(1); y <- x; x[1] <- 5; plain(x); plain(do.call(\"[<-\", list(y, 2, 7))); summary(coin(1), k = 2)", "[1] \"set\"     \"i=1\"     \"value=5\"\n[1] \"set\"     \"i=2\"     \"value=7\"\n[1] \"summary\"                 \"object=promise <vector>\"\n[3] \"k=promise 2\"            \n"],
+  // (tables and arrays reach a part's function; a part's value stands before Rill's own)
+  ["settings(table(c(1, 1, 2))); mark(table(c(1, 1, 2))); month.abb", "[1] \"\"\n[1] NA\n[1] \"one\" \"two\"\n"],
+  // how arguments come: one evaluated after the other, in the order of the formals, those of ... where it stands
+  ["order3({cat(\"a\\n\"); 1}, {cat(\"d\\n\"); 2}, b = {cat(\"b\\n\"); 3})", "a\nd\nb\n[1] \"order3\" \"a=1\"    \"=2\"     \"b=3\"   \n"],
+  ["order3(b = {cat(\"b\\n\"); 3}, {cat(\"d\\n\"); 2}, a = {cat(\"a\\n\"); 1})", "b\nd\na\n[1] \"order3\" \"a=1\"    \"=2\"     \"b=3\"   \n"],
+  ["total(1, 2, 3); total()", "[1] 6\nError in total() : 0 arguments passed to 'total' which requires 1\n"],
+  ["total(1, , 3)", "Error: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["y <- 1; total(y) <- 9; y; total(y, 2) <- 9", "[1] 9\nError in total(y, 2) <- 9 : \n  3 arguments passed to 'total<-' which requires 2\n"],
+  ["loose(1, a = 2, 1 + 1); loose(1, , 3)", "[1] \"loose\" \"=1\"    \"a=2\"   \"=2\"   \nError: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["exprs(a + b, f(x), 3); f <- function(...) exprs(...); f(u * v, w = 2)", "[1] \"x=a + b\" \"=f(x)\"   \"=3\"     \n[1] \"x=u * v\" \"w=2\"    \n"],
+  ["f <- function(k) where(); where(); f(1); with(list(a = 1), where())", "[1] \"global\"\n[1] \"k\"\nError: Sagebrush's R doesn't support the environment of a call inside with() yet\n"],
+  ["f <- function(u) lazily(u, u); lazily(1 + 1); f(1); with(list(a = 1), lazily(a)); with(list(a = 1), lazily(a, a))", "[1] \"x=2\"  \"True\"\n[1] TRUE\n[1] \"x=1\"  \"True\"\nError: Sagebrush's R doesn't support the environment of an argument inside with() yet\n"],
+  ["kept(); kept(); kept(4); k; with(list(z = 1), kept(5))", "[1] 1\n[1] 2\n[1] 3\n[1] 4\nError: Sagebrush's R doesn't support setting a global variable inside with() yet\n"],
+  ["holes(a + b, , 3); x <- 5; holes(, x)", "[1] \"holes\"           \"x=promise a + b\" \"=empty\"          \"=promise 3\"     \n[1] \"holes\"      \"x=empty\"    \"=promise x\"\n"],
+  // the call in an error: as it was written, under the name it was called by, or the one the part gives
+  ["g <- clamp; g(\"a\", , 1)", "Error in g(\"a\", , 1) : 'x' must be numeric\n"],
+  ["f <- function(...) tells(...); f(1 + 1)", "Error in tells(...) : broken\nCalls: f\n"],
+  ["runs(function(x) stop(\"no\"), \"call\", 3)", "Error in mine(q) : no\nCalls: runs -> mine\n"],
+  ["runs(function(...) list(...), a = 1 + 1, 3); runs(function(x) x, \"note\", 3)", "$a\n[1] 2\n\nError: Sagebrush's R doesn't support this call, which needs Run(note = ) yet\n"],
+  // a generator is closed after an error, and what it gives is printed or not as it says
+  ["options(digits = 3); gen(money(1), function() stop(\"no\"))", "closed\nError in (function ()  : no\nCalls: gen -> gen.money -> <Anonymous>\n"],
+  ["quiet(1 + 1); (quiet(1 + 1)); loud(invisible(3)); loud(v <- 4); f <- function() quiet(1 + 1); f(); shows(quiet(1 + 1), 1 + 1)", "[1] 2\n[1] 3\n[1] 4\n[1] FALSE  TRUE  TRUE  TRUE\n"],
+];
+
+test("a part's generators as methods and replacement functions, and every kind of signature, argument and result", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, WIDE.map(([src]) => src));
+    for (const [i, [src, want]] of WIDE.entries()) assert.equal(got[i], want, src);
   });
 });
 
@@ -169,22 +261,43 @@ test("Stop (SIGINT) ends a part that goes on forcing its argument, a constant, a
   });
 });
 
-test("type_of() a part's function is closure", { timeout: 240000 }, () => {
+test("a part that has joined gives its helpers and the kind of its functions, and has nothing open after its errors", { timeout: 240000 }, () => {
   beside((run) => {
-    assert.equal(run(`from _rill import adapt as A
+    assert.equal(run(`from _rill import adapt as A, mem
 from _rill.values import RBuiltin
 print([(A.type_of(RBuiltin(n)), A.length_of(RBuiltin(n))) for n in ("clamp", "mark<-", "written")])
-`), "[('closure', 1), ('closure', 1), ('closure', 1)]\n");
+print(A._Later("has_class", "form")(A.int_([1]), "factor"), A._Later("dbl", "form")([1.0]).data)
+try:
+    A._Later("dbl", "wide")([1.0])
+except A.NotSupported as e:
+    print(e)
+quiet = lambda text: None
+for src in ("breaks()", "tells(1)", "gen(money(1), function() stop('no'))", "mean(money(1), 1, 2)", "hook <- function() stop('no'); x <- money(1); x[1] <- 2",
+            "options(expressions = 60); f <- function() { y <- 1; gen(y, f) <- 2 }; f()", "f <- function() lazily(forces(f())); f()"):
+    _rill.reset()
+    _rill.run_cell("suppressWarnings <- 1")
+    s = _rill.session()
+    s.write_out = s.write_err = quiet
+    _rill.run_cell(src)
+    print(_rill.cell_failed(), len(A._RUNNING), mem.open_bytes(), s.depth, len(s.stacks), s.frame)
+`), "[('closure', 1), ('closure', 1), ('closure', 1)]\nFalse [1.0]\nthis call, which needs dbl of the part wide\n" + "True 0 0 0 0 None\n".repeat(7));
   });
 });
 
-test("args(), formals() and match.fun() take a part's function as they take any other", { timeout: 240000 }, () => {
+// (by name and by value, in what calls it, and behind the program's own variables of its name)
+const TAKEN: [string, string][] = [
+  ["sapply(1:3, \"clamp\", lo = 2); lapply(1:2, clamp, hi = 1); vapply(1:3, \"clamp\", 1, hi = 2)", "[1] 2 2 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\n[1] 1 2 2\n"],
+  ["Map(clamp, 1:2, 2); mapply(\"clamp\", 1:3, 2, 2:4); Reduce(\"clamp\", 3:1); Filter(function(v) clamp(v, 2) > 2, 1:4)", "[[1]]\n[1] 2\n\n[[2]]\n[1] 2\n\n[1] 2 2 3\n[1] 3\n[1] 3 4\n"],
+  ["do.call(\"clamp\", list(5, hi = 3)); do.call(twice, list(sqrt, 16)); f <- function(g, ...) g(...); f(clamp, 5, hi = 2)", "[1] 3\n[1] 2\n[1] 2\n"],
+  ["outer(1:2, 1:3, \"clamp\")", "     [,1] [,2] [,3]\n[1,]    1    1    1\n[2,]    2    2    2\n"],
+  ["clamp <- 5; clamp(1, 3); sapply(1, \"clamp\", 3); f <- function(clamp) clamp(4); f(sqrt)", "[1] 3\n[1] 3\n[1] 2\n"],
+  ["is.function(clamp); g <- list(clamp, sqrt)[[1]]; g(1, 3); (clamp)(1, 3); (function() clamp)()(1, 3)", "[1] TRUE\n[1] 3\n[1] 3\n[1] 3\n"],
+];
+
+test("whatever takes a function takes a part's, by name and by value", { timeout: 240000 }, () => {
   beside((run) => {
-    for (const f of ["args(%)", "formals(%)", "match.fun(\"%\")", "%"]) {
-      const [ours, theirs] = outputs(run, [f.replace("%", "sd"), f.replace("%", "clamp")]);
-      assert.match(ours, /^Error/, f);
-      assert.equal(theirs, ours.replace(/\bsd\b/g, "clamp"), f);
-    }
+    const got = outputs(run, TAKEN.map(([src]) => src));
+    for (const [i, [src, want]] of TAKEN.entries()) assert.equal(got[i], want, src);
   });
 });
 
@@ -217,9 +330,10 @@ print([m for m in sys.modules if m.startswith("_rill.parts.") and not m.startswi
 test("a part whose files can't be had says so in an R error, by the function's name", { timeout: 240000 }, () => {
   const refusal = "This function needs a connection: this part of R isn't kept for offline use.";
   beside((run) => {
-    assert.deepEqual(outputs(run, ["clamp(1)", "x <- 1; mark(x) <- 2", "tryCatch(clamp(1), error = function(e) 'caught')"]),
+    assert.deepEqual(outputs(run, ["clamp(1)", "x <- 1; mark(x) <- 2", "tryCatch(clamp(1), error = function(e) 'caught')", "f <- function() clamp(1); f()"]),
       ["Error: clamp() needs a connection: this part of R isn't kept for offline use.\n",
-        "Error: mark<-() needs a connection: this part of R isn't kept for offline use.\n", "[1] \"caught\"\n"]);
+        "Error: mark<-() needs a connection: this part of R isn't kept for offline use.\n", "[1] \"caught\"\n",
+        "Error: clamp() needs a connection: this part of R isn't kept for offline use.\n"]);
   }, (dir) => writeFileSync(join(dir, "_rill", "parts", "form", "joined.py"), `raise ImportError(${JSON.stringify(refusal)})\n`));
   // (the sentence is web/lib-lazy.ts's)
   assert.ok(readFileSync(join(ROOT, "web", "lib-lazy.ts"), "utf8").includes(refusal));

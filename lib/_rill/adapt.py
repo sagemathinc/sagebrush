@@ -11,9 +11,11 @@ Nothing here computes a statistic.
 
 import math
 
+from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames, _AliasCall, _as_method,
-                   _ErrorCondition, _Literal, _named, _Promise, force_arg)
+from .dispatch import OPS
+from .eval import (NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames,
+                   _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named, _Promise)
 from .mem import reserve
 from .statjoin import as_double, has_class, sort_strings
 from .parts import FUNCTIONS, PARTS
@@ -78,11 +80,18 @@ def entry(joined):
     return spec(joined).signature if FUNCTIONS.get(joined.name) is joined else found(joined)
 
 
+def _with(e, args):
+    """The call e with these arguments, still named as its caller wrote it."""
+    return _AliasCall(e.fn.name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
+
+
 def enter(sess, name, written, e, f, konts):
     """Start a call of a part's function (parts/): its own registration, joined.py, says what eval.py's sets of
     names say for base's."""
     how = spec(f)
     sig = how.signature
+    if name in ("$", "@") and how.evaluated and len(e.args) == 2:
+        e = _with(e, [e.args[0], (None, _field(e.args[1][1]))])
     try:
         plan = [None] * len(e.args) if sig is None else match(e, sig, name)
         if isinstance(sig, Closure) and not how.empty:
@@ -91,8 +100,7 @@ def enter(sess, name, written, e, f, konts):
                 raise NotSupported("an empty argument")
             given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
             if len(given) < len(plan):
-                e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
-                    _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown)
+                e = _with(e, [e.args[j] for j in given])
                 plan = [plan[j] for j in given]
         elif not how.empty and any(v is MISSING for _, v in e.args):
             raise NotSupported("an empty argument")
@@ -163,7 +171,7 @@ class View:
 
     def apply(self, function, values):
         """function called with these values, each a value or a pair (name, value)."""
-        return self.rill.evaluate(Callback.call(function, [v if type(v) is tuple else (None, v) for v in values]))
+        return _evaluated(self.rill, Callback.call(function, [v if type(v) is tuple else (None, v) for v in values]))
 
     def divert(self, sink):
         self.marks.append(self.rill.write_out)
@@ -220,8 +228,9 @@ def _ordered(args, sig):
     return sorted(args, key=lambda pair: at.get(pair[0], dots) if pair[0] != DOTS else dots)
 
 
-def run(joined, sess, call, args):
-    """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator."""
+def run(joined, sess, call, args, generic=None):
+    """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
+    generic: for a method, and for a replacement function in a replacement, the function that was called."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
     args = _ordered(args, how.signature)
@@ -230,7 +239,7 @@ def run(joined, sess, call, args):
     elif not how.evaluated:
         args = [(name, _promised(seen.rill, v)) for name, v in args]
     else:
-        args = [(name, force_arg(seen.rill, v)) for name, v in args]
+        args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else v) for name, v in args]
     extra = (_env_of(seen.rill),) if how.env else ()
     _RUNNING.append((seen, call))
     try:
@@ -238,46 +247,134 @@ def run(joined, sess, call, args):
     finally:
         _RUNNING.pop()
     if hasattr(result, "send"):
-        shown = getattr(call, "written", call) if isinstance(how.signature, Closure) else None
-        return Callback(_driven(result, seen, call), preserve_visibility=True, frame_call=shown)
+        shown, frames = _named_by_r(joined, generic, call) if generic is not None else \
+            (getattr(call, "written", call) if isinstance(how.signature, Closure) else None, None)
+        return Callback(_driven(result, seen, call), True, shown, frames)
     return _given(seen.rill, result)
 
 
 def run_method(joined, sess, call, args):
-    """A part's S3 method called with the arguments its generic's call was given, their names as that call has them."""
-    given = call.args if len(call.args) == len(args) else args
-    return run_matched(joined, sess, call, [(name, v) for (name, _), (_, v) in zip(given, args)])
+    """A part's S3 method called with the arguments its generic's call was given, their names as that call has them:
+    its value, or a Callback as run() gives it."""
+    generic = getattr(call.fn, "name", None)
+    if len(call.args) == len(args):
+        args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
+    elif generic in ("$", "@") and len(args) == 1 and len(call.args) == 2:
+        # (x$name evaluates x alone, and its method gets the name as a string: R 4.5.3)
+        args = args + [(None, _field(call.args[1][1]))]
+    return run_matched(joined, sess, call, args, generic)
 
 
-def run_matched(joined, sess, call, args, written=None):
-    """The value of a part's function or method for arguments as a call gives them (a replacement's, a method's), which
-    it matches first.  written: the call with an expression for each of args, for what an error says of them."""
-    sig = spec(joined).signature
-    if sig is not None:
-        plan = match(written or Lang(call.fn, args), sig, joined.name)
-        given = {name for name in plan if name is not None}
-        for name in getattr(sig, "required", ()):
-            if name not in given:
-                raise RError('argument "%s" is missing, with no default' % name, call)
+def run_matched(joined, sess, call, args, generic=None):
+    """A part's function or method for arguments as a call gives them (a replacement's, a method's), which it matches
+    first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
+    how = spec(joined)
+    if how.signature is not None:
+        try:
+            plan = match(Lang(call.fn, args), how.signature, joined.name)
+        except RError as err:
+            err.call = call
+            raise err if generic is None else _unmatched(joined, generic, call, args)
+        for name in getattr(how.signature, "required", ()):
+            if name not in plan:
+                err = RError('argument "%s" is missing, with no default' % name, call)
+                if generic is not None:
+                    err.call, err.frames = _named_by_r(joined, generic, call)
+                raise err
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
-    if not spec(joined).evaluated:
+    if not how.evaluated:
         args = [(name, v if isinstance(v, LazyArg) else LazyArg(_Literal(v))) for name, v in args]
-    result = run(joined, sess, call, args)
-    return settled(view(sess).rill, result) if isinstance(result, Callback) else result
+    return run(joined, sess, call, args, generic)
+
+
+# the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups
+# Math and Summary (?groupGeneric); a replacement function's too
+_GROUPED = frozenset("""abs sign sqrt floor ceiling trunc round signif exp log expm1 log1p cos sin tan cospi sinpi tanpi
+acos asin atan cosh sinh tanh acosh asinh atanh lgamma gamma digamma trigamma cumsum cumprod cummax cummin
+all any sum prod max min range""".split()) | OPS
+
+
+def _named_by_r(joined, generic, call):
+    """The call R makes of a method or a replacement function, and its names on the line "Calls:"."""
+    args = []
+    for tag, v in getattr(call, "written", call).args:
+        # (what `...` brought is written as `...`)
+        if not isinstance(v, _Promise):
+            args.append((tag, _short(v)))
+        elif not args or args[-1][1] is not sym(DOTS):
+            args.append((None, sym(DOTS)))
+    alone = generic == joined.name or generic in _GROUPED or generic.endswith("<-")
+    return Lang(sym(joined.name), args), (joined.name,) if alone else _aliased(call, (generic, joined.name))
+
+
+def _unmatched(joined, generic, call, args):
+    """The error of matching these arguments, which names them as R does: as the caller wrote them, and by its value
+    what `...` or a function brought, and the name in x$name."""
+    asked = [(tag, Lang(sym("alist"), []) if w is MISSING else
+              w if isinstance(w, (Sym, Lang)) and generic not in ("$", "@") else _short(v))
+             for (tag, v), (_, w) in zip(args, call.args)]
+    try:
+        match(Lang(call.fn, asked), spec(joined).signature, joined.name)
+    except RError as err:
+        err.call, frames = _named_by_r(joined, generic, call)
+        err.frames = frames[:-1]
+        return err
+
+
+def _short(value):
+    """An expression for a value in a message: a vector's or a list's elements without attributes, the first 100."""
+    value = _expression(value)
+    if isinstance(value, RBuiltin):
+        return sym(value.name)
+    if not isinstance(value, (RVector, RList)):
+        return value
+    n, kind = len(value.data), "list" if isinstance(value, RList) else value.type
+    if kind == "list":
+        parts = [_short(v) for v in value.data[:100]]
+    elif not n:
+        return Lang(sym("numeric" if kind == "double" else kind), [(None, dbl([0.0]))])
+    elif kind == "integer" and 1 < n <= 1000 and value.data[0] is not None and \
+            all(v == value.data[0] + i for i, v in enumerate(value.data)):
+        return Lang(sym(":"), [(None, dbl([float(value.data[i])])) for i in (0, n - 1)])
+    else:
+        parts = [RVector(kind, [v]) for v in value.data[:100]]
+        if n == 1:
+            return parts[0]
+    return Lang(sym("list" if kind == "list" else "c"), [(None, v) for v in parts] + [(None, sym(DOTS))] * (n > 100))
+
+
+def _field(arg):
+    """The name in x$name as a function gets it, a string."""
+    name = _dollar_name(arg.value if isinstance(arg, _Literal) else arg)
+    if name is None:
+        raise NotSupported("this kind of name after $ or @")
+    return chr_([name])
+
+
+# how many evaluations may stand inside one another where a part's function asks for a value outside the evaluator's loop
+# (Promise.value(), sess.apply(), a method it calls itself).  Each takes from the host's own stack, which
+# options(expressions) doesn't measure: the command line's engine held 250 to 270 of the plainest
+NESTED = 150
+
+
+def _evaluated(sess, expr):
+    """The value of expr outside the evaluator's loop; R's error for an endless recursion past NESTED, never the
+    host's (python3 has room for fewer)."""
+    level, running, reserved = sess._eval_level, len(_RUNNING), mem._open[0]
+    if level >= NESTED:
+        raise RError(NESTED_TOO_DEEPLY)
+    try:
+        return sess.evaluate(expr)
+    except RecursionError:
+        # (what the host had no room to give back)
+        del sess.stacks[level:], _RUNNING[running:]
+        sess._eval_level, mem._open[0] = level, reserved
+        raise RError(NESTED_TOO_DEEPLY)
 
 
 def settled(sess, callback):
-    """The value of a Callback outside the evaluator's loop."""
-    value = None
-    try:
-        while True:
-            try:
-                step = callback.steps.send(value)
-            except StopIteration as end:
-                return end.value
-            value = sess.evaluate(step)
-    finally:
-        callback.steps.close()
+    """The value of a Callback outside the evaluator's loop; any other value as it is."""
+    return _evaluated(sess, callback) if isinstance(callback, Callback) else callback
 
 
 def _given(sess, result):
@@ -427,7 +524,7 @@ class Promise:
 
     def value(self):
         """Its value, evaluated once (a generator yields Force(p) instead)."""
-        return self.sess.evaluate(self.inner)
+        return _evaluated(self.sess, self.inner)
 
 
 def _promised(sess, value):
@@ -618,7 +715,7 @@ def find_function(sess, name, env=None):
         return rill.callback_function(RVector("character", [name]), None)
     bound = rill._binding(name, rill.frame)[0]
     if isinstance(bound, _Promise):
-        bound = rill.evaluate(bound)
+        bound = _evaluated(rill, bound)
     if is_function(bound):
         return bound
     if bound is not None:
@@ -642,7 +739,7 @@ def _builtin(name, args, call=None):
     if name not in seen.builtins:
         raise NotSupported("%s()" % name)
     result = seen.builtins[name](seen.rill, call or mine, args)
-    return settled(seen.rill, result) if isinstance(result, Callback) else result
+    return settled(seen.rill, result)
 
 
 # ---------------------------------------------------------------- the kind and the length of any value

@@ -52,6 +52,7 @@ m = RVector("integer", [1, 2, 3, 4, 5, 6], {"dim": i([2, 3]), "dimnames": RList(
 check("classes", lambda: (A.is_factor(fac), A.is_ordered(fac), A.is_df(df), A.is_df(m), A.has_class(df, "data.frame")),
       (True, False, True, False, True))
 check("a tuple's data", lambda: type(d((1.0, 2.0)).data), list)
+check("a tuple a function returns", lambda: type(A._given(sess, RVector("double", (1.0, 2.0))).data), list)
 check("levels", lambda: A.levels_of(fac), ["u", "v"])
 check("row names", lambda: A.make_df([i([1])], ["n"], ["r"]).attrs["row.names"], ("character", ["r"]))
 check("convert", lambda: A.convert(c(["1", None]), "double"), ("double", [1.0, None]))
@@ -59,6 +60,7 @@ check("convert drops names", lambda: A.convert(named, "integer"), ("integer", [1
 check("to_strings", lambda: A.to_strings(d([1.5, None, 1e10])), ["1.5", None, "1e+10"])
 check("to_strings of a factor", lambda: A.to_strings(fac), ["u", "v", None, "u"])
 check("common_type", lambda: A.common_type([i([1]), d([2.5]), NULL]), ("double", [("double", [1.0]), ("double", [2.5])]))
+check("common_type of a factor", lambda: A.common_type([fac, i([1])]), "NotSupported: a common type with this kind of value")
 check("combine", lambda: A.combine([i([1]), d([2.5])]), ("double", [1.0, 2.5]))
 check("value_key", lambda: A.value_key(d([0.0, -0.0]), 0) == A.value_key(d([0.0, -0.0]), 1), True)
 
@@ -73,12 +75,40 @@ check("array_part: one cell takes the one name", lambda: A.array_part(m, [i([2])
 check("array_part: outside", lambda: A.array_part(m, [i([3]), i([1])]), "RError: subscript out of bounds")
 check("array_part: a wrong name", lambda: A.array_part(m, [c(["q"]), i([1])]), "RError: subscript out of bounds")
 check("array_part: too few", lambda: A.array_part(m, [i([1])]), "RError: incorrect number of dimensions")
+check("array_part: a logical subscript as long as the dimension, and one longer",
+      lambda: A.array_part(m, [b([True, False]), i([2])]), ("integer", [3], {"names": ("character", ["a"])}))
+check("array_part: too long", lambda: A.array_part(m, [b([True, False, True]), i([2])]), "RError: (subscript) logical subscript too long")
 check("places", lambda: (A.places(i([-1]), 3), A.places(c(["b", "q"]), 3, ["a", "b", "c"])), ([2, 3], [2, None]))
 check("take", lambda: A.take(named, [3, None]), ("double", [3.0, None], {"names": ("character", ["c", "<NA>"])}))
 check("take_rows", lambda: A.take_rows(df, [3]).attrs["row.names"], ("integer", [3]))
 check("take_rows of one column", lambda: A.is_df(A.take_rows(A.make_df([i([1, 2])], ["n"]), [2])), True)
+check("take_rows, put: a missing place", lambda: A.take_rows(df, [1, None]), "NotSupported: rows of a data frame at a missing place")
+check("put: a missing place", lambda: A.put(d([1.0]), [None], i([9])), "NotSupported: putting values at a missing place")
 check("put", lambda: A.put(d([1.0, 2.0]), [2], i([9])), ("double", [1.0, 9.0]))
 check("factor_codes", lambda: A.factor_codes(sess, c(["b", "a", None])), ([2, 1, None], ["a", "b"]))
+
+# what they reserve before they build: the elements of the result, and what else is held beside it
+def reserved(use):
+    """The most bytes `use` reserves at once."""
+    from _rill import mem
+    most, enter = [0], mem.Reservation.__enter__
+
+    def counting(self):
+        out = enter(self)
+        most[0] = max(most[0], mem.open_bytes())
+        return out
+    mem.Reservation.__enter__ = counting
+    try:
+        use()
+    finally:
+        mem.Reservation.__enter__ = enter
+    return most[0]
+
+
+wide = RVector("double", [0.5] * 1000, {"dim": i([10, 100])})
+check("array_part reserves its result and its places", lambda: reserved(lambda: A.array_part(wide, [MISSING, MISSING])), 1000 * (64 + 32))
+check("array_part of a list", lambda: reserved(lambda: A.array_part(RList(list(wide.data), wide.attrs), [MISSING, i([1, 2])])), 20 * (8 + 32))
+check("take reserves its result", lambda: (reserved(lambda: A.take(named, [1] * 1000)), reserved(lambda: A.take(c(["a"]), [1] * 10))), (64000, 1360))
 
 # order
 check("sorted_unique", lambda: (A.sorted_unique(c(["b", "a", "B", "b", None])), A.sorted_unique([3.0, 1.0, None])),
@@ -95,6 +125,8 @@ check("arith, compare", lambda: (A.arith("+", i([1, 2]), d([0.5])), A.compare("<
       (("double", [1.5, 2.5]), ("logical", [True, None])))
 check("exact_sum", lambda: (A.exact_sum([1e308, 1e308, -1e308]), A.exact_sum([1e308, 1e308]), A.exact_sum([0.1] * 10)),
       (1e308, A.INF, 1.0))
+check("exact_sum: infinite", lambda: (A.exact_sum([A.INF, 1.0]), A.exact_sum([-A.INF, 1e308]), str(A.exact_sum([A.INF, -A.INF])),
+      str(A.exact_sum([1.0, float("nan")]))), (A.INF, -A.INF, "nan", "nan"))
 check("round_fraction", lambda: (A.round_fraction(1, 3), A.round_fraction(-10 ** 400, 1)), (1 / 3, -A.INF))
 check("mean_and_var", lambda: A.mean_and_var([1.0, 2.0, 6.0]), (3.0, 7.0))
 check("median, quantiles, five numbers", lambda: (A.median_values([4.0, 1.0, 2.0, 9.0]),
@@ -135,7 +167,22 @@ check("an environment", lambda: (A.names_in(env), A.lookup(env, "q"), A.lookup(e
       (["q"], ("double", [1.0]), None, True))
 A.unbind(env, "q")
 check("unbind", lambda: A.names_in(env), [])
+check("unbind leaves its mark, for the order of the names", lambda: env.frame.removed, True)
+A.assign(env, "p", A._promised(sess, A.LazyArg(A.parse("1 + 1")[0])))
+held = A.lookup(env, "p")
+check("a promise", lambda: (A.deparse(held.expr), held.done, held.value(), held.done, A.lookup(env, "p").done),
+      ("1 + 1", False, ("double", [2.0]), True, True))
+check("a constant's promise", lambda: [(p.done, shown(p.expr)) for p in (A._promised(sess, d([4.0])),
+      A._promised(sess, A.LazyArg(A._Literal(d([4.0])))))], [(True, ("double", [4.0]))] * 2)
+check("the names in base's environment", lambda: A.names_in(A.BASE_ENV), "NotSupported: the names of this environment")
+check("the names in the empty one", lambda: A.names_in(A.EMPTY_ENV), [])
 check("functions", lambda: (A.is_function(A.find_function(sess, "sum")), A.find_function(sess, "no.such")), (True, None))
+sess.globals["v"] = d([1.0])
+check("find_function: a variable of that name", lambda: A.find_function(sess, "v"), "NotSupported: a function behind a variable of its name")
+check("find_function, match_function: another environment", lambda: A.find_function(sess, "v", env), "NotSupported: a function looked for from another environment")
+check("match_function: another environment", lambda: A.match_function(sess, c(["sum"]), env), "NotSupported: a function looked for from another environment")
+check("match_function: a name, and the call's environment", lambda: (A.match_function(sess, A.Name("sum")).name,
+      A.match_function(sess, c(["sum"]), A.GLOBAL_ENV).name), ("sum", "sum"))
 check("match_function", lambda: A.match_function(sess, c(["no.such"])), 'RError: could not find function "no.such"')
 check("apply", lambda: view.apply(A.find_function(sess, "sum"), [d([1.0, None]), ("na.rm", b([True]))]), ("double", [1.0]))
 del heard[:]
@@ -144,6 +191,20 @@ view.out("lost")
 view.restore(mark)
 view.out("kept")
 check("divert", lambda: heard, ["kept"])
+del heard[:]
+mark = view.divert(lambda text: None)
+view.divert(lambda text: heard.append("inner " + text))
+view.out("a")
+view.restore(mark)
+view.out("b")
+check("divert twice, restored at once", lambda: (heard, len(view.marks)), (["inner a", "b"], 0))
+plain, view.write_out = sess.write_out, lambda text: heard.append("set " + text)
+view.out("c")
+view.write_out = plain
+view.out("d")
+check("write_out can be set", lambda: heard[2:], ["set c", "d"])
+view.mine = 5
+check("a session has one view, which keeps a part's own names", lambda: (A.view(sess) is view, A.view(sess).mine, hasattr(sess, "mine")), (True, 5, False))
 check("options", lambda: (view.option("digits"), view.width, view.option("no.such")), (7, 80, None))
 check("the session's own names", lambda: setattr(view, "globals", {}), "NotSupported: setting the session's globals")
 
