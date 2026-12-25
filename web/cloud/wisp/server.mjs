@@ -1,0 +1,444 @@
+// The network relay for Linux in a browser tab (unkernel): a Wisp v1 server
+// (https://github.com/MercuryWorkshop/wisp-protocol) that opens TCP connections only to listed hosts, by name and port,
+// and only to public addresses. The guest's TLS is end to end: the relay copies bytes and never sees inside them.
+// It speaks plain HTTP: whatever is in front of it (Caddy on a VM, a Worker before a container) holds the certificate.
+// One source for both; README.md has the settings and how each is run.
+//
+// Who may connect: a page of ours (its Origin) with a token our signed-in site minted for an allowed account:
+//   account.expiry.signature    signature = base64url(HMAC-SHA256(key, RELAY_NAME + "\n" + "account.expiry")), expiry in Unix seconds,
+//                               at most 15 minutes ahead; the key: 32 random bytes, base64 (KEY_FILE, or RELAY_KEY)
+// The token is checked once, when the WebSocket opens; a connection then lives at most 6 hours.
+//
+// Wisp v1 packets over one WebSocket: [type u8][stream id u32 LE][payload], little-endian.
+//   0x01 CONNECT  stream type u8 (1 = TCP), port u16, host name   client -> server
+//   0x02 DATA     bytes                                           both ways
+//   0x03 CONTINUE buffer remaining u32 (packets)                  server -> client (stream 0 first: the credit)
+//   0x04 CLOSE    reason u8                                       both ways
+//
+// Logs: one JSON line per connection (account, bytes each way, seconds, streams, refusals, hosts, why it ended) and one
+// per refusal at the door. Never a payload, a token, a URL or a client address.
+//
+// Memory: every byte the relay holds is bounded.
+//   - Upload (client -> TCP): a stream's credit is CREDIT packets of at most MAX_PACKET, granted again only once what
+//     it sent has been written out (socket.write returned true, or its one drain listener fired), never while DNS or
+//     the connect is pending. A client that sends past its credit, or holds more than PENDING.stream bytes in one
+//     stream or PENDING.connection in all of them, is closed at once.
+//   - Download (TCP -> client): a socket pauses once the WebSocket has more than 4 MiB unsent, until it has less than
+//     1 MiB, and the connection is closed if it ever has more than PENDING.wsOut (a client that doesn't read).
+//   - At most LIMITS.connections connections in all, and LIMITS.connectionsPerAccount per account, counted from the
+//     upgrade until the TCP socket has closed; a resource failure destroys the socket at once; DNS and connect each time out after TIMEOUTS.
+//
+// Settings (environment): README.md. The TEST_* ones and *_EXTRA work only with RELAY_TEST=1, never in production.
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { lookup } from "node:dns/promises";
+import net from "node:net";
+import { WebSocketServer } from "ws";
+import * as counts from "./usage.mjs";
+
+const env = process.env;
+const log = (o) => console.log(JSON.stringify({ t: new Date().toISOString(), ...o }));
+// (a whole number from min to max, or the default when unset: a typing error must not start a relay without a limit)
+const int = (name, dflt, min, max) => {
+  const v = env[name];
+  if (v === undefined || v === "") return dflt;
+  const n = /^\d+$/.test(v) ? Number(v) : NaN;
+  if (!(n >= min && n <= max)) throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+  return n;
+};
+// (PRODUCTION=1: no setting that is for tests, for DEV or for a guest that installs things may even be there)
+if (env.PRODUCTION) {
+  const bad = Object.keys(env).filter((k) => /^(PROTO_|TEST_|RELAY_TEST$|INSTALL_HOSTS$|TOKEN_IN_URL$|LOG_BLOCKED$|ALLOW_EXTRA$|ACCOUNTS$|RELAY_KEY$)/.test(k));
+  if (bad.length) throw new Error("not in production: " + bad.join(", "));
+  for (const k of ["RELAY_NAME", "KEY_FILE", "ACCOUNTS_FILE", "USAGE_FILE"]) if (!env[k]) throw new Error(`production needs ${k}`);
+  if ((env.ORIGINS ?? "").split(",").some((o) => !/^https:\/\//.test(o.trim()) || /localhost|127\.|\bdev\b|\[/.test(o))) throw new Error("ORIGINS has one that isn't production's");
+}
+const TEST = env.RELAY_TEST === "1";
+const test = (name, dflt) => JSON.parse((TEST && env[name]) || dflt);
+const PORT = int("PORT", 8787, 0, 65535);
+const PROTOCOL = "sagebrush-wisp.v1";
+// (this relay's own name, which its tokens are signed for; without it, DEV's older form)
+const RELAY_NAME = env.RELAY_NAME || "";
+if (RELAY_NAME && !/^[a-z0-9.-]{1,253}$/.test(RELAY_NAME)) throw new Error("RELAY_NAME must be a host name");
+const TOKEN_IN_URL = int("TOKEN_IN_URL", 0, 0, 1) === 1;
+// (a socket systemd holds and hands over as descriptor 3: nothing else on the machine can take its place)
+const FD = env.LISTEN_FDS === "1" && env.LISTEN_PID === String(process.pid) ? 3 : null;
+if (env.PRODUCTION && FD === null) throw new Error("production listens on systemd's socket only");
+const HOST = env.HOST || "127.0.0.1";
+// (for finding out what a guest's programs ask for: the names refused as unlisted, in the connection's log line)
+const LOG_BLOCKED = int("LOG_BLOCKED", 0, 0, 1) === 1;
+const DRAIN_S = int("DRAIN_S", 0, 0, 24 * 3600);
+// (the key: from a file, or from the environment where there is no file to mount; never both, so that it's plain which
+//  one is in force)
+if (env.KEY_FILE && env.RELAY_KEY) throw new Error("set KEY_FILE or RELAY_KEY, not both");
+const KEY = Buffer.from((env.RELAY_KEY || readFileSync(env.KEY_FILE || "/etc/sagebrush-relay/hmac.key", "utf8")).trim(), "base64");
+delete env.RELAY_KEY;
+if (KEY.length < 32) throw new Error("the key must be 32 bytes or more (base64)");
+// (whose pages may connect: required, so no deployment admits another one's pages by default)
+const ORIGINS = new Set((env.ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+if (!ORIGINS.size || [...ORIGINS].some((o) => !/^https?:\/\/[^/\s,]+$/.test(o))) throw new Error("ORIGINS must be one or more comma-separated origins");
+
+// (an optional second key, for one prototype page: a token signed with it is accepted only for the account
+//  PROTO_ACCOUNT, only from exactly one of the PROTO_ORIGIN origins (each compared whole, byte for byte), only until PROTO_EXPIRES (Unix seconds, required: a forgotten key dies
+//  by itself), and only for PROTO_ALLOW below. The main key never admits PROTO_ACCOUNT, and this key admits no other
+//  account. Revoke early by deleting PROTO_KEY_FILE and restarting.)
+const PROTO_ACCOUNT = "proto";
+const PROTO = (() => {
+  const file = env.PROTO_KEY_FILE, origin = env.PROTO_ORIGIN, expires = Number(env.PROTO_EXPIRES);
+  if (!file) return null;
+  const origins = new Set((origin ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+  if (!origins.size || origins.size > 4 || [...origins].some((o) => !/^https?:\/\/[^/\s,]+$/.test(o))) throw new Error("PROTO_ORIGIN must be 1 to 4 comma-separated origins");
+  if (!Number.isSafeInteger(expires) || expires <= 0) throw new Error("PROTO_EXPIRES must be Unix seconds");
+  // (at most 7 days: the key is replaced by a new one at each weekly renewal, so no proto key works longer than that)
+  if (expires * 1000 > Date.now() + 168 * 3600 * 1000) throw new Error("PROTO_EXPIRES may be at most 168 hours (7 days) ahead");
+  let key;
+  try { key = Buffer.from(readFileSync(file, "utf8").trim(), "base64"); } catch { return null; }
+  if (key.length < 32) throw new Error("the prototype key must be 32 bytes or more (base64)");
+  if (key.equals(KEY)) throw new Error("the prototype key must differ from the main key");
+  return { key, origins, expiresMs: expires * 1000 };
+})();
+
+// Who may connect: the account ids in ACCOUNTS_FILE, one a line, read again at every new connection and every 2 s; a good
+// token alone is not enough.  It is the off switch, on this machine: an account taken out loses its open connections too,
+// and an empty, missing or unreadable file, or one with a line that is no account id, means nobody, at a restart as well.
+// ACCOUNTS=any (DEV) lets in whoever the site signed a token for.
+if (!!env.ACCOUNTS_FILE === (env.ACCOUNTS === "any") || (env.ACCOUNTS && env.ACCOUNTS !== "any")) throw new Error("set ACCOUNTS_FILE, or ACCOUNTS=any");
+let listWas = null;
+function listed() {
+  if (!env.ACCOUNTS_FILE) return { has: () => true };
+  let ids = [], why = "read";
+  try {
+    ids = readFileSync(env.ACCOUNTS_FILE, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
+    if (ids.some((id) => !/^[A-Za-z0-9_-]{1,64}$/.test(id))) { ids = []; why = "a line is no account id"; }
+  } catch (e) { why = e.code ?? "error"; }
+  const now = `${ids.length} ${why}`;
+  if (now !== listWas) { listWas = now; log({ accounts: ids.length, list: why }); }
+  return new Set(ids);
+}
+
+// (host -> the ports it may be reached on: 443 and nothing else.  What the agents' programs need to sign in and to work;
+//  their tools run in the page, so the guest installs nothing)
+const ALLOW = new Map(Object.entries({
+  "api.anthropic.com": [443], "console.anthropic.com": [443], "claude.ai": [443], "platform.claude.com": [443],
+  "api.openai.com": [443], "auth.openai.com": [443], "chatgpt.com": [443],
+  // (for installing software in the guest, only where a deployment asks for it, and never in production: the Debian and
+  //  PyPI hosts are on Fastly, whose front serves any of its customers' sites to a guest that names them (README.md))
+  ...(int("INSTALL_HOSTS", 0, 0, 1) ? {
+    "statsig.anthropic.com": [443], "downloads.claude.ai": [443], "registry.npmjs.org": [443], "nodejs.org": [443],
+    "github.com": [443], "api.github.com": [443], "codeload.github.com": [443],
+    "objects.githubusercontent.com": [443], "raw.githubusercontent.com": [443], "release-assets.githubusercontent.com": [443],
+    "pypi.org": [443], "files.pythonhosted.org": [443], "deb.debian.org": [443], "security.debian.org": [443],
+  } : {}),
+  ...test("ALLOW_EXTRA", "{}"),
+}));
+// (a prototype token's hosts, on 443 only: what Claude Code needs (its official installer and downloads, sign-in, the
+//  API), and, approved Dec 13 2026 10:34 PM PST for the localhost prototype ("Claude may install software"): Debian
+//  packages over HTTPS, pip, npm and git clones from GitHub. Tests may add to it with PROTO_ALLOW_EXTRA (RELAY_TEST=1).)
+const PROTO_ALLOW = new Map(Object.entries({
+  "claude.ai": [443], "downloads.claude.ai": [443],
+  "api.anthropic.com": [443], "console.anthropic.com": [443], "platform.claude.com": [443],
+  "deb.debian.org": [443], "security.debian.org": [443],
+  "pypi.org": [443], "files.pythonhosted.org": [443],
+  "registry.npmjs.org": [443],
+  "github.com": [443], "codeload.github.com": [443],
+  // (Codex in the tab: ChatGPT sign-in and the API, approved Dec 13 2026 11:22 PM PST, confirmed
+  //  11:29 PM PST; the CLI itself comes from
+  //  registry.npmjs.org, above)
+  "chatgpt.com": [443], "auth.openai.com": [443], "api.openai.com": [443],
+  ...test("PROTO_ALLOW_EXTRA", "{}"),
+}));
+// (8 packets of at most 64 KiB, the unkernel client's packet size: with the in-flight allowance below, at most 12 packets,
+//  768 KiB, inside PENDING.stream)
+const CREDIT = 8;
+const MAX_PACKET = 64 * 1024;
+const PENDING = { stream: 1 << 20, connection: 4 << 20, wsOut: 8 << 20 };
+const TIMEOUTS = { dnsMs: test("TEST_DNS_TIMEOUT_MS", "10000"), connectMs: 10_000 };
+// (tests: STALL, lookups that never settle; PIN, a host's address, not checked, for a local sink; DNS, a host's lookup
+//  result, checked like a real one)
+const STALL = new Set(test("TEST_STALL_DNS", "[]"));
+const PIN = new Map(Object.entries(test("TEST_RESOLVE", "{}")));
+const DNS = new Map(Object.entries(test("TEST_DNS", "{}")));
+const resolve4 = (host) => STALL.has(host) ? new Promise(() => {})
+  : PIN.has(host) ? Promise.resolve([{ address: PIN.get(host) }])
+  : DNS.has(host) ? Promise.resolve(DNS.get(host).map((address) => ({ address })))
+  : lookup(host, { all: true, family: 4 });
+const LIMITS = {
+  connections: int("CONNECTIONS", 32, 1, 10_000),
+  connectionsPerAccount: int("CONNECTIONS_PER_ACCOUNT", 4, 1, 100),
+  bytesPerAccountPerDay: int("MIB_PER_ACCOUNT_PER_DAY", 2048, 1, 2 ** 30) * 2 ** 20,
+  // (every account together; 0: no such limit)
+  bytesPerDay: int("MIB_PER_DAY", 0, 0, 2 ** 30) * 2 ** 20 || Infinity,
+  streams: 32, bytes: 4 * 2 ** 30, seconds: 6 * 3600, idleSeconds: test("TEST_IDLE_S", String(15 * 60)), tokenAheadSeconds: 15 * 60,
+};
+const REASON = { voluntary: 0x02, network: 0x03, invalid: 0x41, unreachable: 0x42, refused: 0x44, blocked: 0x48, throttled: 0x49 };
+
+
+// (an address the relay may connect to: public IPv4 only; never loopback, private, link-local (the metadata server
+//  169.254.169.254), CGNAT, documentation, benchmarking, multicast or reserved ranges)
+const DENY4 = [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
+  ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]];
+const v4 = (s) => s.split(".").reduce((a, b) => ((a << 8) | Number(b)) >>> 0, 0);
+export function publicV4(ip) {
+  if (net.isIPv4(ip) !== true) return false;
+  const x = v4(ip);
+  return !DENY4.some(([base, bits]) => ((x ^ v4(base)) >>> (32 - bits)) === 0);
+}
+
+// (the token: account.expiry.signature; returns the account, or null)
+export function accountOf(token, now = Date.now(), key = KEY, name = RELAY_NAME) {
+  const m = /^([A-Za-z0-9_-]{1,64})\.(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(token ?? "");
+  if (!m) return null;
+  const exp = Number(m[2]) * 1000;
+  if (exp < now || exp > now + LIMITS.tokenAheadSeconds * 1000 + 5000) return null;
+  const want = createHmac("sha256", key).update(`${name ? name + "\n" : ""}${m[1]}.${m[2]}`).digest();
+  const got = Buffer.from(m[3], "base64url");
+  return got.length === want.length && timingSafeEqual(got, want) ? m[1] : null;
+}
+
+// (who a connection is, and what it may reach: the main key for our pages' accounts (never PROTO_ACCOUNT), else the
+//  prototype key for PROTO_ACCOUNT from exactly its origin before its expiry; null otherwise, with why)
+export function admit(token, origin, now = Date.now()) {
+  if (ORIGINS.has(origin ?? "")) {
+    const acct = accountOf(token, now);
+    if (acct && acct !== PROTO_ACCOUNT) return { acct, allow: ALLOW };
+    return { why: "token" };
+  }
+  if (PROTO && PROTO.origins.has(origin ?? "")) {
+    if (now >= PROTO.expiresMs) return { why: "token" };
+    const acct = accountOf(token, now, PROTO.key, "");
+    return acct === PROTO_ACCOUNT ? { acct, allow: PROTO_ALLOW } : { why: "token" };
+  }
+  return { why: "origin" };
+}
+
+// (connections open now, per account; and the bytes of today, kept over a restart with USAGE_FILE)
+const open = new Map();
+const usage = env.USAGE_FILE ? counts.file(env.USAGE_FILE, { failed: (why) => log({ usageFile: why }) }) : counts.memory();
+
+// (draining: no new connections, and /health says so, while the open ones go on; see stop() below.  A page can't see the
+//  status of a refused WebSocket, so a caller with a good token is let in and closed at once with RESTARTING, as the
+//  connections open at the end are: "dial again", which no refusal ever says)
+let draining = false;
+const RESTARTING = 4503;
+
+// (switched off: this account, or everybody)
+const OFF = 4403;
+const conns = new Set();
+if (env.ACCOUNTS_FILE) setInterval(() => {
+  const on = listed();
+  for (const c of [...conns]) if (c.allow === ALLOW && !on.has(c.acct)) c.end("switched off", false, OFF);
+}, 2000).unref();
+
+const server = createServer((req, res) => {
+  if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : "ok\n"); }
+  res.writeHead(426, { "content-type": "text/plain" }); res.end("a Wisp relay: connect with a WebSocket\n");
+});
+// (a WebSocket message is one Wisp packet: a DATA packet's payload is at most MAX_PACKET)
+const wss = new WebSocketServer({ noServer: true, maxPayload: 5 + MAX_PACKET, perMessageDeflate: false,
+  // (the answer names the protocol, never the token)
+  handleProtocols: (offered) => (offered.has(PROTOCOL) ? PROTOCOL : false) });
+let live = 0;
+server.on("upgrade", (req, socket, head) => {
+  // (Node leaves an upgraded socket without an error listener: a client that resets it must not end the process)
+  socket.on("error", () => socket.destroy());
+  const refuse = (code, why) => { log({ refused: why }); socket.end(`HTTP/1.1 ${code} ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+  // (the token comes as a WebSocket subprotocol beside PROTOCOL, "t.<token>": an address is logged in many places, a
+  //  header in few.  TOKEN_IN_URL=1, DEV's older page: as ?t=; the query alone, since new URL() throws on some request
+  //  targets, "//" for one)
+  // (exactly one, and nothing overlong is taken apart: the longest token is 64 + 1 + 10 + 1 + 43 letters)
+  const header = String(req.headers["sec-websocket-protocol"] ?? "");
+  if (header.length > 256) return refuse(401, "token");
+  const offered = header.split(",").map((p) => p.trim()), tokens = offered.filter((p) => p.startsWith("t."));
+  const token = header ? (offered.includes(PROTOCOL) && tokens.length === 1 ? tokens[0].slice(2) : null)
+    : TOKEN_IN_URL ? new URLSearchParams(/\?(.*)$/s.exec(req.url)?.[1] ?? "").get("t") : null;
+  const turnAway = (code, why) => {
+    log({ refused: why });
+    wss.handleUpgrade(req, socket, head, (ws) => { ws.on("error", () => {}); ws.close(code, why); setTimeout(() => ws.terminate(), 1000).unref(); });
+  };
+  const who = admit(token, req.headers.origin);
+  if (who.why === "origin") return refuse(403, "origin");
+  if (!who.acct) return refuse(401, "token");
+  // (a caller whose token is good but whose account is off is told so, as an open connection is when it is switched off)
+  if (who.allow === ALLOW && !listed().has(who.acct)) return turnAway(OFF, "off for this account");
+  if (draining) return turnAway(RESTARTING, "the relay is restarting");
+  const acct = who.acct, allow = who.allow;
+  if ((open.get(acct) ?? 0) >= LIMITS.connectionsPerAccount) return refuse(429, "connections");
+  if (live >= LIMITS.connections) return refuse(503, "busy");
+  const day = usage.read(acct);
+  if (day.account >= LIMITS.bytesPerAccountPerDay) return refuse(429, "daily bytes");
+  if (day.all >= LIMITS.bytesPerDay) return refuse(503, "daily bytes of all accounts");
+  // (admission: the slots are taken now and given back only when this TCP socket has really closed, so a connection
+  //  that is ending, or a client that never answers the close, still holds its slots while its memory exists)
+  open.set(acct, (open.get(acct) ?? 0) + 1);
+  live++;
+  socket.once("close", () => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; });
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    // (a prototype connection ends when its key expires, even if it opened just before)
+    if (allow === PROTO_ALLOW) {
+      const t = setTimeout(() => { log({ closed: "proto key expired" }); ws.terminate(); }, Math.max(0, PROTO.expiresMs - Date.now()));
+      ws.once("close", () => clearTimeout(t));
+    }
+    relay(ws, acct, allow);
+  });
+});
+
+function relay(ws, acct, allow) {
+  const t0 = Date.now(), use = { account: acct, up: 0, down: 0, streams: 0, blocked: 0, hosts: {} };
+  const streams = new Map(), names = LOG_BLOCKED ? new Set() : null;
+  let ended = false, last = Date.now();
+  const send = (type, id, payload) => {
+    if (ended || ws.readyState !== 1) return;
+    const b = Buffer.allocUnsafe(5 + (payload?.length ?? 0));
+    b[0] = type; b.writeUInt32LE(id, 1);
+    if (payload) b.set(payload, 5);
+    ws.send(b);
+  };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const closeStream = (id, reason) => {
+    const s = streams.get(id);
+    if (!s) return;
+    streams.delete(id);
+    drop(s);
+    send(0x04, id, Buffer.from([reason]));
+  };
+  // (a stream's bytes held here: queued before its socket exists, and written but not yet out of the socket)
+  const held = (s) => s.queued + (s.socket?.writableLength ?? 0);
+  const drop = (s) => { clearTimeout(s.timer); s.queue = []; s.queued = 0; s.socket?.destroy(); };
+  const count = (n, dir) => {
+    use[dir] += n; usage.add(acct, n); last = Date.now();
+    const day = usage.read(acct);
+    if (use.up + use.down > LIMITS.bytes) end("over the connection's byte limit", true);
+    else if (day.account > LIMITS.bytesPerAccountPerDay) end("over the account's daily byte limit", true);
+    else if (day.all > LIMITS.bytesPerDay) end("over the daily byte limit of all accounts", true);
+  };
+  // (hard: a resource failure; the socket is destroyed at once. Otherwise a close, and the socket destroyed if the client
+  //  hasn't finished it within 5 s)
+  const end = (why, hard = false, code = 1000) => {
+    if (ended) return;
+    conns.delete(conn);
+    for (const id of [...streams.keys()]) closeStream(id, REASON.voluntary);
+    ended = true;
+    clearInterval(timer);
+    if (hard) ws.terminate();
+    else {
+      try { ws.close(code, why.slice(0, 100)); } catch {}
+      setTimeout(() => ws.terminate(), 5000).unref();
+    }
+    log({ relay: "use", ...use, ...(names ? { blockedNames: [...names] } : {}), seconds: Math.round((Date.now() - t0) / 1000), why });
+  };
+  const conn = { acct, allow, end };
+  conns.add(conn);
+  const timer = setInterval(() => {
+    if (Date.now() - t0 > LIMITS.seconds * 1000) end("open too long");
+    else if (Date.now() - last > LIMITS.idleSeconds * 1000) end("idle");
+    else if (ws.bufferedAmount > PENDING.wsOut) end("the client isn't reading", true);
+    // (backpressure from the browser: streams wait while the WebSocket has much unsent)
+    for (const s of streams.values()) if (s.paused && ws.bufferedAmount < 1 << 20) { s.paused = false; s.socket?.resume(); }
+  }, 250);
+  send(0x03, 0, u32(CREDIT));
+  // (more credit, once a stream's data is written out and half its credit is used. The client sets its credit to the
+  //  CONTINUE's number, so packets it sent before seeing it still arrive: the relay allows those as well, at most
+  //  CREDIT / 2 more)
+  const grant = (id, s) => {
+    if (!s.socket || s.waiting || s.queued || s.credit > CREDIT / 2 || streams.get(id) !== s || ended) return;
+    s.credit += CREDIT;
+    send(0x03, id, u32(CREDIT));
+  };
+
+  ws.on("message", (data, isBinary) => {
+    if (!isBinary) return end("text frames aren't Wisp", true);
+    const m = Buffer.isBuffer(data) ? data : Buffer.concat(data);
+    if (m.length < 5 || ended) return;
+    const type = m[0], id = m.readUInt32LE(1);
+    if (type === 0x01) {
+      if (m.length < 8 || m[5] !== 1) return send(0x04, id, Buffer.from([REASON.invalid]));
+      if (streams.has(id)) return;
+      const port = m.readUInt16LE(6), host = m.subarray(8).toString("utf8").toLowerCase().replace(/\.$/, "");
+      // (only listed hosts, by name, on their ports: never an address, never anything else)
+      if (!allow.get(host)?.includes(port)) { use.blocked++; if (names && names.size < 50 && /^[a-z0-9.-]{1,253}$/.test(host)) names.add(host); return send(0x04, id, Buffer.from([REASON.blocked])); }
+      if (streams.size >= LIMITS.streams) return send(0x04, id, Buffer.from([REASON.throttled]));
+      // (credit: the packets the client may still send on this stream; waiting: a write returned false, until drain)
+      const s = { socket: null, queue: [], queued: 0, credit: CREDIT, waiting: false, paused: false, timer: null };
+      streams.set(id, s);
+      use.streams++;
+      use.hosts[host] = (use.hosts[host] ?? 0) + 1;
+      // (the relay resolves the name itself and connects to that address: public addresses only, all of them checked)
+      s.timer = setTimeout(() => closeStream(id, REASON.unreachable), TIMEOUTS.dnsMs);
+      resolve4(host).then((addrs) => {
+        if (streams.get(id) !== s) return;
+        clearTimeout(s.timer);
+        if (!addrs.length || (!PIN.has(host) && !addrs.every((a) => publicV4(a.address)))) { use.blocked++; return closeStream(id, REASON.blocked); }
+        const socket = net.connect({ host: addrs[0].address, port });
+        s.socket = socket;
+        socket.setNoDelay(true);
+        s.timer = setTimeout(() => closeStream(id, REASON.unreachable), TIMEOUTS.connectMs);
+        socket.once("connect", () => clearTimeout(s.timer));
+        // (the one drain listener: writing may go on, and the client may have more credit)
+        socket.on("drain", () => { s.waiting = false; grant(id, s); });
+        const q = s.queue;
+        s.queue = []; s.queued = 0;
+        for (const b of q) if (!socket.write(b)) s.waiting = true;
+        grant(id, s);
+        socket.on("data", (b) => {
+          count(b.length, "down");
+          send(0x02, id, b);
+          if (ws.bufferedAmount > 4 << 20) { s.paused = true; socket.pause(); }
+        });
+        socket.on("end", () => closeStream(id, REASON.voluntary));
+        socket.on("error", (e) => closeStream(id, e.code === "ECONNREFUSED" ? REASON.refused : REASON.network));
+        socket.setTimeout(LIMITS.idleSeconds * 1000, () => closeStream(id, REASON.network));
+        socket.on("close", () => clearTimeout(s.timer));
+      }, () => closeStream(id, REASON.unreachable));
+      return;
+    }
+    if (type === 0x02) {
+      const s = streams.get(id);
+      if (!s) return;
+      const b = Buffer.from(m.subarray(5));
+      count(b.length, "up");
+      if (ended) return;
+      // (a client that ignores its credit, or would make the relay hold too much, is closed before anything is kept)
+      if (--s.credit < 0) return end("the client ignored its credit", true);
+      if (held(s) + b.length > PENDING.stream) return end("too much pending in one stream", true);
+      let all = b.length;
+      for (const t of streams.values()) all += held(t);
+      if (all > PENDING.connection) return end("too much pending in the connection", true);
+      if (!s.socket) { s.queue.push(b); s.queued += b.length; return; }
+      if (!s.socket.write(b)) s.waiting = true;
+      grant(id, s);
+      return;
+    }
+    if (type === 0x04) {
+      const s = streams.get(id);
+      if (s) { streams.delete(id); drop(s); }
+    }
+  });
+  ws.on("close", () => end("the client closed"));
+  ws.on("error", () => end("the WebSocket failed", true));
+}
+
+// (run as the program, through a symbolic link too: a deployment's "current")
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(FD === null ? { port: PORT, host: HOST } : { fd: FD }, () => log({ listening: FD === null ? server.address().port : "systemd's socket", host: FD === null ? HOST : null, origins: [...ORIGINS], hosts: ALLOW.size, connections: LIMITS.connections, drainSeconds: DRAIN_S, accounts: env.ACCOUNTS_FILE ? "listed" : "any", proto: PROTO ? { origins: [...PROTO.origins], expires: new Date(PROTO.expiresMs).toISOString(), hosts: PROTO_ALLOW.size } : null }));
+  // (stopping: with DRAIN_S, first take no new connections and wait, that long at most, until the open ones have ended;
+  //  then say goodbye to those left, so each one's meter line is written. A second signal ends the wait)
+  let leaving = false;
+  const leave = () => {
+    if (leaving) return;
+    leaving = true;
+    for (const c of wss.clients) c.close(RESTARTING, "the relay is restarting");
+    setTimeout(() => { usage.save(); process.exit(0); }, 500);
+  };
+  const stop = () => {
+    if (draining || !DRAIN_S) return leave();
+    draining = true;
+    log({ draining: live, seconds: DRAIN_S });
+    const t0 = Date.now();
+    setInterval(() => { if (!live || Date.now() - t0 >= DRAIN_S * 1000) leave(); }, 100);
+  };
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, stop);
+}
+export { server };

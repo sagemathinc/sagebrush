@@ -1,0 +1,89 @@
+# The network relay for Linux in a tab
+
+A page that runs Linux in the browser (unkernel) has no TCP of its own. It opens one WebSocket to this relay, and the
+guest's TCP connections travel inside it, in the [Wisp v1](https://github.com/MercuryWorkshop/wisp-protocol) framing.
+The relay connects only to the hosts and ports on its list, and only to public addresses. The guest's TLS is end to end:
+the relay copies bytes and can't read them.
+
+- `server.mjs`: the relay (Node 24 or later, and `ws`). One source for a VM and for a container.
+- `usage.mjs`: the day's byte counts, behind three functions (`read`, `add`, `save`).
+- `test-wisp.mjs`: its tests, with nothing outside the machine.
+- `load.mjs`: many clients at once, some of which don't read; it reports the relay's memory.
+
+Nothing here is deployed by a workflow.
+
+## Settings (environment)
+
+| Name | Default | What |
+| --- | --- | --- |
+| `ORIGINS` | none: required | the pages that may connect, comma-separated, each compared whole |
+| `KEY_FILE` or `RELAY_KEY` | `/etc/sagebrush-relay/hmac.key` | the key its tokens are signed with, 32 bytes or more, base64. Never both |
+| `HOST`, `PORT` | `127.0.0.1`, `8787` | where it listens (a container usually needs `0.0.0.0`) |
+| `PRODUCTION` | none | 1 refuses to start with any setting for tests or DEV, or without a name, a key file, an accounts' file and a usage file; it listens only on a socket systemd holds (`LISTEN_FDS`) |
+| `CONNECTIONS` | 32 | open at once, in all: allow 12 MiB of memory for each |
+| `CONNECTIONS_PER_ACCOUNT` | 4 | |
+| `MIB_PER_ACCOUNT_PER_DAY` | 2048 | both ways together, UTC days |
+| `MIB_PER_DAY` | 0: no limit | all accounts together |
+| `USAGE_FILE` | none | keeps the day's counts over a restart; its folder must be writable |
+| `DRAIN_S` | 0 | how long a stopping relay waits for its open connections |
+| `ACCOUNTS_FILE`, or `ACCOUNTS=any` | none: one is required | who may connect: account ids, one a line, `#` for remarks. `any` is DEV's: whoever has a token |
+| `RELAY_NAME` | none | this relay's host name, which its tokens are signed for. Always set in production |
+| `TOKEN_IN_URL` | 0 | 1 also takes the token as `?t=`, for DEV's older page. Never in production |
+| `LOG_BLOCKED` | 0 | 1 logs the names of refused hosts, for tests: they say where a person's programs wanted to go. Off in production |
+| `INSTALL_HOSTS` | 0 | 1 also lists the hosts for installing software in the guest (npm, Node, GitHub, PyPI, Debian, Claude's downloads). Never in production |
+| `PROTO_KEY_FILE`, `PROTO_ORIGIN`, `PROTO_EXPIRES` | none | DEV's prototype page: a second key, for its origins, for at most 7 days. Never in production |
+
+A setting it can't read stops the start. The limits count one instance: two relays count apart.
+
+## The door
+
+A WebSocket to `/`, from a page of `ORIGINS`, offering two subprotocols:
+
+    new WebSocket("wss://RELAY/", ["sagebrush-wisp.v1", "t." + token])
+
+The relay answers with the first and never repeats the second, so the token is in no address. The token is `account.expiry.signature`: the expiry in Unix
+seconds, at most 15 minutes ahead, and `base64url(HMAC-SHA256(key, RELAY_NAME + "\n" + "account.expiry"))`. It is checked once, at the door;
+a connection then lives at most 6 hours. It is good for one relay only, because each has a key of its own and its name
+is in the signed text (without `RELAY_NAME`, DEV's older form: `account.expiry` alone).
+
+The account must also be in `ACCOUNTS_FILE`, which the relay reads again at every new connection.
+
+Refusals: 401 (token), 403 (origin), 429 (the account's connections or bytes), 503 (the relay's own limits).
+
+## The off switch
+
+`ACCOUNTS_FILE`, on the relay's own machine: it works when the site is down, and it holds over a restart.
+
+- **One account off:** take its line out. A new connection is turned away at once; its open ones close within 2 seconds.
+- **Everybody off:** empty the file, or remove it.
+- A file that can't be read, or with a line that is no account id, means nobody.
+
+Both a connection that is closed this way and a new one from an account that is off, with a good token, end with **4403**:
+"off for this account, don't dial again".
+
+## Stopping
+
+On SIGTERM with `DRAIN_S`, the relay takes no new connections, `/health` answers 503, and the open ones go on until they
+end or the time is up. Then it closes those left with **4503**. A new connection with a good token during that time is
+closed with 4503 at once. No other end uses this code: it means "ask for a new token and dial again". A second signal
+ends the wait.
+
+## What the host list is, and what it is not
+
+**The list limits abuse and cost. It is not a barrier against data leaving the guest.**
+
+- **A host on a CDN can reach the CDN's other sites.** The relay resolves a listed name and connects to that address;
+  the guest then names any site it likes inside its own TLS. Tested on December 22, 2026: the Debian and PyPI hosts reach
+  any site on Fastly, and GitHub's content hosts reach GitHub's own, Pages included. The hosts then listed on
+  Cloudflare, Anthropic's and Google's fronts refused a foreign name. Checking the name in the TLS handshake would not close
+  this, because the one inside can still differ. So those are listed only with `INSTALL_HOSTS=1`;
+  the hosts listed otherwise are the seven the agents' programs sign in to and work with.
+- **Listed services take uploads from any account** whose token is typed into the guest.
+
+So a guest can send what it can read to anyone. What it can read is the bound that holds, and the page sets that.
+
+## Logs
+
+One JSON line per connection (account, bytes, seconds, streams, host names, why it ended) and one per refusal. Never a
+payload, a token, a URL or a client's address. A proxy in
+front must not log request headers either (nor addresses, with `TOKEN_IN_URL=1`): the token is in them.
