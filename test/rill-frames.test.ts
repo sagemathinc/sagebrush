@@ -1,52 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { beside, check, F, refused, T } from "./rill-probe";
 
 // What the evaluator gives Rill's parts through lib/_rill/adapt.py: the call of a running function (its arguments, note,
-// who made it), what runs when a frame is left, jumps, the search path as a list.  Seen by a small part,
-// test/rill-parts/frames/, registered in a temporary copy of lib/_rill, never in the tree.
-
-const ROOT = join(__dirname, "..", "..");
-const CLI = join(__dirname, "..", "src", "cli.js");
-const PROBE = join(ROOT, "test", "rill-parts", "frames");
-
-/** Runs a Python program beside a copy of lib/_rill that has the part "probe". */
-function beside<T>(use: (run: (program: string) => string, dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rill-frames-"));
-  try {
-    cpSync(join(ROOT, "lib", "_rill"), join(dir, "_rill"), { recursive: true, filter: (p) => !p.endsWith("__pycache__") });
-    const parts = join(dir, "_rill", "parts");
-    cpSync(join(PROBE, "names.py"), join(parts, "names", "probe.py"));
-    cpSync(join(PROBE, "part_probe"), join(parts, "probe"), { recursive: true });
-    appendFileSync(join(parts, "names", "__init__.py"), "\nfrom . import probe\n");
-    return use((program) => {
-      writeFileSync(join(dir, "program.py"), `import _rill\nassert _rill.__file__.startswith(${JSON.stringify(dir)}), _rill.__file__\n${program}`);
-      const r = spawnSync(process.execPath, [CLI, "program.py"], { cwd: dir, encoding: "utf8", timeout: 200000 });
-      assert.equal(r.status, 0, r.stdout + r.stderr);
-      return r.stdout;
-    }, dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** Each program in a session of its own: what it prints, errors and warnings after it. */
-function check(cases: [string, string][]) {
-  beside((run) => {
-    const text = run(`import json
-cases = json.loads(${JSON.stringify(JSON.stringify(cases.map(([src], i) => [i, src])))})
-print(json.dumps([r["stdout"] + r["stderr"] for r in _rill.run_cases(cases)]))
-`);
-    const got = JSON.parse(text) as string[];
-    for (const [i, [src, want]] of cases.entries()) assert.equal(got[i], want, src);
-  });
-}
-
-const T = "[1] TRUE\n", F = "[1] FALSE\n";
-const refused = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
+// who made it), what runs when a frame is left, jumps, the search path as a list.  Seen by a small part (rill-probe.ts).
+// More of it is in rill-frames-ways.test.ts.
 
 test("a frame has the arguments as the caller gave them, unevaluated and the same objects as the formals'", { timeout: 240000 }, () => {
   check([
@@ -155,7 +115,7 @@ test("what a part left in a frame runs at its end: a return, return(), an error,
     ["f <- function() { on.exit(cat('today\\n')); tryCatch(leap(4), error = function(e) 0); 5 }; escape(f())", "today\n[1] 4\n"],
     // (an error in the exit code is the frame's outcome, and ends that code)
     ["start_leaving(); f <- function() { leaving(stop('in exit')); leaving(cat('lost')); 1 }; tryCatch(f(), error = function(e) conditionMessage(e))", "<ending[1] \"in exit\"\n"],
-    ["start_leaving(); f <- function() { leaving(return(5)); leaving(cat(' next')); 1 }; f()", "<ending jumped next>\n[1] 1\n"],
+    ["start_leaving(); f <- function() { leaving(return(5)); leaving(cat(' next')); 1 }; f()", "<ending jumped>\n[1] 5\n"],
     // (a jump to a call that is over)
     [LEAVE + "escape_caught(1); f(leap_late(2))", "[1] 1\n" + refused("a jump to a call that has ended")],
     // (return(), break and next pass a part's generator, which may do its last work)

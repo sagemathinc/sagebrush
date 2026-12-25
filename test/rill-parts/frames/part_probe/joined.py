@@ -4,7 +4,7 @@ from ...adapt import DOTS, Closure, Function, Primitive
 NONE = Function(Closure())
 JOINED = {name: NONE for name in ("given", "force_given", "call_shown", "caller_call", "by_program", "note", "path_labels",
                                   "start_leaving", "start_quiet", "stop_leaving", "parents", "read_clock", "same_args", "running",
-                                  "calls_running", "defaults")}
+                                  "calls_running", "defaults", "start_checked", "keep_target", "path_renewed", "beyond_base", "probed")}
 JOINED.update({
     "run_noted": Function(Closure("f", DOTS, required=("f",)), evaluated=False),
     "run_plain": Function(Closure("f", DOTS, required=("f",))),
@@ -24,6 +24,20 @@ JOINED.update({
     "caught_then": Function(Closure("expr", "then", required=("expr", "then")), evaluated=False),
     "caught_again": Function(Closure("expr", "then", required=("expr", "then")), evaluated=False),
     "closing": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "plain": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "at_once": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "lose": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "lose_closing": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "lose_at_once": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "other_way_out": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "called_from": Function(Closure("n", required=("n",))),
+    "in_order": Function(Closure("a", DOTS, "b"), evaluated=False),
+    "with_return": Function(Closure("expr", "own", required=("expr", "own")), evaluated=False),
+    "is_done": Function(Closure("x", required=("x",)), evaluated=False),
+    "its_env": Function(Closure("x", required=("x",)), evaluated=False),
+    "sizes": Function(Closure("x", required=("x",))),
+    "kept_frame": Function(Closure("what", required=("what",))),
+    "summary.probed": Function(Closure("object", "how", required=("object", "how"))),
     "seen<-": Function(Closure("x", "value", required=("x", "value"))),
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
     "take_off": Function(Closure("name", required=("name",))),
@@ -36,4 +50,4 @@ JOINED.update({
 
 def load(name):
     from . import probe
-    return probe.seen_replaced if name == "seen<-" else getattr(probe, name)
+    return probe.seen_replaced if name == "seen<-" else getattr(probe, name.replace(".", "_"))

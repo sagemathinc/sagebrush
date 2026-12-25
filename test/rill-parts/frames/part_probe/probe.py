@@ -1,6 +1,6 @@
 """probe: the code (joined.py says what for)."""
-from ...adapt import (BASE_ENV, EMPTY, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, RVector, Run,
-                      assign, binding, chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call,
+from ...adapt import (BASE_ENV, EMPTY, EMPTY_ENV, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, RVector, Run,
+                      assign, attr, binding, chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call,
                       names_in, names_of, new_env, parent_of)
 
 
@@ -127,7 +127,8 @@ def leave(sess, f, passing):
         try:
             yield Eval(f.on_exit.pop(0), f.env)
         except Jump:
-            sess.out(" jumped")
+            sess.out(" jumped>\n")
+            raise
     sess.out(">\n")
 
 
@@ -143,6 +144,18 @@ def start_quiet(sess, call, args):
 
 def start_leaving(sess, call, args):
     sess.leave_frame = leave
+    return invisible()
+
+
+def leave_checked(sess, f, passing):
+    """The frame that is left is the current function's, in the exit code itself too."""
+    now = frame(sess)
+    sess.out("left %s, in %s\n" % (deparse(f.call), "none" if now is None else deparse(now.call)))
+    yield from leave_quietly(sess, f, passing)
+
+
+def start_checked(sess, call, args):
+    sess.leave_frame = leave_checked
     return invisible()
 
 
@@ -195,6 +208,117 @@ def last_of(sess, call, args):
         raise
     yield Force(args[1][1])
     return value
+
+
+def keep_target(sess, call, args):
+    """A target of a call that isn't a generator's, over as soon as it has been made."""
+    sess.late = [jump_target()]
+    return invisible()
+
+
+# ---- return(), break and next through a part: it may do its last work, and has to let them go on
+
+def plain(sess, call, args):
+    return (yield Force(args[0][1]))
+
+
+def at_once(sess, call, args):
+    """The same without a yield, outside the evaluator's loop."""
+    return args[0][1].value()
+
+
+def lose(sess, call, args):
+    """A mistake: the jump ends here, and the call has a value."""
+    try:
+        return (yield Force(args[0][1]))
+    except Jump:
+        return chr_(["lost"])
+
+
+def lose_closing(sess, call, args):
+    """The same mistake, in a part that asks for something more, with its last work in finally."""
+    try:
+        yield Force(args[0][1])
+    except Jump:
+        yield Eval(make_call("c", lgl([True])), GLOBAL_ENV)
+    finally:
+        sess.out("closed ")
+    return chr_(["lost"])
+
+
+def lose_at_once(sess, call, args):
+    try:
+        return args[0][1].value()
+    except Jump:
+        return chr_(["lost"])
+
+
+def other_way_out(sess, call, args):
+    """An error in place of the jump: no value, so no mistake."""
+    try:
+        return (yield Force(args[0][1]))
+    except Jump:
+        raise RError("no way out", call)
+
+
+# ---- where a function was called
+
+def called_from(sess, call, args):
+    """The variable `who` of the environment n calls further out, as parent.frame(n) would find it."""
+    at = frame(sess)
+    for _ in range(int(args[0][1].data[0])):
+        if at is None:
+            break
+        if not at.by_program:
+            raise NotSupported("the place of a call that Rill made")
+        at = at.caller
+    return binding(GLOBAL_ENV if at is None else at.env, "who")
+
+
+# ---- what else a part is given
+
+def in_order(sess, call, args):
+    return chr_(["%s=%s" % (name, _text(v)) for name, v in args])
+
+
+def with_return(sess, call, args):
+    """expr in the global environment; own: whether a return() in it ends only it."""
+    held = dict(args)
+    return (yield Eval(held["expr"].expr, frame(sess).env, held["own"].value().data[0]))
+
+
+def is_done(sess, call, args):
+    return lgl([args[0][1].done])
+
+
+def its_env(sess, call, args):
+    return lgl([args[0][1].env is GLOBAL_ENV])
+
+
+def sizes(sess, call, args):
+    return attr(args[0][1], "dim")
+
+
+def kept_frame(sess, call, args):
+    """A Frame a part has kept, asked for its arguments or note, now or once its call has ended."""
+    what = args[0][1].data[0]
+    if what == "keep":
+        sess.kept = _mine(sess)
+        return invisible()
+    if what == "note":
+        return lgl([sess.kept.note is None])
+    if what == "set":
+        sess.kept.note = 1
+        return invisible()
+    return int_([len(sess.kept.args)])
+
+
+def probed(sess, call, args):
+    return chr_(["a", "b"], {"class": chr_(["probed"])})
+
+
+def summary_probed(sess, call, args):
+    return chr_(["%s=%d" % (name, len(v.data)) for name, v in args])
 
 
 # ---- errors at a yield
@@ -318,6 +442,16 @@ def parents(sess, call, args):
         env = parent_of(env)
         out.append(env.label or "base")
     return chr_(out)
+
+
+def path_renewed(sess, call, args):
+    """The path as a whole, set to itself without its first entry."""
+    sess.path = sess.path[1:]
+    return invisible()
+
+
+def beyond_base(sess, call, args):
+    return lgl([parent_of(BASE_ENV) is EMPTY_ENV])
 
 
 def seen_on(sess, call, args):

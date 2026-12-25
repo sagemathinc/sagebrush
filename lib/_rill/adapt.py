@@ -14,7 +14,7 @@ import math
 from . import mem
 from .args import DOTS, Closure, Primitive, match
 from .eval import (UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError, Sentence, Target, _Literal,
-                   _Promise, force_arg)
+                   _LoopJump, _Promise, _ReturnJump, force_arg)
 from .mem import reserve
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
                      RVector, ShownCall, SpecialFrame, Sym, sym)
@@ -50,8 +50,22 @@ _RUNNING = []
 
 
 class _Call(tuple):
-    """An entry of _RUNNING; ended: whether the call is over, and with it the targets it made (jump_target)."""
-    ended = False
+    """An entry of _RUNNING; ended: whether the call is over, and with it the targets it made (jump_target); lost: a jump
+    to somewhere further out that was raised in it."""
+    ended, lost = False, None
+
+    def passed(self, jump):
+        if not (isinstance(jump.target, Target) and jump.target.maker is self):
+            self.lost = jump
+
+    def may_end(self):
+        """A part may catch a jump for its last work, but has to let it go on: it can't end with a value instead."""
+        if self.lost is not None:
+            what = ("return()" if isinstance(self.lost, _ReturnJump) else self.lost.call.fn.name
+                    if isinstance(self.lost, _LoopJump) else "a jump")
+            name = getattr(getattr(self[1], "fn", None), "name", None)
+            raise NotSupported(Sentence("Sagebrush's R made a mistake: %s was lost in the call of %s" %
+                                        (what, name + "()" if name else "a function")))
 
 
 def _here():
@@ -107,7 +121,7 @@ class View:
 
     def apply(self, function, values):
         """function called with these values, each a value or a pair (name, value)."""
-        return self.rill.evaluate(Callback.call(function, [v if type(v) is tuple else (None, v) for v in values]))
+        return _outright(self.rill, Callback.call(function, [v if type(v) is tuple else (None, v) for v in values]))
 
     def divert(self, sink):
         self.marks.append(self.rill.write_out)
@@ -197,6 +211,7 @@ def run(joined, sess, call, args):
     _RUNNING.append(here)
     try:
         result = function(seen, call, args, *extra)
+        here.may_end()
     except Jump as jump:
         result = _arrived(jump, here)
     finally:
@@ -268,6 +283,7 @@ def _driven(steps, seen, call):
             try:
                 step = steps.send(value) if jump is None else steps.throw(jump)
             except StopIteration as end:
+                here.may_end()
                 seen.rill.visible = True
                 return _given(seen.rill, end.value)
             except Jump as thrown:
@@ -279,6 +295,8 @@ def _driven(steps, seen, call):
                 value = yield asked
             except (Jump, RError) as thrown:
                 jump = thrown
+                if isinstance(thrown, Jump):
+                    here.passed(thrown)
                 continue
             if isinstance(step, Visible):
                 value = value, seen.rill.visible
@@ -367,7 +385,17 @@ class Promise:
 
     def value(self):
         """Its value, evaluated once (a generator yields Force(p) instead)."""
-        return self.sess.evaluate(self.inner)
+        return _outright(self.sess, self.inner)
+
+
+def _outright(sess, expr):
+    """expr's value for a part that doesn't yield it; a jump through it is noted for the running call (_ended)."""
+    try:
+        return sess.evaluate(expr)
+    except Jump as jump:
+        if _RUNNING:
+            _RUNNING[-1].passed(jump)
+        raise
 
 
 def _promised(sess, value):
@@ -524,17 +552,24 @@ class Frame:
     @property
     def args(self):
         """The pairs (name or None, Promise or EMPTY) as the caller gave them, before matching, those of its `...` one
-        by one: a list of its own, of the Promises the formals are bound to."""
+        by one: a list of its own, of the Promises the formals are bound to.  Only while the call runs."""
+        self._running("arguments")
         return [(name, v if v is MISSING else _seen(v, self.sess)) for name, v in self.inner.args]
 
     @property
     def note(self):
-        """The note of the Run that made the call, or None; a part may set it."""
+        """The note of the Run that made the call, or None; a part may set it.  Only while the call runs."""
+        self._running("note")
         return self.inner.note
 
     @note.setter
     def note(self, value):
+        self._running("note")
         self.inner.note = value
+
+    def _running(self, what):
+        if self.inner.args is None:
+            raise NotSupported("the %s of a call that has ended" % what)
 
     @property
     def on_exit(self):

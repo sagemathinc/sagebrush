@@ -67,7 +67,8 @@ EMPTY_DOT = object()
 
 class _Frame:
     """A closure invocation. The lexical parent can outlive its invocation.  args: the (name, promise or MISSING) pairs
-    its caller gave, unmatched; note, on_exit: the parts' own records (adapt.Frame)."""
+    its caller gave, unmatched, for the parts, until the call ends (then None: a value the function has overwritten
+    goes with them); note, on_exit: the parts' own records (adapt.Frame)."""
     __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "args", "note",
                  "on_exit")
 
@@ -318,6 +319,8 @@ class Session:
         self.searched = []
         # (what leaves a frame with a record in .on_exit, once a part has given it: adapt.View.leave_frame)
         self.leave_frame = None
+        # (whether a running call's arguments are kept as they were given: only a part's function can ask for them)
+        self.keeps_args = bool(parts.FUNCTIONS or parts.METHODS)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -695,12 +698,16 @@ class Session:
                         k = konts[i]
                         if (k[0] in ("closure", "closure_exit") and k[1] is jump.frame
                                 or k[0] == "environment" and k[4] is jump.frame):
-                            mode, expr, val = self._transfer(jump, i, None, konts)
+                            mode, expr, val = self._transfer(jump, i, k, konts)
                             break
                     else:
-                        if self._eval_level == 1:
+                        if konts:
+                            # (its function runs further out: what is here is left first)
+                            mode, expr, val = self._transfer(jump, 0, None, konts)
+                        elif self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
-                        raise
+                        else:
+                            raise
                 except Jump as jump:
                     stop = 0
                     if isinstance(jump, _LoopJump):
@@ -708,7 +715,9 @@ class Session:
                         if stop is None:
                             if self._eval_level == 1:
                                 raise NotSupported("%s in this argument" % jump.call.fn.name)
-                            raise
+                            if not konts:
+                                raise
+                            stop = 0
                     elif jump.target.ended:
                         raise NotSupported("a jump to a call that has ended")
                     elif not konts:
@@ -827,7 +836,7 @@ class Session:
                 err.call = call
                 raise
             actuals = [(tag, self._promise(arg)) for tag, arg in actuals]
-            frame = _Frame(closure, call, recall is not None, actuals)
+            frame = _Frame(closure, call, recall is not None, actuals if self.keeps_args else None)
             for name, default in formals:
                 if name == "...":
                     frame.dots = []
@@ -992,6 +1001,7 @@ class Session:
             konts.append(("closure_exit", frame, caller, result, visible, exits, transfer))
             return "eval", expr, None
         self.frame, self.visible = caller, visible
+        frame.args = frame.note = None
         self.depth -= 1
         if transfer is None:
             return "return", None, result
@@ -1013,17 +1023,16 @@ class Session:
         error there ends that frame's exit code only; a second Stop ends all of it."""
         import _memguard
         while konts:
-            k = konts.pop()
-            self._discard_one(k)
+            k = konts[-1]
             if k[0] == "closure" and k[1].on_exit is not None:
                 _, self.frame, caller = k
                 # (still a running call while its exit code runs)
-                konts.append(("closure_exit", self.frame, caller, NULL, False, iter(()), None))
+                konts[-1] = ("closure_exit", self.frame, caller, NULL, False, iter(()), None)
                 try:
                     self.evaluate(self.leave_frame(self.frame, caller, True))
                 except (RError, NotSupported, Jump, _memguard.SagebrushMemoryError):
                     pass
-                konts.pop()
+            self._discard_one(konts.pop())
             if k[0] in ("closure", "closure_exit"):
                 self.frame = k[2]
 
@@ -1042,7 +1051,8 @@ class Session:
         return "eval", expr, None
 
     def _transfer(self, signal, stop, handler, konts):
-        """Unwind to a return or handler, running exit expressions on the same stack."""
+        """Unwind to a return or handler, running exit expressions on the same stack.  handler: what the signal arrives at,
+        None where it goes on beyond this stack."""
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
@@ -1066,7 +1076,10 @@ class Session:
                 konts.append(("closure_exit", frame, caller, NULL, False, exits, (signal, stop, handler)))
                 return "eval", expr, None
             self.frame = caller
+            frame.args = frame.note = None
             self.depth -= 1
+        if handler is None:
+            raise signal
         if isinstance(signal, _ReturnJump):
             self.visible = signal.visible
             return "return", None, signal.value
@@ -1075,9 +1088,7 @@ class Session:
                 return self._loop_step(handler, konts)
             self.visible = False
             return "return", None, NULL
-        if handler is not None:
-            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
-        raise signal
+        return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
 
     def _discard(self, konts, stop):
         while len(konts) > stop:
@@ -1091,6 +1102,8 @@ class Session:
             self.frame, self.scopes, self.data_columns = k[1:4]
         elif k[0] == "callback":
             k[1].steps.close()
+        elif k[0] in ("closure", "closure_exit"):
+            k[1].args = k[1].note = None
         self.depth -= 1
 
     def _call_context(self, err, konts):
