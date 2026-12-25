@@ -33,7 +33,7 @@ import { TRASH, within } from "../../workspace/paths.ts";
 import { reserved, scopeCheck } from "../../workspace/agent-scope.ts";
 import { checkCall } from "../../workspace/agent-schema.ts";
 import { IX, SCHEMA as IX_SCHEMA, IX_TABLES, Budget, BudgetStop, Entangled, applyOp, jobGet, jobNew, jobPut, jobStep } from "../../sync/entries.ts";
-import type { SyncEntry, SyncOp } from "../../workspace/sync-reduce.ts";
+import { SyncIndex, reduce, type SyncEntry, type SyncOp } from "../../workspace/sync-reduce.ts";
 import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./manifest.ts";
 import { Sha256, type ShaState } from "../../sync/sha256.ts";
 import { wire, wireRefuseStale, wireText } from "./wire.ts";
@@ -814,6 +814,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         throw new SyncError("invalid", "pull: upto is at least `after`");
       }
       this.admit(att.account, false);
+      this.notPlain(m.doc);
       const att2 = ws.deserializeAttachment() as Attachment;
       const out = unwrap(await this.docStub(m.doc).pull({ account: att.account, epoch: m.epoch, after: m.after, ...(upto === undefined ? {} : { upto }), limit: m.limit as number | undefined, ...(ck && att2.conn ? { conn: att2.conn, device: dev, rev: this.revGen() } : {}), ...ps }));
       send(ws, { t: "batches", req, owner: this.get("account_hash"), doc: m.doc, ...out });
@@ -930,8 +931,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   private bound(account: unknown, generation: unknown) {
-    if (account !== undefined && account !== null && account !== this.get("account_hash")) throw new SyncError("forbidden", "this session is another account's than the one the client syncs", { reason: "account" });
-    if (generation !== undefined && generation !== null && generation !== Number(this.get("generation"))) throw new SyncError("conflict", "this account's sync is another generation than the one the client syncs", { reason: "generation" });
+    // (sync never on here: there is no generation a client could name)
+    const none = !this.hasMeta();
+    if (account !== undefined && account !== null && (none || account !== this.get("account_hash"))) throw new SyncError("forbidden", "this session is another account's than the one the client syncs", { reason: "account" });
+    if (generation !== undefined && generation !== null && (none || generation !== Number(this.get("generation")))) throw new SyncError("conflict", "this account's sync is another generation than the one the client syncs", { reason: "generation" });
   }
 
   // ---- the index's ops (§3, §5.2)
@@ -1167,7 +1170,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(after: number): { ops: Row[]; more: boolean } {
-    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, after, LIMITS.indexPage + 1).toArray() as Row[];
+    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, Math.max(after, this.plainSeq()), LIMITS.indexPage + 1).toArray() as Row[];
     const ops: Row[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
@@ -1202,8 +1205,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** The log's digest at its newest entry up to `seq`, from the newest one kept and at most `most` entries after it. */
   private digestUpTo(seq: number, most = -1): { seq: number; digest: string } {
-    const kept = this.one("SELECT seq, digest FROM log_digests WHERE seq <= ? ORDER BY seq DESC LIMIT 1", seq);
-    let at = kept ? Number(kept.seq) : 0, digest = kept ? String(kept.digest) : EMPTY_LOG;
+    const plain = this.plainSeq(), kept = this.one("SELECT seq, digest FROM log_digests WHERE seq <= ? AND seq > ? ORDER BY seq DESC LIMIT 1", seq, plain);
+    let at = kept ? Number(kept.seq) : plain, digest = kept ? String(kept.digest) : EMPTY_LOG;
     for (const r of this.sql.exec(`SELECT ${LOG_COLUMNS} FROM ops WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`, at, seq, most).toArray() as Row[]) {
       digest = nextDigest(digest, shownEntry(r));
       at = Number(r.seq);
@@ -1414,6 +1417,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.admit(att.account, true);
     if (b.owner !== undefined && b.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
     this.sealedOnly(b);
+    this.notPlain(b.doc);
     const wait = this.batches.take();
     if (wait) throw new SyncError("rate", "too many batches", { retry_after: wait });
     // (the batch's whole charge, the most its document's total can grow by, held against the budget: r9 §5.7 and
@@ -1440,6 +1444,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async docClaim(att: Attachment, device: string, c: DocClaim): Promise<{ client: string; fgen: number; next_cseq: number }> {
     this.admit(att.account, true);
     if (c.owner !== undefined && c.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
+    this.notPlain(c.doc);
     this.epochFirst(c.doc, c.epoch);
     const wait = this.claims.take();
     if (wait) throw new SyncError("rate", "too many claims", { retry_after: wait });
@@ -1459,6 +1464,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async docFence(att: Attachment, device: string, f: DocFence): Promise<FenceOut> {
     this.admit(att.account, true);
     if (f.owner !== undefined && f.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
+    this.notPlain(f.doc);
     this.epochFirst(f.doc, f.epoch);
     const writer = `session:${device}`;
     const key = `${f.doc}:${writer}`, now = Date.now(), gap = 1000 / CLAIM_BOUNDS.fencesPerSecond;
@@ -1482,6 +1488,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async snapshot(att: Attachment, s: Snapshot): Promise<SnapshotOut> {
     this.admit(att.account, true);
     if (s.owner !== undefined && s.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
+    this.notPlain(s.doc);
     if (!this.snapshotsOn()) throw new SyncError("unavailable", "snapshots aren't taken on this deployment yet", { why: "snapshots_off" });
     const row = this.one("SELECT epoch, deleted FROM docs WHERE doc = ?", s.doc);
     if (!row || (row.deleted !== null && row.deleted !== undefined)) throw new SyncError("unknown_doc", "no such document");
@@ -1685,6 +1692,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     // (the root's whole charge held, as a batch's, with its client's new-epoch row (batchCharge holds one clients row
     // a client: 2b r4 §2.4 step 3): the old epoch's go only once the document says so, §6.1, r9 §5.7)
     const charge = batchCharge(JSON.stringify(root.patches), root.body.length, fieldsBytes({ author: "person", writer, device }), writer);
+    this.notPlain(m.doc);
     const row = this.one("SELECT deleted FROM docs WHERE doc = ?", m.doc);
     if (!row || (row.deleted !== null && row.deleted !== undefined)) throw new SyncError("unknown_doc", "no such document");
     return this.heldForward(att, m.doc, charge, expect.epoch + 1, root, (doc, expires, session) => doc.clear({ account: att.account, writer, author: "person", device, expect_head: expect, root, fgen, session, release: releaseOf(att), pin_expires: expires }));
@@ -1741,6 +1749,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const wait = Math.max(this.ticketsAll.take(), this.ticketBucket(att.session).take());
     if (wait) throw new SyncError("rate", "too many tickets", { retry_after: wait });
     if (!isDocId(doc) || !this.one("SELECT 1 AS x FROM docs WHERE doc = ? AND deleted IS NULL", doc)) throw new SyncError("unknown_doc", "no such document");
+    this.notPlain(doc);
     const now = Date.now();
     return this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM tickets WHERE expires < ?", now);
@@ -1797,6 +1806,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.admit(a.account, false);
       const t = typeof a.nonce === "string" && /^[0-9a-f]{32}$/.test(a.nonce) ? this.one("SELECT session_hash, device, doc, expires, release FROM tickets WHERE nonce = ?", a.nonce) : undefined;
       if (!t || t.doc !== a.doc || t.session_hash !== a.session || Number(t.expires) < now) throw new SyncError("forbidden", "not a valid ticket");
+      this.notPlain(a.doc);
       this.sql.exec("DELETE FROM tickets WHERE nonce = ?", a.nonce);
       if (this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", a.session)) throw new SyncError("forbidden", "this session was ended");
       if (Number(this.one("SELECT COUNT(*) AS n FROM doc_sockets WHERE expires > ?", now)!.n) >= LIMITS.docSocketsPerAccount) throw new SyncError("busy", "too many document sockets for this account");
@@ -1821,7 +1831,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         return null;
       }
       const now = Date.now();
-      const r = this.one("SELECT session_hash FROM doc_sockets WHERE socket = ? AND expires > ?", a.socket, now);
+      const r = this.one("SELECT session_hash, doc FROM doc_sockets WHERE socket = ? AND expires > ?", a.socket, now);
+      if (r) this.notPlain(r.doc);
       // (the socket's own session, when the document names it: a revoke deletes the lease's row, and with it whose it was)
       const session = r?.session_hash ?? a.session;
       const revoked = session !== undefined && this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", session);
@@ -2684,6 +2695,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async checkpoint(att: Attachment, s: Snapshot): Promise<SnapshotOut> {
     this.admit(att.account, true);
     if (s.owner !== undefined && s.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
+    this.notPlain(s.doc);
     if (!this.snapshotsOn()) throw new SyncError("unavailable", "snapshots aren't taken on this deployment yet", { why: "snapshots_off" });
     const row = this.one("SELECT epoch, deleted FROM docs WHERE doc = ?", s.doc);
     if (!row || (row.deleted !== null && row.deleted !== undefined)) throw new SyncError("unknown_doc", "no such document");
@@ -2959,6 +2971,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.ctx.storage.transactionSync(() => {
         this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
         this.set("deleted", 1);
+        // (sync off here: no purge step runs, so its key chain, and all kept under it, goes now)
+        if (!this.exists()) E2EStore.drop(this.sql);
       });
     if (!this.exists()) return { state: "none", request_id: a.request_id, retired: this.retired() };
     const generation = Number(this.get("generation"));
@@ -3233,6 +3247,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const r = attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       const res = this.one("SELECT sha256, ct_sha256, bytes, key, expires FROM reservations WHERE id = ?", a.id);
+      // (an upload in the clear that was under way when the key chain began: not taken; its reservation ends as any
+      // unfinished one does)
+      if (res) this.plainFile(res.sha256);
       if (!res) {
         // (finalized already: the same answer for the same size, a conflict for another)
         const f = this.one("SELECT sha256, size FROM finalized WHERE id = ?", a.id);
@@ -3510,6 +3527,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
+      this.plainFile(a.sha256);
       const r = this.hasFiles() ? this.one("SELECT reg, mdigest, vinc, size, manifest, keys, state, position, sha_state FROM files WHERE sha256 = ?", a.sha256) : undefined;
       if (!r) throw new SyncError("missing", "register this file's manifest first");
       if (r.state !== "verifying") return { state: String(r.state) };
@@ -3576,6 +3594,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
+      this.plainFile(a.sha256);
       const r = this.hasFiles() ? this.one("SELECT reg, mdigest, vinc, size, manifest, keys, state, position FROM files WHERE sha256 = ?", a.sha256) : undefined;
       const stale = () => new SyncError("conflict", "this file's verification changed meanwhile; verify again");
       if (!r || r.reg !== a.reg || r.mdigest !== a.mdigest || r.vinc !== a.vinc || r.state !== "verifying" || Number(r.position) !== a.from) throw stale();
@@ -3622,6 +3641,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => {
       this.admit(a.account, false);
       this.bound(a.bind?.account, a.bind?.generation);
+      this.plainFile(a.sha256);
       const r = this.hasFiles() ? this.one("SELECT manifest, state FROM files WHERE sha256 = ?", a.sha256) : undefined;
       if (!r || r.state === "verifying") throw new SyncError("missing", "no verified manifest for this file");
       return { manifest: JSON.parse(String(r.manifest)) as Manifest, state: String(r.state) };
@@ -3696,7 +3716,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.admit(a.account, false);
       this.bound(a.bind?.account, a.bind?.generation);
       if (typeof a.fid !== "string" || !/^[0-9a-f]{16}$/.test(a.fid)) throw new SyncError("invalid", "fid: a data file's id, 16 hex");
-      const rows = this.sql.exec(`SELECT o.seq, o.t, o.by, COALESCE(o."to", o.path) AS path, o.sha256, h.size FROM ops o JOIN holdings h ON h.sha256 = o.sha256 WHERE o.fid = ? AND o.kind = 'file' AND o.sha256 IS NOT NULL ORDER BY o.seq DESC LIMIT ?`, a.fid, VERSIONS_SCAN).toArray() as Row[];
+      const rows = this.sql.exec(`SELECT o.seq, o.t, o.by, COALESCE(o."to", o.path) AS path, o.sha256, h.size FROM ops o JOIN holdings h ON h.sha256 = o.sha256 WHERE o.fid = ? AND o.seq > ? AND o.kind = 'file' AND o.sha256 IS NOT NULL ORDER BY o.seq DESC LIMIT ?`, a.fid, this.plainSeq(), VERSIONS_SCAN).toArray() as Row[];
       const seen = new Set<string>(), out: { sha256: string; size: number; t: number; by: string; seq: number; path: string }[] = [];
       for (const r of rows) {
         const sha = String(r.sha256);
@@ -3726,6 +3746,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const l = await this.limits();
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, false);
+      this.plainFile(a.sha256);
       const h = this.one("SELECT key, size FROM holdings WHERE sha256 = ?", a.sha256);
       if (!h) throw new SyncError("missing", "no such blob");
       // (signed URLs issued: at most urlsPerMinute, LIMIT-7FB-2)
@@ -4211,13 +4232,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * through while the account is read-only or full, since removing a device or recovering is a safety action, but never
    * while it is being deleted). With sync off, an account that has a key chain keeps it ("Delete my synced data" does,
    * E2E_KEEP), and its devices still use it: its cloud volumes open only by it, and a lost device must still be removable.
-   * So such an account's calls go through too; one with no chain turns sync on first, and a deleted account has nothing.
+   * So such an account's calls go through too. One with no chain may begin one where there are cloud volumes, whose keys
+   * are kept under it: its files need no workspace sync. Elsewhere it turns sync on first; a deleted account has nothing.
    */
   private e2eAdmit(account: string) {
     if (this.exists() && this.state() !== "registering") return this.admit(account, false);
     if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
     const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
-    if (!mine || this.deleted() || !this.encrypted()) throw new SyncError("forbidden", "turn on sync first");
+    const { CLOUD_VOLUMES, SYNC_VOLUME } = this.env as { CLOUD_VOLUMES?: string; SYNC_VOLUME?: unknown };
+    if (!mine || this.deleted() || !(this.encrypted() || (CLOUD_VOLUMES === "1" && SYNC_VOLUME))) throw new SyncError("forbidden", "turn on sync first");
   }
   /** The store, for a call from the Worker: with sync off nothing stored names the account, so whether this object is
    * that account's is decided by the object's own id. */
@@ -4244,7 +4267,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         throw new Error("the commit failed (test seam)");
       }
       return r;
-    }), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount(this.get("account_hash") ?? this.e2eOwner!.hash) },
+    }), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount((this.hasMeta() ? this.get("account_hash") : undefined) ?? this.e2eOwner!.hash) },
     // (tests only: an append held between its checks and its transaction)
     () => (testMode(this.env) && this.e2eHold > 0 ? new Promise((r) => setTimeout(r, this.e2eHold)) : Promise.resolve())));
   }
@@ -4262,16 +4285,19 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
       const out = await store.append(a, {
-        // (an account's index log is either plaintext or sealed, never both: no chain begins over changes already in the
-        // clear, decided in the append's own transaction, so a plaintext op can't land between this check and the chain)
+        // (an account's log is served either plaintext or sealed, never both: what it synced in the clear before its first
+        // key stays stored, and from here on nothing serves it (plainSeq, notPlain, plainFile) and nothing is added to
+        // it. Marked in the append's own transaction, so a plaintext op can't land between the mark and the chain)
         genesis: () => {
-          // (its notebooks too: a document is made by its first batch alone (ensureDoc), with no index op, so its
-          // patches would otherwise be plaintext ones left in a sealed account)
-          if (this.one("SELECT 1 AS x FROM ops LIMIT 1") || this.one("SELECT 1 AS x FROM docs LIMIT 1")) throw new SyncError("conflict", "this account's sync already holds changes in the clear: delete your synced data first", { reason: "plaintext_log" });
-          // (and its files in the clear: a blob held or being uploaded at a bare SHA-256, or a chunked file's manifest,
-          // which lists its chunks' hashes. A finalize's answer (finalized) names a holding already counted here, and a
-          // notebook's pins are its documents', which docs covers)
-          if (this.one("SELECT 1 AS x FROM holdings WHERE sha256 NOT LIKE 'a1:%' LIMIT 1") || this.one("SELECT 1 AS x FROM reservations WHERE sha256 NOT LIKE 'a1:%' LIMIT 1") || this.plaintextManifest()) throw new SyncError("conflict", "this account's sync already holds files in the clear: delete your synced data first", { reason: "plaintext_log" });
+          // (sync was never on here, or its data was deleted: there are no such tables, so nothing in the clear)
+          if (!this.exists()) return;
+          this.set("plain_seq", Number(this.one("SELECT COALESCE(MAX(seq), 0) AS n FROM ops")!.n));
+          // (each document, and whether it was deleted for good by then: only the log says that, alone or with the folder
+          // it was in, so it is read once more here, an op at a time)
+          const ix = new SyncIndex();
+          for (const o of this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent FROM ops ORDER BY seq')) reduce(ix, SyncAccount.opOf(o as Row));
+          this.sql.exec("CREATE TABLE IF NOT EXISTS plain_docs (doc TEXT PRIMARY KEY, gone INTEGER NOT NULL)");
+          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || (ix.gone.has(String(d.doc)) && !ix.byId.has(String(d.doc))) ? 1 : 0);
         },
         work: () => {
           const wait = this.e2eResetWork.take(1, this.e2eNow());
@@ -4326,6 +4352,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).volumeKeys(a.volume));
   }
 
+  /** The storage volumes with wrapped keys, and the epoch each is sealed for. */
+  async e2eVolumesSealed(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<ReturnType<E2EStore["volumesSealed"]>>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).volumesSealed());
+  }
+
   /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
    * it. Called only by the volume's own object, whatever sync's state is, since the chain's rows outlive sync's. */
   async volumeGone(a: { vid: string }): Promise<void> {
@@ -4339,6 +4370,17 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const wait = this.e2eMail.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
       return store.post(a.session, a.phase, a.msg, this.e2eNow());
+    });
+  }
+
+  /** The enrollment mailbox: the new browsers that wait to be answered; and the key chain's last position, for a device to
+   *  see that the account's devices changed since it read them. */
+  async e2eWaiting(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<{ waiting: { session: string; expires: number }[]; seq: number }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eMail.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
+      return { waiting: store.waiting(this.e2eNow()), seq: store.storedSeq() };
     });
   }
 
@@ -4387,7 +4429,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
@@ -4839,6 +4881,22 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * "Delete my synced data"). From then on the server derives no index from the log and serves none. */
   private encrypted(): boolean {
     return !!this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_head'") && !!this.one("SELECT 1 AS x FROM e2e_head WHERE id = 1");
+  }
+  /** The last entry of what an end-to-end account's log took in the clear, before its key chain: 0 for none. */
+  private plainSeq(): number {
+    return Number(this.get("plain_seq") ?? 0);
+  }
+  /** A document an end-to-end account synced in the clear, before its key chain: still stored, never served or written
+   * again. The same notebook syncs on as a new document (`plain_doc`), unless the person had deleted it for good: then it
+   * is a deleted one, as any. Asked on every path that names a document. */
+  private notPlain(doc: unknown) {
+    const p = this.get("plain_seq") === undefined ? undefined : this.one("SELECT gone FROM plain_docs WHERE doc = ?", String(doc));
+    if (p && Number(p.gone)) throw new SyncError("unknown_doc", "this document was deleted");
+    if (p) throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc" });
+  }
+  /** The same of a file: one at its bare SHA-256. */
+  private plainFile(address: unknown) {
+    if (this.encrypted() && !isKeyedAddress(address)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
   }
   /** After ops are accepted: a ready index applies them, all under one budget; any failure fails the index, never the ops. */
   private indexLive() {

@@ -63,6 +63,7 @@ const O = "e2e2e2e2-000f-4e2e-8e2e-e2e2e2e2e20f"; // the reset preflight and wor
 const Q = "e2e2e2e2-0010-4e2e-8e2e-e2e2e2e2e210"; // invalid resets, then a valid one
 const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (the restricted tier)
 const W1 = "e2e2e2e2-0013-4e2e-8e2e-e2e2e2e2e213"; // adding a device needs a recent sign-in
+const W2 = "e2e2e2e2-0014-4e2e-8e2e-e2e2e2e2e214"; // so do the other changes of who opens the account's files
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -71,7 +72,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -738,27 +739,35 @@ await section("the provisioned tier: the store refuses what a provisioned key si
   ok(rr.status === 201 && (await get(s, G, `/api/sync/v1/e2e/wrapper?kind=device&id=${gpu.id}`)).status === 404, "the laptop's removal of the machine is stored, and the machine has no wrapper any more");
 });
 
-await section("adding a device needs a recent sign-in; nothing else on the chain does", async () => {
-  const s = await enabled(W1), W = account(W1), chain = "/api/sync/v1/e2e/chain";
+await section("beginning the chain, and changing its devices or recovery code, needs a recent sign-in", async () => {
+  // (two accounts: an account may append 30 times a minute)
+  for (const id of [W1, W2]) {
+  const s = await enabled(id), W = account(id), chain = "/api/sync/v1/e2e/chain";
   const row = createHash("sha256").update(s.split("=")[1]).digest("hex");
   const signedIn = async (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(row, ago === null ? null : Date.now() - ago).run();
-  const append = async (body) => { const r = await post(s, W1, chain, body); return { status: r.status, text: await r.text() }; };
-  const length = async () => (await answer(await get(s, W1, chain))).entries.length;
+  const append = async (body) => { const r = await post(s, id, chain, body); return { status: r.status, text: await r.text() }; };
+  const length = async () => (await answer(await get(s, id, chain))).entries.length;
   const MIN = 60_000, WANT = { error: "fresh_auth_required", max_age_ms: 15 * MIN, reauth: "/auth/login?reauth=1" };
-  await signedIn(null);
-  const g = await W.genesis();
-  ok((await append(g.body)).status === 201, "a sign-in never confirmed: the first device still turns encryption on");
-  let state = g.next, by = g.d;
-  const labels = { reservation: "rsv_01JD8Y3Q", instance: null, retire_on: null, approved: "card" };
-  for (const kind of ["browser", "app", "cli", "vm", "computer", "provisioned"]) {
-    const nd = await W.device("new " + kind, kind), add = await W.add(state, by, nd, kind === "provisioned" ? { provisioned: labels } : {}), n = await length();
-    for (const [ago, what] of [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"]]) {
+  const STALE = [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"]];
+  // (`what` with the sign-in stale in each way, then confirmed: the same bytes)
+  const needs = async (what, body) => {
+    const n = await length();
+    for (const [ago, how] of STALE) {
       await signedIn(ago);
-      const r = await append(add.body);
-      ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `adding a ${kind}, the sign-in ${what}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
+      const r = await append(body);
+      ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `${what}, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
     }
     await signedIn(14 * MIN);
-    ok((await append(add.body)).status === 201 && (await length()) === n + 1, `adding a ${kind}: the same bytes, the sign-in confirmed 14 minutes ago: stored`);
+    ok((await append(body)).status === 201 && (await length()) === n + 1, `${what}: the same bytes, the sign-in confirmed 14 minutes ago: stored`);
+  };
+  const g = await W.genesis();
+  if (id === W1) await needs("turning encryption on", g.body);
+  else ok((await append(g.body)).status === 201, "(another account's chain)");
+  let state = g.next, by = g.d;
+  const labels = { reservation: "rsv_01JD8Y3Q", instance: null, retire_on: null, approved: "card" };
+  for (const kind of id === W1 ? ["browser", "app", "cli", "vm", "computer", "provisioned"] : ["browser"]) {
+    const nd = await W.device("new " + kind, kind), add = await W.add(state, by, nd, kind === "provisioned" ? { provisioned: labels } : {});
+    await needs(`adding a ${kind}`, add.body);
     state = add.next;
     W.devices.push(nd);
   }
@@ -766,9 +775,32 @@ await section("adding a device needs a recent sign-in; nothing else on the chain
   await signedIn(null);
   const late = await W.add(g.next, g.d);
   ok((await append(late.body)).status === 409, "an add at a head that moved: 409, not a sign-in");
-  // (removing a lost device never waits for one)
+  if (id === W1) continue;
   const rm = await W.remove(state, by, W.devices[1]);
-  ok((await append(rm.body)).status === 201, "a sign-in never confirmed: removing a device goes through");
+  await needs("removing a device", rm.body);
+  state = rm.next;
+  W.secrets.set(rm.ep.n, rm.ep.S);
+  W.devices = rm.left;
+  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
+  const draft = E.nextBody(state, W.ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null }), pre = await E.preEntryHash(draft);
+  const ch = await E.challenge(hpke, rk2.kem.publicRaw, pre), mac = await E.respond(hpke, rk2.kem, ch.enc, pre);
+  const rep = await E.sealEntry(by.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, by.sign, { recovery: rk2.sign });
+  const rp = await W.pack(state, rep, by, [{ kind: "recovery", id: W.ctx.account }], rm.ep.S, rm.ep.n);
+  await needs("replacing the recovery code", rp.body);
+  W.rk = rk2;
+  const rec = await W.recover(rp.next);
+  await needs("recovering", rec.body);
+  W.rk = rec.rk2;
+  W.secrets.set(rec.ep.n, rec.ep.S);
+  const reset = await W.reset(rec.next), n = await length();
+  for (const [ago, how] of STALE) {
+    await signedIn(ago);
+    const r = await append(reset.body);
+    ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `a reset, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
+  }
+  await signedIn(14 * MIN);
+  ok((await append(reset.body)).status === 201 && (await length()) === 1, "a reset: the same bytes, the sign-in confirmed 14 minutes ago: stored, the chain begins at it");
+  }
 });
 
 await section("deleting the synced data keeps the chain; deleting the account doesn't", async () => {

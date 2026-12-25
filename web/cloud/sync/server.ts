@@ -470,7 +470,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
+      // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
+      // says which entry does)
       const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
       if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
       return answer(r, (v) => json(v, 201));
@@ -481,6 +482,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
+    if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
@@ -529,6 +531,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
     }
+    // the new browsers waiting for one of the account's devices to answer (each finds the other by this, not by a typed id)
+    if (p === "/api/sync/v1/e2e/enroll" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eWaiting">).e2eWaiting({ account: who.id, bind }), json);
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
     if (mb && m === "POST") {
