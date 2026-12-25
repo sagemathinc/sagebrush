@@ -12,7 +12,7 @@ import { INK, type Board, type InkStyle, type Item } from "./board";
 import { answerProblem, ASK_LIMITS } from "./ask";
 import { getOwn, setOwn, inkNode, isNote, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
 import { EMOJI } from "./stickers";
-import { ONLY_PICTURES, prepare, type ImageStore, type ImageInfo } from "./images";
+import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
 import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
@@ -776,7 +776,7 @@ export class Editor {
       added.push({ id: "p" + Math.random().toString(36).slice(2, 8), key, info: { w: p.w, h: p.h }, w: Math.min(480, p.cssW) });
     }
     // (another document meanwhile: not one of its)
-    if (which !== this.which()) return;
+    if (which !== this.which()) return this.say(PICTURE_GONE);
     if (left) this.say(ONLY_PICTURES);
     if (!added.length) return;
     await this.commit((d) => {
@@ -1292,7 +1292,7 @@ export class Editor {
       openDrawer: this.onOpenDrawer ? (id) => this.onOpenDrawer?.(id, false) : null,
       canOpenDrawer: (id) => !!this.onOpenDrawer && (this.canOpenDrawer?.(id) ?? false),
       get images() { return ed.images; },
-      addBeside: (id, files) => { const it = this.board.item(id); if (it) void this.addImages(files, it.x + it.w + 24, it.y, { paste: true, beside: true }).catch((e) => this.say(String((e as Error)?.message ?? e))); },
+      addBeside: (id, files) => { const it = this.board.item(id); if (!it) return this.say(PICTURE_GONE); void this.addImages(files, it.x + it.w + 24, it.y, { paste: true, beside: true }).catch((e) => this.say(String((e as Error)?.message ?? e))); },
       bringing: (p) => this.bringing(p),
       which: () => this.which(),
       say: (text) => this.say(text),

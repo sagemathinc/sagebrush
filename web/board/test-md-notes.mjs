@@ -140,6 +140,14 @@ try {
   eq("...and the next page shown at once", await pages(), [[["on page One!", true], ["", true], ["", true]], [["on page Two", false]]]);
   await load(two("Pasted, then another board")); await twice(await word("page Two")); await inNew(); await paste(2); await load(two("The other board")); await sleep(900);
   eq("...another board loaded: none of it there", await pages(), [[["on page One", false]], [["on page Two", false]]]);
+  const gone = () => ev(() => /The picture wasn't added/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText));
+  eq("...which is said", await gone(), true);
+  // ...the note itself deleted meanwhile: said too, and put nowhere else
+  await load({ ...two("Pasted, then its note deleted"), pages: [{ title: "One", nodes: [{ id: "a", text: "on page One", x: 0, y: 0, w: 260 }, { id: "z", text: "stays", x: 0, y: 200, w: 260 }] }] });
+  eq("...(nothing said yet)", await gone(), false);
+  await twice(await word("page One")); await inNew(); await paste(); await press("Escape"); await left(); await press("Delete");
+  eq("...its note deleted: said", await pg.waitForFunction(() => /The picture wasn't added/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText), { timeout: 5000 }).then(() => true, () => false), true);
+  eq("...and nothing of it on the board", await ev(() => sagebrush.board.snapshot().doc.pages[0].nodes.map((x) => [x.id, !!x.image])), [["z", false]]);
   await slowly(false);
   await load({ ...DOC, title: "Not a picture" }); await twice(await word("plain")); await inNew(); await paste(1, "application/pdf");
   eq("...what is no picture: said", await pg.waitForFunction(() => /Only PNG/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText)).then(() => true, () => false), true); await press("Escape"); await left();

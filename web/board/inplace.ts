@@ -15,7 +15,7 @@
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
 import { docHead, entryExamples, searchIndex, type DocEntry } from "../docsearch";
-import { ONLY_PICTURES, prepare, type ImageStore, type ImageInfo } from "./images";
+import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
 import { highlight as highlightPython, highlightMarkdown } from "../notebook/highlight.js";
 import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
@@ -794,18 +794,19 @@ export class InPlace {
     if (!ready) return this.host.say(ONLY_PICTURES);
     const pic = { key: await images.put(ready.blob), info: { w: ready.w, h: ready.h } };
     // (another document meanwhile: an item of its may have this one's id)
-    if (which !== this.host.which()) return;
+    if (which !== this.host.which()) return this.host.say(PICTURE_GONE);
     // (left meanwhile: into the item all the same, or beside it if it has another by now)
     if (this.ended) {
       await this.ending;
-      let there = true;
+      let there: boolean | null = true; // (null: the item is gone)
       await this.host.commit((d) => {
         const n = this.host.node(d, this.id) as DocNote | null;
-        if (!n || n.image) { there = !n; return; }
+        if (!n || n.image) { there = n ? false : null; return; }
         n.image = pic.key;
         (d.images ??= {})[pic.key] ??= pic.info;
       }, false);
-      if (!there) this.host.addBeside(this.id, [f]);
+      if (there === null) this.host.say(PICTURE_GONE);
+      else if (!there) this.host.addBeside(this.id, [f]);
       return;
     }
     this.pic = pic;
