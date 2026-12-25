@@ -9114,7 +9114,7 @@ async function editInReusedFolder() {
   const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
   const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
   const end = async ({ wa, wb, a }, b2, t) => {
-    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)), 20_000), `${t}: synced, the same on both: ` + J([b2.status, await tree(wa), await tree(wb)]));
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)) && !(await tree(wa)).includes(",null]"), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
@@ -9151,7 +9151,7 @@ async function editInReusedFolder() {
         check(await until(async () => !(await x.wb.stat("/b")) && !(await inTrash(x.wb, x.own.b)), 10_000), `${t}: (its folder gone here)`);
         await x.wb.write("/b/c/e.txt", "one two three");
         const op = (await all(x.wb.ws, "ops")).at(-1);
-        check(op.after?.parent === x.own.c, `${t}: the save names its own folder, not the older one: ` + J([op.after, x.own]));
+        check(!!op.after && op.after.parent === null, `${t}: the save names no folder, its own is gone for good: ` + J([op.after, x.own]));
         await stop(x.b);
         await ctl("set", { set: { fakeHttp: [] } });
         b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
@@ -9195,6 +9195,50 @@ async function editInReusedFolder() {
         }
       } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
     }
+  }
+  // (the file moved by the other device since the edit: the save goes with the folder it was moved to, not the one it was made in)
+  for (const [how, act, want] of [
+    ["the one before deleted for good here", { empty: true }, "d"],
+    ["the one before still there", {}, "d"],
+    ["moved twice", { twice: true }, "g"],
+    ["then renamed here", { own: true }, "d"],
+    ["that one deleted for good here after the save", { drop: true }, null],
+    ["that one deleted for good on both before the save", { gone: true }, null],
+  ]) for (const rebuild of act.drop ? [true] : [true, false]) {
+    const t = `${t0}, its file moved there by the other device, ${how}${rebuild ? ", then a rebuild" : ""}`, x = await setUp(t);
+    let b2 = x.b, at = "/d/e.txt", dir = "/d";
+    try {
+      await x.wa.mkdir("/d");
+      await x.wa.rename("/b/c/e.txt", at);
+      check(await until(async () => (await x.wb.stat("/d/e.txt"))?.fid === x.own.e, 10_000), `${t}: (moved here too)`);
+      if (act.twice) {
+        await x.wa.mkdir((dir = "/g"));
+        await x.wa.rename(at, (at = "/g/e.txt"));
+        check(await until(async () => (await x.wb.stat("/g/e.txt"))?.fid === x.own.e, 10_000), `${t}: (and again)`);
+      }
+      const to = (await x.wa.stat(dir)).fid;
+      if (act.own) await x.wb.rename(at, (at = "/d/e2.txt"));
+      await x.wa.remove(dir);
+      if (act.gone) await x.wa.emptyTrash([(await inTrash(x.wa, to)).path]);
+      check(await until(async () => !(await x.wb.stat(dir)) && !!(await inTrash(x.wb, to)) === !act.gone, 10_000), `${t}: (its folder gone here)`);
+      check((await x.wb.stat(at))?.fid === x.own.e, `${t}: (the file where it was)`);
+      await stop(x.b);
+      await x.wb.write(at, "four");
+      const op = (await all(x.wb.ws, "ops")).at(-1);
+      check(op.after?.parent === (act.gone ? null : to), `${t}: the save names the folder it was moved to, if that is still here: ` + J([op.after, to, x.own]));
+      if (act.empty) { await x.wb.remove("/b/c"); await x.wb.emptyTrash([(await inTrash(x.wb, x.own.c)).path]); }
+      if (act.drop) await x.wb.emptyTrash([(await inTrash(x.wb, to)).path]);
+      await ctl("set", { set: { fakeHttp: [] } });
+      b2 = rebuild ? await again(x.wb) : viewClient(x.wb);
+      await end(x, b2, t);
+      if (rebuild) check(b2.stats.rebuildPasses > 0, `${t}: (rebuilt)`);
+      for (const w of [x.wa, x.wb]) {
+        const es = (await w.list("/", { recursive: true })).filter((e) => !e.path.startsWith("/Trash")), with4 = [];
+        for (const e of es) if (e.kind === "file" && (await contentOf(w, e.path)) === "four") with4.push(e);
+        const e = with4[0], c = e && es.find((q) => q.path === e.path.slice(0, e.path.lastIndexOf("/")));
+        check(with4.length === 1 && (want === null || (e.fid === x.own.e && c?.fid === to)), `${t}: the last text there once${want ? ", in the folder it was moved to" : ""}: ` + (await tree(w)));
+      }
+    } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
   }
   // (what a save costs)
   const cost = async (many) => {
