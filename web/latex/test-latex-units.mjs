@@ -2351,6 +2351,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", "\\usepackage{natbib}\\setcitestyle{super}\\setcitestyle{numbers}", "\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "(2000) (1) References [1] A."],
           ["{article}", "\\usepackage{natbib}\\setcitestyle{super}", "\\setcitestyle{numbers}\\citeyearpar{a} \\citep{a}", E(["a", "Ann(2000)"]), "2000 (1) References [1] A."],
           // (macros in them: expanded, but for \\bibpunct's letter, compared as written)
+          // (a setting in \\AtBeginDocument or its hook comes after the preamble's; acmart's own two styles)
+          ["{article}", "\\usepackage[square]{natbib}\\AtBeginDocument{\\setcitestyle{round}}\\setcitestyle{curly}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{article}", "\\AtBeginDocument{\\setcitestyle{round}}\\usepackage[square]{natbib}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{article}", "\\usepackage[square]{natbib}\\AddToHook{begindocument}{\\setcitestyle{round}}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{acmart}", "\\citestyle{acmauthoryear}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
+          ["{acmart}", "\\AtBeginDocument{\\citestyle{acmauthoryear}}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
+          ["{acmart}", "\\citestyle{acmauthoryear}\\citestyle{acmnumeric}", "\\cite{a} \\citet{a}", E(["a", "Ann(2000)"]), "[1] Ann [1] References [1] A."],
           ["{article}", "\\usepackage{natbib}\\newcommand{\\md}{numbers}\\setcitestyle{\\md,open={[},close={]}}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[1] Ann [1] References [1] A."],
           ["{article}", "\\usepackage{natbib}\\def\\s{aysep}\\def\\o{[}\\setcitestyle{\\s={:},open=\\o}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann: 2000) Ann [2000) References A."],
           ["{article}", "\\usepackage{natbib}\\newcommand{\\n}{n}\\def\\o{[}\\bibpunct{\\o}{]}{,}{\\n}{}{;}", "\\citep{a} \\citet{a}", E(["a", "Ann(2000)"]), "[Ann 2000] Ann [2000] References A."],
