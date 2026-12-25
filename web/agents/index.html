@@ -840,6 +840,7 @@
   /* (Home with no file open: where to start) */
   #home { display: none; }
   body.file-main.home-empty #home { display: block; flex: 1 1 auto; overflow: auto; padding: 48px 56px; }
+  @media (max-width: 700px) { body.file-main.home-empty #home { padding: 56px 18px 24px; } }
   #home h2 { font-size: 28px; margin: 0 0 10px; } #home h2 span { color: #4a6b49; }
   #home .ltag { color: var(--muted); font-size: 17px; max-width: 820px; margin: 0 0 14px; }
   #home .links { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 22px; } #home .links a { color: #4a6b49; font-weight: 600; text-decoration: none; }
