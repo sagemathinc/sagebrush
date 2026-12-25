@@ -12,7 +12,7 @@ import { bridgeBoard, withSigned } from "../src/global/board.ts";
 import { bridgeMemory } from "../src/global/memory.ts";
 import { openMemory } from "../src/memory/store.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
-import { boardOf, check as checkRec, COPY_MAX, notesOf, REC_MAX, textOf, VERSIONS_MAX } from "../src/global/records.ts";
+import { boardOf, check as checkRec, COPY_MAX, notesOf, REC_MAX, textOf, THREAD_MAX, VERSIONS_MAX } from "../src/global/records.ts";
 import { startHost } from "../src/main.ts";
 import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -78,6 +78,20 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(got.took.length === 1 && JSON.stringify(G.get(idOf(word)).rec) === JSON.stringify(word) && memory.get(nid(20)).description === "Signed note [key]" && memory.get(nid(20)).provenance === "confirmed", "a note signed elsewhere with one: passed on as it was signed, masked here, and still the person's", memory.get(nid(20)));
   let n = 0; memory.onChange(() => n++); G.add([plain(nid(21), note({ kind: "fact" }))]);
   ok(n === 1, "the records read again: only what came is new", n);
+}
+
+// ================= an end of a thread for every host: its result and it, or neither; and after all that's there
+{
+  const G = open([A.key]), me = () => ({ host: "hostA", name: "the hostA" }), who = { conversation: "a".repeat(16) }, W = bridgeBoard({ global: G, board: () => b, me, now: () => t }), b = openBoard({ dir: join(home, "ends-board"), macKey: new Uint8Array(32).fill(7), now: () => t, global: W.write });
+  W.start();
+  const all = b.scopesFor([]), id = b.post({ title: "A long one", text: "x", scope: "global" }, who, all).thread.id, room = THREAD_MAX - G.of(id).length - 1;
+  G.add(Array.from({ length: room }, (_, i) => ({ v: 1, kind: "claim", of: id, n: i + 2, at: t, by: { host: "hostB", name: "b", conversation: "b".repeat(16) }, data: { release: true } })));
+  const n = G.of(id).length, r = b.done(id, "the result", who, all);
+  ok(n === THREAD_MAX - 1 && !r.ok && G.of(id).length === n && b.get(id).posts.length === 1 && !b.get(id).done, "with room for one record more: neither is kept", [n, r.why, G.of(id).length, b.get(id).posts.length]);
+  const id2 = b.post({ title: "Opened from ahead", text: "x", scope: "global" }, who, all).thread.id;
+  G.add([await A.sign("post", id2, { post: "p0000000abc", kind: "note", text: "Go on" }, { at: t + 600_000 })]);
+  const r2 = b.done(id2, "the result", who, all);
+  ok(r2.ok && !!b.get(id2).done, "the person's word there came from a clock that's ahead: an agent's end is after it", [r2.why, b.get(id2)]);
 }
 
 // ================= only what came is read again

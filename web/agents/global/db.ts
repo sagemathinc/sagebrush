@@ -1,6 +1,7 @@
 // Where the page's copy of the global records is kept: a database of its own (hostlink/sign-out.ts deletes it at a
 // sign-out). Opened for each use and closed again, so a deletion never waits for a tab.
 import { GLOBAL_DB, linkEpoch } from "../../workspace/hostlink/sign-out";
+import { openDb } from "../../board/idb-open";
 import type { Db, Row } from "./copy";
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
@@ -9,9 +10,8 @@ export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
   async function use<T>(mode: IDBTransactionMode, run: (s: (n: string) => IDBObjectStore) => Promise<T>): Promise<T> {
     // (signed out since: nothing is written, nor the database made again)
     if (linkEpoch() !== epoch) throw new Error("signed out");
-    const r = indexedDB.open(GLOBAL_DB, 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore("records", { keyPath: "id" }); r.result.createObjectStore("meta"); };
-    const db = await req(r);
+    // (one that's never answered ends: an agent, or the Memory window, waits for this)
+    const db = await openDb(GLOBAL_DB, 1, (d) => { d.createObjectStore("records", { keyPath: "id" }); d.createObjectStore("meta"); });
     try {
       if (linkEpoch() !== epoch) throw new Error("signed out");
       const t = db.transaction(["records", "meta"], mode), done = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error ?? new Error("it couldn't be saved in this browser")); });

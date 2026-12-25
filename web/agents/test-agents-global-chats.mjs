@@ -286,6 +286,15 @@ try {
 
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
 
+  // (this browser's database never answers: an agent's call ends, and only one message waits for it)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { return name === "sagebrush-global-v1" ? new EventTarget() : open.call(this, name, ...a); }; })()` });
+  // (that turn over first: Chrome asks before a page with one running is left)
+  await answered(); await load(); await told("the first after that");
+  const r10 = await tool("memory_index", {});
+  await answered();
+  const t0 = Date.now(), p10 = await told("the second"), took = Date.now() - t0;
+  ok("G-stuck", r10.isError && /can't be opened in this browser now/.test(r10.text) && p10 === "the second" && took < 2500, "a database that never answers: the agent's call says so, and the next message goes at once", [r10, p10, took]);
+
   console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
   code = fails ? 1 : 0;
 } catch (e) {

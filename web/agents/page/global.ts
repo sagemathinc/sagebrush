@@ -119,6 +119,8 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {
   if (!uiNext() || !chatMemory(chat)) return Promise.resolve("");
+  // (it couldn't be opened: tried again, but no message waits for that)
+  if (failed && !part) { void globalPart(); return Promise.resolve(""); }
   let late = false;
   return Promise.race([
     globalPart().then((p) => (p && !late ? p.tools.forMessage(chat, message) : "")).catch(() => ""),

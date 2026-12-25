@@ -93,6 +93,9 @@ export function check(x: unknown, now: number): { ok: true; rec: Rec } | { ok: f
   return { ok: true, rec: x as Rec };
 }
 
+/** The time of a record made now that answers those: later than each, whichever clock it's from (a host's may be ahead),
+ *  and never past what a copy takes. */
+export const after = (now: number, l: Kept[]): number => Math.min(now + AHEAD, Math.max(now, ...l.map((k) => k.rec.at + 1)));
 /** Which of two versions is the later one, the same for every copy: the higher number, then the later time, then the id. */
 export const later = (a: Kept, b: Kept) => a.rec.n - b.rec.n || a.rec.at - b.rec.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const last = (l: Kept[]): Kept | undefined => l.reduce<Kept | undefined>((a, x) => (!a || later(x, a) > 0 ? x : a), undefined);

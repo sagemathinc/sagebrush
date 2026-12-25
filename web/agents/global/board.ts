@@ -95,7 +95,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     if (t && t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one`);
     const title = t ? undefined : line(i.title!);
     // (sent again as its answer was lost: the one there is)
-    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && now() - q.at < AGAIN_MS && q.until === i.until); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
+    for (const x of t ? [t] : all().values()) { const p = x.posts.find((q) => q.by === "person" && !q.ended && q.text === i.text && now() - (came.get(q.id) ?? q.at) < AGAIN_MS && q.until === i.until); if (p && (t || x.title === title)) return { ok: true, t: x, p }; }
     const id = t?.id ?? newId("t"), post = newId("p");
     await copy.make("post", id, { post, ...(title ? { title } : {}), kind: "note", text: i.text, ...(i.until !== undefined ? { until: i.until } : {}) } satisfies PostData, "person");
     return { ok: true, ...findPost(post)! };
@@ -205,8 +205,9 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     if (t.claim ? !isMine(t.claim.by, chat) : !isMine(t.posts[0].by, chat)) return no(t.claim ? `${named(t.claim.by, chat)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = badWords(text) ?? tooMany(chat);
     if (why) return no(why);
-    await copy.make("post", t.id, { post: newId("p"), kind: "note", text: text as string } satisfies PostData, { conversation: chat });
-    await copy.make("done", t.id, {}, { conversation: chat });
+    // (both or neither: tried again, the result would be there twice)
+    const by = { conversation: chat }, [made] = await copy.makeAll([{ kind: "post", of: t.id, data: { post: newId("p"), kind: "note", text: text as string } satisfies PostData, by }, { kind: "done", of: t.id, data: {}, by }], true);
+    if ("why" in made) throw new Error(made.why);
     count(chat);
     return { ok: true, t: get(t.id)! };
   });

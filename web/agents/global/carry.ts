@@ -6,8 +6,10 @@ import type { Copy } from "./copy";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
 export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
-export function openCarry(copy: Copy) {
-  type With = { peer: Peer; run: Promise<void>; again: boolean; old?: boolean; refused: Set<string> };
+/** After an hour's limit of a host's, it's asked again so often. */
+const LATER_MS = 600_000;
+export function openCarry(copy: Copy, laterMs = LATER_MS) {
+  type With = { peer: Peer; run: Promise<void>; again: boolean; old?: boolean; refused: Set<string>; /** the next try */ later?: ReturnType<typeof setTimeout> };
   const peers = new Map<string, With>();
 
   async function exchange(w: With): Promise<void> {
@@ -31,8 +33,8 @@ export function openCarry(copy: Copy) {
     while (want.length) {
       const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
       const got = await copy.add(l, w.peer.id);
-      // (more next time: an hour's limit)
-      if (got.refused.some((x) => x.later)) break;
+      // (more later, though nothing new comes: an hour's limit)
+      if (got.refused.some((x) => x.later)) { clearTimeout(w.later); w.later = setTimeout(() => { if (peers.get(w.peer.id) === w) void go(w); }, laterMs); break; }
       for (const x of got.refused) if (x.id) w.refused.add(x.id);
       // (one it said it has and didn't give, or gave as another: not asked for again on this connection)
       const left = Number.isSafeInteger(r.left) && r.left > 0 && l.length > 0 ? ids.slice(-Math.min(r.left, ids.length - 1)) : [];
@@ -60,8 +62,8 @@ export function openCarry(copy: Copy) {
   const off = copy.onChange(() => { clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
   return {
     /** a host connected (or again: what it refused may be taken now) */
-    met(peer: Peer) { const w: With = { peer, run: Promise.resolve(), again: false, refused: new Set() }; peers.set(peer.id, w); return go(w); },
-    left(id: string) { peers.delete(id); },
+    met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(), again: false, refused: new Set() }; peers.set(peer.id, w); return go(w); },
+    left(id: string) { clearTimeout(peers.get(id)?.later); peers.delete(id); },
     /** it has something new */
     news(id: string) { const w = peers.get(id); if (w) void go(w); },
     /** the hosts connected now */
@@ -69,7 +71,7 @@ export function openCarry(copy: Copy) {
     /** what's here goes to them now */
     flush: () => Promise.all([...peers.values()].map(go)),
     settled: () => Promise.all([...peers.values()].map((w) => w.run)),
-    stop() { clearTimeout(soon); off(); peers.clear(); },
+    stop() { clearTimeout(soon); for (const w of peers.values()) clearTimeout(w.later); off(); peers.clear(); },
   };
 }
 export type Carry = ReturnType<typeof openCarry>;

@@ -21,13 +21,15 @@ export function openUploads(memory: () => Memory | null, draw: () => void) {
     const of = count(l);
     let done = 0, kept = 0, no = 0, stopped = "";
     const say = (n: number) => { busy = `Confirming ${n.toLocaleString("en")} of ${of.toLocaleString("en")}…`; draw(); };
-    say(0);
-    for (const { ask, notes } of l) {
-      const r = await confirmAll(ask, notes, (n) => say(done + n));
-      done += notes.length; kept += r.confirmed; no += r.refused;
-      if (r.stopped) stopped = r.stopped;
-    }
-    busy = ""; asked = null; draw();
+    // (whatever comes of it, the buttons come back)
+    try {
+      say(0);
+      for (const { ask, notes } of l) {
+        const r = await confirmAll(ask, notes, (n) => say(done + n));
+        done += notes.length; kept += r.confirmed; no += r.refused;
+        if (r.stopped) stopped = r.stopped;
+      }
+    } catch (e) { stopped = String((e as Error)?.message ?? e); } finally { busy = ""; asked = null; draw(); }
     toast(`Confirmed ${kept.toLocaleString("en")}.${no ? ` ${no.toLocaleString("en")} changed meanwhile, so they still wait.` : ""}${stopped ? ` Not all: ${stopped}` : ""}`, 6000);
   }
   return (): HTMLElement[] => {

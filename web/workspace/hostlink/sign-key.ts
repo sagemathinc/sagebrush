@@ -2,6 +2,7 @@
 // ECDSA P-256, made by WebCrypto with `extractable: false`, kept in the same database, so it goes when that does (a
 // sign-out). What the person writes for every host is signed with it (host/src/global/records.ts); a host learns it over
 // this browser's own channel (global.hello).
+import { openDb } from "../../board/idb-open";
 import { DEVICE_DB, linkEpoch, undoOnForget } from "./sign-out";
 
 const STORE = "keys", ID = "p256-sign", ALG = { name: "ECDSA", namedCurve: "P-256" } as const;
@@ -12,9 +13,7 @@ export const b64url = (b: Uint8Array) => { let s = ""; for (const x of b) s += S
 const unb64url = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 async function inKeys<T>(run: (s: IDBObjectStore) => Promise<T>): Promise<T> {
-  const r = indexedDB.open(DEVICE_DB, 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
-  const db = await req(r);
+  const db = await openDb(DEVICE_DB, 1, (d) => { d.createObjectStore(STORE); });
   try { return await run(db.transaction(STORE, "readwrite").objectStore(STORE)); } finally { db.close(); }
 }
 

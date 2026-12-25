@@ -66,7 +66,7 @@ export function openBoards(o: BoardsOptions) {
   const own = (host: string, r: any) => {
     if (!o.hide || host === EVERY || !r) return r;
     const { thread, note } = o.hide;
-    return { ...r, ...(Array.isArray(r.threads) ? { threads: r.threads.filter((t: Head) => !thread(t)) } : {}), ...(Array.isArray(r.hits) ? { hits: r.hits.filter((x: { thread: Head }) => !thread(x.thread)) } : {}), ...(Array.isArray(r.notes) ? { notes: r.notes.filter((n: Note) => !note(n)) } : {}) };
+    return { ...r, ...(Array.isArray(r.threads) ? { threads: r.threads.filter((t: Head) => !thread(t)), last: r.threads.at(-1)?.id, read: r.threads.length } : {}), ...(Array.isArray(r.hits) ? { hits: r.hits.filter((x: { thread: Head }) => !thread(x.thread)) } : {}), ...(Array.isArray(r.notes) ? { notes: r.notes.filter((n: Note) => !note(n)) } : {}) };
   };
   const boards = new Map<string, Board>(), off = new Map<string, () => void>(), asked = new Map<string, Set<string>>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>(), late = new Set<string>(), retry = new Map<string, { n: number; timer: ReturnType<typeof setTimeout> }>();

@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version's number is one above what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { after, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept: when it came; from: the host it came from, none: made in this browser. there: some host has it
@@ -44,6 +44,13 @@ export async function openCopy(o: CopyOptions) {
     const l = about.get(r.rec.of) ?? [];
     about.set(r.rec.of, [...l.filter((x) => x.id !== r.id), k]);
   }
+  /** Not kept after all. */
+  function drop(r: Row) {
+    bytes -= size.get(r.id) ?? 0;
+    size.delete(r.id); rows.delete(r.id); all.delete(r.id);
+    const l = (about.get(r.rec.of) ?? []).filter((x) => x.id !== r.id);
+    if (l.length) about.set(r.rec.of, l); else about.delete(r.rec.of);
+  }
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
     const next = trustedKeys([key.key], all.values());
@@ -55,10 +62,11 @@ export async function openCopy(o: CopyOptions) {
   for (const r of had) if (check(r.rec, now()).ok) hold(r);
   settle();
 
-  function full(r: Rec, from: string | undefined): { why: string; later?: true } | null {
+  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
+  function full(r: Rec, from: string | undefined, with1 = 0): { why: string; later?: true } | null {
     if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
-    if ((about.get(r.of) ?? []).filter((k) => !k.person).length >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
+    if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
     if (!from) return null;
     let n = 0, hour = 0, held = JSON.stringify(r).length;
     const since = now() - 3_600_000;
@@ -86,26 +94,31 @@ export async function openCopy(o: CopyOptions) {
       hold(r); add.push(r); got.took.push(id);
     }
     if (over) throw new Error("signed out");
-    if (add.length) await o.db.put(add);
+    // (what couldn't be kept isn't here: it's asked for again)
+    if (add.length) try { await o.db.put(add); } catch (e) { for (const r of add) drop(r); tell([], false); throw e; }
     settle();
     if (add.length) tell(got.took);
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
   /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
-   *  given back as why. (Each about something else: none is numbered by another of them.) */
-  async function makeAll(list: Make[]): Promise<(Kept | { why: string })[]> {
+   *  given back as why; `whole`: then none of them is kept. */
+  async function makeAll(list: Make[], whole = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) {
-      const person = by === "person", l = about.get(of) ?? [];
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: Math.max(now(), ...(person ? l.filter((k) => k.person).map((k) => k.rec.at + 1) : [])), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
+      const person = by === "person", with1 = whole ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person }))];
+      // (the person's word in a thread, and an end of it, come after all that's there, though a host's clock is ahead)
+      const before = kind === "done" || (person && kind !== "note") ? l : person ? l.filter((k) => k.person) : [];
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: after(now(), before), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
-      const c = check(rec, now()), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
+      const c = check(rec, now()), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
       if (no) { out.push({ why: no.why }); continue; }
       const r: Row = { id: idOf(rec), rec, got: now() };
       rows1.push(r); out.push(r);
     }
     if (over) throw new Error("signed out");
+    const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
+    if (bad) return list.map(() => bad);
     if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); tell(rows1.map((r) => r.id)); }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }

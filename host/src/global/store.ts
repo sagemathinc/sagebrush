@@ -10,7 +10,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { writeFileAtomic } from "../state-file.ts";
-import { check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
+import { after, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (a P-256 public key's DER, up to its point) */
@@ -55,8 +55,9 @@ export function openGlobal(o: GlobalOptions) {
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
     if (!was) { size.set(k.id, len); bytes += len; digest = null; }
   }
+  const fileOf = (k: Kept) => JSON.stringify({ rec: k.rec, person: k.person, ...(k.from ? { from: k.from } : {}), mac: macOf(k) });
   function save(k: Kept) {
-    const t = JSON.stringify({ rec: k.rec, person: k.person, ...(k.from ? { from: k.from } : {}), mac: macOf(k) });
+    const t = fileOf(k);
     writeFileAtomic(join(dir, `${k.id}.json`), t);
     keep(k, t.length);
   }
@@ -79,11 +80,11 @@ export function openGlobal(o: GlobalOptions) {
     return turned;
   }
   const tell = (came: Kept[]) => { if (came.length) for (const f of listeners) { try { f(came); } catch (e) { log(`[global] a listener failed: ${(e as Error).message}`); } } };
-  /** Why there's no room for one more, or null. */
-  function full(r: Rec, len: number): string | null {
+  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
+  function full(r: Rec, len: number, with1 = 0): string | null {
     if (all.size >= COPY_MAX || bytes + len > COPY_BYTES) return "this copy holds the records it can";
     const l = about.get(r.of) ?? [];
-    if (!isSigned(r.by) && l.filter((k) => !isSigned(k.rec.by)).length >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
+    if (!isSigned(r.by) && l.filter((k) => !isSigned(k.rec.by)).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
     return null;
   }
 
@@ -118,15 +119,34 @@ export function openGlobal(o: GlobalOptions) {
   }
   /** A record made here, by an agent of this host's (or this host's word that the person said it). */
   function make(kind: Rec["kind"], of: string, data: object, by: Said, at = now()): Kept | null {
-    const known = o.known?.() ?? [], rec: Rec = { v: 1, kind, of, n: nextN(about.get(of) ?? [], false), at, by, data: masked(data as Record<string, unknown>, known) };
-    const c = check(JSON.parse(JSON.stringify(rec)), now()), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, 0)) : c.why;
-    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); return null; }
-    const k: Kept = { id: idOf(c.rec), rec: c.rec, person: false };
-    if (!all.has(k.id)) { save(k); tell([k]); }
+    const k = made(kind, of, data, by, at);
+    if (k && !all.has(k.id)) { save(k); tell([k]); }
     return k;
   }
+  /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */
+  function made(kind: Rec["kind"], of: string, data: object, by: Said, at: number, with1: Kept[] = []): Kept | null {
+    const known = o.known?.() ?? [], rec: Rec = { v: 1, kind, of, n: nextN([...(about.get(of) ?? []), ...with1], false), at, by, data: masked(data as Record<string, unknown>, known) };
+    const c = check(JSON.parse(JSON.stringify(rec)), now()), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, 0, with1.length)) : c.why;
+    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); return null; }
+    return { id: idOf(c.rec), rec: c.rec, person: false };
+  }
+  /** What an agent of this host's does in a thread, in several records: all of them, or none. The end of a thread comes
+   *  after all that's there, though another host's clock is ahead. */
+  function makeAll(of: string, list: { kind: Rec["kind"]; data: object }[], by: Said): boolean {
+    const l: Kept[] = [];
+    for (const { kind, data } of list) { const k = made(kind, of, data, by, kind === "done" ? after(now(), [...(about.get(of) ?? []), ...l]) : now(), l); if (!k) return false; l.push(k); }
+    const news = l.filter((k) => !all.has(k.id)), at = (k: Kept) => join(dir, `${k.id}.json`), wrote: Kept[] = [];
+    try { for (const k of news) { wrote.push(k); writeFileAtomic(at(k), fileOf(k)); } } catch (e) {
+      log(`[global] ${of}: ${(e as Error).message}`);
+      for (const k of wrote) rmSync(at(k), { force: true });
+      return false;
+    }
+    for (const k of news) keep(k, fileOf(k).length);
+    tell(news);
+    return true;
+  }
   return {
-    add, make,
+    add, make, makeAll,
     all: () => all.values(), of: (id: string): Kept[] => about.get(id) ?? [], get: (id: string) => all.get(id), count: () => all.size,
     ids: () => [...all.keys()].sort(),
     digest: () => (digest ??= createHash("sha256").update([...all.keys()].sort().join("\n")).digest("hex")),

@@ -168,6 +168,22 @@ try {
   ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
   await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
 
+  // (a host's done threads, its latest sixty all for every host: those are listed as the page's own, and its older one all the same)
+  {
+    const mine = H1.board.post({ title: "The old wasp nest", text: "x", scope: "host" }, { conversation: chat }, S).thread.id;
+    H1.board.done(mine, "gone", { conversation: chat }, S); await sleep(5);
+    for (let i = 0; i < 60; i++) { const c = { conversation: `${10 + (i % 6)}`.repeat(8) }, id = H1.board.post({ title: `Chore ${i} number ${i * 7919}`, text: "x", scope: "global" }, c, S).thread?.id; if (id) H1.board.done(id, "done", c, S); }
+    const there = H1.board.list(S, ["done"]).length;
+    await soon(() => H2.board.list(S, ["done"]).length === there - 1);
+    await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-chips")`);
+    await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
+    await mouse(`${B}[data-t=done]`);
+    ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
+    await mouse(`${B}.b-more`);
+    ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
+    await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
+  }
+
   // ================= another browser of the person's (its records come with a host)
   const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
   const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
@@ -229,6 +245,11 @@ try {
   await sleep(2500);
   await openMem(); await sleep(500);
   ok("G-out-reading", reading && had && !/Releases need/.test(await text("dialog.win .win-body")), "signed out while the page was reading it: nothing of it is shown", await text(D));
+
+  // (a database that never answers: said where the notes are, instead of a list that stays empty for good)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { return name === "sagebrush-global-v1" ? new EventTarget() : open.call(this, name, ...a); }; })()` });
+  await load(); await openMem();
+  ok("G-stuck", await seen(`/did not open in/.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`, 15000), "this browser's database doesn't answer: the Memory window says so", await text(D));
 
   console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
   code = fails ? 1 : 0;

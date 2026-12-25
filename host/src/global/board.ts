@@ -57,7 +57,7 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
     write(thread: string, records: GlobalWrite[], who: Author): boolean {
       const me = o.me(), said: Said = { host: me.host, name: me.name, conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) };
       // (all of them or none: one refused by the limits leaves the thread as it was)
-      for (const r of records) if (!global.make(r.kind, thread, r.data, said)) return false;
+      if (!global.makeAll(thread, records, said)) return false;
       one(thread);
       return true;
     },

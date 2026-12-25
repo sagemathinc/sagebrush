@@ -5,8 +5,9 @@
 // person's.
 //   bun web/agents/test-agents-global-data.mjs
 import { idOf as hostId } from "../../host/src/global/store.ts";
-import { textOf } from "../../host/src/global/records.ts";
+import { textOf, THREAD_MAX } from "../../host/src/global/records.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { openCarry } from "./global/carry.ts";
 import { HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
 import { EVERY, openMemory } from "./memory/data.ts";
 import { browser, clock, host, pair, said, settle, signer } from "./test-global-kit.mjs";
@@ -14,6 +15,56 @@ import { browser, clock, host, pair, said, settle, signer } from "./test-global-
 const { ok, done } = check("agents-global-data");
 const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]), ALL = new Set(["global"]);
 const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")}`, note = (d) => ({ kind: "fact", body: "", created: Date.now(), ...d });
+
+// ================= what's done when a clock is ahead, the storage is full, or a host has a lot
+{
+  const P = await browser(), t = "t0000000001", at = 600_000, post = (id, x) => ({ ...said("post", t, { post: id, kind: "note", text: "x", ...x }) });
+  await P.copy.add([post("p0000000001", { title: "Ended early" }), { ...said("done", t, {}), at: Date.now() + at }], "hostA");
+  const was = !!P.board.get(t).done, open = (await P.call("board.done", { thread: t, done: false })).result?.thread.state;
+  ok(was && open === "open" && !P.board.get(t).done, "a thread ended on a host whose clock is ten minutes ahead: opened again by the person, it's open", open);
+  await P.copy.add([{ ...said("done", t, {}, {}, 2), at: Date.now() + 2 * at }], "hostA");
+  const again = (await P.call("board.post", { thread: t, text: "Go on, please" })).result?.thread.state;
+  await P.copy.add([{ ...said("done", t, {}, {}, 3), at: Date.now() + 3 * at }], "hostA");
+  const twice = (await P.call("board.post", { thread: t, text: "Go on, please" })).result;
+  ok(again === "open" && P.board.get(t).posts.length === 2 && twice, "…and so with a post of theirs; the same words sent at once again are the one post", [again, P.board.get(t).posts.map((p) => p.text)]);
+  clock.ahead += 60_000;
+  ok((await P.call("board.post", { thread: t, text: "Go on, please" })).result?.thread.state === "open" && P.board.get(t).posts.length === 3, "…but a minute later they're a post of their own", P.board.get(t).posts.map((p) => p.text));
+  clock.ahead -= 60_000;
+  // (an agent here ends one that the person's word, later by that clock, had opened)
+  const mine = await P.board.tool("chatA", "board_post", { title: "Mine", text: "x" }), id = P.board.list().find((x) => x.title === "Mine").id;
+  await P.copy.add([{ ...said("post", id, { post: "p0000000009", kind: "note", text: "from ahead" }), at: Date.now() + at }], "hostA");
+  await P.call("board.post", { thread: id, text: "Mind this" });
+  const end = await P.board.tool("chatA", "board_done", { thread: id, result: "All of it" });
+  ok(!mine.isError && !end.isError && P.board.get(id).done && P.board.get(id).posts.at(-1).text !== undefined, "an agent's end of a thread comes after all that's there", end);
+}
+{
+  const P = await browser(), put = P.db.put, full = async () => { throw new Error("no room"); }, rec = said("note", nid(1), note({ description: "Kept later" }));
+  P.db.put = full;
+  const first = await P.copy.add([rec], "hostA").then(() => "kept", (e) => e.message), here = P.copy.ids().length;
+  P.db.put = put;
+  const next = await P.copy.add([rec], "hostA");
+  ok(first === "no room" && here === 0 && next.took.length === 1 && P.db.rows.size === 1, "a record from a host that couldn't be stored isn't here; given again, it's stored", [first, here, next, P.db.rows.size]);
+  await P.board.tool("chatA", "board_post", { title: "To do", text: "x" });
+  const t = P.board.list()[0].id, texts = () => P.board.get(t).posts.map((p) => p.text).join();
+  let calls = 0; P.db.put = async (l) => { if (l.some((r) => r.rec.kind === "done") && !calls++) throw new Error("no room"); return put(l); };
+  const no = await P.board.tool("chatA", "board_done", { thread: t, result: "the result" }), between = texts(), yes = await P.board.tool("chatA", "board_done", { thread: t, result: "the result" });
+  ok(no.isError && between === "x" && !yes.isError && P.board.get(t).done && texts() === "x,the result", "an end that couldn't be kept leaves no result behind; tried again, it's there once", [no, between, yes, texts()]);
+  P.db.put = full;
+  const wait = (await (P.db.put = put, P.call("memory.import", { notes: [{ kind: "decision", description: "One" }] }))).result.made.map((id) => ({ id, version: 1 }));
+  P.db.put = full;
+  const said1 = await Promise.all([P.call("memory.confirm", { notes: wait }), P.call("memory.import", { notes: [{ kind: "fact", description: "Two" }] }), P.call("memory.write", { kind: "fact", description: "Three" })].map((p) => p.then((r) => r.error?.message ?? r, (e) => `threw: ${e.message}`)));
+  ok(said1.every((x) => /^it couldn't be [^]*no room/.test(x)), "what the person confirms, uploads or writes and can't be stored: an answer that says so", said1);
+}
+{
+  const P = await browser(), all = new Map(Array.from({ length: HOST_HOUR + 200 }, (_, i) => said("note", nid(i), note({ description: `n${i}` }))).map((r) => [idOf(r), r])), carry = openCarry(P.copy, 150), was = clock.ahead;
+  const peer = { id: "hostA", call: async (m, p) => (m === "global.hello" ? { result: { digest: "x" } } : m === "global.have" ? { result: { ids: [...all.keys()].sort(), more: false } } : m === "global.take" ? { result: { records: p.ids.map((i) => all.get(i)), left: 0 } } : { result: { took: [], had: 0, refused: [] } }) };
+  await carry.met(peer); await new Promise((r) => setTimeout(r, 1000)); await carry.settled();
+  const hour = P.copy.ids().length;
+  clock.ahead += 3_700_000;
+  for (let i = 0; i < 100 && P.copy.ids().length < all.size; i++) await new Promise((r) => setTimeout(r, 100));
+  ok(hour === HOST_HOUR && P.copy.ids().length === all.size, "a host that has more than it may give in an hour: the rest comes an hour later, by itself", [hour, P.copy.ids().length]);
+  carry.stop(); P.carry.stop(); clock.ahead = was;
+}
 
 // ================= the Memory window's lists, of a host and of the page itself (memory/data.ts)
 {
@@ -217,6 +268,16 @@ try {
     const t1 = (await P.call("board.thread", { thread: w.thread.id })).result;
     ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", t1.posts[0]);
     ok((await P.call("board.withdraw", { post: w.post.id })).result && (await over(), !/From the person, [^]*No long jobs/.test(H1.board.forTurn("eeeeeeeeeeeeeeee", G))), "withdrawn: on the hosts too");
+  }
+  {
+    // (a thread with room for one more record: its end, with what came of it, would need two)
+    const T = await browser();
+    await T.board.tool("chatA", "board_post", { title: "The long one", text: "x" });
+    const id = T.board.list()[0].id, more = THREAD_MAX - 1 - T.copy.of(id).length, one = (_, i) => ({ kind: "post", of: id, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: `${i}` }, by: { conversation: "chatA" } });
+    await T.copy.turn(() => T.copy.makeAll(Array.from({ length: more }, one)));
+    const r = await T.board.tool("chatA", "board_done", { thread: id, result: "All done here" }), t = T.board.get(id);
+    ok(T.copy.of(id).length === THREAD_MAX - 1 && r.isError && !t.done && !t.posts.some((p) => p.text === "All done here"), "a thread with no room for its end and what came of it: neither is kept", [T.copy.of(id).length, r]);
+    T.carry.stop();
   }
   P.carry.stop();
 } catch (e) { ok(false, `the hosts' part: ${e.stack}`); }

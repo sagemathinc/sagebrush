@@ -7,7 +7,7 @@ import type { Notes } from "./notes";
 const PAGE = 500;
 export function openServe(notes: Notes, board?: Board) {
   const done = (r: any): Reply => { if (!r.ok) return { error: { code: -32602, message: r.why } }; const { ok: _ok, ...result } = r; return { result }; };
-  return async function call(method: string, p: any = {}): Promise<Reply> {
+  async function answer(method: string, p: any): Promise<Reply> {
     switch (method) {
       case "memory.list": {
         const l = [...notes.all().values()].filter((n) => p.archived === true || !n.archived).sort((a, b) => (a.id < b.id ? -1 : 1)), from = p.after ? l.findIndex((n) => n.id > p.after) : 0;
@@ -27,5 +27,7 @@ export function openServe(notes: Notes, board?: Board) {
     const r = await board?.call(method, p);
     if (r) return r;
     return { error: { code: -32601, message: `no ${String(method).slice(0, 60)} here` } };
-  };
+  }
+  // (what can't be kept, the storage full or the person signed out, is an answer too, as from a host)
+  return async (method: string, p: any = {}): Promise<Reply> => { try { return await answer(method, p); } catch (e) { return { error: { code: -32603, message: `it couldn't be done in this browser: ${(e as Error)?.message ?? e}` } }; } };
 }

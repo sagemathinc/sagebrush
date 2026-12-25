@@ -52,6 +52,8 @@ const place = (host: string, scope: string) => (scope === EVERY ? "every host" :
 
 const SHOW = ["All", "Your instructions", "Needs an answer", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
+/** Of one host's done threads, those read: as shown, and how far down its own list that is. */
+type Old = { threads: Head[]; more: boolean; last?: string; read: number };
 type Agent = { conversation: string; handle?: string; tags?: string[] };
 /** an icon of one line: its box and its path */
 const icon = (box: number, d: string) => {
@@ -70,7 +72,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   let shown: { kind: "thread"; host: string; id: string } | { kind: "new" } | { kind: "note"; host: string; note: Note } | null = null;
   let show: Show = "All", query = "", found: { posts: { host: string; thread: Head; post: Post }[]; notes: { host: string; note: Note }[]; failed: string[] } | null = null, asking = 0;
   /** the done and the quiet threads, asked for when they're wanted */
-  let old: Map<string, { threads: Head[]; more: boolean }> | null = null, missed: string[] = [], oldLine: Promise<void> = Promise.resolve(), signed = 0;
+  let old: Map<string, Old> | null = null, missed: string[] = [], oldLine: Promise<void> = Promise.resolve(), signed = 0;
   // ---- drafts: what's typed and chosen, by "<computer>/<thread>/…", or "new/…". Read from the tab's storage each time, so
   // what a sign-out or a forgotten computer took away isn't written back; `full`: them all, when the storage takes no more
   let full: Record<string, string> | null = null;
@@ -186,7 +188,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(...done.map((r) => rowOf(r.b, r.t)));
       if (!done.length) out.push(none(old ? "Nothing is done yet." : "Reading…"));
       if (missed.length) out.push(none(`Not read: ${list(missed)}.`));
-      if (done.length && [...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
+      if ([...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
     } else {
       const pick = show === "Needs an answer" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
       const mine = pick.filter((r) => r.mine?.holds), doubt = pick.filter((r) => r.mine && !r.mine.holds), rest = show === "Your instructions" ? [] : pick.filter((r) => !r.mine);
@@ -205,8 +207,16 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const more = (what: "done", on = false) => (oldLine = oldLine.then(async () => {
     const had = old ?? new Map(), was = new Map(had), gen = signed, not: string[] = boards.all().filter((b) => !b.on || b.has === undefined).map((b) => b.name);
     await Promise.all(boards.all().filter((b) => b.on && b.has && (!on || had.get(b.id)?.more)).map(async (b) => {
-      const l = had.get(b.id)?.threads ?? [], r = await boards.call<{ threads: Head[]; more: boolean }>(b.id, "board.list", { show: what, max: on ? 50 : Math.min(1000, Math.max(50, l.length)), ...(on && l.length ? { after: l.at(-1)!.id } : {}) });
-      if ("ok" in r) was.set(b.id, { threads: on ? [...l, ...r.ok.threads] : r.ok.threads, more: r.ok.more }); else not.push(b.name);
+      const x = had.get(b.id);
+      let l: Old = on && x ? x : { threads: [], more: true, read: 0 };
+      // (a part may have nothing to show, all of it threads for every host that the page lists itself: then the next)
+      for (let i = 0; i < 20 && l.more && (!i || l.threads.length === (on ? x!.threads.length : 0)); i++) {
+        const r = await boards.call<{ threads: Head[]; more: boolean; last?: string; read?: number }>(b.id, "board.list", { show: what, max: on || i ? 50 : Math.min(1000, Math.max(50, x?.read ?? 0)), ...(l.last ? { after: l.last } : {}) });
+        if (!("ok" in r)) { not.push(b.name); if (!i) return; break; }
+        const { threads, more, last = threads.at(-1)?.id, read = threads.length } = r.ok;
+        l = { threads: [...l.threads, ...threads], more: more && !!last, last, read: l.read + read };
+      }
+      was.set(b.id, l);
     }));
     if (gen !== signed) return;
     old = was; missed = not;
@@ -676,6 +686,6 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       else go(null, false);
     },
     changed,
-    gone() { shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
+    gone() { show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }
