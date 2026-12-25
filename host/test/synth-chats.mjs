@@ -1,7 +1,8 @@
 // Conversations made on disk, as a host's log has them (host/src/chats/log.ts), for the suites that need long ones: in
 // closed chunks of 500 events, with a meta.json, before the host that opens them starts.
-//   synthChat(chatsDir, {id, title, turns, at, say}) -> {id, events}
+//   synthChat(chatsDir, {id, title, turns, at, say, events}) -> {id, events}
 //     say(i): turn i's words: {person?, agent?, tool?, output?, calls?}; what it leaves out is filler
+//     events(i): turn i's events as they are, instead: [[method, params], …]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -25,14 +26,14 @@ export function turnEvents(i, say = {}) {
   return out;
 }
 
-export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400_000, step = 1000, say = () => ({}) }) {
+export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400_000, step = 1000, say = () => ({}), events = (i) => turnEvents(i, say(i)) }) {
   const dir = join(chatsDir, id);
   mkdirSync(join(dir, "chunks"), { recursive: true });
   let seq = 0, t = at, lines = [], first = 1;
   const pad = (n) => String(n).padStart(12, "0");
   const close = () => { if (lines.length) writeFileSync(join(dir, "chunks", `${pad(first)}-${pad(seq)}.jsonl`), lines.join("\n") + "\n"); lines = []; first = seq + 1; };
   for (let i = 1; i <= turns; i++) {
-    for (const [method, params] of turnEvents(i, say(i))) { lines.push(JSON.stringify({ seq: ++seq, t, method, params: { ...params, conversation: id } })); if (lines.length >= 500) close(); }
+    for (const [method, params] of events(i)) { lines.push(JSON.stringify({ seq: ++seq, t, method, params: { ...params, conversation: id } })); if (lines.length >= 500) close(); }
     t += step;
   }
   close();

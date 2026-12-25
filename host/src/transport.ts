@@ -41,6 +41,8 @@ export type TransportOptions = {
   connIdleMs?: number;
   helloMs?: number;
   maxInflight?: number;
+  /** a device was removed (its connections are being ended): what else is kept for it ends */
+  onDeviceRemoved?: (key: string) => void;
   /** the clocks its time is told by (tests) */
   clocks?: Clocks;
 };
@@ -78,6 +80,7 @@ export function startTransport(o: TransportOptions) {
       log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
+      try { o.onDeviceRemoved?.(e.key); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });

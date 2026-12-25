@@ -290,6 +290,15 @@ class PolynomialRing_nf_:
             sage: R.<y> = K[]
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
+
+        A symbolic expression converts when its variable is the ring's::
+
+            sage: w = SR.var('w'); R(SR.var('y')^2 + 1/2)
+            y^2 + 1/2
+            sage: R(w)  # sagebrush only (Sage: NotImplementedError: symbol)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: w is not a variable of Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
         """
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
@@ -334,6 +343,9 @@ class PolynomialRing_nf_:
             sage: QQ['x'].gen() in R, QQ['y'].gen() in R, a in R, QQ['x']['y'].gen() in R, 1/R.gen() in R, K['x,y'].gen() + a in R
             (True, False, True, False, False, True)
         """
+        if type(x).__name__ == "Expression":
+            from _sage_frac import _contains
+            return _contains(self, x)  # (a symbol: whether it converts)
         try:
             return bool(self(x) == x)
         except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError):
@@ -782,6 +794,8 @@ class Polynomial_nf:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if type(b).__name__ == "Expression":
+            return None  # (symbolic: the expression takes the polynomial)
         if isinstance(b, (list, tuple)) or type(b).__name__ in ("Vector", "FFVector"):
             # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None
@@ -945,6 +959,17 @@ class Polynomial_nf:
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[1]
+
+    def __divmod__(self, b):
+        b = None if _inexact_number(b) else self._coerce(b)
+        return NotImplemented if b is None else self.quo_rem(b)
+
+    def __rdivmod__(self, b):
+        from _sage_poly import Polynomial
+        if not isinstance(b, (int, Polynomial)):
+            return NotImplemented
+        b = self._coerce(b)
+        return NotImplemented if b is None else b.quo_rem(self)
 
     def __rmod__(self, b):
         b2 = self._coerce(b)
@@ -1453,10 +1478,14 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(m, _sage_nf.NumberFieldElement) and m._K is not self._ring._base:
             m = self._ring._base(m)
+        if isinstance(m, str):
+            m = self._ring(m)
         m = self._coerce_strict(m, "inverse_mod")
+        if self.degree() == 0 and not m:
+            return self._ring(1 / self._c[0])
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
-            raise ValueError("the polynomials are not coprime")
+            raise ArithmeticError("element is non-invertible")
         return s % m
 
     def divides(self, b):
@@ -1641,7 +1670,7 @@ class Polynomial_nf:
             groups[1] = groups[1] * unit
             unit = self._ring._base(1)
         items = sorted(groups.items())
-        return NFFactorization([(g, e) for e, g in items], unit, self._ring)
+        return NFFactorization([(g, e) for e, g in items], self._ring(unit) if items else unit, self._ring)
 
 
 def _exact_int(e):
