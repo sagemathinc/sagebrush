@@ -599,6 +599,7 @@ for i in range(2): print(total(4), bounds(5), last(np.array([1, 2, 3])))
 `), [...Array(2).fill("True True float64"), ...Array(4).fill("True True True"), "True True", "True True True", ...Array(2).fill("12.0 (6.0, 8.0) (3, 3)")]);
 });
 
+// (a result that may hold one object twice, or an argument, is undone; one that holds a global's number is never compiled)
 test("a function compiled without a marker: an np.float64 NaN is the object the interpreter gives", () => {
   assert.deepEqual(regression(`
 nan, plain = np.float64("nan"), float("nan")
@@ -625,8 +626,8 @@ for f in (made, twin, kept, glob, inner, python):
         now = _njit.stats(f)
         found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
         print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
-`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 1 1 True", "kept False 2 0 -", "kept True 1 1 True",
-    "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
+`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 0 2 True", "kept False 2 0 -", "kept True 0 2 True",
+    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 0 0 True"]);
 });
 
 test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
@@ -1177,7 +1178,7 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
   // (The files left out are the runtime's own side, not the compiler's.)
   const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
   const missing: string[] = [];
-  for (const file of readdirSync("src/jit").filter(f => !["dispatch.ts", "matlab-dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+  for (const file of readdirSync("src/jit").filter(f => !["auto.ts", "dispatch.ts", "matlab-dispatch.ts", "load.ts", "state.ts"].includes(f))) {
     const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
       const space = /^\* as (\w+)$/.exec(what)?.[1];

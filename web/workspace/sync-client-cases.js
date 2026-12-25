@@ -8699,6 +8699,76 @@ async function rebuildLatePage() {
     if (c) await stop(c);
   }
 }
+async function rebuildOldDriver() {
+  // (the rebuild's driver of a connection that ended, held before a page of the view, comes after the next connection's has
+  // gone on to the phase after it, in a workspace of more than a page: it leaves the pass as it is)
+  const tag = "a rebuild and an ended connection's driver", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, passAt = `sync:${ns}:pass`;
+  const dirs = Array.from({ length: W.REBUILD.page + 30 }, (_, i) => `/d${String(i).padStart(3, "0")}`), n = { view: 0, retire: 0 };
+  let c = null, open = null, held = false, after = null, stored = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    for (const d of dirs) await a.mkdir(d);
+    check(await until(() => settled(a, ca), 60_000), `${tag}: (made)`);
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(async () => !!(await b.stat(dirs.at(-1))) && (await settled(b, cb)), 60_000), `${tag}: (on both devices)`);
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => {
+      if (phase === "view-page" && !n.view++) { held = true; await gate; return; }
+      if (phase !== "retire" || n.retire++) return;
+      const was = await metaGet(b.ws, passAt);
+      open();
+      await sleep(1000);
+      after = await metaGet(b.ws, passAt);
+      // (what a build before this one could leave there: retire goes on from its start, where it went round forever)
+      stored = { ...was, at: { key: "0" } };
+      if (J(after) === J(was)) await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(stored, passAt));
+      else await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(was, passAt));
+      after = J(after) === J(was) ? "same" : J([was, after]);
+    };
+    c = viewClient(b);
+    check(await until(() => held, 20_000), `${tag}: (held in the view)`);
+    c.conn.end("closed");
+    check(await until(async () => !!after && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 30_000), `${tag}: done: ` + J([n, c.status, c.debug()]));
+    check(after === "same", `${tag}: the pass is as the next connection's left it: ` + after);
+    check(n.view > 2, `${tag}: (a view of more than a page: ${n.view})`);
+    check((await Promise.all(dirs.map((d) => b.stat(d)))).every(Boolean), `${tag}: every folder is still here`);
+    const gen = W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)), clean = (await metaGet(b.ws, `sync:${ns}:clean`)) ?? [];
+    check(!clean.includes("i:" + gen), `${tag}: the index in use isn't on the list to clean: ` + J(clean));
+    await a.rename(dirs[0], "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat(dirs[0])), `${tag}: a rename on the other device is made here`);
+    // each step by hand, for a phase that is over or another pass: nothing written, nothing done
+    await stop(c);
+    for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
+      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
+      const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
+      check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
+    }
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    await put({ phase: "announce" });
+    const acked = await W.rebuiltAcked(b, ns, 7, 0);
+    check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
+    await put({ phase: "log" });
+    // (as the connection of now, its driver said to be running, so that none starts)
+    const old = { ns, logMode: 7, rebuildRunning: true }, was = c.conn;
+    c.conn = old;
+    try { await c.logPage(old, [], false); } finally { c.conn = was; }
+    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old.logMode]));
+    await put({ phase: "capture", at: { key: "0" } });
+    let steps = 0;
+    while (steps < 20 && !(await W.captureStep(b, ns, 8))) steps++;
+    check(steps < 20 && (await metaGet(b.ws, passAt)).phase === "done", `${tag}: a capture without a step goes on from its start: ` + steps);
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(passAt); tx.objectStore("meta").delete(key); });
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function syncedWhenRead() {
   const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
   let c = null, said = [];
@@ -8947,6 +9017,7 @@ const CASES = {
   rebuildWhilePulling,
   rebuildBehindLive,
   rebuildLatePage,
+  rebuildOldDriver,
   syncedWhenRead,
   syncedAfterRebuild,
   oldSender,
