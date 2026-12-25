@@ -29,8 +29,13 @@ stacks_on() {
 # functions would be bare addresses: gdb gets the addon's file at the address the core dump's table of files has it.
 stacks_of() {
   stacks_core=$1
-  stacks_base=$(gdb -nx -batch -ex "core-file $stacks_core" -ex 'info proc mappings' 2> /dev/null | awk -v f="/${STACKS_ADDON##*/}" 'length($NF) >= length(f) && substr($NF, length($NF) - length(f) + 1) == f { print $1; exit }')
-  stacks_exe=$(gdb -nx -batch -ex "core-file $stacks_core" -ex 'info auxv' 2> /dev/null | sed -n 's/^[0-9]* *AT_EXECFN .*"\(.*\)"$/\1/p')
+  # (in gdb that name is one of gdb's own open files, whichever has the number: at best not the addon, at worst a pipe it
+  #  waits on forever.  So gdb finds libraries under a directory with everything in it but /proc)
+  mkdir -p "$STACKS_DIR/root"
+  for stacks_dir in /*; do [ "$stacks_dir" = /proc ] || ln -sfn "$stacks_dir" "$STACKS_DIR/root$stacks_dir"; done
+  stacks_gdb="timeout 300 gdb -nx -batch"
+  stacks_base=$($stacks_gdb -ex "set sysroot $STACKS_DIR/root" -ex "core-file $stacks_core" -ex 'info proc mappings' 2> /dev/null | awk -v f="/${STACKS_ADDON##*/}" 'length($NF) >= length(f) && substr($NF, length($NF) - length(f) + 1) == f { print $1; exit }')
+  stacks_exe=$($stacks_gdb -ex "set sysroot $STACKS_DIR/root" -ex "core-file $stacks_core" -ex 'info auxv' 2> /dev/null | sed -n 's/^[0-9]* *AT_EXECFN .*"\(.*\)"$/\1/p')
   # (V8's compiled code has no unwind tables, so gdb stops at its first frame; it does keep frame pointers: the return
   #  addresses along them, with the names of the native ones)
   printf '%s\n' 'set $at = $rbp' 'set $i = 0' 'while $i < 60 && $at != 0' '  x/a $at + 8' '  set $at = *(unsigned long *)$at' '  set $i = $i + 1' end > "$STACKS_DIR/frames.gdb"
@@ -38,7 +43,8 @@ stacks_of() {
   [ -z "$stacks_base" ] || set -- -ex "add-symbol-file $STACKS_ADDON -o $stacks_base" "$@"
   set -- -ex "core-file $stacks_core" "$@"
   if [ -f "$stacks_exe" ]; then set -- -ex "file $stacks_exe" "$@"; else echo "native stacks: its program isn't known (${stacks_exe:-no name}), so its own functions have no names"; fi
-  timeout 300 gdb -nx -batch -ex 'set pagination off' -ex 'set confirm off' -ex 'set print frame-arguments none' "$@" | cut -c1-300
+  $stacks_gdb -ex "set sysroot $STACKS_DIR/root" -ex 'set pagination off' -ex 'set confirm off' -ex 'set print frame-arguments none' "$@" | cut -c1-300
+  rm -rf "$STACKS_DIR/root" # (links only)
 }
 
 stacks_print() {

@@ -61,3 +61,26 @@ test("a real dict past 2**24 entries: a named MemoryError (V8's Map limit)", () 
   const out = execFileSync(process.execPath, ["--max-old-space-size=8192", require.resolve("../src/cli.js"), "-c", "d = {}\ntry:\n    for i in range(2**24 + 1):\n        d[i] = None\n    print('made', len(d))\nexcept MemoryError as e:\n    print(len(d), e)"], { encoding: "utf8", timeout: 600000 });
   assert.match(out.trim(), /^16777216 a dict or set past the JavaScript engine's largest \(2\*\*24 = 16,777,216 entries in V8: Chrome, Edge, the app, the CLI on Node\)$/);
 });
+
+test("an engine call whose request or reply the computer can't give the memory for is a MemoryError; another error stays a RuntimeError", () => {
+  const { R } = require("../src/compile");
+  require("../src/runtime/engine");
+  const mp = R.getattr(R.importModule("_sbengine"), "mp");
+  const real = globalThis.TextEncoder;
+  // (the request's bytes are made inside the call's own try, as the reply's are: the host's error is given there)
+  const kind = (error: Error) => {
+    globalThis.TextEncoder = class extends real { encode(): never { throw error; } };
+    try {
+      R.callObj(mp, ["{}"]);
+    } catch (e) {
+      const exc = R.toPyExc(e);
+      return [R.typeOf(exc).$name, require("../src/runtime/format").str(exc)];
+    } finally {
+      globalThis.TextEncoder = real;
+    }
+    return null;
+  };
+  assert.deepEqual(kind(new RangeError("Array buffer allocation failed")), ["MemoryError", "the computer couldn't give the memory an array buffer needed"]);
+  assert.deepEqual(kind(new RangeError("offset is out of bounds")), ["RuntimeError", "Sagebrush engine: offset is out of bounds"]);
+  assert.deepEqual(kind(new Error("bad_reply: x")), ["RuntimeError", "Sagebrush engine: bad_reply: x"]);
+});

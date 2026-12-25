@@ -1064,7 +1064,7 @@ export function binCallPieces(pieces: Uint8Array[]): Uint8Array[] | null {
   if (n) {
     // (the gathered request is a copy in this process's heap, outside the addon's own accounting: it is reserved on the
     //  native ledger before it is made, and a refusal is the memory guard's, before anything is allocated or called;
-    //  the reply is the addon's fresh Buffer, handed out as views, never copied)
+    //  the reply is one array over memory JavaScript allocates, the pieces views of it)
     const reserve = (bytes: number) => {
       const held = hostReserve("a binary engine request gathered from its pieces", bytes);
       if ("memory" in held) throw new StagingRefused(held.memory);
@@ -1344,6 +1344,11 @@ function engineError(err: any): any {
   if (err instanceof CreationRefused) throw Obj.raiseExc(creationRefusal(err));
   if (err instanceof StagingRefused) throw Obj.raiseExc(stagingRefusal(err));
   if (err instanceof EnginePanic) return Obj.raise(Obj.T.SystemError, `internal error in the Sagebrush engine (a bug; please report it): ${err.message}`);
+  // (memory the computer couldn't give, for a request or a reply: the MemoryError it is anywhere else, in its words)
+  if (err instanceof RangeError) {
+    const exc = Obj.toPyExc(err);
+    if (Obj.isinstance(exc, Obj.T.MemoryError)) throw Obj.raiseExc(exc);
+  }
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
