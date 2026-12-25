@@ -4,14 +4,19 @@ The page for people is https://sagebrush.space/agents/connect/: two choices, eac
 
 | Way | Where it works today | What you install | With a sandboxed Claude Code |
 |---|---|---|---|
-| 1. A host | The [Agents page](https://sagebrush.space/agents/), where it offers **Add a host** | The host program, with the command the page shows | Not your Claude Code session: a host runs its own Claude Code and Codex |
+| 1. A host | The [Agents page](https://sagebrush.space/agents/), behind its hosts preview for now | The host program, with the command the page shows | Not your Claude Code session: a host runs its own Claude Code and Codex |
 | 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex on a host | `sagebrush-agent` 0.9.0 (a download, not on npm) | Works: it never uses your Claude Code session |
 | 3. `sagebrush-mcp` | Math tools anywhere; your Sagebrush files from the notebook page, the LaTeX editor and boards | PyPI `sagebrush-mcp` 0.10.8 | Only if your Claude Code can load MCP servers |
 | 4. A cocalc.ai agent | Not yet | — | — |
 
 ## 1. A host: Claude Code and Codex on your computer, with its files
 
-A host is a computer of yours where Claude Code or Codex works for you, with your own subscriptions, on that computer's files. You talk to it from the [Agents page](https://sagebrush.space/agents/), over an end-to-end encrypted channel. To add one, choose **Add a host** there and run the command it shows. If the page doesn't offer it, hosts aren't on for you yet.
+A host is a computer of yours where Claude Code or Codex works for you, with your own subscriptions, on that computer's files. You talk to it from the [Agents page](https://sagebrush.space/agents/), over an end-to-end encrypted channel. To add one, open the page's hosts dialog and run the command it shows, in a terminal on that computer; then open the pairing link the command prints.
+
+- **Where the dialog is:** in the new Agents page, **Add a host** on Home, or **+ Host** beside Files. In the classic one, **Hosts** at the top.
+- **If there is no such button:** hosts are a preview, and it isn't turned on in this browser.
+- **If the dialog says "Hosts can't be added from this site yet":** this site doesn't offer the installer.
+- **Notebooks:** one you open from a host's files runs in your browser, not on the host. Its file stays on the host.
 
 The older `sagebrush remote` is gone. Run from a current version, it prints one sentence that names hosts.
 
