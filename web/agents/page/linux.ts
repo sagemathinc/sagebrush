@@ -21,12 +21,13 @@ import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
 import { linuxAgents } from "./linux-frame";
+import { linuxBegun, linuxOff } from "./linux-may";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
 import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
-import { editor, linuxClaude, linuxOf, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
+import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
 import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
@@ -113,7 +114,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000) }));
+    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -189,6 +190,8 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
     const now = linuxOf(chat)?.short ?? null;
     if (now && thread.entries.some((e) => e.kind === "turn")) addMarker(thread, "agent-switched", `Switched from ${was} to ${now}`);
   }
+  // (a chat the demo was still answering: the person's own choice, for what waits there too)
+  if (got) demoStill.delete(chat);
   const after = linuxOf(chat)?.short ?? null;
   if (got && carry !== null && before && after && before !== after) {
     if (carry) linuxClaude.setPreamble?.(chat, handoffMarkdown(thread, { agent: before }));

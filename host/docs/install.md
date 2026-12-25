@@ -265,22 +265,31 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 ## Releases
 
-`.github/workflows/host-release.yml` makes a release: started by hand, on master only, in three jobs, so the signing key,
-the bucket's credential and the build's dependencies are never in one:
-1. **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
+`.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
+**dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
+files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
+never in one:
+1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
-   manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size), uploaded
-   as an artifact. It refuses unless the version is newer than the one published in the channel's folder
-   (`HOST_RELEASE_BASE/<channel>`; the repository variable is `https://get.sagebrush.space/host`), and that version can be
+   manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
+   sha256, and that these programs follow the channel their install names), uploaded
+   as an artifact. It refuses unless the version is newer than the one published in dev's folder
+   (`HOST_RELEASE_BASE/dev`; the repository variable is `https://get.sagebrush.space/host`), and that version can be
    read: only a 404 counts as "nothing published yet";
+
+   for stable, **promote** instead (no secret, nothing installed or built): `release/promote.mjs` downloads dev's
+   release and checks it as a host does (the key statement, the manifest's signature, channel and date, every
+   executable's sha256 and size, `install.sh`'s signature and that it's the one the manifest names), and writes the UNSIGNED stable manifest, naming the same files
+   with the same sha256s. The version asked for must be the one dev has now, and newer than stable's;
 2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and
    `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the artifact, and signs with
    OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest first. The key is written from
    the environment's secret into a 0600 file for that one step, and removed by a trap. No Bun or npm code runs in this
    job;
 3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
-   Node and nothing installed, checks the signature and every sha256 again, then writes `host/<channel>/`, reading each
-   object back.
+   Node and nothing installed, checks the signature and every sha256 again, for stable also that dev's folder has these
+   same files, then writes `host/<channel>/`, reading each object back. A run that stopped half way is finished by running this
+   job again: for stable too, whatever dev has by then, once the first executable is written.
 
 A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
 
