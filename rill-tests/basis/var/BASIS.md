@@ -140,13 +140,13 @@ Written 2026-12-24, 22:40 UTC, before the change of the code. Rows 118 (new word
 | 96 | Diagonal, y left out: 1 from two rows on, all methods, also without any value; by pairs like any other cell | 57, 58, 59 |
 | 97 | Constant before infinite: NA with the warning | 48 |
 | 98 | Class and shape: without exactly two dims a plain vector; a class other than those of row 99 doesn't matter | 49 |
-| 99 | cov, cor: factor, Date, POSIXct, difftime are errors, as vectors and as columns of a frame with rows. The class POSIXct without POSIXt is an error too (R gives a value for such an object; real date-times are an error in both) | 49; 51 (a factor column without rows gives NA: observed, a-I3) |
+| 99 | cov, cor: factor, Date, POSIXct, difftime are errors, as vectors and as columns of a frame with rows; (added in round 17) the class "POSIXct" without "POSIXt" too, where R gives a value | 49; 51 (a factor column without rows gives NA: observed, a-I3) |
 | 100 | var, x and y; sd: text into numbers; a value is lost if it is there, isn't blank and doesn't read as a number, "NA" included; one warning for each argument | 8, 45, 68, 82 |
 | 101 | var, x and y; sd: complex numbers, vector, matrix or frame of numbers with complex ones: real parts, one warning if an imaginary part isn't 0 | 44, 83, 85 |
 | 102 | var of a frame in which a column is neither number nor logical nor complex: all columns by way of text. Numbers: OUT (now row 162), see ANSWERS.md, after round 15, point 7 | 68, 69, 77 |
 | 103 | No columns: everything and na.or.complete give an empty matrix of the shape p by q; no rows: NA | 22, 67 |
 | 104 | "'x' is empty" (all.obs, pairs) and "no complete element pairs" (complete.obs) if x has no row or no column; y without columns alone is no error. Ranks by pairs with y: an error if either is empty; y left out: NA if there are columns | 20, 21, 67 |
-| 105 | Matrix or frame as a column of a frame: its columns one by one, named outer.inner or outer.number, a single one by the outer name; a missing name becomes "NA" in outer.inner; in a frame without rows it stays one column. An inner frame of numbers and logical values counts as numbers, also where the outer one goes by way of text (list n) | 70 |
+| 105 | Matrix or frame as a column of a frame: its columns one by one, named outer.inner or outer.number, a single one by the outer name; (added in round 17) a missing name becomes "NA" in outer.inner (list j, A1); in a frame without rows it stays one column. An inner frame of numbers and logical values counts as numbers, also where the outer one goes by way of text (list n) | 70 |
 | 106 | Names of dimnames are dropped | 49 |
 | 107 | na.rm read as one truth value; without effect if use is given (page cor, Details: na.rm determines the default for use when that is unspecified) | 5, 86 |
 | 108 | method NULL or the three in order: pearson; other sets: error. use as a factor or in a list | 4, 72, 87 |
@@ -249,3 +249,20 @@ Rows 156 to 165 written 2026-12-25, 05:45 UTC, before the change of the code. Th
 | 165 | One warning about lost text for each of x and y and one about imaginary parts for each; they are given when both arguments are read and their numbers of rows agree | our own arrangement (ANSWERS.md, after round 15, "Also"); in accord with ra-E1, a-N2 and cases 15, 23 | the reasons given in 84, 91, 100, 101 |
 
 Which one of several faults in a call is named first is our own arrangement everywhere; no row rests on an order in R.
+
+## Round 17: "Repairs for the pull request" in ANSWERS.md
+Rows 166 to 169 written 2026-12-25, 08:33 UTC, before the change of the code. "Repair n" is a point under that heading; it is a full basis.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 166 | A complex number of which either part is NA or NaN is a missing element, however it arrives (None, or nan in one part or both). In var (x and y; vector, matrix, column of a frame, inner frame) and sd it then follows the rules for any missing value, with every `use` and na.rm. An infinite part without a nan is not missing | repair 1; page NA, Value ("either its real or imaginary part is NA or NaN"); rows 13 to 18 for what follows; against: rows 83, 101 (both parts there: the real part) | in 101, the real part of an element whose imaginary part is missing: a silently wrong value |
+| 167 | The warning about imaginary parts looks at the elements that aren't missing. If only missing ones could call for it, none is given | repair 1 leaves this to us: a missing element has no value, so nothing is lost | in 101, a warning for an imaginary part that is nan |
+| 168 | cov and cor: complex data stay an error ("must be numeric"), with a missing part or without, with every `use` | rows 9, 101; page cor, Details (inputs must be numeric); observed, a-N1, b-E1. Repair 1 names cov and cor as well; read as: no value may come out of such an element there either (QUESTIONS.md, 1) | nothing |
+| 169 | The label of a code is read from the levels by its place; nothing is built in the number of levels. A code beyond the last level is a missing text as in row 136 | repair 2; page factor, Value (integer codes into the levels); derivation in DESIGN.md, Round 17 | the table of all levels in `labels_of` |
+
+## Round 18: "After round 17" in ANSWERS.md
+Row 170 written 2026-12-25, 08:57 UTC, before the change of the code.
+
+| No. | Step | Basis | Replaces |
+|---|---|---|---|
+| 170 | A factor, as a column or as `use`: first the levels are looked for (none: error), then the type of the codes and of the levels is tested and anything but integer codes and text levels is refused; only then are the codes compared with 1, and one below it is refused. So nothing is compared that has no order, complex codes above all | ANSWERS.md, "After round 17"; check/report-17.md, finding 1; page factor, Value (integer codes, levels of mode character); row 136, whose promise this keeps | the order of the tests in `labels_of` since round 17, which ended in a Python exception for complex codes |

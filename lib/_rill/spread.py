@@ -281,11 +281,11 @@ def labels_of(factor, call):
     levels = factor.attrs.get("levels", NULL)
     if levels is NULL:
         raise RError("a factor without levels", call)
-    codes = {code for code in factor.data if code is not None}
-    if factor.type != "integer" or getattr(levels, "type", None) != "character" or min(codes, default=1) < 1:
+    fits = factor.type == "integer" and getattr(levels, "type", None) == "character"
+    if not fits or any(code is not None and code < 1 for code in factor.data):   # type first (BASIS 170)
         raise NotSupported("a factor whose codes or levels aren't those of a factor")
-    label = dict(enumerate(levels.data, 1))
-    return [label.get(code) for code in factor.data]
+    last = len(levels.data)     # only the levels that are named are read (BASIS 169)
+    return [None if code is None or code > last else levels.data[code - 1] for code in factor.data]
 
 
 def kind_of(vector):
@@ -606,6 +606,7 @@ class Losses:
         if kind in ("character", "factor"):
             return self.from_text(data)
         if kind == "complex":
+            data = tidy(data)       # nan in either part makes the element missing (BASIS 166, 167)
             self.imaginary |= any(v is not None and v.imag != 0 for v in data)
             return [None if v is None else v.real for v in data]
         return data

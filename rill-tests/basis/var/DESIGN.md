@@ -162,3 +162,26 @@ Written 2026-12-25 with rows 156 to 165.
 | sd, 10000 | 0.21 |
 
 The highest is 0.61. Rounds 14 and 15 speak of 0.77; none of the shapes of the test program gives that now, and which one gave it isn't written down.
+
+# Round 17
+Written 2026-12-25 with rows 166 to 169.
+- **Missing complex numbers.** `Losses.plainly` puts complex data through `tidy` first. A complex number with nan in either part is unequal to itself, so the test that finds NaN among doubles finds these too. After that a missing element is None everywhere, as before. The way by text (`by_way_of_text`) already tested this and stays.
+- **Levels.** A code k stands for the level at place k (page factor, Value). `labels_of` takes that one entry for each value and makes one list of n references, 9 bytes each, which the term for converted input (45 a value) contains. The set of codes is gone as well.
+- **for the join: a factor needs 0 bytes per level beyond the data handed in.** The bound stays as it is, with no term for levels.
+- Looked for the same elsewhere: row names are counted, not copied (only the short form of two numbers is read); names of columns are part of the 1350 bytes a column; a factor as x or y itself, in sd, cov or cor, ends in an error before its levels are read. Nothing else grows with a length that isn't n, p or q.
+- Memory measured once more, all shapes of the table of round 16: the same shares, the highest 0.61.
+
+Measured with 30,000 levels (every run of test_variance.py checks it):
+
+| Shape | Share of the bound |
+|---|---|
+| var, frame with a factor of 2 values | 0.11 |
+| the same with such a frame as y | 0.11 |
+| factor as x; as y; in sd; in cov | 0.07; 0.07; 0.06; 0.12 |
+| cor, frame with a factor | 0.13 |
+| var, frame of 300 factor columns, 3 rows | 0.43 |
+
+# Round 18
+Written 2026-12-25 with row 170.
+- **Order in `labels_of`.** Levels there, then types, then the smallest value of a code. Only integers reach the comparison. It stops at the first code that is too low and stores nothing, so the memory table stays as it is (measured again: the same shares, the highest 0.61; the levels as in round 17).
+- Looked for the same elsewhere, every `<`, `min`, `max` and `sorted` that meets data from outside: `frame_rows` and `times_of` test the type before they compare; the columns that are sorted for ranks hold only logical, integer or double data, as `two_way` ends in an error for all others. No other place needed a change.

@@ -1374,6 +1374,10 @@
    "decision": "internal",
    "why": "the spacing of doubles at 1, a constant (quantiles.py)"
   },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "cmath.isfinite(), whether both parts of a complex number are finite: computes on values only, no host effect"
+  },
   "import:decimal": {
    "decision": "internal",
    "why": "decimal arithmetic for quantile()'s percentage names: computes on values only, no host effect"

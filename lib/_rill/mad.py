@@ -1,8 +1,10 @@
 """mad(): the median absolute deviation, computed exactly and rounded once.
+(For complex numbers each part of the centre and each distance is rounded, once.)
 
 Numbers in brackets are the rows of BASIS.md.
 """
 
+import cmath
 import math
 
 from .base import FORMALS
@@ -209,19 +211,28 @@ def _chosen_half(given, count, say):
     return chosen[0]
 
 
-def _stripped(x):
-    """x without its missing values. [8, 47, 52, 56, 80, 91, 114]"""
-    if x.kind == "frame":
-        columns = [_read(c, "x") for c in x.values]
-        if any(c.kind in ("frame", "other") or c.dims
-               or c.kind == "number" and c.classes not in ((), ("AsIs",), ("noquote",), ("ts",)) for c in columns):
+def _pooled(frame):
+    """The values of all columns of a data frame but the missing ones; nothing is kept per column. [52, 80, 127]"""
+    ranks = ("logical", "integer", "double", "complex")
+    values, rank, all_numbers = [], 0, True
+    for given in frame.values:
+        column = _read(given, "x")
+        numbers = column.kind == "number"
+        if column.kind in ("frame", "other") or column.dims or numbers and column.classes not in (
+                (), ("AsIs",), ("noquote",), ("ts",)):
             raise NotSupported("mad() of a data frame with columns of a special class")
-        values = [v for c in columns for v in c.values if not _is_missing(v)]
-        if any(c.kind != "number" for c in columns):
-            return Operand("text", values, "character")
-        kinds = ["logical", "integer", "double", "complex"]
-        best = max((kinds.index(c.type) for c in columns), default=0)
-        return Operand("number", values, kinds[best])
+        values.extend(v for v in column.values if not _is_missing(v))
+        if numbers:
+            rank = max(rank, ranks.index(column.type))
+        else:
+            all_numbers = False
+    return Operand("number", values, ranks[rank]) if all_numbers else Operand("text", values, "character")
+
+
+def _stripped(x):
+    """x without its missing values. [8, 47, 56, 91, 114]"""
+    if x.kind == "frame":
+        return _pooled(x)
     if x.kind == "other":
         x.length_known = x.length_known and not any(
             isinstance(e, RVector) and len(e.data) == 1 and _is_missing(e.data[0]) for e in x.values)
@@ -289,6 +300,40 @@ def _scaled(constant, top, bottom):
         return INF if p > 0 else -INF
 
 
+# ---- Exact arithmetic on complex numbers --------------------------------------
+
+def _mean(a, b):
+    """(a + b) / 2, exact and rounded once. [19, 121]"""
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return a + b
+    scale = _grid((a, b))
+    return (_on_grid(a, scale) + _on_grid(b, scale)) / (2 * scale)
+
+
+def _median_point(points):
+    """The usual median of complex values without a missing one, ordered by real, then imaginary part. [51, 121]"""
+    ordered = sorted(points, key=lambda z: (z.real, z.imag))
+    low, high = ordered[(len(ordered) - 1) // 2], ordered[len(ordered) // 2]
+    return complex(_mean(low.real, high.real), _mean(low.imag, high.imag))
+
+
+def _modulus(p, c):
+    """|p - c| from the exact differences, rounded once; NaN where it is undefined. [122, 123]"""
+    pairs = ((p.real, c.real), (p.imag, c.imag))
+    odd = [a - b for a, b in pairs if not (math.isfinite(a) and math.isfinite(b))]
+    if odd:
+        return INF if any(abs(d) == INF for d in odd) else math.nan
+    scale = _grid((p.real, p.imag, c.real, c.imag))
+    square = sum((_on_grid(a, scale) - _on_grid(b, scale)) ** 2 for a, b in pairs)
+    more = max(0, 55 - square.bit_length() // 2)                    # so the root has 55 bits or more
+    square <<= 2 * more
+    root = math.isqrt(square)
+    try:
+        return (2 * root + (root * root != square)) / (scale << more + 1)
+    except OverflowError:
+        raise NotSupported("mad() of complex numbers with a distance beyond the largest double") from None
+
+
 # ---- The distances from the centre ------------------------------------------
 
 class Distances:
@@ -296,11 +341,12 @@ class Distances:
 
     whole: whether they count as integers; None if that isn't settled [112].
     names: a list, None, or UNSETTLED.
+    in_plane: whether they are distances of complex numbers. [123]
     """
 
     def __init__(self, twice, scale=1, whole=False):
         self.twice, self.scale, self.whole = twice, scale, whole
-        self.names, self.classes, self.unit = None, (), None
+        self.names, self.classes, self.unit, self.in_plane = None, (), None, False
 
 
 def _real_distances(x, center, size, factors, whole, say):
@@ -327,26 +373,26 @@ def _real_distances(x, center, size, factors, whole, say):
 
 
 def _complex_distances(x, center, size):
-    """The moduli of x - center, in doubles. [51]"""
+    """The moduli of x - center, each the nearest double. [51, 121 to 125]"""
     def plane(values):
         return [None if v is None else complex(v) for v in values]
 
     points = plane(x.values)
     if center is not None:
         centers = plane(center.values)
-    elif not points or any(map(_is_missing, points)):
-        centers = [None]
+        if size and center.type == "complex" and any(c is not None and c != c for c in centers):
+            raise NotSupported("mad() with a complex 'center' that has NA or NaN in one part")      # [125]
     else:
-        ordered = sorted(points, key=lambda z: (z.real, z.imag))
-        a, b = ordered[(len(ordered) - 1) // 2], ordered[len(ordered) // 2]
-        centers = [complex((a.real + b.real) / 2, (a.imag + b.imag) / 2)]
+        centers = [None if not points or any(map(_is_missing, points)) else _median_point(points)]
     moduli = []
     for i in range(size):
         p, c = points[i % len(points)], centers[i % len(centers)]
-        d = math.nan if p is None or c is None else math.hypot(p.real - c.real, p.imag - c.imag)
+        d = math.nan if p is None or c is None else _modulus(p, c)
         moduli.append(None if d != d else d)
     scale = _grid(d for d in moduli if d is not None)
-    return Distances([None if d is None else 2 * _on_grid(d, scale) for d in moduli], scale)
+    result = Distances([None if d is None else 2 * _on_grid(d, scale) for d in moduli], scale)
+    result.in_plane = True
+    return result
 
 
 def _rows(series):
@@ -575,6 +621,7 @@ class Middle:
     def __init__(self, distances, top=None, whole=None, name=(), keep=True):
         self.top, self.bottom, self.unit = top, 4 * distances.scale, distances.unit
         self.whole = distances.whole if whole is None else whole
+        self.in_plane = distances.in_plane
         self.name = name                                # () for none, None for NA
         self.keep = NUMBER_CLASSES.get(distances.classes) if keep else None
 
@@ -615,15 +662,19 @@ def _middle(distances, half, count, say):
 # ---- The scale factor -----------------------------------------------------------
 
 def _complex_product(factor, middle):
-    """[62]"""
-    if factor is None or middle.top is None:
-        if factor is not None and factor != factor:
-            raise NotSupported("mad() with a complex NaN as 'constant' and a missing median")
+    """[62, 124, 126]"""
+    if factor is None:
+        return None
+    if factor != factor:
+        raise NotSupported("mad() with a complex 'constant' that has NA or NaN in one part")
+    if middle.top is None:
         return None
     m = _scaled(1.0, middle.top, middle.bottom)
+    if m == INF != middle.top:
+        raise NotSupported("mad() with a complex 'constant' and a median distance beyond the largest double")
     factor = complex(factor)
     result = complex(factor.real * m - factor.imag * 0.0, factor.real * 0.0 + factor.imag * m)
-    if result.real != result.real and result.imag != result.imag and factor == factor:
+    if result.real != result.real and result.imag != result.imag:
         raise NotSupported("mad() with a complex 'constant' and an undefined product")
     return result
 
@@ -661,6 +712,10 @@ def _times(constant, middle, say):
     else:
         data = [c if _is_missing(c) else None if middle.top is None
                 else _scaled(c, middle.top, middle.bottom) for c in constant.values]
+
+    if middle.in_plane and middle.top not in (None, INF) and any(   # [123]
+            c is not None and cmath.isfinite(c) and not cmath.isfinite(d) for c, d in zip(constant.values, data)):
+        raise NotSupported("mad() of complex numbers with a result beyond the largest double")
 
     attrs = dict(constant.attrs)
     if not data:                                                    # [66]

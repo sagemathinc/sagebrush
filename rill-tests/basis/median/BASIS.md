@@ -161,3 +161,13 @@ Pages opened after the code (2026-12-25 00:09:52 UTC); they carry these rows fur
 - 33b, 33g: page DateTimeClasses: "The components of "POSIXlt" are integer vectors, except sec (double) and zone (character)".
 - 33h, 33i: page balancePOSIXlt: objects "may have their (9 to 11) list components of different lengths, by simply recycling them to full length". 33i (1) is where R's result isn't that: page and result disagree, so it is refused (TASK.md).
 - "balanced": the same page: NA means "filled-in", i.e. not ragged, TRUE means fully balanced. So an x with it and unequal lengths contradicts itself (33i, 3).
+
+## Round 15: repairs for the pull request (2026-12-25 08:33:50 UTC, written before the code was changed)
+
+A fresh author; answer "details" (START-15.md). Source: ANSWERS.md, "Repairs for the pull request", "Strings with equal keys". R was not asked about this. Rows here replace the earlier ones they name.
+
+| Step | What | Basis |
+|---|---|---|
+| 17 replaced, for strings | Different strings with one collation key aren't refused any more: they stand in the order they have in x. The strings left after na.rm (step 29) are all sorted by collate.key with a stable sort, and an odd count takes the one at rank n//2 (steps 14 and 18). No set, and no narrowing (step 15), for strings | ANSWERS.md, this heading: 'a stable sort of the whole input by the shared key, no set in between'. One side: c("a", "a\001", "a") gives the second, of 2 characters. Other side: strings with different keys, case 4 |
+| 26, 27 hold | Even count of strings: NA (a double) with the warning, whether the two middle strings are the same, have one key, or differ. They aren't looked for | Case 5; observed, a5 (c("a", "a") gives NA with the warning), b22. The heading says of two equal ones 'that one, as now'; now it is NA and R printed NA, so the recorded result wins: QUESTIONS.md 10 |
+| 17 elsewhere | Nothing else falls under it: complex values, numbers, dates (row "16, 18, 19 hold"), versions (34d) and POSIXlt (33f) have their order of equals already | Looked at again |

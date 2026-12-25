@@ -9,7 +9,7 @@
 | 3 | 18:28:18 | Position t = a + (n + b) p, one pair (a, b) per type | Types 4-9: page, p_k, solved for k (DESIGN.md, Position). Types 1-3: page, m. Case 15 (all types) |
 | 4 | 18:28:18 | t, weights, sum as exact fractions, rounded once | Derivation, DESIGN.md, Exactness. Arranged our own way |
 | 5 | | OUT, see ANSWERS.md, after round 16, point 1 | |
-| 6 | 18:28:18 | fuzz: 0 for type 7, else 4 * 2^-52; a value the user gave holds for every type | Page, Usage and Details. 2^-52 is the spacing of doubles at 1 |
+| 6 | 18:28:18 | fuzz: 0 for type 7, else 4 * 2^-52; a value the user gave holds for every type | Page, Usage and Details. 2^-52 is the spacing of doubles at 1 **Round 18: the default values stand; any other fuzz: row 163** |
 | 7 | | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 8 | | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 9 | | OUT, see ANSWERS.md, after round 16, point 1 | |
@@ -27,7 +27,7 @@
 | 21 | 18:28:18 | names, dim and dimnames of x play no part | Case 9 |
 | 22 | 18:28:18 | Types 1 and 3 keep the type of x (integer stays integer), others give doubles | Page, Details: types 1 and 3 need no arithmetic, so the result is an observation. Strings: case 14. Integers: proposal 3 **Round 11: replaced or limited by row(s) 87** |
 | 23 | 18:28:18 | Date and ordered factor: types 1 and 3, class and levels kept; other types an error | Page, Details |
-| 24 | 18:28:18 | Strings: types 1 and 3 with the helper sort_strings; other types refused | Case 14; TASK.md, Not known 2 **Replaced or limited by row 65** **Round 11: replaced or limited by row(s) 89** |
+| 24 | 18:28:18 | Strings: types 1 and 3 with the helper sort_strings; other types refused | Case 14; TASK.md, Not known 2 **Replaced or limited by row 65** **Round 11: replaced or limited by row(s) 89** **Round 18: the order of strings: row 165** |
 | 25 | 18:28:18 | Complex x: ordered by real part, real and imaginary parts weighted alike; equal real parts with different imaginary parts refused, missing probs refused | Page, Details ("apart from ties") and Examples **Round 11: replaced or limited by row(s) 86, 90 (ties and missing probabilities)** |
 | 26 | 18:28:18 | Plain factors, date-times, other classes, lists refused | TASK.md, Not known 2. The page names a method for date-times but not its result: proposal 4 **Replaced or limited by row 65 for the types that calculate** **Round 11: replaced or limited by row(s) 86 to 94** |
 | 27 | 18:28:18 | Names are percentages with "%"; a missing probability has the empty name | Cases 1, 6, 12 |
@@ -136,7 +136,7 @@ Written 2026-12-24 23:36 UTC, by a fresh author who took over from a session tha
 | 77 | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 78 | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 76a | OUT, see ANSWERS.md, after round 16, point 1 | |
-| 78a | fuzz is one finite number, 0 or above; TRUE counts as 1, FALSE as 0; anything else is an error | Observed A16, B02, C14 |
+| 78a | fuzz is one finite number, 0 or above; TRUE counts as 1, FALSE as 0; anything else is an error | Observed A16, B02, C14 **Round 18: TRUE and FALSE count as numbers still; what is done with a valid number: row 163** |
 | 79 | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 80 | OUT, see ANSWERS.md, after round 16, point 1 | |
 | 81 | Probabilities may lie 100 * 2^-52 outside [0, 1] | Observed A06: 100 accepted, 101 an error, on both sides. A05 |
@@ -144,7 +144,7 @@ Written 2026-12-24 23:36 UTC, by a fresh author who took over from a session tha
 | 83 | digits is cut to a whole number; below 1, missing, not a number: an error | Observed A12, B03, C14 (2.9 gives 33%, 0.99 an error) |
 | 84 | OUT, see ANSWERS.md, after round 16, point 4 | |
 | 85 | OUT, see ANSWERS.md, after round 16, point 4 | |
-| 47a | probs: logical values are 0 and 1; classes and extents play no part; an empty list is no probability; strings, complex numbers, a list with something an error; a factor or a list with a class refused | Observed A19, D04, D05, H01; the second reader's as.Date(0.5) and as.difftime(0.5, units = "mins") as probs. The two refusals: R warns and then fails or not by the length |
+| 47a | probs: logical values are 0 and 1; classes and extents play no part; an empty list is no probability; strings, complex numbers, a list with something an error; a factor or a list with a class refused | Observed A19, D04, D05. The two refusals: R warns and then fails or not by the length **Round 18: classes of probs (a date, a time difference) also observed by the second reader: `quantile(c(1, 5, 2, 9, 4), as.Date(0.5))` and the same with `as.difftime(0.5, units = "mins")`; kept as J01** |
 | 86 | Lists, functions, raw values, data frames without na.rm = TRUE: an error. Complex values are ordered by the real, then the imaginary part | Observed A20, C15, G01; B04 |
 | 87 | OUT, see ANSWERS.md, after round 16, point 2 | |
 | 88 | OUT, see ANSWERS.md, after round 16, point 3 | |
@@ -247,16 +247,16 @@ Written 2026-12-25 04:28:56 UTC, before the code of these rows. "Point" is a poi
 
 | Nr | Step | Basis |
 |---|---|---|
-| 136 | One rule for quantile(), quantile_values() and IQR(): t exact (row 3), r the double nearest to t, k the whole number nearest to r. r is whole, k, if r = k, or if r is below k and r (1 + fuzz) >= k, worked out in fractions. Above k fuzz does nothing | Point 1. Page, Arguments, fuzz ("small non-negative number to protect against rounding errors") |
-| 137 | Whole: type 1 x[k]; type 2 the mean of x[k] and x[k+1]; type 3 the even one of k and k+1; types 4 to 9 x[k]; the same when fuzz made it whole | Point 1. Page, Types: gamma for g = 0 |
-| 138 | Not whole, j = floor(r): types 1 to 3 x[j+1]; types 4 to 9 x[j] and x[j+1] with weight t - j for the upper one, kept within 0 to 1; an observation of weight 0 is left out | Point 1; row 103. Page, Types: gamma for g > 0 |
-| 139 | A fuzz the user gives of 1/2 or more is refused, so TRUE is, too. Below 0, missing, infinite, not one number: an error (row 78a) | Point 1 |
-| 140 | With a fuzz the user gave, refused: a position that fuzz makes whole beyond the last observation (k > n); types 4, 5, 6, 8, 9 with r above a whole number by less than fuzz. Never with the default fuzz | Point 1. "Lifts" is read as: r isn't whole itself, fuzz makes it k, and k > n |
-| 141 | r exactly between two whole numbers, and the user's fuzz reaches the upper one: refused | Point 1 says "nearest", and here there are two. Needs a fuzz of 1/(2j + 1) or more, j the lower one |
+| 136 | One rule for quantile(), quantile_values() and IQR(): t exact (row 3), r the double nearest to t, k the whole number nearest to r. r is whole, k, if r = k, or if r is below k and r (1 + fuzz) >= k, worked out in fractions. Above k fuzz does nothing | Point 1. Page, Arguments, fuzz ("small non-negative number to protect against rounding errors") **Round 18: replaced by rows 157 to 162, for type 7 by row 157** |
+| 137 | Whole: type 1 x[k]; type 2 the mean of x[k] and x[k+1]; type 3 the even one of k and k+1; types 4 to 9 x[k]; the same when fuzz made it whole | Point 1. Page, Types: gamma for g = 0 **Round 18: holds where rows 157 to 162 say "as if whole"** |
+| 138 | Not whole, j = floor(r): types 1 to 3 x[j+1]; types 4 to 9 x[j] and x[j+1] with weight t - j for the upper one, kept within 0 to 1; an observation of weight 0 is left out | Point 1; row 103. Page, Types: gamma for g > 0 **Round 18: holds where rows 157 to 162 say "as if not"** |
+| 139 | A fuzz the user gives of 1/2 or more is refused, so TRUE is, too. Below 0, missing, infinite, not one number: an error (row 78a) | Point 1 **Round 18: replaced by row 163** |
+| 140 | With a fuzz the user gave, refused: a position that fuzz makes whole beyond the last observation (k > n); types 4, 5, 6, 8, 9 with r above a whole number by less than fuzz. Never with the default fuzz | Point 1. "Lifts" is read as: r isn't whole itself, fuzz makes it k, and k > n **Round 18: replaced by row 163** |
+| 141 | r exactly between two whole numbers, and the user's fuzz reaches the upper one: refused | Point 1 says "nearest", and here there are two. Needs a fuzz of 1/(2j + 1) or more, j the lower one **Round 18: replaced by row 163** |
 | 142 | Numbers and logical values, tables, date-times and time differences by their numbers: the result is double for every type; NA in probs gives NA, NaN gives NaN | Point 2. Page, Details (propagated) |
 | 143 | Strings, dates, ordered factors: types 1 and 3; every other type is an error, before the data are looked at. The result has the type of the data; a missing probability gives NA, for strings NaN gives "NaN". An unordered factor is an error for every type | Point 2. Page, Details. Case 14 |
 | 144 | No observations: NA for each probability; NaN stays NaN for numbers, "NaN" for strings | Point 2. Cases 7 and 14. NaN for numbers: page, Details (propagated), as in case 14 |
-| 145 | Complex: sorted by real, then imaginary part; one list of ranks and weights for both parts, each part by itself with the rule for numbers. NaN in probs gives NaN in both parts | Point 2. Page, Details. NaN: the weight is NaN and multiplies both parts |
+| 145 | Complex: sorted by real, then imaginary part; one list of ranks and weights for both parts, each part by itself with the rule for numbers. NaN in probs gives NaN in both parts | Point 2. Page, Details. NaN: the weight is NaN and multiplies both parts **Round 18: with an infinite part: row 164** |
 | 146 | The result keeps: date-times class and tzone; time differences class and units; noquote its class; dates their class; ordered factors levels and class. Everything else nothing. Names are the percentages or none, never names of x | Point 3. Page, Details and Arguments, names |
 | 147 | Classes with their own order or arithmetic that this file doesn't know (UNKNOWN_CLASSES) stay refused, in IQR() too | Page, Details: the method needs that sort, addition and multiplication "work correctly"; for these the bare numbers may be something else (integer64) |
 | 148 | na.rm and names: one logical, whole or double value, not missing, not a factor or date; other than 0 is true. Anything else is an error. Both are always checked | Point 4 |
@@ -276,11 +276,36 @@ Written 2026-12-25 04:34:02 UTC, before the programs H01 to H03 were asked and b
 |---|---|---|
 | 156 | No change of the code. Rows 47a, 86 and 106 stand, but the programs they name are no longer in asked/. They are asked anew, without the eight points: H01 (kinds of probs), H02 (a list, a function, raw values as x), H03 (the seconds of a UTC POSIXlt with parts out of range, by as.POSIXct) | R-RUN.md: "observed, program N", with its file kept |
 
-## Rows added when quantile() joined Rill
+# Round 18: repairs for the pull request
 
-Written 2026-12-25 06:42 UTC (157) and 06:50 UTC (158), together with the code. They only refuse, and give no result of their own.
+Written 2026-12-25 08:59:01 UTC, before the code of these rows. The source of rows 157 to 166 is ANSWERS.md, "Repairs for the pull request", with its point; R was not asked. Row 158 has the number the pull request gives it. t is the exact position (row 3), r the double nearest to t, k the whole number nearest to r, d = |t - k|, e = 2^-52.
 
 | Nr | Step | Basis |
 |---|---|---|
-| 157 | options(scipen =) and the names. scipen of 0: nothing changes. Above 0: the names stand if none of them has an exponent, else they are refused. Below 0: refused. Without names (names = FALSE, or only missing probabilities) scipen plays no part. OutDec needs no step: Rill's options() refuses any other mark than "." | Page options, scipen: "Positive values bias towards fixed and negative towards scientific notation". So a name without an exponent stays the same above 0, whether the names follow the option or not. Neither that page nor the page quantile says whether they follow it, so the other cases are refused |
-| 158 | Type 3, a position that fuzz lifts to an even whole number k: refused, in quantile_values() too. Limits rows 137 and 140 | By row 137 the result is x[k], as it is without fuzz. The recorded case stats/test_2.R#quantile-discontinuous-fuzz (175 values, probability 0.7) has x[k+1], 123 and not 122. No page explains it, so no rule is taken, and a value that contradicts a recorded result isn't given |
+| 157 | r = k: whole, for every type. Type 7 otherwise: not whole | Point 1 ("as now"; "Type 7 stays as it is"). Page, Usage: fuzz 0 for type 7 |
+| 158 | Type 3, r just above an even k, d up to 6 e k: refused, unless x[k] and x[k+1] are equal | Point 1 and "Decision at the exchange": no source for either answer |
+| 159 | r below k, types other than 7: d up to 2 e k whole; d above 6 e k not whole; between them open (row 161). For k = 0 there is no zone: the limits are 0, and all ranks are the first observation anyway | Point 1. Derivation there: three roundings and a comparison, each at most e/2 of the size, give 2 e k; the page's fuzz of 4 e on top gives 6 e k. Page, Arguments, fuzz **Round 19: replaced by row 167** |
+| 160 | r above k: types 1 and 2 not whole, x[k+1]; type 3 likewise, but see row 158 (at an odd k both answers are x[k+1]). Types 4, 5, 6, 8, 9: d up to 2 e k whole; above 6 e k not whole; between them open | Point 1. Page: floor(np + m) is protected, and g = 0 is asked for exactly |
+| 161 | Open: the answers as if whole and as if not are both worked out. Given if both fall on the same observation or come out as the same double; for types 4, 5, 6, 8, 9 also if both are finite and differ by at most 2^-40 of the smaller of their sizes. What is given is the answer as if not whole, the exact interpolation. Else refused | Point 1. "The same value" is read as the same double, since that is what the caller gets: then both readings give this very result |
+| 162 | Quartiles are never open: with p = 1/4, 1/2 or 3/4, t is a whole number or at least 1/16 away from one. So IQR() and summary() meet no refusal here | Derivation from row 3: a and b are multiples of 1/8 and 1/4 for types 1 to 7 and 9, so t is a multiple of 1/16; for type 8 t = n/4 + 5/12, n/2 + 1/2 or 3 n/4 + 7/12, whole or at least 1/12 away |
+| 163 | A fuzz from the caller: not one number, missing, infinite, below 0: an error. Equal to the type's own default (0 for type 7, else 4 e): as if not given. Any other: refused | Point 2; row 78a |
+| 164 | Complex x: refused if an observation the answer is made of has an infinite part, picked alone or as one of two, in either answer of row 161. In row 161 each part is compared by itself | Point 4. Point 2 of "After round 16": both parts by themselves |
+| 165 | Strings: the whole input is sorted stably by the shared key, so strings with equal keys keep the order of the input | Point 5 |
+| 166 | Taken out, without effect on any result: KNOWN_KINDS, READABLE, TRUE_WORDS, FALSE_WORDS, the import int_ | "After round 17"; the second reader's finding 1 |
+
+# Round 19: type 3 below an even k
+
+Written 2026-12-25 09:16:54 UTC, before the code of these rows. The source is ANSWERS.md, "After round 18"; R was not asked. t, r, k, d, e as in round 18.
+
+| Nr | Step | Basis |
+|---|---|---|
+| 167 | In place of row 159. r below k, types other than 7: d above 6 e k not whole. Up to that: **type 3 at an even k refused, unless x[k] and x[k+1] are equal**, the same as row 158 has it above k; everything else (types 1, 2, 4, 5, 6, 8, 9, and type 3 at an odd k) as before: d up to 2 e k whole, between 2 e k and 6 e k open (row 161). For k = 0 there is no zone | "After round 18": the sentence "Type 3 at an even k from below needs no refusal" is withdrawn, and the decision at the exchange holds on both sides. The limits 2 e k and 6 e k: "Repairs", point 1, with the derivation there; page, Arguments, fuzz |
+| 168 | "Equal" is read as in row 161: the same observation (k = n, where rank k+1 is limited to n) or the same value; complex numbers part by part. The second answer that is compared with x[k] is x[k+1] on both sides | "After round 18" ("unless x[k] and x[k+1] are equal"); rows 11, 161, 164 |
+
+## Row added when quantile() joined Rill
+
+Written 2026-12-25 06:42 UTC, together with the code; it was row 157 until round 18 took that number. It only refuses, and gives no result of its own.
+
+| Nr | Step | Basis |
+|---|---|---|
+| 169 | options(scipen =) and the names. scipen of 0: nothing changes. Above 0: the names stand if none of them has an exponent, else they are refused. Below 0: refused. Without names (names = FALSE, or only missing probabilities) scipen plays no part. OutDec needs no step: Rill's options() refuses any other mark than "." | Page options, scipen: "Positive values bias towards fixed and negative towards scientific notation". So a name without an exponent stays the same above 0, whether the names follow the option or not. Neither that page nor the page quantile says whether they follow it, so the other cases are refused |

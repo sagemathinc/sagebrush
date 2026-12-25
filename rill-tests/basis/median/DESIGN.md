@@ -53,3 +53,11 @@ Two or three passes over the list plus sorting a few percent of it, against n lo
 
 - A POSIXlt is settled first, in one place (settled_parts): its parts get equal lengths and usual types, or it is refused. What follows works on settled parts only, so the choice of the element knows nothing of types or lengths. Arranged our own way.
 - Where R gives different answers for identical x, no rule on x can be right, so that x is refused.
+
+## Round 15 (2026-12-25, added after the change)
+
+- Point 5 no longer refuses strings. Different strings with one key keep the order they have in x, as versions and broken-down times do already. The reason is the coordinator's rule (ANSWERS.md, "Repairs for the pull request").
+- Point 4 no longer holds for strings: all strings left after na.rm are sorted by the shared key in one stable sort, and the middle one is read off. Python's sort is stable.
+- Memory for strings: the sorted list holds the whole input, not a few percent of it. For n strings the function needs, beyond x, 32 bytes per string plus the n keys that collate.key makes, all alive at once: the list of strings left, the sorted list, the list of keys, and the working space of the sort, 8 bytes each. A bound on memory must cover all of that. The characters aren't copied.
+- Measured with a million strings of 8 characters (memory_strings.py): 32 MB with the string itself as its key; 194 MB with the pair of strings that the test stand-in makes as key. So in Rill the keys decide.
+- Time in the same run: 3.4 s with the stand-in's keys, 0.9 s with the string itself. Memory tracing was off for the times.

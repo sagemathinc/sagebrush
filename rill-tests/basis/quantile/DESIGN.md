@@ -1,6 +1,6 @@
 # Design
 
-Written 2026-12-24 18:28:18 UTC, before any code. The sections on whole positions, names and refusals were rewritten in round 11.
+Written 2026-12-24 18:28:18 UTC, before any code. The sections on names and refusals were rewritten in round 11, the one on whole positions in round 18.
 
 Sources read: the help pages quantile, IQR and summary (version 4.6.2), Wicklin's blog article (2017), CASES.md.
 Not read: Hyndman and Fan (1996). The publisher answers 403, and the author's own copy came back empty (status 304) both times I tried. Makkonen and Pajari (2014) answered 403 too. Langford (2006) wasn't tried. The page quantile gives every formula needed, so nothing is attributed to the paper.
@@ -30,7 +30,15 @@ IQR takes the difference of the two exact quartiles and rounds once, at the end.
 
 ## When t counts as a whole number
 
-ANSWERS.md, after round 16, point 1; rows 136 to 141. The position is rounded once to a double, r. It counts as the whole number k nearest to it if r = k, or if r is below k and r (1 + fuzz) reaches k. Everything after r is worked out in fractions.
+Rewritten in rounds 18 and 19; ANSWERS.md, "Repairs for the pull request", point 1, and "After round 18"; rows 157, 158, 160 to 162, 167, 168. r is the double nearest to t, k the whole number nearest to r, d the exact distance of t from k, e = 2^-52.
+
+- r = k: whole. Type 7: nothing else is.
+- A position worked out in doubles carries up to 2 e k of rounding; with the page's fuzz of 4 e on top, up to 6 e k can count as whole. So d up to 2 e k is whole, d above 6 e k isn't, and between them it is open.
+- Above k types 1 to 3 are never whole: the page protects the floor, and that is k already.
+
+- Type 3 at an even k that r isn't, d up to 6 e k, from above or from below: the two candidates are x[k] and x[k+1]; refused unless they are equal (rows 158, 167, 168). No source says which one it is.
+
+`_place()` says this without the data. Where it is open it hands on both answers, the second as `rival`; `_exact_at()` looks both up and gives the first if they agree (row 161), or refuses. The first is the one for "not whole"; for type 3 at an even k it is x[k], and x[k+1] is the rival.
 
 ## Ends
 
@@ -38,7 +46,7 @@ Ranks below 1 mean the smallest observation, ranks above n the largest. The rank
 
 ## Infinite observations
 
-A pair with weight 0 is left out (row 103), so 0 times infinity doesn't arise. With two pairs: equal infinities or one infinity give that infinity, opposite ones NaN.
+A pair with weight 0 is left out (row 103), so 0 times infinity doesn't arise. With two pairs: equal infinities or one infinity give that infinity, opposite ones NaN. Complex observations with an infinite part are refused where the answer needs them (row 164).
 
 ## Date-times kept as a list
 
@@ -62,4 +70,4 @@ What neither page, cases nor R's answers settle raises NotSupported (list in DIF
 - **The input list** isn't changed; the function sorts a copy.
 - **Memory beside the input:** at most 12 bytes for each value (8 for the sorted copy, which shares the floats, and up to 4 while sorting), 32 bytes for each probability for the result, and a few kilobytes. Measured with CPython: 12.0 bytes per value for random order, 8.0 for sorted input. If the values are first converted to a new list of floats, that list is the caller's and comes on top.
 - **The type:** quantile_type(value, call) turns the R value a user gave into the int that quantile_values() wants, with the errors and refusals of quantile(). If the user gave none, the caller passes 7.
-- **Refusals:** quantile_values() has one, type 3 just below an even rank (row 158); it raises RError for a type that isn't 1 to 9.
+- **Refusals:** new in round 18: quantile_values() raises NotSupported where rounding decides and the two answers differ (rows 158, 161, 167). Never for type 7 and never for the probabilities 1/4, 1/2 and 3/4, so summary(), lm() and IQR() don't meet it (row 162). RError for a type that isn't 1 to 9. Neither carries a call.

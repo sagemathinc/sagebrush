@@ -8,12 +8,11 @@ those files are the rows of rill-tests/basis/<function>/BASIS.md.
   reservation of the function's whole peak (design/rill.md §8.5), taken before anything is built.
 """
 
-import itertools
 import math
 
 from . import mem
 from .eval import NotSupported
-from .values import NULL, RList, RVector
+from .values import NULL, PartNA, RList, RVector
 
 
 # ---------------------------------------------------------------- helpers
@@ -45,7 +44,8 @@ def as_double(value):
 
 
 def sort_strings(strings):
-    """Strings (no NA) in sort()'s order, their keys reserved while it runs."""
+    """Strings (no NA) in sort()'s order, those the order doesn't tell apart as they came; their keys reserved while it
+    runs."""
     from .collate import Sorting
     n = len(strings)
     with Sorting(lambda extra: mem.reserve(n, "list", (n, "character"), extra_bytes=extra), strings) as key:
@@ -71,16 +71,20 @@ def _arg(args, name):
     return next((v for n, v in args if n == name), None)
 
 
+# (these look at an argument before anything is reserved, so they build no list: a data frame has any number of columns)
+
 def _vectors(value):
-    """The vectors in an argument: itself, or a list's elements, those of lists inside it too."""
+    """The vectors in an argument, one by one: itself, or a list's elements, those of lists inside it too."""
     if isinstance(value, RList):
-        return [v for e in value.data for v in _vectors(e)]
-    return [value] if isinstance(value, RVector) else []
+        for e in value.data:
+            yield from _vectors(e)
+    elif isinstance(value, RVector):
+        yield value
 
 
 def _numbers(value):
-    """The data of the numeric vectors in an argument."""
-    return [v.data for v in _vectors(value) if v.type in ("logical", "integer", "double")]
+    """The data of the numeric vectors in an argument, one by one."""
+    return (v.data for v in _vectors(value) if v.type in ("logical", "integer", "double"))
 
 
 def _cells(value):
@@ -105,31 +109,32 @@ def _columns(value):
 WIDEST_BITS = 2098
 
 
+def _extent(numbers):
+    """(top, bottom): these numbers are below 2**top in size and multiples of 2**-bottom."""
+    top = bottom = 0
+    for v in numbers:
+        if v is None or v != v or v in (math.inf, -math.inf):
+            continue
+        p, q = v.as_integer_ratio()
+        q = q.bit_length() - 1
+        top, bottom = max(top, p.bit_length() - q), max(bottom, q)
+    return top, bottom
+
+
 def _grid_bits(values):
     """How many bits the widest number in each of these lists takes as a whole number on the list's own power of two,
     the most of any list."""
-    most = 0
-    for data in values:
-        top = bottom = 0
-        for v in data:
-            if v is None or v != v or v in (math.inf, -math.inf):
-                continue
-            p, q = v.as_integer_ratio()
-            q = q.bit_length() - 1
-            top, bottom = max(top, p.bit_length() - q), max(bottom, q)
-        most = max(most, top + bottom)
-    return most
+    return max((sum(_extent(data)) for data in values), default=0)
 
 
 # quantile() and IQR(), for each element of x.  The places of those that aren't missing (a list, 9 bytes with its reserve,
 # and whole numbers of 32), their values in a list (9), sorted (12): 62.  A list, a data frame or a POSIXlt, is made one
-# vector first: a list (9) and a number (32) more.  Strings go through a set (155 while it grows) and a list of its
-# elements, or through a table of ranks (100 and a whole number), beside places and values (50).  Complex numbers are
+# vector first: a list (9) and a number (32) more, and so are strings that IQR() reads as numbers.  Strings that are sorted
+# as such need no more than numbers, their keys apart, which sort_strings() reserves.  Complex numbers are
 # sorted by pairs (80 bytes and two numbers), beside the same.  For each probability: the number and its percentage, the
 # latter as a decimal, rounded, and as text, each in a list.
 SAMPLE_BYTES = 64
 LIST_SAMPLE_BYTES = 112
-STRING_SAMPLE_BYTES = 216
 COMPLEX_SAMPLE_BYTES = 224
 PROB_BYTES = 640
 CALL_BYTES = 20000
@@ -140,7 +145,7 @@ def _sample_bytes(x):
     if isinstance(x, RList):
         return LIST_SAMPLE_BYTES * n + _made(x)
     kind = getattr(x, "type", None)
-    each = {"character": STRING_SAMPLE_BYTES, "complex": COMPLEX_SAMPLE_BYTES}.get(kind, SAMPLE_BYTES)
+    each = {"character": LIST_SAMPLE_BYTES, "complex": COMPLEX_SAMPLE_BYTES}.get(kind, SAMPLE_BYTES)
     return each * n + _made(x)
 
 
@@ -155,34 +160,59 @@ def _reserve_iqr(args):
     return mem.reserve(1, "double", extra_bytes=_sample_bytes(_arg(args, "x")) + CALL_BYTES)
 
 
-# mad(): rill-tests/basis/mad/DESIGN.md, Memory.  For each number of x and of the centre at most 43 bytes of lists, 9 more
-# with na.rm = TRUE, and two whole numbers on the grid the values and the centre share, twice a distance taking two bits
-# more than a value.  A whole number is 24 bytes and 4 for each 30 bits, with one such digit more than it needs, in a block
-# of 16s (and 2 for the pools' ends).  Two units of time are brought to seconds (20 bits more); a POSIXlt's parts are added
-# up to seconds (64 more, and a number in a list).  The grid of complex numbers' distances isn't known beforehand.
-MAD_LIST_BYTES = 52
+# mad(): rill-tests/basis/mad/DESIGN.md, Memory, "For the join".  For each number of x and of the centre 61 bytes of lists
+# (9 of them for the names, 9 for na.rm = TRUE) and two whole numbers on the grid the values and the centre share, twice a
+# distance taking two bits more than a value.  A whole number is 24 bytes and 4 for each 30 bits, with one such digit more
+# than it needs, in a block of 16s (and 2 for the pools' ends).  Two units of time are brought to seconds (20 bits more); a
+# POSIXlt's parts are added up to seconds (64 more, and a number in a list).  With complex numbers 162 bytes and one whole
+# number: a distance is a double, below 2**(top + 2) and a multiple of 2**-(bottom + 53).  A data frame's columns, empty
+# ones too, take nothing of their own: mad.py reads them one after the other.
+MAD_LIST_BYTES, MAD_COMPLEX_BYTES = 61, 162
 UNIT_BITS, PARTS_BITS = 20, 64
+
+
+def _parts(value):
+    """The numbers in an argument, a complex one's two parts."""
+    for v in _vectors(value):
+        if v.type == "complex":
+            for z in v.data:
+                if z is not None:
+                    yield z.real
+                    yield z.imag
+        elif v.type in ("logical", "integer", "double"):
+            yield from v.data
 
 
 def _reserve_mad(args):
     x, center, constant = _arg(args, "x"), _arg(args, "center"), _arg(args, "constant")
     both = [x, center]
-    if any(v.type == "complex" for value in both for v in _vectors(value)):
-        bits = WIDEST_BITS
+    top, bottom = _extent(v for value in both for v in _parts(value))
+    if any(_has(value, "complex") for value in both):
+        bits, each, whole_numbers = min(top + 2, 1024) + 1 + min(bottom + 53, 1074), MAD_COMPLEX_BYTES, 1
     else:
-        bits = _grid_bits([itertools.chain(*(data for value in both for data in _numbers(value)))])
-    bits += 2 + UNIT_BITS * any(has_class(v, "difftime") for v in both)
-    each = MAD_LIST_BYTES
+        bits, each, whole_numbers = top + bottom + 2, MAD_LIST_BYTES, 2
+    bits += UNIT_BITS * any(has_class(v, "difftime") for v in both)
     if any(isinstance(v, RList) for v in both):
         bits, each = bits + PARTS_BITS, each + 9 + MADE_BYTES
     whole = -(-(24 + 4 * (-(-bits // 30) + 1)) // 16) * 16 + 2
     n = _cells(x) + _cells(center)
     return mem.reserve(1 if constant is None else _cells(constant), "double",
-                       extra_bytes=n * (each + 2 * whole) + _made(x) + _made(center) + CALL_BYTES)
+                       extra_bytes=n * (each + whole_numbers * whole) + _made(x) + _made(center) + CALL_BYTES)
+
+
+def _na_as_none(args):
+    """mad()'s arguments, a constant that is as.complex(NA), a missing real part and 0i, as None, the NA mad.py knows.
+    Other numbers with one missing part stay as they are (mad.py refuses them, BASIS.md 124)."""
+    constant = _arg(args, "constant")
+    if not (isinstance(constant, RVector) and constant.type == "complex"):
+        return args
+    data = [None if type(z) is PartNA and z.na == "r" and z.imag == 0 else z for z in constant.data]
+    return [(n, RVector("complex", data, constant.attrs) if n == "constant" else v) for n, v in args]
 
 
 # var(), sd(), cov() and cor(): rill-tests/basis/var/DESIGN.md, Memory, with its letters.  N numbers in x and y, n rows,
-# p and q columns, C of them in all, s the bytes of a column's longest whole number, t those of a row's own tables
+# p and q columns, C of them in all, s the bytes of a column's longest whole number, t those of a row's own tables.  A
+# factor's levels take nothing: only those its codes name are read
 RANKS_BITS = 64
 
 
@@ -214,7 +244,7 @@ def _reserve_spread(args, always=False):
     elif any(_has(v, "character") or _has(v, "complex") for v in values):
         bits = WIDEST_BITS
     else:
-        bits = _grid_bits([data for v in values for data in _numbers(v)])
+        bits = _grid_bits(data for v in values for data in _numbers(v))
     # (what spread.py refuses for its columns before it builds them, affordable(), isn't reserved)
     from .spread import CELL_BYTES, COLUMN_BYTES, MOST_BYTES
     if COLUMN_BYTES * sum(wide) > MOST_BYTES:
@@ -233,7 +263,8 @@ def _reserve_spread(args, always=False):
 
 # median(): the list of the values that aren't missing, their selection's lists (median.py, at_middle_ranks) and one
 # sort of them, 50 bytes a number at most, within a double's 64; a sample of up to 8,000 sorted beside them.  Strings
-# are ordered by their keys; complex numbers by pairs of numbers; the elements of a list (versions, a POSIXlt) by a key
+# are all sorted by their keys, every key alive at once: 32 bytes a string beside the keys (rill-tests/basis/median/DESIGN.md,
+# Round 15), within a string's 136; complex numbers by pairs of numbers; the elements of a list (versions, a POSIXlt) by a key
 # and their place in x, each a tuple.
 MEDIAN_SAMPLE_BYTES = 20 * 8000
 MEDIAN_SHORT = 4000
@@ -272,7 +303,7 @@ def _iqr(sess, call, args):
 def _mad(sess, call, args):
     from .mad import r_mad
     with _reserve_mad(args):
-        return r_mad(sess, call, args)
+        return r_mad(sess, call, _na_as_none(args))
 
 
 def _median(sess, call, args):

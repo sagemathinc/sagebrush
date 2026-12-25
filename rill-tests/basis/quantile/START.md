@@ -58,3 +58,15 @@ Written 2026-12-25 04:27 UTC, by a fresh author, after reading TASK.md, the note
 Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the eight places cut after round 16 are written from the text of ANSWERS.md and the help pages alone, and R isn't asked about them.
 
 Second session of round 17, 2026-12-25 04:32 UTC, after the first was stopped; written before asking R anything and before any change to the code. Do I remember how R itself implements these functions? "details" (from training; no R source was shown in this session). The same rule holds: points 1 to 8 come from ANSWERS.md and the help pages alone.
+
+## Before starting round 18
+
+Written 2026-12-25 08:58 UTC, by a fresh author, after reading TASK.md, the notes, check/report.md and out/, before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the points of this round are written from ANSWERS.md, "Repairs for the pull request", and the help page alone, and R isn't asked about them.
+
+## Before starting round 19
+
+Written 2026-12-25 09:16 UTC, by a fresh author, after reading TASK.md, the notes, check/report.md and out/, before any change to the code.
+
+Do I remember how R itself implements quantile(), its percent names and IQR()? "details" (from training; no R source was shown in this session). So the one point of this round is written from ANSWERS.md, "After round 18", alone, and R isn't asked about it.

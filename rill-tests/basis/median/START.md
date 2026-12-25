@@ -37,3 +37,6 @@ Time (UTC): 2026-12-24 23:35:14. Fresh author. Do I remember how R itself implem
 
 ## Start of round 14
 Time (UTC): 2026-12-24 23:52:29. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session. The version the second reader saw is in previous/.
+
+## Start of round 15
+Time (UTC): 2026-12-25 08:33:50. Fresh author. Do I remember how R itself implements median()? "details" (from training; what I remember is written nowhere). No R source opened or shown in this session. The version the second reader saw is in previous/.

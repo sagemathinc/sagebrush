@@ -8,6 +8,8 @@ A quantile is described first by ranks and exact weights, without the data,
 and only then looked up in the sorted observations.
 """
 
+import cmath
+import collections
 import fractions
 import math
 import sys
@@ -34,9 +36,12 @@ KNOTS = {
     9: (Fraction(3, 8), Fraction(1, 4)),
 }
 PICKING_TYPES = (1, 3)
-MEETING_TYPES = (4, 5, 6, 8, 9)                 # [140]
+MEETING_TYPES = (4, 5, 6, 8, 9)
 
-ROUNDING_GUARD = 4 * sys.float_info.epsilon      # [6]
+STEP = Fraction(sys.float_info.epsilon)         # 2^-52
+SURELY_ROUNDING = 2 * STEP                      # [167] times the whole number
+PERHAPS_ROUNDING = 6 * STEP                     # [167]
+ALMOST_EQUAL = Fraction(1, 2**40)               # [161]
 OUTSIDE_ALLOWED = 100 * sys.float_info.epsilon  # [81]
 MOST_DIGITS = 50                                # [64]
 MANY_PROBS = 100                                # [96]
@@ -45,62 +50,62 @@ MOST_ALIGNED_DIGITS = 22                        # [97]
 
 # Ranks and weights
 
-def _guard_for(type):
-    return 0.0 if type == 7 else ROUNDING_GUARD  # [6]
+# `shares` is the answer as [(rank, weight), ...], weights exact, sum 1: one
+# pair if an observation is picked, two if there is something to calculate.
+# Ranks are within 1 to n. [2] `rival` is None, or the shares of a second answer
+# that rounding leaves possible; the data must then show that both agree. [161]
+_Place = collections.namedtuple("_Place", "shares rival type p n")
 
 
-def _whole_position(position, n, type, users_fuzz):
-    """The whole number a computed position stands for, or None. [136]
-
-    `users_fuzz` is None if the default holds; only a fuzz of the user's own
-    can lead to a refusal. [140] [141]
-    """
-    below = math.floor(position)
-    if position == below:
-        return below
-    exact, above = Fraction(position), below + 1
-    fuzz = Fraction(_guard_for(type) if users_fuzz is None else users_fuzz)
-    past = exact - below
-    reached = past >= HALF and exact * (1 + fuzz) >= above
-    if users_fuzz is not None:
-        if reached and (past == HALF or above > n):
-            raise NotSupported(f"quantile() with a 'fuzz' of {users_fuzz:g}, which is "
-                               f"too large for {n} observations")
-        if type in MEETING_TYPES and past < fuzz:
-            raise NotSupported(f"quantile() of type {type} with a 'fuzz' of {users_fuzz:g} "
-                               "and a probability just above an observation's own")
-    return above if reached else None
-
-
-def _shares(n, p, type, users_fuzz=None):
-    """Where a quantile lies among n sorted observations, found without them.
-
-    The answer is [(rank, weight), ...], weights exact, sum 1: one pair if an
-    observation is picked, two if there is something to calculate. Ranks are
-    within 1 to n. [2]
-    """
+def _place(n, p, type):
+    """Where a quantile lies among n sorted observations, found without them."""
     a, b = KNOTS[type]
     exact = a + (n + b) * Fraction(p)  # [3]
     position = float(exact)
-    whole = _whole_position(position, n, type, users_fuzz)
-    upper = Fraction(1)  # the share of the observation after `rank`
-    if whole is None:  # [138]
-        rank = math.floor(position)
-        if type in MEETING_TYPES or type == 7:
-            upper = min(max(exact - rank, Fraction(0)), Fraction(1))
-    else:  # [137]
-        if type == 3 and whole != position and whole % 2 == 0:  # [158]
-            raise NotSupported(f"quantile() of type 3 at probability {float(p)!r} for {n} observations "
-                               "(it lies at an even rank, but for rounding)")
-        rank = whole
-        if type == 2:
-            upper = HALF
-        elif type != 3 or whole % 2 == 0:
-            upper = Fraction(0)
+    near = round(position)
+    if position == near:  # [157]
+        return _Place(_shares_if_whole(near, n, type), None, type, p, n)
+    between = _shares_if_not(exact, math.floor(position), n, type)
+    away, above = abs(exact - near), position > near
+    if type == 7 or away > PERHAPS_ROUNDING * near or above and type in (1, 2):
+        return _Place(between, None, type, p, n)  # [157] [160] [167]
+    if type == 3 and near % 2 == 0:  # the answer is x[k] or x[k+1] [158] [167]
+        picked, other = (_shares(k, Fraction(0), n) for k in (near, near + 1))
+        return _Place(picked, None if picked == other else other, type, p, n)  # [168]
+    whole = _shares_if_whole(near, n, type)
+    if away <= SURELY_ROUNDING * near and not (above and type == 3):
+        return _Place(whole, None, type, p, n)  # [160] [167]
+    return _Place(between, None if whole == between else whole, type, p, n)  # [161]
+
+
+def _shares_if_whole(k, n, type):
+    """The position is the whole number k. [137]"""
+    if type == 2:
+        return _shares(k, HALF, n)
+    return _shares(k + 1 if type == 3 and k % 2 else k, Fraction(0), n)
+
+
+def _shares_if_not(exact, below, n, type):
+    """The position lies between `below` and the next whole number. [138]"""
+    if type <= 3:
+        return _shares(below + 1, Fraction(0), n)
+    return _shares(below, min(max(exact - below, Fraction(0)), Fraction(1)), n)
+
+
+def _shares(rank, upper, n):
+    """Weight `upper` for the observation after `rank`, the rest for `rank`."""
     low, high = (min(max(k, 1), n) for k in (rank, rank + 1))  # [11]
     if low == high:  # [63]
         return [(low, Fraction(1))]
     return [(k, share) for k, share in ((low, 1 - upper), (high, upper)) if share]
+
+
+def _unsettled(place):
+    """The refusal where rounding decides and the two answers differ. [158] [161] [167]"""
+    return NotSupported(
+        f"quantile() of type {place.type} for the probability {place.p!r} and {place.n} "
+        "observations (whether it meets an observation's own probability depends on "
+        "rounding, and the result differs)")
 
 
 def _mean_at(ordered, shares):
@@ -112,11 +117,28 @@ def _mean_at(ordered, shares):
     return sum(weight * Fraction(ordered[rank - 1]) for rank, weight in shares)
 
 
-def _quantile_at(ordered, shares):
+def _agree(one, other, type):
+    """Whether two answers, as _mean_at() gives them, count as the same. [161]"""
+    if float(one) == float(other):
+        return True
+    return (type in MEETING_TYPES and isinstance(one, Fraction) and isinstance(other, Fraction)
+            and abs(one - other) <= ALMOST_EQUAL * min(abs(one), abs(other)))
+
+
+def _exact_at(ordered, place):
+    """The quantile before its rounding, or a refusal."""
+    value = _mean_at(ordered, place.shares)
+    if place.rival and not _agree(value, _mean_at(ordered, place.rival), place.type):
+        raise _unsettled(place)
+    return value
+
+
+def _quantile_at(ordered, place):
     """The quantile as a float; a single rank gives the observation itself. [52]"""
-    if len(shares) == 1:
-        return float(ordered[shares[0][0] - 1])
-    return float(_mean_at(ordered, shares))  # [4]
+    value = _exact_at(ordered, place)
+    if len(place.shares) == 1:
+        return float(ordered[place.shares[0][0] - 1])
+    return float(value)  # [4]
 
 
 def quantile_values(values, probs, type):
@@ -126,7 +148,7 @@ def quantile_values(values, probs, type):
     if not values:
         return [math.nan] * len(probs)
     ordered = sorted(values)
-    return [_quantile_at(ordered, _shares(len(ordered), p, type)) for p in probs]
+    return [_quantile_at(ordered, _place(len(ordered), p, type)) for p in probs]
 
 
 # Names
@@ -188,7 +210,7 @@ def _percent_names(probs, given, call, sess):
     else:
         texts = [_percent_text(percent, digits) for percent in percents]
     penalty = sess.options["scipen"]
-    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [157]
+    if texts and (penalty < 0 or penalty > 0 and any("e" in text for text in texts)):  # [169]
         raise NotSupported(f"names for quantile() under options(scipen = {penalty}) (names = FALSE leaves them out)")
     texts = iter(texts)
     return ["" if _missing(p) else next(texts) + "%" for p in probs]  # [27]
@@ -233,16 +255,15 @@ def _type_or_default(given, call):
     return quantile_type(given["type"], call) if "type" in given else 7  # [1]
 
 
-def _users_fuzz(given, call):
-    """The fuzz the user gave, or None. [78a] [139]"""
+def _check_fuzz(given, type, call):
+    """Only the type's own fuzz is known here; its value changes nothing. [6] [163]"""
     if "fuzz" not in given:
-        return None
+        return
     value = given["fuzz"]
     if not _is_number(value, "logical") or not 0 <= value.data[0] < math.inf:
-        raise RError("'fuzz' must be a small number, 0 or above", call)
-    if value.data[0] >= HALF:
-        raise NotSupported("quantile() with a 'fuzz' of 1/2 or more")
-    return float(value.data[0])
+        raise RError("'fuzz' must be a small number, 0 or above", call)  # [78a]
+    if value.data[0] != (0 if type == 7 else 4 * STEP):
+        raise NotSupported("quantile() with another 'fuzz' than the default of its type")
 
 
 def _digits_number(given, call):
@@ -388,9 +409,8 @@ class _Sample:
         self.ordered = self._sorted([x.data[i] for i in kept])
 
     def _sorted(self, items):
-        if self.type == "character":  # [24]
-            rank = {s: i for i, s in enumerate(sort_strings(list(set(items))))}
-            return sorted(items, key=rank.get)
+        if self.type == "character":
+            return sort_strings(items)  # stable [165]
         if self.type == "complex":  # [145]
             return sorted(items, key=lambda z: (z.real, z.imag))
         return sorted(items)
@@ -415,27 +435,33 @@ def _columns_together(frame):
     return dbl([None if _missing(v) else float(v) for column in columns for v in column.data])
 
 
-def _quantiles(sample, probs, type, users_fuzz):
+def _quantiles(sample, probs, type):
     """The result without names, in the type its kind of x asks for. [142] to [145]"""
     ordered, n = sample.ordered, len(sample.ordered)
     if sample.only_sortable:
         kind, not_a_number = sample.type, "NaN" if sample.type == "character" else None
 
-        def look_up(shares):
-            return ordered[shares[0][0] - 1]
+        def look_up(place):
+            picked = ordered[place.shares[0][0] - 1]
+            if place.rival and picked != ordered[place.rival[0][0] - 1]:
+                raise _unsettled(place)
+            return picked
     elif sample.type == "complex":
         kind, not_a_number = "complex", complex(math.nan, math.nan)
         reals, imaginaries = [z.real for z in ordered], [z.imag for z in ordered]
 
-        def look_up(shares):
-            return complex(_quantile_at(reals, shares), _quantile_at(imaginaries, shares))
+        def look_up(place):
+            for rank, _ in place.shares + (place.rival or []):  # [164]
+                if not cmath.isfinite(ordered[rank - 1]):
+                    raise NotSupported("quantiles of complex numbers with an infinite part")
+            return complex(_quantile_at(reals, place), _quantile_at(imaginaries, place))
     else:
         kind, not_a_number = "double", math.nan
 
-        def look_up(shares):
-            return _quantile_at(ordered, shares)
+        def look_up(place):
+            return _quantile_at(ordered, place)
     data = [None if p is None else not_a_number if p != p
-            else look_up(_shares(n, p, type, users_fuzz)) if n else None  # [144]
+            else look_up(_place(n, p, type)) if n else None  # [144]
             for p in probs]
     return RVector(kind, data, _lasting_attributes(sample))
 
@@ -463,13 +489,13 @@ def quantile(sess, call, args):
     if "x" not in given:
         raise RError("quantile() needs observations in 'x'", call)
     type = _type_or_default(given, call)
-    users_fuzz = _users_fuzz(given, call)
+    _check_fuzz(given, type, call)
     drop_missing = _flag(given, "na.rm", False, call)
     with_names = _flag(given, "names", True, call)
     probs = _probabilities(given, call)
     sample = _Sample(call, given["x"], type, drop_missing)
 
-    result = _quantiles(sample, probs, type, users_fuzz)
+    result = _quantiles(sample, probs, type)
     if with_names and probs:  # [28]
         names = chr_(_percent_names(probs, given, call, sess))
         result.attrs = {**(result.attrs or {}), "names": names}
@@ -509,7 +535,7 @@ def iqr(sess, call, args):
         sess.warn("some strings aren't numbers and count as missing", call)
     if not ordered:
         return dbl([None])  # [43]
-    upper, lower = (_mean_at(ordered, _shares(len(ordered), p, type)) for p in (0.75, 0.25))
+    upper, lower = (_exact_at(ordered, _place(len(ordered), p, type)) for p in (0.75, 0.25))
     try:
         return dbl([float(upper - lower)])  # [41]
     except OverflowError:

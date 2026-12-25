@@ -293,13 +293,8 @@ def without_minus_zero(number):
 
 
 def middle_string(values):
-    """[16-18] The string in the middle, for an odd count."""
-    keys = list(map(collate.key, values))
-    middle = at_middle_ranks(keys)[0]
-    found = {v for v, k in zip(values, keys) if k == middle}
-    if len(found) > 1:  # [17]
-        raise NotSupported("median() where different strings share the middle place in the order")
-    return found.pop()
+    """[14, 16-18] The string in the middle, for an odd count. Those with equal keys stay in the order of x."""
+    return sorted(values, key=collate.key)[len(values) // 2]  # Python's sort is stable
 
 
 def mean_of_two(a, b):
