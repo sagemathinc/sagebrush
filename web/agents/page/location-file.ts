@@ -21,6 +21,7 @@ import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
+import { hostPlace } from "./host-kernel";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast, toastKept } from "./dom";
 import { hooks } from "./hooks";
@@ -322,7 +323,8 @@ function writeKeptNow(k: string, v: Kept | null) {
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
 const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
-const onLeave = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
+const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its host's cells write)
+const onLeave = (ev: BeforeUnloadEvent) => { if (![...unsavedDocs.keys()].some((f) => f() && !onlyRuns.get(f)?.())) return; ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
 const leftBehind = new Map<string, () => boolean>();
@@ -488,17 +490,18 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
     h.leave = f.leave; h.unsaved = f.unsaved;
   };
-  // (a notebook: the notebook component with its toolbar, run in this browser, its file the doc's)
+  // (a notebook: the notebook component with its toolbar, run on its host, or in this browser, its file the doc's)
   if (ext === "ipynb" && other) {
     const g = clicks();
     let letGo = false;
     // (its text for after the page is closed: written out only when it's kept, not at each key)
-    const nbKept = (): Kept | null => { const v = nbNow(); return v && { ...v, as: "notebook" }; };
+    // (what its host's cells write is no loss: it comes again from there)
+    const nbKept = (): Kept | null => { const v = nb.onlyRuns() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
     const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
     const nb = mountPlaceNotebook({
-      box, loc, path, address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
+      box, loc, path, host: hostPlace(loc), address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
       touched: () => { if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
       edited: (changed) => { if (letGo) return; keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
@@ -510,6 +513,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     onUnkept.add(bar);
     const unsaved = () => nb.unsaved();
     unsavedDocs.set(unsaved, key);
+    onlyRuns.set(unsaved, nb.onlyRuns);
     guardLeave(); // (text put back: leaving while its file is still being read asks too)
     // (the place registered again under its id: its file read and written through that one, the old one never again, its
     //  kernel and cells as they are; gone: said, what's typed kept here till it's back)
