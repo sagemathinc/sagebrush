@@ -9,6 +9,7 @@ the coefficients c_i (c_0 nonzero) and the absolute precision prec (None for
 an exact element, a polynomial)."""
 
 import math as _math
+import _parents
 from fractions import Fraction as _F
 
 
@@ -193,7 +194,7 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     return _RINGS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, series_member as _series_member  # Sage's generic parent methods (defaults)
 class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
@@ -537,11 +538,7 @@ class SeriesRing_(_ParentMethods):
     def __contains__(self, x):
         if _foreign_symbol(x, self._base):
             return False  # (a symbolic q converts, but is not equal to the series q)
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _series_member(self, x)
 
 
 def _same_ring(A, B):
@@ -667,7 +664,7 @@ def _names(R):
 def _foreign_nf(o, B):
     """Whether o is an element of a number field that doesn't coerce into the
     base B (_foreign_field)."""
-    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o.parent(), B)
+    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o._K, B)
 
 
 def _foreign_nf_ring(o, B):
@@ -1392,6 +1389,8 @@ class Series:
         L = self.list()
         if n is None:
             n = self._prec if self._prec is not None else len(L)
+        else:
+            n = _parents.coefficient_index(n)
         return (L + [_out(self._R._zero())] * n)[:n]
 
     def coefficients(self):
@@ -1431,6 +1430,11 @@ class Series:
         if isinstance(n, slice):
             return self._slice(n)
         if not isinstance(n, int) and type(n).__name__ != "Integer" and not (type(n).__name__ == "Rational" and n.denominator() == 1):
+            if hasattr(type(n), "_order"):
+                # (a polynomial, an element of a finite field, a complex number: ordered, but no place in the series)
+                if hasattr(type(n), "degree") and hasattr(type(n), "leading_coefficient"):
+                    raise IndexError("coefficient not known")
+                raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(n))
             # (as Sage: an index past the terms, before the first or after the last, is 0, x[3/2] and
             # x[1.5]; among them it must be an integer; truncated, x[3/2] was the coefficient of x)
             if self._prec is not None and n >= self._prec:
@@ -1654,7 +1658,7 @@ class Series:
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
-        if type(o).__name__ == "NumberFieldElement" and o.parent() is not self._R._base:
+        if type(o).__name__ == "NumberFieldElement" and o._K is not self._R._base:
             from _sage_series_coerce import convert, embeds
             if embeds(self._R._base):
                 return self._R(convert(o, self._R._base))
@@ -1894,7 +1898,7 @@ class Series:
         elif isinstance(o, _F):
             S, poly, in_var = sa.QQ, False, False
         elif type(o).__name__ in ("IntegerMod_int", "NumberFieldElement") and hasattr(o, "parent"):
-            S, poly, in_var = o.parent(), False, False
+            S, poly, in_var = getattr(o, "_K", None) or o.parent(), False, False
         else:
             return B
         k0 = B.base_ring()
@@ -2540,6 +2544,9 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "RealIntervalElement":
+            from _sage_series_coerce import equal_interval
+            return equal_interval(self, o)
         if isinstance(o, Series) and o._R._name != self._R._name:
             # (series in two variables have no common ring, except where one is a coefficient of the other's)
             try:

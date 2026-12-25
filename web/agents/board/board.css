@@ -139,3 +139,9 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
   #board-page .head, #board-page .posts, #board-page .reply { padding-left: 14px; padding-right: 14px; }
 }
 #board-page .b-end { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-left: auto; }
+@media (forced-colors: active) {
+  #board-page .count { forced-color-adjust: none; }
+  #board-page .b-chip[aria-pressed="true"], #board-page .th.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  #board-page .th.on :not(.count, .s, .s *) { color: HighlightText; }
+  #board-page .b-chip[aria-pressed="true"]:focus-visible, #board-page .th.on:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
+}

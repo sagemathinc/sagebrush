@@ -14,6 +14,7 @@ identified by intersecting certified disks at increasing precision."""
 
 import math
 import operator
+import sys as _sys
 from fractions import Fraction as _F
 
 
@@ -54,6 +55,14 @@ def _sa_RDF():
 def _sa_mod():
     import sage_all
     return sage_all
+
+
+def _double(q):
+    """The double nearest the rational q; past the largest one, an infinity (IEEE's rounding to nearest)."""
+    try:
+        return float(q)
+    except OverflowError:
+        return math.inf if q > 0 else -math.inf
 
 
 class _Iv:
@@ -430,8 +439,13 @@ class _Gen:
             s2 = _F(4 * a * c - b * b, 4 * a * a)  # s^2, s = |imaginary part|
             sq = _rational_sqrt(s2)
             z = self._approx(60)
-            sf = _F(float(abs(z[1])))
-            exact_re = r == 0 or (_F(float(r)) == r and _F(float(abs(r) * sf)) == abs(r) * sf)
+            exact_re = r == 0
+            if not exact_re:
+                try:
+                    sf = _F(float(abs(z[1])))
+                    exact_re = _F(float(r)) == r and _F(float(abs(r) * sf)) == abs(r) * sf
+                except OverflowError:
+                    pass  # the double display shortcut is optional
             ire = _Iv(r, r) if exact_re and _rnd(r, True) == r else _Iv._around(z[0], _F(1, 10 ** 55))
             if sq is not None:
                 iim = _Iv._of(sq)
@@ -547,7 +561,7 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, _embedded, _is_a, _layer, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 _DEFAULT_ZETA = object()
 
 
@@ -600,7 +614,7 @@ class _AlgebraicField(_ParentMethods):
         if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
-        a = _convert(x)
+        a = _from_expr(x, real_radicals=True) if self._real and hasattr(x, "_s") else _convert(x)
         if self._real:
             if not a._is_real():
                 raise ValueError("Cannot coerce algebraic number with non-zero imaginary part to algebraic real")
@@ -631,10 +645,12 @@ class _AlgebraicField(_ParentMethods):
         return self.gen() if n == 4 else _root_of_unity(n)
 
     def __contains__(self, x):
+        c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
+        if _is_a(c, _NUMBER_FIELD):
+            return _embedded(c, self._real)
         try:
-            self(x)
-            return True
-        except (TypeError, ValueError, NotImplementedError):
+            return _member(self, x)
+        except NotImplementedError:
             return False
 
     def zero(self):
@@ -666,6 +682,33 @@ class _AlgebraicField(_ParentMethods):
             I
         """
         return self(1) if self._real else _gaussian(0, 1)
+
+    def polynomial_root(self, polynomial, interval, multiplicity=1):
+        """The root of a polynomial (over ZZ, QQ, or with rational coefficients) in a real interval that isolates it.
+        ValueError unless the interval holds exactly one distinct root, and of the given multiplicity.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); AA.polynomial_root(x^2 - 2, RIF(1, 2)), QQbar.polynomial_root(x^2 - 2, RIF(-2, -1)).parent()
+            (1.414213562373095?, Algebraic Field)
+            sage: AA.polynomial_root((x - 1)^2*(x - 2), RIF(0, 3), multiplicity=2)
+            Traceback (most recent call last):
+            ...
+            ValueError: Refining interval that does not bound unique root!
+        """
+        from _sage_real import RealIntervalElement
+        if not isinstance(interval, RealIntervalElement):
+            if self._real:
+                raise ValueError("interval argument of .polynomial_root on algebraic real field must be real")
+            raise NotImplementedError("polynomial_root requires a real isolating interval")
+        lo, hi = AA(interval._lo), AA(interval._hi)
+        roots = [(r, m) for r, m in polynomial.roots(AA) if lo <= r <= hi]
+        if len(roots) != 1:
+            raise ValueError("Refining interval that does not bound unique root!")
+        r, m = roots[0]
+        if m != multiplicity:
+            raise ValueError("the root in the interval has multiplicity %d, not %s" % (m, multiplicity))
+        return self(r)
 
     def characteristic(self):
         """0.
@@ -823,11 +866,6 @@ class AlgebraicNumber:
         """The rational value (gen None)."""
         return self._c[0] if self._c else _F(0)
 
-    def _rational_(self):
-        if not self._is_rational():
-            raise TypeError("not a rational number")
-        return self._q()
-
     def _is_rational(self):
         return self._gen is None
 
@@ -968,8 +1006,8 @@ class AlgebraicNumber:
         return _F(re, D << w), _F(im, D << w), err / D
 
     def _complex(self):
-        re, im = self._rounded(float, 53)
-        return complex(float(re), float(im))
+        re, im = self._rounded(_double, 53)
+        return complex(_double(re), _double(im))
 
     def _rounded(self, rnd, p):
         """(re, im): rationals that rnd (a rounding to nearest at p bits, such
@@ -1085,6 +1123,9 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        K = getattr(o, "_K", None)
+        if K is not None and getattr(K, "_emb", K) is None and getattr(K, "_cyclotomic_order", None) is None:
+            return None  # (a number field without an embedding: QQbar(j) converts, j + QQbar(I) has no common parent, as in Sage)
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -1385,6 +1426,26 @@ class AlgebraicNumber:
         """Test the reduced coordinates exactly, even when the interval contains zero."""
         return not self._c
 
+    def is_one(self):
+        """Whether this is 1, exactly.
+
+        EXAMPLES::
+
+            sage: AA(1).is_one(), QQbar(2).is_one(), (QQbar(2).sqrt()^2/2).is_one()
+            (True, False, True)
+        """
+        return self._gen is None and self._q() == 1
+
+    def is_unit(self):
+        """Whether this is invertible: every algebraic number but 0.
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().is_unit(), QQbar(0).is_unit()
+            (True, False)
+        """
+        return bool(self._c)
+
     def simplify(self):
         """Reduce to the field generated by this value and refresh its display in place.
 
@@ -1405,6 +1466,9 @@ class AlgebraicNumber:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        rp = _sys.modules.get("_sage_rpoly")
+        if rp is not None and rp.is_inexact_polynomial(o):
+            return NotImplemented  # (the polynomial over RR, CC, ... compares its constant)
         x = _exact_of_inexact(o)
         if x is not None:
             # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
@@ -1445,6 +1509,10 @@ class AlgebraicNumber:
     def __hash__(self):
         if self._gen is None:
             return hash(self._q())
+        ab = self._gaussian_coords()
+        if ab is not None:
+            from _sage_real import _complex_hash
+            return _complex_hash(hash(ab[0]), hash(ab[1]))  # (as the equal complex number's)
         # the minimal polynomial alone: equal numbers hash equal (rounded
         # approximations need not, and overflow at 10^400); conjugates collide
         return hash(tuple(self._minpoly_coeffs()))
@@ -1512,6 +1580,12 @@ class AlgebraicNumber:
                     o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
                 return NotImplemented if relation else self._order_constant(o)
         if _complex_like(o):
+            if type(o).__name__ in ("ComplexDoubleElement",) + _INEXACT_COMPLEX and o == o:
+                # in the field of o, as when o is on the left: both sides rounded
+                from _sage_real import _complex_compare
+                r = _complex_compare(o, self, operator.gt)
+                if r is not NotImplemented:
+                    return -1 if r else 0 if _complex_compare(o, self, operator.ge) else 1
             # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)
             for a, p in ((self.real, o.real), (self.imag, o.imag)):
                 c = a()._order(p() if callable(p) else p)
@@ -1600,7 +1674,26 @@ class AlgebraicNumber:
     def __float__(self):
         if not self._is_real():
             raise TypeError("unable to convert to float: the number is not real")
-        return float(self._rounded(float, 53)[0])
+        return _double(self._rounded(_double, 53)[0])
+
+    def __round__(self, n=None):
+        """round(self, n) for n digits, in RDF; an integer only for a number
+        of AA, as Sage.
+
+        EXAMPLES::
+
+            sage: round(QQbar(3).sqrt(), 2), round(AA(3).sqrt())
+            (1.73, 2)
+            sage: round(QQbar(3).sqrt())
+            Traceback (most recent call last):
+            ...
+            TypeError: type AlgebraicNumber doesn't define __round__ method
+        """
+        if n is None or n == 0:
+            raise TypeError("type AlgebraicNumber doesn't define __round__ method")
+        if not self._is_real():
+            raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
+        return _sa().RDF(round(float(self), n))
 
     def __complex__(self):
         return self._complex()
@@ -1609,6 +1702,13 @@ class AlgebraicNumber:
         if self._gen is None:
             return int(self._q())
         raise TypeError("not an integer")
+
+    def _rational_(self):
+        if self._gen is None:
+            return self._q()
+        if not self._is_real():
+            raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
+        raise ValueError("Cannot coerce irrational Algebraic Real %s to Rational" % self.real())
 
     def n(self, prec=None, digits=None):
         """A numerical approximation (53 bits by default), correctly rounded.
@@ -1794,6 +1894,10 @@ class AlgebraicNumber:
         """
         if self._is_real_gen():
             return AlgebraicReal(self._gen, self._c, self._civ)
+        if len(self._gen.g) == 3:
+            _, b, a = self._gen.g
+            q = self._c[0] - self._c[1] * _F(b, 2 * a)
+            return AlgebraicReal(None, [q], _CIv(self._civ.re))
         r = (self + self.conjugate()) / 2
         civ = _CIv(self._civ.re)
         return AlgebraicReal(r._gen, r._c, civ) if r._is_real_gen() else _as_real(r, civ)
@@ -1935,10 +2039,14 @@ class AlgebraicNumber:
             ...
             TypeError: no conversion of this rational to integer
         """
+        from _sage_poly import _admit_terms
         n = int(_sa().ZZ(n))
+        if n == 0:
+            raise ZeroDivisionError("rational division by zero")
         if all:
-            if n <= 0:
+            if n < 0:
                 raise ValueError("n (=%d) must be a positive integer" % n)
+            _admit_terms(n + 1, "The polynomial for the roots")
             z = AlgebraicNumber(self._gen, list(self._c), self._civ) if type(self) is AlgebraicReal else self
             if not z:
                 return [z] * n
@@ -1947,8 +2055,6 @@ class AlgebraicNumber:
             for _ in range(n - 1):
                 out.append(out[-1] * zeta)
             return out
-        if n == 0:
-            raise ZeroDivisionError("rational division by zero")
         if n < 0:
             # (one of self's own field over the root: 1/r would leave AA)
             return self if not self else self._new(None, [_F(1)], _civ_rational(_F(1))) / self.nth_root(-n)
@@ -1965,7 +2071,9 @@ class AlgebraicNumber:
                 if s is not None:
                     return AlgebraicNumber(_gaussian_gen(), [0, s], None)
         f = self._minpoly_coeffs()
-        _check_degree((len(f) - 1) * n, "an algebraic number")
+        degree = (len(f) - 1) * n
+        _check_degree(degree, "an algebraic number")
+        _admit_terms(degree + 1, "The polynomial for a root")
         h = []
         for i, c in enumerate(f):
             h += [c] + [0] * (n - 1) if i < len(f) - 1 else [c]
@@ -1993,53 +2101,47 @@ class AlgebraicNumber:
         """
         return type(self) is not AlgebraicReal or self >= 0
 
-    def __round__(self, n=None):
-        if n is not None and operator.index(n) != 0:
-            return round(float(self), n)
-        # the nearest integer, halves to the even one (as Sage), exactly
-        if self._gen is None:
-            return _sa().Integer(round(self._q()))
-        return (self + AlgebraicReal(None, [_F(1, 2)], None)).floor()
 
-    def floor(self):
-        """The greatest integer at most self (real).
+def _isolate_pair(left, right):
+    """Display intervals for two rational roots of a square-free quadratic.
 
-        EXAMPLES::
-
-            sage: AA(2).sqrt().floor(), (-AA(2).sqrt()).floor()
-            (1, -2)
-            sage: QQbar(-2).sqrt().floor()  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            TypeError: 1.414213562373095?*I is not real
-        """
-        if not self._is_real():
-            # (the floor of its real part was returned: floor(QQbar(-2).sqrt()) was 0, #11473)
-            raise TypeError("%s is not real" % (self,))
-        # from a certified ball (a float start overflowed at 10^400 and
-        # stepped 10^34 times at 10^50), corrected exactly
-        d = 20
-        while True:
-            re, _, err = self._ball(d)
-            if err < _F(1, 2):
-                break
-            d *= 2
-        f = math.floor(re)
-        while AlgebraicReal(None, [f + 1], None) <= self:
-            f += 1
-        while AlgebraicReal(None, [f], None) > self:
-            f -= 1
-        return _sa().Integer(f)
-
-    def ceil(self):
-        """The least integer at least self (real).
-
-        EXAMPLES::
-
-            sage: AA(2).sqrt().ceil()
-            2
-        """
-        return -((-self).floor())
+    Near a double root the derivative of the monic quadratic is the
+    separation, so the residual at working precision can cost up to
+    half the bits. Keep the exact rational values for all arithmetic.
+    """
+    a, b = left._q(), right._q()
+    gap = b - a
+    scale = min(abs(a), abs(b))
+    if not scale or gap >= scale:
+        return
+    # Round the scale down to a power of two for dyadic subdivision.
+    exponent = scale.numerator.bit_length() - scale.denominator.bit_length()
+    unit = _F(2)**exponent
+    if unit > scale:
+        unit /= 2
+    width = unit / 2**(PREC // 2)
+    if gap > width:
+        # Scale the residual by the inverse derivative. At a power of
+        # two the spacing immediately below the lower root is halved,
+        # reducing one of the three half-ulp errors for the upper root.
+        ulp = unit * unit / (2**PREC * gap)
+        left._isolation = _Iv._around(a, 3*ulp/2)
+        right._isolation = _Iv._around(b, ulp + (ulp/4 if a == unit else ulp/2))
+        return
+    # Subdivide by two bits at a time. Once more than half the
+    # remaining precision has been spent separating the roots, use
+    # the exact rationals to refine the last few display digits.
+    roundoff = scale / 2**PREC
+    threshold = width * roundoff
+    while width > 2 * gap:
+        width /= 4
+    if width**2 < threshold:
+        radius = min(roundoff, gap/4)
+        left._isolation = _Iv._around(a, radius)
+        right._isolation = _Iv._around(b, radius)
+    else:
+        left._isolation = _Iv._around(a, width/4)
+        right._isolation = _Iv(_rnd(a + width/2, False), _rnd(a + 2*width, True))
 
 
 def _apply(op, a, b, rev):
@@ -2080,7 +2182,66 @@ class AlgebraicReal(AlgebraicNumber):
         sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
         (True, Algebraic Real Field)
     """
-    __slots__ = ()
+    __slots__ = ("_isolation",)
+
+    def __repr__(self):
+        # Linear square-free parts have a point interval for dyadic
+        # rationals. Roots isolated together display an enclosing
+        # interval even for exact nonzero integers. Keep the exact
+        # value and its arithmetic interval unchanged.
+        if hasattr(self, "_isolation"):
+            return _str_interval(self._isolation.lo, self._isolation.hi)
+        return super().__repr__()
+
+    __str__ = __repr__
+
+    def __round__(self, n=None):
+        if n is not None and operator.index(n) != 0:
+            return _sa().RDF(round(float(self), n))
+        # the nearest integer, halves to the even one (as Sage), exactly
+        if self._gen is None:
+            return _sa().Integer(round(self._q()))
+        return (self + AlgebraicReal(None, [_F(1, 2)], None)).floor()
+
+    def floor(self):
+        """The greatest integer at most self (real).
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().floor(), (-AA(2).sqrt()).floor()
+            (1, -2)
+            sage: QQbar(-2).sqrt().floor()
+            Traceback (most recent call last):
+            ...
+            AttributeError: 'AlgebraicNumber' object has no attribute 'floor'
+        """
+        if not self._is_real():
+            # (the floor of its real part was returned: floor(QQbar(-2).sqrt()) was 0, #11473)
+            raise TypeError("%s is not real" % (self,))
+        # from a certified ball (a float start overflowed at 10^400 and
+        # stepped 10^34 times at 10^50), corrected exactly
+        d = 20
+        while True:
+            re, _, err = self._ball(d)
+            if err < _F(1, 2):
+                break
+            d *= 2
+        f = math.floor(re)
+        while AlgebraicReal(None, [f + 1], None) <= self:
+            f += 1
+        while AlgebraicReal(None, [f], None) > self:
+            f -= 1
+        return _sa().Integer(f)
+
+    def ceil(self):
+        """The least integer at least self (real).
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().ceil()
+            2
+        """
+        return -((-self).floor())
 
     def round(self):
         """The nearest integer, a half to the even one.
@@ -2119,18 +2280,19 @@ class AlgebraicReal(AlgebraicNumber):
 
             sage: AA(3).sqrt().parent()
             Algebraic Real Field
+            sage: u = QQ['u'].gen()
+            sage: ((u-1)*(u-1-1/2^20)).roots(AA, multiplicities=False)
+            [1.0000000000000?, 1.0000009536743?]
         """
         return AA
 
 
 def _int_root(n, k):
-    r = round(n ** (1.0 / k)) if n < 2 ** 1000 else None
-    if r is None:
+    from _sage_integer import nth_root
+    if 1 < n and k >= n.bit_length():
         return None
-    for c in (r - 1, r, r + 1):
-        if c >= 0 and c ** k == n:
-            return c
-    return None
+    r, exact = nth_root(n, k, truncate_mode=True)
+    return r if exact else None
 
 
 def _unity_disk(phase, digits):
@@ -2146,6 +2308,8 @@ def _root_of_unity(n):
     """e^(2 pi i/n), in QQbar."""
     if n <= 2:
         return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
+    if n == 4:
+        return _gaussian(0, 1)
     from _sage_poly import _admit_terms
     _admit_terms(n + 1, "The polynomial for a root of unity")
     if n not in (3, 4, 6):
@@ -2403,13 +2567,61 @@ def _same_gen_elements(rows):
 # ------------------------------------------------------------------ conversion
 
 _INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP", "RealDoubleElement")
-_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
+_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber", "ComplexDoubleElement")
+
+
+def _rational_parts(x):
+    """(re, im) for an algebraic number x with rational parts, else None."""
+    if x._gen is None:
+        return x._q(), _F(0)
+    parts = [y if isinstance(y, AlgebraicNumber) else _convert(y) for y in (x.real(), x.imag())]
+    return tuple(y._q() for y in parts) if all(y._gen is None for y in parts) else None
+
+
+def _equals_dyadic(q, c):
+    """Whether the rational q is the binary value of the real c (a float or an element of RR, ...), exactly."""
+    from math import isfinite
+    if isinstance(c, float) and type(c).__name__ not in _INEXACT_REAL or type(c).__name__ == "RealDoubleElement":
+        return isfinite(float(c)) and _F(float(c)) == q
+    if c.is_infinity() or c.is_NaN():
+        return False
+    if q.denominator & (q.denominator - 1):
+        return False
+    # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
+    k = q.numerator.bit_length() + q.denominator.bit_length() + 2
+    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+        return False
+    return _F(c.exact_rational()) == q
+
+
+def equals_inexact(x, c):
+    """Whether the algebraic number x and c, a number of RR, CC, RDF, CDF, ... or a
+    Python float or complex, are the same number: c's exact binary value, as Sage
+    compares constants over AA and QQbar with those over an inexact field.
+
+    EXAMPLES::
+
+        sage: from _sage_qqbar import equals_inexact  # sagebrush only
+        sage: equals_inexact(AA(1/4), RR(1/4)), equals_inexact(AA(1/3), RR(1/3)), equals_inexact(QQbar(I), CC(I))  # sagebrush only
+        (True, False, True)
+    """
+    parts = _rational_parts(x)
+    if parts is None:
+        return False
+    t = type(c).__name__
+    if isinstance(c, complex) and t not in _INEXACT_COMPLEX:
+        re, im = c.real, c.imag
+    elif t in _INEXACT_COMPLEX or t == "ComplexDoubleElement":
+        re, im = c.real(), c.imag()
+    else:
+        re, im = c, 0.0
+    return _equals_dyadic(parts[0], re) and _equals_dyadic(parts[1], im)
 
 
 def _exact_of_inexact(o):
     """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
     exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
-    for anything else, a nonreal complex included (compared as before, so == always agrees with hash)."""
+    for anything else."""
     from math import isfinite
     t = type(o).__name__
     if isinstance(o, bool) or isinstance(o, int):
@@ -2417,12 +2629,11 @@ def _exact_of_inexact(o):
     if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
         f = float(o)
         return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
-    if isinstance(o, complex):
+    if isinstance(o, complex) and t not in _INEXACT_COMPLEX:
         if not (isfinite(o.real) and isfinite(o.imag)):
             return False
-        # (a complex with an imaginary part hashes as Python's complex, which no algebraic number's hash matches: kept
-        # unequal, as before, so equal values always hash alike)
-        return None if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+        # (a Gaussian rational hashes as Python's complex: _sage_real._complex_hash)
+        return _gaussian(_F(o.real), _F(o.imag)) if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
     if t in _INEXACT_REAL:
         try:
             if o.is_infinity() or o.is_NaN():
@@ -2438,7 +2649,9 @@ def _exact_of_inexact(o):
             return None
         # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
         try:
-            return re if not im and hash(o) == hash(re) else None
+            if im:
+                re = _gaussian(re._q(), im._q())
+            return re if hash(o) == hash(re) else None
         except TypeError:
             return None
     return None
@@ -2468,7 +2681,7 @@ def _convert(x):
     raise TypeError("Illegal initializer for algebraic number")
 
 
-def _from_expr(e):
+def _from_expr(e, real_radicals=False):
     s = e._s
     if s.startswith("n"):
         num, den = s[1:].rstrip(";").split("/")
@@ -2477,33 +2690,70 @@ def _from_expr(e):
     tag = op[0]
     import _sage_expr
     args = [_sage_expr.Expression(t) for t in op[1:]]
+    convert = lambda a: _from_expr(a, real_radicals)
     if tag == "complex":
         body = s[1:].split(";")
         re, im = _F(body[0]), _F(body[1])
         return _gaussian(re, im)
     if tag == "add":
-        r = _convert(args[0])
+        r = convert(args[0])
         for a in args[1:]:
-            r = r + _convert(a)
+            r = r + convert(a)
         return r
     if tag == "mul":
-        r = _convert(args[0])
+        r = convert(args[0])
         for a in args[1:]:
-            r = r * _convert(a)
+            r = r * convert(a)
         return r
     if tag == "pow":
-        b, x = _convert(args[0]), _convert(args[1])
+        b, x = convert(args[0]), convert(args[1])
         if not x._is_rational():
             raise TypeError("Illegal initializer for algebraic number")
         q = x._q()
         if q.denominator == 1:
             return b ** int(q)
-        return b.nth_root(q.denominator) ** q.numerator
+        if real_radicals and q.denominator % 2 and b._is_real():
+            b = AA(b)
+        return b ** q
     if tag == "neg":
-        return -_convert(args[0])
+        return -convert(args[0])
     if tag == "fun:abs" and len(args) == 1:
-        return abs(_convert(args[0]))
+        return abs(convert(args[0]))
+    if tag in ("fun:cos", "fun:sin", "fun:tan") and len(args) == 1:
+        q = _pi_multiple(args[0])
+        if q is not None:
+            if tag == "fun:cos":
+                return _cos_pi(q)
+            s = _cos_pi(_F(1, 2) - q)
+            return s if tag == "fun:sin" else s / _cos_pi(q)
     raise TypeError("Illegal initializer for algebraic number")
+
+
+def _pi_multiple(expr):
+    from _sage_real import _tree_q
+    if expr._s == "cp":
+        return _F(1)
+    op = expr._op()
+    if op[0] == "mul":
+        from _sage_expr import Expression
+        q, pi_seen = _F(1), False
+        for s in op[1:]:
+            if s == "cp" and not pi_seen:
+                pi_seen = True
+            else:
+                a = _tree_q(Expression(s))
+                if a is None:
+                    return None
+                q *= a
+        if pi_seen:
+            return q
+    return None
+
+
+def _cos_pi(q):
+    angle = q / 2
+    z = _root_of_unity(angle.denominator) ** (angle.numerator % angle.denominator)
+    return (z + ~z) / 2
 
 
 def _from_nf_element(x):
@@ -2516,12 +2766,14 @@ def _from_nf_element(x):
         (2.414213562373095?, I, 4.242640687119285?)
     """
     import _sage_nf
-    K = x.parent()
-    if not _sage_nf._nf_embedded(K):
-        raise TypeError("Illegal initializer for algebraic number")
+    K = x._K
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
+    if type(x) is _sage_nf.NumberFieldElement and list(K._f) == [1, 0, 1] and K._emb is None:
+        return _embed_nf(x._c, _gaussian(0, 1))  # (as Sage: x^2 + 1's generator is I without an embedding too)
     n = _sage_nf._cyclo_order(K)
+    if not _sage_nf._nf_embedded(K):
+        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     if K._n == 2:
         return _from_expr(_sa().SR(x))
     if n is None:
@@ -2710,12 +2962,49 @@ def _polynomial_roots(re, ring, im):
     return _collect_roots(roots, ring)
 
 
+def _root_cmp(a, b):
+    """-1, 0, 1 for two roots of rational polynomials, as roots(QQbar) lists them: the real ones first, increasing,
+    then the others by real part, then imaginary part, decided on certified disks and not on doubles, however close
+    they are.  The real parts of conjugates are equal without any computation.  Other equal real parts are recognised
+    exactly when the degrees are small (the real part's polynomial has the product of the degrees); past that,
+    real parts that agree to 480 digits are taken as equal: this only orders a list."""
+    if a._is_real_gen() or b._is_real_gen():
+        if a._is_real_gen() and b._is_real_gen():
+            return a._cmp(b)
+        return -1 if a._is_real_gen() else 1
+    conjugate, d = None, 30
+    while d <= 480:
+        x, y = a._ball(d), b._ball(d)
+        e = x[2] + y[2]
+        if abs(x[0] - y[0]) > e:
+            return 1 if x[0] > y[0] else -1
+        if conjugate is None:
+            f = a._minpoly_coeffs()
+
+            def reflected(d):
+                re, im, err = b._ball(d)
+                return re, -im, err
+            conjugate = f == b._minpoly_coeffs() and _same_root(f, a._ball, reflected)
+        if conjugate:
+            return 1 if a._gen.z[1] > 0 else -1
+        d *= 2
+    if a._gen.g is b._gen.g and a._gen is b._gen:
+        return 0
+    if (len(a._gen.g) - 1) * (len(b._gen.g) - 1) <= 16:
+        return a._cmp(b)
+    return (x[1] > y[1]) - (x[1] < y[1])
+
+
 def _embed_nf(c, root):
-    """The element c(z) (c rational coefficients, constant first) for z the
-    generator of the algebraic number `root`; its display interval is
-    Horner's rule on the generator's interval, as when Sage embeds a number
-    field element."""
+    """Evaluate rational coordinates c at an algebraic root of the defining polynomial."""
     if root._gen is None:
         v = sum(_F(x) * root._q() ** i for i, x in enumerate(c))
         return AlgebraicNumber(None, [v], None)
-    return AlgebraicNumber(root._gen, _pmod(list(c), root._gen.g), None)
+    g = root._gen.g
+    if root._c == [0, 1]:
+        coords = _pmod(list(c), g)
+    else:
+        coords = []
+        for a in reversed(c):
+            coords = _pmod(_padd(_pmul(coords, root._c), [a]), g)
+    return AlgebraicNumber(root._gen, coords, None)

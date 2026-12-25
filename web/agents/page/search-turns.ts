@@ -8,6 +8,7 @@ import { $, toast } from "./dom";
 import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { lastOpen, mayLeaveThread } from "./pane";
+import { letGo } from "./read-place";
 import { renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
 import { delegateUi, editor, setOpenArtifact } from "./state";
@@ -65,8 +66,9 @@ function start({ headerTools }: PageSlots) {
       return !document.querySelector("dialog[open]");
     },
     focusBack: () => editor.focus(),
+    going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: shown, save: () => save(), redraw: () => renderThread() });
+  reader = mountReader({ slot: headerTools, thread: shown, save: () => save(), redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

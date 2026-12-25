@@ -18,8 +18,9 @@ import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
-import { setUnsent, unsentIn } from "./drafts";
+import { addUnsent } from "./drafts";
 import { md, renderedNode, typeset } from "./render";
+import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -157,7 +158,7 @@ function drop(b: Box, box = false) {
   if (!box) put(b.key, null);
   for (const l of b.late.splice(0)) toMessage(b.chat, l);
 }
-function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; const v = unsentIn(chat); setUnsent(chat, v.trim() ? `${v}\n\n${text}` : text); }
+function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
 const free = (b: Box) => !document.activeElement || document.activeElement === document.body || b.el.contains(document.activeElement);
 
@@ -282,6 +283,7 @@ function where(turn: string) {
   if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
+  letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
   n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
 }

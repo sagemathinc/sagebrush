@@ -205,6 +205,8 @@ try {
     await sleep(200);
     const sc = `(() => { let e = document.getElementById('log'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })()`;
     await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-filler'; d.style.height = '4000px'; document.getElementById('log').append(d); return true; })()`);
+    // (from its top: a chat just opened is held at its end till the person moves)
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 0; return true; })()`);
     await sleep(200);
     const g = await ev(`(() => { const e = ${sc}; if (!e) return null; const r = e.getBoundingClientRect(), s = document.getElementById('sep-pane').getBoundingClientRect(); return { right: r.right, y: r.y + 120, bar: e.offsetWidth - e.clientWidth - parseFloat(getComputedStyle(e).borderLeftWidth) - parseFloat(getComputedStyle(e).borderRightWidth), sepLeft: s.left, sepRight: s.right, top: e.scrollTop }; })()`);
     ok("S-sep-scroll-geometry", g && g.sepLeft >= g.right - 2.5 && g.sepRight - g.sepLeft >= 14, "the pane's separator starts at the chat's right edge (2 px over it) and is still 16 px to grab", g);
@@ -325,6 +327,34 @@ try {
       await until(`!!document.querySelector('#artifacts .code-view')`);
       const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
+    }
+
+    // "Sign out everywhere…", which can stay on the page after all: refused by the server, then Cancel. The open file is
+    // there again, beside a chat and in Home (the dialog's own cases: web/cloud/sync/test-sign-out-everywhere-page.mjs)
+    for (const place of ["chat", "home"]) {
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
+      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true }) };
+      await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
+      await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
+      fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/sign-in.txt') ?? null`;
+      await ev(`(document.querySelector('#side-files.open') || document.querySelector('#side-files .sec-h').click(), true)`);
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      const shown = `(() => { const v = document.querySelector('#artifacts .code-view'); return v && v.getClientRects().length ? v.textContent : null; })()`;
+      await until(`!!${shown}`);
+      const whole = await ev(shown);
+      const where = `({ home: document.body.classList.contains('file-main'), url: location.search })`, before = await ev(where), steps = await ev(`history.length`);
+      await ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === 'Sign out everywhere…').click(), true)`);
+      const main = `[...document.querySelectorAll('dialog.sbacct-dlg[open] button')].find((b) => b.textContent === 'Sign out everywhere' && !b.disabled)`;
+      await until(`!!${main} && !document.querySelector('dialog.sbacct-dlg').innerText.includes('Checking')`);
+      await ev(main + ".click()");
+      await until(`document.querySelector('dialog.sbacct-dlg')?.innerText.includes("didn't finish")`);
+      await ev(`[...document.querySelectorAll('dialog.sbacct-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
+      await sleep(500);
+      const text = await ev(shown), after = await ev(where), more = (await ev(`history.length`)) - steps;
+      await send("Fetch.disable");
+      ok(`S-everywhere-${place}`, text === whole && before.home === (place === "home") && JSON.stringify(after) === JSON.stringify(before) && more === 0, `Sign out everywhere, refused: the open file is still shown (${place})`, { whole, text, before, after, more });
     }
   }
 

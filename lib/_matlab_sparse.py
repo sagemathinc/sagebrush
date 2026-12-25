@@ -839,6 +839,8 @@ def binop(name, a, b):
         for x in (a, b):
             if _m.class_(x) in ("cell", "struct", "string", "function_handle"):
                 raise _err("Operator '%s' is not supported for operands of type '%s'." % (_m._OPSYM.get(name, name), _m.class_(x)))
+            if type(x) is Sparse and np.any(np.isnan(_fvals(x))):
+                raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
     elif name in _CMP:
         for x in (a, b):
             if _m.class_(x) in _m._INTS:
@@ -928,8 +930,9 @@ def _matrix_op(name, a, b, cls, keep):
             raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
         return _finish(_m.transpose(mldivide(_m.transpose(b), _m.transpose(a))), cls)
     if name == "mpower" and _is_scalar(b) and not _is_scalar(a):
-        p = _m._scalar(b)
-        if p == _math.floor(p) and p >= 0:
+        p = _m._farr(b).reshape(-1)[0]
+        if p.imag == 0 and np.isfinite(p) and p.real == _math.floor(p.real) and p.real >= 0:
+            p = p.real
             if a.m != a.n:
                 raise _err("Incorrect dimensions for raising a matrix to a power. Check that the matrix is square and the power is a scalar. To operate on each element of the matrix individually, use POWER (.^) for elementwise power.")
             # (by squaring from A itself, so that A^1 is A; each product is refused for Inf or
@@ -2091,6 +2094,18 @@ def _normest_b(nargout, S, tol=None):
     the unit vector along ones (or, should S annihilate that, along the
     column of S with the largest norm); MATLAB documents no start, so the
     count can differ from MATLAB's"""
+    if _m.class_(S) == "single":
+        # (computed in double, the estimate then single)
+        r = _normest_b(2, _m._box(_m._farr(S)), tol)
+        r[0] = _m._finish(np.array([[r[0]]]), "single")
+        return r if nargout > 1 else r[0]
+    k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S))
+    if k:
+        # (values near the ends of the range: S times a power of two, exactly, and the estimate scaled back)
+        h = k // 2
+        r = _normest_b(2, _m.times(_m.times(S, 2.0 ** h), 2.0 ** (k - h)), tol)
+        r[0] = float(_m._scale2(np.array([r[0]]), -k)[0])
+        return r if nargout > 1 else r[0]
     tol = 1e-6 if tol is None else float(_m._scalar(tol))
     d = _m._dims(S)
     n = d[1] if len(d) == 2 else int(np.prod(d[1:]))
@@ -2121,7 +2136,8 @@ def _normest_b(nargout, S, tol=None):
         if abs(gamma - previous) <= tol * gamma or gamma == 0:
             break
         previous = gamma
-        z = mul(St, y)
+        # (of y's direction: S'(S x) itself may underflow or overflow, or only in some of S's columns)
+        z = mul(St, y / gamma)
         nz = norm2(z)
         if nz == 0:
             break
@@ -2136,6 +2152,11 @@ def _condest_b(nargout, A, *args):
     """condest(A), condest(A, t), [c, v] = condest(...): the 1-norm condition number, estimated from below: norm(A, 1)
     times norm1est's estimate of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A); a large sparse
     A by its sparse LU factorization), exactly for n up to 4 or t; norm(A*v, 1) is norm(A, 1)*norm(v, 1)/c"""
+    if _m.class_(A) == "single":
+        # (computed in double, the estimate and its vector then single)
+        r = _condest_b(nargout, _m._box(_m._farr(A)), *args)
+        one = lambda v: _m._finish(_m._farr(v), "single")
+        return [one(v) for v in r] if nargout > 1 else one(r)
     d = _m._dims(A)
     if len(d) != 2 or d[0] != d[1]:
         raise _err("Matrix must be square.")

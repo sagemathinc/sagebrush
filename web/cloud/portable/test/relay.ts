@@ -208,7 +208,9 @@ const flood = async (from: Sock) => {
   for (; from.code === null && sent < 64 * 2 ** 20; sent += m.length) { from.ws.send(m); if (sent % (m.length * 8) === 0) await Bun.sleep(1); }
   return { code: await from.closed(), sent };
 };
-const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostId)).sockets.size;
+// (the objects there are, each with its sockets: looked at, never asked for by name, which would make one)
+const objects = async () => (await s.runtime.health()).actors as { name: string; sockets: number }[];
+const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name === hostId)?.sockets ?? 0;
 {
   const before = await socketsOf();
   const t = await byHand(`/relay/v1/connect?host=${id}`, { origin, cookie: annC }, JSON.stringify({ t: "connect" }));
@@ -359,7 +361,9 @@ const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostI
 
 // ---- what an unauthenticated visitor can leave behind: nothing
 {
-  const open = async () => (await s.runtime.totals()).objects;
+  const open = async () => (await objects()).length;
+  // (the deleted account's object goes a moment after its sockets: counted once it has)
+  ok(await until(async () => (await objects()).every((o) => o.sockets > 0)), "(only objects something is connected to are left)", await objects());
   const n = await open();
   for (let i = 0; i < 10; i++) (await client(idOf(newHost().pub))).ws.close();
   // (an upgrade without a WebSocket key: the relay has made its socket by the time the connection is refused)
@@ -444,6 +448,13 @@ s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1e6, 60], HOST_R
   await until(() => each.filter((c) => c.code !== null).length >= 26);
   ok(each.slice(0, 26).every((c) => c.code !== null) && each.slice(26).every((c) => c.code === null), `one from each of ${each.length} addresses: still at most ${RELAY_WAITING}, the oldest go`, { left: each.filter((c) => c.code === null).length });
   for (const c of each) c.ws.close();
+  await Bun.sleep(300);
+  // (an IPv6 client is one address however many of its /64 it uses; the next /64 is another)
+  const other = await from("2001:db8:1:3::1"), v6: Sock[] = [];
+  for (let i = 1; i <= RELAY_WAITING_PER + 5; i++) v6.push(await from(`2001:db8:1:2:${i.toString(16)}::1`));
+  await until(() => v6.filter((c) => c.code !== null).length >= 5);
+  ok(v6.slice(0, 5).every((c) => c.code !== null) && v6.slice(5).every((c) => c.code === null) && other.code === null, `one IPv6 /64, each socket from another address in it: at most ${RELAY_WAITING_PER}, the oldest go`, { left: v6.filter((c) => c.code === null).length, other: other.code });
+  for (const c of [other, ...v6]) c.ws.close();
 }
 
 // ---- how much a visitor without an account can have the server hold: sockets waiting, and one message's bytes

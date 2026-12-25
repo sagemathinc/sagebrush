@@ -35,6 +35,8 @@ export interface ReaderDeps {
   save(): void;
   /** draw the chat's log again (the page's renderThread, which asks paint() what to show) */
   redraw(): void;
+  /** the log is about to show an item just opened, or the whole chat, from where this puts it */
+  going?(): void;
 }
 
 const ROW = 56;
@@ -324,6 +326,7 @@ export function mountReader(d: ReaderDeps) {
     opened.set(cur.t.id, it.id);
     selected.set(cur.t.id, it.id);
     pendingScroll = how;
+    d.going?.();
     redraw();
     if (focus) { if (!log.hasAttribute("tabindex")) log.tabIndex = -1; log.focus({ preventScroll: true }); }
   }
@@ -386,6 +389,7 @@ export function mountReader(d: ReaderDeps) {
     if (view(t) === v && st.v === v) return;
     setState(t, { ...st, v });
     listOf = ""; rowsSig = "";
+    d.going?.();
     d.redraw();
     if (v === "log") queueMicrotask(() => { log.scrollTop = log.scrollHeight; });
   }

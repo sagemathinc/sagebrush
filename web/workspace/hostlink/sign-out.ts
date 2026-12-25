@@ -40,10 +40,11 @@ export const HOSTS_KEY = "sb-hosts-v1";
 /** The device key's IndexedDB database (device-key.ts). */
 export const DEVICE_DB = "sagebrush-host-device-v1";
 /** What this browser kept of the hosts' chats to show them at once (chat-cache.ts): copies of them, in IndexedDB, and
- *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), the new chat not written in yet in
- *  sessionStorage. The chats themselves are on the hosts. */
+ *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), and the new chats not made on their hosts
+ *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
+ *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
-export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
+export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -52,15 +53,27 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
+export const READ_PLACES = "sb-read-places-v1";
+/** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
+ *  (agents/page/host-term.ts). */
+export const HOST_TERMS = "sb-host-terms-v1";
+/** What's typed for the computers' notes and not saved, in the tab's storage: "<host>/<note>", or "new <host>" for a new
+ *  one (agents/memory/view.ts). */
+export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
  *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
+/** What each host's own window last showed (agents/page/host-facts.ts), by host: the browsers it's paired with, its
+ *  version. */
+export const HOST_FACTS = "sb-host-facts-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
- *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
-export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:";
+ *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
+ *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the page's name third in the JSON). */
+export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
@@ -93,17 +106,22 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
-  edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
+  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
+  const fresh = (v: any) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); };
+  edit(HOST_DRAFT, fresh, () => sessionStorage);
+  edit(HOST_NEW, fresh);
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
+  edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
+  edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
-  const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };
+  const unsaved = (place: string, path: unknown) => { try { const k = UNSAVED_PREFIX + JSON.stringify([place, path]); return Object.keys(sessionStorage).some((x) => x === k || x.startsWith(`${k.slice(0, -1)},`)); } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
   edit(HOME_TABS_KEY, (v) => {
     const tabs = Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [];
@@ -118,8 +136,12 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
+  // (…but what's kept of such text for after its tab is closed goes with a host forgotten too)
+  if (!tab) try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; from = JSON.parse(localStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) localStorage.removeItem(k); }
+  } catch {}
   if (host === undefined) try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; } catch {} if (at(p)) sessionStorage.removeItem(k); }
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; from = JSON.parse(sessionStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) sessionStorage.removeItem(k); }
   } catch {}
 }
 /** Where a sign-out tells this site's other tabs. */
@@ -130,7 +152,7 @@ export const FORGET_MARK = "sb-hosts-forget";
 export const OWNER_KEY = "sb-hosts-owner";
 /** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
  *  hosts were of ("" if not known). */
-const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
+export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
 type Leaving = { at: number; of: string };
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
  *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
@@ -141,7 +163,7 @@ export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
-type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
+type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
@@ -157,7 +179,7 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; li
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
-const links: Links = (g[KEY] ??= { open: new Set(), undo: [], epoch: 0, listening: false, words: [], outs: 0 });
+const links: Links = (g[KEY] ??= { open: new Set(), undo: [], undoNow: [], epoch: 0, listening: false, words: [], outs: 0 });
 
 /** Track an open (or opening) host connection: `close` ends it. Returns the untrack, for when it ends by itself. */
 export function trackLink(close: () => void): () => void {
@@ -167,8 +189,9 @@ export function trackLink(close: () => void): () => void {
 
 /** This tab wrote a host record, or made a device key: `undo` takes back that write, and no other, when another tab's
  *  sign-out is heard, for the write may have come after that tab forgot everything. (A tab that was asleep hears it
- *  late, when this browser may have paired anew: what's been kept since stays.) */
-export function undoOnForget(undo: () => unknown): void { links.undo.push(undo); }
+ *  late, when this browser may have paired anew: what's been kept since stays.) A moment later, as it may look at this
+ *  tab's view of the storage; `now`: it doesn't, so at once. */
+export function undoOnForget(undo: () => unknown, now = false): void { (now ? links.undoNow : links.undo).push(undo); }
 
 /** Bumped by every forget: a connection still getting ready (no socket yet, so not tracked) opens none, and a pairing
  *  under way keeps nothing. */
@@ -183,7 +206,8 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   if (why === "signed out") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
-  const undo = links.undo.splice(0).reverse();
+  const undo = links.undo.splice(0).reverse(), now = links.undoNow.splice(0);
+  if (heard) for (const f of now) { try { f(); } catch {} }
   if (heard && undo.length) setTimeout(() => { for (const f of undo) { try { f(); } catch {} } }, 1000);
   const all = [...links.open];
   links.open.clear();
@@ -269,8 +293,8 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
@@ -319,6 +343,9 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
 function leaving(): Leaving | null {
   try { const v = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "null"); return v && typeof v.at === "number" && typeof v.of === "string" ? v : null; } catch { return null; }
 }
+/** Whether a sign-out has begun in this browser, in any tab, and isn't known to be over: what the site says of who is
+ *  signed in is no answer to act on till it is (page/linux-may.ts). */
+export const signingOut = (): boolean => leaving() !== null;
 const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab

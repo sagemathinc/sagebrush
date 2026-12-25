@@ -50,7 +50,7 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   ok(new Set(all).size === all.length, "L-1: every label is distinct", all);
   const prefixed = all.flatMap((a) => all.filter((b) => a !== b && b.startsWith(a)).map((b) => `${a} < ${b}`));
   ok(prefixed.length === 0, "L-1: no label is a prefix of another (each is followed by its inputs)", prefixed);
-  ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v1$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1", all);
+  ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v[12]$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1, or .v2 for a second form", all);
   const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.epoch-commit.v1"];
   ok(chain.every((l) => all.includes(l)), "L-1: the key chain's three labels are in the same table (its recovery keys' come from site-recovery.mjs)");
   // (the design's own spellings, where it gives them)

@@ -14,6 +14,7 @@ import { fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
+import { placeAt, toPlace } from "./read-place";
 import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -34,7 +35,7 @@ type First = {
   /** New chat was clicked, maybe before the last click */
   news?: boolean;
   send: { chat: string; text: string } | null;
-  board?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
+  board?: boolean; memory?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
 };
 const F: First | null = typeof window === "undefined" ? null : ((window as unknown as { __sbFirst?: First }).__sbFirst ?? null);
@@ -49,6 +50,8 @@ export const blankAsks = () => (F && is("hosts-ask") && F.hosts.length ? F.askRo
 
 /** Board stays in the side panel as it was, while a board isn't read yet (page/board.ts asks). */
 export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask"));
+/** …and Memory, while it isn't known whose the hosts are (page/memory.ts asks). */
+export const memoryWaits = () => !!F?.memory && is("hosts-ask");
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
@@ -65,7 +68,7 @@ export function chatHeld() {
 let taking: Promise<unknown> | null = null;
 /** At the chat's very end (what's drawn in its place may be a pixel or two taller). */
 const atEnd = (l: HTMLElement) => l.scrollHeight - l.scrollTop - l.clientHeight <= 3;
-/** Whether the chat was drawn at its end, and the scroll it then had. */
+/** Whether the chat was drawn at its end or its place in this tab, and the scroll it then had. */
 let ended = false, scrolled = -1;
 /** The chat's drawn in the record's place, at the same scroll. */
 function takeChat() {
@@ -77,7 +80,10 @@ function takeChat() {
   renderThread();
   document.body.classList.remove("first-chat");
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
-  if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
+  if (now) placeAt(at!.dataset.was!, y - top);
+  // (left further up, and gone to its end since: its end; else where it was read in this tab (read-place.ts), or its end)
+  else if (end && was.length && F?.end === undefined) scrollToEnd(true);
+  else toPlace(state.current);
   ended = !now; scrolled = log.scrollTop;
 }
 export const NOT_SENT = "Your message wasn't sent: it's in the box.";
@@ -120,9 +126,7 @@ function place() {
   // (the box leaves out the blank lines at the ends)
   const off = c && editor.value.trim() && c.text.trim() === editor.value.trim() ? c.text.indexOf(editor.value) : -1;
   if (!c || off < 0) return;
-  editor.focusAt(c.a - off);
-  const f = editor.field;
-  if (f && c.b > c.a) f.setSelectionRange(f.selectionStart, Math.min(f.value.length, f.selectionStart + c.b - c.a));
+  editor.focusAt(c.a - off, c.b - off);
 }
 /** The words for a new chat asked for, till one is made and shown (with hosts it's asked where first; not made then, they
  *  wait for the next one); the new one they are in now; the chats there were before. */
@@ -235,7 +239,8 @@ const TAGS = new Set("DIV SPAN P B STRONG I EM CODE PRE UL OL LI BLOCKQUOTE H1 H
 /** What's drawn as a box of its size: pictures and formulas, whatever holds a file's text, a command or a request's
  *  details, and what isn't on first-paint.js's list. */
 const BOXES = "img, svg, canvas, video, iframe, input, select, textarea, progress, .math, .spinner, pre.in, pre.out, .diff, .att-body, .att-detail, .att-summary, .att-reason, details.tool > summary > code, details.told, .turn-error";
-const SKIP = ".copy-msg, .remember-msg, script, style, [hidden]";
+// (a message's own Copy and Remember have a line under it: they're in the record, so its place is there)
+const SKIP = ":not(.user) > .copy-msg, script, style, [hidden]";
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** (sizes as the browser has them: in 64ths) */
 const round = (n: number) => Math.round(n * 64) / 64;
@@ -338,7 +343,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
