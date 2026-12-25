@@ -12,9 +12,10 @@
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
 // Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
 // 0023, the token routes answer 503 and no socket is admitted. Sockets
-// are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
+// are limited per IP (an IPv6 address by its /64) by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
+import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
@@ -60,7 +61,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const id = url.searchParams.get("host") ?? "";
   if (!["host", "accept", "connect"].includes(leg) || !ID_RE.test(id)) return err(404, "not found");
   if (leg === "accept" && !PIPE_RE.test(url.searchParams.get("pipe") ?? "")) return err(404, "not found");
-  const ip = req.headers.get("cf-connecting-ip") ?? "?";
+  // (an IPv6 client by its /64, as one connection is given: it can use any address in it)
+  const ip = sourceOf(req.headers.get("cf-connecting-ip"));
   if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
   if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
   // (only headers set here reach the object: a client's own x-hr-* are never copied)
