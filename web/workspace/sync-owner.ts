@@ -804,6 +804,8 @@ export class SyncOwner {
       if (h && (m.gen < h.gen || (m.gen === h.gen && m.rev <= h.rev))) return;
       this.holder = { gen: m.gen, rev: m.rev, snapshot: m.snapshot };
       void this.checkLock();
+      // (the other tab's client moves the outbox and the scan watermark, and logs nothing by it: counted again)
+      void this.recount();
       this.changed();
     }
   }

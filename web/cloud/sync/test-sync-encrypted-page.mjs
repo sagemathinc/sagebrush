@@ -186,8 +186,8 @@ try {
     const t = await d.tab();
     const s0 = await seen(old), how = await set(t);
     await old.ev(`w.write("/typed.txt", "typed in the first tab, twice")`);
-    const both = (await t.until(synced, 20_000)) && (await old.until(synced, 20_000)), s = await seen(old);
-    ok(plain && how !== null && both, "3: the other tab sets the keys up, and both say synced, with no click in the first", { plain, how, s0, s });
+    const both = [await t.until(synced, 20_000), await old.until(synced, 20_000)], state = (b) => b.ev(`JSON.stringify([o.view().s, !!o.client])`), s = { both, other: await state(t), first: await state(old), ...(await seen(old)) };
+    ok(plain && how !== null && both.every(Boolean), "3: the other tab sets the keys up, and both say synced, with no click in the first", { plain, how, s, s0 });
     ok(!s.states.at(-1).startsWith("paused"), "3: the first isn't left paused", s.states);
     const want = { "/a.txt": "one", "/d/b.txt": "two", "/typed.txt": "typed in the first tab, twice" }, other = await d2(id, t, want);
     ok(same(other.files, want), "3: another browser has every file once, the first tab's edits too", other);

@@ -5170,6 +5170,11 @@ async function s5Tabs() {
   const o2 = W.SyncOwner.of(w2, { origin: location.origin });
   o2.start();
   check(await until(() => o2.view().from === "holder" && o2.view().s.state === "synced", 5000), "tabs: a follower opened after a steady second gets the holder's snapshot: " + J(o2.view()));
+  // (a change that waits, counted in both; sent by the holder, which logs nothing by it: the follower counts again)
+  await ctl("set", { set: { fakeOps: [{ code: "rate", detail: { message: "too many ops", retry_after: 1500 } }] } });
+  await w1.create("/waits.txt", { content: "waits" });
+  check(await until(() => o2.view().s.unsent === 1, 5000), "tabs: a change that waits: the follower says so: " + J(o2.view()));
+  check(await until(() => o1.view().s.state === "synced" && !o1.view().s.unsent && o2.view().s.state === "synced" && !o2.view().s.unsent, 10_000), "tabs: once it is sent, the follower says synced, with nothing not sent: " + J([o1.view(), o2.view()]));
   // (a flood of requests: the holder's state is one boolean; publications at most one a slot)
   const p0 = o1.stats.published, t0 = Date.now();
   const ch = new BroadcastChannel(`sagebrush-sync-status:${w1.ws.name}:${(await metaGet(w1.ws, "sync:current")).ns}`);
