@@ -251,9 +251,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
   //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
   //  measured + 64)
-  //  86,860 / 33,704: Dec 25, the references of a picture that isn't drawn, its structure read (engine/tikz-cites.mjs;
-  //  86,796 / 33,640 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 86860, gzip: 33704 },
+  //  92,115 / 35,569: Dec 25, the references of a picture that isn't drawn, its structure read (engine/tikz-cites.mjs;
+  //  92,051 / 35,505 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 92115, gzip: 35569 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)

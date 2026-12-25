@@ -800,6 +800,9 @@ section("references", () => {
       ["aa,ac,bb,bc", String.raw`\foreach\i in{a,b}{\foreach\j in{\i,c}{\node{\cite{\i\j}};}}`],
     ]) { const got = keys(D(pre + String.raw`\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}`)); if (got !== want) wrong.push([pic, got, want]); }
     check("references-not-drawn-as-pdflatex", !wrong.length, wrong);
+    // (loops over text, edges, matrices' rows and columns, trees, pics, code and choices, and random mixes of them)
+    const rows = JSON.parse(readFileSync(new URL("./tikz-cite-vectors.json", import.meta.url), "utf8")).rows, off1 = rows.map(([want, before, pic]) => [pic, keys(D(before + String.raw`\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}`)), want]).filter(([, got, want]) => got !== want);
+    check("references-as-pdflatex", rows.length > 200 && !off1.length, off1);
     let sd = 7; const rnd = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }, pick = (a) => a[Math.floor(rnd() * a.length)];
     const cite = () => "\\cite{" + pick([..."abcdef"]) + "}", name = () => pick(["l", "m"]), def = () => pick([name(), name(), "every node"]) + "/." + pick(["style", "append style"]) + "={" + pick(["draw", "red,label=below:{" + cite() + "}", "label=" + cite()]) + "}";
     const o = () => { const a = []; while (rnd() < 0.6) a.push(pick([name, name, def, () => "label={" + cite() + "}"])()); return a.length ? "[" + a.join() + "]" : ""; }, node = () => "\\node" + o() + " {" + pick(["A", cite()]) + "};";
