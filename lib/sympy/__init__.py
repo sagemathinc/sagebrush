@@ -3075,7 +3075,8 @@ def _positive_rational(e, kinds):
             return True
         if k == "pow":
             x = _frac(f.operands()[1])
-            return x is not None and x.denominator == 1 and rational(f.operands()[0])
+            # (a small power: the terms are multiplied out)
+            return x is not None and x.denominator == 1 and abs(x) <= 8 and rational(f.operands()[0])
         return k in ("add", "mul") and all(map(rational, f.operands()))
     return rational(e)
 
@@ -4122,7 +4123,8 @@ def _log_expanded(u, kinds):
             elif _positive(f, kinds):
                 out.append(one(f))
             elif _negative(f, kinds):
-                out.append(one(-f))
+                # (not taken apart again, as SymPy's: -cos(2) has the factor cos(2), negative too)
+                out.append(_elementary("log", -f, kinds))
                 rest.append(_E.SR(-1))
             else:
                 rest.append(f)
@@ -4331,7 +4333,7 @@ def _sub(e, old, new, kinds):
                 raise _subs_refused("of %s in %s (a Float exponent)" % (_show(old), _show(e)))
             p = a[0] / b[0]
             # (a power that isn't whole for a real exponent: exp(3*r).subs(exp(2*r), y) is y**(3/2))
-            if p.denominator == 1 or _root_sign(a[1], kinds) is not None:
+            if p.denominator == 1 or _root_sign(a[1], kinds) is not None and _bounded(a[1]):
                 return _power(new, _sr(p), {})
     elif k == "sym" and _kind(old) == "pow":
         # (SymPy's Symbol._eval_subs: the symbol as its first power, Y.subs(1/Y, Z) is 1/Z)
