@@ -267,6 +267,8 @@ export class PortableActor {
       this.db = db;
       db.run("PRAGMA journal_mode=WAL");
       db.run("PRAGMA synchronous=FULL");
+      // (what is deleted is overwritten with zeros in the file, not left in its free pages: a deleted notebook's words)
+      db.run("PRAGMA secure_delete=ON");
       db.run(`PRAGMA busy_timeout=${this.opts.busyTimeoutMs ?? 250}`);
       const journal = String((db.query("PRAGMA journal_mode").get() as Row).journal_mode);
       const synchronous = Number((db.query("PRAGMA synchronous").get() as Row).synchronous);
