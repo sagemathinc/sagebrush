@@ -62,6 +62,7 @@ export const FAMILIES = {
   ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
+  "link.": "P1", // the connection itself: a direct way in, beside the relay
   "chat.": "P2", // conversations, turns, steering
   "accounts.": "P2", // Claude/Codex subscriptions on the host
   "term.": "P2",

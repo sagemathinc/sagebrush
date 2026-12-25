@@ -1,5 +1,5 @@
-// How clients reach this host (P1): its keys (link/keys.ts), the relay link and the loopback way in, both carrying the
-// Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
+// How clients reach this host (P1): its keys (link/keys.ts), the relay link, the loopback way in and direct connections
+// (link/direct.ts), all carrying the Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
 //   - a connection's first call is hello (verbs/device.ts), and nothing else is read before it: at most helloBytes,
 //     within helloMs; a refused hello closes the connection;
 //   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
@@ -19,6 +19,7 @@ import { Beats, type Clocks } from "./beat.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
+import { startDirect, type DirectOptions } from "./link/direct.ts";
 import { startLoopback } from "./link/loopback.ts";
 import { pairingQuery } from "./link/pair-link.ts";
 import { relayLink } from "./link/relaylink.ts";
@@ -27,6 +28,7 @@ import { ERR } from "./protocol.ts";
 import { b64u } from "./relay/wire.ts";
 import { fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
 import { registerDeviceVerbs } from "./verbs/device.ts";
+import { registerLinkVerbs } from "./verbs/link.ts";
 import { CLIENT_KINDS, type CallContext, type ClientKind, type VerbTable } from "./verbs.ts";
 
 
@@ -36,6 +38,8 @@ export type TransportOptions = {
   host: { name: string };
   relay?: { url: string; token?: string };
   loopback?: { port: number; origins: string[] };
+  /** direct connections with the paired browsers; none: not taken */
+  direct?: Pick<DirectOptions, "mode" | "limits" | "nets" | "program">;
   log?: (s: string) => void;
   sessions?: Omit<SessionsOptions, "path" | "onChange">;
   connIdleMs?: number;
@@ -81,11 +85,12 @@ export function startTransport(o: TransportOptions) {
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
       try { o.onDeviceRemoved?.(e.key); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      direct?.removed(e.key);
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
   const beats = new Beats(o.clocks);
-  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats });
+  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats, direct: o.direct?.mode });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 
@@ -185,12 +190,15 @@ export function startTransport(o: TransportOptions) {
   // (loopback first: if its port is taken, the start fails before the host registers anywhere; and if the relay
   // link can't start, the listener is stopped again)
   const loop = o.loopback ? startLoopback({ keys, port: o.loopback.port, origins: o.loopback.origins, handlers, log }) : null;
+  // (it starts nothing until a paired browser offers one)
+  const direct = o.direct ? startDirect({ ...o.direct, keys, handlers, log }) : null;
+  if (direct) registerLinkVerbs(o.verbs, direct);
   let link: ReturnType<typeof relayLink> | null = null;
   try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
   catch (e) { loop?.stop(); throw e; }
 
   return {
-    keys, sessions, link,
+    keys, sessions, link, direct,
     loopbackPort: loop?.port,
     /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
     pairing() {
@@ -201,7 +209,7 @@ export function startTransport(o: TransportOptions) {
     notify,
     /** connections open now, paired or not */
     connections: () => states.size,
-    stop() { link?.stop(); loop?.stop(); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); },
+    stop() { link?.stop(); loop?.stop(); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); direct?.stop(); },
   };
 }
 export type Transport = ReturnType<typeof startTransport>;

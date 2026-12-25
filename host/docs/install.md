@@ -60,6 +60,7 @@ other things in it. Installs on the same folder at the same time run one after t
 | `--site URL` | the site whose Agents page the pairing link opens: `https://` and a host, no path (default https://sagebrush.space) |
 | `--origin O` | a page origin (`https://` and a host, no path) that may connect to the host over loopback; repeat it for several (default sagebrush.space's) |
 | `--port N` | the loopback port (default: one the host picks at its first start) |
+| `--direct on\|local\|off` | direct connections with your browsers, beside the relay ([link.md](link.md)): `on` (default); `local`, only over a network both are on; or `off` |
 | `--work W` | the folder the agents work in (default: your home folder) |
 | `--name-host N` | the host's name, as the page shows it (default: the computer's) |
 | `--dir D`, `--name N` | the host's own folder (new, empty, or a host's already; its `bin`, `versions` and `state` can't be links to other folders), and its service's name (for a second host on one computer) |
@@ -150,7 +151,7 @@ browser on that same computer. For a server, or any computer you use over ssh, e
 ## Installing again, over a host already there
 
 Run the same command again, with or without options at its end. What it had stays unless you give it again: `--relay`, `--site`,
-`--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--name` and the update URL. An empty value
+`--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--direct`, `--name` and the update URL. An empty value
 drops one: `--relay=`. If nothing changed, the running host isn't restarted; a new update URL is used from its next check
 on, without one either. Otherwise it restarts as for an upgrade (below): it takes no new messages and its running turns
 end first. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as

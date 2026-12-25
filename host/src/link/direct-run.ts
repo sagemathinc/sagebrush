@@ -1,0 +1,106 @@
+// The process that holds a host's direct connections (direct.ts starts it, `sagebrush-host direct-link`): WebRTC data
+// channels, by werift. A process of its own, for it reads what anybody on the network sends to its ports: one that
+// breaks ends direct connections, whose pages go back to the relay, and no agent. It's given no key and no secret, but it's
+// a process of the person's like any other, not shut in. All that passes through is encrypted for the host itself
+// (conn.ts), which decides who may do what.
+// It runs only while there's a connection or an attempt, and ends with the host. The host tells it on its standard input,
+// and it answers on its standard output, in frames (direct-pipe.ts), each about one connection:
+//   offer {side, stun}      → answer (its side) | ended
+//   data                    both ways (text: what a page sent that isn't the channel's)
+//   close [code, reason]    (said to the page, as {close: [code, reason]}: a data channel closes without a word)
+//                           → ended   (also as it breaks, or as the page closes it)
+import type { RTCDataChannel, RTCPeerConnection } from "werift";
+import { MAX_MESSAGE, sdpOf, sideOf, STUN, type Side } from "./direct-offer.ts";
+import { Frames, frame, KIND, Out } from "./direct-pipe.ts";
+
+/** Waiting to go to a page that doesn't take it: more than two of the largest texts, and it's closed. */
+const WAITING_MAX = 40 << 20;
+/** What a page may send of messages that aren't whole yet, past the window it was given (1 MB): a message has no end to
+ *  itself, and one that is too long is never waited for. */
+const PAST_WINDOW = 1 << 20;
+/** How long finding out its addresses may take; how long a last word gets to arrive. */
+const GATHER_MS = 1500, LAST_MS = 300;
+/** Errors nobody caught, after which it starts afresh. */
+const ERRORS_MAX = 50;
+
+export async function runDirect() {
+  // (its output is the host's: no library writes there)
+  for (const k of ["log", "info", "debug", "warn", "error", "trace"] as const) console[k] = () => {};
+  const { RTCPeerConnection } = await import("werift");
+  const all = new Map<number, { pc: RTCPeerConnection; dc?: RTCDataChannel }>();
+  const out = new Out(Bun.stdout.writer()), tell = (kind: number, n: number, body?: Uint8Array | string) => out.say(frame(kind, n, body));
+  const end = (n: number) => {
+    const p = all.get(n);
+    if (!p) return;
+    all.delete(n);
+    tell(KIND.ended, n);
+    void Promise.resolve().then(() => p.pc.close()).catch(() => {});
+  };
+  async function offer(n: number, side: Side, stun: boolean) {
+    // (without a server it would ask one of its own choosing, unless told not to)
+    const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: STUN }] : [], iceUseDefaultStunServer: false, iceStunGatherTimeout: GATHER_MS, maxMessageSize: MAX_MESSAGE });
+    const p: { pc: RTCPeerConnection; dc?: RTCDataChannel } = { pc };
+    all.set(n, p);
+    pc.connectionStateChange.subscribe((s: string) => { if (s === "failed" || s === "closed") end(n); });
+    pc.onDataChannel.subscribe((c) => {
+      // (one channel is all there is)
+      if (p.dc) { c.close(); return; }
+      p.dc = c;
+      c.onMessage.subscribe((m) => {
+        if (all.get(n) !== p) return;
+        // (as the other ways in: a message over the limit, or a host that can't take what comes, ends that connection)
+        if (m.length > MAX_MESSAGE) void close(n, 4413, "a message that is too large");
+        else if (out.waiting > WAITING_MAX) void close(n, 4413, "too much is waiting");
+        else if (typeof m === "string") tell(KIND.text, n, m.replace(/[^\x20-\x7e]/g, "?").slice(0, 100)); else tell(KIND.data, n, m);
+      });
+      c.stateChanged.subscribe((s: string) => { if (s === "closed" || s === "closing") end(n); });
+    });
+    await pc.setRemoteDescription({ type: "offer", sdp: sdpOf("offer", side) });
+    // (the library counts the room it has left with every piece that comes, below zero too; it may begin its count anew)
+    type Count = { advertisedRwnd: number };
+    const t = (pc as unknown as { sctpTransport?: { sctp: Count } }).sctpTransport;
+    if (!t) throw new Error("no data channel is offered");
+    const counted = (c: Count) => {
+      let room = c.advertisedRwnd;
+      return Object.defineProperty(c, "advertisedRwnd", { get: () => room, set: (v: number) => { room = v; if (v < -PAST_WINDOW) void close(n, 4413, "a message that is too large"); } });
+    };
+    let now = counted(t.sctp);
+    Object.defineProperty(t, "sctp", { get: () => now, set: (c: Count) => { now = counted(c); } });
+    const gathered = new Promise<void>((r) => { pc.iceGatheringStateChange.subscribe((s: string) => { if (s === "complete") r(); }); setTimeout(r, GATHER_MS + 500); });
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (pc.iceGatheringState !== "complete") await gathered;
+    if (all.get(n) === p) tell(KIND.answer, n, JSON.stringify(sideOf(pc.localDescription!.sdp)));
+  }
+  async function close(n: number, code: number, reason: string) {
+    const p = all.get(n);
+    if (!p) return;
+    all.delete(n);
+    try {
+      p.dc?.send(JSON.stringify({ close: [code, reason] }));
+      for (let i = 0; i < 20 && p.dc?.bufferedAmount; i++) await Bun.sleep(50);
+      await Bun.sleep(p.dc ? LAST_MS : 0);
+    } catch {}
+    tell(KIND.ended, n);
+    try { await p.pc.close(); } catch {}
+  }
+  const frames = new Frames([KIND.offer, KIND.close, KIND.data], ({ kind, n, body }) => {
+    if (kind === KIND.data) {
+      const c = all.get(n)?.dc;
+      if (!c) return;
+      if (c.bufferedAmount > WAITING_MAX) { void close(n, 4413, "too much is waiting"); return; }
+      try { c.send(Buffer.from(body.buffer, body.byteOffset, body.byteLength)); } catch { end(n); }
+      return;
+    }
+    const m = JSON.parse(new TextDecoder().decode(body));
+    if (kind === KIND.offer) offer(n, m.side, m.stun).catch(() => { if (!all.has(n)) tell(KIND.ended, n); end(n); });
+    else void close(n, m[0], m[1]);
+  });
+  process.stdin.on("data", (b: Buffer) => { try { frames.take(b); } catch { process.exit(1); } });
+  // (it goes with the host)
+  process.stdin.on("end", () => process.exit(0));
+  let errors = 0;
+  const odd = () => { if (++errors > ERRORS_MAX) process.exit(1); };
+  process.on("uncaughtException", odd);
+  process.on("unhandledRejection", odd);
+}
+if (import.meta.main) await runDirect();

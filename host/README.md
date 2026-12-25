@@ -109,7 +109,8 @@ encrypted:
 | `src/relay/address.ts` | a relay's base URL (its origin and the path it answers under: none for this relay, `/relay` for the hosted one on a site), and the routes joined onto it |
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
-| `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by any way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/link/direct.ts`, `direct-run.ts`, `direct-pipe.ts`, `direct-offer.ts`, `src/verbs/link.ts` | direct connections with a paired browser (WebRTC), offered over the relay with `link.offer`: whose, how many, to which addresses; the process that holds them, and how it's spoken to ([docs/link.md](docs/link.md)) |
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |

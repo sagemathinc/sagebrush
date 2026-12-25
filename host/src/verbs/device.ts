@@ -1,6 +1,7 @@
 // The verbs of pairing and devices (P1): hello, ping, device.add, device.remove, device.list. What each may do is in
 // sessions.ts; who is calling comes from the channel (ctx.conn.key, the device key), never from params.
 //   hello {protocol, client: {kind, name?}, code?}
+//       (the answer's `direct`: over the relay, that a direct connection may be offered: verbs/link.ts)
 //       the first call on a connection, and only then: the version (protocol.ts's negotiation), then the device key
 //       known, or paired with the host's one-time code. Refused: error NOT_ALLOWED with data {reason} (and, for a key
 //       the host doesn't know, data.fingerprint, so the device can show the person what to compare); the transport
@@ -12,6 +13,7 @@
 //   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended
 //   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...]}
 import type { Beats } from "../beat.ts";
+import type { DirectMode } from "../link/direct-offer.ts";
 import { ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
 import { CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
@@ -27,7 +29,7 @@ const by = (ctx: CallContext) => {
 };
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
-export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats }) {
+export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** it takes direct connections, and how */ direct?: DirectMode }) {
   t.register({
     name: "hello",
     params: (raw) => {
@@ -44,7 +46,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name });
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
-      return { protocol: v, host: d.host, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
+      return { ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
     },
   });
   t.register({ name: "ping", params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });

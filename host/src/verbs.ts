@@ -19,7 +19,7 @@ export type PeerKind = ClientKind | "host";
 export type ConnInfo = {
   /** the device's Noise static key, base64url: who the caller is, whichever way it came */
   key: string;
-  via: "relay" | "loopback";
+  via: "relay" | "loopback" | "direct";
   readonly paired: boolean;
   /** hello only: the connection is now this device's, at this protocol version */
   pair(kind: ClientKind, protocol: number): void;
