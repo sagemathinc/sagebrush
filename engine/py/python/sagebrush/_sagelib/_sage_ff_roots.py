@@ -266,7 +266,10 @@ def _IntegerMod_log(self, b=None, order=None, check=False):
             raise TypeError("log() requires a base")
         if n == 1:
             raise ArithmeticError()
-        b = K.multiplicative_generator()
+        try:
+            b = K.multiplicative_generator()
+        except ValueError:
+            raise ValueError("multiplicative group of this ring is not cyclic") from None
     if isinstance(b, FiniteFieldElement) and b._parent._p != n:
         b = _prime_field_constant(b)
     b = K(b)
