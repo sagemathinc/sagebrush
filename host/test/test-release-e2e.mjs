@@ -301,7 +301,7 @@ esac`);
   writeFileSync(join(sd, "linger"), "no\n");
   // (an agent whose "slow" turns last as long as the file \`hold\` is there)
   const agent = join(bin, "agent");
-  const plain = readFileSync(new URL("./stubs/claude", import.meta.url), "utf8"), SLOW = 'if (text.startsWith("slow")) await sleep(1500)';
+  const plain = readFileSync(new URL("./stubs/claude", import.meta.url), "utf8"), SLOW = 'if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500)';
   if (plain.split(SLOW).length !== 2) throw new Error("stubs/claude: its slow turn isn't written as this suite knows it");
   writeFileSync(agent, plain.replace(SLOW, `if (text.startsWith("slow")) while (existsSync(${JSON.stringify(hold)})) await sleep(50)`), { mode: 0o755 });
   const PATH = `${bin}:${process.env.PATH}`, unitF = unitPath("sagebrush-host", h), printed = [];
