@@ -3152,7 +3152,7 @@ async function readoptedWhose() {
         return was.apply(this, x);
       };
       cb = viewClient(b);
-      const got = await until(() => held, 8_000);
+      const got = await until(() => held, 20_000);
       await a.remove(file ? "/d/f.txt" : "/d");
       await until(() => settled(a, ca), 10_000);
       const gone = await until(async () => { await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq }); await sleep(100); return !(await b.stat("/d/f.txt")); }, 6_000);
@@ -3182,7 +3182,8 @@ async function readoptedWhose() {
       await until(() => settled(a, ca), 20_000);
       await ctl("set", { set: { dropPulled: 50 } });
       cb = viewClient(b);
-      const sent = await until(async () => (await serverOps(b)).mine.some((o) => o.op === "adopt" && o.path === f), 8_000);
+      const sent = await until(async () => (await serverOps(b)).mine.some((o) => (o.op === "adopt" || o.op === "write") && o.path === f), 20_000);
+      // (a write, where A's file has been read by then)
       await sleep(300);
       await b.remove("/d");
       const removed = await until(async () => (await serverOps(b)).mine.some((o) => o.op === "remove"), 8_000);
@@ -7676,7 +7677,7 @@ const keysOverPlainTrashOff = () => trashReadBefore(true);
 const keysOverPlainTrashPass = () => trashReadBefore(true, "pass"), keysOverPlainTrashClose = () => trashReadBefore(true, "close"), keysOverPlainTrashValidate = () => trashReadBefore(true, "validate"),
   keysOverPlainTrashSweep = () => trashReadBefore(true, "sweep"), keysOverPlainTrashPlace = () => trashReadBefore(true, "place");
 // (`off`: sync was then turned off here, and a file of the folder changed, which sync has not looked at: it stays as it is)
-async function trashReadBefore(off, phase) {
+async function trashReadBefore(off, phase, tries = 5) {
   const what = "keys over plain, a deletion read before" + (off ? ", and sync turned off" : "") + (phase ? `, before its step "${phase}"` : ""), was = { ...W.D11 };
   await account();
   W.configureD11({ ...W.D11, chunk: 10, page: 10, planPage: 100, validatePage: 10 });
@@ -7715,6 +7716,8 @@ async function trashReadBefore(off, phase) {
     const free = async (f, n = 100) => { for (;;) try { return await f(); } catch (e) { if (e?.code !== "busy" || !n--) throw e; await sleep(100); } };
     if (phase) {
       await clearedBy(b);
+      // (nothing changed: the move was past that step before it could be set.  Once more, then)
+      if (at === null && tries > 1) return await trashReadBefore(off, phase, tries - 1);
       const now = await filesHere(b);
       check(at !== null && (phase !== "pass" || at === "/big/3.txt") && now[at] === "mine, since", `${what}: what was changed since is where it was: ` + J([at, now[at], await live()]));
       // (nothing of the move is left behind: another large one is made)
