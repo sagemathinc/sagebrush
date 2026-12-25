@@ -8512,7 +8512,7 @@ async function sealedRebuild() {
     await wa.create("/r2.txt", { content: "refused once" });
     await wa.mkdir("/r3");
     const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
-    await ctl("refuseSealed", { dseq: next + 1, code: "missing" });
+    await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
     await ctl("log", { reset: true });
     // (its download asked for before the rebuild, and put off until after it)
     await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 429, body: { error: "rate", retry_after: 3000 }, times: 1 }] } });
@@ -8814,7 +8814,7 @@ async function sealedBytesGone() {
     check((await isBytes(wa, "/twice.bin", three)) && (await wa.stat("/lost.bin")).sha256 === (await shaOf(lost)) && (await isBytes(wb, "/lost.bin", one)), `${t}: the file stays as it is here, and the version before it there`);
     const said = await refusalsSaid(wa, ns, /lost\.bin/);
     check((await isBytes(wa, "/grew.bin", grew)) && (await isBytes(wb, "/grew.bin", one)) && said.rows.filter((r) => /^\/grew\.bin: too large to sync yet/.test(r)).length === 1, `${t}: one whose newer version is too large stays, said so: ` + J([(await BYTES(wa, "/grew.bin"))?.slice(0, 2), (await BYTES(wb, "/grew.bin"))?.slice(0, 2), (await wa.stat("/grew.bin")).size, (await wa.list("/")).map((e) => e.path), said.rows]));
-    check(said.rows.filter((r) => /^\/(lost|again)\.bin: this version's contents couldn't be read here/.test(r)).length === 2 && !said.rows.some((r) => /^\/(lost|again)\.bin: missing/.test(r)), `${t}: the panel says so of both: ` + J(said.rows));
+    check(said.rows.filter((r) => /^\/(lost|again)\.bin: this version's contents couldn't be read here, or the server didn't take them/.test(r)).length === 2 && !said.rows.some((r) => /^\/(lost|again)\.bin: missing/.test(r)), `${t}: the panel says so of both: ` + J(said.rows));
     const row = (await all(wa.ws, "syncLedger")).find((r) => r.lseq === grewSeq);
     check(row?.s === "refused" && row.code === "too_large", `${t}: …never sent itself: ` + J(row));
     await wa.write("/again.bin", lost2);
@@ -9536,7 +9536,9 @@ async function sealedHaltedGoOn() {
   const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed halt, going on";
   let a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb));
   await f.provider.chain(true);
-  const owner = W.SyncOwner.of(wa), view = owner.view, el = document.body.appendChild(document.createElement("div"));
+  // (the page's own owner starts nothing here: the clients are the test's)
+  const owner = W.SyncOwner.of(wa), { view, nudge } = owner, el = document.body.appendChild(document.createElement("div"));
+  owner.nudge = () => {};
   owner.view = () => ({ from: "own", s: a.status });
   let s = null;
   // (the server's own answers; its status with the plan's storage, as the account's server gives it)
@@ -9596,9 +9598,83 @@ async function sealedHaltedGoOn() {
     await ctl("set", { set: { serverNotices: false, tamperIndexField: null, tamperFor: null } });
     s?.dispose();
     el.remove();
-    owner.view = view;
+    Object.assign(owner, { view, nudge });
     await stop(a);
     await stop(b);
+  }
+}
+
+async function sealedPutAnswers() {
+  // (a blob the server said it has and then lacks: put there again, nothing said; a PUT it doesn't take as it came (400): sent
+  // again after a wait, and after three the file is said not to have been sent, never too large; what stays here is said
+  // beside "Synced")
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed, what a PUT answers", was = W.CLIENT.backoff;
+  await f.provider.chain(true);
+  W.CLIENT.backoff = { ...was, min: 50 };
+  const a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb)), put = (o) => ctl("set", { set: { fakeHttp: o ? [{ method: "PUT", path: "/api/sync/v1/blob/", ...o }] : [] } });
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    const said = async () => ((await metaGet(wa.ws, `sync:${nsOf(a)}:refused`)) ?? []).map((r) => [r.path, r.code]);
+    const one = bytes(3000, 71), two = bytes(3000, 72), three = bytes(3000, 73);
+    await put({ status: 200, body: { have: true }, times: 1 });
+    await wa.create("/lacks.bin", { content: one });
+    check(await until(() => isBytes(wb, "/lacks.bin", one), 15_000) && a.stats.rebuildPasses === 1 && J(await said()) === "[]", `${t}, lacking it after all: put again, and synced: ` + J([a.stats.rebuildPasses, await said(), a.status]));
+    await until(() => settled(wa, a));
+    await put({ status: 400, body: { error: "invalid" }, times: 2 });
+    await wa.create("/twice.bin", { content: two });
+    check(await until(() => isBytes(wb, "/twice.bin", two), 15_000) && a.stats.rebuildPasses === 1 && J(await said()) === "[]", `${t}, 400 twice: sent again: ` + J([a.stats.rebuildPasses, await said(), a.status]));
+    await until(() => settled(wa, a));
+    await put({ status: 400, body: { error: "invalid" }, times: 3 });
+    await wa.create("/never.bin", { content: three });
+    check(await until(async () => J(await said()) === '[["/never.bin","not_sent"]]' && (await settled(wa, a)), 15_000), `${t}, 400 each time: said not to have been sent: ` + J([await said(), a.status]));
+    check(J(a.status.stays) === '{"n":1,"large":0}' && /^Synced, 1 file not \(not sent\)/.test(W.foot(a.status)), `${t}: not plainly "Synced": ` + J([a.status, W.foot(a.status)]));
+    check(W.foot({ state: "synced", stays: { n: 1, large: 1 } }) === "Synced, 1 file not (too large)" && W.foot({ state: "synced", stays: { n: 2, large: 1 } }) === "Synced, 2 files not" && W.foot({ state: "synced" }) === "Synced", `${t}: …nor with one too large`);
+    await put(null);
+    await wa.write("/never.bin", bytes(3000, 74));
+    check(await until(async () => J(await said()) === "[]" && (await settled(wa, a)) && a.status.stays === undefined, 15_000), `${t}: …and plainly, once it is saved again: ` + J([await said(), a.status]));
+  } finally {
+    W.CLIENT.backoff = was;
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedOtherAnswers() {
+  // (a server that keeps answering for another envelope than the one sent: rebuilt at once, then after longer waits, then
+  // no more that day, said; its answers right again, nothing waits)
+  const f = await sealedFixture(await account()), w = await fresh(), was = W.CLIENT.backoff, other = { ...W.OTHER_OP }, t = "sealed, answered for another op";
+  W.CLIENT.backoff = { ...was, min: 200, jitter: 0 };
+  W.OTHER_OP.most = 4;
+  let c = viewClient(w, sealedWith(f));
+  try {
+    check(await until(() => settled(w, c)), `${t}: synced`);
+    await ctl("set", { set: { tamperAckHash: 1000 } });
+    const at = [];
+    for (let i = 1; i <= 4; i++) {
+      const t0 = Date.now();
+      await w.mkdir(`/o${i}`);
+      if (i < 4) {
+        check(await until(async () => c.stats.rebuildPasses === i && (await settled(w, c)), 15_000), `${t}, ${i}: rebuilt: ` + J([c.stats.rebuildPasses, c.status]));
+        at.push(Date.now() - t0);
+      }
+    }
+    check(at[1] >= 400 && at[2] >= 800, `${t}: after longer and longer waits: ` + J(at));
+    check(await until(() => /tries again tomorrow/.test(c.status.reason ?? ""), 5000), `${t}: then said, and left: ` + J(c.status));
+    await sleep(1500);
+    check(c.stats.rebuildPasses === 3 && c.status.state === "paused", `${t}: …no rebuild after another: ` + J([c.stats.rebuildPasses, c.status]));
+    await stop(c);
+    await ctl("set", { set: { tamperAckHash: 0 } });
+    await rawDelRetries(w, nsOf(c) ?? (await metaGet(w.ws, "sync:current")).ns);
+    c = viewClient(w, sealedWith(f));
+    await w.mkdir("/fine");
+    check(await until(async () => (await settled(w, c)) && (await metaGet(w.ws, `sync:${nsOf(c)}:retry:diverged`)) === undefined, 15_000), `${t}: its answers right again: ` + J(c.status));
+  } finally {
+    W.CLIENT.backoff = was;
+    Object.assign(W.OTHER_OP, other);
+    await ctl("set", { set: { tamperAckHash: 0 } });
+    await stop(c);
   }
 }
 
@@ -10347,6 +10423,8 @@ const CASES = {
   sealedRefusedMoved,
   sealedOldAddresses,
   sealedLargeSaved,
+  sealedPutAnswers,
+  sealedOtherAnswers,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)

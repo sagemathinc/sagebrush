@@ -607,7 +607,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
 
 /** The Files sidebar's sync line ("" hides it): the foot's words while sync is on (with the notebooks', `nb`: readNotebooks); once sync was used here and is
  * off, "Sync off" (and why: "Sync off: your synced data was deleted"); never used here, nothing. */
-export function sidebarLine(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; full?: boolean }, now = Date.now(), nb?: Notebooks): string {
+export function sidebarLine(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now = Date.now(), nb?: Notebooks): string {
   if (s.state !== "off") return foot(s, now, 0, nb);
   // (sync on here but not running now: what hasn't gone up is said, never nothing)
   if (hasUnsent(s)) return unsentWords(s);
@@ -626,7 +626,7 @@ export type Notebooks = { waiting: number; stopped: number; unknown?: boolean };
 /** The foot's words for a snapshot (r2 §2.3); while sync is on, the notebooks' (`nb`: edits waiting, said while
  * offline or syncing, and those that can't sync), and how many changes the server refused that nobody has looked at
  * yet, pointing to their list (the panel's "changes the server refused", below the foot). */
-export function foot(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; full?: boolean }, now = Date.now(), refused = 0, nb?: Notebooks): string {
+export function foot(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now = Date.now(), refused = 0, nb?: Notebooks): string {
   let base = footOf(s, now, nb);
   if (s.state === "off" || base === "Sync off") return base;
   const k = nb?.stopped ?? 0;
@@ -650,14 +650,19 @@ export function unsentWords(s: { unsent?: number; unsentMore?: boolean }): strin
   if (s.unsentMore && u === 0) return "some changes not sent";
   return s.unsentMore ? `${u.toLocaleString("en-US")} or more changes not sent` : `${u.toLocaleString("en-US")} change${u === 1 ? "" : "s"} not sent`;
 }
-function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; full?: boolean }, now: number, nb?: Notebooks): string {
+function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now: number, nb?: Notebooks): string {
   // (what hasn't gone up: the client's waiting records, or this browser's count of changes not sent, the larger)
   const u = s.unsent ?? 0, n = Math.max(s.waiting ?? 0, u);
   const notSent = hasUnsent(s) ? ` · ${unsentWords(s)}` : "";
   if (s.full) return "too many changes waiting to sync";
   switch (s.state) {
     // (never "Synced" while a change of this browser hasn't gone up)
-    case "synced": return hasUnsent(s) ? unsentWords(s) : s.lastSynced ? `Synced · ${ago(now - s.lastSynced)}` : "Synced";
+    case "synced": {
+      if (hasUnsent(s)) return unsentWords(s);
+      // (nor plainly while a file's version stays in this browser)
+      const k = s.stays, not = k?.n ? `, ${k.n} file${k.n === 1 ? "" : "s"} not${k.large === k.n ? " (too large)" : k.large ? "" : " (not sent)"}` : "";
+      return `Synced${not}${s.lastSynced ? ` · ${ago(now - s.lastSynced)}` : ""}`;
+    }
     case "syncing": return `Syncing ${waitingWords(n, nb)}`.trimEnd() + "…";
     case "offline": return `Offline: ${waitingWords(n, nb) || `${n} changes`} wait`;
     case "paused": return `Paused: ${s.reason ?? "waiting"}${notSent}`;
@@ -709,7 +714,7 @@ export function raiseSeen(db: IDBDatabase, ns: string, n: number): Promise<void>
 /** Why a change didn't sync, in the panel's list: a file's version that stays in this browser said in words. */
 function refusalWords(r: Refusal): string {
   if (r.id !== undefined && r.code === "too_large") return `too large to sync yet${r.limit ? ` (files of up to ${fmt(r.limit)} sync)` : ""}. It stays in this browser; your other devices keep the version before it, if there was one`;
-  if (r.id !== undefined && r.code === "not_sent") return "this version's contents couldn't be read here to be sent. Save the file again to sync it; your other devices keep the version before it, if there was one";
+  if (r.id !== undefined && r.code === "not_sent") return "this version's contents couldn't be read here, or the server didn't take them. Save the file again to sync it; your other devices keep the version before it, if there was one";
   return r.code;
 }
 /** How many of `refused` came after the seen mark `seen` (the n of the newest shown when the list was last opened).

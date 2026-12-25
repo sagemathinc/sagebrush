@@ -31,7 +31,7 @@
 //   or state, or the person's resume().
 import { COPIES, LEGACY_MAX, type Workspace } from "./api";
 import { inTx, req } from "./db";
-import { Outbox, Fenced, switchTo, renewLease, sender, obligate, noteRefused, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
+import { Outbox, Fenced, switchTo, renewLease, sender, obligate, noteRefused, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Stays, type Unsent, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
@@ -121,7 +121,7 @@ export const realClock: Clock = {
 };
 
 /** The kinds of work with a retry timer each (L3). */
-export type Work = "ops" | "index" | "check" | "upload" | "url" | "fetch" | "enable" | "connect" | "rebuilt";
+export type Work = "ops" | "index" | "check" | "upload" | "url" | "fetch" | "enable" | "connect" | "rebuilt" | "diverged";
 /** A retry timer: when it ends, its step; `server` when the server set it (retry_after), which a network coming back
  * never cuts short. */
 type Timer = { at: number; n: number; server?: true };
@@ -159,6 +159,8 @@ export type SyncStatus = {
   /** when a timer or pause ends */
   resumesAt?: number;
   lastSynced?: number;
+  /** (synced) the files that aren't: their version stays here */
+  stays?: Stays;
   /** (step 5) the outbox stopped at its bound: "too many changes waiting to sync" (C1) */
   full?: boolean;
   /** (syncReady) the refresh() tokens answered, newest last (at most READY.tokens): for each, a pull asked after it
@@ -224,6 +226,9 @@ const key = (ns: string, what: string) => `sync:${ns}:${what}`;
  */
 const DOCS_UNDER_HALT: ReadonlySet<string> = new Set(["sealed-halt", "sealed-log-full"]);
 /** The halts at an op of the log this device can't accept: no page is read under them, a rebuild's neither. */
+/** The server's answers for another op than the one sent: how many in a row until it is asked only once a day (tests set it). */
+export const OTHER_OP = { most: 8, restMs: 24 * 3_600_000 };
+const REFUSED_PUTS = 3;
 const LOG_HALTS: ReadonlySet<string> = new Set(["sealed-halt", "sealed-unverified"]);
 const mismatchKey = (ns: string, dseq: number) => key(ns, "mismatch:" + String(dseq).padStart(16, "0"));
 /** (e2e PR 3b-2) the copies a sealed upload or download holds at once, by its size: the bytes, the sealing's or the
@@ -278,6 +283,8 @@ type Conn = {
   halted?: string;
   /** (step 5) the outbox stopped at its bound when last looked at */
   full?: boolean;
+  /** the files whose version stays here, when last looked at */
+  stays?: Stays;
   /** a first sync's or a rebuild's journal still has something to send, when last looked at */
   draining?: boolean;
   /** a page of the log is being applied, or its end hasn't come yet */
@@ -739,6 +746,8 @@ export class SyncClient {
   /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
   /** the addresses a blob was put at again after the server, which had said it holds it, refused an op for its lack */
   private putAgain = new Set<string>();
+  /** how often in a row a blob's PUT was answered 400, by its path */
+  private badPuts = new Map<string, number>();
   private aheadNs: string | null = null;
   /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
    * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
@@ -1230,8 +1239,7 @@ export class SyncClient {
           await c.ob.confirmed(ok, echoed, seqs);
         } catch (e) {
           if (!(e instanceof SealedMismatch)) throw e;
-          await this.halt(c, "diverged", e.message);
-          return;
+          return this.otherOp(c, e.message);
         }
       }
     }
@@ -1424,15 +1432,13 @@ export class SyncClient {
     for (const d of results) if (isNat(d?.dseq) && !("undecided" in d)) c.serverNext = Math.max(c.serverNext ?? 1, d.dseq + 1);
     // (a sealed file op refused for its blob, which couldn't be sent (sealedBlobsFor): its version stays here, not sent
     // again as it is.  Its bytes, if they were gone, looked for again when the file is next saved)
-    const unsent = new Map<number, "large" | "gone">(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
-    // (one the server had said it holds: put there again by the rebuild its refusal begins, once a page)
-    const again = new Set<number>();
+    const unsent = new Map<number, Unsent>(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
     if (lost.length) for (const [dseq, s] of await c.ob.sealed(lost)) if (s.adds.length === 1) {
       const at = s.adds[0], op = p.recs.find((r) => r.dseq === dseq)?.op.op;
-      if (c.have.delete(at) && !this.putAgain.has(at)) {
-        this.putAgain.add(at);
-        again.add(dseq);
-      } else if (op === "create" || op === "write" || op === "adopt") unsent.set(dseq, c.final.has(at) ? "large" : "gone");
+      // (one the server had said it holds: sent again, bytes and all, once a page)
+      const lost = c.have.delete(at) && !this.putAgain.has(at);
+      if (lost) this.putAgain.add(at);
+      if (op === "create" || op === "write" || op === "adopt") unsent.set(dseq, lost ? "lost" : c.final.has(at) ? "large" : "gone");
       c.gone.delete(at);
     }
     let stay: Map<number, "stays" | "newer">;
@@ -1440,9 +1446,9 @@ export class SyncClient {
       stay = await c.ob.acked(results, unsent);
     } catch (e) {
       if (!(e instanceof SealedMismatch)) throw e;
-      await this.halt(c, "diverged", e.message);
-      return;
+      return this.otherOp(c, e.message);
     }
+    if (this.opts.e2e && results.some((d) => "seq" in d)) await this.timerOk(c.ns, "diverged");
     // (undecided ones, after a refusal in their message: sealed again, from the lowest, once nothing is in flight)
     if (results.some((d) => "undecided" in d)) c.resync = true;
     await this.timerOk(c.ns, "ops");
@@ -1451,8 +1457,8 @@ export class SyncClient {
     if (refused.length) {
       // (a refusal is final: the record is gone; the index is rebuilt from the server's log and what is queued, step 4)
       const at = this.clock.now();
-      // (an earlier version's bytes gone, a newer one going up, or its own once more: nothing for the person to do)
-      const add = refused.filter((d) => stay.get(d.dseq) !== "newer" && !again.has(d.dseq)).map((d) => {
+      // (an earlier version's bytes gone, a newer one, or itself once more, going up: nothing for the person to do)
+      const add = refused.filter((d) => stay.get(d.dseq) !== "newer").map((d) => {
         const r = byDseq.get(d.dseq), why = unsent.get(d.dseq), limit = c.ob.over(r?.op.size ?? 0);
         return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { ...(stay.has(d.dseq) ? { id: r.id } : {}), ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
       });
@@ -1632,6 +1638,12 @@ export class SyncClient {
         // (the refusal limit, already found unliftable on this server for this very obligation: halted, no rebuild)
         const un = await this.metaGet<{ n: number }>(key(c.ns, "resetUnsupported"));
         if (ob.why === "invalid" && un?.n === ob.n) return this.haltUnsupported(c);
+        const left = ob.why === "diverged" ? this.left(c.ns, "diverged") : 0;
+        if (left > 0) {
+          const at = this.clock.now() + left;
+          this.wake(c, "diverged", at, () => this.kick());
+          return this.showWaiting(c, (await c.ob.status()).count, at);
+        }
         c.rebuilding = true;
       }
     }
@@ -1643,6 +1655,7 @@ export class SyncClient {
     }
     const st0 = await c.ob.status();
     c.full = !!st0.full;
+    c.stays = st0.stays;
     c.draining = st0.journal;
     if (!c.writable || c.halted) {
       this.showWaiting(c, st0.count);
@@ -1687,7 +1700,7 @@ export class SyncClient {
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
         if (this.conn !== c) return;
-        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
+        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now(), ...(st.stays ? { stays: st.stays } : {}) });
         else this.showWaiting(c, st.count);
         return;
       }
@@ -1775,10 +1788,12 @@ export class SyncClient {
     if (c.halted === "stuck") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's queue can't continue here: Delete my synced data to start again" });
     if (c.rebuilding) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "rebuilding sync", stuck: true });
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
+    if (c.halted === "diverged" && (this.timers.get("diverged")?.n ?? 0) >= OTHER_OP.most) return this.say({ state: "paused", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), reason: "the server keeps answering for other changes than this device's. Your files here are safe. Sync tries again tomorrow" });
     if (c.halted) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.halted === "diverged" ? "this device's changes need a rebuild" : "the server asks for a rebuild" });
     if (this.paused) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "storage full", ...(this.paused.until ? { resumesAt: this.paused.until } : {}) });
     const busy = count > 0 || c.draining || this.unread(c);
-    this.say({ state: busy ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(busy ? {} : { lastSynced: this.clock.now() }), ...(c.full ? { full: true } : {}) });
+    const stays = c.stays;
+    this.say({ state: busy ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(busy ? {} : { lastSynced: this.clock.now(), ...(stays ? { stays } : {}) }), ...(c.full ? { full: true } : {}) });
   }
 
   // ---- blobs (§5.4, L2, L4)
@@ -1989,7 +2004,18 @@ export class SyncClient {
           await this.timerOk(c.ns, "upload");
           return "have";
         }
-        if (res.status === 413 || res.status === 400) return "final";
+        if (res.status === 413) return "final";
+        // (not taken as it came: sent again later, and after REFUSED_PUTS times the file is said not to have been sent)
+        if (res.status === 400) {
+          const at = path, n = (this.badPuts.get(at) ?? 0) + 1;
+          if (n < REFUSED_PUTS) {
+            this.badPuts.set(at, n);
+            this.wake(c, "upload", await this.timerFail(c.ns, "upload", res.retryAfter), () => this.kick());
+            return "wait";
+          }
+          this.badPuts.delete(at);
+          return "gone";
+        }
         if (res.status === 507) {
           this.paused = { why: "storage_full", at: this.clock.now(), generation: c.generation, state: "active", ...(res.retryAfter !== undefined ? { until: this.clock.now() + res.retryAfter } : {}) };
           await this.metaPut(key(c.ns, "paused"), this.paused);
@@ -2750,6 +2776,15 @@ export class SyncClient {
     if ((await c.ob.addReleases(due)) !== null) this.kick();
   }
 
+  /** The server answers for another op than the one this device sealed: a rebuild, at once the first time, then after longer
+   * and longer waits, and after OTHER_OP.most in a row (none of its answers right between them) once a day. */
+  private async otherOp(c: Conn, detail: string) {
+    const n = (this.timers.get("diverged")?.n ?? 0) + 1;
+    await this.timerFail(c.ns, "diverged", n === 1 ? 0 : n >= OTHER_OP.most ? OTHER_OP.restMs : undefined);
+    await this.halt(c, "diverged", detail);
+    // (the rebuild, or its wait, begins in drain(): now, not at whatever wakes the sender next)
+    this.kick();
+  }
   private async halt(c: Conn, why: "invalid" | "diverged", detail: string) {
     c.halted = why;
     // (tests: between the halt, in memory, and its flag's write: the window a crash can fall in)

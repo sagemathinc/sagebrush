@@ -71,6 +71,11 @@ export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== u
  * takes `bytes` past it (the hardening review's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
  * (shown: status()). */
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
+/** Why a refused record's bytes weren't at the server: too large, or gone here; or the server lost them (`lost`): they, or
+ * what the file is by then, go up once more. */
+export type Unsent = "large" | "gone" | "lost";
+/** How many files have a version that stays here, and how many of them for it is too large. */
+export type Stays = { n: number; large: number };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
 
 const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "again" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
@@ -324,14 +329,16 @@ export class Outbox {
   /** The watermark, the next dseq, and the outbox's totals, with `full` when a scan last stopped at a bound (and
    * nothing has gone on since): what the foot and the Sync panel show ("too many changes waiting to sync", §5),
    * so a full outbox is never a silent stall (the coordinator's (3)).  Readable under any lease. */
-  async status(): Promise<{ scanned: number | undefined; nextDseq: number; journal: boolean } & Totals> {
+  async status(): Promise<{ scanned: number | undefined; nextDseq: number; journal: boolean; stays?: Stays } & Totals> {
     return inTx(this.w.ws, "meta", "readonly", async (tx) => {
       const meta = tx.objectStore("meta");
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const nextDseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       // (`journal`: a first sync's or a rebuild's journal is still being sent)
-      return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...t };
+      // (`stays`: the files whose version stays here, NsState.stays, as the panel lists them)
+      const list = ((await req(meta.get(`sync:${this.ns}:refused`))) as Refusal[] | undefined)?.filter((r) => r.id !== undefined) ?? [];
+      return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...(list.length ? { stays: { n: list.length, large: list.filter((r) => r.code === STAYS_CODE.large).length } } : {}), ...t };
     });
   }
 
@@ -1060,7 +1067,7 @@ export class Outbox {
    * (decided before) is passed over.  `unsent`: the refused records whose file's bytes couldn't be sent, and why;
    * returns what becomes of them: the version is still the file's newest here, and so "stays" (NsState.stays), or a "newer"
    * one is to go up. */
-  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, "large" | "gone"> = new Map()): Promise<Map<number, "stays" | "newer">> {
+  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, Unsent> = new Map()): Promise<Map<number, "stays" | "newer">> {
     const stay = new Map<number, "stays" | "newer">();
     await inTx(this.w.ws, ["outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
@@ -1366,9 +1373,16 @@ export class Outbox {
     for (const r of recs) if (r.accepted === undefined) meta.delete(sealedKey(this.ns, r.dseq));
   }
 
+  /** File `id`'s present version to go up as a record of its own (scanPage), made from `base`. */
+  private async successor(tx: IDBTransaction, id: string, st: NsState, base: string | undefined) {
+    st.successor = base !== undefined ? { base } : {};
+    const meta = tx.objectStore("meta"), k = key(this.ns, "successors");
+    const list = ((await req(meta.get(k))) as string[] | undefined) ?? [];
+    if (!list.includes(id)) meta.put([...list, id], k);
+  }
   // (a record's decision, for its identity's pending state and its pin, in the deciding transaction: C2.  Of one refused for
   // its bytes couldn't be sent (`unsent`): whether its version stays here, or a newer one of the file is to go up)
-  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: "large" | "gone"): Promise<"stays" | "newer" | undefined> {
+  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: Unsent): Promise<"stays" | "newer" | undefined> {
     const p = await pendingOf(tx, r.id), st: NsState = { ...stateOf(p, this.ns) };
     const mine = st.allocated?.dseq === r.dseq;
     const sha = r.op.sha256;
@@ -1397,7 +1411,8 @@ export class Outbox {
         else if (!st.held && !st.successor) {
           st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
           // (its bytes couldn't be sent, and it is the newest here: not tried again as it is)
-          if (unsent && mine) st.stays = { sha256: sha, why: unsent };
+          if (unsent === "lost" && mine) await this.successor(tx, r.id, st, base);
+          else if (unsent && unsent !== "lost" && mine) st.stays = { sha256: sha, why: unsent };
         }
       }
     }
@@ -1406,10 +1421,7 @@ export class Outbox {
     if (st.held && mine) {
       const base = how === "refused" ? r.op.base : sha;
       st.held = false;
-      st.successor = base !== undefined ? { base } : {};
-      const meta = tx.objectStore("meta"), k = key(this.ns, "successors");
-      const list = ((await req(meta.get(k))) as string[] | undefined) ?? [];
-      if (!list.includes(r.id)) meta.put([...list, r.id], k);
+      await this.successor(tx, r.id, st, base);
     }
     putPending(tx, p, this.ns, st, scanned);
     if (unsent === undefined) return undefined;
