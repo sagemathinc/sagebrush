@@ -242,17 +242,22 @@ def filter2_(h, X, shape=None):
 
 # ------------------------------------------------------------------ gradient, del2
 
-def _in_range(x):
-    """coordinates x next to the largest double scaled down, so that their differences stay in the range, with the power
-    of 2 they are scaled by; others as they are, with 1.0"""
-    if x.size and max(np.max(np.abs(x.real)), np.max(np.abs(x.imag))) > 2.0 ** 940:
-        return x * 2.0 ** -60, 2.0 ** -60
-    return x, 1.0
+def _off(x, *parts):
+    """where a step between finite coordinates (each of parts) passed the largest double"""
+    out = False
+    if all(np.isfinite(h).all() for h, *_ in parts):
+        return out
+    for h, *ends in parts:
+        out = out | ~np.isfinite(h)
+        for i in ends:
+            out = out & np.isfinite(x[i])
+    return out
 
 
 def _spacing(args, axes, shape):
-    """each axis's coordinates, with the power of 2 they are scaled by, from gradient's and del2's spacing arguments:
-    none (1), one for every axis, or one per axis (x's first: dimension 2)"""
+    """each axis's coordinates, with the power of 2 they are scaled by (not 1 for a single spacing next to the largest
+    double), from gradient's and del2's spacing arguments: none (1), one for every axis, or one per axis (x's first:
+    dimension 2)"""
     if len(args) not in (0, 1, len(axes)):
         raise _err("Invalid inputs: the number of spacing values must be 1 or the number of dimensions.")
     out = []
@@ -264,11 +269,11 @@ def _spacing(args, axes, shape):
             raise _err("Spacing values must be numeric.")
         if np.iscomplexobj(H) and not np.any(H.imag):
             H = H.real  # (complex(2, 0) as 2: complex arithmetic would make NaN of an infinite difference)
-        H, s = _in_range(H)
         if H.size == 1:
-            out.append((np.arange(n, dtype=np.float64) * H[0], s))
+            s = 2.0 ** -60 if max(abs(H.real[0]), abs(H.imag[0])) > 2.0 ** 940 else 1.0
+            out.append((np.arange(n, dtype=np.float64) * (H[0] * s if s != 1.0 else H[0]), s))
         elif H.size == n:
-            out.append((H, s))
+            out.append((H, 1.0))
         else:
             raise _err("The length of a spacing vector must match the size of F in its dimension.")
     return out
@@ -290,10 +295,14 @@ def _grad1(F, x, s):
         return G
     x = x.reshape((-1,) + (1,) * (F.ndim - 1))
     F = F if s == 1.0 else F * s
-    G[0] = _m._div(F[1] - F[0], x[1] - x[0])
-    G[-1] = _m._div(F[-1] - F[-2], x[-1] - x[-2])
-    if n > 2:
-        G[1:-1] = _m._div(F[2:] - F[:-2], x[2:] - x[:-2])
+    first, last, after, before = slice(0, 1), slice(n - 1, n), slice(2, n), slice(0, n - 2)
+    for at, i, j in ((first, slice(1, 2), first), (last, last, slice(n - 2, n - 1)), (slice(1, n - 1), after, before)):
+        if i.start < i.stop:
+            h, D = x[i] - x[j], F[i] - F[j]
+            G[at] = _m._div(D, h)
+            off = _off(x, (h, i, j))
+            if np.any(off):
+                G[at] = np.where(off, _m._div(D / 2, x[i] / 2 - x[j] / 2), G[at])
     return G
 
 
@@ -313,7 +322,12 @@ def gradient_(nargout, F, *h):
 
 def _extrapolate(xe, xa, ga, xb, gb):
     """the line through (xa, ga) and (xb, gb), at xe"""
-    return ga + _m._div((xe - xa) * (gb - ga), xb - xa)
+    r = ga + _m._div((xe - xa) * (gb - ga), xb - xa)
+    if max(abs(t) for x in (xe, xa, xb) for t in (x.real, x.imag)) > 2.0 ** 940:
+        # (a step may have passed the largest double)
+        t = 2.0 ** -60
+        r = np.where(np.isfinite(r), r, ga + _m._div((xe * t - xa * t) * (gb - ga), xb * t - xa * t))
+    return r
 
 
 def _del2_1(F, x, s):
@@ -329,7 +343,19 @@ def _del2_1(F, x, s):
     h = np.diff(x).reshape(shp)
     # (the three-point second derivative, halved: ((F+ - F)/h+ - (F - F-)/h-) / (h- + h+))
     F = F if s == 1.0 else F * s * s
-    G[1:-1] = _m._div(_m._div(F[2:] - F[1:-1], h[1:]) - _m._div(F[1:-1] - F[:-2], h[:-1]), h[:-1] + h[1:])
+    low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
+
+    def half(y, h):
+        a, b = h[:-1], h[1:]
+        w, d = a + b, y[high] - y[low]
+        # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
+        back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d)
+        return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
+
+    G[1:-1] = half(y, h)
+    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high))
+    if np.any(off):
+        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0)) / 16, G[1:-1])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:
@@ -1844,7 +1870,7 @@ def _field(args, fname):
 
 def _dd(F, axis, x):
     """F's derivative along axis at coordinates x: central differences inside, one-sided at the ends (gradient's)"""
-    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), *_in_range(x)), 0, axis)
+    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x, 1.0), 0, axis)
 
 
 @_bs("divergence")

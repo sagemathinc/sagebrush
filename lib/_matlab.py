@@ -891,6 +891,9 @@ def _div_extremes(A, B, r):
         # (s / (p q) is 1/p + 1/q)
         if float(s.sum()) < 2.0 ** 120 and float((s / (p * q)).sum()) < 2.0 ** 120:
             return r
+        # (a part 0 fails that: nothing is spoiled either where every part of the operands is 0 or in this range)
+        if all(np.max(v) < 2.0 ** 340 and np.all((v > 2.0 ** -340) | (v == 0)) for v in map(np.abs, (A.real, A.imag, B.real, B.imag)) if v.size):
+            return r
     from _matlab_extremes import divide_again
     return divide_again(A, B, r)
 

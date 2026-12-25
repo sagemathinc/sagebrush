@@ -46,6 +46,11 @@ function errors(rows: [string, string][]) {
 
 test("gradient and del2: complex spacings and coordinates", () => {
   checks([
+    // (steps that go back: their sum comes from the coordinates)
+    "isequal(del2([1 2 4], [1 2^1000 3]), -[3 3 3]*2^-1002)",
+    // (small data beside an infinite or very large coordinate)
+    "isequaln(del2([1 2 4 8 9]*2^-960, [0 1 2 3 Inf]), [0 0.25 0.5 0 -Inf]*2^-960) && isequal(gradient([1 2 4 8]*2^-1000, [0 1 2 1.7e308]), [2^-1000 1.5*2^-1000 0 0])",
+    "isequal(gradient([1 2 4 2^1020 0]*2^-1020, [0 1 2 2^1023 -2^1023]), [2^-1020 1.5*2^-1020 2^-1023 0 2^-1024])",
     "near(gradient([1 4 9], 1i), [-3i -4i -5i], 1e-15)",
     "near(gradient([1 4 9], 2+1i), [1.2-0.6i 1.6-0.8i 2-1i], 1e-15)",
     "near(gradient([1 4 9], [0 1i 2]), [-3i 4 2+1i], 1e-15)",
@@ -167,6 +172,8 @@ test("complex fill values of the moving statistics and fillmissing", () => {
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', 1i), [2i Inf Inf Inf 20i])",
     "isequal(movprod([1 2 Inf 4 5], 3, 'Endpoints', complex(Inf, 2)), [complex(Inf, 4) Inf Inf Inf complex(Inf, 40)])",
     // (the fill values' power alone past the range; more of them than 2^53)
+    "isequal(movprod(1, [2 0], 'Endpoints', complex(1, 2^-23)), complex(1 - 2^-46, 2^-22)) && isequal(complex(2^200, 2^-300)^-2, complex(2^-400, -2^-899))",
+    "isequal(complex(2^100, 2^-940*(1 + 2^-50))/(2^-400*1i), complex(2^-540*(1 + 2^-50), -2^500)) && isequal(normalize([-1e308 1 1e308], 'range', [-1e308 1e308]), [-1e308 1 1e308])",
     // (parts far apart: neither is lost)
     "isequal(movprod([complex(2^600, 2^-500) 2 3], [1 0], 'Endpoints', 1i), [complex(-2^-500, 2^600) complex(2^601, 2^-499) 6]) && isequal(movprod(complex(2^600, 2^-500), [0 0], 'Endpoints', 1i), complex(2^600, 2^-500))",
     "isequal(movprod([complex(2^530, 2^-530) 1 1 1 5], [2 0], 'Endpoints', 1i), [-complex(2^530, 2^-530) complex(-2^-530, 2^530) complex(2^530, 2^-530) 1 5])",
