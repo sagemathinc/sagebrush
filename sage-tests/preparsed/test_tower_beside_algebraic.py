@@ -1,5 +1,5 @@
 # Generated from ../test_tower_beside_algebraic.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_49 = Integer(49); _sage_const_0 = Integer(0)# QQ['s']['t'] beside polynomial rings that have no map into QQ['s']: over QQbar and AA, whose variable s it lacks, and in
+_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_49 = Integer(49); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6)# QQ['s']['t'] beside polynomial rings that have no map into QQ['s']: over QQbar and AA, whose variable s it lacks, and in
 # another variable. Comparison both ways, vectors, conversion and membership. The output is Sage 10.10's.
 def T(name, f):
     try:
@@ -47,3 +47,21 @@ S = QQ['s']['t']; F = QQ['s'].fraction_field()['t']
 for K in (QQ, ZZ, QQbar, AA):
     print(K, [(u + v, K[u][v](_sage_const_1 ) in S, K[u][v](_sage_const_1 ) in F, K[u][v](_sage_const_0 ) in F, K[u][v](K[u].gen()) in F) for u, v in ('us', 'tu', 'st', 'su', 'ut', 'ts', 'uv')])
 print(GF(_sage_const_7 )['u']['s'](_sage_const_1 ) in S, QQbar['u']['s'](QQbar(_sage_const_2 ).sqrt()) in S, QQ['u']['s'](_sage_const_1 /_sage_const_2 ) in ZZ['s']['t'], QQ['u'].fraction_field()['s'](_sage_const_1 ) in F)
+# the variables of the two rings: a common ring if they have one common order
+W = QQ['s','u']['t']; u = QQ['s']['u'].gen(); s = u.parent().base_ring().gen()
+print([a in W for a in (u, u**_sage_const_2  + _sage_const_1 , _sage_const_2 *u + _sage_const_1 , s*u + _sage_const_1 )], [a in ZZ['s','u']['t'] for a in (ZZ['s']['u'].gen(), u, u/_sage_const_2 )])
+print(QQ['v']['s'](_sage_const_1 ) in W, QQ['u']['s'](_sage_const_1 ) in W, QQ['t']['s'](_sage_const_1 ) in W, AA['s']['u'](s) in W, AA['s']['u'].gen() in W)
+T = QQ['s']['t']
+print([QQ[a][b](_sage_const_1 ) in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')], [QQ[a][b].gen() in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')])
+print(QQ['s,t'](_sage_const_1 ) in T, QQ['t,u'](_sage_const_1 ) in T, QQ['s,u'](_sage_const_1 ) in T, QQ['u'](_sage_const_3 ) in T, RR['s'](_sage_const_0 ) in T, CC['s'](_sage_const_0 ) in T)
+print(GF(_sage_const_7 )['u']['s'](_sage_const_1 ) in ZZ['s']['t'], ZZ['t']['u'](_sage_const_1 ) in GF(_sage_const_7 )['s']['t'], QQ['s']['t'].gen() in GF(_sage_const_7 )['s']['t'])
+r = AA(_sage_const_2 ).sqrt()
+print(AA['u']['s'](r) in RR['s']['t'], QQbar['t']['u'](QQbar(r)) in RR['s']['t'], AA['u']['s'](r) in T)
+print(ZZ['s'].gen() in QQ['s']['s'], QQ['s'](_sage_const_1 ) in AA['s']['s'], AA['s'](_sage_const_1 ) in QQ['s']['s'], AA['s'].gen() in QQ['s']['s'], QQ['s']['t'](_sage_const_1 ) in QQ['s']['s'])
+K = QuadraticField(_sage_const_2 , 'a')
+print(RR['u']['s'](_sage_const_1 ) in T, K['u']['s'](_sage_const_1 ) in T, K['s']['t'].gen() in T, K['s']['t'].gen()*K.gen() in T, K['s'].gen() in RR['s']['t'], K['s'].gen() in T)
+print(SR['s'](_sage_const_1 ) in RR['s']['t'], SR['t'].gen() in T, SR['s'].gen() in SR['t'])
+F = QQ['s'].fraction_field()['t']
+print(RDF['t'].gen() in F, RDF['s'](_sage_const_1 ) in F, CC['t'](_sage_const_0 ) in F, QQ['u'].fraction_field()['v'](_sage_const_1 ) in T, AA['s'].fraction_field()['t'](_sage_const_1 ) in T)
+x = QQ[['t']].gen(); y = QQ[['s']].gen()
+print(x in T, x + O(x**_sage_const_5 ) in T, x/_sage_const_2  + O(x**_sage_const_3 ) in ZZ['s']['t'], y in T, y in ZZ['s']['t'], _sage_const_1  + O(y**_sage_const_5 ) in ZZ['s']['t'], x**(_sage_const_10 **_sage_const_6 ) in T)

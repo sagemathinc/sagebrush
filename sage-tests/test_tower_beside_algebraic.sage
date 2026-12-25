@@ -46,3 +46,21 @@ S = QQ['s']['t']; F = QQ['s'].fraction_field()['t']
 for K in (QQ, ZZ, QQbar, AA):
     print(K, [(u + v, K[u][v](1) in S, K[u][v](1) in F, K[u][v](0) in F, K[u][v](K[u].gen()) in F) for u, v in ('us', 'tu', 'st', 'su', 'ut', 'ts', 'uv')])
 print(GF(7)['u']['s'](1) in S, QQbar['u']['s'](QQbar(2).sqrt()) in S, QQ['u']['s'](1/2) in ZZ['s']['t'], QQ['u'].fraction_field()['s'](1) in F)
+# the variables of the two rings: a common ring if they have one common order
+W = QQ['s','u']['t']; u = QQ['s']['u'].gen(); s = u.parent().base_ring().gen()
+print([a in W for a in (u, u^2 + 1, 2*u + 1, s*u + 1)], [a in ZZ['s','u']['t'] for a in (ZZ['s']['u'].gen(), u, u/2)])
+print(QQ['v']['s'](1) in W, QQ['u']['s'](1) in W, QQ['t']['s'](1) in W, AA['s']['u'](s) in W, AA['s']['u'].gen() in W)
+T = QQ['s']['t']
+print([QQ[a][b](1) in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')], [QQ[a][b].gen() in T for a, b in ('st', 'us', 'tu', 'ts', 'su', 'ut', 'ss')])
+print(QQ['s,t'](1) in T, QQ['t,u'](1) in T, QQ['s,u'](1) in T, QQ['u'](3) in T, RR['s'](0) in T, CC['s'](0) in T)
+print(GF(7)['u']['s'](1) in ZZ['s']['t'], ZZ['t']['u'](1) in GF(7)['s']['t'], QQ['s']['t'].gen() in GF(7)['s']['t'])
+r = AA(2).sqrt()
+print(AA['u']['s'](r) in RR['s']['t'], QQbar['t']['u'](QQbar(r)) in RR['s']['t'], AA['u']['s'](r) in T)
+print(ZZ['s'].gen() in QQ['s']['s'], QQ['s'](1) in AA['s']['s'], AA['s'](1) in QQ['s']['s'], AA['s'].gen() in QQ['s']['s'], QQ['s']['t'](1) in QQ['s']['s'])
+K = QuadraticField(2, 'a')
+print(RR['u']['s'](1) in T, K['u']['s'](1) in T, K['s']['t'].gen() in T, K['s']['t'].gen()*K.gen() in T, K['s'].gen() in RR['s']['t'], K['s'].gen() in T)
+print(SR['s'](1) in RR['s']['t'], SR['t'].gen() in T, SR['s'].gen() in SR['t'])
+F = QQ['s'].fraction_field()['t']
+print(RDF['t'].gen() in F, RDF['s'](1) in F, CC['t'](0) in F, QQ['u'].fraction_field()['v'](1) in T, AA['s'].fraction_field()['t'](1) in T)
+x = QQ[['t']].gen(); y = QQ[['s']].gen()
+print(x in T, x + O(x^5) in T, x/2 + O(x^3) in ZZ['s']['t'], y in T, y in ZZ['s']['t'], 1 + O(y^5) in ZZ['s']['t'], x^(10^6) in T)

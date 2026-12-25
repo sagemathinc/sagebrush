@@ -4,12 +4,12 @@ arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
 import re as _re
 import operator
+from _parents import FactorizationOrder as _FactorizationOrder
 
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 
@@ -117,44 +117,6 @@ class _TowerRing(_poly.PolynomialRing_):
                         return self([_poly.ZZ(c._c[0] if type(c).__name__ == "FiniteFieldElement" and not any(c._c[1:]) else c) for c in x.list()])
                     return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
         return _TowerPolynomial(self, [B(x)])
-
-    def __contains__(self, x):
-        """Whether x equals its conversion, as in Sage: that of u, of a ring
-        that has no map into QQ[s], is t.
-
-        EXAMPLES::
-
-            sage: T = QQ['s']['t']; u = QQ['u'].gen()
-            sage: T(u), u in T, QQ['u'](3) in T, QQ['s'].gen() in T, 1/2 in ZZ['s']['t']
-            (t, False, True, True, False)
-        """
-        if isinstance(x, (str, dict, list, tuple)):
-            return False
-        if self._symbolic or not (hasattr(x, "variable_name") and hasattr(x, "list")):
-            return super().__contains__(x)
-        try:
-            if self(x) == x:
-                return True
-        except (TypeError, ValueError, ArithmeticError):
-            return False
-        # (over SR or a ring with variables, where == need not compare the two: by the coefficients)
-        P = x.base_ring()
-        if not (type(P).__name__ == "_SymbolicRing" or _multi._nested(P)):
-            return False
-        c = x.list()
-        if len(c) < 2:
-            if hasattr(P, "variable_name") and len(P.variable_names()) == 1 and len(self._inner.variable_names()) == 1:
-                # (Sage has a common ring for u, s beside s, t and for t, u beside s, t, not for s, u beside s, t)
-                u, v, s, t = P.variable_name(), x.variable_name(), self._inner.variable_name(), self._name
-                if not ((u, v) == (s, t) or v == s and u != t or u == t and v != s) or P.characteristic() != self.characteristic():
-                    return False
-                k = self._inner.base_ring()
-                try:
-                    return all(a.degree() <= 0 and k(a[0]) == a[0] for a in c)
-                except (TypeError, ValueError, ArithmeticError):
-                    return False
-            return all(a in self._base or a in self for a in c)
-        return x.variable_name() == self._name and all(a in self._base for a in c)
 
     def _from_terms(self, terms, names):
         """The polynomial of _sr_poly_terms' dictionary {monomial: number}."""
