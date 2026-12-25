@@ -4863,6 +4863,8 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if type(x).__name__ in ("Vector", "FFVector"):
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple)):
             from _sage_poly import _numbers
             return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
@@ -4986,6 +4988,13 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: GF(5)['x'][['y']]
+            Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -5811,6 +5820,8 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
+            sage: L.<w> = LaurentSeriesRing(GF(7)); (x^2 + 1)(w^-2 + O(w^-1))
+            w^-4 + O(w^-3)
             sage: R(3)(1/2)
             Traceback (most recent call last):
             ...
@@ -5832,7 +5843,12 @@ class Polynomial_ff:
             x, r = _sage_mpoly._value_over(self._ring._base, x)
         if r is None:
             r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
-        for c in reversed(self._c):
+        cs = list(self._c)
+        if type(x).__name__ == "Series":
+            if len(cs) < 2:
+                return (cs or [self._ring._base.zero()])[0] * x ** 0  # (a constant, in the series ring)
+            r = cs.pop()  # (0*(w^-2 + O(w^-1)) is O(w^-1), not 0)
+        for c in reversed(cs):
             r = r * x + c
         return r
 
