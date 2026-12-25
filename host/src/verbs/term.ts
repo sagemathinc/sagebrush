@@ -12,7 +12,8 @@
 //       has the size of the page last used)
 //   term.close {id} → {}                      (this page is done with it: the shell goes on, one of its own ends)
 //   term.end {id, run?, device?} → {ended}    (run: that run of it only, not one started since; device: another
-//       browser's, by the fingerprint term.list gives)
+//       browser's, by the fingerprint term.list gives. Neither: also a sign-in of this browser's still being opened,
+//       which then never starts)
 //   term.list {} → {now, terminals: [{id, kind, since, attached, mine, device}]}
 // To the pages attached: term.data {id, run, at, data (base64)}, at its end term.exit {id, run, code, why?},
 // and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a

@@ -149,6 +149,55 @@ try {
   for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
   ok("HS-stop", H.terms.list({ key: "" }).length === 0 && await ev(`!${D}.innerText.includes("third")`), "Stop the sign-in ends it on the host, and its tab goes");
 
+  // ---- stopped with another page of this browser showing it too (stood in for at the host)
+  await signIn("claude/third");
+  await has(/Paste the code:/, 15000);
+  {
+    const t = [...H.terms.terms.values()].find((x) => x.kind === "sign-in"), told = [];
+    H.terms.attach({ id: "other", key: t.dev, notify: (m, p) => { told.push([m, p]); return true; }, onClose: () => {} }, t.id, 0);
+    await until(`/Open in 2 windows/.test(${said})`, 5000);
+    await more("Stop the sign-in");
+    for (let i = 0; i < 100 && !told.some(([m]) => m === "term.exit"); i++) await sleep(50);
+    ok("HS-stop-two", H.terms.list({ key: "" }).length === 0 && told.some(([m, p]) => m === "term.exit" && /ended by the person/.test(p.why)), "Stop ends it though another page shows it too, which is told", [H.terms.list({ key: "" }), told.at(-1)]);
+    for (let i = 0; i < 100 && H.terms.dying.size; i++) await sleep(50);
+    ok("HS-stop-gone", (() => { try { process.kill(t.p.pid, 0); return false; } catch { return true; } })(), "…and its program is gone");
+  }
+  // ---- stopped while the host still looks it up
+  {
+    const give = H.terms.o.signIn;
+    let asked = 0, given = 0;
+    H.terms.o.signIn = async (...a) => { asked++; await sleep(1200); const r = await give(...a); given++; return r; };
+    await signIn("claude/third");
+    await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    for (let i = 0; i < 100 && !asked; i++) await sleep(20);
+    await more("Stop the sign-in");
+    const early = given === 0;
+    for (let i = 0; i < 100 && !given; i++) await sleep(50);
+    await sleep(500);
+    H.terms.o.signIn = give;
+    ok("HS-stop-early", asked === 1 && early && H.terms.list({ key: "" }).length === 0, "Stop while it's still being opened: it never starts", { asked, early, now: H.terms.list({ key: "" }) });
+  }
+
+  // ---- a reload, and stopped as the page joins it again (a slow answer)
+  await signIn("claude/third");
+  await has(/Paste the code:/, 15000);
+  await ev(`(window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
+  {
+    const attach = H.terms.attach;
+    let joined = 0;
+    // (answered as ever, but the page is told late: as on a slow link)
+    H.terms.attach = function (...a) { joined++; const r = attach.apply(this, a); return new Promise((y) => setTimeout(() => y(r), 1500)); };
+    await signIn("claude/third");
+    await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    for (let i = 0; i < 100 && !joined; i++) await sleep(20);
+    await more("Stop the sign-in");
+    await sleep(2200);
+    H.terms.attach = attach;
+    ok("HS-stop-joining", joined === 1 && H.terms.list({ key: "" }).length === 0, "Stop as the page joins it again after a reload: it ends", { joined, now: H.terms.list({ key: "" }) });
+  }
+
   const seenAll = await ev(`document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)`);
   ok("HS-secret", !seenAll.includes(SECRET) && !logs.join().includes(SECRET) && !/sign-in-here|good|Paste/.test(logs.join()), "the credential is in no page, and it and what was typed in no log");
   ok("HS-errors", exceptions.length === 0, "no error in the page", exceptions);

@@ -404,7 +404,12 @@ const B2 = await again(D2);
   const [ra, rb] = await Promise.all([pa, pb]);
   ok(why(ra) === "gone" && rb.result?.id === "two" && await until(() => screen(Q2, "two").text().includes("started")), "a sign-in two pages asked for, closed in one: the other gets it", { ra, rb });
   await Q2.call("term.end", { id: "two" });
-  Q2.close();
+  // (ended, not only closed: none of its pages gets it)
+  const pc = A.call("term.open", { id: "three", ...S, signIn: { agent: "claude", id: "x" } }), pd = Q2.call("term.open", { id: "three", ...S, signIn: { agent: "claude", id: "x" } });
+  await sleep(50);
+  const E = await again(D2), elsewhere = await E.call("term.end", { id: "three" }), other = await A.call("term.end", { id: "three", run: "another" }), e3 = await A.call("term.end", { id: "three" }), [rc, rd] = await Promise.all([pc, pd]);
+  ok(elsewhere.result?.ended === false && other.result?.ended === false && e3.result?.ended === true && why(rc) === "gone" && why(rd) === "gone" && ![...H.terms.terms.values()].some((t) => t.id === "three"), "a sign-in ended while it's being opened, by its own browser: it starts for none of its pages", { elsewhere, other, e3, rc, rd });
+  Q2.close(); E.close();
   // (its browser removed while the host still looks it up: nothing starts)
   H.terms.o.signIn = async () => { await sleep(200); return { argv: ["/bin/sh", "-c", `touch ${join(home, "started")}; sleep 30`] }; };
   const D3 = newDevice(), R = await pair(D3);

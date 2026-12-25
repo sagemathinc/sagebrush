@@ -215,10 +215,13 @@ export class Terms {
     if (t.kind !== "shell" && !t.subs.size) this.end(t, "closed");
   }
   /** End one: this device's (or the shell), or another device's by its fingerprint, as list() gives it. `run`: only that
-   *  run of it: one started since under the same name isn't what the person meant. */
+   *  run of it: one started since under the same name isn't what the person meant. Without it, this device's own that is
+   *  still being looked up never starts, whichever of its pages asked for it. */
   endOne(v: Viewer, id: string, device?: string, run?: string): boolean {
+    const soon = device === undefined && run === undefined ? [...(this.opening.get(this.at(v.key, id)) ?? [])] : [];
+    for (const o of soon) o.stopped = true;
     const t = device === undefined ? this.terms.get(this.at(v.key, id)) : [...this.terms.values()].find((x) => x.id === id && fingerprint(x.dev) === device);
-    if (!t || t.over || (run !== undefined && t.run !== run)) return false;
+    if (!t || t.over || (run !== undefined && t.run !== run)) return soon.length > 0;
     this.end(t, "ended by the person, in this or another browser");
     return true;
   }

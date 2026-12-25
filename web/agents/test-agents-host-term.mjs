@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { TermError } from "../../host/src/term/terms.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -291,6 +292,25 @@ try {
   await more("Close this one");
   ok("HT-left", await seen(`${D}.querySelectorAll('.ht-tab').length === 1`) && await has(/clean/), "closed, the shell is shown again");
 
+  // ---- ended while it's being opened: once as the page still asks where the home folder is, once with the opening on its way
+  for (const [id, wait] of [["HT-end-early", 0], ["HT-end-opening", 1100]]) {
+    const open = H.terms.open;
+    let asked = 0;
+    H.terms.open = function (...a) { asked++; return open.apply(this, a); };
+    link.ms = 400;
+    await terminalHere();
+    await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
+    await sleep(wait);
+    await more("End this shell");
+    const words = await ev(said);
+    await sleep(2500);
+    link.ms = 60;
+    H.terms.open = open;
+    ok(id, words === "Ended." && asked === (wait ? 1 : 0) && !H.terms.list({ key: "" }).some((t) => t.kind === "folder"), wait ? "ended with its opening on its way: nothing goes on there" : "ended before the host was asked for it: it isn't opened after that", { words, asked, now: H.terms.list({ key: "" }) });
+    await more("Close this one");
+    await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
+  }
+
   // ---- the shell's end, and a new one
   await line("exit 3");
   ok("HT-exit", await seen(`/The shell ended \\(3\\)/.test(${said})`) && await ev(`!!${btn("New shell", D)}`), "exit: it says so, and offers a new one", await ev(said));
@@ -326,6 +346,44 @@ try {
     await sleep(700);
     ok("HT-unsure-not", !/QUE/.test(await ev(text)), "…without it", await ev(text));
     await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`);
+    // (the rest of a line whose beginning wasn't typed is another command)
+    await line("; echo RE''ST");
+    await sleep(700);
+    ok("HT-held", !/REST/.test(await ev(text)) && /^Not typed/.test(await ev(said)) && await ev(`!!${btn("Type again", D)}`), "a part wasn't typed: nor is what follows, and it goes on saying so", [await ev(said), await ev(text)]);
+    await press(btn("Type again", D));
+    await line("echo go''ing");
+    ok("HT-held-on", await has(/^going$/m) && (await ev(said)) === "", "Type again: typing goes on, with the keyboard in it", [await ev(said), await ev(text)]);
+
+    // (more than is kept while the connection is down)
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await type("echo be''gun ");
+    await type("x".repeat(66000));
+    await line("; echo TA''IL");
+    ok("HT-full", await seen(`/^Not typed: too much/.test(${said})`, 5000), "too much typed while it's away: said", await ev(said));
+    link.down = false;
+    await has(/echo be''gun/, 25000);
+    await key("Enter", "Enter", 13);
+    await sleep(1000);
+    ok("HT-full-held", /^Not typed: too much/.test(await ev(said)) && !/^begun|TA''IL|^TAIL/m.test(await ev(text)), "connected again: what came before it is there, nothing after it, and it isn't run", [await ev(said), await ev(text)]);
+    await ctrl("c", 67);
+    await line("echo af''ter");
+    ok("HT-full-ctrl-c", await has(/^after$/m) && !/^begun|^TAIL/m.test(await ev(text)) && (await ev(said)) === "", "Ctrl+C gives that line up, and typing goes on", [await ev(said), await ev(text)]);
+
+    // (the host refuses typing for a limit of its own)
+    const input = H.terms.input;
+    let no = true;
+    H.terms.input = function (...a) { if (no) throw new TermError("too many pages have typed in this terminal: end it, and open a new one", "limit"); return input.apply(this, a); };
+    await line("echo LI''MITED");
+    ok("HT-limit", await seen(`/^Not typed: too many pages have typed/.test(${said})`, 5000), "a limit of the host's on typing is said", await ev(said));
+    no = false;
+    await line("echo LI''MITED2");
+    await sleep(500);
+    ok("HT-limit-held", !/LI/.test(await ev(text)), "…and nothing typed after it goes, though the host would take it now", await ev(text));
+    await press(btn("Type again", D));
+    await line("echo free''d");
+    ok("HT-limit-on", await has(/^freed$/m), "…until the person goes on", await ev(text));
+    H.terms.input = input;
   }
   // (one that ended while the page couldn't know: typing meant for it isn't given to another)
   cut();

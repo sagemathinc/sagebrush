@@ -1,7 +1,7 @@
 # The terminal
 
 The person's own terminal on this host, in their paired browser. The code is `src/term/terms.ts`, the calls are in
-`src/verbs/term.ts`. The page's part comes in its own change.
+`src/verbs/term.ts`; the page's part is `web/agents/page/host-term.ts`.
 
 **A shell can do all this OS user can**, the host's own folder and keys included. That is the reach of the person's own ssh
 session. A paired browser can already have an agent run commands here, so the terminal gives a paired device nothing
@@ -44,11 +44,14 @@ program is gone, so that none is completed afterwards.
 - A page may say where in its own typing a call starts (`src`, `from`). One sent again after a lost answer is then typed once,
   and nothing is typed ahead of a part that was refused.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
+- Once a part of what was typed is refused, the page sends nothing typed after it until the person has seen that and goes on:
+  the rest of a line without its beginning would be another command.
 
 - With the shell open in more than one page, one is in use: the last the person went to or typed in (`term.resize` with
   `use`). The shell has that page's size, and only that page answers what a program asks of its terminal, such as where the
   cursor is; the host tells each page which it is (`term.pages`). When it goes, the page that joined last is.
-- Ending names the run that was meant (`term.end` with `run`): a shell started since isn't ended by a late request.
+- Ending names the run that was meant (`term.end` with `run`): a shell started since isn't ended by a late request. Stop on a
+  sign-in ends it whichever pages show it, and one still being opened never starts.
 
 ## What is logged
 
