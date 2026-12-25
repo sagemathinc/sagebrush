@@ -8,7 +8,7 @@ import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
-import { $, esc, toast } from "./dom";
+import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
@@ -71,7 +71,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toast(text, 8000),
+      notice: (text) => toastKept(text),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);

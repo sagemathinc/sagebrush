@@ -217,6 +217,8 @@ try {
       const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
       const die = async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); };
       await send("Runtime.enable"); await send("Page.enable");
+      // (wide enough that its files are beside the page: in a narrow window they're in a closed drawer, which takes no focus)
+      await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
       if (script) await send("Page.addScriptToEvaluateOnNewDocument", { source: script });
       await send("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
       await until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
@@ -354,7 +356,7 @@ try {
     const key = async (k, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk }); };
     await inT(`!!${row("base9.txt")} && ${says("connected")}`, 15000); await sleep(500);
     await T.ev(`(${row("base9.txt")}.focus(), true)`); await key("F2", 113);
-    const inp = `document.querySelector("#side-files-body input")`;
+    const inp = `document.querySelector("#side-files-body input.ft-input")`;
     await inT(`!!${inp}`, 5000); await T.ev(`(${inp}.select(), true)`); await T.send("Input.insertText", { text: "base9b.txt" }); await key("Enter", 13);
     await inT(`!!${row("base9b.txt")}`, 10000); await sleep(500);
     await T.ev(`(${row("base9b.txt")}.click(), true)`);
@@ -469,8 +471,8 @@ try {
     }
     const kept7 = (await keptHere()).slice(0, 600);
     await ev(`(${row("base7.ipynb")}.focus(), true)`); await keys("F2", "F2", 113);
-    await until(`!!document.querySelector("#side-files-body input")`, 5000);
-    await ev(`(document.querySelector("#side-files-body input").select(), true)`); await send("Input.insertText", { text: "base7.json" }); await keys("Enter", "Enter", 13);
+    await until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+    await ev(`(document.querySelector("#side-files-body input.ft-input").select(), true)`); await send("Input.insertText", { text: "base7.json" }); await keys("Enter", "Enter", 13);
     let copy7 = ""; for (let i = 0; i < 100 && !copy7; i++) { await sleep(100); copy7 = read("base7 (copy).json"); }
     ok("HF-moved-kind", /# renamed draft/.test(copy7), "…a notebook's, renamed to another kind of file: as a copy beside it", { copy7: copy7.slice(0, 200), kept7, inFile: read("base7.json").slice(0, 300), made: readdirSync(join(home, "proj")).filter((x) => /base7/.test(x)) });
     // (…and renamed there while it asks: the same at its new name; and with a name so long that no copy fits beside it, in a
@@ -481,8 +483,8 @@ try {
       const rename = async (P, r, to) => {
         const key = async (key, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk }); };
         await P.ev(`(${r}.focus(), true)`); await key("F2", 113);
-        await P.until(`!!document.querySelector("#side-files-body input")`, 5000);
-        await P.ev(`(document.querySelector("#side-files-body input").select(), true)`); await P.send("Input.insertText", { text: to }); await key("Enter", 13);
+        await P.until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+        await P.ev(`(document.querySelector("#side-files-body input.ft-input").select(), true)`); await P.send("Input.insertText", { text: to }); await key("Enter", 13);
       };
       writeFileSync(at("base11.csv"), "base"); await left("base11.csv", "base closed draft");
       await until(`!!${row("base11.csv")}`, 20000);

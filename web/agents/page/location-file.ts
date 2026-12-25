@@ -22,7 +22,7 @@ import { langOf } from "../../code/langs";
 import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
-import { esc, toast } from "./dom";
+import { esc, toast, toastKept } from "./dom";
 import { hooks } from "./hooks";
 import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { copyText, md, typeset } from "./render";
@@ -208,6 +208,8 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
   if (extOf(p) === "ipynb" && other) return "notebook";
   return (extOf(p) === "tex" && other && __SB_LATEX__) || (/\.board\.json$/i.test(p) && other) || SHOWN.test(extOf(p)) ? null : "text";
 };
+/** What a closed file's text was kept as, said, with the way there. */
+const sayKept = (loc: FileLocation, as: string, text: string) => toastKept(text, () => openLocationFile(locations().find((l) => l.id === loc.id) ?? loc, { path: as, kind: "file", size: 0, mtime_ms: 0, version: "" }));
 /** The person's unsaved text of a file that's at `path` of `place` now: to the view opened for it there, which asks or
  *  writes; where that view can't take it (another kind of file now, or this browser's own editors), kept as a copy
  *  beside the file, said. `from`: the place it was in; `out`: the text as the file would have it. */
@@ -226,7 +228,7 @@ async function asCopy(place: string, path: string, text: string, where = "in thi
   let why = "that place isn't connected here now";
   for (let i = 1; loc && i <= 50; i++) {
     const p = copyPath(path, i);
-    try { await loc.create(p, new TextEncoder().encode(text)); toast(`${path}: your last changes weren't saved there; they're kept as ${p}.`, 8000); return true; }
+    try { await loc.create(p, new TextEncoder().encode(text)); sayKept(loc, p, `${path}: your last changes weren't saved there; they're kept as ${p}.`); return true; }
     catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
   }
   toast(`${path}: your last changes aren't saved (${why}); they're kept ${where}.`, 8000);
@@ -424,7 +426,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
     const nb = mountPlaceNotebook({
-      box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
+      box, loc, path, address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
       touched: () => { if (!letGo) keepFile(key, nbKept); },
       edited: (changed) => { if (letGo) return; keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
@@ -688,6 +690,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     clearTimeout(timer);
     // (what was typed is the doc's already, input by input: the editor's text isn't taken for an edit of its own)
     const kept = await doc.close();
+    if (!kept && doc.keptSay) sayKept(loc, doc.keptSay.as, doc.keptSay.text);
     if (!kept) { if (!gone) { writeKept(key, null); letGo(); } }
     else {
       notKept = true;
