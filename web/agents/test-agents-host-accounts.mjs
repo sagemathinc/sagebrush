@@ -332,6 +332,18 @@ try {
     await close();
   }
 
+  // ---- a chat made without a title, by something else than this page: named by what's written in it
+  {
+    const c = H.chats.create("claude"), row = `document.querySelector('#threads .thread[data-thread="${c.id}"]')?.innerText ?? ""`;
+    const before = await seen(`/New chat/.test(${row})`, 5000);
+    H.chats.send(c.id, { id: "u1", text: "\n hello from a script\nand more" });
+    ok("HA-untitled", before && await seen(`/hello from a script/.test(${row})`, 5000), "a chat without a title is called by its first words once there are any", await ev(row));
+    // (a host from before it named them)
+    H.chats.set(c.id, { title: "" }); const bare = await seen(`/New chat/.test(${row})`, 5000);
+    await ev(`(document.querySelector('#threads .thread[data-thread="${c.id}"]').click(), true)`);
+    ok("HA-untitled-old", bare && await seen(`/hello from a script/.test(${row})`, 8000), "…also where its host doesn't name it, once it's been opened here", await ev(row));
+  }
+
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();

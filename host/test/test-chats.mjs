@@ -803,4 +803,18 @@ C.stopAll();
   C2.stopAll();
   T.stop();
 }
+
+// ================= a conversation that no client gave a title
+{
+  const C = new Chats({ dir: join(home, "untitled"), claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" }, codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] }, account: () => ({ id: "default" }), onEvent: () => {}, onList: () => { lists++; } });
+  const u = C.create("claude"), t = C.create("claude", "its own"), title = (c) => C.list().find((x) => x.id === c.id).title, told = lists;
+  C.send(u.id, { id: "u0", text: "from an agent", from: "tests" });
+  const agents = title(u);
+  C.send(u.id, { id: "u1", text: `\n  ${"é𝕏".repeat(40)} \nand more` });
+  const named = title(u), kept = readFileSync(join(C.get(u.id).dir, "meta.json"), "utf8");
+  C.send(u.id, { id: "u2", text: "something else" }); C.send(t.id, { id: "u3", text: "hello" });
+  ok(agents === "" && named === "é𝕏".repeat(24) && kept.includes(named) && lists > told, "named by the first line its person writes, not by an agent's; kept, and told", [agents, named]);
+  ok(title(u) === named && title(t) === "its own", "…once; and one with a title keeps it", [title(u), title(t)]);
+  C.stopAll();
+}
 done();

@@ -98,6 +98,8 @@ export class TurnOver extends Error { constructor() { super("the turn it was for
 
 /** a question's text in the list, at most */
 const LIST_ASK = 300;
+/** What a chat without a title is called by: the first line of what was written that has words. */
+const firstWords = (text: string) => [...(text.split("\n").find((x) => x.trim()) ?? "").trim()].slice(0, 48).join("");
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
 /** the events of a turn that may come before its agent has its message (an error may too: not in the set) */
 const BEGUN = new Set(["turn_started", "turn_info", "model_prep"]);
@@ -541,6 +543,10 @@ export class Chats {
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
+    // (one that no client gave a title is named by what the person writes, as the page names those it makes. The message is
+    //  taken already: a name that can't be kept is given by the next one)
+    const name = l.meta.title || m.from || m.answers ? "" : firstWords(text);
+    if (name) try { l.saveMeta({ ...l.meta, title: name }); this.o.onList?.(); } catch {}
     return this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
   }
   /** With no turn running, all that waits, in the order it was sent, and then `m`: first what a turn whose program couldn't

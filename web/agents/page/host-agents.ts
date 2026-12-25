@@ -481,7 +481,10 @@ let begun = false;
 const isHere = (id: string) => !!session.chat(id);
 function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
-const titleOf = (c: ChatSummary) => c.title || "New chat";
+/** Its title; without one, the first words its person wrote in it, where this page has them (its host names it by them when
+ *  they come: one from before that didn't). */
+const titleOf = (c: ChatSummary) => c.title || firstWords(hostOf(c.id)?.chats.thread(c.id)?.entries.find((e): e is UserEntry => e.kind === "user" && e.mode !== "note" && !e.answers)?.text ?? "") || "New chat";
+const firstWords = (text: string) => [...(text.split("\n").find((x) => x.trim()) ?? "").trim()].slice(0, 48).join("");
 function leave(to?: string) { if (to && session.chat(to)) state.current = to; else { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; } if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
 const keeping = new Map<string, ReturnType<typeof setTimeout>>();
