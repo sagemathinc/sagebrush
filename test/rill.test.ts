@@ -2436,16 +2436,32 @@ import json, _rill
 from _rill import mem
 import _memguard
 mem.SMALL_BYTES = 0
-src = "1 + 1\\n" * 100
-need = len(src) * 256
-mem._allowance = lambda: (need - 1 - mem.open_bytes(), None)
-err = []
-st = _rill.run(src, lambda t: None, err.append)
-print(json.dumps({"status": st, "err": "".join(err).split("\\n")[0], "open": mem.open_bytes(), "need": need}))
+src = "# 1+1\\n" * 100
+need = len(src) * mem.PARSE_BYTES_PER_CHAR
+def tried(src, allowed):
+    mem._allowance = lambda: (allowed - mem.open_bytes(), None)
+    err = []
+    return [_rill.run(src, lambda t: None, err.append), "".join(err), mem.open_bytes()]
+r = {"admitted": tried(src, need), "refused": tried(src, need - 1)}
+# (6 MB of source, one of them in characters of three bytes: refused before anything is read)
+r["long"] = tried("a=1+1;\\n" * 860000, 34 * 10 ** 8)
+r["wide"] = tried("'" + "\u732b" * (2 * 10 ** 6) + "'", 10 ** 9)
+_rill.host_shows_errors()
+mem._allowance = lambda: (34 * 10 ** 8 - mem.open_bytes(), None)
+r["cell"] = [_rill.run_cell("a=1+1;\\n" * 860000), _rill.cell_error(), mem.open_bytes()]
+print(json.dumps(r))
 `);
-  assert.equal(got.status, 1);
-  assert.match(got.err, /^Error: cannot allocate vector of size \d+\.\d Kb$/);
-  assert.equal(got.open, 0);
+  assert.deepEqual(got.admitted, [0, "", 0]);
+  // (the words are the program's own, with its size, not an allocation's or a printout's)
+  const words = (size: string, need: string, allowed: string) =>
+    `Error: this program, ${size} of source, is too long to be read with the memory there is\n`
+    + `Not enough memory for this computation.\nReading ${size} of source needs about ${need}, but Sagebrush allows about ${allowed} for one operation here.\nTo run it with more memory:\n`;
+  const starts = (r: [number, string, number], want: string) => assert.deepEqual([r[0], r[1].slice(0, want.length), r[2]], [1, want, 0]);
+  starts(got.refused, words("0.1 MB", "420 kB", "419 kB"));
+  starts(got.long, words("6.0 MB", "4.3 GB", "3.4 GB"));
+  starts(got.wide, words("6.0 MB", "1.5 GB", "1.0 GB"));
+  starts([got.cell[0], got.cell[1][1], got.cell[2]], words("6.0 MB", "4.3 GB", "3.4 GB"));
+  assert.equal(got.cell[1][0], "this program, 6.0 MB of source, is too long to be read with the memory there is");
 });
 
 test("§8: Stop propagates out of the evaluator and the parser, giving back what it held", () => {

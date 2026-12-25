@@ -92,6 +92,27 @@ class Reservation:
         return False
 
 
+class _Program(Reservation):
+    """reserve_program()'s, refused in words of its own (e.first, before the guard's sentence)."""
+
+    def __enter__(self):
+        try:
+            return Reservation.__enter__(self)
+        except _memguard.SagebrushMemoryError as e:
+            e.first = "%s is too long to be read with the memory there is" % self.program
+            raise
+
+
+def reserve_program(src):
+    """A reservation for reading a program, its tokens and tree, held while it runs."""
+    # (its size as a file, counted in pieces: no second copy of a long one before the check)
+    size = sum(len(src[i:i + 65536].encode("utf-8", "surrogatepass")) for i in range(0, len(src), 65536))
+    shown = "%.1f MB" % max(0.1, size / 1e6)
+    held = _Program(len(src) * PARSE_BYTES_PER_CHAR, None, "Reading %s of source" % shown)
+    held.program = "this program, %s of source," % shown
+    return held
+
+
 NOUNS = {"logical": "logical values", "integer": "integers", "double": "numbers", "complex": "complex numbers",
          "character": "strings", "list": "list elements"}
 

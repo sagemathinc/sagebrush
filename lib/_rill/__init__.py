@@ -151,7 +151,7 @@ def run_cell(src):
     # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
     sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
+        with mem.reserve_program(src):
             status = _run(sess, src, write_err, _ERROR)
     except _memguard.SagebrushMemoryError as e:
         text = _memory_text(e)
@@ -300,7 +300,7 @@ def run(src, write_out=None, write_err=None):
     # (a program prints its values as R's print() does, whatever its figures)
     sess.shows_values = False
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
+        with mem.reserve_program(src):
             return _run(sess, src, write_err)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
@@ -365,7 +365,9 @@ def _memory_text(e):
     from . import mem
     r_bytes = getattr(e, "r_bytes", None)
     if r_bytes is None:
-        return "Error: " + str(e)
+        # (a program too long to read has a sentence of its own: mem.reserve_program)
+        first = getattr(e, "first", None)
+        return "Error: " + (str(e) if first is None else first + "\n" + str(e))
     return "Error: cannot allocate vector of size %s\n%s" % (mem.r_size(r_bytes), str(e))
 
 
