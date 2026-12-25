@@ -6,13 +6,15 @@
 //   1. the account is disabled, as `disable` does it: every session ended, its sync sockets first, and no new sign-in.
 //      The last active admin is refused here, before anything is deleted.
 //   2. the purge is recorded and run.
-//   3. only once nothing of it is left in the store: this site's own rows, the email with them.
+//   3. only once nothing of it is left in the store, nor in the databases' write-ahead logs, where what was deleted
+//      stays as it was until they are emptied: this site's own rows, the email with them, and the log they were in.
 // Kept: the log of what admins did (selfhost_audit), with the email it was done to; and every backup made before.
 import type { Database } from "bun:sqlite";
 import { bindPurge, scheduled, type ShareEnv } from "../../share/server.ts";
 import { change, OpRefused, type Actor, type Revoke } from "./machine.ts";
 import { audit, byId } from "./store.ts";
 import { deletionBegun, hashOf } from "./deletion-begun.ts";
+import { emptyLog } from "../disk-gate.ts";
 
 export interface Holdings {
   /** files an earlier release synced, and their bytes; and everything it synced, notebooks and boards too, in bytes (null: not known) */
@@ -27,7 +29,9 @@ export interface Deleter { plan(account: string): Promise<Holdings>; run(account
   /** every deletion that has begun and isn't finished, gone on with */
   resume(): Promise<void> }
 
-export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBytes: (hash: string, account: string) => Promise<number | null>; waitMs?: number }): Deleter {
+export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBytes: (hash: string, account: string) => Promise<number | null>;
+  /** the logs of the databases an earlier release synced into, emptied: how many aren't (runtime.ts) */
+  emptyLogs: () => number; waitMs?: number }): Deleter {
   const num = (sql: string, v: string) => Number((db.query(sql).get(v) as { n: number }).n);
   const stored = async (prefix: string) => {
     let files = 0, bytes = 0, cursor: string | undefined;
@@ -81,6 +85,8 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
       // (its sign-in identities, once the purge has used them: the account's own row can't go while one names it)
       if (db.query("SELECT 1 FROM purges WHERE account_hash = ? AND kind = 'admin' AND status IN ('files', 'done')").get(h)) db.query("DELETE FROM identities WHERE account_id = ?").run(account);
       const l = await left(account);
+      // (the last, while the account's row still says that there is something to go on with)
+      if (!l.length && (o.emptyLogs() || !emptyLog(db))) l.push("deleted text in a database's log, which something (a backup?) is reading");
       if (!l.length) break;
       if (Date.now() >= until) return { done: false, left: l };
       await new Promise((r) => setTimeout(r, 200));
@@ -94,8 +100,12 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
       db.query("DELETE FROM selfhost_accounts WHERE account_id = ?").run(account);
       audit(db, "host", "delete", x.email_canon);
     })();
+    own();
     return { done: true };
   }
+  /** The log that held the last of the account's rows (its email), emptied: at once, or as soon as nothing reads it; and
+   *  at every start and daily (resume), for a server that ended before it was */
+  const own = () => { if (!emptyLog(db)) setTimeout(() => { try { own(); } catch {} }, 1000).unref(); };
   // (one at a time for an account: the same command twice waits for the first)
   const going = new Map<string, Promise<DeleteAnswer>>();
   const run = (account: string) => {
@@ -107,6 +117,7 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
     plan,
     run,
     async resume() {
+      own();
       if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_accounts'").get()) return;
       for (const r of db.query("SELECT account_id FROM selfhost_accounts WHERE status = 'disabled'").all() as { account_id: string }[])
         if (deletionBegun(db, r.account_id)) await run(r.account_id).catch((e) => console.error(`a deletion of an account didn't go on: ${(e as Error).message}`));

@@ -237,7 +237,7 @@ $S delete someone@example.edu --confirm someone@example.edu
 ```
 
 - It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
-- If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. Run the same command again to go on; the server also goes on by itself once a day.
+- If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
 - The last active admin can't be deleted: promote somebody else first.
 - What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 

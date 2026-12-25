@@ -344,12 +344,18 @@ async function admin(argv: string[]) {
     setGate(null);
     lockDb.close();
   } else {
-    const ask = async () => (await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(cmd) } as RequestInit)).json();
+    const ask = async (c2: unknown = cmd) => (await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(c2) } as RequestInit)).json();
     answer = await ask();
     // (a deletion goes on in the server; asked again until it's done, for three minutes at most: what was synced goes in
     // steps half a minute apart)
     if (answer.deleted?.done === false) console.log("Deleting.  This can take a minute or two.");
+    const begun = answer.deleted?.done === false;
     for (const until = Date.now() + 180_000; answer.deleted?.done === false && Date.now() < until; ) answer = await ask();
+    // (the server's own job may have ended it between two questions: the account is then no longer there)
+    if (begun && !answer.ok) {
+      const l = await ask({ op: "list" });
+      if (l.accounts && !l.accounts.some((a: { email: string }) => a.email === canonEmail(email))) answer = { ok: true, deleted: { done: true } };
+    }
   }
   if (!answer.ok) die(answer.error);
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
@@ -367,7 +373,7 @@ Backups made before keep their copy.`);
     return;
   }
   if (answer.deleted) {
-    if (!answer.deleted.done) die(`not finished: ${email} is disabled, and this is still there: ${answer.deleted.left.join("; ")}.  The server goes on by itself once a day; the same command again goes on now`);
+    if (!answer.deleted.done) die(`not finished: ${email} is disabled, and this is still there: ${answer.deleted.left.join("; ")}.  The server goes on by itself once a day; to go on sooner, run the same command again in five minutes`);
     console.log(`Deleted: ${email}, and everything this site held for it.  Backups made before keep their copy.`);
     return;
   }

@@ -5,7 +5,9 @@
 //   - a part that can't be deleted yet is named, the command fails, the account stays disabled and can't be enabled; the
 //     server goes on at its next start, after a SIGKILL too, and the same command ends it;
 //   - then no row of the site's database names the account, no stored file is left of it, and its links are gone; the
-//     other person's rows and files are the same, byte for byte, and their link works.
+//     other person's rows and files are the same, byte for byte, and their link works;
+//   - once it is over, what the account synced and shared is nowhere on the disk as text: not in the databases' logs
+//     either, while the server still runs, and after a SIGKILL.
 //
 //   bun web/cloud/portable/test/account-delete.ts <run-dir>
 
@@ -97,15 +99,18 @@ const db = <T>(f: (d: Database) => T, write = false): T => {
 };
 
 // ---- two people, each with a synced file and notebook, and a share
-const A = "gone@example.org", B = "stays@example.org";
-const otps = new Map([A, B].map((e) => [e, otpOf(run("admin", "--data", site, "create", e).stdout)]));
+const A = "gone@example.org", B = "stays@example.org", C = "read@example.org";
+const otps = new Map([A, B, C].map((e) => [e, otpOf(run("admin", "--data", site, "create", e).stdout)]));
 let stop = await start([import.meta.path, "--earlier", site]);
 const admin = await firstSignIn("admin@example.org", otpOf(init.stdout));
-type Person = { email: string; id: string; cookie: string; file: Uint8Array; words: string; collection: string; shared: Uint8Array };
+type Person = { email: string; id: string; cookie: string; file: Uint8Array; words: string; collection: string; shared: Uint8Array;
+  /** texts of theirs that lie on the disk: a notebook's words, a synced file's path, a share's title and its file's name */
+  texts: string[] };
 async function person(email: string): Promise<Person> {
   const cookie = await firstSignIn(email, otps.get(email)!);
   const id = db((d) => (d.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = ?").get(email) as Row).account_id) as string;
   const file = new Uint8Array(randomBytes(70_000)), words = `notebook words of ${email} ${randomBytes(9).toString("hex")}`, shared = new Uint8Array(randomBytes(40_000));
+  const [path, title, name] = ["synced", "title", "shared"].map((x) => `${x}-${randomBytes(9).toString("hex")}`);
   ok((await call(cookie, "POST", "/api/sync/v1/enable", "{}")).status === 200, `${email}: sync on`);
   ok((await call(cookie, "PUT", `/api/sync/v1/blob/${sha(file)}`, file, { "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(file) })).status === 201, `${email}: a file synced`);
   const ws = new WebSocket(`ws://127.0.0.1:${port}/api/sync/v1/account`, { headers: { ...base, cookie } } as never), msgs: Row[] = [];
@@ -124,21 +129,21 @@ async function person(email: string): Promise<Person> {
   ws.send(JSON.stringify({ t: "hello", v: 3, device: "account-delete-dev", name: "d", index_after: 0 }));
   await wait((m) => m.t === "welcome");
   const doc = randomBytes(6).toString("hex"), body = new TextEncoder().encode(JSON.stringify({ words })), client = "clientTEST1";
-  const ops = await ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "create", path: "/data.csv", kind: "file", fid: "0123456789abcdef", sha256: sha(file), size: file.length }] });
+  const ops = await ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "create", path: `/${path}.csv`, kind: "file", fid: "0123456789abcdef", sha256: sha(file), size: file.length }] });
   await ask({ t: "doc_claim", doc, epoch: 1, client });
   const b = await ask({ t: "batch", doc, epoch: 1, kind: "board", patches: [{ cseq: 1, id: "1".padStart(11, "0") + "_" + client, parents: [], size: body.length }], body: Buffer.from(body).toString("base64"), fgen: { [client]: 0 } });
   ok(ops.t === "ack" && b.t === "ack", `${email}: the file listed, a notebook synced (${ops.t}, ${JSON.stringify(b).slice(0, 200)})`);
   ws.close();
   await call(cookie, "PUT", `/api/share/blob/${sha(shared)}`, shared, { "content-type": "application/octet-stream" });
-  const made = (await (await call(cookie, "POST", "/api/share/first-upload", JSON.stringify({ title: "Shared", license: "MIT", files: [{ path: "x.bin", sha256: sha(shared), size: shared.length }], attempt: randomBytes(16).toString("hex") }))).json()) as Row;
+  const made = (await (await call(cookie, "POST", "/api/share/first-upload", JSON.stringify({ title, license: "MIT", files: [{ path: `${name}.bin`, sha256: sha(shared), size: shared.length }], attempt: randomBytes(16).toString("hex") }))).json()) as Row;
   ok(made.collection, `${email}: shares one (${JSON.stringify(made).slice(0, 200)})`);
-  return { email, id, cookie, file, words, collection: made.collection, shared };
+  return { email, id, cookie, file, words, collection: made.collection, shared, texts: [words, path, title, name] };
 }
-const a = await person(A), b = await person(B);
+const a = await person(A), b = await person(B), c = await person(C);
 await stop();
 // (what this site didn't make here: a relay token each, a connected computer, and a WorkOS identity)
 db((d) => {
-  for (const p of [a, b]) {
+  for (const p of [a, b, c]) {
     d.query("INSERT INTO relay_tokens (id, hash, account_id, label, created) VALUES (?, ?, ?, 'box', 1)").run("rt" + p.id.slice(0, 8), sha(p.id), p.id);
     d.query("INSERT INTO remotes (remote_id, account, kind, jwk, jkt, name, created) VALUES (?, ?, 'runner', '{}', 'x', 'box', 1)").run("r" + p.id.slice(0, 8), p.id);
     d.query("INSERT INTO identities (identity_id, issuer, subject, account_id, created) VALUES (?, 'test', ?, ?, 1)").run("i" + p.id.slice(0, 8), "s" + p.id.slice(0, 8), p.id);
@@ -169,14 +174,22 @@ const everything = async (p: Person) => {
 const onDisk = (text: string) => {
   const hits: string[] = [], walk = (d: string) => {
     for (const f of readdirSync(d)) {
-      const q = join(d, f), s = statSync(q);
-      if (s.isDirectory()) walk(q);
-      else if (s.isFile() && readFileSync(q).includes(text)) hits.push(q.slice(site.length + 1));
+      const q = join(d, f);
+      try {
+        const s = statSync(q);
+        if (s.isDirectory()) walk(q);
+        else if (s.isFile() && readFileSync(q).includes(text)) hits.push(q.slice(site.length + 1));
+      } catch (e) {
+        // (a file the running server has just removed)
+        if ((e as { code?: string }).code !== "ENOENT") throw e;
+      }
     }
   };
   walk(site);
   return hits;
 };
+const textsLeft = (p: Person) => p.texts.flatMap((t) => onDisk(t).map((f) => `${t.split(/[ -]/)[0]} in ${f}`));
+ok([a, b].every((p) => p.texts.every((t) => onDisk(t).length > 0)), `before: each text of both is on the disk (${textsLeft(a)}; ${textsLeft(b)})`);
 ok(onDisk(a.words).length > 0 && (await bucketOf(a)).length >= 3, `before: the notebook's words and the files are there (${onDisk(a.words)}, ${(await bucketOf(a)).length})`);
 
 // ---- the preview, and the refusals
@@ -215,11 +228,13 @@ const control = async (cmd: Row) => (await (await fetch("http://localhost/", { u
   ok(e.status !== 0 && /being deleted/.test(e.stderr), `and can't be enabled again (${e.stderr.trim()})`);
 }
 await stop("SIGKILL");
+ok(textsLeft(a).length > 0, "the killed server left some of it on the disk, for the next one");
 db((d) => d.query("UPDATE reservations SET expires = 1 WHERE id = 'r1'").run(), true);
 stop = await serve();
 const present = () => db((d) => !!d.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(a.id));
 for (let i = 0; i < 1200 && present(); i++) await Bun.sleep(100);
 ok(!present(), "after a SIGKILL, the next start goes on with it, and ends it");
+ok(!textsLeft(a).length, `and then, with the server running, nothing of it is on the disk (${textsLeft(a)})`);
 ok(del(A).status !== 0, "the command then finds no such account");
 
 // ---- all of it is gone, and nothing of the other person's
@@ -242,11 +257,35 @@ ok(onDisk(b.words).length === 1, `the other person's are where they were (${onDi
   for (const [i, [t, rows]] of (was[0] as [string, Row[]][]).entries()) ok(JSON.stringify(rows) === JSON.stringify(is[0][i][1]) || ["accounts", "sessions"].includes(t), `their rows in ${t}: ${JSON.stringify(rows).slice(0, 200)} -> ${JSON.stringify(is[0][i][1]).slice(0, 200)}`);
 }
 
+// ---- a database's log that can't be emptied, as something else reads it: it isn't done till then, and the next server ends it
+stop = await serve();
+{
+  const [file] = onDisk(c.words).filter((f) => /SyncDoc/.test(f)), reader = new Database(join(site, file.replace(/-wal$/, "")), { readonly: true });
+  reader.run("BEGIN");
+  reader.query("SELECT COUNT(*) FROM sqlite_master").get();
+  let r = await control({ op: "delete", email: C, confirm: C });
+  for (let i = 0; i < 20 && r.deleted?.left && !/database's log/.test(r.deleted.left.join()); i++) r = await control({ op: "delete", email: C, confirm: C });
+  ok(r.deleted?.done === false && r.deleted.left.length === 1 && /database's log/.test(r.deleted.left[0]), `a log that can't be emptied is named (${JSON.stringify(r)})`);
+  await stop("SIGKILL");
+  reader.run("COMMIT");
+  reader.close();
+  ok(textsLeft(c).some((x) => /SyncDoc/.test(x)), `it is still in the log of a database nothing opens again (${textsLeft(c)})`);
+  stop = await serve();
+  const there = () => db((d) => !!d.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ?").get(c.id));
+  for (let i = 0; i < 600 && there(); i++) await Bun.sleep(100);
+  ok(!there() && !textsLeft(c).length, `the next server empties it, and ends the deletion (${textsLeft(c)})`);
+}
+await stop();
+
 // ---- the command from start to end, in one go; and the same email again, a new account
 stop = await serve();
 {
   const r = del(B, "--confirm", B);
   ok(r.status === 0 && /^Deleted: stays@example\.org/m.test(r.stdout), `the other account deleted by one command: ${r.stdout}${r.stderr}`);
+  ok(!textsLeft(b).length, `nothing of it is on the disk, with the server running (${textsLeft(b)})`);
+  await stop("SIGKILL");
+  ok(!textsLeft(b).length, `nor after a SIGKILL right then (${textsLeft(b)})`);
+  stop = await serve();
   const again = await firstSignIn(B, otpOf(run("admin", "--data", site, "create", B).stdout));
   const mine = (await (await call(again, "GET", "/api/share/me")).json()) as Row;
   ok(mine.account_id && mine.account_id !== b.id, "the same email can have a new account, an empty one");

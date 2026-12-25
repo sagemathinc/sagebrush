@@ -428,6 +428,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
       const u = await ns.get(ns.idFromName("acct:" + hash)).usage({ account });
       return u && u.files + u.documents;
     },
+    emptyLogs: () => runtime.emptyLogs(),
   });
   ctx.waitUntil(del.resume());
   // (the site's daily jobs, under their durable claim: daily.ts)

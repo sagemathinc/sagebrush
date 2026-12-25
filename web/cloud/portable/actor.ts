@@ -39,7 +39,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PortableSqlStorage, type Row } from "./sql";
-import { DiskPoisoned, gate, isDiskError, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, isDiskError, openDatabase } from "./disk-gate";
 import { writeAll } from "./write-all";
 
 /** Connections dropped by a refusal: never closed (closing checkpoints), kept from the collector until the process ends */
@@ -742,6 +742,13 @@ export class PortableActor {
       alarmFailures: this.metrics.alarmFailures,
       lastAlarmError: this.lastAlarmError,
     };
+  }
+
+  /** Where its database is (null: in memory) */
+  get file(): string | null { return this.opts.file; }
+  /** Its database's log emptied (disk-gate.ts emptyLog); false: not now.  A refused object's files stay as they are. */
+  emptyLog(): boolean {
+    return this.state === "refused" || this.state === "closed" || (this.state === "ready" && !!this.db && emptyLog(this.db));
   }
 
   /** A clean shutdown: what is uncommitted commits; queued events are refused. */
