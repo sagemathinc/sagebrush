@@ -289,6 +289,10 @@ try {
   ok("HN-earlier-kept", await seen(`/Running on lab box/.test(${book}?.innerText)`, 8000) && H.kernels.count() === 1, "four other notebooks run and left: the running one isn't ended to make room, and Activity says it runs", [H.kernels.count(), await ev(`document.querySelector(".act-books")?.innerText`)]);
   await press(bookButton("Stop"));
   ok("HN-earlier-stop", await seen(`/Idle on lab box/.test(${book}?.innerText)`, 10000) && H.kernels.count() === 1, "Stop there stops it, and its kernel goes on", [H.kernels.count(), await ev(`${book}?.innerText`)]);
+  // (the four shut down: nothing of them is in the page any more)
+  const others = `[...document.querySelectorAll(".act-books .act-run")].filter((b) => !/run\\.ipynb/.test(b.innerText))`;
+  for (let i = 0; i < 20 && (await ev(`${others}.length`)); i++) { await ev(`([...(${others}[0]?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Shut down")?.click(), true)`); await sleep(300); }
+  await until(`!${others}.length`, 5000);
   await press(bookButton("Open"));
   await opened();
   await run("after");
