@@ -181,6 +181,10 @@ def _takes_no_base(x):
                                  "Polynomial_nf", "MPolynomial"))
 
 
+_RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
+                            "MPolynomial", "FractionFieldElement", "MFraction"))
+
+
 class _Ring:
     """ZZ and QQ, which also make polynomial rings: ZZ['x']."""
 
@@ -198,15 +202,32 @@ class _Ring:
 
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
+
+        ZZ lifts an element of the prime field of GF(q); a constant
+        polynomial or fraction is its value, as in Sage::
+
+            sage: ZZ(GF(7)(3)), ZZ(GF(49, 'a')(3)), ZZ(GF(7)['y'](3)), QQ(QQ['u, v'](1/2))
+            (3, 3, 3, 1/2)
+            sage: QQ(GF(49, 'a')(3))
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert 3 to a rational
+            sage: ZZ(GF(49, 'a').gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: not in prime subfield
         """
         if x is _NOT_GIVEN:
             if "base" in kw and not self._field:
                 raise NotImplementedError("ZZ(base=...) without a number")
             x = 0
         given = x
+        if not isinstance(x, (int, _F, float, complex, str)) and type(x).__name__ in _RING_ELEMENTS:
+            from _sage_frac_more import _constant_value
+            x = _constant_value(self, x)
         if isinstance(x, Polynomial):
             if x.degree() > 0:
-                raise TypeError("not a constant polynomial")
+                raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
         nfp = _sys.modules.get("_sage_nfpoly")
         if nfp is not None and isinstance(x, nfp.Polynomial_nf):
@@ -968,11 +989,9 @@ def _coefficient(B, c):
         return _coefficient(B, c.constant_coefficient())
     if ff is not None and isinstance(c, ff.IntegerMod) and B.characteristic() == 0:
         return B(c.lift())
-    if B is ZZ or B is QQ:
-        return c if B is QQ and isinstance(c, _F) else B(c)
     if name == "pAdicCappedRelativeElement" and B.characteristic() == 0:
         return B(QQ(c))
-    return c
+    return _ring_coefficient(B, c) if B is ZZ or B is QQ else c
 
 
 def _symbolic_poly(x, ring):
@@ -1140,6 +1159,20 @@ class PolynomialRing_(_ParentMethods):
             sage: R({0: 2, 3: 1/2, 5: 0})
             1/2*x^3 + 2
 
+        Coefficients that are not in the base ring are refused (they moved
+        the result to QQ[x], so that 1/2 was in ZZ['x'])::
+
+            sage: ZZ['x'](1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+            sage: 1/2 in ZZ['x'], 3 in ZZ['x'], ZZ['x']([1, 4/2])
+            (False, True, 2*x + 1)
+            sage: ZZ['x']([1, 1.5])
+            Traceback (most recent call last):
+            ...
+            TypeError: Attempt to coerce non-integral RealNumber to Integer
+
         A symbolic expression is a polynomial in the variable of the ring's name::
 
             sage: y = var('y')
@@ -1231,6 +1264,8 @@ class PolynomialRing_(_ParentMethods):
             return p
         if type(x).__name__ in ("Polynomial_nf", "PolynomialInexact"):
             return self(x.list())
+        if self._base is QQ and type(x).__name__ == "FiniteFieldElement":
+            x = ZZ(x)  # (alone, as Sage; in a list, a dictionary or a polynomial it is refused)
         return self([x])
 
     def is_field(self):
@@ -1286,6 +1321,29 @@ class PolynomialRing_(_ParentMethods):
             return _lagrange(self, points, algorithm, previous_row, "rational division by zero",
                              lambda y: "impossible inverse in %s: 0" % ("gdiv" if y == 1 or _F(y).denominator != 1 else "dvmdii"))
         return lagrange_polynomial
+
+
+def _ring_coefficient(B, c):
+    """c converted into ZZ or QQ as a coefficient: a residue lifted, as in
+    Sage, and TypeError where c has no value in B."""
+    if type(c) is int:
+        return c
+    if c is None:
+        # (0 in Sage; a fraction's operators pass None on when the two operands have no common parent)
+        raise TypeError("None is not a coefficient")
+    if isinstance(c, _F):
+        if B is ZZ and c.denominator != 1:
+            raise TypeError("no conversion of this rational to integer")
+        return c
+    if type(c).__name__ in _RING_ELEMENTS:
+        from _sage_frac_more import _constant_value
+        c = _constant_value(B, c, True)
+    elif type(c).__name__ == "Expression" and c._s.startswith("f"):
+        c = c.pyobject()  # (a decimal by its exact value: SR(0.1) is 1/10 in QQ)
+    elif type(c).__module__ in ("_sage_padic", "_sage_padic_ext"):
+        # (its integer in Sage; a fraction's operators rely on the refusal: 1/x + Zp(5)(2) is over Zp(5))
+        raise TypeError("%s is not a coefficient over %s" % (c, B))
+    return B(c)
 
 
 _RINGS = {}
@@ -2143,7 +2201,8 @@ class Polynomial:
         value is an integer), as Sage.  The exponent is classified without
         running any of its hooks; a float, a real number, a string or a
         Python Fraction is refused, as Sage refuses them.  A fractional
-        power is made for the constants 0, 1 and -1 only.
+        power is that of the q-th root, where there is one; of the two even
+        roots, the one whose lowest coefficient is positive, as Sage.
 
         EXAMPLES::
 
@@ -2186,6 +2245,15 @@ class Polynomial:
 
             sage: R(0)^(10^30), R(1)^(10^30), R(-1)^(10^30 + 1)  # sagebrush only
             (0, 1, -1)
+
+        A fractional power is that of a root, where there is one::
+
+            sage: (t^2 - 2*t + 1)^(1/2), (t^3)^(2/3)
+            (-t + 1, t^2)
+            sage: (t^2 + 1)^(1/2)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 2nd power
         """
         n = self._exponent(n)
         if type(n) is tuple:
@@ -2268,7 +2336,12 @@ class Polynomial:
             if q % 2 == 0:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
-        raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+        from _sage_frac_more import _polynomial_root
+        r = _polynomial_root(self, q)
+        if p < 0 and r.degree() == 0:
+            # (a constant's is one of the ring, as Sage; TypeError where 1/2 isn't in ZZ)
+            return self._ring(_sa().QQ(r[0]) ** p)
+        return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
     def _order(self, other, op):
         """self op other: by degree, then by the coefficients from the leading one down.
@@ -2451,6 +2524,9 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L, other = self._scalar_lift(other, True)
+            if L is not None and type(other).__name__.startswith("IntegerMod_") and not other.is_unit() and not other.parent().is_field():
+                # (by a zero divisor of Z/n, as Sage)
+                raise TypeError("self must be an integral domain")
             return NotImplemented if L is None else L / other
         if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base

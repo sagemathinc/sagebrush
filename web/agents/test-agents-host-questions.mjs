@@ -7,6 +7,7 @@
 // and goes once; one closed elsewhere keeps its words; Dismiss starts no turn; narrow, the drawer is between the log and
 // the message box; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-questions.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -366,7 +367,9 @@ try {
   await until(`/old words/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 3000);
   H.chats.dismiss(A, a);
   await until(`/answered or dismissed elsewhere/.test(${text(ask(a))})`, 5000);
-  await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return true; })()`);
+  // (looked at as it's hidden: the bar isn't drawn again until something happens in the chats)
+  const bar = await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return document.querySelector("#host-ask")?.innerText ?? null; })()`);
+  ok("HQ-erased-bar", bar === null, "a closed question's words taken out and hidden at once: no bar says that they weren't sent", bar);
   await sleep(600);
   ok("HQ-erased", await seen(`!(${drawer}) && !document.querySelector("#host-ask")`, 5000) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
   await clear();

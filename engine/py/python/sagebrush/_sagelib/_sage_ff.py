@@ -53,14 +53,29 @@ def _is_proved(x):
         return False
 
 
+def _has_decimal(e):
+    """Whether a decimal is in the constant e of SR."""
+    if e._s.startswith("f"):
+        return True
+    return any(_has_decimal(type(e)(a)) for a in e._op()[1:] if isinstance(a, str)) if e._op()[0] in ("add", "mul", "pow") else False
+
+
 def _whole(n):
-    """Integer(n), and as int() reads it a symbolic constant with a float in
-    it, or an integer by its form (a floor), if its double is whole: Integer
-    refuses SR(5.0) and what a rounding error may have changed."""
+    """Integer(n), and of a symbolic constant the integer that its decimal is
+    (SR(5.0)) or that it is by its form (a floor), by its double: Integer
+    refuses these."""
     try:
         return _Integer(n)
     except TypeError:
         if isinstance(n, _sa()._Expr) and not n.variables():
+            try:
+                v = n.pyobject()
+            except TypeError:
+                v = None
+            if _inexact(v):
+                return _Integer(v)  # (a decimal by its exact value: SR(2.0000000000001) is no integer)
+            if _has_decimal(n):
+                raise  # (0.3183098861838*pi is near 1)
             from _sage_constants import _from_double
             k = _from_double(n)
             if k is not None and abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
@@ -243,6 +258,18 @@ def _ring_exponent_error(e):
         q = P._q
         name = "GF(%d)" % q
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
+
+
+def _exponent(e):
+    """The exponent e as an int, as Sage's Integer(e) reads one: an integral
+    rational or real number (2.0) is its integer, any other is a TypeError
+    (int(e) truncated it: a^(1/2) was a^0 and a^1.5 was a), and so are None and a
+    Python Fraction, integral or not."""
+    if type(e) is int:
+        return e
+    if e is None or type(e) is _F:
+        raise TypeError("unable to coerce %s to an integer" % type(e))
+    return int(_whole(e))
 
 
 import _parents
@@ -534,6 +561,7 @@ class IntegerModRing_(_ParentMethods):
                 raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, self, x._parent))
             return _elt(self, v)
         tn = type(x).__name__
+        _sa()._refuse_decimal(x)
         if tn in ("AlgebraicNumber", "AlgebraicReal"):
             # (an algebraic number converts when it is rational; otherwise
             # Sage's ValueError, not "unable to convert")
@@ -922,7 +950,9 @@ class UnitGroupElement_:
         return self._group._el([a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, k):
-        k = int(k)
+        if k is None or isinstance(k, str):
+            raise TypeError("argument n (= %s) must be an integer." % (k,))
+        k = _exponent(k)
         return self._group._el([a * k for a in self._e])
 
     def __invert__(self):
@@ -1213,8 +1243,12 @@ class IntegerMod:
 
         EXAMPLES::
 
-            sage: GF(5)(3)^3, Mod(3, 7)^-1
-            (2, 5)
+            sage: GF(5)(3)^3, Mod(3, 7)^-1, GF(7)(3)^2.0
+            (2, 5, 2)
+            sage: GF(7)(3)^1.5
+            Traceback (most recent call last):
+            ...
+            TypeError: Attempt to coerce non-integral RealNumber to Integer
             sage: GF(5)(3)^GF(5)(3)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -1230,10 +1264,7 @@ class IntegerMod:
         """
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        # (a fractional exponent of any type is Integer's TypeError: int()
-        # truncated it)
-        if type(e) is not int:
-            e = int(_whole(e))
+        e = 0 if e is None else _exponent(e)
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -3539,7 +3570,10 @@ class FiniteFieldElement:
     def __pow__(self, e, mod=None):
         if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
             raise _ring_exponent_error(e)
-        e = int(e)
+        if e is None or isinstance(e, str):
+            _Integer(e)  # (a TypeError for no integer)
+            raise ValueError("exponent must be an integer")
+        e = _exponent(e)
         K = self._parent
         if e < 0:
             return self._inverse() ** (-e)
@@ -5753,7 +5787,7 @@ class Polynomial_ff:
         if binary and isinstance(e, str):
             raise TypeError("an integer is required")
         try:
-            e = _Integer(e)
+            e = 0 if e is None else _exponent(e)
         except TypeError:
             if binary:
                 raise TypeError("Only integral powers defined.") from None
@@ -7187,6 +7221,8 @@ class Polynomial_ff:
             x^2 + 3
             sage: S.<t> = GF(4)[]; (t^2 + t + 1).change_ring(GF(16))
             t^2 + t + 1
+            sage: matrix(RR, [[1.5, 2], [3, 4]]).charpoly().change_ring(QQ)
+            x^2 - 11/2*x
 
         As Sage's: the integers and the rationals take a prime field's
         elements (by their lifts), the integers also an element of a larger
@@ -7214,9 +7250,10 @@ class Polynomial_ff:
                     raise TypeError("not in prime subfield")
                 return P(vs)
             S.charge(budget, len(cs), refuse)
-            if getattr(B, "_use_generic_polynomials", False):
-                # No integer lifts in characteristic zero. In particular
-                # int(AA(1/2)) would silently drop a nonzero coefficient.
+            if not isinstance(B, IntegerModRing_):
+                # No integer lifts outside Z/n: int() of a coefficient in
+                # AA, RR or CC would silently drop its fractional part (the
+                # characteristic polynomial of a real matrix is one).
                 return P([R(c) for c in cs])
             return P([int(c) for c in cs])
         if _is_finite_field(B) and _is_finite_field(R) and (_ff_embeds(B, R) or _ff_embeds(R, B)):

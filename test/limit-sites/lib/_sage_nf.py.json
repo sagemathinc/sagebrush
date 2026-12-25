@@ -48,6 +48,11 @@
   "owner": "number fields",
   "reason": "Trace to an intermediate field needs a relative field map."
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "Sage's own NotImplementedError for a power that has no meaning in the ring; refuses nothing for size"
+ },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
   "owner": "number fields",
