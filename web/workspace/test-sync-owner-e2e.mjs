@@ -112,9 +112,10 @@ try {
   const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING, NOT_HERE: S.NOT_HERE, SETUP_NEEDED: S.SETUP_NEEDED })`);
 
   // ---- the routes off: no client, asked through the owner's fetch and origin; the chunk never fetched
+  // (what waits is the limit of one question beside it, whether the site syncs anybody's files at all: no next try)
   {
     const r = await P.ev(`(async () => { const s = await owned(); return { ...s, asked: asked.filter((u) => u.includes("/e2e/")), loads: window.chunkLoads ?? 0, store: (await indexedDB.databases()).some((d) => d.name === "sagebrush-e2e-v1") }; })()`);
-    ok(!r.client && r.own.state === "off" && r.own.reason === S.NOT_HERE && r.waiting.length === 0 && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
+    ok(!r.client && r.own.state === "off" && r.own.reason === S.NOT_HERE && r.retries === 0 && J(r.waiting) === J([15000]) && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
       "the E2E routes off (404, read through the owner's fetch at its origin): no client, sync isn't available on this site, and the E2E chunk not fetched", r);
     ok(r.store === false, "and checking this browser's E2E state made no E2E store (a browser with none keeps none)", r);
   }
