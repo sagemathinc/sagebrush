@@ -1,0 +1,12 @@
+{
+ "src/jit/matlab-ops.ts :: length :: const arity: Record<string, number> = { numel: 1, length: 1, isempty: 1, mod: 2, rem: 2, max: 2, min: 2 }; #0": {
+  "class": "none",
+  "owner": "jit phase 2 (design/jit.md)",
+  "reason": "MATLAB functions max and min and how many arguments each compiled function takes; no resource limit"
+ },
+ "src/jit/matlab-ops.ts :: length :: max: (ts: Ty[]) => numbers(\"max\", ts, (_: Ctx, a: number, b: number) => (a !== a ? b : b !== b ? a : a >= b ? a : b)), #0": {
+  "class": "none",
+  "owner": "jit phase 2 (design/jit.md)",
+  "reason": "MATLAB functions max and min and how many arguments each compiled function takes; no resource limit"
+ }
+}
