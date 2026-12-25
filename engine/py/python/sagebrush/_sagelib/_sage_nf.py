@@ -2479,6 +2479,42 @@ class NumberFieldElement(_RationalValue):
         m = self._matrix_rows()
         return _q(_det(m))
 
+    def conjugate(self):
+        """Complex conjugation fixes a totally real field.
+
+        EXAMPLES::
+
+            sage: K.<j> = QuadraticField(-2)
+            sage: (j + 2).conjugate()
+            -j + 2
+            sage: h = QuadraticField(3, 'h').gen()
+            sage: h.conjugate() == h
+            True
+            sage: z = CyclotomicField(5).gen()
+            sage: z.conjugate() * z
+            1
+        """
+        K = self._K
+        if not any(self._c[1:]):
+            return self  # (a rational number, in any field)
+        if _cyclo_order(K) is not None:
+            # Complex conjugation sends a root of unity to its inverse.
+            z = K.gen() ** (_cyclo_order(K) - 1)
+            value = K(0)
+            for c in reversed(self._c):
+                value = value*z + c
+            return value
+        if K.degree() == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return self
+        elif K.is_totally_real():
+            return self
+        elif K.signature()[0]:
+            raise ValueError("Complex conjugation is only well-defined for fields contained in CM fields.")
+        else:
+            raise NotImplementedError("conjugate requires a quadratic number field")
+        return self._K(self.trace()) - self
+
     def absolute_norm(self):
         """The norm to QQ."""
         return self.norm()

@@ -120,6 +120,7 @@ __all__ = [
     "ideal",
     "Ideal",
     "TermOrder",
+    "InfinitePolynomialRing",
     "GF",
     "FiniteField",
     "IntegerModRing",
@@ -270,6 +271,7 @@ __all__ = [
     "sxrange",
     "xsrange",
     "prod",
+    "mul",
     "continued_fraction",
     "numerator",
     "denominator",
@@ -6162,6 +6164,9 @@ def prod(x, z=None, recursion_cutoff=5):
         raise ValueError("recursion_cutoff must be positive")
     r = _prod_halves(x, 0, len(x), cutoff)
     return r if z is None else z * r
+
+
+mul = prod
 
 
 def _prod_halves(x, a, b, cutoff):
