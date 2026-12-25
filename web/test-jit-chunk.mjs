@@ -100,7 +100,7 @@ s = 0; for k = 1:n, s = s + k; end
 end
 disp(addup(10))`, "55", false, true);
     await cell("import _mjit\nprint(_mjit.report().split(', ')[0])", `addup: ${+hot} compiled calls`);
-    assert.deepEqual(counts(), [1, +hot]);
+    assert.deepEqual(counts(), [asked, +hot]);
     assert.equal(g.unverified, undefined);
     if (!hot) await cell("print(_njit.signatures(f), _njit.signatures(total))", "[] []");
     const notices = messages.filter(m => m.offlineMissing);
