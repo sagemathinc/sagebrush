@@ -161,7 +161,8 @@ export class Hot {
     else {
       const average = this.spent / this.calls;
       this.saved = this.spent = this.calls = 0;
-      if (held.pure && t < SHORT && held.ms < SHORT && tuning.check !== Infinity) {
+      // (one step of a coarse clock can be a very short call)
+      if (held.pure && tuning.check !== Infinity && Math.max(t, held.ms) < Math.max(SHORT, 2 * clockStep())) {
         const both = this.bothTimes(args);
         // (small calls are checked first, and large ones may be what the function is for)
         if (both && both.compiled >= average * TYPICAL) {

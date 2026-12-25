@@ -230,7 +230,7 @@ def run(f, n, times):
 def in_turn(f, times):
     for k in range(times):
         for i in range(50): f(3)
-        f(20000)
+        f(100000)
 `, `<auto ${id}>`, "auto_" + id);
   const says = (h: any) => `${h.checks} checks, ${h.d.jit} compiled calls`;
   auto.on = true;
@@ -239,7 +239,7 @@ def in_turn(f, times):
     // (it takes 2,000 to 40,000 calls to find out)
     m.run(m.tiny, 3, 300_000);
     m.run(m.longer, 400, 30_000);
-    m.in_turn(m.mixed, 1000);
+    m.in_turn(m.mixed, 400);
     const [tiny, longer, mixed] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot];
     assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, says(tiny));
     assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, says(longer));
