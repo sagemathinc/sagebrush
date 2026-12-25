@@ -28,7 +28,7 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map(acct);
+const ACCOUNTS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(acct);
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
 const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
@@ -204,6 +204,67 @@ try {
       r = await two.run(`en.confirmCode(${J(six)}); await en.approved({ pollMs: 50 }); const k = await en.finish({ pollMs: 50 }); return { a: k.recoveryUnconfirmed, b: (await load()).recoveryUnconfirmed, chain: await chain() }`);
       ok(J(r.ok) === J({ a: true, b: true, chain: ["genesis", "recover", "add"] }), "stored while this browser was being approved: in, and the code said to be one nobody saw", r);
     }
+    const another = `const c = (await load()).recoveryCode(), code = await c.begin(); await c.finish(code); await sealAgain(await load()); return code.length`;
+    {
+      // (the same, and the code replaced from the other browser before this one is in)
+      const A = acct(24), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); ${late} return s`);
+      await one.run(`await sealAgain(await load()); window.ap = await (await load()).approveEnrollment(${J((await two.run(`return en.session`)).ok)}, { pollMs: 50 }); return 1`);
+      const six = (await two.run(`return en.code({ pollMs: 50 })`)).ok;
+      await one.run(`await ap.code({ pollMs: 50 }); await ap.approve(); window.added = ap.complete({ pollMs: 50 }); return 1`);
+      await two.run(`en.confirmCode(${J(six)}); await en.approved({ pollMs: 50 }); return 1`);
+      await one.run(`await added; return 1`);
+      const n = await one.run(another);
+      r = await two.run(`const k = await en.finish({ pollMs: 50 }); return { a: k.recoveryUnconfirmed, b: (await load()).recoveryUnconfirmed, chain: await chain() }`);
+      ok(n.ok > 20 && J(r.ok) === J({ a: false, b: false, chain: ["genesis", "recover", "add", "replace-recovery"] }), "and with the code replaced since: in, and nothing said of a code that opens nothing any more", { n, r });
+    }
+    {
+      // (stored, its code replaced from the other browser, and only then found here)
+      const A = acct(25), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      const s = await two.run(`${late} return s`), n = await one.run(another);
+      r = await two.run(`const k = await load(); return { unconfirmed: k.recoveryUnconfirmed, o: await opened(), tries: ${tries} }`);
+      ok(s.ok === 201 && n.ok > 20 && J(r.ok) === J({ unconfirmed: false, o: { mk: true, current: true }, tries: 0 }), "a recovery found here once its code was replaced: in, and nothing said of that code", { s, n, r });
+    }
+    {
+      // (stored, and its browser removed from the other one before it was found here)
+      const A = acct(26), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      const s = await two.run(`${late} return s`);
+      const gone = await one.run(`const k = await load(), d = (await k.devices()).find((x) => x.device.name === "two"); await k.removeDevice(d.device.id); await sealAgain(k); return names()`);
+      r = await two.run(`const k = await load(), x = await stores(); return { k, devices: x.devices.length, tries: ${tries} }`);
+      ok(s.ok === 201 && J(gone.ok) === J(["one"]) && J(r.ok) === J({ k: null, devices: 0, tries: 0 }), "a recovery whose browser was removed before it was found here: this browser is none of the account's, and its keys go", { s, gone, r });
+    }
+    {
+      // (the same while its answer is on the way, and another tab of this browser has found it)
+      const A = acct(27), vid = await volume(A), one = await open(await site(A), vid), url = await site(A), a = await open(url, vid), b = await open(url, vid), code = (await begin(one)).ok;
+      const going = a.run(recover(code, `via(async (m, p, x) => { if (m !== "POST" || !p.endsWith("/e2e/chain")) return; const r = await K.sameOrigin(m, p, x); window.at = 1; while (!window.go) await new Promise((k) => setTimeout(k, 20)); return r; })`));
+      for (let i = 0; i < 200 && (await a.run(`return window.at ?? 0`)).ok !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+      await one.run(`const k = await load(), d = (await k.devices()).find((x) => x.device.name === "two"); await k.removeDevice(d.device.id); await sealAgain(k); return 1`);
+      const there = await b.run(`return load()`);
+      await a.run(`window.go = 1; return 1`);
+      r = [await going, await a.run(`return load()`)];
+      ok(there.ok === null && r[0].code === "unconfirmed" && r[1].ok === null, "removed while its recovery's answer was on the way: it isn't said to be in, nor to have been here already", { there, r });
+      // (its id with another's keys is another's: not said to have been removed)
+      await enroll(one, a, "two again");
+      const id = (await one.run(`return (await load()).device.id`)).ok;
+      r = await a.run(`await new Promise((ok) => { const q = indexedDB.open("sagebrush-e2e-v1"); q.onsuccess = () => { const tx = q.result.transaction("devices", "readwrite"), s = tx.objectStore("devices"), g = s.get(acct); g.onsuccess = () => { s.put({ ...g.result, id: ${J(id)} }, acct); }; tx.oncomplete = () => { q.result.close(); ok(); }; }; }); return load()`);
+      ok(r.code === "no_device" && r.removed === false, "a device of this browser's id with other keys: not this one, and it isn't said to have been removed", r);
+    }
+    {
+      // (approved on a recovery of its own that was stored late, and another tab finds that one first)
+      const A = acct(28), vid = await volume(A), one = await open(await site(A), vid), url = await site(A), two = await open(url, vid), tab = await open(url, vid), code = (await begin(one)).ok;
+      await two.run(recover(code, kept));
+      await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); ${late} return s`);
+      await one.run(`await sealAgain(await load()); window.ap = await (await load()).approveEnrollment(${J((await two.run(`return en.session`)).ok)}, { pollMs: 50 }); return 1`);
+      const six = (await two.run(`return en.code({ pollMs: 50 })`)).ok;
+      await one.run(`await ap.code({ pollMs: 50 }); await ap.approve(); window.added = ap.complete({ pollMs: 50 }); return 1`);
+      await two.run(`en.confirmCode(${J(six)}); await en.approved({ pollMs: 50 }); return 1`);
+      const added = (await one.run(`return (await added).device`)).ok, found = (await tab.run(`return (await load()).device.id`)).ok;
+      r = await two.run(`return (await en.finish({ pollMs: 50 })).device.id`);
+      ok(!!found && found !== added && r.ok === found, "approved, and another tab found this browser's own late recovery first: the setup ends with that device", { added, found, r });
+    }
     {
       // (two tabs of one browser)
       const A = acct(12), vid = await volume(A), one = await open(await site(A), vid), url = await site(A), a = await open(url, vid), b = await open(url, vid), code = (await begin(one)).ok;
@@ -305,6 +366,11 @@ try {
     const plant = (prev) => two.run(`const k = await load(), prev = ${prev}; await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "R", seq: 1, prev, code: "x", rec: { id: "x" } }, "R:" + acct + ":x"); tx.oncomplete = () => { r.result.close(); ok(); }; }; }); await load(); return (await stores()).pending.length`);
     r = [await plant(`"x"`), await plant(`k.state.hashes[0]`)];
     ok(r[0].ok === 1 && r[1].ok === 0, "the keys of a try stay while the chain shown isn't the one it was made for, and go when it is and has another entry there", r);
+    // (an approval asked for here goes at the person's word only, not with a device that was removed)
+    r = await two.run(`const id = (await load()).device.id, at = async () => { const x = await stores(); return [x.devices.length, x.pending.filter((k) => k === "N:" + acct).length]; };
+      await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "N", session: "s", phase: 1, created: Date.now() }, "N:" + acct); tx.oncomplete = () => { r.result.close(); ok(); }; }; });
+      const out = []; for (const a of [["another"], [id], []]) { await K.forgetKeys(acct, ...a); out.push(await at()); } return out`);
+    ok(J(r.ok) === J([[1, 1], [0, 1], [0, 0]]), "this browser's keys forgotten: with the device that was removed, an approval being asked for stays; when the person says so, it goes too", r);
     // (a new code given up in one tab while it is being put in use in the other)
     const url = await site(A), a = await open(url, vid), b = await open(url, vid);
     await enroll(one, a, "three");
@@ -315,7 +381,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     await a.run(`window.go = 1; return 1`);
     r = [await going, await drop, await b.run(`return (await load()).recoveryCode().status()`), await a.run(`return (await stores()).pending.length`)];
-    ok(r[0].ok === 1 && r[1].ok === false && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
+    ok(r[0].ok === 1 && r[1].ok === "none" && J(r[2].ok) === J({ has: [], left: ["files"] }) && r[3].ok === 1, "a new code given up in one tab while the other puts it in use: it is in use, and isn't said to be given up; and one begun next is kept", r);
   }
 
   {
@@ -438,7 +504,7 @@ try {
     r = await one.run(`window.down = true; return (await rc()).finish(${J(next)})`);
     const half = await one.run(`return (await rc()).status()`);
     ok(r.message === "down" && J(half.ok) === J({ has: ["files"], left: ["hosts"] }), "the second step failing: the new code opens the files, the old one still the rest", { r, half });
-    ok((await one.run(`return (await rc()).drop()`)).ok === false, "and it can't be given up any more");
+    ok((await one.run(`return (await rc()).drop()`)).ok === "begun", "and it can't be given up any more, only finished");
     ok(J([(await opens(code)).ok, (await opens(next)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "(as a recovery finds: the new one now)");
     await one.reload();
     await one.run(taker + `return 1`);
@@ -452,11 +518,11 @@ try {
     ok(r.code === "unconfirmed", "a step whose answer is lost: not known", r);
     ok(J((await one.run(`return (await rc()).status()`)).ok) === J({ has: ["files"], left: ["hosts"] }), "and read from the chain afterwards");
     r = await one.run(`window.down = false; await (await rc()).finish(${J(third)}); const again = (await rc()); await again.begin(); return { dropped: await again.drop(), s: await again.status() }`);
-    ok(r.ok?.dropped === true && r.ok.s === null, "finished; and one that nothing has yet is given up", r);
+    ok(r.ok?.dropped === "dropped" && r.ok.s === null, "finished; and one that nothing has yet is given up", r);
     // (a page that knows only the files)
     const fourth = (await one.run(`return (await rc()).begin()`)).ok;
     r = await one.run(`window.down = true; const f = await code(async () => (await rc()).finish(${J(fourth)})), only = (await load()).recoveryCode(); return { f: f.code ?? f.message, s: await only.status(), again: await only.finish(${J(fourth)}), drop: await only.drop(), all: await (await rc()).status() }`);
-    ok(J(r.ok?.s) === J({ has: ["files"], left: ["hosts"] }) && J(r.ok.again) === J(["hosts"]) && r.ok.drop === false && J(r.ok.all) === J({ has: ["files"], left: ["hosts"] }), "the second step failing, asked of a page that knows only the files: what is left stays said, there too", r);
+    ok(J(r.ok?.s) === J({ has: ["files"], left: ["hosts"] }) && J(r.ok.again) === J(["hosts"]) && r.ok.drop === "begun" && J(r.ok.all) === J({ has: ["files"], left: ["hosts"] }), "the second step failing, asked of a page that knows only the files: what is left stays said, there too", r);
     const fifth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.down = false; const only = (await load()).recoveryCode(), left = await only.finish(${J(fifth)}), s = await (await rc()).status(); await (await rc()).finish(${J(fifth)}); return { left, s, after: await (await rc()).status() }`);
     ok(J(r.ok) === J({ left: ["hosts"], s: { has: ["files"], left: ["hosts"] }, after: null }), "and a newer code made there is still to be given to the rest", r);
@@ -464,18 +530,27 @@ try {
     const lostAnswer = `via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { if (window.hold) window.kept = b; else await K.sameOrigin(m, p, b); window.lost = true; } if (window.lost) throw new Error("lost"); })`;
     const sixth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = window.hold = false; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(sixth)})); return { f: f.code, dropped: await (await load()).recoveryCode().drop(), s: await (await load()).recoveryCode().status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", dropped: false, s: null }), "a new code that is in use, though its answer was lost, can't be given up", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", dropped: "used", s: null }), "a new code that is in use, though its answer was lost, can't be given up, and that says so", r);
     // (or may yet be)
     const seventh = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = false; window.hold = true; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(seventh)})), rc = async () => (await load()).recoveryCode(); return { f: f.code, s: await (await rc()).status(), dropped: await (await rc()).drop(), then: (await K.sameOrigin("POST", "/api/sync/v1/e2e/chain", window.kept)).status, late: await (await rc()).status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", s: { has: [], left: ["files"] }, dropped: false, then: 201, late: null }) && J([(await opens(sixth)).ok, (await opens(seventh)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "nor one whose request got no answer: stored later, it is the one that opens the drive, as was said", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", s: { has: [], left: ["files"] }, dropped: "begun", then: 201, late: null }) && J([(await opens(sixth)).ok, (await opens(seventh)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "nor one whose request got no answer: stored later, it is the one that opens the drive, as was said", r);
     // (nor is it the old one that is kept, where a newer one is made and given up while that isn't known)
     const eighth = (await one.run(`return (await load()).recoveryCode().begin()`)).ok;
     r = await one.run(`window.lost = window.hold = false; const c = (await load(${lostAnswer})).recoveryCode(), f = await code(() => c.finish(${J(eighth)})), rc = async () => (await load()).recoveryCode(), ninth = await (await rc()).begin(); const dropped = await (await rc()).drop(), s = await (await rc()).status(); await (await rc()).finish(ninth); return { f: f.code, dropped, s, after: await (await rc()).status() }`);
-    ok(J(r.ok) === J({ f: "unconfirmed", dropped: false, s: { has: [], left: ["files"] }, after: null }) && J((await opens(eighth)).ok) === J([0, "recovery_failed"]), "a newer code made after one whose request got no answer can't be given up either: the old one may be dead by then", r);
+    ok(J(r.ok) === J({ f: "unconfirmed", dropped: "begun", s: { has: [], left: ["files"] }, after: null }) && J((await opens(eighth)).ok) === J([0, "recovery_failed"]), "a newer code made after one whose request got no answer can't be given up either: the old one may be dead by then", r);
+    // (two tabs, each with its own copy of the keys: one shows a new code, or asks what became of one, and the other ends that)
+    r = await one.run(`const rc = async () => (await load()).recoveryCode(), a = await rc(), code1 = await a.begin(), b = await rc();
+      const gaveUp = [await b.status(), await b.drop(), await code(() => a.finish(code1)), await a.drop()].map((x) => x?.code ?? x);
+      const code2 = await a.begin(); const c = await rc(); await c.status(); await b.finish(code2);
+      const finished = [await a.finish(code2), await a.drop(), await c.drop(), (await code(async () => (await rc()).finish(code1))).code, await (await rc()).drop()];
+      return { gaveUp, finished, code1, code2 }`);
+    ok(J(r.ok?.gaveUp) === J([{ has: [], left: ["files"] }, "dropped", "none", "none"]), "a new code given up in another tab: finishing it here says that nothing is being replaced, not that it is in use", r);
+    ok(J(r.ok?.finished) === J([[], "used", "used", "none", "none"]), "and one that another tab put in use: finishing it here is done, and keeping the old one says that the new one is in use", r);
+    ok(J([(await opens(r.ok.code1)).ok, (await opens(r.ok.code2)).ok]) === J([[0, "recovery_failed"], [1, "enough"]]), "as a recovery finds");
     // (refused: nothing has it, or will)
     r = await one.run(`const c = (await load(via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined))).recoveryCode(), f = await code(async () => c.finish(await c.begin())); return [f.code, await c.drop(), await c.drop()]`);
-    ok(J(r.ok) === J(["sign_in", true, false]), "one that was refused can be given up, once", r);
+    ok(J(r.ok) === J(["sign_in", "dropped", "none"]), "one that was refused can be given up, once", r);
     r = await one.run(`const c = (await load()).recoveryCode(); await c.begin(); const n = (await stores()).pending.length; await K.forgetKeys(acct); return [n, (await stores()).pending.length]`);
     ok(J(r.ok) === J([1, 0]), "keys forgotten here: a code being replaced too", r);
   }
