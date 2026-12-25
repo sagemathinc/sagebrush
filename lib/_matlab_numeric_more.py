@@ -135,7 +135,7 @@ def unwrap_(p, tol=None, dim=None):
     if len(d) > 2:
         raise _err("unwrap: Sagebrush unwraps arrays of at most 2 dimensions.")
     t = _math.pi if tol is None or _m._numel(tol) == 0 else max(float(_scalar(tol)), _math.pi)
-    dim = _m._default_dim(d) if dim is None else _m._int_arg(dim, "dimension")
+    dim = _m._default_dim(d) if dim is None else _m._positive_dim(dim)
     P = _mat(p)
     if P.dtype.kind == "c":
         raise _err("unwrap: the angles must be real.")

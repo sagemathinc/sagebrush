@@ -27,6 +27,8 @@ import {
   installFrontmatter,
   installGeometry,
   installJournals,
+  installLists,
+  installInternals,
   installDocNames,
   installMathfix,
   installNatbib,
@@ -49,6 +51,8 @@ import * as natbibCode from "../web/latex/engine/natbib.mjs";
 import * as refNamesCode from "../web/latex/engine/refnames.mjs";
 import * as sageShowCode from "../web/latex/engine/sageshow.mjs";
 import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
+import * as listsCode from "../web/latex/engine/lists.mjs";
+import * as internalsCode from "../web/latex/engine/internals.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -80,6 +84,8 @@ installNatbib(natbibCode);
 installRefNames(refNamesCode);
 installSageShow(sageShowCode);
 installAlgorithms(algorithmCode);
+installLists(listsCode);
+installInternals(internalsCode);
 installPythontex(pythontexCode);
 // (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
 installMathfix(mathfixCode);

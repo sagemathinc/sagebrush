@@ -76,6 +76,8 @@ logical 1x1 true
 logical 1x1 true
 logical 1x1 true
 logical 1x1 true
+logical 1x2 [true true]
+logical 1x2 [true true]
 logical 1x1 true
 single 1x1 1
 single 1x1 1000000
@@ -114,3 +116,15 @@ refused: MATLAB:isprime:InputNotPosInt
 refused: MATLAB:isprime:InputNotPosInt
 refused: MATLAB:UndefinedFunction
 refused: MATLAB:UndefinedFunction
+double 1x2 [1249 -40020]
+logical 1x1 true
+double 1x2 [0 0]
+logical 1x1 true
+double 1x2 [500 20000]
+logical 1x1 true
+logical 1x3 [true true true]
+double 1x3 [30039 30039 94248]
+logical 1x3 [true true true]
+double 1x3 [10000 10000 31416]
+logical 1x3 [true true true]
+double 1x3 [10000 10000 31416]
