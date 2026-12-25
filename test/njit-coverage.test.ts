@@ -1,8 +1,11 @@
 // The functions of bench/njit/coverage.py, unmarked and marked: the same results, the ones that compile still do, and
-// none is slower for being marked.
+// none is slower for being marked. The same without a mark, with the switch of design/jit-auto.md on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const NOT_YET = `mandel_complex calls_unmarked list_append comprehension`.split(/\s+/);
 
@@ -38,11 +41,49 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
   });
 });
 
-test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
-  for (const kind of [[], ["--float32"]]) {
-    const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check", ...kind], { encoding: "utf8" });
-    const rows = out.trim().split("\n");
-    assert.equal(rows.length, 180, out);
-    assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), [], kind[0]);
+test("without a mark and with the switch on, no function is slower than with it off, and its result is the same", () => {
+  const out = measured(["bench/njit/auto_speed.py", "--check"], out => out.trim().split("\n").map(l => l.split(" "))
+    .filter(r => r[3] !== "fine").map(r => r[0]));
+  const rows = out.trim().split("\n").map(line => line.split(" "));
+  assert.equal(rows.length, 69, out);
+  assert.deepEqual(rows.filter(r => r[2] !== "same").map(r => r[0]), []);
+  // (every result was compared, also of the timed calls; these had none from compiled code: what the source filter
+  //  leaves out, or the compiler does not take)
+  assert.deepEqual(rows.filter(r => r[1] === "compiled" && !(Number(r[4]) >= 1)).map(r => r.join(" ")), []);
+  assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), `mandel_complex fib rmse gaussian where_mask list_append
+    comprehension list_total lookups objects longest text`.split(/\s+/));
+});
+
+test("that comparison sees a wrong result of compiled code in every function that compiles", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-fault-")), hook = join(dir, "fault.cjs");
+  // every compiled call answers 0, or 1 where 0 is right
+  writeFileSync(hook, `const M = require("module"), load = M._load;
+M._load = function (name, ...rest) {
+  const m = load.call(this, name, ...rest);
+  if (/emit-js$/.test(name) && !m.spoilt) {
+    const { invoke } = m;
+    m.spoilt = true;
+    m.invoke = (...xs) => { const r = invoke(...xs); return r.ok ? { ...r, value: r.value === 0 ? 1 : 0 } : r; };
   }
+  return m;
+};`);
+  try {
+    const r = spawnSync(process.execPath, ["--require", hook, "dist/src/cli.js", "bench/njit/auto_speed.py", "--check", "--results"], { encoding: "utf8" });
+    const rows = r.stdout.trim().split("\n").map(line => line.split(" "));
+    assert.equal(rows.length, 69, r.stdout + r.stderr);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /57 functions with a different result/);
+    assert.deepEqual(rows.filter(r => (r[1] === "compiled") !== (r[2] === "DIFFERENT")).map(r => r.join(" ")), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
+  // (a slow case is measured again in a new process: how the engine compiled what ran before it can hold it back for the
+  //  whole of one process, whatever the number of rounds there. A different result fails at once)
+  for (const kind of [[], ["--float32"]]) measured(["bench/njit/array_ops.py", "--check", ...kind], out => {
+    const rows = out.trim().split("\n").map(line => line.split(" "));
+    assert.equal(rows.length, 180, out);
+    assert.deepEqual(rows.filter(r => r[3] !== "same").map(r => r.join(" ")), [], kind[0]);
+    return rows.filter(r => r[4] !== "fine").map(r => [...kind, ...r.slice(0, 3)].join(" "));
+  });
 });

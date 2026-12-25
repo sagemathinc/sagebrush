@@ -1,9 +1,10 @@
-// ci: web-artifacts.2 order=30 runner=bun chrome
+// ci: web-hosts.1 order=64 runner=bun chrome
 // The Sign-ins part of a host's own page (page/host-accounts.ts), in headless Chromium against the assembled host: the
 // list; the menu of each; signing out, removing and adding, what's said when the host refuses; its place kept as the
 // list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The
 // host's answers about sign-ins are given here (`acc`), as host/test/test-accounts.mjs tests what the host does.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-accounts.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -93,7 +94,8 @@ try {
   await gone();
   exceptions = [];
   const page = "dialog.host-page-dlg[open]", list = text(`${page} .si`);
-  const open = () => click(`#threads .thost[data-key="host:${ID}"] .thost-name`);
+  // (the host's own window, and its sign-ins in it)
+  const open = async () => { await click(`#threads .thost[data-key="host:${ID}"] .thost-name`); await ev(`([...document.querySelectorAll("${page} .hp-in button")].find((b) => b.textContent === "Manage…").click(), true)`); };
   const close = () => ev(`(document.querySelector("${page}").close(), true)`);
   const rows = () => ev(`[...document.querySelectorAll("${page} .si-row")].map((r) => r.innerText.replace(/\\s*\\n\\s*/g, " | ").trim())`);
   const items = () => ev(`[...document.querySelectorAll("${page} .tmenu button")].map((b) => b.textContent)`);
@@ -279,7 +281,7 @@ try {
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();
-  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} dl").innerText) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
   await close();
   ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

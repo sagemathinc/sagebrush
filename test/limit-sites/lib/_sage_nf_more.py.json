@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nf_more.py ::  :: _MAX_EXPRESSION_ORDER = 1000 #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "up to this order a constant of SR is computed in a cyclotomic field; past it by its minimal polynomial. The result is the same; refuses nothing for size"
+ },
  "lib/_sage_nf_more.py :: ElementMethods._order :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "number fields",
@@ -8,6 +13,21 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "SR of an element of a field embedded otherwise than as a quadratic or cyclotomic field; not available yet"
+ },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c) #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
+ },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs() # sagebrush only #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
+ },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r) #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
  },
  "lib/_sage_nf_more.py :: RationalValueMethods.conjugate :: raise NotImplementedError(\"the complex conjugate of %r in %r is not available in sagebrush yet\" % (self, K)) #0": {
   "class": "coverage",
@@ -39,10 +59,30 @@
   "owner": "number fields",
   "reason": "an element without a form in radicals beside a constant of SR: compared as algebraic numbers instead"
  },
+ "lib/_sage_nf_more.py :: _expression_order :: elif k.denominator == 2 and b._s.startswith(\"n\") and max(abs(_F(b.pyobject()).numerator), _F(b.pyobject()).denominator) <= _MAX_EXPRESSION_ORDER ** 2: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "up to this order a constant of SR is computed in a cyclotomic field; past it by its minimal polynomial. The result is the same; refuses nothing for size"
+ },
+ "lib/_sage_nf_more.py :: _expression_order :: rationals, square roots of rationals, I, e^(2/7*I*pi), cos(2/7*pi) and sin(2/7*pi); 0 for any other e, and past _MAX_EXPRESSION_ORDER.\"\"\" #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "up to this order a constant of SR is computed in a cyclotomic field; past it by its minimal polynomial. The result is the same; refuses nothing for size"
+ },
+ "lib/_sage_nf_more.py :: _expression_order :: return n if n <= _MAX_EXPRESSION_ORDER else 0 #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "up to this order a constant of SR is computed in a cyclotomic field; past it by its minimal polynomial. The result is the same; refuses nothing for size"
+ },
  "lib/_sage_nf_more.py :: _from_expression :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
   "owner": "number fields",
   "reason": "an expression that is no element of the field: conversion is tried and the caller raises Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_nf_more.py :: _from_expression :: if m and (m == n or m <= _MAX_EXPRESSION_ORDER): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "up to this order a constant of SR is computed in a cyclotomic field; past it by its minimal polynomial. The result is the same; refuses nothing for size"
  },
  "lib/_sage_nf_more.py :: _nf_inside :: \"\"\"Whether the field S lies in K, both quadratic with an embedding or cyclotomic; NotImplementedError for #0": {
   "class": "coverage",

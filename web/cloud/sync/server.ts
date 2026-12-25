@@ -23,17 +23,6 @@
 //     calls start a day, each with at most 8 R2 gets; the cross-day assumption and its production gate: design/tiered-files.md §6)
 //   GET  /api/sync/v1/manifest/<address>         a verified file's manifest
 //
-// and, with agents on (SYNC_AGENT, DEV only; web/cloud/design/agent-endpoint.md, fs-sync step 1a):
-//
-//   GET  /api/sync/v1/grants                     the person's grants (session)
-//   POST /api/sync/v1/grants                     {agent, scopes, days} -> {grant, token}, the token shown once
-//   POST /api/sync/v1/grants/<id>/revoke|rotate  revoke, or a new token for the same grant
-//   GET  /api/sync/v1/grants/log                 the access log, newest first (?grant=, ?before=)
-//   POST /api/sync/v1/index/rebuild              the agents' index rebuilt from the first op (step 1a2)
-//   POST /api/agent/v1/<verb>                    an agent's request, Authorization: Bearer sbg1… (no session, no
-//                                                Origin); list and stat read the server's index (step 1a2),
-//                                                the other verbs answer 404 not_built
-//
 // and, on the user-content Worker (web/cloud/files), /p/<key>: a signed read (§5.4).
 //
 // Without the sync bindings (a deployment that has none), every route is a 404:
@@ -42,7 +31,7 @@
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
 import { MAX_MARKS } from "../../sync-protocol/marks.ts";
-import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { onAccountPurge, onAccountPurgeWaits, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
@@ -51,9 +40,8 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { e2eOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
-import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
 import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
@@ -73,7 +61,7 @@ export type Env = SyncEnv & ShareEnv & CliEnv & {
   /** a test seam: the Worker's immediate delete after a failed finalize is off, so durability is shown without it */
   SYNC_TEST_NO_WORKER_DELETE?: string;
   /** a test seam: status's read of sharing's bytes fails for this account id, as a D1 outage would (status-limit plan r2) */
-  SYNC_TEST_FAIL_SHARING_READ?: string; SYNC_PREAUTH?: RateLimit; SYNC_INGRESS_IP?: RateLimit; SYNC_ACCOUNT_INGRESS?: RateLimit; SYNC_AGENT_FAIL?: RateLimit; SYNC_FILES_LIMIT?: RateLimit; SYNC_SITE_ORIGIN?: string };
+  SYNC_TEST_FAIL_SHARING_READ?: string; SYNC_PREAUTH?: RateLimit; SYNC_INGRESS_IP?: RateLimit; SYNC_ACCOUNT_INGRESS?: RateLimit; SYNC_FILES_LIMIT?: RateLimit; SYNC_SITE_ORIGIN?: string };
 
 /** A body read to at most `max` bytes, as text, or null if it is longer (whatever its headers say). */
 async function readBounded(req: Request, max: number): Promise<string | null> {
@@ -159,45 +147,21 @@ const answer = <T>(r: Result<T>, ok: (v: T) => Response) => ("error" in r ? err(
 
 const STATUS: Partial<Record<SyncError["code"], number>> = { conflict: 409, forbidden: 403, deleting: 409, readonly: 409, invalid: 400, limit: 413, rate: 429, busy: 503, missing: 404, storage_full: 507 };
 
-/**
- * An agent's request, `POST /api/agent/v1/<verb>` with `Authorization: Bearer sbg1…` (web/cloud/design/agent-endpoint.md §3;
- * fs-sync step 1a, behind SYNC_AGENT on DEV).  Before any object: the IP's pre-authentication limit; a request with
- * an Origin header refused (a page can't use these routes, and no cookie is ever read here); then the token's exact
- * form and its tag (agent-token.ts), so a made-up or altered token gets 401 here and reaches no object.  Only then is
- * the body read, at most AGENT.bodyBytes, and the account object named by the token's hash.
- */
-async function handleAgent(req: Request, env: Env): Promise<Response> {
-  // (both IP limits are part of the switch: without either, agents are off)
-  if (!agentOn(env) || !env.SYNC_ACCOUNT || !env.SYNC_PREAUTH || !env.SYNC_AGENT_FAIL) return err(404, "not found");
-  const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
-  if (!(await env.SYNC_PREAUTH.limit({ key: ip })).success) return err(429, "too many requests", { retry_after: 60_000 });
-  // a failed authentication, here or in the account object, counts against the IP's own limit (§7: 10 a minute); past
-  // it the answer is 429.  (The binding can't be read without counting, so only failures are counted: a request that
-  // authenticates is never refused by it.)
-  const failed = async () =>
-    (await env.SYNC_AGENT_FAIL!.limit({ key: ip })).success ? err(401, "unauthorized") : err(429, "rate", { limit: "failed_auth_per_ip", retry_after: 60_000 });
-  if (req.headers.get("origin") !== null) return err(403, "cross-site request");
-  const v = new URL(req.url).pathname.match(/^\/api\/agent\/v1\/([a-z]{1,16})$/);
-  if (!v) return err(404, "not found");
-  if (req.method !== "POST") return err(405, "POST only");
-  const t = await tokenOf(req.headers.get("authorization"), env.GRANT_TAG_KEY!);
-  if (!t) return failed();
-  if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
-  const text = await readBounded(req, AGENT.bodyBytes);
-  if (text === null) return err(413, "limit", { limit: "body_bytes", max: AGENT.bodyBytes });
-  let params: unknown;
-  try {
-    params = JSON.parse(text);
-  } catch {
-    return err(400, "invalid", { message: "a JSON object" });
-  }
-  const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + t.hash)).agentCall({ hash: t.hash, id: t.id, secret: t.secret, verb: v[1], params });
-  return r.status === 401 ? failed() : json(r.body, r.status);
-}
-
 /** Whether an account has sync to revoke at (on, or being turned off, but not purged). */
 async function syncOn(env: Env, hash: string): Promise<boolean> {
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged'").bind(hash).first());
+}
+
+/** Sessions signed out: their feeds of the cloud drive end too (feed.ts), whether or not sync is on.  Never a reason to
+ * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
+async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
+  const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  try {
+    await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
+  } catch {
+    console.log(JSON.stringify({ code: "drive_feed_end_failed" }));
+  }
 }
 
 /**
@@ -252,6 +216,7 @@ onSessionsEnded({
   },
   ended: async (shareEnv, account, sessions, before) => {
     const env = shareEnv as unknown as Env;
+    await endFeeds(env, account, await accountHash(account), sessions.map((s) => ({ session: s.session, expires: s.ends * 1000 })));
     const done = before instanceof Set ? (before as Set<string>) : new Set<string>();
     const left = sessions.filter((s) => !done.has(s.session));
     if (left.length === 0 || !env.SYNC_ACCOUNT || !env.SHARE_DB) return;
@@ -274,8 +239,20 @@ export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid:
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
+  // (its cloud volumes: their deletion begins now, and nothing here waits for it or fails with it, so the account's
+  // remotes and shares go in this same run.  The purge isn't done before they are: volumesLeft, below)
+  await volumesLeft(shareEnv, account).catch(() => true);
 };
 onAccountPurge(syncAccountPurge);
+/** Whether a deleted account still has cloud volumes (web/cloud/sync/volume.ts), each of which waits for the last upload
+ *  that could still land.  It has them deleted, so it is for an account's deletion only. */
+export const volumesLeft = async (shareEnv: ShareEnv, account: string): Promise<boolean> => {
+  const { SYNC_VOLUME } = shareEnv as unknown as VolumeEnv;
+  if (!SYNC_VOLUME) return false;
+  const owner = await accountHash(account);
+  return (await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
+};
+onAccountPurgeWaits(volumesLeft);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
@@ -295,6 +272,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
           return err(503, "busy", { message: "signing out didn't finish; try again" });
         }
       }
+      if (who) await endFeeds(env, who.id, await accountHash(who.id), [{ session: who.session, expires: who.expires * 1000 }]);
     }
     return null;
   }
@@ -313,7 +291,6 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   // POST /api/admin/client-floor: ALWAYS 503 in this PR.  The real /admin gate (an admin with a fresh 2FA) doesn't exist
   // yet; until it does, nothing raises or lowers a floor in production (census r3 §6-§7, T7, T16, T24)
   if (p === "/api/admin/client-floor") return err(503, "unavailable", { message: "setting the floors isn't enabled here" });
-  if (p.startsWith("/api/agent/")) return handleAgent(req, env);
   if (!p.startsWith("/api/sync/")) return null;
   // (the three limits are part of the flag: without any of them, sync is off, LIMIT-321-1)
   if (!env.SYNC_ACCOUNT || !env.SYNC_DOC || !env.SHARE_DB || !env.SYNC_PREAUTH || !env.SYNC_INGRESS_IP || !env.SYNC_ACCOUNT_INGRESS) return err(404, "sync is not enabled here");
@@ -446,11 +423,6 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     return answer(await stub.missing({ account: who.id, blobs, bind }), (v) => json({ missing: v.missing, ...(v.verifying.length ? { verifying: v.verifying } : {}), ...(v.conflicts.length ? { conflicts: v.conflicts } : {}) }));
   }
-  // the agents' index, rebuilt by the person (fs-sync 1a2: a failed index stays failed until this; single-flight)
-  if (p === "/api/sync/v1/index/rebuild" && m === "POST") {
-    if (!agentOn(env)) return err(404, "not found");
-    return answer(await stub.indexRebuild({ account: who.id }), json);
-  }
   // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices: a
   // 404 while the switch is off. Every route carries the client's binding (x-sync-account, x-sync-generation).
   if (p.startsWith("/api/sync/v1/e2e/")) {
@@ -470,7 +442,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
+      // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
+      // says which entry does)
       const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
       if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
       return answer(r, (v) => json(v, 201));
@@ -481,6 +454,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
+    if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
@@ -529,6 +503,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
     }
+    // the new browsers waiting for one of the account's devices to answer (each finds the other by this, not by a typed id)
+    if (p === "/api/sync/v1/e2e/enroll" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eWaiting">).e2eWaiting({ account: who.id, bind }), json);
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
     if (mb && m === "POST") {
@@ -543,32 +519,6 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       return answer(await stub.e2eMailPost({ account: who.id, bind, session: mb[1], phase: Number(mb[2]), msg: b.msg }), (v) => json(v, 201));
     }
-    return err(404, "not found");
-  }
-  // agents' grants, from the person's session (web/cloud/design/agent-endpoint.md §2, the grant dialog's calls; §8, the log): a
-  // 404 while the switch is off
-  if (p === "/api/sync/v1/grants" || p.startsWith("/api/sync/v1/grants/")) {
-    if (!agentOn(env)) return err(404, "not found");
-    if (p === "/api/sync/v1/grants" && m === "GET") return answer(await stub.grantList({ account: who.id }), json);
-    if (p === "/api/sync/v1/grants/log" && m === "GET") {
-      const g = url.searchParams.get("grant"), b = url.searchParams.get("before");
-      if (b !== null && !/^\d{1,15}$/.test(b)) return err(400, "invalid", { message: "before" });
-      return answer(await stub.grantLog({ account: who.id, ...(g !== null ? { grant: g } : {}), ...(b !== null ? { before: Number(b) } : {}) }), json);
-    }
-    if (p === "/api/sync/v1/grants" && m === "POST") {
-      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
-      const text = await readBounded(req, 8 << 10);
-      if (text === null) return err(413, "limit", { limit: "body_bytes", max: 8 << 10 });
-      let b: Record<string, unknown>;
-      try {
-        b = fields(JSON.parse(text), ["agent", "scopes", "days"], "grant");
-      } catch {
-        return err(400, "invalid", { message: "send {agent, scopes: [{path, access}], days}" });
-      }
-      return answer(await stub.grantMake({ account: who.id, agent: b.agent, scopes: b.scopes, ...("days" in b ? { days: b.days } : {}) }), (v) => json(v, 201));
-    }
-    const gm = p.match(/^\/api\/sync\/v1\/grants\/([a-z2-7]{12})\/(revoke|rotate)$/);
-    if (gm && m === "POST") return answer(gm[2] === "revoke" ? await stub.grantRevoke({ account: who.id, id: gm[1] }) : await stub.grantRotate({ account: who.id, id: gm[1] }), json);
     return err(404, "not found");
   }
   // chunked files (design/tiered-files.md §4.1, §4.4): a 404 while the switch is off, as every sync route is without its flag

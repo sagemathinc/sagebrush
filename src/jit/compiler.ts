@@ -1,7 +1,7 @@
 import { analyze, type Scope } from "../scope";
 import { parse } from "../parse";
-import type { Expr, Module } from "../ast";
-import { R, scripts } from "../runtime/index";
+import type { Expr, Module, Stmt } from "../ast";
+import { R, scripts, type ScriptInfo } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
@@ -9,33 +9,54 @@ import { type Fn, type Ty, rpo, tyKey } from "./ir";
 import { SAGE } from "./contract-sage";
 import { sageKind } from "./sage";
 import { Refusal, plain, refuse } from "./infer";
-import { emitJs, invoke } from "./emit-js";
+import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
-import { always, known, dispatchers, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { unfit } from "./types";
+import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
 
+/** A script's own statements, those under its `if`, `for`, `with`, `try`, `match` too, not those of its functions. */
+function* statements(body: Stmt[]): Generator<Stmt, void, undefined> {
+  for (const s of body) {
+    yield s;
+    if (s.k === "FunctionDef" || s.k === "ClassDef") continue;
+    const x = s as any;
+    for (const part of [x, ...x.handlers ?? [], ...x.cases ?? []]) if (Array.isArray(part.body)) yield* statements(part.body);
+    for (const more of [x.orelse, x.finalbody]) if (Array.isArray(more)) yield* statements(more);
+  }
+}
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
   let found: { def: Def; bound: Set<string>; lines: string[] } | undefined;
   if (f.$isGen || f.$isCoro) return refuse("it is a generator or a coroutine");
   if (f.__qualname__ !== f.__name__ || !f.$globals) return refuse("it is defined inside a function or class: only functions at the top level are compiled");
-  for (const info of scripts.values()) {
-    if (info.globals?.deref() !== f.$globals) continue;
+  // (a name can be defined on the same line of many cells: a person's function knows its script. A library's is looked
+  //  for by its namespace)
+  for (const info of f.$src ? [f.$src as ScriptInfo] : scripts.values()) {
+    if (!f.$src && (info.stamped || info.globals?.deref() !== f.$globals)) continue;
     let entry = parsed.get(info);
     if (!entry) {
-      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
+      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage, optimize: info.optimize, future: info.future });
       entry = { mod, scope: analyze(mod) };
       parsed.set(info, entry);
     }
-    for (const s of entry.mod.body) {
+    for (const s of statements(entry.mod.body)) {
       if (s.k !== "FunctionDef" || s.name !== f.__name__ || s.line !== f.$line) continue;
       if (found) return refuse("two functions of this name are defined on one line");
       found = { def: s, bound: entry.scope.child(s).bound, lines: info.lines };
     }
   }
   return found ?? refuse("its source text is not available");
+}
+
+/** The function's own lines, for a report. */
+export function sourceOf(d: Dispatcher): string | null {
+  try {
+    const { def, lines } = definition(d.py);
+    return lines.slice(def.line - 1, def.end).join("\n").trimEnd();
+  } catch { return null; }
 }
 
 const text = (e: Expr): string => e.k === "Name" ? e.id : e.k === "Attribute" ? text(e.value) + "." + e.attr : "...";
@@ -62,8 +83,9 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   // A name now bound to something else: compiled again, a few times.
   if (old && (holds(old) || (old.again ?? 0) >= 20)) return old;
   const guards: Guard[] = [], spec: Spec = { types, guards, again: old?.code ? (old.again ?? 0) + 1 : old?.again };
-  const dependencies: Guard[] = [];
-  const g = d.py.$globals;
+  const dependencies: Guard[] = [], used: (() => NDArray)[] = [];
+  // (not an exec's own locals, which its functions do not see)
+  const g = Obj.realGlobals(d.py.$globals);
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
     if (e.k === "Name") {
@@ -81,7 +103,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse(`${text(e)} is not defined`);
     const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : sageKind(value) ?? "unknown");
+    const kind = known.get(value) ?? (math ? "math." + math : sageKind(value) ?? (jitOf(value) ? "jit" : "unknown"));
     return { kind, value };
   }
   const recursive = active.has(d);
@@ -111,6 +133,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           const t = typeOf(v);
           return t !== null && tyKey(t) === tyKey(ty);
         });
+        if (ty.k === "arr") used.push(now);
         // Scalar bindings are reloaded. Same type, new value needs no new code.
         return { ty, read() {
           const v = e.k === "Name" ? g[e.id] : value;
@@ -122,7 +145,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           return unboxValue(ty, v);
         } };
       },
-      self: f => dispatchers.get(f) === d,
+      self: f => jitOf(f) === d,
       module(e) {
         try {
           return Obj.typeOf(resolve(e, true).value) === Obj.T.module;
@@ -132,16 +155,20 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         }
       },
       complete(f, args, names, none) {
-        const py = dispatchers.get(f)!.py, defaults = py.__defaults__;
+        const py = jitOf(f)!.py, defaults = py.__defaults__;
         guards.push(() => py.__defaults__ === defaults);
         const all = withDefaults(py, args, names.map(x => x[0]), names.map(x => x[1]));
         const given = new Set<any>([...args, ...names.map(x => x[1])]);
         return all && all.map(x => given.has(x) ? x : none(x));
       },
       callee(f, ts) {
-        const s = specialize(dispatchers.get(f)!, ts);
+        const e = jitOf(f)!, wrong = e.wrong;
+        guards.push(() => e.wrong === wrong);
+        if (wrong) return refuse(`it calls ${e.py.__name__}, whose compiled form gave another result than Python`);
+        const s = specialize(e, ts);
         guards.push(...s.guards);
-        if (!s.code) return refuse(`it calls ${dispatchers.get(f)!.py.__name__}, which is not compiled itself`);
+        if (!s.code) return refuse(`it calls ${jitOf(f)!.py.__name__}, which is not compiled itself`);
+        used.push(...(s.code.arrays ?? []));
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
@@ -149,6 +176,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     spec.gain = gained;
     spec.small = small(fn) || !(gained[0] || gained[1]);
     spec.code = emitJs(fn, SAGE, true);
+    spec.code.arrays = used;
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
     guards.push(...dependencies);
@@ -162,7 +190,6 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   return spec;
 }
 
-const array = (x: NDArray) => x.ro ? "a read-only array" : `a ${x.ndim}-D array of ${x.dt.name}`;
 // Python scalars and arrays as a small number, so that a call of a function of
 // a few of them finds its specialization without making its types. Zero: the
 // general way.
@@ -186,7 +213,7 @@ const PATIENCE = 8;
 
 const number = (x: any) => typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox;
 const pays = (s: Spec, args: any[]) => always.on || (s.gain![0] && s.gain![1] && !s.gain![2]) || gains(s.gain!, args);
-export function tryCall(d: Dispatcher, args: any[]) {
+export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
   if (!always.on && (d.flat ??= flat(d)) && args.every(number)) return;
   const key = quickKey(args);
   let s = key ? d.quick.get(key) : undefined;
@@ -198,8 +225,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
     if (!ts.every((t): t is Ty => t !== null)) {
       // For the report: the first such calls say which argument it was.
       if (d.python < 16 && d.unfit.size < 4) {
-        const at = ts.indexOf(null), x = args[at], name = d.py.$sig?.args[at] ?? "an argument";
-        d.unfit.add(`${name} is ${x instanceof NDArray ? array(x) : `of type ${Obj.typeName(x)}`}, which is not supported`);
+        d.unfit.add(unfit(d, args, ts.indexOf(null)));
       }
       return;
     }
@@ -208,10 +234,10 @@ export function tryCall(d: Dispatcher, args: any[]) {
     if (s.code && !holds(s)) return;
   }
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
-  if ((s.small && !always.on) || !pays(s, args)) return;
+  if ((s.small && !always.on) || !pays(s, args) || (d.exact && s.code.shares?.global)) return;
   if (s.rest) { s.rest--; return; }
   if (s.weighing && s.weighing.rest > 0) { d.repeat = s.weighing.rested; return; }
-  const r = invoke(s.code, args, d, s);
+  const r = invoke(s.code, args, d, s, hold);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
   const { repeat } = r;
   if (repeat !== undefined) { d.repeat = ms => settle(s, repeat, ms); return; }
@@ -239,3 +265,4 @@ export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
   return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : !short ? LONG : stores === "columns" ? TALL : SHORT) :
     s.reason ?? (s.weighing?.worse ? WIDE : short || long ? SMALL : NEVER)]);
 });
+export { tryMatlab, matlabSignatures } from "./matlab-compiler";

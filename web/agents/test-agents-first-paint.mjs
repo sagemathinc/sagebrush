@@ -7,6 +7,7 @@
 // made by somebody else draws text at most. Without one: grey bars, "Loading…" after 2 s, and a way on when the script
 // doesn't come.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-first-paint.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +81,7 @@ try {
     const look = () => { requestAnimationFrame(look); if (!document.body || !document.querySelector("#first-note") || F.length > 900) return;
       const log = document.querySelector("#log"), R = log.getBoundingClientRect(), msgs = [...log.querySelectorAll(":scope > .user, :scope > .turn")].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > R.top && r.top < R.bottom; });
       F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
-        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")) },
+        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
         lines: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll(".msg > *")].map((x) => [x.tagName, ...box(x) ?? []])) }); };
@@ -173,7 +174,7 @@ try {
 
   // ---- an agent in this browser: the header says it from the first frame, never a demo or a choice to make
   {
-    await seed(A, CHATS, { ...WIDE, "sb-ui": "next", "lp-proto": "1", "lp-linux-origin": "http://localhost:1", "lp-agent": "claude" });
+    await seed(A, CHATS, { ...WIDE, "sb-ui": "next", "lp-linux-origin": "http://localhost:1", "lp-agent": "claude" });
     const DEMO = /scripted demo|Choose an agent|Claude or Codex/, there = `/in your browser/.test(document.querySelector("#who").innerText)`;
     const f1 = await reload(A, { path: URL_("gamma") }); await A.until(there, 5000); await sleep(300);
     const all = await A.ev("window.__frames"), bad = all.find((f) => DEMO.test(f.words));
@@ -379,7 +380,7 @@ try {
     const fr = await reload(A, { wait: 2500 }), unsure = fr.filter((f) => !/lab box/.test(f.words));
     ok("FP-host-words", unsure.length > 5 && !unsure.some((f) => /hostword/.test(f.words) || WRONG.test(f.words)), "till it's known whose the hosts are: bars, no word of theirs", unsure.find((f) => /hostword/.test(f.words) || WRONG.test(f.words))?.words.slice(0, 300));
     { const s = still(fr, (f) => f.rows.map((r) => r.slice(1))); ok("FP-host-still", s.same, "…and the list doesn't move as they come", s.was); }
-    for (const k of ["agents", "newChat", "board", "files"]) { const s = still(fr, spot(k)); ok(`FP-host-still-${k}`, s.same, `…nor ${k}`, s.was); }
+    for (const k of ["agents", "newChat", "board", "memory", "files"]) { const s = still(fr, spot(k)); ok(`FP-host-still-${k}`, s.same, `…nor ${k}`, s.was); }
     { const s = still(fr, (f) => [f.at.top, f.at.composer]); ok("FP-host-chat-still", s.same, "…nor the header and the box", s.was); }
     ok("FP-host-back", /hostword one/.test(fr.at(-1).words) && /on lab box/.test(fr.at(-1).words), "…the chat then there");
     const early = await reload(A, { wait: 2500, meanwhile: async () => { await A.type("typed early"); await sleep(60); } });
