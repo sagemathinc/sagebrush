@@ -49,6 +49,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit and q < 0: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "e^q for a hugely negative q has too many digits for one interval end: [0, 2^q] or [0, 2^(-2^16)] encloses it; nothing is refused"
+ },
  "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit: #0": {
   "class": "2",
   "disposition": {
