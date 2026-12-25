@@ -13,7 +13,7 @@ import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
 import { unfit } from "./types";
-import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { always, dispatchers, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
 
@@ -91,6 +91,11 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse(`${text(e)} is not defined`);
     const math = mathIntrinsics.get(value);
+    // (an unmarked function is compiled or not as the person's setting is now)
+    if (typeof value === "function" && value.$pyfn && !known.has(value) && !dispatchers.has(value)) {
+      const d = jitOf(value);
+      (guard ? guards : dependencies).push(() => jitOf(value) === d);
+    }
     const kind = known.get(value) ?? (math ? "math." + math : sageKind(value) ?? (jitOf(value) ? "jit" : "unknown"));
     return { kind, value };
   }
@@ -253,3 +258,4 @@ export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
   return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : !short ? LONG : stores === "columns" ? TALL : SHORT) :
     s.reason ?? (s.weighing?.worse ? WIDE : short || long ? SMALL : NEVER)]);
 });
+export { tryMatlab, matlabSignatures } from "./matlab-compiler";

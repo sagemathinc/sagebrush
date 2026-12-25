@@ -761,6 +761,9 @@ def quadratic_residues(n):
     """
     from _sage_ff import _check_residue_list
     n = abs(int(n))
+    if not n:
+        # (in Sage's words: Python's own for a % 0 differ by version)
+        raise ZeroDivisionError("division by zero")
     _check_residue_list(n, n//2 + 1, "The list of quadratic residues")
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 

@@ -8,7 +8,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
-import { autos, newDispatcher, plain, watch, type Dispatcher } from "./state";
+import { auto, autos, newDispatcher, plain, watch, type Dispatcher } from "./state";
 import { typeOf, unfit } from "./types";
 import type { Held } from "./emit-js";
 import type * as Jit from "./compiler";
@@ -149,7 +149,9 @@ const all = new Set<WeakRef<Hot>>();
 const remove = new FinalizationRegistry<WeakRef<Hot>>(ref => all.delete(ref));
 export const watched = () => [...all].map(r => r.deref()).filter((h): h is Hot => h !== undefined);
 
+// (code that can change the setting has the look in all its functions: one is watched as the setting is at its line)
 R.hot = (f: any) => {
+  if (!auto.on) return;
   const h = new Hot(f);
   f.$hot = h;
   const ref = new WeakRef(h);

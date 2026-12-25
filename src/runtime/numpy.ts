@@ -3236,7 +3236,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
 
 // ------------------------------------------------------------------ elements -> Python
 
-function pyScalarOf(dt: DType, data: any, p: number): any {
+export function pyScalarOf(dt: DType, data: any, p: number): any {
   const ctor = scalarCtors[scalarName(dt)];
   // NumPy's float and int scalar types box the value like any float/int
   // subclass instance: construct them directly (much cheaper than a call)
@@ -3309,6 +3309,7 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    f64Unary: (op: string, x: number): number | undefined => f64Unary(op, x),
     unaligned: (a: NDArray): boolean => isUnaligned(a),
     // (np.errstate's 'print': the message goes out where the operation is done)
     prints: (): boolean => printing,
@@ -3407,6 +3408,12 @@ function shapeNums(dims: readonly bigint[]): number[] {
     if (BigInt(n) !== d) raise(T.NotImplementedError, `the dimension ${d} is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)`);
     return n;
   });
+}
+/** the shape s of a new array of dt, checked and admitted by its exact dimensions, one a double doesn't hold refused last */
+export function shapeFor(s: any, dt: DType): number[] {
+  const dims = shapeBig(s);
+  admitArray(dims, dt);
+  return shapeNums(dims);
 }
 // (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
 function exactCount(shape: number[], factor: number): any {

@@ -89,38 +89,41 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
 // (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
 // (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
+// (math 5,543 / 2,458 B: Dec 22 2026, a text command's argument outside a math alphabet: 5,479 / 2,394 measured + 64, Node's gzip)
+// (math 6,460 / 2,933 B: Dec 22 2026, a math alphabet followed by TeX's groups: 6,396 / 2,869 measured + 64, Node's gzip)
 // (math 7,663 / 3,021 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 7,599 / 2,957 measured + 64)
 // (math 7,663 / 3,034 B: Dec 22 2026, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
 // (math 10,868 / 4,077 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 10,804 / 4,013 measured + 64)
 // (math 10,868 / 4,088 B: Dec 22 2026, tabular in math re-measured: 10,804 / 4,024 measured + 64, Node's gzip)
 // (math 9,694 / 3,879 B: Dec 24 2026, both together, 9,630 / 3,815 measured + 64, Node's gzip)
 // (math 12,899 / 4,940 B: Dec 24 2026, the tabular with both, 12,835 / 4,876 measured + 64, Node's gzip)
+// (math 13,978 / 5,475 B: Dec 24 2026, with a math alphabet followed by TeX's groups, 13,914 / 5,411 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
   AGENT: [72894, 24943],
   ALGORITHMS: [9046, 3612],
   BEAMER: [17587, 7546],
-  BIB: [21861, 9063],
+  BIB: [22635, 9348],
   BOXES: [5408, 2457],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   DOCNAMES: [17223, 7315],
   EXAM: [5887, 2782],
-  FIGURES: [76039, 29271],
+  FIGURES: [77863, 30045],
   FRONTMATTER: [15151, 5961],
   GEOMETRY: [6979, 3180],
   HL: [4474, 2419],
   INTERACT: [10264, 4129],
   JOURNALS: [2064, 858],
   LENGTHS: [8508, 4072],
-  MATH: [12899, 4940],
+  MATH: [13978, 5475],
   NAMES: [96791, 36027],
   NATBIB: [12680, 5542],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
-  REFNAMES: [3617, 1736],
+  REFNAMES: [4719, 2273],
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],

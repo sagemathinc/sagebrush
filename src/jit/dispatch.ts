@@ -40,6 +40,8 @@ const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(r
 // undefined until the first eligible call. A failed load disables compilation
 // for the session, including calls through other decorators.
 let compiler: ReturnType<typeof loadCompiler> | undefined;
+/** The compiler, loaded once: null where it can't be. */
+export const theCompiler = () => (compiler === undefined ? (compiler = loadCompiler()) : compiler);
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
 setCompiler(() => enabled ? compiler === undefined ? (compiler = loadCompiler()) : compiler : null);
 // The shim already checks config.DISABLE_JIT. Also observe changes to
@@ -60,8 +62,7 @@ function dispatcher(py: any) {
   const call = (args: any[]) => {
     const all = enabled && !d.undoing && !plain.on ? withDefaults(py, args) : null;
     if (all) {
-      if (compiler === undefined) compiler = loadCompiler();
-      const before = d.deopts, result = compiler?.tryCall(d, all);
+      const before = d.deopts, result = theCompiler()?.tryCall(d, all);
       if (result) return result.value;
       const again = d.repeat;
       if (again) {
