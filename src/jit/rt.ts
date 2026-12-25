@@ -30,8 +30,11 @@ export function bail(why: string): never {
   throw new Deopt(why);
 }
 
-/** A random generator's state, as the prototype snapshots MT19937 (key, position, the cached Gaussian). */
-interface Gen { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }
+/** An MT19937's state, as the prototype snapshots it (key, position), and the spare Gaussian of the RandomState that
+ *  draws from it. */
+interface Gen { key: Uint32Array; pos: number }
+interface Spare { hasGauss: boolean; gauss: number }
+interface GenWas extends Gen, Spare { spare: Spare }
 
 /**
  * One call's context, shared by every compiled function the call reaches (design/jit.md §3.2: rollback spans the
@@ -43,7 +46,7 @@ export interface Ctx {
   /** Past the log's bound: each such array's data as it was then. */
   snaps: Map<any, any> | null;
   /** Each random generator drawn from, with its state before the first draw. */
-  gens: Map<Gen, { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }> | null;
+  gens: Map<Gen, GenWas> | null;
   /** The bytes of the snapshots taken, admitted as working memory (admitWork). */
   snapBytes: number;
   /** The elements `piece` has kept. */
@@ -57,8 +60,6 @@ export interface Ctx {
   deep?: boolean;
   /** What else a rollback has to put back, newest last. */
   undo?: (() => void)[];
-  /** The random states whose generator this call has replaced. */
-  seeded?: Set<any>;
   /** When the first of them came, if `timed`. */
   timed: boolean;
   since: number;
@@ -74,6 +75,8 @@ export const bitsOf = (d: any): any => d instanceof Float32Array ? new Uint32Arr
 class Strided {
   constructor(readonly v: any, readonly step: number) {}
 }
+export const genNow = (g: Gen, spare: Spare): GenWas =>
+  ({ key: Uint32Array.from(g.key), pos: g.pos, spare, hasGauss: spare.hasGauss, gauss: spare.gauss });
 export function rollback(c: Ctx): void {
   // (newest first: two views can share memory)
   if (c.snaps !== null) for (const [d, copy] of [...c.snaps].reverse()) d.set(copy);
@@ -88,12 +91,11 @@ export function rollback(c: Ctx): void {
     for (const [g, s] of c.gens) {
       g.key.set(s.key);
       g.pos = s.pos;
-      g.hasGauss = s.hasGauss;
-      g.gauss = s.gauss;
+      s.spare.hasGauss = s.hasGauss;
+      s.spare.gauss = s.gauss;
     }
   }
   while (c.undo?.length) c.undo.pop()!();
-  c.seeded = undefined;
   c.log = c.snaps = c.gens = null;
   c.snapBytes = c.pieces = 0;
 }
@@ -543,10 +545,10 @@ export const H = {
     }
     if (!c.snaps.has(d)) H.snap(c, d);
   },
-  /** A random generator about to be drawn from: its state kept the first time in this call. */
-  gen(c: Ctx, g: Gen): Gen {
+  /** A random generator about to be drawn from or seeded: its state kept the first time in this call. */
+  gen(c: Ctx, g: Gen, spare: Spare): Gen {
     const gens = (c.gens ??= new Map());
-    if (!gens.has(g)) gens.set(g, { key: Uint32Array.from(g.key), pos: g.pos, hasGauss: g.hasGauss, gauss: g.gauss });
+    if (!gens.has(g)) gens.set(g, genNow(g, spare));
     return g;
   },
   alloc(el: string, shape: number[]): NDArray {

@@ -254,21 +254,18 @@ export function rounded(value: any, ts: Ty[]): Resolution {
 function generator(c: Ctx, state: any): MT19937 {
   const g = state._g;
   if (!(g instanceof MT19937)) return bail("expected MT19937");
-  H.gen(c, g);
+  H.gen(c, g, state._aug);
   return g;
 }
-/** np.random.seed(n): the module's generator is replaced. */
+/** np.random.seed(n): the module's generator is seeded in place. */
 export function reseed(value: any, ts: Ty[]): Resolution {
   const state = value.$self;
   if (!state || ts.length !== 1 || tyKey(ts[0]) !== "int:py") return refuse("np.random.seed takes one int here");
   return { ty: { k: "none" }, imm: (c: Ctx, n: any) => {
-    const old = state._g;
-    // (one generator to go back to, and none kept of those made and replaced in this call)
-    if (c.seeded?.has(state)) c.gens?.delete(old);
-    else {
-      (c.seeded ??= new Set()).add(state);
-      (c.undo ??= []).push(() => { state._g = old; });
-    }
+    const bits = state._bit_generator, seq = bits._seq;
+    generator(c, state);
+    // (a seeded bit generator forgets the SeedSequence it was made from)
+    if (seq !== null) (c.undo ??= []).push(() => { bits._seq = seq; });
     return Obj.callObj(value, [box(PY_INT, n)]);
   } };
 }
