@@ -77,7 +77,7 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   ok("HDD-notes-back", back.every((x) => !x.atHost), "one that came back to the box wasn't at the host", back);
 
   // ---- guidance for a turn, lost with the way it went, the turn over by then; and a message sent after it, which waits for
-  //      it: both are in the box again, in the order they were sent, and that's said
+  //      it: all are in the box again, in the order they were sent, and that's said
   {
     writeFileSync(HOLD, "hold this"); await again();
     const up = await isDirect(), pid = T.direct.pid;
@@ -86,16 +86,24 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
     await sleep(1500);
     process.kill(pid, "SIGSTOP");
     await ev(`(window.told = [], true)`);
-    await K.say("guide a.");
+    await K.say("guide a."); await K.say("guide b.");
     rmSync(HOLD);
     const moved = await wait(() => far.size > 0, 10000);
     await K.seen(`document.querySelector("#log").innerText.includes("stub reply to: hold this one.")`, 10000);
-    await K.say("then b.");
-    const boxed = await K.seen(`/^guide a\\.\\s+then b\\.$/.test(document.querySelector("#editor").innerText.trim())`, 15000);
+    // (the second takes its time to come back; Send pressed meanwhile, with only the first there: they wait for each other)
+    await ev(`(() => {
+      const locks = navigator.locks, was = locks.request.bind(locks), e = document.querySelector("#editor"); let n = 0;
+      locks.request = (name, ...x) => (name.startsWith("sb-sent:") && ++n === 2 ? new Promise((r) => setTimeout(r, 2500)).then(() => was(name, ...x)) : was(name, ...x));
+      const o = new MutationObserver(() => { if (!e.innerText.includes("guide a.")) return; o.disconnect(); setTimeout(() => { window.pressed = e.innerText.trim(); document.querySelector("#send").click(); }, 1500); });
+      o.observe(e, { childList: true, subtree: true, characterData: true });
+      return true;
+    })()`);
+    await K.say("then c.");
+    const boxed = await K.seen(`/^guide a\\.\\s+guide b\\.\\s+then c\\.$/.test(document.querySelector("#editor").innerText.trim())`, 15000);
     process.kill(pid, "SIGKILL");
-    ok("HDD-box-order", up && runs && moved && boxed && !said(H, id).some((x) => /guide a|then b/.test(x)) && (await ev(`window.told.length`)) > 0, "guidance lost with the way, and the message after it: both back in the box, in order", { up, moved, box: await ev(`document.querySelector("#editor").innerText`), host: said(H, id).slice(-3), told: await ev(`window.told`) });
+    ok("HDD-box-order", up && runs && moved && boxed && (await ev(`window.pressed`)) === "guide a." && !said(H, id).some((x) => /guide|then c/.test(x)) && (await ev(`window.told.length`)) > 0, "guidance lost with the way, and the message after it: all back in the box, in order, also when Send is pressed with only the first there", { up, moved, pressed: await ev(`window.pressed`), box: await ev(`document.querySelector("#editor").innerText`), host: said(H, id).slice(-3), told: await ev(`window.told`) });
     await K.say("");
-    ok("HDD-box-sent", await wait(() => said(H, id).some((x) => /^guide a\.\s+then b\.$/.test(x)), 10000), "…and they go together", said(H, id).slice(-3));
+    ok("HDD-box-sent", await wait(() => said(H, id).some((x) => /^guide a\.\s+guide b\.\s+then c\.$/.test(x)), 10000), "…and they go together", said(H, id).slice(-3));
     await wait(() => T.direct.size === 0, 10000);
   }
 
@@ -120,8 +128,8 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   ok("HDD-fast", died === 3 && every.join() === Array.from({ length: n }, (_, i) => i + 1).join() && n > 20, "sent as fast as can be while the ways die: none is lost, and none is there twice", { died, n, got: every.length, lost: Array.from({ length: n }, (_, i) => i + 1).filter((x) => !every.includes(x)), twice: every.filter((x, i) => every[i - 1] === x) });
   // (what is in the box again goes now. All as they came, not sorted)
   const box = `document.querySelector("#editor").innerText.trim()`, came = () => said(H, id).flatMap(numbers), left = numbers(await ev(box)).length;
-  if (left) await K.say("");
-  await wait(() => came().length === n, 20000);
+  // (guidance whose turn ends just then is in the box again, and said: then once more, as a person does)
+  for (let i = 0; i < 4 && came().length < n; i++) { if (await ev(box)) await K.say(""); await wait(() => came().length === n, 6000); }
   ok("HDD-fast-order", came().join() === Array.from({ length: n }, (_, i) => i + 1).join() && (await ev(box)) === "", "…and the host gets them in the order they were sent, what was in the box again too", { left, came: came(), box: await ev(box) });
 
   // ---- the relay gone, the direct way up; then the reverse; then neither

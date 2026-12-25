@@ -148,25 +148,31 @@ const { updatesOf } = await import("./page/host-update.ts");
    *  nothing that's still on its way arrives any more */
   const host = () => {
     const came = [], log = [];
+    let runs = null;
+    const put = (method, params) => log.push({ seq: log.length + 1, t: 1, method, params: { conversation: chat, ...params } });
+    /** a turn begins there, or the one that runs ends (none: null) */
+    const turn = (id) => { put("turn.event", id ? { turn_id: id, event: { type: "turn_started" } } : { turn_id: runs, event: { type: "turn_finished", outcome: "completed" } }); runs = id; };
     const does = (m, p) => {
       if (m === "chat.list") return { chats: [{ id: chat, agent: "claude", title: "x", updated: 0 }] };
       if (m === "chat.events") return { events: log.slice(p.after), last: log.length };
+      if (p.turn && p.turn !== runs) throw new Error("the turn it was for has ended");
       came.push(p.text ?? p.data ?? p.to ?? p.m ?? m);
       if (m === "chat.send") { if (log.some((e) => e.params.id === p.id)) return { state: "duplicate" }; log.push({ seq: log.length + 1, t: 1, method: "chat.message", params: { conversation: chat, id: p.id, text: p.text, author: "person" } }); return { state: "queued" }; }
       return {};
     };
+    const answers = (m, p) => { try { return { result: does(m, p) }; } catch (e) { return { error: { code: -32000, message: e.message } }; } };
     const way = (name, ms) => {
       const c = stand(name); let lost = false;
       Object.assign(c, { ms, dated: true, waiting: 0, lose: () => { lost = true; }, call: async (m, p) => {
         if (c.ended) return { closed: c.ended, unsent: true };
         c.waiting++;
-        const r = await Promise.race([sleep(c.ms).then(() => (lost ? new Promise(() => {}) : { result: does(m, p) })).then((r) => sleep(c.ms).then(() => r)), c.closed.then((x) => ({ closed: x }))]);
+        const r = await Promise.race([sleep(c.ms).then(() => (lost ? new Promise(() => {}) : answers(m, p))).then((r) => sleep(c.ms).then(() => r)), c.closed.then((x) => ({ closed: x }))]);
         c.waiting--;
         return r;
       } });
       return c;
     };
-    return { came, way };
+    return { came, way, turn };
   };
   let n = 0;
   const page = async () => {
@@ -213,6 +219,42 @@ const { updatesOf } = await import("./page/host-update.ts");
     far.close(4408, "it stopped answering");
     const said = [await one, await two]; await sleep(50);
     ok(h.came.filter((x) => x === "first" || x === "second").length === 0 && back.join() === "first" && /the message before it wasn't sent/.test(said[1].failed), "…and when it's given back, the second doesn't go without it", [h.came, said, back]);
+    dropLink(l.record.id);
+  }
+  {
+    // (…or guidance whose turn ended while it waited)
+    const { l, h, over, send, chats } = await page();
+    h.turn("t1"); await chats.catchUp(chat);
+    const one = send("first"), runs = chats.turnIn(chat);
+    await sleep(15); over(); await sleep(50);
+    const guide = chats.send(chat, "guide", { steer: true }); await sleep(20);
+    h.turn(null); await chats.catchUp(chat);
+    const two = send("second"), said = [await one, await guide, await two];
+    ok(runs === "t1" && h.came.join() === "first" && /has ended/.test(said[1].failed) && /the message before it wasn't sent/.test(said[2].failed), "guidance that waits while its turn ends isn't sent, nor what was written after it without it", [runs, h.came, said]);
+    ok((await send("guide\n\nsecond")) === "queued" && h.came.join() === "first,guide\n\nsecond", "…and both go together after that", h.came);
+    dropLink(l.record.id);
+  }
+  {
+    // (…or one that stops the turn first: the Stop is lost with its way, so it isn't sent)
+    const { l, h, far, over, send, chats } = await page();
+    far.lose();
+    const place = chats.place(chat), stop = chats.interrupt(chat, undefined, place).then((e) => { if (e) chats.notSent(place); return e; });
+    await sleep(15); over(); await sleep(50);
+    const two = send("second"); await sleep(300);
+    far.close(4408, "it stopped answering");
+    const said = [await stop, await two];
+    ok(!!said[0] && !h.came.length && /the message before it wasn't sent/.test(said[1].failed), "a message that is to stop the turn first and can't: what was written after it doesn't go without it", [h.came, said]);
+    dropLink(l.record.id);
+  }
+  {
+    // (on one way: its answer isn't there yet as the page hears that its turn has ended)
+    const { l, h, over, send, chats } = await page();
+    h.turn("t1"); await chats.catchUp(chat); over(); await sleep(50);
+    l.client.ms = 100;
+    h.turn(null); const heard = chats.catchUp(chat); await sleep(120);
+    const guide = chats.send(chat, "guide", { steer: true }); await heard;
+    const two = send("second"), three = send("third"), said = [await guide, await two, await three];
+    ok(!h.came.length && /has ended/.test(said[0].failed) && said.slice(1).every((x) => /the message before it wasn't sent/.test(x.failed)), "guidance the host is about to refuse: what was written after it waits for that, and doesn't go without it", [h.came, said]);
     dropLink(l.record.id);
   }
   {

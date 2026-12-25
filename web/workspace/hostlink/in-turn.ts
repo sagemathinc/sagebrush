@@ -2,11 +2,13 @@
 // connection they arrive as they were made; made on two, a later one can overtake an earlier one that is still on its way
 // on the old. So where the order counts (two messages of a chat, two writes of a file), a call waits until those before
 // it about the same thing have been answered on the way they went, or are known to be lost. On one and the same connection
-// nothing ever waits.
+// nothing waits, but for one that says so (`asks`).
 
 /** A place in the order: what it's about, and the connection it went on (none: it hasn't gone). `lost`: it went, no answer
- *  came and it isn't known whether it arrived. */
-export type Place = { readonly n: number; readonly about: readonly string[]; way?: unknown; lost?: boolean };
+ *  came and it isn't known whether it arrived. `asks`: whether it may well be refused, so that a message after it waits
+ *  for its answer on the same connection too. `gave`: what it was for came back to the person. `after`: those before it,
+ *  until it goes. */
+export type Place = { readonly n: number; readonly about: readonly string[]; way?: unknown; lost?: boolean; asks?: () => boolean; gave?: true; after: readonly Place[] };
 
 /** Paths, or other names: the same one, or a folder and what's in it. */
 const same = (a: string, b: string) => a === b || a.startsWith(b.endsWith("/") ? b : `${b}/`) || b.startsWith(a.endsWith("/") ? a : `${a}/`);
@@ -20,22 +22,26 @@ export class InTurn {
   /** `way`: the connection a call made now goes on; none: there's no link just now, or it isn't told. */
   constructor(private way: () => unknown, private waitMs = 15_000) {}
 
-  begin(about: readonly string[]): Place { const p = { n: ++this.n, about }; this.places.add(p); return p; }
+  begin(about: readonly string[]): Place { const p: Place = { n: ++this.n, about, after: [] }; p.after = this.earlier(p); this.places.add(p); return p; }
+  /** Those before it about the same thing that aren't over. */
+  earlier(p: Place): Place[] { return [...this.places].filter((x) => x.n < p.n && x.about.some((a) => p.about.some((b) => same(a, b)))); }
   /** It goes now. */
   gone(p: Place) { p.way = this.way(); p.lost = false; this.look(); }
   /** It went, and no answer came. */
   missed(p: Place) { if (!p.lost) { p.lost = true; this.look(); } }
+  /** Whether something about this is still to come back, after one before it that did. */
+  behind(about: string): boolean { return [...this.places].some((p) => p.about.includes(about) && p.after.some((x) => x.gave)); }
   /** It has been answered, or never went, or nothing waits for it any more. */
-  over(p: Place) { if (this.places.delete(p)) this.look(); }
+  over(p: Place) { p.after = []; if (this.places.delete(p)) this.look(); }
   private look() { for (const f of [...this.waiting]) f(); }
 
-  /** What it has to wait for. (`lost`: also one that may be lost, till that's known: it may go again, before this one.) */
+  /** What it has to wait for. (`lost`: also one that may be lost, or refused, till that's known: it may go again, before
+   *  this one, or be given back.) */
   private before(p: Place, lost: boolean): boolean {
     const way = this.way();
     // (without a link the call fails at once, and says so)
     if (!way) return false;
-    for (const x of this.places) if (x.n < p.n && x.way !== way && (lost || !x.lost) && x.about.some((a) => p.about.some((b) => same(a, b)))) return true;
-    return false;
+    return this.earlier(p).some((x) => (x.way !== way ? lost || !x.lost : lost && !!x.asks?.()));
   }
   /** Until it may go: null at once when nothing is before it (so the call is made as if there were no order), else whether
    *  its turn came in time. */
@@ -50,15 +56,15 @@ export class InTurn {
       return true;
     })();
   }
-  /** A call in its turn; `late` instead if that didn't come. */
-  async run<T>(about: readonly string[], call: () => Promise<T>, late: () => T): Promise<T> {
-    const p = this.begin(about);
+  /** A call in its turn; `late` instead if that didn't come. `of`: it's part of what has that place, and more is to come. */
+  async run<T>(about: readonly string[], call: () => Promise<T>, late: () => T, of?: Place): Promise<T> {
+    const p = of ?? this.begin(about);
     try {
       const wait = this.turn(p);
       if (wait && !(await wait)) return late();
-      this.gone(p);
+      if (!of) this.gone(p);
       return await call();
-    } finally { this.over(p); }
+    } finally { if (!of) this.over(p); }
   }
 }
 

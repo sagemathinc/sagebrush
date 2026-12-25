@@ -627,29 +627,33 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   }
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box; nor
-  //  while the host is being told of one taken back, which may have begun)
+  //  while the host is being told of one taken back, which may have begun; nor while others are still coming back to the
+  //  box: they go together, in order)
   // (nor to one that updates: it takes none till it's done)
-  if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
+  if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || l.chats.comingBack(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (the id it goes with, known here: after a reload it's how the message is recognised if the host has it)
   const mid = l.chats.idFor(id, text), at = ++sends;
-  const turn = mode === "steer" ? l.chats.turnIn(id) : undefined, free = hold(id, text, mid, mode === "steer", turn);
+  const turn = mode === "steer" ? l.chats.turnIn(id) : undefined, free = hold(id, text, mid, mode === "steer", turn), place = l.chats.place(id);
+  let mine = true;
   came.delete(id); // (what was in the box has gone with it)
   void (async () => {
-    const failed = (why: string) => { back(id, text, at); if (updatesOf(l.link).holds()) void once(l, id, text, mode, turn); else toast(`Not sent: ${why}`, 6000); };
-    if (!(await ensure(l))) { back(id, text, at); return; }
+    const not = () => { l.chats.notSent(place); back(id, text, at); };
+    const failed = (why: string) => { not(); if (updatesOf(l.link).holds()) void once(l, id, text, mode, turn); else toast(`Not sent: ${why}`, 6000); };
+    if (!(await ensure(l))) return not();
     // (Send now, while a turn runs: that turn is stopped first; the host then runs this one. One that only waits for its
     //  program isn't: this one goes behind it)
     const r0 = remote(id);
-    if (!r0) { back(id, text, at); return; }
+    if (!r0) return not();
     const th = l.chats.thread(id), runs = th && runningTurn(th, "agent");
     // (what its agent may do was changed just before: first that, or the message comes back)
     const no = await l.chats.unsettled(id);
     if (no !== null) return failed(no);
-    if (mode === "sent" && r0.running() && !(runs && installOf(runs))) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
-    const r = await l.chats.send(id, text, { steer: mode === "steer", turn, id: mid, mark: at });
+    if (mode === "sent" && r0.running() && !(runs && installOf(runs))) { const e = await l.chats.interrupt(id, undefined, place); if (e) return failed(e); }
+    mine = false;
+    const r = await l.chats.send(id, text, { steer: mode === "steer", turn, id: mid, mark: at, place });
     if ("failed" in r) failed(r.failed);
-  })().finally(free);
+  })().finally(() => { free(); if (mine) l.chats.notSent(place); });
   return true;
 }
 /** The person takes back a message that got no answer: its words are in the box again at once, and its host never runs it
@@ -669,7 +673,7 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"], 
   if (again) return;
   arrived.delete(id);
   if (!holds && !l.link.client) toast(`Connecting to ${l.record.name}: your message goes once it's reached.`, 4000);
-  const ok = await updates.over().then(() => ensure(l)).then(async (o) => { if (o) await Promise.all([loads.get(id), l.chats.telling(id)]); return o; }).catch(() => false);
+  const ok = await updates.over().then(() => ensure(l)).then(async (o) => { if (o) await Promise.all([loads.get(id), l.chats.telling(id), l.chats.comingBack(id)]); return o; }).catch(() => false);
   // (as it was last sent: Enter pressed again meanwhile, on other words)
   const w = waits.get(id);
   waits.delete(id);
