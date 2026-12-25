@@ -78,6 +78,9 @@ test("integers round and saturate as the interpreter's; arrays grow on assignmen
     ["n5(int16(7))", "function r = n5(a) %#jit\nr = [mod(a,4), idivide(a,int16(2)), bitand(a,5), bitshift(a,2), max(a,9.6), intmin('int16'), abs(intmin('int16'))];\nend", "int16 [1 7]: 3 3 5 28 10 -32768 32767"],
     ["n6(4)", "function x = n6(n) %#jit\nx = []; for k = 1:n, x(end+1) = k^2; end, x(7) = 1;\nend", "double [1 7]: 1 4 9 16 0 0 1"],
     ["n7(3)", "function y = n7(n) %#jit\nfor k = 1:n, y(k,2) = k; end\nend", "double [3 2]: 0 0 0 1 2 3"],
+    ["n12(zeros(3,0))", "function x = n12(x) %#jit\nx(3) = 1;\nend", "double [1 3]: 0 0 1"],
+    ["n13(zeros(3,0))", "function x = n13(x) %#jit\nx(end+2) = 1; x(end+1) = 4;\nend", "double [1 3]: 0 1 4"],
+    ["n14(zeros(3,0))", "function x = n14(x) %#jit\nx(2,1) = 1;\nend", "double [3 1]: 0 1 0"],
     ["n8([1;2])", "function x = n8(x) %#jit\nx(end+1) = 3; x(end+1) = 4;\nend", "double [4 1]: 1 2 3 4"],
     ["n9(40)", "function n = n9(m) %#jit\nx = true(1,2); for k = 1:m, x(end+1) = mod(k,3); end, n = 0; for t = x, if t, n = n + 1; end, end\nend", "double [1 1]: 29"],
   ];

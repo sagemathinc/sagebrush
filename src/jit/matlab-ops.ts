@@ -159,8 +159,8 @@ function grow(c: Ctx, a: NDArray, other: boolean, k: number, j?: number): void {
   if (other && m * n === 0) return bail("an empty array that takes another class");
   let nm: number, nn: number;
   if (j !== undefined) { nm = Math.max(m, k); nn = Math.max(n, j); }
-  else if (m * n === 0) [nm, nn] = n === 0 && m > 1 ? [k, 1] : [1, k];
-  else if (m === 1) [nm, nn] = [1, k];
+  // (an empty array becomes a row, from 5-by-0 as from 0-by-5: _grow_dims)
+  else if (m * n === 0 || m === 1) [nm, nn] = [1, k];
   else if (n === 1) [nm, nn] = [k, 1];
   else return bail("growing a matrix by one index");
   const size = nm * nn;
