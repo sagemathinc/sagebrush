@@ -74,6 +74,8 @@ export type AgentVerbs = {
   /** The workspace's check at use of a change made elsewhere (notebook.edit): the branches' rule, asked holding its
    * lock, which is kept until the returned release is called (or a few seconds pass). */
   holdChange?(p: string): Promise<() => void>;
+  /** The real revision of a number `read` gave at a path (Workspace.forAgent, given.ts). */
+  realRev?(p: string, n: number): number;
 };
 /** git_branch, the page's (git-branch.ts, through Workspace.branchHost), on the pages that offer it: its parameters'
  * and grant checks, and the branch made for the grant `owner`. */
@@ -711,7 +713,7 @@ export class AgentPairing {
         hold = () => verbs.holdChange!(np);
       }
       // (with the check of this very grant, for the page to make right before it changes anything: the correctness review's C1)
-      const result = await this.opts.notebookEdit!(e, () => this.current(g, verbs), hold, turnId);
+      const result = await this.opts.notebookEdit!(np !== null && verbs?.realRev ? { ...e, base: verbs.realRev(np, e.base) } : e, () => this.current(g, verbs), hold, turnId);
       if (!this.current(g, verbs)) return this.fail(id, "invalid", CHANGED_WHILE_RUNNING);
       g!.lastUsed = this.now();
       this.changes++;
@@ -769,7 +771,7 @@ export class AgentPairing {
     if (!g || !v || e?.kind !== "file" || typeof e.fid !== "string" || typeof e.rev !== "number" || !/\.tex$/i.test(e.path ?? "")) return;
     const now = await v.stat(e.path).catch(() => null);
     if (!now || now.fid !== e.fid || now.rev !== e.rev || !this.current(g, v)) return;
-    this.built = Object.freeze({ op: newGrantId(12), path: e.path, kind: "file" as const, grant: g.id ?? "", fid: e.fid, rev: e.rev });
+    this.built = Object.freeze({ op: newGrantId(12), path: e.path, kind: "file" as const, grant: g.id ?? "", fid: e.fid, rev: e.realRev ?? e.rev });
     this.texTell(this.built);
   }
   /** Said to the editors: this agent made this .tex at this revision (one showing it asks). */
@@ -803,7 +805,7 @@ export class AgentPairing {
   private madeHere(e: any, g: Grant) {
     if (!e || typeof e.path !== "string" || !/^(notebook|board|file)$/.test(e.kind) || within(norm(e.path) ?? "/", BRANCHES) || /^\/Trash(\/|$)/.test(e.path)) return;
     this.created = Object.freeze({ op: newGrantId(12), path: e.path, kind: e.kind, ...(typeof e.ref === "string" ? { ref: e.ref } : {}), grant: g.id ?? "", ...(typeof e.updated === "number" ? { updated: e.updated } : {}),
-      ...(e.kind === "file" && typeof e.fid === "string" && typeof e.rev === "number" ? { fid: e.fid, rev: e.rev } : {}) });
+      ...(e.kind === "file" && typeof e.fid === "string" && typeof e.rev === "number" ? { fid: e.fid, rev: e.realRev ?? e.rev } : {}) });
     this.emit();
     this.texTell(this.created!);
     try { this.opts.onCreated?.(this.created, this); } catch (err) { console.warn("agent: the page's open of a created document failed:", err); }
