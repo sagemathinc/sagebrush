@@ -101,7 +101,7 @@
   "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
- "web/latex/engine/tikz.mjs :: expandList :: function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = \"a \\\\foreach list\") { #0": {
+ "web/latex/engine/tikz.mjs :: expandList :: export function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = \"a \\\\foreach list\") { #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

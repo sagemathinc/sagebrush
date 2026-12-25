@@ -704,21 +704,110 @@ section("references", () => {
     ["argument-key-not-drawn", String.raw`\tikzset{l/.style={label=above:{\cite{#1}}},m/.style={l=y}}`, String.raw`\node[l=x] {A};\node[m] {A};`, "|x,y|??"],
     ["path-label-not-drawn", S("\\cite{x}"), String.raw`[l]\begin{scope}[l]\draw[l] (0,0) -- node[text width=2cm] {\cite{y}} (1,0);\end{scope}`, "|y|??"],
     ["every-node-order-not-drawn", "", String.raw`[every node/.style={label=\cite{x}}]\node[text width=2cm] (node) {\cite{y}};\draw (node) -- (1,0);`, "|y,x|??"],
-    ["mixed-keys-not-drawn", "", String.raw`\foreach \i in {y} \node[text width=2cm] {\cite{x,\i}};`, "|x|??"],
+    ["mixed-keys-not-drawn", "", String.raw`\foreach \i in {y} \node[text width=2cm] {\cite{x,\i}};`, "|x,y|??"],
     ["loop", S("\\cite{\\k}"), "\\foreach \\i/\\k in {1/x,2/y} \\node[l] at (\\i,0) {A};", "A[1]A[2]|x,y|??"],
     ["loop-ref", S("\\ref{\\i}$\\i$"), "\\foreach \\i in {s} \\node[l] {A};", "A1s||??"],
   ]) { const g = all(pre, pic); check("references-style-" + n, g === want, g); }
   // (a plot's variable a style declares is the plot's in a loop too)
   { const p = (o) => draw(String.raw`[curve/.style={domain=0:2,samples=5,variable=\x,thick}]\foreach \x in {1,2} \draw[` + o + String.raw`] plot (\x,{\x*\x});`).replace(/tk\d+/g, ""); check("plot-variable-in-a-style", p("curve") === p("domain=0:2,samples=5,variable=\\x,thick"), p("curve")); }
-  // (random pictures: counted without being drawn (an option no preview draws at their end), the keys and the order the drawing gives)
+  // (what a picture that isn't drawn cites, in pdflatex's order (3.1.11a, measured): scopes, hooks, styles and their
+  //  arguments, labels, edges, matrices, loops; and pictures the preview draws, never drawn here: the drawing's own order)
   {
+    let off = true; const D = (document) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}` + document + String.raw`\begin{thebibliography}{9}\bibitem{zz} Z\end{thebibliography}\end{document}`, { cold: true }), keys = (u) => u.cites?.keys.join() ?? "";
+    installFigures({ install(proto, host) { figuresCode.install(proto, host); const draw = proto.drawTikz; proto.drawTikz = function (src, ...a) { return draw.call(this, off ? "\\node[text width=1cm] {};" : src, ...a); }; } });
+    const wrong = []; for (const [want, pic, pre = ""] of [
+      ["b,a,c", String.raw`\node[label=\cite{a},circle,every circle node/.style={label=\cite{c}}]{\cite{b}};`],
+      ["b,a,x", String.raw`[every label/.style={execute at end node={\cite{x}}}]\node[label=above:\cite{a}]{\cite{b}};`],
+      ["a,b,c", String.raw`[execute at begin node={\cite{a}}]\node{\cite{b}};\node{\cite{c}};`],
+      ["a,b,c", String.raw`[execute at begin scope={\cite{a}}]\node{\cite{b}};\begin{scope}\node{\cite{c}};\end{scope}`],
+      ["a,b,c,d", String.raw`\begin{scope}[execute at begin scope={\nocite{a}},execute at end scope={\nocite{d}}]\node{\cite{b}};\begin{scope}\node{\cite{c}};\end{scope}\end{scope}`],
+      ["a,b,e", String.raw`[execute at begin picture={\node{\cite{a}};},execute at end picture={\node{\cite{e}};}]\node{\cite{b}};`],
+      ["b", String.raw`\draw[label=\cite{a}](0,0)--node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw[decorate,decoration={markings,mark=at position .5 with {\node{\cite{a}};}}](0,0)--node{\cite{b}}(1,1);`],
+      ["b", String.raw`[decoration={markings,mark=at position .5 with {\node{\cite{a}};}}]\draw(0,0)--node{\cite{b}}(1,1);`],
+      ["a,b", String.raw`\draw(0,0)edge["\cite{a}"](1,1) node{\cite{b}};`],
+      ["b,a,c", String.raw`\node["\cite{a}",label=\cite{c}]{\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)to[edge label=\cite{a}](1,1)node{\cite{b}};`],
+      ["a,b,c", String.raw`\draw(0,0)to node{\cite{a}}(1,1)node[label=\cite{c}]{\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)edge node{\cite{a}}(1,1) (1,1)node{\cite{b}};`],
+      ["b,c,d,a", String.raw`\matrix[label=\cite{a}]{\node{\cite{b}};&\node[label=\cite{d}]{\cite{c}};\\};`],
+      ["b,c,d,a", String.raw`\matrix[matrix of nodes,label=\cite{a}]{\cite{b}&|[label=\cite{d}]|\cite{c}\\};`],
+      ["a,ca,b,cb", String.raw`\foreach\i in{a,b}{\node[label=\cite{c\i}]{\cite{\i}};}`],
+      ["a,b,c,d", String.raw`\foreach\i/\j in{a/b,c/d}\node[label=\cite{\j}]{\cite{\i}};`],
+      ["s1,s2,s3", String.raw`\foreach\i in{1,...,3}\node{\cite{s\i}};`],
+      ["ax,ay,bx,by", String.raw`\foreach\i in{a,b}\foreach\j in{x,y}\node{\cite{\i\j}};`],
+      ["1,l1,2,l2,e", String.raw`\draw(0,0)foreach\i in{1,2}{--(\i,0)node[label=\cite{l\i}]{\cite{\i}}}node{\cite{e}};`],
+      ["a,la,b,lb", String.raw`\path node foreach\i in{a,b}[label=\cite{l\i}] at(0,0){\cite{\i}};`],
+      ["b,a", String.raw`[l/.style={label=\cite{a}}]\draw[l/.style={draw}](0,0)node[l]{\cite{b}};\node[l]{};`],
+      ["b,c,a", String.raw`[l/.style={label=\cite{a}}]\draw(0,0){[l/.style={draw}]node[l]{\cite{b}}}node[l]{\cite{c}};`],
+      ["c,a,b", String.raw`[l/.style 2 args={label=\cite{#1},label=below:\cite{#2}}]\node[l={a}{b}]{\cite{c}};`],
+      ["a,c", String.raw`[l/.code={\nocite{#1}}]\node[l=a]{\cite{c}};`],
+      ["c,a,b", String.raw`[l/.style={label=\cite{#1}},l/.default=a]\node[l]{\cite{c}};\node[l=b]{};`],
+      ["c,a", String.raw`[l/.style={label=\cite{a}}]\tikzset{m/.style=l}\node[m,l/.style={label=\cite{b}}]{\cite{c}};`],
+      ["c,b,a", String.raw`\node[label={[label=\cite{a}]above:\cite{b}}]{\cite{c}};`],
+      ["c,a,b", String.raw`\node[pin={[pin edge={draw}]above:\cite{a}},label=\cite{b}]{\cite{c}};`],
+      ["c,a,b", String.raw`[execute at end node={\cite{a}}]\node[label=\cite{b}]{\cite{c}};`],
+      ["a,b", String.raw`\coordinate[label=\cite{a}](p)at(0,0);\node at(p){\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)coordinate[label=\cite{a}](p)--node[pos=.5]{\cite{b}}(1,0);`],
+      ["b,a,c", String.raw`\tikzstyle{l}=[label=\cite{a}]\node[l]{\cite{b}};\tikzstyle{l}+=[label=\cite{c}]\node[l]{};`],
+      ["b,a,c", String.raw`\node{A\begin{tikzpicture}[l/.style={label=\cite{a}}]\node[l]{\cite{b}};\end{tikzpicture}\cite{c}};`],
+      ["b,c,a", String.raw`[l/.style={label=\cite{a}}]{\tikzset{l/.style={draw}}\node[l]{\cite{b}};}\node[l]{\cite{c}};`],
+      ["x,w,c,y,v", String.raw`\node[execute at begin node={\cite{x}},execute at end node={\cite{y}},execute at begin node={\cite{w}},execute at end node={\cite{v}}]{\cite{c}};`],
+      ["b,a", String.raw`\node[l]{\cite{b}};\pic{};`, String.raw`\tikzset{every picture/.style={l/.style={label=\cite{a}}}}`],
+      ["x", String.raw`\node[text width=1cm]{[see \cite{x}]};`],
+      ["y,x", String.raw`[execute at end picture={\node {\cite{x}};}]\node[text width=1cm]{\cite{y}};`],
+      ["x", String.raw`\begin{scope}[execute at begin scope={\nocite{x}}]\node[text width=1cm]{A};\end{scope}`],
+      ["y,x", String.raw`\node[label=above:{\cite{x}}] (node-a) {\cite{y}};`],
+      ["y,x", String.raw`\node[text width=1cm] at ({1+1},0) [label=above:{\cite{x}}] {\cite{y}};`],
+      ["y,x", String.raw`\node[text width=1cm]{A};\node[circle]{\cite{y}};`, String.raw`\tikzset{every circle node/.style={label=above:{\cite{x}}}}`],
+      ["x", String.raw`[l/.style={execute at end node={\cite{x}}}]\node[text width=1cm,label={[l]above:A}]{B};`],
+      ["x", String.raw`[every label/.style={execute at end node={\cite{x}}}]\node[text width=1cm,label=above:A]{B};`],
+      ["", String.raw`[l/.style={label=\cite{x}}]\scope[l/.style={draw}]\node[text width=1cm]{A};\node[l]{B};\endscope`],
+      ["x", String.raw`[l/.style={label=\cite{x}}]\begingroup\tikzset{l/.style={draw}}\node[l]{A};\endgroup\node[l]{B};`],
+      ["x,y", String.raw`[l/.style={label=above:{\cite{#1}}}]\node[l={x,y}]{A};`],
+      ["x", String.raw`[l/.style={label=above:{\cite{#1}}}]\node[l={x}]{A};`],
+      ["x", String.raw`[l/.style={label=above:{\cite{#1}}},l/.default=x]\node[l]{A};`],
+      ["x", String.raw`[every path/.style={l/.style={label=\cite{x}}}]\node[l,text width=1cm]{A};`],
+      ["x", String.raw`\node[l,text width=1cm]{A};`, String.raw`\tikzset{every picture/.style={l/.style={label=\cite{x}}}}`],
+      ["x", String.raw`\node[l,text width=1cm]{A};`, String.raw`\tikzset{every scope/.style={l/.style={label=\cite{x}}}}`],
+      ["y,x", String.raw`\node[text width=1cm,label=above:{\cite{x}},node contents={\cite{y}}];`],
+      ["x,y", String.raw`\foreach \i in {y} \node[text width=1cm]{\cite{x,\i}};`],
+      ["x,y", String.raw`\node[text width=1cm,execute at begin node={\cite{x}}]{\cite{y}};`],
+      ["y,x", String.raw`[l/.style={label=above:{\cite{x}}},l/.prefix style={label=below:{\cite{y}}}]\node[l,text width=1cm]{A};`],
+      ["", String.raw`[l/.style={draw}]\node[l={\cite{x}},text width=1cm]{A};`],
+      ["y", String.raw`\draw[label=\cite{x}] (0,0)--node {\cite{y}} (1,1);`],
+      ["a,b", String.raw`[l/.style args={#1 and #2}{label=\cite{#1},pin=\cite{#2}}]\node[l=a and b]{A};`],
+      ["c,a,b1,b2", String.raw`[l/.style={label=\cite{a}}]\foreach\i in{1,2}{\tikzset{l/.append style={pin=\cite{b\i}}}\node[l]at(\i,0){\cite{c}};}\node[l]{};`],
+      ["c,k1,k2", String.raw`[l/.style={label=\cite{k\i}}]\foreach\i in{1,2}{\node[l]at(\i,0){\cite{c}};}`],
+      ["a3,b4", String.raw`\foreach\i[count=\n from 3]in{a,b}{\node at(\n,0){\cite{\i\n}};}`],
+      ["a,b,c,d", String.raw`\path(0,0)node(a){\cite{a}}edge[bend left]node[above]{\cite{b}}(1,0)edge node[label=\cite{d}]{\cite{c}}(2,0);`],
+      ["a,b,c,e1,e2", String.raw`\node{\cite{a}}child{node[label=\cite{c}]{\cite{b}}}child foreach\i in{1,2}{node{\cite{e\i}}};`],
+      ["a,b,c,d", String.raw`\draw(0,0)--(1,0)node[midway,label=\cite{b}]{\cite{a}}--(1,1)node{\cite{c}};\node[below=2pt of current bounding box.south]{\cite{d}};`],
+      ["a,b,c,d", String.raw`\node(a){\begin{tabular}{c}\cite{a}\\\cite{b}\end{tabular}};\node[label={[red,font=\small]left:\cite{d}}]{\textbf{\cite{c}}};`],
+      ["a,b,c,d", String.raw`\matrix(m)[matrix of nodes,nodes={draw},column sep=1cm]{\cite{a}&\cite{b}\\\cite{c}&{}\\};\draw(m-1-1)--(m-2-1)node{\cite{d}};`],
+      ["a,p,b", String.raw`\begin{scope}[xshift=1cm,l/.style={pin=\cite{p}}]\begin{scope}\node[l]{\cite{a}};\end{scope}\end{scope}\node[l/.try]{\cite{b}};`],
+      ["b,a", String.raw`\draw[postaction={decorate,decoration={markings,mark=at position .5 with {\node{\cite{a}};}}}](0,0)--node{\cite{b}}(1,1);`],
+      ["a,b", String.raw`\path[decorate,decoration={text along path,text={|\cite{a}|x}}](0,0)--(3,0);\node{\cite{b}};`],
+      ["a,b", String.raw`\newcommand\bx[1]{\node{\cite{#1}};}\bx{a}\bx{b}`],
+      ["a,b,c,e", String.raw`\draw(0,0)--(1,0)node(n)[right,align=left]{\cite{a}\\\cite{b}};\draw(n.south)--++(0,-1)node[l/.style={label=\cite{e}},l]{\cite{c}};`],
+      ["a,b,c", String.raw`\foreach\x/\l in{0/{a,b},1/c}{\node at(\x,0){\cite{\l}};}`],
+      ["b,c,a", String.raw`\tikzstyle{l}=[label=\cite{a}]\begin{scope}\tikzstyle l=[draw]\node[l]{\cite{b}};\end{scope}\node[l]{\cite{c}};`],
+      ["b,a", String.raw`\tikzstyle{every node}=[draw,execute at end node=\cite{a}]\node{\cite{b}};`],
+      ["b,a", String.raw`\draw(0,0)to[edge label=\cite{a}]node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw(0,0)edge[edge label=\cite{a}]node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw(0,0)to["\cite{a}"]node{\cite{b}}(1,1);`],
+      ["b,a,c,d", String.raw`\draw(0,0)edge["\cite{a}",edge label=\cite{c},edge node={node{\cite{d}}}]node{\cite{b}}(1,1);`],
+      ["aa,ac,bb,bc", String.raw`\foreach\i in{a,b}{\foreach\j in{\i,c}{\node{\cite{\i\j}};}}`],
+    ]) { const got = keys(D(pre + String.raw`\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}`)); if (got !== want) wrong.push([pic, got, want]); }
+    check("references-not-drawn-as-pdflatex", !wrong.length, wrong);
     let sd = 7; const rnd = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }, pick = (a) => a[Math.floor(rnd() * a.length)];
     const cite = () => "\\cite{" + pick([..."abcdef"]) + "}", name = () => pick(["l", "m"]), def = () => pick([name(), name(), "every node"]) + "/." + pick(["style", "append style"]) + "={" + pick(["draw", "red,label=below:{" + cite() + "}", "label=" + cite()]) + "}";
     const o = () => { const a = []; while (rnd() < 0.6) a.push(pick([name, name, def, () => "label={" + cite() + "}"])()); return a.length ? "[" + a.join() + "]" : ""; }, node = () => "\\node" + o() + " {" + pick(["A", cite()]) + "};";
     const step = (d) => (d > 2 ? node : pick([node, node, () => "\\tikzset{" + def() + "}", () => "\\draw" + o() + " (0,0) -- node" + o() + " {" + cite() + "} (1,1);", () => "\\begin{scope}" + o() + body(d + 1) + "\\end{scope}", () => "\\foreach \\i in {1} {" + body(d + 1) + "}"]))(), body = (d) => Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => step(d)).join("");
-    let n = 0; const bad = [], keys = (pic) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}\tikzset{l/.style={label=\cite{a}},m/.style={red}}\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}\begin{thebibliography}{9}\bibitem{a} A\end{thebibliography}\end{document}`, { cold: true });
-    for (let k = 0; k < 200; k++) { const pic = o() + body(0), u = keys(pic), v = keys(pic + "\\node[text width=1cm] {};"); if (u.problems.length) continue; n++; const w = v.cites?.keys.join() ?? ""; if (!w.startsWith(u.cites?.keys.join() ?? "")) bad.push([pic, u.cites?.keys.join(), w]); }
+    let n = 0; const bad = [];
+    for (let k = 0; k < 200; k++) { const doc = String.raw`\tikzset{l/.style={label=\cite{a}},m/.style={red}}\begin{tikzpicture}` + o() + body(0) + String.raw`\end{tikzpicture}`; off = false; const u = D(doc); off = true; if (u.problems.length) continue; n++; const v = D(doc); if (!v.problems.length || keys(v) !== keys(u)) bad.push([doc, keys(u), keys(v)]); }
     check("references-counted-as-drawn", n > 100 && !bad.length, [n, bad[0]]);
+    installFigures(figuresCode);
   }
   // (styles naming styles, many times over, in a picture that isn't drawn: a bounded count)
   { const t0 = performance.now(), names = [..."abcdefghijklmnop"]; all("\\tikzset{" + names.map((c, k) => c + c + "/.style={" + (k ? (names[k - 1].repeat(2) + ",").repeat(9) : "label=\\cite{x}") + "}").join() + "}", ("\\node[pp,text width=2cm] {A" + "[".repeat(2000) + "};\\end{tikzpicture}\\begin{tikzpicture}").repeat(40)); check("references-count-bounded", performance.now() - t0 < 1500, performance.now() - t0); }
