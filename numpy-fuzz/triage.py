@@ -42,7 +42,12 @@ def issue(record, state, source, provenance):
 
 
 def reclassify(gen, ast, record, known, rules, absent, defaults, explained=()):
-    """explained: (class, operation) pairs a known reduced reproducer accounts for."""
+    """explained: (class, operation) pairs a known reduced reproducer accounts for.
+
+    The filter drops every difference of an explained (class, operation) pair, not only the
+    one the reproducer was shrunk for: two independent bugs of the same class in the same
+    operation in one program are counted once.
+    """
     state = record["engines"][record["master"]]
     n = record["engines"]["numpy"]["observation"]
     s = compare.evidence(state["observation"], state)
