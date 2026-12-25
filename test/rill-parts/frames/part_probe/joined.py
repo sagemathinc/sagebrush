@@ -8,7 +8,7 @@ JOINED.update({
     "run_noted": Function(Closure("f", DOTS, required=("f",)), evaluated=False),
     "run_plain": Function(Closure("f", DOTS, required=("f",))),
     "call_by": Function(Closure("f", required=("f",))),
-    "leaving": Function(Closure("expr"), evaluated=False),
+    "leaving": Function(Closure("expr", required=("expr",)), evaluated=False),
     "escape": Function(Closure("expr", required=("expr",)), evaluated=False),
     "escape_caught": Function(Closure("expr", required=("expr",)), evaluated=False),
     "leap": Function(Closure("value", required=("value",))),
@@ -17,9 +17,9 @@ JOINED.update({
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
     "take_off": Function(Closure("name", required=("name",))),
     "path_bad": Function(Closure("how", required=("how",))),
-    "path_set": Function(Closure("name", "var", "value")),
-    "seen_on": Function(Closure("label", "name")),
-    "open_file": Function(Closure("name", "mode")),
+    "path_set": Function(Closure("name", "var", "value", required=("name", "var", "value"))),
+    "seen_on": Function(Closure("label", "name", required=("label", "name"))),
+    "open_file": Function(Closure("name", "mode", required=("name", "mode"))),
 })
 
 

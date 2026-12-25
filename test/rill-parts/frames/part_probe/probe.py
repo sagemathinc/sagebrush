@@ -4,17 +4,30 @@ from ...adapt import (BASE_ENV, EMPTY, GLOBAL_ENV, NULL, Eval, Force, Jump, NotS
                       new_env, parent_of)
 
 
+def _mine(sess):
+    f = frame(sess)
+    if f is None:
+        raise RError("not in a function")
+    return f
+
+
+def _latest(targets):
+    if not targets:
+        raise RError("nowhere to jump to")
+    return targets[-1]
+
+
 def _text(value):
     return "<empty>" if value is EMPTY else deparse(value.expr) + ("!" if value.done else "")
 
 
 def given(sess, call, args):
     """The caller's arguments as name=expression, "!" behind one that has been evaluated."""
-    return chr_(["%s=%s" % (n or "", _text(v)) for n, v in frame(sess).args])
+    return chr_(["%s=%s" % (n or "", _text(v)) for n, v in _mine(sess).args])
 
 
 def force_given(sess, call, args):
-    f = frame(sess)
+    f = _mine(sess)
     held = f.args
     for _, value in held:
         if value is not EMPTY:
@@ -25,28 +38,28 @@ def force_given(sess, call, args):
 
 def same_args(sess, call, args):
     """Whether each formal is bound to the very object .args has."""
-    f = frame(sess)
+    f = _mine(sess)
     return lgl([any(v is binding(f.env, name) for _, v in f.args) for name in f.formals if name != "..."])
 
 
 def call_shown(sess, call, args):
-    shown = frame(sess).call
+    shown = _mine(sess).call
     return NULL if shown is None else chr_([deparse(shown)])
 
 
 def caller_call(sess, call, args):
-    outer = frame(sess).caller
+    outer = _mine(sess).caller
     return NULL if outer is None else chr_([deparse(outer.call)])
 
 
 def by_program(sess, call, args):
-    return lgl([frame(sess).by_program])
+    return lgl([_mine(sess).by_program])
 
 
 def note(sess, call, args):
-    f = frame(sess)
+    f = _mine(sess)
     was, f.note = f.note, "set"
-    assert frame(sess).note == "set" and frame(sess) == f
+    assert _mine(sess).note == "set" and _mine(sess) == f
     return NULL if was is None else chr_([was])
 
 
@@ -97,7 +110,7 @@ def stop_leaving(sess, call, args):
 
 
 def leaving(sess, call, args):
-    f = frame(sess)
+    f = _mine(sess)
     f.on_exit = (f.on_exit or []) + [args[0][1].expr]
     return invisible()
 
@@ -120,15 +133,16 @@ def escape_caught(sess, call, args):
             raise
         return (yield Eval(make_call("c", chr_(["caught"]), jump.value), GLOBAL_ENV))
     finally:
-        sess.late = sess.handlers.pop()
+        sess.handlers.pop()
+        sess.late = [target]
 
 
 def leap(sess, call, args):
-    raise Jump(sess.handlers[-1], args[0][1])
+    raise Jump(_latest(sess.handlers), args[0][1])
 
 
 def leap_late(sess, call, args):
-    raise Jump(sess.late, args[0][1])
+    raise Jump(_latest(getattr(sess, "late", None)), args[0][1])
 
 
 def last_of(sess, call, args):
@@ -158,7 +172,10 @@ def put_on(sess, call, args):
 
 
 def _place(sess, label):
-    return next(p for p in sess.path if p.label == label)
+    for place in sess.path:
+        if place.label == label:
+            return place
+    raise RError("nothing of that name on the search path")
 
 
 def take_off(sess, call, args):
