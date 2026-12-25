@@ -13,6 +13,7 @@ import { grantField } from "../delegate-ui";
 import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
+import { pairPasted } from "./hosts";
 import { renderComposer } from "./render";
 import { over } from "./left";
 import { cards, current, live, session } from "./session";
@@ -255,6 +256,8 @@ export function mountPairing(ws: Workspace) {
     quietLoss: true,
     // (Chat here: an agent on one of your computers, over the relay's agent leg, this page's own)
     extra: (close) => chatHereSection(close),
+    // (the link a host shows, pasted here: paired with, as when it's opened)
+    hostLink: pairPasted,
     onPairing(p) {
       setPairing(p);
       delegateTasks.attach(p);

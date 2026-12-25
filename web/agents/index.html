@@ -69,6 +69,8 @@
   #threads .thost .conn.on { background: var(--ok); } #threads .thost .conn.wait { background: #e5b567; } #threads .thost .conn.off { background: transparent; border: 1px solid var(--muted); }
   #threads .tcaret { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 3px 0; width: 17px; flex: none; }
   #threads .tcount { font-size: 12px; padding: 0 6px; }
+  #threads .twaits { flex: none; min-width: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 12px; line-height: 18px; padding: 0 5px; margin: 0 6px; cursor: pointer; }
+  #threads .twaits:hover { background: #e8e5db; }
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: #e8e5db; }
   #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
@@ -290,6 +292,14 @@
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
   .user .bubble { background: #ece9e0; border-radius: 14px; padding: 8px 14px; max-width: 85%; }
+  /* (its Copy and Remember in a line of their own under it: over it they hid a short message's words. The line is the
+     message's own space, so the pointer on its way there doesn't leave it; and where they always show, they stay clear
+     of the answer's Copy) */
+  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; justify-items: end; margin-bottom: 0; }
+  .user > * { grid-column: 1 / -1; }
+  .user > .copy-msg { position: static; grid-column: 3; order: 2; margin: 3px 0 0 6px; }
+  .user > .remember-msg { grid-column: 2; order: 1; }
+  @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
@@ -371,6 +381,14 @@
 
   /* the composer */
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
+  /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
+  .to-end-at { flex: none; height: 0; position: relative; }
+  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid #d5d1c4; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #to-end[hidden], body.task-shown .to-end-at { display: none; }
+  #to-end:hover { background: #e8e5db; } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  @media (pointer: coarse) { #to-end { width: 44px; height: 44px; margin-left: -22px; } }
+  main.drop-files .composer { border-color: var(--accent2); box-shadow: 0 0 0 2px var(--accent2); }
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
@@ -721,6 +739,8 @@
   #home .explore3d b { font-size: 16px; } #home .explore3d span { font-size: 13px; color: #b9c6d8; }
   #home .explore3d:hover, #home .explore3d:focus-visible { border-color: #7fb7ff; outline: none; box-shadow: 0 0 0 3px rgba(127,183,255,.25); }
   #home .hint { color: var(--muted); font-size: 14px; }
+  #home-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 18px; color: var(--muted); font-size: 14px; } #home-open[hidden] { display: none; }
+  #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: #4a6b49; cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
   body.file-main main, body.file-main #sep-pane { display: none !important; }
   body.file-main.has-artifact #artifacts { flex: 1 1 auto; width: auto !important; border-left: 0; }
@@ -896,9 +916,9 @@
   .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; position: sticky; bottom: 8px; z-index: 6; box-shadow: 0 2px 10px rgba(0,0,0,.12); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   /* ==== end of the next UI's file views ==== */
   /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
-  #side-board { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
-  #side-board[hidden], #board-page { display: none; }
-  #side-board:hover { background: #e8e5db; }
+  #side-board, #side-memory { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
+  #side-board[hidden], #side-memory[hidden], #board-page { display: none; }
+  :is(#side-board, #side-memory):hover { background: #e8e5db; }
   #side-board.on { background: #e2ded2; color: var(--ink); }
   #side-board .bcount { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 18px; text-align: center; letter-spacing: 0; }
   #side-board .bcount[hidden] { display: none; }
@@ -916,8 +936,35 @@
   #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
-  .remember-msg { right: 52px; } .user:hover > .remember-msg { opacity: 1; }
   #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  /* (the dialog that asks whether to pair: its buttons as the other host dialogs') */
+  dialog.sb-hosts-dlg .row:has(> .sb-yes) { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  dialog.sb-hosts-dlg .row > .sb-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes):disabled { opacity: .5; cursor: default; }
+  /* (a finger: the header's buttons large enough for one, and the list's where the window is high enough: on a phone on
+     its side the chats and the files need the room themselves) */
+  @media (pointer: coarse) {
+    body.ui-next main > .top button { min-height: 36px; min-width: 36px; box-sizing: border-box; }
+    dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { min-height: 40px; }
+  }
+  @media (pointer: coarse) and (min-height: 600px) {
+    body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h { min-height: 36px; min-width: 36px; box-sizing: border-box; }
+    body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next nav.side .ft-row { min-height: 36px; }
+    body.ui-next nav.side .ft-place .ft-act:not(.ft-plus, .ft-more) { display: none; } /* (New folder and Upload: in the + menu) */
+  }
+  /* (forced colors, as Windows' contrast themes: the signs that are only a color keep theirs, what is shown or chosen
+     has the theme's own colors for it (its outline stays the focus's), and one's own messages a border) */
+  @media (forced-colors: active) {
+    .conn, .thread .dot, .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
+    :is(.thread, #threads .asks-row, #side-board).on, .ft-row.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board).on :not(.dot, .twait, .bcount, input), .ft-row.sel :not(.ft-dot, input) { color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board).on:focus-visible, .ft-row.sel:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
+    .ft-row:not(.sel):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+    :is(.thread, .ft-row) input { forced-color-adjust: auto; }
+    .user .bubble { border: 1px solid CanvasText; }
+  }
 </style>
 <style id="first-paint-css">
   /* ==== the first paint (first-paint.js, page/first-paint.ts): body.first until the page itself has drawn, .first-chat
@@ -964,6 +1011,7 @@
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
     <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
+    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Memory</span></button>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>
@@ -1015,6 +1063,7 @@
         </div>
       </div>
     </div>
+    <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
@@ -1070,6 +1119,7 @@
     <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button></div>
     <!-- (the 3D view, where this page offers it (page/home.ts unhides it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
+    <p id="home-open" hidden></p>
     <p class="hint">Files you open here, from the file list on the left, are open on their own. Open one while a chat is shown and it opens beside that chat instead, so you can ask its agent about it.</p>
   </section>
 </div>

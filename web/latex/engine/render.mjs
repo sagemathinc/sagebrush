@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
+import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
@@ -109,6 +109,11 @@ let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
 let exam;
 export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
+const boxCmds = {};
+export function installBoxes(m) {
+  Machine.prototype.boxPackage = m.definitions({ CAT, mkChar, catOf, SPACE_TOK });
+  m.install(Renderer.prototype, boxCmds, cssDim, CMDS);
+}
 // the math fix-ups (engine/mathfix.mjs: macros and column specifications for what KaTeX lacks) are installed by the
 // host as beamer's code is: until then a formula KaTeX failed on, or with a command it doesn't know, says the render
 // needs them (needMath), and the host renders it again
@@ -153,9 +158,9 @@ const none = () => "";
 let show = { stateOf: () => ({}), savedStates: () => [], mathPart: none, inlineHtml: none, blockHtml: none, mathFailHtml: none, whyRejected: none, staleTitle: none }, sageShow = false;
 export function installSageShow(m) { show = m; sageShow = true; }
 const PT = { pt: 1, bp: 1.00375, pc: 12, mm: 7227 / 2540, cm: 7227 / 254, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3, dd: 1238 / 1157, cc: 14856 / 1157 };
-function cssDim(s) {
+function cssDim(s, whole = false) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
-  if (!m) return null;
+  if (!m || (whole && m[0] !== s)) return null;
   let v = parseFloat(m[1]); const u = m[2] || "pt";
   if (!Number.isFinite(v)) return null;
   if (u.startsWith("\\")) { if (u === "\\textheight") return Math.max(-100, Math.min(100, v * 60)).toFixed(2) + "vh"; return Math.max(-100, Math.min(100, v * 100)).toFixed(2) + "%"; }
@@ -210,7 +215,7 @@ export function buildTree(events, items = []) {
       //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
       //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
       case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, ...(e.ns ? { ns: e.ns } : {}), kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, gap: e.gap, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s" && st[i].t !== "nm") i--; if (i > 0) st.length = i; break; }
@@ -230,12 +235,16 @@ export function buildTree(events, items = []) {
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
       case "ref":
-        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
+        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
-      case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
+      case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
+      case "box":
+        if (e.cmd) top().kids.push({ ...e, t: "box" });
+        else if (top().env === e.env) top().box = true;
+        break;
       case "fmt": top().kids.push({ t: "fmt", name: e.name, tpl: e.tpl }); break;
       case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; if (e.cap) at.hold = { ...at.hold, [e.name]: n.kids }; else at.kids.push(n); if (e.lang === undefined) st.push(n); continue; }
@@ -538,7 +547,7 @@ class Renderer {
     this.opts = opts || {};
     this.lenNames = new Map();   // (the lengths the document makes, \newlength: named everywhere, wherever made)
     this.images = this.opts.images || {}; this.imageRefs = new Set(); this.inputMisses = [];
-    this.cls = "article"; this.book = false; this.clsOpt = ""; this.twocol = undefined; this.col = 1; this.nat = null;
+    this.cls = "article"; this.book = false; this.clsOpt = ""; this.twocol = undefined; this.col = 1; this.nat = this.natBase = null;
     // (amsthm, the package or an AMS class: its theorem heads end with a period, "Claim 1."; LaTeX's own don't, "Claim 1")
     this.amsthm = false;
     // (the document's own formats, \thesection's, \labelenumi's, by name, as the machine marks them where they're defined
@@ -722,6 +731,27 @@ class Renderer {
             if (c === CAT.SPACE) s += " "; else if (c === CAT.PARAM) s += "\\#"; else s += String.fromCodePoint(k);
           }
           break;
+        // (\tcbox in math, boxes.mjs: its options group dropped, its text boxed as \fbox; the box chunk's other markers say nothing in math)
+        case "box": {
+          if (n.cmd !== "tcbox") break;
+          let j = i + 1; while (j < nodes.length && nodes[j].t !== "g") j++;
+          let k = j + 1; while (k < nodes.length && nodes[k].t !== "g") k++;
+          if (k < nodes.length) {
+            // (a title, as the options group's {key}{value} pairs give it: drawn above the text, inside the box)
+            const o = nodes[j].kids.filter((x) => x.t === "g"), body = this.mathStr(nodes[k].kids, row);
+            let title = null;
+            for (let q = 0; q + 1 < o.length; q += 2) if (this.str(o[q].kids).trim() === "title") title = this.mathStr(o[q + 1].kids, row);
+            // (a title KaTeX can't hold inside the array (a bare & or #, a line break, unbalanced braces): the box without it, not an error box)
+            if (title !== null) {
+              const t = title.replace(/\\[{}&#%$_]/g, "");
+              let d = 0; for (const c of t) { if (c === "{") d++; else if (c === "}" && --d < 0) break; }
+              if (d !== 0 || /[&#]|\\\\/.test(t)) title = null;
+            }
+            s += title === null ? "\\fbox{" + body + "}" : "\\boxed{\\begin{array}{c}\\text{" + title + "}\\\\\\hline\\text{" + body + "}\\end{array}}";
+            i = k;
+          }
+          break;
+        }
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }
@@ -841,16 +871,17 @@ class Renderer {
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
   //  \begin's line, the "bpos" marker's (moved with the text when a run reuses it). Found before the walk, in reading
-  //  order, so one inside an environment the walk draws from its source (equation, picture) is said too)
-  envEnds(nodes) {
+  //  order, so one inside an environment the walk draws from its source (equation, picture) is said too. A \numexpr's
+  //  error likewise, in the preamble (pre) too)
+  envEnds(nodes, pre) {
     let at = this.lastPos, file = this.lastFile;
     const go = (list) => {
       for (const n of list) {
         if (n.p !== undefined) at = n.p;
         if (n.fp !== undefined) file = n.fp;
-        if (n.t === "err" && n.code === "envend") {
+        if (n.t === "err" && (n.code === "expr" || n.code === "envend" && !pre)) {
           if (this.problems.length - (this.nMathCmd || 0) >= 500) return;
-          this.problems.push({ kind: "envend", name: String(n.name), end: String(n.text), ...(n.bm && typeof n.bm.at === "number" ? { bl: n.bm.at } : {}),
+          this.problems.push({ ...(n.code === "expr" ? { kind: "expansion", name: "\\numexpr: " + n.text } : { kind: "envend", name: String(n.name), end: String(n.text) }), ...(n.bm && typeof n.bm.at === "number" ? { bl: n.bm.at } : {}),
             ...(file ? { at, file: file.file, fline: file.line } : { at }) });
         }
         if (Array.isArray(n.kids)) go(n.kids);
@@ -865,6 +896,7 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
+        case "box": i = boxCmds[n.cmd].call(this, nodes, i, ctx, flow); break;
         case "x": {
           const j = this.tok(nodes, i, ctx, flow);
           // (what it read went on to a later line, a formula's closing $ on the next one: what follows is there)
@@ -922,7 +954,7 @@ class Renderer {
             break;
           }
           // (an environment ended by another's \end: said before the walk, envEnds below)
-          if (n.code === "envend") break;
+          if (n.code === "envend" || n.code === "expr") break;
           // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
           if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // The preamble discards text, including the error chip. Keep a package command's collision.
@@ -940,7 +972,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": if (natbib) this.natOpts(n.opt); else this.needNatbib = true; break;
+        case "natbib": if (natbib) this.natOpts(n.opt, n.more); else this.needNatbib = true; break;
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -948,6 +980,10 @@ class Renderer {
         case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
           for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
+          if (boxPackage(name, n.where)) {
+            if (!this.boxEnv) this.needBoxes = true;
+            continue;
+          }
           if (/^(algorithm|algorithmic|algpseudocode)$/.test(name) && this.loaded("pkg", name) && !Object.hasOwn(n.where, name)) {
             if (!algorithms) this.needAlgorithms = true;
             else if (algorithms.declare(this, name)) { this.pkgSaid.add(name); continue; }
@@ -1380,6 +1416,7 @@ class Renderer {
         if (this.cls === "beamer" && beamer && env === "frame") return this.frame(n.kids, c2, flow);
       // falls through
       default:
+        if (n.box) return this.boxEnv(n, c2, flow);
         if (n.user) { this.walk(n.kids, c2, flow); return; }
         if (n.algorithm && algorithms?.environment(this, n, c2, flow, noHt)) return;
         // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
@@ -1625,19 +1662,19 @@ class Renderer {
   titleCites(field, k = 0) { const c = [new Map(), new Map()]; (this.cites.tf[field] ??= []).push(c); return [c[k]]; }
   // (the citations in what LaTeX sets and the preview doesn't show: \marginpar's left-hand text)
   citedIn(nodes) { nodes.forEach((n, i) => { if (n.t === "R") this.cited(n); else if (this.csName(n) === "nocite") this.cited(null, this.str(this.arg(nodes, i)[0])); else if (n.kids) this.citedIn(n.kids); }); }
-  // (a contents list's entry: level, and its citations, the short title's if there is one)
+  // (a contents list's entry: level, and its citations, the short title's if there is one, but for REVTeX's sections, always listed by the long one)
   listed(list, level, n, ctx) {
+    if (/^revtex4/.test(this.cls) && SEC_LEVEL[n.cmd] > 0) n = { ...n, short: null };
     const m = new Map(), was = this.citeTo ?? [this.cites.seq], h = this.citing(n.short != null ? was : [...was, m], () => this.inline(n.kids, ctx));
     if (n.short) this.citing([m], () => { for (const c of n.short.matchAll(/\\(?:no)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi)) this.cited(null, c[1]); });
     if (m.size) list.push([level, m]);
     return h;
   }
-  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
-  //  is 0, no sections and no figures, and its parts are listed at any depth)
-  tocDepth() { const d = this.tocdepth ?? tocDepthOf(this.cls); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too)
+  tocDepth() { return this.tocdepth ?? tocDepthOf(this.cls); }
   // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
-  //  with the \subsubsections; memoir's captions and mnras's sections at any)
-  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -1 : a || /^tufte/.test(c) ? 0 : 1) : c === "mnras" && l === 1 ? -1 : a ? Math.min(l, 3) : l; }
+  //  with the \subsubsections; at any: memoir's captions, llncs's parts and chapters, mnras's and IEEEtran's parts and sections, REVTeX's to \subsubsection, its deeper ones never)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -Infinity : a || /^tufte/.test(c) ? 0 : 1) : /^revtex4/.test(c) ? (l < 4 ? -Infinity : Infinity) : l < (/^(mnras|IEEEtran)$/.test(c) ? 2 : c === "llncs" ? 1 : -1) ? -Infinity : a ? Math.min(l, 3) : l; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's
@@ -1650,6 +1687,8 @@ class Renderer {
   }
   bibliography(n, ctx, flow) {
     this.bibSeen = true; this.inBib = true;
+    // (under the \setcitestyle in force where it begins, as a citation: resolveRef)
+    if (this.natBase) { this.nat = n.ns ? this.natSet(n.ns) : this.natBase; if (n.ns) this.natFor.numbers = this.nat.numbers; }
     const [w, j] = this.arg(n.kids, -1);
     const kids = n.kids.slice(j + 1);
     flow.block('<h2 class="bibhead">' + (this.book ? this.name(n, "bib", "Bibliography") : this.name(n, "ref", "References")) + "</h2>");
@@ -1668,7 +1707,7 @@ class Renderer {
         const A = ay || (o && nat) ? this.natLabel(o || [], ctx) : null, own = !!o && !A && !(nat && !/[^{}\s]/.test(this.str(o))), id = "bib-" + ++this.bibN;
         if (nat || !own) c++;
         const text = own ? this.str(o) : String(c), lab = ay ? A.short : own ? this.inline(o, ctx) : text;
-        this.bib.set(this.str(k).trim(), { lab, id, num: !own ? c : /^\d+$/.test(text) ? +text : Infinity, ay: A });
+        this.bib.set(this.str(k).trim(), { lab: ay ? text : lab, id, num: !own ? c : /^\d+$/.test(text) ? +text : Infinity, ay: A });
         if (!ay) widest = Math.max(widest, labelEm(text));
         li = flow.open("li", ' id="' + id + '"', ...(ay ? [] : ['<span class="biblab">' + (nat?.dot ? lab + "." : nat?.up ? "<sup>" + lab + "</sup>" : "[" + lab + "]") + "</span> "]));
         i = j2; continue;
@@ -1813,6 +1852,8 @@ class Renderer {
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
+    // (under the \setcitestyle, \bibpunct or \citestyle in force where it is)
+    if (this.natBase && CITE_CMDS.has(r.cmd)) { const was = this.nat, own = r.ns ? this.natSet(r.ns) : this.natBase; if (own !== was) { this.nat = own; try { return this.resolveRef(r, plain); } finally { this.nat = was; } } }
     if (NAT_ALT.has(r.cmd) && this.nat) return this.natAlt(r, plain);
     const cite = CITE_CMDS.has(r.cmd);
     if (cite && this.nat) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
@@ -1927,7 +1968,7 @@ class Renderer {
     const pre = di >= 0 ? nodes.slice(0, di) : [];
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
-    this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
+    this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
     this.envEnds(body);
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
@@ -2430,6 +2471,7 @@ export function render(events, intern, opts) {
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),
     needExam: !!R.needExam,
+    needBoxes: !!R.needBoxes,
     needFigures: !figures && !!R.needFigures,
     needTables: !!R.needTables, needLengths: !!R.needLengths,
     needFrontmatter: !frontmatter && !!R.needFrontmatter,
