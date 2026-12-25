@@ -1185,6 +1185,12 @@
     body.ui-next #log .retry { min-height: 34px; }
     #reader-list .rl-head button { min-height: 32px; } #reader-list .rl-star { min-width: 36px; min-height: 36px; }
   }
+  /* (a phone's header: what the chat runs on with its ✕ on one row, the buttons on the next, whatever the name's length) */
+  @media (max-width: 480px) {
+    body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 110px); } body.ui-next:not(.has-artifact) .top #chat-close { order: 2; margin-left: 0; }
+    body.ui-next .top > :not(#menu, #who, #who-info, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
+    body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px 8px; }
+  }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
     body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }
