@@ -3,7 +3,7 @@
 // the mouse in it; then the editor's file is fetched and takes over its text, caret and focus. If it can't be fetched,
 // the plain box goes on.
 import type { mountComposer } from "../../workspace/agent-chat/composer";
-import { keepSource, mdSource, mdWanted as mdOn } from "../../mdedit/option";
+import { fetchEditor, keepSource, mdSource, mdWanted as mdOn, onSource } from "../../mdedit/option";
 import { uiNext } from "./ui-flag";
 
 /** Whether it's the box in this page (mdedit/option.ts: on in the next UI, off with ?editor=plain, kept for this browser). */
@@ -42,13 +42,13 @@ export function mountMd(box: Box, at: HTMLElement, h: MdHost): { open(): Promise
   // (…and the Markdown itself, one click either way: Markdown in every editor of the page is as the person last had it)
   const plain = Object.assign(document.createElement("button"), { type: "button", id: "md-plain", textContent: "Markdown" });
   plain.onmousedown = (e) => e.preventDefault();
-  const shown = () => { const on = mdSource(); plain.setAttribute("aria-pressed", String(on)); plain.title = on ? "Show it as it looks" : "Show the Markdown"; };
+  const shown = () => { const on = ed ? ed.source() : mdSource(); plain.setAttribute("aria-pressed", String(on)); plain.title = on ? "Show it as it looks" : "Show the Markdown"; };
   plain.onclick = () => {
     if (ed) return void ed.source(!ed.source());
     // (before the editor is there: it opens that way)
-    keepSource(!mdSource()); shown(); box.focus(); start();
+    keepSource(!mdSource()); box.focus(); start();
   };
-  shown();
+  shown(); onSource(shown);
   document.querySelector("#attach-add")?.after(button, plain);
   // (the caret stays in the box)
   button.onmousedown = (e) => e.preventDefault();
@@ -81,7 +81,7 @@ export function mountMd(box: Box, at: HTMLElement, h: MdHost): { open(): Promise
   const start = () => {
     if (asked) return;
     asked = true;
-    opening = (import(new URL("./md-editor.js", import.meta.url).href) as Promise<typeof import("../md-editor")>).then(async (c) => {
+    opening = fetchEditor<typeof import("../md-editor")>(new URL("./md-editor.js", import.meta.url).href).then(async (c) => {
       // (never under an input method's work: its letters are in the old box; nor between a press and its click, which is
       //  what puts the caret there)
       while (composing || down) await new Promise<void>((ok) => { then = ok; });

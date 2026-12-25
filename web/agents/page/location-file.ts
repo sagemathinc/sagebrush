@@ -531,9 +531,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     else { drawView(doc.text()); inPlace(box, view, was); }
   }
   toggle.onclick = () => { if (!closing) turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); }); };
-  // (Reload: read again from where it is; the person's unsaved text dropped only if they say so)
+  // (Reload: read again from where it is, its pictures too; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
-  head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; void doc.reload().then(() => { if (mode === "edit") show(); }); };
+  head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; pictures.again(); void doc.reload().then(() => { if (mode === "edit") show(); }); };
   // (Download: the text as it's shown here, what was typed with it, saved there or not)
   const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
   if (dl) { dl.onclick = () => saveBlob({ name, data: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }

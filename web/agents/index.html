@@ -952,7 +952,14 @@
   /* (one line, a long folder cut short; on a phone Copy address is its sign alone) */
   .place-head > * { flex: none; } .place-head > :is(.place-name, .place-where) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .place-head > .place-where { flex: 0 99 auto; } .place-head > .place-name { flex: 0 1 auto; min-width: 4em; } .place-head > .saved { flex: 0 9 auto; min-width: 4em; } .place-head > .saved:empty { min-width: 0; }
-  @media (max-width: 700px) { .place-head > .place-copy { font-size: 0; } .place-head > .place-copy::before { content: "\29C9"; font-size: 13px; } }
+  /* (in a narrow pane, or on a phone, its buttons are their signs, all of them in sight) */
+  .place-head { container: sb-place-head / inline-size; }
+  @container sb-place-head (max-width: 560px) {
+    .place-head > :is(.place-copy, .place-reload, .md-plain, .host-dl:enabled) { font-size: 0; } .place-head > :is(.place-copy, .place-reload, .md-plain, .host-dl:enabled)::before { font-size: 13px; }
+    .place-head > .place-copy::before { content: "\29C9"; } .place-head > .place-reload::before { content: "\21BB"; } .place-head > .md-plain::before { content: "M\2193"; } .place-head > .host-dl:enabled::before { content: "\2913"; }
+    .place-head > .place-name { min-width: 2.5em; } .place-head > .saved { min-width: 3em; }
+  }
+  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 5px; } .place-head > .place-where { margin-left: -6px; } }
   /* (a text: its head stays as it's scrolled, View and Edit and how it is always at hand) */
   .pane-host:not([hidden]):has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) { display: flex; flex-direction: column; overflow: hidden; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .place-head { flex: none; padding-bottom: 6px; }

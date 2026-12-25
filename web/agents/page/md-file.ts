@@ -3,13 +3,13 @@
 // turned it off, or a page that couldn't fetch it has the plain one, a block at a time. Either way what's saved is the Markdown source, and
 // what wasn't edited stays as it was in it.
 import { BlockEditor } from "../../board/blocks";
-import { mdWanted } from "../../mdedit/option";
+import { fetchEditor, mdWanted } from "../../mdedit/option";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
 import { openAddress } from "./addresses";
 import { toast } from "./dom";
-import { besideFile, elsewhere } from "./pictures";
+import { besideFile, elsewhere, inText } from "./pictures";
 import { md, typeset } from "./render";
 import { uiNext } from "./ui-flag";
 
@@ -25,6 +25,8 @@ export type MdFile = {
   added?(): Promise<void> | null;
   /** written in, from its start, or from what's at the top of `box`, scrolled, so nothing moves */
   focus(box: HTMLElement): void;
+  /** about to be read again: as it looks, if its Markdown was shown, what is read staying where it is */
+  looks?(): void;
   /** in its place on the page: its Markdown itself is shown, if that's how the person has it */
   settled?(): void;
   /** whether its Markdown itself is shown, as plain text, and the other way (none: the plain editor, which shows that) */
@@ -40,7 +42,7 @@ let editors: Editors | null = null, coming: Promise<void> | null = null;
 export function mdComing(): Promise<void> | null {
   if (editors || !uiNext() || !mdWanted()) return null;
   return (coming ??= Promise.race([
-    (import(new URL("./md-editor.js", import.meta.url).href) as Promise<Editors>).then((m) => { editors = m; }, () => {}),
+    fetchEditor<Editors>(new URL("./md-editor.js", import.meta.url).href).then((m) => { editors = m; }, () => {}),
     new Promise<void>((ok) => setTimeout(ok, WAIT_MS)),
   ]).finally(() => { coming = null; }));
 }
@@ -49,7 +51,7 @@ const WAIT_MS = 5000;
 /** The file's pictures (pictures.ts picturesOf). */
 export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null>; late(md: string): void };
 export function mdFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void }): MdFile {
-  if (editors && mdWanted()) return editors.openFile(text, { ...o, typeset });
+  if (editors && mdWanted()) return editors.openFile(text, { ...o, typeset, picture(src) { const own = inText(src); return own !== undefined ? own : o.pictures.get(src)?.url ?? null; } });
   // (the plain editor leaves out the blank lines around the text, and a line's end typed at the end is the text's last one
   //  until something follows it: both kept here)
   let from = text, head = headOf(text), tail = tailOf(text), first = "";
@@ -102,6 +104,7 @@ export function turned(ed: () => MdFile | null, turn: () => void) {
 /** `el` in `box`, which scrolls it, in place of what was there (`was`: its editor, which is let go); `f`: the editor it is
  *  of, written in if `focus`: what is read stays where it is. */
 export function inPlace(box: HTMLElement, el: HTMLElement, was: MdFile | null, f: MdFile | null = null, focus = false) {
+  if (!f) was?.looks?.();
   const y = box.scrollTop;
   box.replaceChildren(el);
   box.scrollTop = y;

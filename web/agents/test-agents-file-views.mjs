@@ -479,6 +479,57 @@ try {
   }
   await size(1440);
 
+  // ---- a Markdown file with something of its own: `there`, on the machine or in this browser, opened, its Edit pressed
+  const make = async (n, t, there = "machine:test") => { await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("${there}"), t = ${JSON.stringify(t)}; await (l.createByPerson ?? l.create).call(l, "/${n}", typeof t === "string" ? new TextEncoder().encode(t) : new Uint8Array(t)); return true; })()`); await until(`!!${row(n, there)}`, 10000); };
+  const look = async (n, there) => { await press(row(n, there)); await until(`${name} === ${JSON.stringify(n)} && !!${shown}.querySelector('.place-view, .me, .mb')`, 5000); await sleep(150); };
+  const edit = async (what = ".me-c") => { await press(toggle); await until(`!!${shown}.querySelector('${what}')`, 7000).catch(() => {}); await sleep(200); };
+  const has = (n, there = "machine:test") => ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("${there}").read("/${n}").then((r) => new TextDecoder().decode(r.bytes))`);
+  const holds = (n, re, there = "machine:test") => until(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("${there}").read("/${n}").then((r) => ${re}.test(new TextDecoder().decode(r.bytes)))`, 5000).catch(() => {});
+
+  // (scrolled within one long paragraph: Edit, its Markdown and View leave it there, and what's typed goes where it's read)
+  const LONG = "a few ordinary words in a long paragraph. ".repeat(500);
+  await make("long.md", `Begin\n\n${LONG}\n\nLast\n`); await look("long.md"); await ev(`(${body}.scrollTop = 1000, true)`); await sleep(100);
+  const readAt = (k = 0) => ev(`(() => { const b = ${body}.getBoundingClientRect(), p = document.caretPositionFromPoint(b.left + b.width / 2, b.top + 60); return p.offset - ${k}; })()`), at0 = await readAt();
+  await edit(); const at1 = await readAt(), y1 = await ev(`${body}.scrollTop`); await press(plain); await sleep(200); const at2 = await readAt(7);
+  ok("FV-md-source-shared", await ev(`document.querySelector("#md-plain").getAttribute("aria-pressed")`) === "true", "the Markdown itself chosen in a file: the message box's button says it's chosen, before that is written in too");
+  await ev(`(${body}.scrollTop += 700, true)`); await sleep(100); const at3 = await readAt(7); await press(toggle); await until(`!!${shown}.querySelector('.place-view')`, 3000); await sleep(100); const at4 = await readAt();
+  await edit(".me"); await press(plain); await sleep(200); await send("Input.insertText", { text: "HERE " }); await holds("long.md", "/HERE/"); const typedAt = (await has("long.md")).indexOf("HERE") - 7;
+  ok("FV-md-long", at0 > 2000 && y1 === 1000 && Math.abs(at1 - at0) < 5 && Math.abs(at2 - at0) < 300 && Math.abs(at4 - at3) < 300 && at3 > at0 + 1000 && Math.abs(typedAt - at4) < 500, "within a long paragraph: Edit, its Markdown and View stay where it's read, and what's typed goes there", { at0, at1, y1, at2, at3, at4, typedAt });
+
+  // (a pane beside the chat in a narrow window: every button of the file's head in sight, read and edited)
+  const parts = (on) => ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); if (${on}) l.readInParts = async () => {}; else delete l.readInParts; return true; })()`);
+  await parts(true); await size(960); await look("code.py"); await look("words.md");
+  const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
+  const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
+  ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
+  await parts(false); await size(1440); await look("code.py");
+
+  // (a picture that's in the text itself; one pasted whose name has a colon; one changed there since: told, or at Reload)
+  const three = await ev(`(async () => { const c = Object.assign(document.createElement("canvas"), { width: 3, height: 6 }); c.getContext("2d").fillRect(0, 0, 3, 6); return [...new Uint8Array(await (await new Promise((r) => c.toBlob(r))).arrayBuffer())]; })()`);
+  const wide = (at, w) => until(`[...${shown}.querySelectorAll('${at} img')].at(-1)?.naturalWidth === ${w}`, 5000).then(() => true, () => false);
+  await make("data.md", `![dot](data:image/png;base64,${PNG})\n`); await look("data.md"); const d0 = await wide(".place-view", 8); await edit();
+  ok("FV-md-data", d0 && await wide(".me-c", 8), "a picture that's in the text itself: shown, read and edited", d0);
+  await put("plot:1.png", PNG, "image/png"); await holds("data.md", "/plot/"); await sleep(300);
+  const colon = /plot[^\]]*\]\(([^)]+)\)|src="(plot[^"]+)"/.exec(await has("data.md")); const e0 = await wide(".me-c", 8); await press(toggle);
+  ok("FV-md-paste-colon", (colon?.[1] ?? colon?.[2]) === "plot_1.png" && e0 && await until(`[...${shown}.querySelectorAll('.place-view img')].filter((i) => i.naturalWidth === 8).length === 2`, 5000).catch(() => false), "a picture pasted whose name has a colon: a file of a name that's an address, shown edited and read", colon);
+  await make("dot.png", [...Buffer.from(PNG, "base64")]); await make("dots.md", "![dot](dot.png)\n"); await look("dots.md");
+  const change = (b, quiet) => ev(`(() => { const l = window.__testLoc, f = l.files.get("/dot.png"); if (${quiet}) { f.b = new Uint8Array(${JSON.stringify(b)}); f.v += 1000; } else { l.theirs("/dot.png", "", true); f.b = new Uint8Array(${JSON.stringify(b)}); l.theirs("/code.py", l.text("/code.py")); } return true; })()`);
+  const eight = [...Buffer.from(PNG, "base64")], seen = [await wide(".place-view", 8)];
+  await change(three, true); await press(`${shown}.querySelector('.place-reload')`); seen.push(await wide(".place-view", 3));
+  await edit(); await change(eight, true); await press(`${shown}.querySelector('.place-reload')`); seen.push(await wide(".me-c", 8));
+  await change(three, false); seen.push(await wide(".me-c", 3)); await press(toggle); await change(eight, false); seen.push(await wide(".place-view", 8));
+  await ev(`(window.__testLoc.files.delete("/dot.png"), window.__testLoc.theirs("/code.py", window.__testLoc.text("/code.py")), true)`); seen.push(await until(`!${shown}.querySelector('.place-view img')?.naturalWidth`, 5000).then(() => true, () => false));
+  ok("FV-md-picture-changed", seen.every(Boolean), "a picture changed where it is: the new one at Reload, and once that's told, read and edited; none once it's gone", seen);
+
+  // (this browser's files: each line's own end kept; a picture beside one, changed)
+  const ENDS = "First\r\n\r\nSecond\n\nLast\r\n";
+  await make("Ends.md", ENDS, "browser"); await look("Ends.md", "browser"); await edit(); await send("Input.insertText", { text: "X" }); await holds("Ends.md", "/X/", "browser"); await until(`${shown}.querySelector('.saved').textContent === "Saved"`, 5000).catch(() => {});
+  await press(`${shown}.querySelector('.me-c > :last-child')`); await ev(`(() => { const p = ${shown}.querySelector('.me-c > :last-child'); getSelection().selectAllChildren(p); getSelection().collapseToEnd(); return true; })()`); await sleep(100); await send("Input.insertText", { text: "Y" }); await holds("Ends.md", "/Y/", "browser");
+  ok("FV-md-ends", (await has("Ends.md", "browser")) === "X" + ENDS.replace("Last", "LastY"), "this browser's file with both kinds of line ends: every line keeps its own", await has("Ends.md", "browser"));
+  await make("Mine.png", eight, "browser"); await make("Mine dots.md", "![dot](Mine.png)\n", "browser"); await look("Mine dots.md", "browser"); const m0 = await wide(".place-view", 8);
+  await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); await l.writeIfUnchanged("/Mine.png", new Uint8Array(${JSON.stringify(three)}), (await l.read("/Mine.png")).sha256); return true; })()`);
+  ok("FV-md-picture-browser", m0 && await wide(".place-view", 3), "a picture of this browser changed: shown as it is now", m0);
+
   // (a touch screen: the plain editor, a block at a time, its line being written all there to read)
   await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }).catch(() => {});
   await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
@@ -487,6 +538,21 @@ try {
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
   const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
+  // ---- the new editor can't be fetched: the plain one opens, at once, and the next Edit tries again; turned off: the plain one
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*/md-editor.js*"] });
+  await fresh(1440, "&ui=next"); await register();
+  await make("down.md", "# Down\n\nWords.\n"); await make("Down.md", "# Down\n\nWords.\n", "browser");
+  for (const there of ["machine:test", "browser"]) {
+    const n = there === "browser" ? "Down.md" : "down.md";
+    await look(n, there); await ev(`(() => { window.__drawn = 0; new MutationObserver((l) => { window.__drawn += l.length; }).observe(${body}, { childList: true }); return true; })()`);
+    await edit(".mb-edit textarea"); const drawn = await ev("window.__drawn"); await send("Input.insertText", { text: "My " }); await holds(n, "/My/", there);
+    ok("FV-md-no-editor", drawn <= 3 && (await ev(`!!${shown}.querySelector('.mb-edit textarea')`)) && (await has(n, there)) === "My # Down\n\nWords.\n", `the new editor can't be fetched: the plain one opens, and is written in (${there})`, { drawn, text: await has(n, there) });
+  }
+  await send("Network.setBlockedURLs", { urls: ["*/no-such-file*"] }); await send("Network.disable"); await press(toggle); await edit();
+  ok("FV-md-editor-back", await ev(`!!${shown}.querySelector('.me-c')`), "…and once it can be, Edit opens it", await ev(`${body}.firstElementChild?.className`));
+  await fresh(1440, "&ui=next&editor=plain"); await register(); await make("off.md", "# Off\n"); await look("off.md"); await edit(".mb-edit textarea");
+  ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
 
   // ---- the classic UI: its pane head as it was
   await fresh(1440, "&ui=classic");

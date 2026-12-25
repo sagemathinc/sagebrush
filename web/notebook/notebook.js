@@ -18,7 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
-import { mdWanted } from "../mdedit/option.ts";
+import { fetchEditor, mdWanted } from "../mdedit/option.ts";
 import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
@@ -3807,7 +3807,7 @@ export function createNotebook(root, opts = {}) {
   for (const t of ["compositionstart", "compositionend"]) root.addEventListener(t, (e) => { composing = e.type === "compositionstart"; if (!composing && mdModule) setTimeout(swapBlocks, 0); }, true);
   function newEditor() {
     if (!mdWanted() || meta.metadata?.sagebrush?.myst) return null;
-    mdLoading ??= import(asset("sagebrush-mdeditor.js")).then((m) => { mdModule = m; swapBlocks(); }, () => { mdLoading = null; });
+    mdLoading ??= fetchEditor(asset("sagebrush-mdeditor.js")).then((m) => { mdModule = m; swapBlocks(); }, () => { mdLoading = null; });
     return mdModule;
   }
   // (what is being written goes on in the new editor, its caret and focus too; never under an input method's work)

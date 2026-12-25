@@ -90,8 +90,8 @@ export class Editor {
   focused = false;
   ta: HTMLTextAreaElement | null = null; hl: any = null; w: HTMLElement | null = null; // (the source view)
   was: { v?: string; T?: string; all: string | null } | null = null; // (the text as it came, where its line ends aren't all \n; `all`: what each of them is, if they're alike)
-  ended: { w: any; T: string; v: string } | null = null;
-  comp: { a: number; f: number; pend: any } | null = null; // (an input method at work)
+  out: { w: any; T: string; v: string } | null = null; // (…and as it is given back)
+  comp: { a: number; f: number; pend: any; data?: string; key?: string } | null = null; // (an input method at work: what it has so far, and the letter pressed since)
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
   put: any[] | null = null;   // (the selection as last set or read)
@@ -133,8 +133,8 @@ export class Editor {
     if (!w) return T;
     if (T === w.T) return w.v!;
     if (w.all) return T.replaceAll("\n", w.all);
-    if (this.ended?.w !== w || this.ended.T !== T) this.ended = { w, T, v: withEnds(w.v!, T) };
-    return this.ended.v;
+    if (this.out?.w !== w || this.out.T !== T) this.out = { w, T, v: withEnds(w.v!, T) };
+    return this.out.v;
   }
   set value(v) {
     if (v === this.value) this.later = null; // (nothing changes: what is being composed goes on)
@@ -708,7 +708,7 @@ export class Editor {
     const on = (n, f) => c.addEventListener(n, (e) => { if (!own(e)) f(e); });
     this.el.addEventListener("scroll", () => this.preview(), { passive: true });
     c.addEventListener("focus", () => { this.focused = true; this.el.classList.add("me-on"); if (!this.down) { this.opens(); this.select(); } this.o.onFocus?.(this); });
-    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
+    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
     const signal = (this.gone = new AbortController()).signal;
     document.addEventListener("selectionchange", () => this.read(), { signal });
     c.addEventListener("mousedown", (e) => { if ((e.target as Element).closest?.(".me-pv")) e.preventDefault(); });
@@ -740,6 +740,7 @@ export class Editor {
     on("beforeinput", (e) => this.before(e));
     // an input method: the browser shows it; then the text gets it, and the page is drawn again
     on("compositionstart", () => { this.read(); if (this.m.slot) this.edit("para", (m) => m.fill()); this.comp = { a: this.m.a, f: this.m.f, pend: this.m.pend }; });
+    on("compositionupdate", (e) => { if (this.comp) this.comp.data = e.data; });
     on("compositionend", (e) => {
       const k = this.comp;
       this.comp = null;
@@ -752,7 +753,7 @@ export class Editor {
       if (late !== null && late !== this.value) { this.m.a = this.m.f; this.setFromOutside(late); }
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
-    on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
+    on("input", (e) => { if (this.ended(e)) this.over(this.given(e)); else if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
     on("paste", (e) => { e.preventDefault(); this.pasted(e.clipboardData, this.plainPaste); this.plainPaste = false; });
     const copy = (e) => {
       if (this.m.a === this.m.f) return;
@@ -781,13 +782,24 @@ export class Editor {
   // (the page rebuilt from nothing: what an input method or an extension did to it is gone)
   fresh() { this.root.kids.forEach((k) => this.drop(k)); this.root.kids = []; this.c.replaceChildren(); this.last = null; this.put = null; this.sync(this.root, this.m.doc.kids); }
 
+  // An input method that is done, but nobody was told (Chrome, with one that starts a block of code): said for it, so that
+  // it's over for the page too. What it gave is what it had, or, with no key pressed since, the letters that come now.
+  ended(e) { return !!this.comp && !e.isComposing && !/Composition/.test(e.inputType); }
+  given(e) { return e.inputType === "insertText" && e.data !== this.comp.key ? e.data : null; }
+  over(data: string | null = null) { if (this.comp) (this.ta ?? this.c).dispatchEvent(new CompositionEvent("compositionend", { data: data ?? this.comp.data ?? "", bubbles: true })); }
+
   before(e) {
     const t = e.inputType;
     this.note(t, e.data);
+    if (this.ended(e)) {
+      const now = this.given(e);
+      this.over(now);
+      if (now !== null) return e.preventDefault();
+    }
     if (this.comp || e.isComposing || t === "insertCompositionText") return;
     e.preventDefault();
     this.read();
-    const range = () => { const r = e.getTargetRanges?.()[0]; return r ? [this.place(r.startContainer, r.startOffset), this.place(r.endContainer, r.endOffset)] : null; };
+    const range = () => { const r = e.getTargetRanges?.()[0]; return r?.startContainer.isConnected && r.endContainer.isConnected ? [this.place(r.startContainer, r.startOffset), this.place(r.endContainer, r.endOffset)] : null; };
     if (t === "insertText" || t === "insertReplacementText" || t === "insertFromYank") {
       const text = e.data ?? e.dataTransfer?.getData("text/plain") ?? "", r = range();
       this.edit(t === "insertText" ? "type" : "fix", (m) => { if (r && r[0] !== r[1] && (m.a === m.f || t !== "insertText")) { m.a = r[0]; m.f = r[1]; } m.insert(text); });
@@ -812,6 +824,9 @@ export class Editor {
 
   keydown(e) {
     if (e.keyCode === 229 && this.m.slot && !this.comp) this.edit("para", (m) => m.fill());
+    if (this.comp && !e.isComposing && e.keyCode !== 229 && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Dead|Process|Unidentified)$/.test(e.key)) {
+      if (e.key.length === 1 && (e.altKey || (!e.ctrlKey && !e.metaKey))) this.comp.key = e.key; else this.over();
+    }
     if (e.isComposing || this.comp || e.keyCode === 229) return;
     this.read();
     const m = this.m, mod = MAC ? e.metaKey : e.ctrlKey, k = e.key, lk = k.toLowerCase(), L = m.leafAt(m.f);
@@ -1037,7 +1052,7 @@ export class Editor {
       const less = Math.max(was.height - now, room - around.getBoundingClientRect().height);
       if (less > 0) this.w.style.minHeight = `${(this.w.getBoundingClientRect().height + less) / k}px`;
     }
-    const y = caret !== null ? this.rect()?.top : first && this.top(first[0]);
+    const y = caret !== null ? this.rect()?.top : first && (first[2] ? this.lineTop(first[0]) : this.top(first[0]));
     if (y != null) box.scrollTop += y - (caret ?? first[1]);
   }
   /** Where a place of the text is on the page: the top of its block, or in the source, of its line. */
@@ -1046,13 +1061,27 @@ export class Editor {
     const k = this.root.kids.findLast((k) => k.n.s <= p) ?? this.root.kids[0];
     return k ? k.el.getBoundingClientRect().top : null;
   }
-  /** What begins first at `y` of the page or below it: its place in the text, and where it is. */
-  first(y): [number, number] | null {
+  /** …and the top of its own line, wherever in its block that is. */
+  lineTop(p): number | null {
+    if (this.ta) return this.top(p);
+    const [n, o] = this.point(p), r = document.createRange();
+    r.setStart(n, o); r.collapse(true);
+    return r.getClientRects()[0]?.top ?? null;
+  }
+  /** What begins first at `y` of the page or below it: its place in the text, where it is, and whether that is a line within
+   *  a long block, which begins above and ends far below. */
+  first(y): [number, number, boolean] | null {
     const at = this.ta ? [...this.m.T.matchAll(/^/gm)].map((x) => x.index) : this.root.kids.map((k) => k.n.s);
     let lo = 0, hi = at.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if ((this.top(at[mid]) ?? y) >= y) hi = mid; else lo = mid + 1; }
     const t = at.length ? this.top(at[lo]) : null;
-    return t === null ? null : [at[lo], t];
+    if (t === null || (t >= y && t < y + 60) || (t >= y && !lo)) return t === null ? null : [at[lo], t, false];
+    // (none near: the first of its lines from there on, if it has text there)
+    const k = t >= y ? lo - 1 : lo, end = at[k + 1] ?? this.m.T.length;
+    lo = at[k]; hi = end;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if ((this.lineTop(mid) ?? y) >= y) hi = mid; else lo = mid + 1; }
+    const line = lo < end ? this.lineTop(lo) : null;
+    return line !== null && line >= y ? [lo, line, true] : t >= y ? [end, t, false] : [end, this.lineTop(end) ?? t, true];
   }
   turn(on) {
     const m = this.m, had = this.focused || document.activeElement === this.ta;
@@ -1063,10 +1092,11 @@ export class Editor {
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
       const keep = () => this.readRaw();
       ta.onselect = ta.onkeyup = ta.onmouseup = keep;
-      ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => this.el.classList.remove("me-on");
+      ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => { this.over(); this.el.classList.remove("me-on"); };
       let a = m.a, f = m.f;
       ta.addEventListener("beforeinput", (e) => { keep(); a = m.a; f = m.f; if (e.inputType === "historyUndo") { e.preventDefault(); this.undo(); } if (e.inputType === "historyRedo") { e.preventDefault(); this.redo(); } });
-      ta.oninput = () => {
+      ta.oninput = (e) => {
+        if (this.ended(e)) return this.over();
         if (this.comp) return this.paintRaw(ta.value); // (shown; in the text when it is done)
         const v = ta.value, p = ta.selectionEnd;
         m.a = a; m.f = f;

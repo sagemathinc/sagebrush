@@ -9,6 +9,7 @@ const ITEMS: ([string, string, string] | null)[] = [["strong", "Bold", CTRL + "B
   ["h2", "Heading", MAC ? "⌃⌥2" : "Ctrl+Alt+2"], ["bullet", "List", SHIFT + "8"], ["number", "Numbered list", SHIFT + "7"], ["task", "Checklist", SHIFT + "9"], ["space", "Space between items", SHIFT + "L"], ["quote", "Quote", SHIFT + "."], ["block", "Code block", ""], ["math", "Formula", ""], ["link", "Link…", CTRL + "K"], ["file", "Picture or file…", ""], null,
   ["source", "Show the Markdown", SHIFT + "M"]];
 const MARKS = ["strong", "em", "u", "del", "code"], COLORS = ["darkred", "red", "darkorange", "goldenrod", "green", "teal", "blue", "purple"];
+const PICTURES = "image/" + "*"; // (in two parts: test/tsc-web.test.ts takes the two signs together for a comment's start)
 const el = (tag: string, cls = "", ...kids: any[]): any => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const button = (text: any, title: string, f: () => void) => { const b = el("button", "", text); b.type = "button"; if (title) { b.title = title; b.setAttribute("aria-label", title); } b.tabIndex = -1; b.onmousedown = (e) => e.preventDefault(); b.onclick = f; return b; };
 
@@ -86,7 +87,7 @@ export function menu(e: Editor, at: HTMLElement, { byKey = false, file = true }:
     const [k, text, key] = t;
     if ((k === "file" && !(file && e.o.addFile)) || (k === "space" && spaced === null)) continue;
     const on = k === "source" ? !!e.ta : MARKS.includes(k) ? m.has(k) : k === "space" ? !!spaced : null;
-    const b = button(el("span", "", k === "file" && typeof file === "string" ? file : text), "", () => { const key = p.contains(document.activeElement); close(); if (k === "color") { e.focus(); colors(e, at, key); } else press(e, k, at, typeof file === "string" ? "image/*" : ""); });
+    const b = button(el("span", "", k === "file" && typeof file === "string" ? file : text), "", () => { const key = p.contains(document.activeElement); close(); if (k === "color") { e.focus(); colors(e, at, key); } else press(e, k, at, typeof file === "string" ? PICTURES : ""); });
     b.dataset.k = k;
     b.append(el("kbd", "", key));
     b.setAttribute("role", on === null ? "menuitem" : "menuitemcheckbox");

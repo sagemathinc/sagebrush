@@ -5,6 +5,7 @@
 import { ATTACH_COPY, ATTACH_MAX, FILE_BYTES_MAX, safeName } from "../attach";
 import { toast } from "./dom";
 import { imageSizeOf, PixelBudget } from "../../image-size";
+import { safeImage } from "../../safe-html";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import type { FileLocation } from "../../workspace/locations";
@@ -64,6 +65,8 @@ export function load(chat: string, src: string): Promise<boolean> {
 
 /** Whether `src` names something that is no file here: another site, a mail address. */
 export const elsewhere = (src: string) => /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
+/** A picture that is in the text itself (data:), as it's shown where the text is read (safe-html.ts); undefined: another. */
+export const inText = (src: string): string | null | undefined => (/^\s*data:/i.test(src) ? safeImage(src, { remote: false }) : undefined);
 /** The path that `src`, an address in the file at `path`, names in the same place; null: it isn't one of that place's. */
 export function besideFile(path: string, src: string): string | null {
   if (elsewhere(src)) return null;
@@ -76,7 +79,7 @@ export function besideFile(path: string, src: string): string | null {
 // ---- a Markdown file's own pictures, those that are files beside it ("plots/a.png") or anywhere else in its place
 let docs = 0;
 /** …read a few at a time of each place, the others in line (a line's next: null when it isn't wanted any more). */
-const AT_ONCE = 4, lines = new Map<string, { on: number; next: (() => Promise<unknown> | null)[] }>();
+const AT_ONCE = 4, LOOK_MS = 1000, lines = new Map<string, { on: number; next: (() => Promise<unknown> | null)[] }>();
 function inLine(place: string, read: () => Promise<unknown> | null) {
   let l = lines.get(place);
   if (!l) lines.set(place, l = { on: 0, next: [] });
@@ -89,10 +92,45 @@ function inLine(place: string, read: () => Promise<unknown> | null) {
   line.next.push(read);
   go();
 }
-/** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. `end`: all let go. */
+/** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. One that changes there is
+ *  read again, the one before shown until then; `again`: all of them are. `end`: all let go. */
 export function picturesOf(loc: FileLocation | undefined, path: string, ready: () => void) {
   const id = `file ${++docs}\n`, asked = new Set<string>(), stop = new AbortController();
-  let over = false, frame = 0;
+  // (each as it was last read (version null: it wasn't there), how often it was asked for, and the folders followed)
+  const read = new Map<string, { version: string | null; sha: string }>(), turn = new Map<string, number>(), offs = new Map<string, () => void>();
+  let over = false, frame = 0, wait = 0;
+  const drawn = () => { frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); };
+  const gone = (p: string) => { read.set(p, { version: null, sha: "" }); if (held.has(id + p)) { drop(id + p); drawn(); } };
+  const follow = (p: string) => { const dir = p.slice(0, p.lastIndexOf("/")); if (!offs.has(dir)) offs.set(dir, loc!.onChange(look, p)); };
+  const ask = (p: string) => {
+    const e = epoch, n = (turn.get(p) ?? 0) + 1, on = () => !over && e === epoch && turn.get(p) === n;
+    asked.add(p); turn.set(p, n); follow(p);
+    // (one that's too large isn't asked for again; one that couldn't be read is, when the text is drawn anew)
+    inLine(loc!.id, () => (!on() ? null : loc!.read(p, { max: FILE_BYTES_MAX, signal: stop.signal }).then(({ bytes, version, sha256: sha }) => {
+      if (!on()) return;
+      const was = read.get(p);
+      read.set(p, { version, sha });
+      if (was?.sha === sha && held.has(id + p)) return;
+      if (hold(id + p, bytes) || was) drawn();
+    }, (err) => {
+      if (!on()) return;
+      if (err?.code !== "too_large") asked.delete(p); else if (held.has(id + p)) { drop(id + p); drawn(); }
+      if (err?.code === "missing" || err?.code === "not_found") gone(p);
+    })));
+  };
+  // (told that something changed there: which of them did is asked, LOOK_MS after it at the soonest)
+  const look = () => {
+    if (over || wait || !read.size) return;
+    wait = window.setTimeout(async () => {
+      try {
+        for (const v of await loc!.versions([...read.keys()])) {
+          const now = "version" in v ? v.version : null, was = read.get(v.path);
+          if (over || !was || now === was.version) continue;
+          if (now === null) gone(v.path); else { was.version = now; ask(v.path); }
+        }
+      } catch {} finally { wait = 0; } // (away: told again once it's back)
+    }, LOOK_MS);
+  };
   const where = (src: string): string | null => {
     const p = besideFile(path, src);
     return p && IMAGE_NAME.test(p) ? p : null;
@@ -101,12 +139,11 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     get(src: string): Shown | null {
       const p = where(src), it = p === null ? null : held.get(id + p);
       if (it || p === null || !loc || over || asked.has(p) || asked.size >= KEEP) return it ?? null;
-      asked.add(p);
-      const e = epoch;
-      // (one that's too large isn't asked for again; one that couldn't be read is, when the text is drawn anew)
-      inLine(loc.id, () => (over || e !== epoch ? null : loc.read(p, { max: FILE_BYTES_MAX, signal: stop.signal }).then(({ bytes }) => { if (!over && e === epoch && hold(id + p, bytes)) frame ||= requestAnimationFrame(() => { frame = 0; if (!over) ready(); }); }, (err) => { if (err?.code !== "too_large") asked.delete(p); })));
+      ask(p);
       return null;
     },
+    /** every one read again from where it is */
+    again() { for (const p of [...asked]) if (read.has(p)) ask(p); else asked.delete(p); drawn(); },
     /** as many as may be added at once (false: said) */
     few: (n: number) => n <= ATTACH_MAX || (toast(ATTACH_COPY.tooMany), false),
     /** One pasted or dropped, saved beside the file under a name that's free: its Markdown; null: said why not. */
@@ -118,22 +155,23 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       if (!type) return toast(ATTACH_COPY.notImage), null;
       if (!loc) return toast(ATTACH_COPY.failed(ATTACH_COPY.why.other)), null;
       // (nothing in its name that means something in the text or in an address)
-      const name = safeName(f.name).replace(/[&<>"\\#?%]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path.slice(0, path.lastIndexOf("/") + 1), e = epoch;
+      const name = safeName(f.name).replace(/[&<>"\\#?%:]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path.slice(0, path.lastIndexOf("/") + 1), e = epoch;
       for (let n = 1; n <= 200; n++) {
         const own = `${name}${n > 1 ? `-${n}` : ""}.${type.ext}`;
-        try { await (loc.createByPerson ?? loc.create).call(loc, dir + own, u); }
+        let made: { version: string };
+        try { made = await (loc.createByPerson ?? loc.create).call(loc, dir + own, u); }
         catch (err: any) {
           if (err?.code === "exists") continue;
           return toast(ATTACH_COPY.failed(Object.hasOwn(ATTACH_COPY.why, err?.code ?? "") ? ATTACH_COPY.why[err.code] : `${loc.label} didn't take it.`)), null;
         }
-        if (!over && e === epoch) hold(id + dir + own, u);
+        if (!over && e === epoch) { hold(id + dir + own, u); asked.add(dir + own); read.set(dir + own, { version: made.version, sha: "" }); follow(dir + own); }
         return ATTACH_COPY.picture(name, own, width);
       }
       return toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists)), null;
     },
     /** One saved when its text was no longer being written in: said, as it's in no text. */
     late(md: string) { toast(`Saved beside ${path.slice(path.lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
-    end() { over = true; stop.abort(); for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
+    end() { over = true; stop.abort(); clearTimeout(wait); for (const off of offs.values()) off(); for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };
 }
 

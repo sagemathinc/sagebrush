@@ -293,6 +293,8 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   asFile: () => { const c = draftOf || current().id; return hasOpenModel(c) || !!hostAgents?.attach(c); },
   attaching: (chat, on) => hostAgents?.attaching(chat, on),
   picture(src, ready) {
+    const own = pictures.inText(src);
+    if (own !== undefined) return own;
     const chat = draftOf || current().id, it = pictures.get(chat, src);
     if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
     return it?.url ?? null;

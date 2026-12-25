@@ -428,6 +428,13 @@ try {
   ok((await md()).on === "true", "…and it's kept: a page opened again says so before the editor is there");
   await press(D, "x", 0, "KeyX", 88); ok(await until(D, `!!document.querySelector("#editor .me textarea")`), "…and has the plain text at the first key");
   await D.ev(`(localStorage.removeItem("sagebrush-md-source"), localStorage.setItem("sagebrush-md-editor", "1"), true)`);
+  // (chosen in another tab, before the editor is here: the button says so, and a click is the other way at once)
+  id = await begin(D, "?ui=next&speed=20"); const T = await B.tab(); await T.navigate(`${site}/agents/?ui=next&speed=20`); await T.ev(`(localStorage.setItem("sagebrush-md-source", "1"), true)`);
+  const told = await until(D, `document.querySelector("#md-plain").getAttribute("aria-pressed") === "true"`); await click(D, "#md-plain"); await until(D, `!!document.querySelector("#editor .me")`); const m3 = await md();
+  ok(told && m3.on === "false" && m3.text === null, "Markdown chosen elsewhere: the button says so, and one click is enough", { told, m3 });
+  // (a picture that's in the text itself: shown as it's written, as in the message sent)
+  await fresh(D); await wake(D); await until(D, `!!document.querySelector("#editor .me-c")`); await D.ev(`(document.querySelector("#editor .me-c").focus(), true)`); await type(D, `![dot](data:image/png;base64,${Buffer.from(png(8, 6)).toString("base64")}) `);
+  ok(await until(D, `document.querySelector("#editor .me img")?.naturalWidth === 8`), "a picture that's in the text itself is shown in the box");
 
   const R = await B.tab();
   await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer: coarse/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : m(q)); }` });

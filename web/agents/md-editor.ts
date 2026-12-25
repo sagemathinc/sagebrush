@@ -57,14 +57,14 @@ function formula(tex: string, display: boolean, into: HTMLElement) {
 const tabs = (ed: Editor) => /^(code|cell|math)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0;
 
 /** A Markdown file's text, edited where it's read. */
-export function openFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void; typeset(el: Element): void }): MdFile {
+export function openFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; picture(src: string): string | null; changed(t: string): void; turned(): void; typeset(el: Element): void }): MdFile {
   styled();
   // (formulas drawn together are typeset together; all of them where the text defines commands, which the others may use)
   let drawn: HTMLElement[] = [];
   const typeset = () => { const l = drawn; drawn = []; if (/\\(?:(?:re)?new|provide)command|\\[gx]?def\b/.test(ed.value)) o.typeset(ed.c); else for (const e of l) o.typeset(e); };
-  let ed: Editor = null as unknown as Editor;
+  let ed: Editor = null as unknown as Editor, leaving = false;
   ed = new Editor(document.createDocumentFragment() as unknown as Element, {
-    value: text, label: o.label, breaks: false, fromHtml, still: true, scroller: o.scroller, onChange: o.changed, onMode: (on: boolean) => { keepSource(on); o.turned(); }, picture: (src: string) => o.pictures.get(src)?.url ?? null,
+    value: text, label: o.label, breaks: false, fromHtml, still: true, scroller: o.scroller, onChange: o.changed, onMode: (on: boolean) => { if (leaving) return; keepSource(on); o.turned(); }, picture: o.picture,
     // (a picture pasted or dropped goes beside the file; where its place in the text is gone meanwhile, it goes where the caret is)
     addFile: (f: Blob, about: { width?: number }) => o.pictures.add(f as File, about.width), asFile: () => false, late: o.pictures.late,
     batch: (n: number) => (o.pictures.few(n) ? { stray: (md: string) => ed.insert(md, true), end() {} } : null),
@@ -93,11 +93,14 @@ export function openFile(text: string, o: { label: string; scroller: HTMLElement
     refresh: () => ed.refresh(),
     added: () => ed.added(),
     focus(box) {
-      const top = box.getBoundingClientRect().top, k = box.scrollTop > 0 ? ed.root.kids.find((k) => k.el.getBoundingClientRect().top >= top) : null;
-      const L = k && ed.m.leaves.find((L) => ed.m.top(L) === k.n);
-      ed.m.set(L ? ed.m.cs(L) : 0);
+      // (the first line in sight, which may be far down a long paragraph; what follows the text's last picture, say, may be
+      //  out of sight: seen once something is typed there)
+      const y = box.scrollTop, at = y > 0 ? ed.first(box.getBoundingClientRect().top)?.[0] ?? 0 : 0;
+      ed.m.set(Math.max(at, ed.m.cs(ed.m.leafAt(at))));
       ed.focus();
+      box.scrollTop = y;
     },
+    looks() { if (ed.ta) { leaving = true; ed.setRaw(false); } },
     settled() { if (mdSource()) ed.setRaw(true); },
     source: { get on() { return !!ed.ta; }, turn() { ed.focus(); ed.setRaw(!ed.ta); } },
     menu: (at, byKey) => menu(ed, at, { byKey, file: "Picture…" }),

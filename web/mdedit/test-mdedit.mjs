@@ -279,6 +279,20 @@ if (!part || part === "api") {
   eq("composing over a selection changed elsewhere", await ev(() => { __e2.load("old"); __e2.focus(); __e2.m.a = 0; __e2.m.f = 3; __e2.select(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); __e2.setFromOutside("XoldY"); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }), "XoldYか");
   eq("composing over a selection, nothing changed elsewhere", await ev(() => { __e2.load("say old"); __e2.focus(); __e2.m.a = 4; __e2.m.f = 7; __e2.select(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); __e2.setFromOutside("say old"); __e2.value = "say old"; __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }), "say か");
   if (pg.cdp) { await at("ab¦"); await pg.cdp("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 }); await tick(); eq("the source while composing", await ev(async () => { __e2.setRaw(true); await new Promise((r) => setTimeout(r, 50)); const o = [__e2.value, __e2.ta.value, !!__e2.comp, document.activeElement === __e2.ta]; __e2.setRaw(false); return [...o, __e2.c.innerText.trim()].join(); }), "abか,abか,false,true,abか"); }
+  // an input method that's done without a word of it (Chrome, at the start of a block of code): what it gave is there, once,
+  // and what comes next after it, by a key, by the page or none at all
+  if (pg.cdp) for (const [T, i] of [["```\nabc\n```", 4], ["x\n\n~~~\nabc\n~~~", 7], ["    abc", 4], ["**abc**", 2], ["$$\nabc\n$$", 3], ["abc", 0]]) for (const [how, want, f] of [
+    ["a dead key", "éZ", async () => { await pg.cdp("Input.insertText", { text: "é" }); await pg.cdp("Input.insertText", { text: "Z" }); }],
+    ["a letter's key", "´z", async () => { await keys("~z"); }],
+    ["another key", "", async () => { await keys("Backspace"); }],
+    ["nothing", "´", async () => {}],
+  ]) for (const raw of [false, true]) {
+    if (how !== "a dead key" && (raw || !T.startsWith("```"))) continue; // (elsewhere Chrome goes on with it: a key then is the input method's)
+    await ev(([T, i, raw]) => { __e2.setRaw(false); __e2.load(T); __e2.setRaw(raw); __e2.m.set(i); __e2.focus(); globalThis.__ends = 0; __e2.el.addEventListener("compositionend", () => __ends++, { once: true }); }, [T, i, raw]);
+    await pg.cdp("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 }); await tick(); await f(); await tick();
+    const [v, ends, comp] = await ev(() => { (__e2.ta ?? __e2.c).blur(); const v = [__e2.value, __ends, !!__e2.comp]; __e2.setRaw(false); return v; });
+    eq(`an input method done in one step, then ${how}${raw ? ", in the source" : ""}: ${T}`, [v, ends, comp].join("|"), [T.slice(0, i) + want + T.slice(i), 1, false].join("|"));
+  }
   // another text put here while an input method is at work (Chrome's own protocol for one): typing goes on in the new text
   if (pg.cdp) for (const how of ["load('KEEP')", "value = 'KEEP'", "clear()", "restore({ text: 'KEEP', a: 4, f: 4 })"]) {
     await over("‹old›"); await pg.cdp("Input.imeSetComposition", { text: "k", selectionStart: 1, selectionEnd: 1 }); await tick();
