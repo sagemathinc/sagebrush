@@ -235,3 +235,17 @@ row("unlabelled-order", lambda: [g.edges(sort=True, labels=False) for g in graph
 row("unlabelled-first", lambda: [next(graphs(n)).size() for n in [_sage_const_8 , _sage_const_9 , _sage_const_12 ]])
 row("unlabelled-loop", lambda: sorted(next(g for g in graphs(_sage_const_8 ) if g.size() == _sage_const_3 ).degree()))
 row("unlabelled-count", lambda: len(list(graphs(_sage_const_7 ))))
+
+# Too many edges within one part of a graph, or a search in one part beside others.
+def tied(g, h, *ties):
+    u = g.disjoint_union(h)
+    u.add_edges([((_sage_const_0 , a), (_sage_const_1 , b)) for a, b in ties])
+    return u
+
+def less(n):
+    g = graphs.CompleteGraph(n)
+    g.delete_edge(_sage_const_0 , _sage_const_1 )
+    return g
+
+row("parts-edges", lambda: [colouring(g) for g in [tied(K(_sage_const_9 ), K(_sage_const_2 )), tied(tied(K(_sage_const_9 ), K(_sage_const_9 )), K(_sage_const_2 )), tied(K(_sage_const_10 ), K(_sage_const_2 )), tied(P, graphs.CubeGraph(_sage_const_3 )), tied(graphs.CycleGraph(_sage_const_5 ), graphs.CycleGraph(_sage_const_6 ))]])
+row("tied-edges", lambda: [colouring(g) for g in [tied(less(_sage_const_9 ), K(_sage_const_2 ), (_sage_const_0 , _sage_const_0 )), tied(less(_sage_const_9 ), less(_sage_const_9 ), (_sage_const_0 , _sage_const_0 ), (_sage_const_1 , _sage_const_1 )), tied(less(_sage_const_10 ), less(_sage_const_10 ), (_sage_const_0 , _sage_const_0 ), (_sage_const_1 , _sage_const_1 )), tied(less(_sage_const_8 ), less(_sage_const_8 ), (_sage_const_0 , _sage_const_0 ))]])

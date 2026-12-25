@@ -131,7 +131,7 @@ def edge_classes(g):
     idx = {v: i for i, v in enumerate(vs)}
     ends = [(idx[u], idx[v]) for u, v in edges]
     guard(1024 * (degree + 1) * n + 512 * m)
-    colours = _edge_paths(n, ends, degree) or _edge_search(n, ends, degree) or _edge_fans(n, ends, degree + 1)
+    colours = _edge_blocks(n, ends, degree) or _edge_fans(n, ends, degree + 1)
     groups = {}
     for edge, c in zip(edges, colours):
         groups.setdefault(c, []).append(edge)
@@ -163,6 +163,149 @@ def _path_end(at, ends, v, a, b):
         v = q if v == p else p
         a, b = b, a
     return v
+
+
+def _edge_blocks(n, ends, k):
+    """Colour with k = the largest degree colours, or None if that is
+    impossible.
+
+    Where two blocks (2-connected parts) meet, the colours of one can be
+    renamed to fit. So each block is searched on its own, and only those
+    with a vertex of degree k: the others have a colour to spare.
+    """
+    colours = _edge_paths(n, ends, k)
+    if colours or _overfull(n, ends, k):
+        return colours
+    adj = [[] for _ in range(n)]
+    for j, (u, v) in enumerate(ends):
+        adj[u].append((v, j))
+        adj[v].append((u, j))
+    # Depth-first search: the edges below a child that has no way past u
+    # are a block, joined at u to those that are found after it.
+    blocks = []
+    depth = [None] * n
+    low = [0] * n
+    seen = []
+    for root in range(n):
+        if depth[root] is not None:
+            continue
+        depth[root] = 0
+        stack = [(root, None, iter(adj[root]), 0)]
+        while stack:
+            u, by, edges, start = stack[-1]
+            step = next(edges, None)
+            if step is None:
+                stack.pop()
+                if stack:
+                    parent = stack[-1][0]
+                    low[parent] = min(low[parent], low[u])
+                    if low[u] >= depth[parent]:
+                        blocks.append((parent, seen[start:]))
+                        del seen[start:]
+                continue
+            v, j = step
+            if j == by:
+                continue
+            if depth[v] is None:
+                depth[v] = low[v] = depth[u] + 1
+                stack.append((v, j, iter(adj[v]), len(seen)))
+                seen.append(j)
+            elif depth[v] < depth[u]:
+                low[u] = min(low[u], depth[v])
+                seen.append(j)
+    colours = [None] * len(ends)
+    at = [set() for _ in range(n)]
+    for joint, block in reversed(blocks):
+        names = {}
+        part = [tuple(names.setdefault(x, len(names)) for x in ends[j]) for j in block]
+        size = len(names)
+        degree = [0] * size
+        for u, v in part:
+            degree[u] += 1
+            degree[v] += 1
+        if max(degree) < k:
+            found = _edge_fans(size, part, k)
+        else:
+            found = _edge_paths(size, part, k) or _edge_search(size, part, k)
+            if found is None:
+                return None
+        # Rename the colours that this block has at the joint first.
+        here = {c for e, c in zip(part, found) if names[joint] in e}
+        free = [c for c in range(k) if c not in at[joint]]
+        rename = {c: free.pop() for c in here}
+        free = [c for c in range(k) if c not in rename.values()]
+        for c in range(k):
+            if c not in rename:
+                rename[c] = free.pop()
+        for j, c in zip(block, found):
+            colours[j] = rename[c]
+            for x in ends[j]:
+                at[x].add(rename[c])
+    return colours
+
+
+def _overfull(n, ends, k):
+    """Whether an odd number 2 r + 1 of vertices has more than k r edges
+    among them, too many for k colours.
+
+    Join each vertex to an extra one by k - degree edges. The odd sets in
+    question are those with fewer than k edges leaving them. A cut tree
+    contains a least odd cut (Padberg and Rao, 1982); it is made by
+    Gusfield's method (1990), with one flow for each vertex.
+    """
+    graph = [{} for _ in range(n + 1)]
+    degree = [0] * n
+    for u, v in ends:
+        graph[u][v] = graph[v][u] = 1
+        degree[u] += 1
+        degree[v] += 1
+    for v, d in enumerate(degree):
+        if d < k:
+            graph[v][n] = graph[n][v] = k - d
+    tree = [n] * n + [None]
+    for s in range(n):
+        t = tree[s]
+        room = [dict(row) for row in graph]
+        while True:
+            before = {s: None}
+            queue = [s]
+            for u in queue:
+                for v, c in room[u].items():
+                    if c and v not in before:
+                        before[v] = u
+                        queue.append(v)
+                if t in before:
+                    break
+            if t not in before:
+                break
+            path = [t]
+            while path[-1] != s:
+                path.append(before[path[-1]])
+            path.reverse()
+            c = min(room[u][v] for u, v in zip(path, path[1:]))
+            for u, v in zip(path, path[1:]):
+                room[u][v] -= c
+                room[v][u] += c
+        for i in before:
+            if i != s and tree[i] == t:
+                tree[i] = s
+        if tree[t] in before:
+            tree[s], tree[t] = tree[t], s
+    below = [[] for _ in range(n + 1)]
+    for v, up in enumerate(tree):
+        if up is not None:
+            below[up].append(v)
+    for v in range(n + 1):
+        side = {v}
+        queue = [v]
+        for u in queue:
+            side.update(below[u])
+            queue.extend(below[u])
+        if n in side:
+            side = set(range(n)) - side
+        if len(side) % 2 and sum(u in side and w in side for u, w in ends) > k * (len(side) // 2):
+            return True
+    return False
 
 
 def _edge_paths(n, ends, k):
