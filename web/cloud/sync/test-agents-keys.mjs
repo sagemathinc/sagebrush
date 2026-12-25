@@ -188,13 +188,17 @@ try {
   {
     await saved(b);
     await new Promise((r) => setTimeout(r, 6000));
-    const at = await b.ev("location.search");
+    // (a file open: what is shown stays as it is until the answer is yes)
+    const shown = `[location.href, document.querySelector("#artifacts")?.offsetParent != null && document.querySelector("#artifacts").innerText.includes("from the first browser")].join()`;
+    await b.ev(`([...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "first.txt").click(), true)`);
+    await b.until(`(${shown}).endsWith("true")`, 30000);
+    const at = await b.ev(shown);
     await menu(b, "Sign out");
     await title(b, "Sign out?");
-    const asks = await text(b);
+    const asks = await text(b), under = await b.ev(shown);
     await press(b, "Stay");
     await gone(b);
-    ok(/copies of files that are in Cloud are deleted/.test(asks) && /only runs out deletes nothing/.test(asks) && (await get(b, "/first.txt")) !== null && (await b.ev("location.search")) === at, "b: Sign out says what it does here; Stay changes nothing, what is shown neither", asks);
+    ok(/copies of files that are in Cloud are deleted/.test(asks) && /only runs out deletes nothing/.test(asks) && (await get(b, "/first.txt")) !== null && under === at && (await b.ev(shown)) === at, "b: Sign out says what it does here; Stay changes nothing, what is shown neither", asks);
     const n = b.loads;
     await menu(b, "Sign out");
     await title(b, "Sign out?");
