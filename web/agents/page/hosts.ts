@@ -167,6 +167,8 @@ function askToPair(link: Pairing) {
     <p class="muted small">Once paired, the host knows this browser by a key that stays in this browser and can't be copied out of it.</p>
     <p class="sb-hosts-msg" role="status"></p>
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
+  d.querySelector("h3")!.id = "sb-pair-t";
+  d.setAttribute("aria-labelledby", "sb-pair-t");
   // (its name is the host's to say, once paired; a host this browser knows has said it. Only once it's known whose the
   //  hosts here are)
   const name = () => {
