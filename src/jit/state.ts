@@ -55,6 +55,8 @@ export const dispatchers = new WeakMap<object, Dispatcher>();
 
 /** Compiling without a marker (auto.ts): SAGEBRUSH_AUTO_JIT=1, or _njit.auto(True) for the code compiled from then on. */
 export const auto = { on: typeof process !== "undefined" && process.env?.SAGEBRUSH_AUTO_JIT === "1" };
+/** False once a person has turned it off: the functions already compiled are the interpreter's as well (_njit.unmarked). */
+export const watch = { on: true };
 /** The interpreter runs a call to be compared with: nothing it calls runs compiled. */
 export const plain = { on: false };
 /** The unmarked functions it knows. */
