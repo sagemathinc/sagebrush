@@ -183,13 +183,13 @@ try {
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
     const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
-    let gen = 1; const subs = new Set(), T = { files, subs, fail: false, creates: 0 };
+    let gen = 1; const subs = new Set(), T = { files, subs, follows: [], fail: false, creates: 0 };
     const may = () => { if (T.fail) throw new Error("offline"); };
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
-      writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      writable: () => true, status: () => "online", onChange: (cb, path) => (subs.add(cb), path && T.follows.push(path), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
       async read(p) { if (window.__holdRead) await window.__holdRead; const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
@@ -635,6 +635,13 @@ try {
   await tap(row("notes.txt", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(300);
+
+  // (each view says which file it follows, a LaTeX document's too: its place may tell only of the folders asked about)
+  await ev(`(window.__testLoc.files.set("/paper.tex", { t: "\\\\documentclass{article}", v: 1 }), [...window.__testLoc.subs].forEach((f) => f()), true)`);
+  await until(`!!${row("paper.tex", "machine:test")}`, 10000);
+  await press(row("paper.tex", "machine:test"));
+  await until(`!!document.querySelector('#artifacts iframe.tex-frame')`, 10000);
+  ok("LF-follows", JSON.stringify(await ev(`[...new Set(window.__testLoc.follows)].filter((p) => /tex$/.test(p))`)) === '["/paper.tex"]', "a LaTeX document of a place, open: its place is told which file is followed", await ev(`window.__testLoc.follows`));
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier

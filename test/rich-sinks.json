@@ -957,7 +957,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3></h3> #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1107,7 +1107,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host runs Claude Code or Codex for you, on a Linux machine or a Mac of yours. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1116,6 +1116,10 @@
    "owner": "host"
   },
   "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/memory.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
    "kind": "host",
    "owner": "host"
   },

@@ -545,7 +545,7 @@ const ownerOf = (w, srv) => W.SyncOwner.of(w, { fetch: srv.fetch, origin: locati
 const syncOnly = async (w) => { const o = {}; for (const s of W.SYNC_ONLY_STORES) o[s] = await count(w, s); o.meta = (await rq(w.ws.transaction("meta").objectStore("meta").getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))); return o; };
 // (forgotten: the sync-only stores empty, and of meta's sync keys only the marker and what fences: the lease turned off,
 // the epoch, each namespace's counters)
-const FENCE_KEY = /^sync:(current|epoch|proto|[^:]+:\d+:[0-9a-f]+:(dseq|rebuildN|intentRev|ledgerRev))$/;
+const FENCE_KEY = /^sync:(current|epoch|proto|genTop|[^:]+:\d+:[0-9a-f]+:(dseq|rebuildN|genNext|intentRev|ledgerRev))$/;
 const isForgotten = async (w) => { const o = await syncOnly(w); const cur = await meta(w, "sync:current"); return W.SYNC_ONLY_STORES.every((s) => o[s] === 0) && o.meta.every((k) => FENCE_KEY.test(k)) && (cur === undefined || cur.off === true) && (await meta(w, W.PROTO_KEY)) === W.PROTO; };
 // (this build's own sync used here (a lease, saves pinned, versions kept for sync), then its marker taken away: the
 // state an older build leaves, with real pins)
