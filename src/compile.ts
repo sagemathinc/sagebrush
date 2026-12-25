@@ -14,7 +14,7 @@ import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
-import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
+import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
@@ -67,6 +67,8 @@ export interface CompileOptions {
   future?: boolean;
   /** functions with loops may be compiled without a marker (src/jit/auto.ts) */
   auto?: boolean;
+  /** its functions know their script: a person's code, whose cells define a name again and again */
+  stamped?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -103,7 +105,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped).module(mod.body, evalMode);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -458,7 +460,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     return { compiled, script };
   }
   const own = auto.on && !filename.startsWith(libDir()) && !mounted.has(filename);
-  const compiled = compile(source, filename, name, false, false, { sage, auto: own, warn: syntaxWarnings(filename) });
+  const compiled = compile(source, filename, name, false, false, { sage, auto: own, stamped: true, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -476,8 +478,8 @@ export function scriptName(path: string): string {
 // executions running, for sys._getframe's proof that a stack is complete
 // (src/runtime/index.ts).  Built from text, in a script of its own, so that
 // its name and script survive bundling and minification.
-const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = runInThisContext(
-  `(function ${ENTRY_NAME}(code, g, R, state) { state.entryDepth++; try { return code(g, R); } finally { state.entryDepth--; } })`,
+const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: ScriptInfo) => any = runInThisContext(
+  `(function ${ENTRY_NAME}(code, g, R, state, info) { state.entryDepth++; try { return code(g, R, info); } finally { state.entryDepth--; } })`,
   { filename: ENTRY_FILE },
 );
 
@@ -510,11 +512,12 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
+  const info: ScriptInfo = { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
+  R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, R, frameState);
+    pyEntry(fn, m, R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
@@ -625,7 +628,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
   };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: auto.on } : { ...copts, auto: auto.on, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: auto.on, stamped: true } : { ...copts, auto: auto.on, stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
@@ -655,8 +658,9 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
-  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
+  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: copts.future };
+  R.scripts.set(jsName, info);
+  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
 
 // importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
