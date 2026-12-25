@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): the chat list.
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
+import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
@@ -101,6 +102,7 @@ async function deleteThread(t: Thread) {
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)

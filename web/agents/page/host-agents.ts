@@ -31,7 +31,7 @@ import { lastOpen, mayEndThread, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, openedDraft, page, putDraft, readDrafts, setUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
+import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
@@ -76,6 +76,7 @@ function keepDrafts(all = false) {
   // (a long message not taken yet is in the box's own record; its id is only for asking again)
   const kept = writeNew([...mine.map((d) => ((d.sent?.text.length ?? 0) > 16384 ? { ...d, sent: undefined } : d)).reverse(), ...was.filter((x) => x.page !== page && !ids.has(x.id))]);
   if (kept) for (const d of mine) claimed.add(d.id);
+  setUnlisted(kept ? [] : mine.filter((d) => !was.some((x) => x.id === d.id && x.page === page)).map((d) => d.id), keepDrafts);
   // (`alone`: only here, the shared storage being full; else one that isn't there any more was sent or deleted elsewhere)
   const own = [...l.map((d) => (kept ? d : { ...d, alone: true })), ...[...unsure.values()].filter((k) => live.has(k.host) && !drafts.has(k.id))];
   try { if (own.length) sessionStorage.setItem(DRAFT, JSON.stringify(own)); else sessionStorage.removeItem(DRAFT); } catch {}
@@ -133,12 +134,15 @@ function restoreDrafts() {
   taking = takeLeft();
 }
 let taking: Promise<void> = Promise.resolve();
+/** …looked for again shortly, for a tab closed just now: over once that is done */
+let retry: Promise<void> | null = null;
 /** the new chats that are open in another tab, as last looked */
 const elsewhere = new Set<string>();
 const SETTLE = 2000;
 /** The new chats of tabs closed since (or of a browser that died), with words in them, and this tab's own from before a
  *  crash: this page's from here on. One open in another tab stays that one's. One tab at a time looks. */
 async function takeLeft(again = 0) {
+  retry = null;
   const others = () => { const l = readNew(), ids = new Set(l.map((x) => x.id)); return [...l.filter((x) => x.page !== page), ...[...unsure.values()].filter((k) => !ids.has(k.id))].filter((x) => !drafts.has(x.id)); };
   if (!others().length) return;
   const at = linkEpoch();
@@ -175,7 +179,9 @@ async function takeLeft(again = 0) {
     goWanted();
   };
   try { await (navigator.locks ? navigator.locks.request("sb-new-chats", { signal: AbortSignal.timeout(8000) }, look) : look()); } catch { if (again < 2) wait ||= SETTLE; }
-  if (wait) setTimeout(() => { if (!over) void takeLeft(again + 1); }, wait);
+  if (!wait) return;
+  const next = new Promise<void>((r) => setTimeout(() => { if (over) r(); else void takeLeft(again + 1).finally(r); }, wait));
+  if (wait < 60_000) retry = next;
 }
 /** Another page has one of these now (two that opened at once, or this one was asleep for long): it's that one's. */
 function yielded() {
@@ -392,7 +398,12 @@ function opened() {
   if (ownerSettled() && isNewHostChat(id) && readNew().some((x) => x.id === id)) {
     begin();
     earlyDrafts(isHere);
-    void (isKnown(id) ? Promise.resolve() : taking).then(() => { if (opening === t) openedAs(id); });
+    void (async () => {
+      if (!isKnown(id)) await taking;
+      // (typed in already, and its tab closed this moment: till that is known for certain, the words stay where they are)
+      while (opening === t && !isKnown(id) && unsentIn(id).trim() && retry) await retry;
+      if (opening === t) openedAs(id);
+    })();
     return;
   }
   openedAs(id);
@@ -410,7 +421,7 @@ function openedAs(id: string) {
   }
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
-  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else settle();
+  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else { settle(); notOpened(document.querySelector<HTMLDialogElement>("dialog.host-gone-dlg[open]")); }
 }
 const isKnown = (id: string) => drafts.has(id) || !!hostOf(id);
 /** Whether a chat not known here may be shortly: a host's, or a new one kept by a page that has just gone. */
