@@ -621,7 +621,14 @@ async function races(seed, count, mine = false) {
   for (const name of ["a", "b"]) {
     const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
     d.store.set = (k, v) => {
-      if (!quiet && chance(fulls)) { count.full++; interrupted(d); throw new Error("storage is full"); }
+      if (!quiet && chance(fulls)) {
+        count.full++;
+        interrupted(d);
+        // (no note of a push about to be sent: should its reply be lost too, what it sent looks new here for good, whoever
+        //  deletes it since)
+        if (k.endsWith(":pull") && /\n\{[^\n]*\n$/.test(v)) for (const p of names(d)) if (v.includes(shaNow(d.f.text(p)))) unsure.add(d.f.text(p));
+        throw new Error("storage is full");
+      }
       if (k.endsWith(":pull")) d.journal = v;
       else if (!k.endsWith(":copies")) d.base = v;
       set(k, v);
@@ -3071,6 +3078,64 @@ try {
     const s = await open().sync();
     ok(first.state === "error" && /full/.test(first.message) && made === undefined && s.state === "idle" && d.text("x") === "from Cloud" && !d.held.has("x"),
       "My files: no room to note a file about to be made: not made, said, and the account's once there is room: " + JSON.stringify({ first, made, s, held: [...d.held] }));
+  }
+
+  // ---- a file made here by a tab closed before it said whose it is, while another tab's sync kept a later base and found no
+  // room for the journal: still known for the account's by its identity, in the journal of the base before
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), store = memStore(), set = store.set, write = d.sync.write;
+    let full = false, made;
+    store.set = (k, v) => { if (k.endsWith(":pull") && (full || v.includes('"snapshot"'))) throw new Error("storage is full"); set(k, v); };
+    const open = (client = base) => { const s = new VolumeSync(d.sync, { vid, client, device: "dev-a", store }); s.setRepo(repo); return s; };
+    d.put("x", "one");
+    await open().sync();
+    d.edit("x", "two");
+    // (the first tab's push has landed, and its answer is on its way, as the second one makes x again and is closed)
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, () => { made(); return new Promise(() => {}); });
+    const first = await open({ ...base, async commit(...a) {
+      const r = await base.commit(...a);
+      d.del("x");
+      await new Promise((r) => { made = r; void open().sync(); });
+      full = true;
+      return r;
+    } }).sync();
+    const cut = d.held.has("x");
+    full = false;
+    d.sync.write = write;
+    const s = await open().sync();
+    ok(first.state === "idle" && cut && s.state === "idle" && d.text("x") === "two" && !d.held.has("x") && d.paths().join() === "x",
+      "My files: a file made by a tab closed in the middle, the journal of a later base refused: the account's by its identity: " + JSON.stringify({ first, cut, s, held: [...d.held], here: d.paths() }));
+  }
+
+  // ---- a conflict copy another tab makes, and is closed, as this tab finds none of that name: still said, by the next one
+  for (const when of ["as this tab has looked for it", "after this tab has taken it off the list"]) {
+    const kept = new Map(), base = memClient(), d = await pair("memory", { clients: [base, base], store: { get: (k) => kept.get(k) ?? null, set: (k, v) => kept.set(k, v) } }), { sha, rename } = d.b.sync;
+    const list = (l) => { for (const k of kept.keys()) if (k.endsWith(":copies")) kept.set(k, l.length ? JSON.stringify(l) : ""); };
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    d.a.put("x", "two from a");
+    await d.sa.sync();
+    d.b.put("x", "edited");
+    if (when.startsWith("after")) d.b.sync.rename = async (...a) => { list([]); return rename(...a); };
+    const offline = { client: { ...base, push: () => Promise.reject(new CloudError(503, "unavailable", "injected")) } };
+    const closed = await d.open(offline).sync();
+    d.b.sync.rename = rename;
+    if (when.startsWith("as")) {
+      // (that copy deleted; this tab looks for it, and the other makes one of its name before it hears that it is gone)
+      d.b.del(COPY);
+      d.b.sync.sha = async (p) => {
+        const r = await sha(p);
+        if (p === COPY && r === null) { d.b.sync.sha = sha; list([COPY]); d.b.put(COPY, "edited again"); }
+        return r;
+      };
+      const s = await d.open().sync();
+      ok(d.b.sync.sha === sha && s.state === "idle" && !s.conflicts.includes(COPY), "(this tab found none: " + JSON.stringify(s) + ")");
+      d.b.sync.sha = sha;
+    }
+    const s = await d.open().sync(), again = await d.open().sync();
+    ok(closed.state === "error" && d.b.text(COPY) !== undefined && s.state === "idle" && s.conflicts.join() === COPY && again.conflicts.length === 0, `a conflict copy made by another tab, closed since, ${when}: said once by the next: ` + JSON.stringify({ closed, s, again }));
   }
 
   // ---- My files: a file that isn't the account's, with the bytes of one that is. Nothing done to it is done to the account's

@@ -342,7 +342,16 @@ class Journal {
     if (!same) this.sent = [];
     if (!text.startsWith(first)) {
       if (!same) { this.did = new Map(); this.made = new Map(); }
-      if (text !== "") this.write(first);
+      // (a journal of an older base: the later one's was refused. What it says of the files' states is old, but an identity
+      //  is the volume's for good: a file made as one and cut off is known by it, as below)
+      const idents = new Map<string, string[]>();
+      new Journal(this.store, this.key).read(text.slice(text.indexOf("\n") + 1), new Map(), idents);
+      for (const [p, l] of idents) {
+        if (l.length === 0) continue;
+        this.idents.set(p, l);
+        if (!this.did.has(p)) { this.did.set(p, stateIn(base, p)); this.made.set(p, []); }
+      }
+      if (text !== "") this.write(this.idents.size ? this.whole() : first);
       return;
     }
     this.made = new Map();
@@ -1061,6 +1070,7 @@ export class VolumeSync {
       ours.delete(p);
       listed(copy, sha);
       ours.set(copy, sha);
+      this.noted([copy]); // (…again: another tab may have found the name free just before, and taken it off)
       this.conflicts.push(copy);
       return true;
     };
@@ -1324,9 +1334,12 @@ export class VolumeSync {
     for (const p of held) ours.delete(p);
     // (a conflict copy the person has deleted or renamed since is dealt with: not reported)
     const standing = async () => {
-      for (const c of [...this.conflicts]) if ((await this.files.sha(c).catch(() => undefined)) === null) {
+      const gone = async (c: string) => (await this.files.sha(c).catch(() => undefined)) === null;
+      for (const c of [...this.conflicts]) if (await gone(c)) {
         this.conflicts = this.conflicts.filter((x) => x !== c);
         this.noted([], [c]);
+        // (another tab may have made one of this name while that was looked up: that one is still to be said)
+        if (!(await gone(c))) this.noted([c]);
       }
     };
     const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
