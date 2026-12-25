@@ -63,10 +63,24 @@
   },
   "owner": "sage"
  },
+ "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported modulus: %s\" % type(modulus).__name__) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type Sage refuses with TypeError too; not a limit"
+ },
+ "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'\") #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_sage_ff.py :: IntegerModRing_._units_field :: raise NotImplementedError(\"%s of %r (not a field) is not supported yet\" % (what, self)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusals: the unit-group and roots-of-unity methods of Z/n with n composite (Sage's values there are not modelled), and lift_centered of a vector over a non-prime field; not a size or work limit"
+ },
+ "lib/_sage_ff.py :: Mod :: raise NotImplementedError(\"a negative modulus that only a double shows is not available here\") #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "domain refusal, as before: a symbolic modulus whose rounded double is negative (a floor of the zero part of a complex constant is -1.0) gives no residue; not a size or work limit"
  },
  "lib/_sage_ff.py :: PolynomialRing_ff_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
   "class": "coverage",
@@ -135,6 +149,11 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "floor division by a power or Laurent series: Sage 10.10 raises this TypeError; refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.__floordiv__ :: raise TypeError(\"unsupported operand parent(s) for //: '%r' and '%r'\" % (self._ring, b.parent())) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "// of two polynomials over AA and QQbar: Sage 10.10 raises this TypeError; refuses nothing for size"
  },
  "lib/_sage_ff.py :: Polynomial_ff.__truediv__ :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % #0": {
   "class": "none",

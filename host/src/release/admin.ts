@@ -51,9 +51,14 @@ export type AdminOptions = {
   /** notebooks here that hold variables a restart would lose (kernels/kernels.ts holding), and how long "idle" waits */
   notebooks?: () => number;
   notebooksMs?: number;
+  /** how many terminals run (term/terms.ts): a restart ends them */
+  terminals?: () => number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => PairAnswer | null;
+  /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
+  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number }[] | null;
+  remove?: (code: string) => { ok: true } | { ok: false; error: string };
   /** its loopback port */
   port?: () => number | undefined;
   /** what a host that isn't up waits for */
@@ -83,12 +88,13 @@ export function startAdmin(o: AdminOptions) {
   const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}) });
 
   const status = () => {
-    const n = readNote(o.dir);
+    const n = readNote(o.dir), terminals = o.terminals?.() ?? 0;
     return {
       version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir), turns: o.chats.busy(),
       ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
       ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
+      ...(terminals ? { terminals } : {}),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
     };
   };
@@ -222,6 +228,15 @@ export function startAdmin(o: AdminOptions) {
         if (!p) return new Response("not up yet", { status: 503 });
         log("[pair] a new pairing link was made on this computer (the one before it no longer works)");
         return Response.json(p);
+      }
+      if (path === "/admin/browsers") {
+        const l = o.browsers?.();
+        // (never a key: the code is enough to name one)
+        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed }) => ({ code: fingerprint, name, kind, added, lastUsed })) }) : new Response("not up yet", { status: 503 });
+      }
+      if (path === "/admin/remove") {
+        if (!o.remove) return new Response("not up yet", { status: 503 });
+        try { return Response.json(o.remove(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }

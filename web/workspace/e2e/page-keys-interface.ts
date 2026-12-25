@@ -16,9 +16,16 @@ export interface PageKeys {
   enrollAtStart(intent: StartIntent, p: PendingEnrollment): Promise<{ ok: true; device: string } | { ok: false; why: RefusedWhy }>;
   /** "Approve it myself": sign the add entry for exactly this pending key, after the person clicked. */
   approve(p: PendingEnrollment): Promise<{ device: string }>;
-  removeDevice(id: string, opts: { rotate: boolean; reason: "person" | "reservation-retired" | "token-used" }): Promise<void>;
+  /** The device leaves the account, and the storage volumes' keys are sealed for the epoch that begins; the answer is what
+   *  is left to do of that (null: nothing). Throws "sign_in" when the person has to confirm their sign-in first: then
+   *  nothing was removed. */
+  removeDevice(id: string, opts: { rotate: boolean; reason: "person" | "reservation-retired" | "token-used" }): Promise<RemovalLeft | null>;
+  /** What a removal left to do, tried again; also for one this page didn't make (null: nothing is left). */
+  finishRemoval(): Promise<RemovalLeft | null>;
   /** P1 is done by PageKeys itself; the UI only shows the warning and withdraws the notice. Returns its unsubscribe. */
   onTokenUsed(cb: (w: TokenUsedWarning) => void): () => void;
+  /** The same report taken again: what a warning says is left, once the person has confirmed their sign-in. */
+  tokenUsed(reservation: string): Promise<TokenUsedWarning>;
 }
 
 export interface StartIntent {
@@ -54,8 +61,13 @@ export interface PendingEnrollment {
 
 export type RefusedWhy = "no-intent" | "other-page" | "expired" | "used" | "other-reservation" | "not-provisioned" | "not-h1" | "not-first" | "not-bound";
 
+/** Why a removal isn't finished: the sign-in has to be confirmed, this browser never opened a volume, or it failed. */
+export type RemovalLeft = "sign_in" | "unseen" | "failed";
+
 export interface TokenUsedWarning {
   readonly reservation: string;
   readonly removed: string | null;
   readonly text: string;
+  /** set when the device is still there, or its removal isn't finished: `tokenUsed` again goes on with it */
+  readonly left?: RemovalLeft;
 }

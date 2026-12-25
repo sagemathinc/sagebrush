@@ -32,18 +32,15 @@ class _ModuleVector(Vector):
 
     def __init__(self, module, entries, immutable=False):
         super().__init__(entries)
-        self._module, self._ring = module, module.base_ring()
+        self._space, self._ring = module, module.base_ring()
         self._entry_ring = getattr(module, "_entry_ring", self._ring)
         self._immutable = immutable
-
-    def parent(self):
-        return self._module
 
     def is_immutable(self):
         return self._immutable
 
     def __copy__(self):
-        return _ModuleVector(self._module, self)
+        return _ModuleVector(self._space, self)
 
     def _check_mutable(self):
         if self._immutable:
@@ -77,7 +74,7 @@ class _ModuleVector(Vector):
     def _linear_result(self, v, other=None):
         if type(v) is not Vector:
             return v
-        P = self._module
+        P = self._space
         if isinstance(other, Vector):
             if other.base_ring() is not self._ring:
                 return v
@@ -102,7 +99,8 @@ class _ModuleVector(Vector):
         if isinstance(other, int) and other == 0:
             return self.__copy__()
         if type(other) is Vector and other.base_ring() is self._ring and self._ring in (_sa().ZZ, _sa().QQ):
-            return _ModuleVector(FreeModule(self._ring, len(other)), other) + self
+            P = FreeModule(self._ring, len(other)) if other._space is None else other._space
+            return _ModuleVector(P, other) + self
         return NotImplemented
 
     def __sub__(self, other):
@@ -120,7 +118,7 @@ class _ModuleVector(Vector):
         return NotImplemented
 
     def __neg__(self):
-        return _ModuleVector(self._module, super().__neg__())
+        return _ModuleVector(self._space, super().__neg__())
 
     def __mul__(self, other):
         v = super().__mul__(other)
@@ -220,11 +218,29 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return _ffmat()._KernelBasis(self.gens())
+        return _ffmat()._Basis(self.gens(), self)
+
+    def _element(self, row):
+        v = Vector(_norm(t) for t in row)
+        v._ring, v._space = self._base, self
+        return v
+
+    def __call__(self, x):
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            x = [0] * self._degree
+        x = _module_entries(x)
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        _admit_plain_vector(self._degree)
+        v = self._element(self._base(t) for t in _bounded_list(x, self._degree))
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        return v
 
     def gens(self):
         """The generators as a tuple of immutable vectors."""
-        return tuple(_BasisVector(self._base, r) for r in self._basis)
+        return tuple(_BasisVector(self._base, r, self) for r in self._basis)
 
     def dimension(self):
         """The dimension (rank).
@@ -510,7 +526,7 @@ class _BasedModule:
     def basis(self):
         if self._family is None:
             _shape(self.dimension(), self._degree)
-            self._family = _ffmat()._Basis([self.gen(i) for i in range(self.dimension())])
+            self._family = _ffmat()._Basis([self.gen(i) for i in range(self.dimension())], self)
         return self._family
 
     def gens(self):
@@ -531,7 +547,7 @@ class _BasedModule:
         except ValueError:
             entries = None
         if entries is None or len(entries) != self._degree:
-            raise TypeError("entries must be a list of length %d" % self._degree)
+            raise TypeError("x must be a list of the right length" if self._basis is None else "entries must be a list of length %d" % self._degree)
         return entries
 
     def coordinate_vector(self, v):
@@ -721,7 +737,7 @@ class VectorSpace_QQ(FreeModule_):
         """
         import _sage_ffmat
         n, _ = _shape(self._degree, self._degree)
-        return _sage_ffmat._Basis([_sage_ffmat._frozen(self._qq_vector(int(i == j) for j in range(n))) for i in range(n)])
+        return _sage_ffmat._Basis([_sage_ffmat._frozen(self._qq_vector(int(i == j) for j in range(n))) for i in range(n)], self)
 
     @staticmethod
     def _qq_vector(entries):
@@ -821,6 +837,11 @@ class _AmbientZZ(FreeModule_):
     def __init__(self, n):
         self._base, self._degree = _sa().ZZ, n
 
+    def __eq__(self, other):
+        if isinstance(other, _AmbientZZ):
+            return self._degree == other._degree
+        return super().__eq__(other)
+
     @property
     def _basis(self):
         # (built when asked for: vector(range(10^6)).parent() would build
@@ -839,9 +860,18 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        w = Vector(_norm(t) for t in _bounded_list(_module_entries(x), self._degree))
-        if all(isinstance(t, int) for t in list.__iter__(w)):
-            w._ring = self._base
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            x = [0] * self._degree
+        x = _module_entries(x)
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        _admit_plain_vector(self._degree)
+        entries = _bounded_list(x, self._degree)
+        if len(entries) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        w = Vector(self._base(t) for t in entries)
+        w._ring = self._base
         return w
 
 
