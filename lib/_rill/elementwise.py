@@ -74,6 +74,28 @@ def stretch(data, n):
     return data * times + data[:rest]
 
 
+# ---------------------------------------------------------------- the order of texts
+
+# texts with one longer than this are put in order without keys, whose size goes by the texts'
+LONG_TEXT = 256
+# what comparing two texts in place holds at the most, whatever their length (collate.py measures it)
+IN_PLACE_BYTES = 1 << 16
+
+
+def _in_place(texts):
+    return any(t is not None and len(t) > LONG_TEXT for t in texts)
+
+
+def text_order(texts):
+    """a function that gives for each of these texts what is compared in its place: its key, or, if one is long, an
+    object that compares the texts themselves, a piece at a time; the order is the same"""
+    from .collate import compare, key
+    if not _in_place(texts):
+        return key
+    import functools
+    return functools.cmp_to_key(compare)
+
+
 # ---------------------------------------------------------------- the storage beside a result
 
 def _packed(v):
@@ -108,14 +130,15 @@ def _beside(kind, values, ordered):
         need += 8 * size + (8 * n if size != n else 0)
         if text and ordered and v.type == "character":
             from .collate import key_bytes
-            need += key_bytes(v.data) + 100 * size
+            need += (IN_PLACE_BYTES if _in_place(v.data) else key_bytes(v.data)) + 100 * size
     return mem.reserve(n, kind, extra_bytes=need - n * mem.ELEMENT_BYTES[kind])
 
 
 def whole(f, kind, sess, call, args, ordered=False):
     """f under its reservation, its result packed if an operand is."""
     values = [v for _, v in args]
-    if max(map(_size, values), default=0) < FEW:
+    if max(map(_size, values), default=0) < FEW and not (
+            ordered and any(getattr(v, "type", None) == "character" for v in values)):
         result = f(sess, call, args)
     else:
         with _beside(kind(values), values, ordered):

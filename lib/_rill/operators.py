@@ -80,9 +80,12 @@ def _comparison(op):
         if len(args) == 2:
             a, b = args[0][1], args[1][1]
             if (type(a) is RVector and type(b) is RVector and not a.attrs and not b.attrs and len(a.data) == 1 == len(b.data)
-                    and (a.type in REAL and b.type in REAL or a.type == "character" == b.type and not ordered)):
+                    and (a.type in REAL and b.type in REAL or a.type == "character" == b.type)):
                 x, y = a.data[0], b.data[0]
                 if x is not None and y is not None and x == x and y == y:           # [34]
+                    if ordered and a.type == "character":                           # [35]
+                        from .collate import compare
+                        return RVector("logical", [same(compare(x, y), 0)])
                     return RVector("logical", [same(x, y)])
         classed = _classed(args)
         if classed and any(has_class(v, "Date") for v in classed):

@@ -6,8 +6,8 @@ these functions.
 import math
 import operator
 
-from ...adapt import has_class, reserve, text_key, to_strings
-from ...elementwise import LOOPS, census, each, holds, holds_nan, stretch
+from ...adapt import has_class, reserve, to_strings
+from ...elementwise import LOOPS, census, each, holds, holds_nan, stretch, text_order
 from ...eval import NotSupported, RError
 from ...values import NULL, PartNA, RList, RVector, cplx_of, cplx_parts
 
@@ -571,8 +571,10 @@ def comparison(op):
                 x, y = (c.data if c.type == "character" else to_strings(RVector(c.type, c.data)) for c in (a, b))
                 gaps = a.gaps or b.gaps
                 if op not in ("==", "!="):                                          # [35]
-                    key = text_key(sess)
-                    keys = {t: key(t) for t in set(x) | set(y) if t is not None}
+                    texts = set(x) | set(y)
+                    key = text_order(texts)
+                    keys = {t: key(t) for t in texts if t is not None}
+                    del texts
                     keys[None] = None
                     x, y = [keys[t] for t in x], [keys[t] for t in y]
             elif n:

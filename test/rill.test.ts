@@ -1578,11 +1578,13 @@ mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
   "c(x, y)": 100 * 32 + 50 * 32,
-  "x + y": 50 * 32 * 3,
-  'x == "a"': 50 * 8 + 50 * 136 + 136,
-  "-x": 50 * 32 * 2,
-  "!x": 50 * 8 * 2,
-  "x & y": 50 * 8 * 3,
+  # (the operators, round(), signif(), any() and all(): the result, or a truth value for each element looked at; what
+  # stands beside it is reserved from 4,096 elements on, and for ordered texts always: _rill/elementwise.py)
+  "x + y": 50 * 32,
+  'x == "a"': 50 * 8 + 50 * 136,
+  "-x": 50 * 32,
+  "!x": 50 * 8,
+  "x & y": 50 * 8,
   # (cat: the element strings, the output and its separators, and the join's pieces: an element and a separator
   # each, and the newline's slot, PIECE_BYTES each, and the list's and output's headers, JOIN_BYTES)
   "cat(x)": 50 * 136 + 24 * 50 + 50 + 10 * (50 + 50 + 1) + 128,
@@ -1593,11 +1595,11 @@ cases = {
   # (an NA element prints as NA: its two characters are in the output)
   "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
-  # (the test review's M5) doubles at their own cost: the result and both operands coerced
-  "z + z": 50 * 64 * 3,
-  "x + 0.5": 50 * 64 + 50 * 64 + 64,
-  "-z": 50 * 64 * 2,
-  "z < 1": 50 * 8 + 50 * 64 + 64,
+  # (the test review's M5) doubles at their own cost
+  "z + z": 50 * 64,
+  "x + 0.5": 50 * 64,
+  "-z": 50 * 64,
+  "z < 1": 50 * 8,
   # A1.2's classes (the hardening review): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
   # c() with names (result, the largest coerced operand, names); a complex constructor (result and both parts);
   # an elementwise test; a named [ (positions, result, names)
@@ -1726,7 +1728,7 @@ cases = {
   "prop.table(tx)": 50 * 64 + 192,
   # (one total per row: 50 groups, each GROUP_BYTES)
   "prop.table(txd, 1)": 50 * 64 + 50 * 192,
-  "tx / 2": 50 * 64 * 2 + 64,
+  "tx / 2": 50 * 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   # (the default gap is already in the layout bound; a larger gap adds two held rows' separators/padding)
   "print(tx, print.gap=2)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1) + 2 * (50 + 50),
@@ -1800,9 +1802,9 @@ cases = {
   "log(z)": 50 * 64,
   "log(x, 3)": 50 * 64 * 2,
   "log(z, t10)": 50 * 64 + 10 * 64,
-  "round(z, 2)": 50 * 64 + 32,
-  "round(x)": 50 * 64 * 2 + 32,
-  "signif(z, t10)": 50 * 64 + 10 * 64 + 10 * 32,
+  "round(z, 2)": 50 * 64,
+  "round(x)": 50 * 64,
+  "signif(z, t10)": 50 * 64,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
@@ -1824,8 +1826,8 @@ cases = {
   "x %in% y": 50 * 8 + 50 * 32 * 3,
   "duplicated(x)": 50 * 8 + 50 * 32,
   "unique(x)": 50 * 32 * 2 + 50 * 8,
-  "any(lx)": 8,
-  "all(lx)": 8,
+  "any(lx)": 50 * 8,
+  "all(lx)": 50 * 8,
   "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
   # (the result's names are w's own strings, a slot each)
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 8,
@@ -1944,7 +1946,9 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 `);
   for (const [src, [want, at, short, open]] of Object.entries<any>(got.peaks)) {
     assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
-    assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
+    // (numbers beside a text: the result is reserved, then the numbers' texts, before they are built)
+    const last = src === 'x == "a"' ? 50 * 136 : want;
+    assert.deepEqual(short, [last, last - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
   assert.ok(got.rankGuard !== "admitted" && got.rankGuard <= 50, `rank refused after one pass at most (${got.rankGuard} tests)`);
