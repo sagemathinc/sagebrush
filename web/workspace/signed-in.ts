@@ -27,6 +27,10 @@ const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
 
+/** The account this page itself read last ("" none; null: it has read none): what is made on a page that never asks is
+ *  nobody's by this. */
+let readHere: string | null = null;
+
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
 function turns(): Turn[] {
@@ -61,6 +65,7 @@ function answered(asked: number) {
 export async function setSignedInHere(account: string | null, asked = Date.now()): Promise<void> {
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
+  readHere = who;
   if (cur && cur.read > asked) return;
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = now;
@@ -94,6 +99,11 @@ export function forgetAway(who: string, before: number) {
 export function setFilesBound(account: string | null) {
   if (get(BOUND_KEY) !== account) put(BOUND_KEY, account);
 }
+/** The account this browser's workspace is a copy of My files for (its hash), or null. */
+export const filesBound = (): string | null => get(BOUND_KEY) || null;
+/** Whose a file made on this page at this moment is, if this browser's files are `bound`'s: that account's, when it is the
+ *  one signed in here, as this page has read it and no page waits for an answer; else null (not known by this). */
+export const makerHere = (bound: string | null): string | null => (bound && readHere === bound && signedInHere() === bound && unreadSince() === Infinity ? bound : null);
 /** Whether files bound to `account` are closed here now: another account is signed in, or nobody (not known: no). */
 export const lockedFor = (account: string): boolean => { const who = signedInHere(); return who !== null && who !== account; };
 /** Whether this browser's workspace is closed here now. */

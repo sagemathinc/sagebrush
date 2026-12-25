@@ -42,8 +42,8 @@ import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
-import { readMyFiles } from "./my-files-bind";
-import { filesLocked, lockedFor, setFilesBound, LOCKED_WHY } from "./signed-in";
+import { noteMade, readMyFiles } from "./my-files-bind";
+import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
@@ -895,6 +895,16 @@ export class Workspace {
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
+  /** The account whose My files these are (its hash), as known here (my-files-bind.ts); null: nobody's. */
+  filesOf: string | null = null;
+  /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
+   *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
+  private noteMaker(tx: IDBTransaction, e: Entry) {
+    // (bound by another tab since this page opened: the browser's own workspace says so)
+    const who = makerHere(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null)), id = identOf(e);
+    if (who && id) noteMade(tx.objectStore("meta"), id, who);
+  }
+
   /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"); "locked" when it is an
    * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
@@ -917,6 +927,7 @@ export class Workspace {
     });
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);
     made.place = placeOf(opts.name ?? WS_DB);
+    made.filesOf = owner;
     if (early) made.closedElsewhere();
     await made.arrive(info);
     return made;
@@ -4184,7 +4195,7 @@ export class Workspace {
   async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string): Promise<Entry> {
     if (await this.stat(q)) throw new WorkspaceError("exists", `${q} is there already`);
     if (ident !== undefined && (await inTx(this.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byIdent").getKey(ident)))) !== undefined) throw new WorkspaceError("storage", "that identity is another file's");
-    const t = this.now();
+    const t = this.now(), synced = ident !== undefined;
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
       if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
@@ -4249,6 +4260,7 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "create", path: q, kind }, e, undefined, undefined, kind === "file");
+        if (!synced) this.noteMaker(tx, e); // (one a sync makes is its own to say)
         // (after every wait of this transaction, nothing after it: if it throws, all of it is aborted; tests revoke just
         //  before it, after the writes and waits)
         if (last) BRANCH_HOOK.atCheck?.("copy-late");
@@ -4335,6 +4347,8 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "adopt", path: p, kind: e.kind }, e, undefined, undefined, !!move);
+        // (a new notebook of the notebook page's; what an older page left, or a first visit's, isn't)
+        if (e.kind === "notebook" && fields.created === undefined) this.noteMaker(tx, e);
         return e;
       });
       this.tell({ ops });

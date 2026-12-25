@@ -229,6 +229,13 @@ try {
     await press(b, "Stay");
     await gone(b);
     ok(/copies of files that are in Cloud are deleted/.test(asks) && /only runs out deletes nothing/.test(asks) && (await get(b, "/first.txt")) !== null && under === at && (await b.ev(shown)) === at, "b: Sign out says what it does here; Stay changes nothing, what is shown neither", asks);
+    // (how many changes wait can't be told: said, never taken for none)
+    await b.ev(`(window.stays = window.__sbAccountHooks.signOut(null), true)`);
+    await title(b, "Sign out?");
+    const unknown = await text(b);
+    await press(b, "Stay");
+    ok(/^.*It isn't known whether all your changes in My files have reached Cloud yet\./s.test(unknown) && !/null/.test(unknown) && (await b.ev(`stays`)) === false, "b: …it can't be told whether changes wait: said so", unknown);
+    await gone(b);
     const n = b.loads;
     await menu(b, "Sign out");
     await title(b, "Sign out?");

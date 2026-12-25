@@ -9,7 +9,7 @@ import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { signedInHere, unreadSince } from "../../workspace/signed-in";
+import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
 import { accountHash } from "../../sync-protocol/protocol";
 
@@ -24,7 +24,7 @@ let account: string | null = null, email = "";
 let mf: MyFiles | null = null;
 let ui: KeysUI | null = null;
 let view: MyFilesView | null = null;
-let starting = false;
+let starting: Promise<void> | null = null;
 const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
@@ -47,10 +47,11 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
-  flush: async () => { await flushOpen(); if (mf) await mf.flush(8000); },
-  unsent: async () => (mf ? mf.pendingNow() : 0),
+  flush: async () => { await flushOpen(); await starting; if (mf) await mf.flush(8000); },
+  // (My files not here yet, and these files are its copy: not known, never "none")
+  unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
-  signOut: (unsent: number, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
+  signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
@@ -71,12 +72,11 @@ export function workspaceOpened() {
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
-  starting = true;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void }): { mf: MyFiles; ui: KeysUI } }, number]) => {
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") }));
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
     ui.onChange(tell);
-  }).catch((e) => console.warn("my files:", e)).finally(() => { starting = false; });
+  }).catch((e) => console.warn("my files:", e)).finally(() => { starting = null; });
 }

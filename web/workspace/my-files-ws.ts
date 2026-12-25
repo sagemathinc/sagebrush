@@ -24,7 +24,7 @@ import type { Files, BaseStore } from "./cloud-volume";
 import { sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
-import { kindOf, nameOf, normPath, within, TRASH } from "./paths";
+import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
 import { boardJson } from "./upload";
@@ -207,6 +207,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     },
     fresh() { docSha.clear(); },
     listed: (rel) => rel.normalize("NFC"),
+    maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
       const p = abs(rel.normalize("NFC"));
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }

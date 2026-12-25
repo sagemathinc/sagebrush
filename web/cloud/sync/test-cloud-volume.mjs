@@ -3429,8 +3429,10 @@ try {
   const wide = "😀".repeat(62) + ".txt", first = "😀".repeat(59) + " (conflict, d).txt";
   ok(conflictName(wide, "d", (p) => p === first) === "😀".repeat(58) + " (conflict, d 2).txt",
     "a taken name: room for the number too, counted in UTF-8, whole characters only");
-  const tooLong = await refused(Promise.resolve().then(() => conflictName("a." + "x".repeat(253), "d", none)));
-  ok(/extension/.test(tooLong?.message), "the extension and conflict suffix alone exceed 255 bytes: refused");
+  ok(conflictName("dir/a." + "x".repeat(253), "d", none) === "dir/a." + "x".repeat(239) + " (conflict, d)", "an ending too long to keep whole: the name shortened, its ending with it");
+  ok(conflictName("dir/notes.txt", "d", none, 25) === "dir/not (conflict, d).txt" && conflictName("dir/notes.text", "d", none, 19) === "dir/n (conflict, d)", "a path with little room: the name shortened to fit it, its ending last to go");
+  const tooLong = [await refused(Promise.resolve().then(() => conflictName("dir/notes.txt", "d", none, 18))), await refused(Promise.resolve().then(() => conflictName("a.txt", "d".repeat(255), none)))];
+  ok(tooLong.every((e) => /path is too long/.test(e?.message)), "no room for even one letter of the name: refused");
 } finally {
   await h.stop();
 }

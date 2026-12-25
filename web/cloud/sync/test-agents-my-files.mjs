@@ -16,7 +16,10 @@
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
 //     again, My files starts by itself and the file goes up;
-//   - Not now on the notice, then another file held back: the notice is back.
+//   - Not now on the notice, then another file held back: the notice is back;
+//   - My files' own code not loaded (or not yet) in a browser that is its copy, then Sign out: asked, for what waits isn't
+//     known; loaded a moment later, waited for, and what was made meanwhile goes up;
+//   - the classic page open while the account signs out in another tab: it lets go of the files too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-agents-my-files.mjs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -48,9 +51,10 @@ const PLACE = `(() => { const n = [...document.querySelectorAll("#side-files-bod
 const W = `window.__pageFiles.w`;
 
 const h = await startCloud({ accounts: [A], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
-const devices = [], origins = [];
+// (`pages`: what the origins serve in place of the built site's file)
+const devices = [], origins = [], pages = {};
 try {
-  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST }));
+  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages }));
   for (let i = 0; i < 2; i++) devices.push(await device());
   // (each tab's JS dialogs (confirm): recorded, answered as `answer` says)
   const dialogs = [];
@@ -208,6 +212,44 @@ try {
   }
   const errors = [...a.errors, ...b.errors].filter((e) => !/WebSocket|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED|net::/.test(String(e)));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));
+
+  // ---- My files' code not there, or only a moment later: a sign-out never takes that for "nothing waits"
+  {
+    const chunk = { type: "text/javascript", body: readFileSync(join(DIST, "sagebrush-cloud.js")) }, ready = `document.readyState === "complete" && !!window.__pageFiles?.w && !!document.querySelector("#acctslot .sbacct-btn")`;
+    const again = async () => { const n = a.loads; await a.send("Page.navigate", { url: origins[0].origin + "/agents/?ui=next&chat&speed=20" }); for (let i = 0; i < 150 && a.loads === n; i++) await new Promise((r) => setTimeout(r, 100)); await a.until(ready, 30000); };
+    pages["/sagebrush-cloud.js"] = { ...chunk, body: `throw new Error("not here (this test's)");` };
+    await again();
+    await put(a, "/no-cloud-code.txt", "made while My files couldn't load");
+    const n = a.loads;
+    dialogs.length = 0;
+    answer = false;
+    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 500));
+    ok(dialogs.length === 1 && /^My files is still opening, so it isn't known yet/.test(dialogs[0]) && a.loads === n, "a: Sign out while My files isn't there to say what waits: asked, and staying keeps the page", dialogs);
+    pages["/sagebrush-cloud.js"] = { ...chunk, body: Buffer.concat([Buffer.from("await new Promise((r) => setTimeout(r, 4000));\n"), Buffer.from(chunk.body)]) };
+    await again();
+    const slow = await a.ev(`(async () => { const h = window.__sbAccountHooks, at = (${PLACE}).label, t = Date.now(); await h.flush(); return { at, unsent: await h.unsent(), took: Date.now() - t }; })()`);
+    ok(slow.at === "This browser" && slow.unsent === 0, "a: …loaded a moment later: what a sign-out does first waits for it, and nothing is left", slow);
+    await quiet(b.until(`${W}.stat("/no-cloud-code.txt").then((e) => !!e)`, 30000));
+    ok((await get(b, "/no-cloud-code.txt")) === "made while My files couldn't load", "a: …and what was made meanwhile is on the other device");
+    delete pages["/sagebrush-cloud.js"];
+  }
+
+  // ---- the classic page open while the account signs out in another tab
+  {
+    const c = await devices[0].tab(), me = await a.ev(`localStorage.getItem("sagebrush-signed-in")`);
+    await c.send("Page.navigate", { url: origins[0].origin + "/agents/?ui=classic&chat&speed=20" });
+    await c.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
+    const was = { classic: await c.ev(`document.body.classList.contains("ui-classic")`), account: await c.ev(`!!document.querySelector("#acctslot .sbacct-btn")`), file: await get(c, "/before.txt") };
+    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ""), true)`);
+    const SAYS = `(() => { const e = document.querySelector("#ws-error"); return e && !e.hidden ? document.querySelector("#ws-error-text").textContent : ""; })()`;
+    await quiet(c.until(`!window.__pageFiles?.w && ${SAYS} !== ""`, 20000));
+    const now = await c.ev(`({ open: !!window.__pageFiles?.w && !window.__pageFiles.w.closed, says: ${SAYS} })`);
+    ok(was.classic && !was.account && was.file === "here before My files" && !now.open && /sign in as that account/.test(now.says), "a: the classic page open while the account signs out in another tab: it lets go of the files, and says why", { was, now });
+    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ${J(me)}), true)`);
+    await c.send("Page.close").catch(() => {});
+  }
 
   // ---- an open file's edit that couldn't be saved: Sign out keeps it as a copy
   {
