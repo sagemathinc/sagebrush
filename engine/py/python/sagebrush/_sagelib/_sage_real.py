@@ -6688,10 +6688,14 @@ class RealIntervalField_:
             # (an expression of numbers, pi and e with + - * /, integer
             # powers and square roots: evaluated in this field's interval
             # arithmetic, so as tight as its precision, CORR-AA4-1)
+            too_large = None
             try:
                 return self._tree(x, [0], 0)
             except (_NoTree, RecursionError):
                 pass
+            except MemoryError as e:
+                # (1/(1 + e^(10^9)): the enclosure in doubles may still answer)
+                too_large = e
             import _sage_expr
             r = self._ball_box(x)
             if r is not None:
@@ -6699,6 +6703,8 @@ class RealIntervalField_:
             r = _sage_expr._call("enclose", s)
             if len(r) == 2:
                 return self._mk(_F(float(r[0])), _F(float(r[1])))
+            if too_large is not None:
+                raise too_large
             raise NotImplementedError("no certified enclosure of %r" % (x,))
         q = _F(x)
         return self._mk(q, q)
@@ -6812,6 +6818,8 @@ class RealIntervalElement:
             ....: except MemoryError as e:
             ....:     print(str(e).splitlines()[1].split(" needs")[0])
             Enclosing an exponential
+            sage: RIF(-5 * 10^5).exp().lower(), RIF(-5 * 10^5).exp() < 10^-1000  # sagebrush only
+            (0.000000000000000, True)
             sage: _capacity.heap_figure = saved_hf; _capacity.heap_figure is saved_hf  # sagebrush only
             True
         """
@@ -6830,6 +6838,10 @@ class RealIntervalElement:
         p = self._F_._prec
         need = 3 * math.ceil(abs(q)) + p
         limit = heap_figure() // 4
+        if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS):
+            # (e^q has too many digits for the memory, or for an end of an interval at all:
+            # it is between 0 and 2^q, or 2^(-2^16))
+            return _F(0) if rnd == "RNDD" else _F(1, 2 ** min(int(-q), 2 ** 16))
         if need > limit:
             raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
         # (e^q rounded once, down for the lower end and up for the upper one, as
