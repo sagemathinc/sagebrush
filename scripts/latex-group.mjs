@@ -249,7 +249,9 @@ export const LATEX_LAZY_CAPS = {
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 76039, gzip: 29271 },
+  //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
+  //  measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 77863, gzip: 30045 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
