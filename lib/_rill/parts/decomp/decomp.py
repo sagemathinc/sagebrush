@@ -764,8 +764,12 @@ def r_chol(ask):
         v = ask["pivot"]
         x = v.data[0] if isinstance(v, RVector) and v.data and not is_factor(v) else None
         x = read_number(x) if isinstance(x, str) else x
-        if x is None or isinstance(x, complex) or x != x or not -1 < x < 2:
+        if x is None or x != x or not -1 < (x.real if isinstance(x, complex) else x) < 2:
             ask.fail("'pivot' must be TRUE or FALSE")
+        if isinstance(x, complex):              # row 146
+            if x.imag:
+                ask.warn("imaginary parts discarded in coercion")
+            x = x.real
         pivot = int(x)
     n = a.n
     with reserve(2 * n * n, "double"):

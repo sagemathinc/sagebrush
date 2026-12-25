@@ -111,6 +111,7 @@ chol(matrix(c(4,2,2,3),2), pivot = TRUE)
 x <- model.matrix(y ~ g, data.frame(y = c(1,3,2,5), g = factor(c("a","b","a","b"))))
 attr(qr(x)$qr, "assign"); qr(x)$rank
 all.equal(solve(qr(m), 1:3), c(0, 1/7, 3/7))
+attr(chol(diag(2), pivot = 1.9+0i), "rank")
 f <- function(e) cat(conditionMessage(tryCatch(e, error = function(e) e)), "\\n")
 f(solve(qr(matrix(1:6, 2)))); f(solve(qr(matrix(1, 2, 2)), 1:2)); f(solve(qr(m), 1:2))
 `);
@@ -144,6 +145,7 @@ attr(,"rank")
 [1] 0 1
 [1] 2
 [1] TRUE
+[1] 2
 only square matrices can be inverted
 singular matrix 'a' in 'solve'
 'qr' and 'y' must have the same number of rows

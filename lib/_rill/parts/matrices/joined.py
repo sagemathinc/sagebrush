@@ -27,7 +27,8 @@ JOINED = {
 
 
 def load(name):
-    from . import matrices as m
+    from . import matrices
+    m = matrices
     return on_lists({
         "matrix": m.r_matrix, "t": m.r_t, "is.matrix": m.r_is_matrix, "%*%": m._product("%*%"),
         "crossprod": m._product("crossprod"), "tcrossprod": m._product("tcrossprod"),
