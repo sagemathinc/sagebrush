@@ -305,6 +305,8 @@ def kept_frame(sess, call, args):
     if what == "keep":
         sess.kept = _mine(sess)
         return invisible()
+    if getattr(sess, "kept", None) is None:
+        raise RError("no frame is kept")
     if what == "note":
         return lgl([sess.kept.note is None])
     if what == "set":
