@@ -4830,7 +4830,7 @@ def _complex_arithmetic(src):
     return ast.unparse(ComplexOps().visit(ast.parse(src, mode="eval")))
 
 
-_FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,
+_FAST_GLOBALS = {"inf": float("inf"), "_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,
                  "__builtins__": {"abs": abs, "complex": complex, "float": float}}
 
 
@@ -10616,6 +10616,20 @@ def _held_sample(f, names, fast, notes):
     past the doubles, and the points outside the "domain"."""
     hidden, wide = _infinite_divisor(f, names, False), None
 
+    try:
+        watch = _watch(f, names)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError):
+        watch = None
+
+    def absorbed(t, v):
+        nonlocal wide
+        if wide is None:
+            wide = _wide_callable(f, names)
+        w, rough = wide(t)
+        if w != w or rough:
+            w = _exact_sample(f, names, t)
+        return w if _m.isfinite(w) and abs(w - v) > 1e-9 * abs(w) else v
+
     def sample(t):
         nonlocal wide
         past, special = True, False
@@ -10624,7 +10638,7 @@ def _held_sample(f, names, fast, notes):
             if _m.isfinite(v):
                 kind = hidden(t)
                 if not kind:
-                    return v
+                    return v if watch is None or not watch(t) else absorbed(t, v)
                 special = kind == "special"
         except ZeroDivisionError:
             past, v = False, _INF
@@ -10646,6 +10660,47 @@ def _held_sample(f, names, fast, notes):
             notes["hidden" if special else "overflow"] = t
         return w if past or _m.isfinite(w) else v
     return sample
+
+
+# functions whose values pass the doubles, or are 0 only because they are so small
+_GROWING = {"exp", "sinh", "cosh", "gamma", "factorial", "erfc", "Ei", "beta", "binomial"}
+
+
+def _watch(f, names):
+    """A function of t: whether a part of f is infinite at t, or one is tiny and another huge, so that doubles can
+    give a wrong finite value: gamma(x)*exp(x)*x^(-x) is 0 at x = 150, where x^(-x) is. None for an f whose parts
+    stay among the doubles."""
+    parts, seen, todo, grows = [], set(), [f], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen or not t._names():
+            continue
+        seen.add(t._s)
+        op = t._op()
+        if op[0] == "symbol":
+            continue
+        args = [Expression(s) for s in op[1:]]
+        todo.extend(args)
+        if op[0].startswith("fun:"):
+            grows = grows or op[0][4:] in _GROWING
+        elif op[0] == "pow":
+            grows = grows or bool(args[1]._names()) or abs(complex(args[1])) > 20
+        elif op[0] != "mul":
+            continue
+        parts.append(_call("pysrc", t._s)[0])
+    if not grows:
+        return None
+    values = eval("lambda _v_%s: (%s,)" % (names[0], ", ".join(parts)), dict(_FAST_GLOBALS))
+
+    def watch(t):
+        try:
+            sizes = [abs(v) for v in values(t)]
+        except OverflowError:
+            return True
+        except (ArithmeticError, ValueError, TypeError, NotImplementedError):
+            return False
+        return max(sizes) == _INF or min(sizes) < 1e-100 and max(sizes) > 1e100
+    return watch
 
 
 def _exact_sample(f, names, t):
@@ -10689,8 +10744,8 @@ def _infinite_divisor(f, names, principal):
 def _wide_callable(f, names):
     from _sage_quadrature import _wide, _Wide, _WideMath
     m = _WideMath(_M)
-    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma, "gamma"),
-               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), "gamma" if name == "gamma" and len(v) == 1 else None)(*v),
+    env = dict(_FAST_GLOBALS, inf=_Wide(_INF, 0, True), _m=m, _gamma=m.of(_gamma, "gamma"),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf") and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
 

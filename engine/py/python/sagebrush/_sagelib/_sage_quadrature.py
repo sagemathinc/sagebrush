@@ -893,9 +893,14 @@ class _Wide:
         return self._inverse() * o
 
     def __pow__(self, n):
+        spread = _wide(n).err
         n = float(n)
         if n != n or math.isinf(n):
             return _Wide(math.nan)
+        if spread and n and self.m > 0:
+            # (an uncertain exponent)
+            r = self ** n
+            return _Wide(r.m, r.e, r.lost, r.off, r.err + abs(n * _wide_log(self)) * spread)
         if n < 0:
             return (self ** -n)._inverse()
         if n == 0:
@@ -979,6 +984,10 @@ def _wide_gamma(t, err=0.0):
     return _Wide(math.exp(r / 2 ** 100), k, False, 0 if err < 0.01 else int(min(2 * err, 2.0 ** 1000)) + 1, err)
 
 
+# the slopes at 0 of the functions that are 0 there, with no term in t^2
+_SMALL = dict.fromkeys(("sin", "tan", "asin", "atan", "sinh", "tanh", "asinh", "atanh"), 1.0) | {"erf": 2 / math.sqrt(math.pi)}
+
+
 class _WideMath:
     """math's functions on _Wide, as _DoubleMath; NaN outside the domain."""
 
@@ -1008,6 +1017,9 @@ class _WideMath:
                 return _wide_gamma(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
+            if name in _SMALL and t.m and t.e < -60 and len(args) == 1:
+                # (f(t) = c*t for a tiny t, which may be 0 as a double)
+                return t * _SMALL[name]
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
                 if name == "log" and len(args) == 1:
                     r = _wide_log(t)
