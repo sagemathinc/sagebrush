@@ -215,7 +215,7 @@ export function buildTree(events, items = []) {
       //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
       //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
       case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, ...(e.ns ? { ns: e.ns } : {}), kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, gap: e.gap, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s" && st[i].t !== "nm") i--; if (i > 0) st.length = i; break; }
@@ -235,12 +235,12 @@ export function buildTree(events, items = []) {
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
       case "ref":
-        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
+        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
-      case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
+      case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
       case "box":
         if (e.cmd) top().kids.push({ ...e, t: "box" });
         else if (top().env === e.env) top().box = true;
@@ -547,7 +547,7 @@ class Renderer {
     this.opts = opts || {};
     this.lenNames = new Map();   // (the lengths the document makes, \newlength: named everywhere, wherever made)
     this.images = this.opts.images || {}; this.imageRefs = new Set(); this.inputMisses = [];
-    this.cls = "article"; this.book = false; this.clsOpt = ""; this.twocol = undefined; this.col = 1; this.nat = null;
+    this.cls = "article"; this.book = false; this.clsOpt = ""; this.twocol = undefined; this.col = 1; this.nat = this.natBase = null;
     // (amsthm, the package or an AMS class: its theorem heads end with a period, "Claim 1."; LaTeX's own don't, "Claim 1")
     this.amsthm = false;
     // (the document's own formats, \thesection's, \labelenumi's, by name, as the machine marks them where they're defined
@@ -972,7 +972,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": if (natbib) this.natOpts(n.opt); else this.needNatbib = true; break;
+        case "natbib": if (natbib) this.natOpts(n.opt, n.more); else this.needNatbib = true; break;
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -1687,6 +1687,8 @@ class Renderer {
   }
   bibliography(n, ctx, flow) {
     this.bibSeen = true; this.inBib = true;
+    // (under the \setcitestyle in force where it begins, as a citation: resolveRef)
+    if (this.natBase) { this.nat = n.ns ? this.natSet(n.ns) : this.natBase; if (n.ns) this.natFor.numbers = this.nat.numbers; }
     const [w, j] = this.arg(n.kids, -1);
     const kids = n.kids.slice(j + 1);
     flow.block('<h2 class="bibhead">' + (this.book ? this.name(n, "bib", "Bibliography") : this.name(n, "ref", "References")) + "</h2>");
@@ -1705,7 +1707,7 @@ class Renderer {
         const A = ay || (o && nat) ? this.natLabel(o || [], ctx) : null, own = !!o && !A && !(nat && !/[^{}\s]/.test(this.str(o))), id = "bib-" + ++this.bibN;
         if (nat || !own) c++;
         const text = own ? this.str(o) : String(c), lab = ay ? A.short : own ? this.inline(o, ctx) : text;
-        this.bib.set(this.str(k).trim(), { lab, id, num: !own ? c : /^\d+$/.test(text) ? +text : Infinity, ay: A });
+        this.bib.set(this.str(k).trim(), { lab: ay ? text : lab, id, num: !own ? c : /^\d+$/.test(text) ? +text : Infinity, ay: A });
         if (!ay) widest = Math.max(widest, labelEm(text));
         li = flow.open("li", ' id="' + id + '"', ...(ay ? [] : ['<span class="biblab">' + (nat?.dot ? lab + "." : nat?.up ? "<sup>" + lab + "</sup>" : "[" + lab + "]") + "</span> "]));
         i = j2; continue;
@@ -1850,6 +1852,8 @@ class Renderer {
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
+    // (under the \setcitestyle, \bibpunct or \citestyle in force where it is)
+    if (this.natBase && CITE_CMDS.has(r.cmd)) { const was = this.nat, own = r.ns ? this.natSet(r.ns) : this.natBase; if (own !== was) { this.nat = own; try { return this.resolveRef(r, plain); } finally { this.nat = was; } } }
     if (NAT_ALT.has(r.cmd) && this.nat) return this.natAlt(r, plain);
     const cite = CITE_CMDS.has(r.cmd);
     if (cite && this.nat) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
