@@ -1055,9 +1055,9 @@ REMOTE_TESTS = (
     "test_remote_gateway.py", "test_remote_pair.py", "test_remote_enroll.py", "test_remote_relay_fd.py", "test_remote_fd.py",
     "test_remote_relay.py", "test_remote_agent.py", "test_remote_agent_page.py", "test_remote_terminal.py",
     "test_remote_engine_page.py", "test_remote_admission.py", "test_remote_agent_runtime.py", "test_remote_runtime.py")
-# Tests of other parts of the package, each in a process of its own: they load the Sage layer, and test_mp_interrupt.py
-# ends with sys.exit, which would end this file too.  (13 s together.)
-OTHER_TESTS = ("test_farey.py", "test_ffmat_packed_threads.py", "test_mp_interrupt.py", "test_sigma.py")
+# Tests of other parts of the package, each in a process of its own: they load the Sage layer, and the two interrupt
+# tests end with sys.exit, which would end this file too.  (19 s together.)
+OTHER_TESTS = ("test_farey.py", "test_ffmat_packed_threads.py", "test_interrupt.py", "test_mp_interrupt.py", "test_sigma.py")
 # Test files that nothing runs, each with the reason.
 NOT_RUN = {
     "test_remote_jupyter_child.py": "goes away with sagebrush remote --jupyter",
