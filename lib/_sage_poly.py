@@ -1646,6 +1646,12 @@ def _polynomial_slice(f, s):
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
+# The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
+_VALUES_OF_CONSTANTS = frozenset((
+    "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",
+    "ComplexDoubleElement", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "pAdicCappedRelativeElement"))
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -2218,12 +2224,27 @@ class Polynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        """Whether self is other, a polynomial or a number: a constant is
+        the number it is, in the real, complex, algebraic and p-adic fields
+        too.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[]; [R(2) == F(2) for F in (RR, RDF, CC, CDF, AA, QQbar, RIF)]
+            [True, True, True, True, True, True, True]
+            sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
+            (True, False, False, True, False)
+        """
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
             return False
         if o is None:
+            if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
+                return self[0] == other
+            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+                return self[0] == other
             return NotImplemented
         return self._c == o._c
 

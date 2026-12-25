@@ -384,6 +384,8 @@ class _TowerPolynomial:
     def __eq__(self, other):
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
+        if isinstance(other, (str, bytes)):
+            return False  # (no number, though the ring reads '2')
         if self._ring._symbolic and isinstance(other, _multi.MFraction):
             return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
