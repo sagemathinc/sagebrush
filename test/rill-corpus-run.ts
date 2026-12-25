@@ -29,6 +29,29 @@ export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-st
 /** The own-arithmetic cases where R's numbers left the doubles' range and ours didn't: R prints NaN, NA or 0 there. */
 export const OUT_OF_RANGE = ["rill-tests/stats/test_3.R#cor-underflow", "rill-tests/stats/test_3.R#cor-matrix-nan-kept"];
 
+/** The own-arithmetic cases whose numbers aren't R's to 7 digits because a rule of ours wants others, each with its
+ *  reason (rill-tests/basis/rounding/DIFFERENCES.md has the rules).  The list is closed: whoever adds a case needs the yes
+ *  of a second reader, who has looked at both results; checkClasses pins its length. */
+export const OWN_RULES: Record<string, string> = {
+  "rill-tests/access/test_1.R#power-complex-big-exponents": "complex powers rounded once: R's parts of about 1e-11 beside 1 are rounding, the exact ones round to 0",
+  "rill-tests/arith/test_2.R#intdiv-extended-precision": "1e-300 %% -1 is -1, the exact remainder rounded once, where R gives 0; the other values are the same",
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63": "a remainder of zero is +0, so 1/x is Inf where R has -Inf",
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63-dividend-larger": "%% is the exact remainder, rounded once; the recorded lines test R's own rounding of large quotients",
+  "rill-tests/arith/test_2.R#mod-extended-ties-to-even": "%% is the exact remainder, rounded once; the recorded lines test R's own rounding of large quotients",
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy": "%% is the exact remainder: 8.963187e-301 where R gives 0 with the same warning",
+  "rill-tests/arith/test_4.R#cx-div-inf": "exact division: the real part stays in the doubles' range (-0.06293706), R's leaves it on the way and is NaN",
+  "rill-tests/arith/test_4.R#cx-div-overflow": "exact division: 8.988466e+307 is in the doubles' range, R leaves it on the way and prints Inf",
+  "rill-tests/arith/test_4.R#cx-pow-inf": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+  "rill-tests/arith/test_4.R#cx-pow-integer": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+  "rill-tests/arith/test_4.R#cx-pow-whole-from-one": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN",
+  "rill-tests/math/test_1.R#math-digits-beyond-integer-range": "signif() brings very large digits to 22 (help page), so x stays; R rounds to 1 digit",
+  "rill-tests/math/test_1.R#math-infinite-digits": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+  "rill-tests/math/test_1.R#math-round-large-digits": "round(5e307, -308) is the nearer multiple 1e308; R gives 0",
+  "rill-tests/math/test_1.R#math-round-scaling-underflow": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+  "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": "hexadecimal numbers are exact below the normal range too: 1.112537e-308 where R reads 0",
+  "rill-tests/print/test_2.R#number-hex-range": "hexadecimal numbers are exact below the normal range too: 5.562685e-309 where R reads 0",
+};
+
 const REFUSAL = /^Error: Sagebrush's R doesn't support /m;
 
 /** A printed number, also one %a wrote; NaN for anything else. */
@@ -39,9 +62,16 @@ function printedNumber(token: string): number {
   return (hex[1] ? -m : m) * 2 ** Number(hex[3]);
 }
 
+/** The parts of a printed complex number as they are written ("-1.5", "NaN"), a number of its own as the one part. */
+function printedParts(token: string): string[] {
+  const m = /^(-?(?:\d[\d.]*(?:e[+-]\d+)?|Inf|NaN))\+?(-?(?:\d[\d.]*(?:e[+-]\d+)?|Inf|NaN))i$/.exec(token);
+  return m ? [m[1], m[2]] : [token];
+}
+
 /** Whether a difference is of the kind its class names (functions written from public documentation, rill-tests/basis/):
  *  own-words: both are errors, or the same value with a warning in other words (or a condition message printed as text);
- *  own-arithmetic: the numbers agree to 7 digits, or the case is one of OUT_OF_RANGE and R printed NaN, NA or 0;
+ *  own-arithmetic: the numbers agree to 7 digits, of a complex number each part, or the case is one of OUT_OF_RANGE and
+ *  R printed NaN, NA or 0, or it is one of OWN_RULES (then KNOWN.json's sha256 alone says which numbers ours are);
  *  refused: ours is Rill's refusal.  Returns what is wrong, or null; another class isn't looked at. */
 export function outsideClass(cls: string, key: string, src: string, got: Outcome, want: Outcome): string | null {
   const refusal = got.status === 1 && REFUSAL.test(got.stderr);
@@ -59,13 +89,15 @@ export function outsideClass(cls: string, key: string, src: string, got: Outcome
   }
   const outside = OUT_OF_RANGE.includes(key);
   if (got.stderr !== want.stderr && !outside) return "the warnings differ";
+  if (Object.hasOwn(OWN_RULES, key)) return null;
   const a = got.stdout.replaceAll('"', "").split(/\s+/), b = want.stdout.replaceAll('"', "").split(/\s+/);
   if (a.length !== b.length) return "the shapes differ";
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[i]) continue;
-    const x = printedNumber(a[i]), y = printedNumber(b[i]);
-    if (outside && Number.isFinite(x) && ["NaN", "NA", "0"].includes(b[i])) continue;
-    if (!(Math.abs(x - y) <= 5e-8 * Math.abs(y))) return `${a[i]} isn't ${b[i]} to 7 digits`;
+    if (outside && Number.isFinite(printedNumber(a[i])) && ["NaN", "NA", "0"].includes(b[i])) continue;
+    const ours = printedParts(a[i]), theirs = printedParts(b[i]);
+    const near = (x: number, y: number) => Math.abs(x - y) <= 5e-8 * Math.abs(y);
+    if (ours.length !== theirs.length || !ours.every((x, j) => x === theirs[j] || near(printedNumber(x), printedNumber(theirs[j])))) return `${a[i]} isn't ${b[i]} to 7 digits`;
   }
   return null;
 }
@@ -140,6 +172,7 @@ export function checkScopeAndKnown() {
     assert.ok(existsSync(join(ROOT, f)), `SCOPE.json: ${f} doesn't exist`);
   }
   const ids = new Set(files.flatMap((f) => cases(f).map(([id]) => `${f}#${id}`)));
+  for (const key of Object.keys(OWN_RULES)) assert.ok(ids.has(key), `OWN_RULES: ${key} is not a case of a scoped file`);
   for (const [key, k] of Object.entries(known())) {
     assert.ok(ids.has(key), `KNOWN.json: ${key} is not a case of a scoped file`);
     assert.ok(REASON_CLASSES.includes(k.class), `KNOWN.json: ${key}: unknown class ${k.class}`);
@@ -172,6 +205,24 @@ export function checkClasses() {
   ok("own-arithmetic", o("[1] 1\n"), o("[1] NaN\n"), range);
   bad("own-arithmetic", o("[1] 1\n"), o("[1] 0.5\n"), range);
   bad("own-arithmetic", o("[1] NaN\n"), o("[1] 0.5\n"), range);
+  // (complex numbers: each part for itself)
+  ok("own-arithmetic", o("[1] 0.49362615223680201+0.063738477631979998i\n"), o("[1] 0.49362615223680201+0.063738477631979984i\n"));
+  ok("own-arithmetic", o("[1] -8.289977408590437e+288-Infi NaN+1i\n"), o("[1] -8.2899774085904359e+288-Infi NaN+1i\n"));
+  bad("own-arithmetic", o("[1] 1+2i\n"), o("[1] 1-2i\n"));
+  bad("own-arithmetic", o("[1] 1+1e-12i\n"), o("[1] 1+0i\n"));
+  bad("own-arithmetic", o("[1] 1+2.1i\n"), o("[1] 1+2i\n"));
+  bad("own-arithmetic", o("[1] Inf+0i\n"), o("[1] Inf+NaNi\n"));
+  bad("own-arithmetic", o("[1] 1\n"), o("[1] 1+0i\n"));
+  bad("own-arithmetic", o("[1] 1+0i\n"), o("[1] NaN+0i\n"), range);
+  // (the closed list of our own rules: a case beside those on it is refused, however much it looks like one)
+  const listed = "rill-tests/arith/test_2.R#intdiv-extended-precision", planted = "rill-tests/arith/test_2.R#planted";
+  assert.equal(Object.keys(OWN_RULES).length, 17, "OWN_RULES is closed: a new entry needs a second reader's yes");
+  assert.ok(Object.values(OWN_RULES).every((reason) => reason.length > 20 && reason.length <= 200), "OWN_RULES: each with its reason");
+  ok("own-arithmetic", o("[1] -1\n"), o("[1] 0\n"), listed);
+  for (const key of [planted, `${listed}-2`, "toString"]) assert.equal(outsideClass("own-arithmetic", key, "f(x)", o("[1] -1\n"), o("[1] 0\n")), "-1 isn't 0 to 7 digits");
+  bad("own-arithmetic", o("", no, 1), o("[1] 0\n"), listed);
+  bad("own-arithmetic", o("", "Error in f(x) : ours\n", 1), o("[1] 0\n"), listed);
+  bad("own-arithmetic", o("[1] -1\n", "Warning message:\nours\n"), o("[1] 0\n"), listed);
   ok("refused", o("", no, 1), o("[1] 1\n"));
   bad("refused", o("[1] 2\n"), o("[1] 1\n"));
 }

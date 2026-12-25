@@ -324,7 +324,7 @@ For each case, the comparison covers three things, byte for byte:
 Three classes are for functions written from public documentation (`rill-tests/basis/`), and the test checks each entry against its class (`outsideClass` in `test/rill-corpus-run.ts`):
 
 - `own-words`: both sides are errors, or give the same value with a warning in other words.
-- `own-arithmetic`: the numbers agree to 7 digits, or the case is on a short list where R's numbers left the range of doubles.
+- `own-arithmetic`: the numbers agree to 7 digits (of a complex number each part), or the case is on a short list where R's numbers left the range of doubles, or on the closed list of cases where a rule of ours wants another value, each with its reason.
 - `refused`: Rill refuses the program. A wrong value is never entered.
 
 A listed case still runs, and the test checks two things:
