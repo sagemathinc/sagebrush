@@ -1,0 +1,90 @@
+# Sage's syntax, laid over CPython's grammar (vendor/cpython/python.gram) by gen/build.py.
+#
+# A rule here takes the place of Python's rule of the same name.  In it, PYTHON stands for all of Python's own
+# alternatives; PYTHON_HEAD for all but the last one and PYTHON_LAST for the last one.  Tokens (src/lexer.ts):
+#   '..'       SAGE_RANGE    a range's dots
+#   '.<'       SAGE_GENS     R.<x>, directly after a name
+#   SAGE_GEN                 .0 or .0r, directly after a value
+#   SAGE_EMPTY               the empty [] in R.<x> = QQ[]
+#   SAGE_TIMES               between ")" and "(", at implicit multiplication's level 10
+#   SAGE_JUXT                no token: the next one makes an implicit product with the one before
+# The actions are in src/sage-actions.ts.
+
+# R.<x,y> = v
+# f(x, y) = e
+simple_stmt[stmt_ty] (memo):
+    | sage_gens
+    | sage_function
+    | invalid_sage_function
+    | PYTHON
+
+sage_gens[stmt_ty]:
+    | r=NAME '.<' n=sage_gens_names '>' '=' v=sage_value &(';' | NEWLINE) { _sage_gens(p, r, n, v, EXTRA) }
+sage_gens_names: a=','.NAME+ { _sage_names(p, a, EXTRA) }
+
+sage_function[stmt_ty]:
+    | f=NAME '(' a=','.NAME+ [','] ')' '=' v=sage_value &(';' | NEWLINE) { _sage_function(p, f, a, v, EXTRA) }
+
+sage_value: a=star_expressions { _sage_value(p, a, EXTRA) }
+
+# (once "f(x) =" is read, Python's advice on "cannot assign to function call" is wrong: the error is in the value)
+invalid_sage_function:
+    | NAME '(' ','.NAME+ [','] ')' '=' star_expressions? { _sage_give_up(p) }
+
+# from .. import x
+import_from[stmt_ty]:
+    | 'from' a=('.' | '..' | '...')* b=dotted_name 'import' c=import_from_targets {
+        _PyPegen_checked_future_import(p, b->v.Name.id, c, _sage_count_dots(p, a), EXTRA) }
+    | 'from' a=('.' | '..' | '...')+ 'import' b=import_from_targets {
+        _PyAST_ImportFrom(NULL, b, _sage_count_dots(p, a), EXTRA) }
+
+# 2x
+term[expr_ty]:
+    | PYTHON_HEAD
+    | a=term SAGE_JUXT b=power { _sage_product(p, a, b, EXTRA) }
+    | a=term SAGE_TIMES b=power { _sage_product(p, a, b, EXTRA) }
+    | PYTHON_LAST
+
+# x.0, QQ[], f(1..3), and x[1..3], which is refused
+primary[expr_ty]:
+    | PYTHON_HEAD
+    | a=primary g=SAGE_GEN { _sage_gen(p, a, g, EXTRA) }
+    | a=primary e=SAGE_EMPTY { _sage_empty(p, a, e, EXTRA) }
+    | a=primary '(' b=sage_items ')' { _sage_call_range(p, a, b, EXTRA) }
+    | a=primary l='[' b=sage_items r=']' { _sage_subscript_range(p, a, l, b, r, EXTRA) }
+    | PYTHON_LAST
+
+t_primary[expr_ty]:
+    | PYTHON_HEAD
+    | a=t_primary g=SAGE_GEN &t_lookahead { _sage_gen(p, a, g, EXTRA) }
+    | a=t_primary '(' b=sage_items ')' &t_lookahead { _sage_call_range(p, a, b, EXTRA) }
+    | PYTHON_LAST
+
+t_lookahead: '(' | '[' | '.' | SAGE_GEN
+
+# [a,b..c] and (a..b)
+atom[expr_ty]:
+    | PYTHON
+    | '[' a=sage_items ']' { _sage_range(p, "ellipsis_range", a, EXTRA) }
+    | '(' a=sage_items ')' { _sage_range(p, "ellipsis_iter", a, EXTRA) }
+
+# (the last item can be step=2; the actions refuse every other keyword)
+sage_items:
+    | a=expression b=sage_item+ ',' k=','.sage_keyword+ [','] { _sage_items(p, a, b, k) }
+    | a=expression b=sage_item* [','] d='..' [','] k=','.sage_keyword+ [','] { _sage_open_items(p, a, b, d, k) }
+    | a=expression b=sage_item+ [','] { _sage_items(p, a, b, NULL) }
+sage_keyword: n=NAME '=' e=expression { _sage_keyword(p, n, e, EXTRA) }
+sage_item:
+    | [','] d='..' [','] !(NAME '=') e=expression { _sage_dots(p, d, e) }
+    | [','] d='..' &([','] (']' | ')')) { _sage_dots(p, d, NULL) }
+    | ',' !(NAME '=') e=expression { _sage_one_item(p, e) }
+
+# a pattern's numbers are Python's
+sage_plain_number: n=NUMBER { _sage_plain_number(p, n) }
+signed_number[expr_ty]:
+    | sage_plain_number
+    | '-' number=sage_plain_number { _PyAST_UnaryOp(USub, number, EXTRA) }
+real_number[expr_ty]:
+    | real=sage_plain_number { _PyPegen_ensure_real(p, real) }
+imaginary_number[expr_ty]:
+    | imag=sage_plain_number { _PyPegen_ensure_imaginary(p, imag) }

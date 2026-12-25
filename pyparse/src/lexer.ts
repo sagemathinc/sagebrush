@@ -3,6 +3,8 @@
 // CPython's (AST col_offset values are UTF-8 byte offsets).
 
 import * as T from "./tokens.gen";
+import * as S from "./sage-tokens.gen";
+import * as choices from "./sage-choices";
 
 export const EOF = -1;
 
@@ -122,6 +124,31 @@ function isPrintable(cp: number): boolean {
   return !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u.test(String.fromCodePoint(cp));
 }
 
+/** Sage's token rules (the grammar gen/sage.gram; src/sage.ts gives them): nothing of Python's reading changes without. */
+export interface SageSyntax {
+  /** the level of implicit_multiplication(): 0 (off), 1, 2, 3 or 10 */
+  implicit: number;
+  /** a pasted cell: "sage: ", ">>> ", "....: " and "... " are skipped at a line's start */
+  prompts: boolean;
+  /** Python's keywords */
+  keywords: Record<string, number>;
+}
+
+// (the last tokens, which Sage's rules look back at: type, start and end)
+interface Seen {
+  type: number;
+  start: number;
+  end: number;
+}
+const NOTHING: Seen = { type: -1, start: -1, end: -1 };
+
+// a word right after "5." that belongs to the number: an exponent, or a suffix (r: Python's number, j: imaginary, L)
+const DOT_WORD = /^(?:[eE][0-9][0-9_]*(?:[rR][jJ]?|[jJ][rR]?|[lL])?|[rR][jJ]?|[jJ][rR]?|[lL][rR]?|[rR][lL])$/;
+const DECIMAL_SUFFIX = /^(?:[rR][jJ]?|[jJ][rR]|[lL][rR]?|[rR][lL])$/;
+// (with implicit multiplication 2j and 2L are products)
+const DECIMAL_SUFFIX_IMPLICIT = /^(?:[rR][jJ]?|[jJ][rR])$/;
+const PREFIXED_SUFFIX = /^[rRlL]$/; // 0x1fr
+
 export class TokState {
   buf: Uint8Array;
   bufStart = 0; // tok->buf: start of the current token's first line
@@ -154,13 +181,20 @@ export class TokState {
   source: string;
   /** Sage syntax: `^` is exponentiation and `^^` is xor. */
   sage: boolean;
+  /** Sage's own token rules, for the grammar sage.gram (null: none; `sage` alone is `^` and `^^`) */
+  private syntax: SageSyntax | null;
+  private seen: Seen[] = [NOTHING, NOTHING, NOTHING, NOTHING]; // the last tokens, the newest first
+  private gens = 0; // in "R.<x> = v": 1 up to the ">", 2 up to the statement's end
+  private tail: number | null = null; // the character after a number's suffix
+  private dotted = false; // the number's "." is followed by a word of its own (5.j)
   /** told the tokenizer's SyntaxWarnings (a backslash before an f-string's brace) */
   warn: ((w: ParseWarning) => void) | null;
   /** whether the source had no line end of its own at its end (one is added) */
   addedNewline = false;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
     this.sage = !!opts.sage;
+    this.syntax = opts.syntax ?? null;
     this.warn = opts.warn ?? null;
     // translate_newlines: \r\n and \r -> \n, and end exec input with a newline (opts.bareEnd: eval mode's, left as
     // it is: an error at its end is at the end marker, which has no column).
@@ -299,7 +333,179 @@ export class TokState {
     }
   }
 
+  // ---- Sage's token rules
+
+  /** Sage's rules where they hold: not in a t-string, whose text Sage leaves alone. */
+  private rules(): SageSyntax | null {
+    if (this.syntax === null || this.modeIndex === 0) return this.syntax;
+    for (let i = 1; i <= this.modeIndex; i++) if (this.modes[i].string_kind === TSTRING) return null;
+    return this.syntax;
+  }
+
+  /** The identifier characters from offset `at`, "" if none. */
+  private wordAt(at: number): string {
+    let e = at;
+    while (e < this.end && isIdChar(this.buf[e])) e++;
+    return decodeBytes(this.buf, at, e);
+  }
+
+  private isKeyword(word: string): boolean {
+    return Object.hasOwn(this.syntax!.keywords, word);
+  }
+
+  /** Whether token `t` is a value's last one: a name (no keyword), a string, ")", "]" or a generator. */
+  private endsValue(t: Seen): boolean {
+    switch (t.type) {
+      case T.NAME: return !this.isKeyword(decodeBytes(this.buf, t.start, t.end));
+      case T.STRING: case T.FSTRING_END: case T.RPAR: case T.RSQB: case S.SAGE_GEN: case S.SAGE_EMPTY: return true;
+      default: return false;
+    }
+  }
+
+  private skip(n: number): void {
+    for (; n > 0; n--) this.nextc();
+  }
+
+  /** The error `msg` over the bytes start..end of the present line. */
+  private errorOver(msg: string, start: number, end: number): number {
+    const col = (at: number) => [...decodeBytes(this.buf, this.lineStart, at)].length + 1;
+    return this.syntaxerrorRange(msg, col(start), col(end));
+  }
+
+  /** At a line's start: goes past the prompts of a pasted session. */
+  private skipPrompts(): void {
+    if (this.cur === this.inp) this.backup(this.nextc()); // (reads the line)
+    for (;;) {
+      const m = choices.PROMPT.exec(decodeBytes(this.buf, this.cur, this.inp));
+      if (m === null) return;
+      this.skip(m[0].length);
+    }
+  }
+
+  /** After a "." (the token's first character): "..", ".<" or a generator's number; null: Python's. */
+  private sageDot(): number | null {
+    const b1 = this.buf[this.cur], b2 = this.buf[this.cur + 1];
+    if (b1 === C.dot) {
+      if (b2 === C.dot) return null;
+      this.nextc();
+      return S.SAGE_RANGE;
+    }
+    const before = this.seen[0];
+    if (before.end !== this.start || !this.endsValue(before)) return null;
+    if (b1 === ch("<") && before.type === T.NAME) {
+      this.nextc();
+      this.gens = 1;
+      return S.SAGE_GENS;
+    }
+    if (!isDigit(b1)) return null;
+    const at = this.cur;
+    while (isDigit(this.buf[this.cur])) this.nextc();
+    let rest = this.wordAt(this.cur);
+    // (a suffix, as on a number; with implicit multiplication "x.0l" is x.0 times l, as "2l" is)
+    if ((this.syntax!.implicit > 0 ? /^[rR]$/ : /^(?:[rR][lL]?|[lL][rR]?)$/).test(rest)) {
+      for (const _ of rest) this.nextc();
+      rest = "";
+    }
+    const product = this.syntax!.implicit > 0 && !/^(?:_|[eE][0-9]|[rRjJ]+$|[rRjJlL]*[jJ][rRjJlL]*$)/.test(rest);
+    if ((this.buf[at] === 48 && isDigit(this.buf[at + 1])) || (rest !== "" && !this.isKeyword(rest) && !product)) {
+      return this.errorOver(choices.GENERATOR_NUMBER, at - 1, this.cur + utf8.encode(rest).length);
+    }
+    return S.SAGE_GEN;
+  }
+
+  /** After a decimal number's ".": whether it is the number's own (not in "5.factor()", "1..3"; it is in "5.", "5.e3",
+   *  "5.j" and before a keyword, "5.if x else 2"). */
+  private ownsDot(): boolean {
+    if (this.rules() === null) return true;
+    const b = this.buf[this.cur];
+    if (b === C.dot) return false;
+    if (!isIdStart(b)) return true;
+    const word = this.wordAt(this.cur);
+    if (this.isKeyword(word)) return true;
+    this.dotted = DOT_WORD.test(word);
+    const after = this.buf[this.cur + 1];
+    return this.dotted || ((word === "e" || word === "E") && (after === ch("+") || after === ch("-")) && isDigit(this.buf[this.cur + 2]));
+  }
+
+  /** Whether a "j" right after a decimal number makes it imaginary. */
+  private imaginary(c: number): boolean {
+    return (c === ch("j") || c === ch("J")) && !((this.rules()?.implicit ?? 0) > 0 && !this.dotted);
+  }
+
+  /** Whether "042", `c` after it, is a number: 42 in Sage, unless "_" or Python's own suffixes make it something else. */
+  private leadingZeros(c: number): boolean {
+    if (this.rules() === null || this.buf.subarray(this.start, this.cur).includes(C.us)) return false;
+    return !isIdStart(c) || !DECIMAL_SUFFIX.test(this.wordAt(this.cur - 1));
+  }
+
+  /** At a number's end, `c` the character after it: reads Sage's suffix (5r, 1.5R, 5jr, 5L); whether the number is
+   *  complete. */
+  private sageNumberEnd(c: number, kind: string): boolean {
+    const rules = this.rules();
+    if (rules === null || !isIdStart(c)) return false;
+    const word = this.wordAt(this.cur - 1);
+    const suffix = kind === "imaginary" ? /^[rR]$/ : kind !== "decimal" ? PREFIXED_SUFFIX
+      : rules.implicit > 0 && !this.dotted ? DECIMAL_SUFFIX_IMPLICIT : DECIMAL_SUFFIX;
+    if (suffix.test(word)) {
+      this.skip(word.length - 1);
+      this.tail = this.nextc();
+      return true;
+    }
+    return rules.implicit > 0 && kind === "decimal" && !this.isKeyword(word);
+  }
+
+  /** Whether "[" (just read) and a "]" after it, blanks and line ends between, stand for the names of R.<x> = v[]. */
+  private emptyBrackets(): boolean {
+    if (this.gens !== 2 || this.insideFString() || !this.endsValue(this.seen[0])) return false;
+    let e = this.cur;
+    while (this.buf[e] === C.sp || this.buf[e] === C.tab || this.buf[e] === C.nl) e++;
+    if (this.buf[e] !== C.rsqb) return false;
+    this.skip(e + 1 - this.cur);
+    return true;
+  }
+
+  private onlySpaces(from: number, to: number): boolean {
+    for (let i = from; i < to; i++) if (this.buf[i] !== C.sp) return false;
+    return true;
+  }
+
+  /** How the token `t`, just read, follows the one before it: "*" an implicit product, "!" one that choices.ts refuses,
+   *  "" none.  (Which ones: the levels in the manual of implicit_multiplication, and Sage's printed answers.) */
+  private juxtaposed(t: Seen, level: number): string {
+    const [a, b] = this.seen;
+    if (!(t.type === T.NAME || t.type === T.NUMBER) || a.end < 0) return "";
+    if (!this.onlySpaces(a.end, t.start)) return "";
+    const name = t.type === T.NAME, spaced = t.start > a.end;
+    if (name ? this.isKeyword(decodeBytes(this.buf, t.start, t.end)) : this.buf[t.start] === C.dot) return "";
+    if (a.type === T.RPAR) return level >= 2 ? "*" : "";
+    // (1: also with blanks between, but not after "x.0r")
+    if (a.type === S.SAGE_GEN) return (name && level >= 1 && isDigit(this.buf[a.end - 1])) || (spaced && level >= 3) ? "*" : "";
+    if (a.type === T.NUMBER) {
+      const text = decodeBytes(this.buf, a.start, a.end);
+      if (text.endsWith(".")) return "";
+      return (name && /^[0-9_.]+(?:[eE][+-]?[0-9_]+)?$/.test(text)) || (spaced && level >= 3) ? "*" : "";
+    }
+    if (a.type !== T.NAME || !spaced || level < 3 || !this.endsValue(a)) return "";
+    if (b.type !== T.DOT && choices.NOT_A_FACTOR.includes(decodeBytes(this.buf, a.start, a.end))) return "";
+    return choices.implicitAllowed(b.type === T.NAME ? decodeBytes(this.buf, b.start, b.end) : null, (w) => this.isKeyword(w)) ? "*" : "!";
+  }
+
+  /** Notes the token just read, for the rules that look back. */
+  private note(token: RawToken): void {
+    const t: Seen = { type: token.type, start: this.start, end: this.cur };
+    const rules = this.rules();
+    if (rules === null) {
+      if (token.type === T.NUMBER) token.metadata = "python"; // (in a t-string)
+    } else if (rules.implicit > 0) {
+      const j = this.juxtaposed(t, rules.implicit);
+      if (j !== "") token.metadata = j;
+    }
+    if (token.type === T.NEWLINE || (token.type === T.SEMI && this.level === 0)) this.gens = 0;
+    this.seen = [t, this.seen[0], this.seen[1], this.seen[2]];
+  }
+
   private verifyEndOfNumber(c: number, kind: string): boolean {
+    if (this.syntax !== null && this.sageNumberEnd(c, kind)) return true;
     let r = false;
     if (c === ch("a")) r = this.lookaheadStr("nd");
     else if (c === ch("e")) r = this.lookaheadStr("lse");
@@ -348,6 +554,7 @@ export class TokState {
       c = this.nextc();
       if (!isDigit(c)) {
         this.backup(c);
+        if (c !== C.us && (this.rules()?.implicit ?? 0) > 0) return C.us; // (2_x, a product)
         this.syntaxerror("invalid decimal literal");
         return 0;
       }
@@ -360,6 +567,7 @@ export class TokState {
     if (c === C.cr) c = this.nextc();
     if (c !== C.nl) {
       this.done = E_LINECONT;
+      if (this.syntax !== null && choices.BACKSLASH !== null) this.errorOver(choices.BACKSLASH, this.cur - 1, this.cur);
       return -1;
     }
     c = this.nextc();
@@ -369,6 +577,7 @@ export class TokState {
       return -1;
     }
     this.backup(c);
+    if (this.syntax?.prompts) this.skipPrompts();
     return c;
   }
 
@@ -443,7 +652,9 @@ export class TokState {
   get(token: RawToken): number {
     token.metadata = null;
     const m = this.mode;
-    return m.kind === TOK_REGULAR_MODE ? this.getNormal(m, token) : this.getFString(m, token);
+    const type = m.kind === TOK_REGULAR_MODE ? this.getNormal(m, token) : this.getFString(m, token);
+    if (this.syntax !== null) this.note(token);
+    return type;
   }
 
   private getNormal(cur_tok: Mode, token: RawToken): number {
@@ -460,6 +671,7 @@ export class TokState {
       if (this.atbol) {
         let col = 0, altcol = 0, contLineCol = 0;
         this.atbol = 0;
+        if (this.syntax?.prompts) this.skipPrompts();
         for (;;) {
           c = this.nextc();
           if (c === C.sp) { col++; altcol++; }
@@ -582,6 +794,14 @@ export class TokState {
           }
 
           let fraction = false;
+          if (c === C.dot && this.rules() !== null) {
+            const t = this.sageDot();
+            if (t !== null) {
+              pStart = this.start;
+              pEnd = this.cur;
+              return MAKE(t);
+            }
+          }
           if (c === C.dot) {
             c = this.nextc();
             if (isDigit(c)) {
@@ -736,7 +956,34 @@ export class TokState {
           }
         }
 
-        if (this.sage && c === 0x5e /* ^ */) {
+        if (this.gens > 0) {
+          if (c === ch(">") && this.gens === 1) {
+            // (a token by itself: R.<x>=QQ[])
+            this.gens = 2;
+            pStart = this.start;
+            pEnd = this.cur;
+            return MAKE(T.GREATER);
+          }
+          if (c === C.lsqb) {
+            const lineno = this.lineno, col = this.starting_col_offset;
+            if (this.emptyBrackets()) {
+              pStart = this.start;
+              pEnd = this.cur;
+              MAKE(S.SAGE_EMPTY);
+              token.lineno = lineno;
+              token.col_offset = col;
+              return S.SAGE_EMPTY;
+            }
+          }
+        }
+        if (c === C.lpar && this.syntax !== null && this.syntax.implicit >= 10 && this.seen[0].type === T.RPAR && this.onlySpaces(this.seen[0].end, this.start)) {
+          // ("adjacent parentheses", the level that takes a call for a product: an empty token between them)
+          this.backup(c);
+          pStart = pEnd = this.start = this.cur;
+          return MAKE(S.SAGE_TIMES);
+        }
+
+        if ((this.sage || this.rules() !== null) && c === 0x5e /* ^ */) {
           // Sage: ^ -> **, ^= -> **=, ^^ -> ^, ^^= -> ^=
           let t = T.DOUBLESTAR;
           let c2 = this.nextc();
@@ -824,6 +1071,8 @@ export class TokState {
    *  first digit after '.' when fraction is set). */
   private number(c: number, fraction: boolean): number {
     const fail = () => T.ERRORTOKEN;
+    this.tail = null;
+    this.dotted = false;
     let exponentChar = 0;
     let state: "start" | "fraction" | "exponent" | "imaginary" | "end" = fraction ? "fraction" : "start";
     if (state === "start") {
@@ -888,13 +1137,16 @@ export class TokState {
             c = this.decimalTail();
             if (c === 0) return fail();
           }
-          if (c === C.dot) {
+          if (c === C.dot && this.ownsDot()) {
             c = this.nextc();
             state = "fraction";
           } else if (c === ch("e") || c === ch("E")) {
             state = "exponent";
-          } else if (c === ch("j") || c === ch("J")) {
+          } else if (this.imaginary(c)) {
             state = "imaginary";
+          } else if (nonzero && this.leadingZeros(c)) {
+            if (!this.verifyEndOfNumber(c, "decimal")) return fail();
+            state = "end";
           } else if (nonzero) {
             this.backup(c);
             return this.syntaxerrorRange("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
@@ -907,7 +1159,7 @@ export class TokState {
       } else {
         c = this.decimalTail();
         if (c === 0) return fail();
-        if (c === C.dot) {
+        if (c === C.dot && this.ownsDot()) {
           c = this.nextc();
           state = "fraction";
         } else state = "afterfraction" as any;
@@ -922,7 +1174,7 @@ export class TokState {
     }
     if ((state as string) === "afterfraction") {
       if (c === ch("e") || c === ch("E")) state = "exponent";
-      else if (c === ch("j") || c === ch("J")) state = "imaginary";
+      else if (this.imaginary(c)) state = "imaginary";
       else {
         if (!this.verifyEndOfNumber(c, "decimal")) return fail();
         state = "end";
@@ -945,7 +1197,7 @@ export class TokState {
       }
       c = this.decimalTail();
       if (c === 0) return fail();
-      if (c === ch("j") || c === ch("J")) state = "imaginary";
+      if (this.imaginary(c)) state = "imaginary";
       else {
         if (!this.verifyEndOfNumber(c, "decimal")) return fail();
         state = "end";
@@ -955,7 +1207,7 @@ export class TokState {
       c = this.nextc();
       if (!this.verifyEndOfNumber(c, "imaginary")) return fail();
     }
-    this.backup(c);
+    this.backup(this.tail ?? c);
     return T.NUMBER;
   }
 
