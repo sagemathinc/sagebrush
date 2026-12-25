@@ -326,7 +326,7 @@ const tokB = (await newToken(cb, "host B")).body;
 // ---- limits on pipes
 {
   const s = newSigner();
-  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 300, heldBytes: 100, pipeIdleMs: 400 }) };
+  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 800, heldBytes: 100, pipeIdleMs: 400 }) };
   const h = await register(s, tokA.token, { headers: lim });
   const id = h.id;
   const p1 = await connect(id, { cookie: ca, headers: lim }); const o1 = await h.L.json();
