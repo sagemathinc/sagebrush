@@ -139,7 +139,6 @@ def exercise():
     pair('modular scalar',q,GF(5)(1))
     pair('polynomial over AA',A['x'](a),AA['x'](r))
     pair('embedded polynomial',A['x'](a),RR['x'](r))
-    pair('real algebraic rounding',AA(1)+2^-80,RR(1))
     pair('mixed exact',AA(1/2),RDF(1/2))
     pair('complex algebraic',QQbar(1/2)+i,CDF(1/2,1))
     pair('nan alias',RR['x']([RR("NaN"),1]),RR['x']([RR("NaN"),1]))
@@ -163,7 +162,6 @@ def exercise():
     pair('field constants',c^0,d^0)
     pair('different quadratic',c,NumberField(q^2-3,'e',embedding=RR(3).sqrt()).gen())
     pair('embedded scalar',a,1/2)
-    pair('complex rounded',QQbar(1)+2^-80,CC(1))
     pair('extension arithmetic',GF(2^4,'f',impl='ntl').gen()+1,GF(2^4,'f',impl='ntl').gen())
     pair('binary digits',GF(2^16,'n').gen()+1,GF(2^16,'n').gen()^2)
     pair('same object',a,a)
@@ -174,5 +172,26 @@ def exercise():
         hashes('scalar',B(0),B(1)-B(1))
 try:
     exercise()
+except Exception as e:
+    print('FATAL',type(e).__name__,str(e))
+
+def second_round():
+    q=QQ['q'].gen()
+    a=NumberField(q^2-3,'a').gen()
+    y=var('y')
+    print('quadratic',attempt(lambda:(a>1,2>a,(-a).sign(),abs(a),a.floor())))
+    print('relation',attempt(lambda:(CC(2)<y,q(y)<y+1,y==q)))
+    print('rational',attempt(lambda:(AA(1/3)>RR(1/3),QQbar(1/3)==CC(1/3),QQ(1/3)==RR(1/3))))
+    print('range',attempt(lambda:(AA(1)<RR(2)^10000000,AA(1)>RR(2)^-10000000,QQbar(2^4096)>CDF(1))))
+    print('fields',attempt(lambda:QuadraticField(3,'g').gen()==CyclotomicField(12).gen()+CyclotomicField(12).gen()^-1))
+    w=Qp(7,4)['w'].gen()
+    print('padic',attempt(lambda:(w+1<w+2,w^2+w<w^2)))
+    u,v=PolynomialRing(GF(7),'u,v').gens()
+    print('finite',attempt(lambda:(u*(u+2*v)*(u+v)).factor()))
+    F=Factorization([(-q,2),(q+1,1)],sort=False)
+    print('powers',attempt(lambda:(F^2,~F,F*F,latex(F))))
+    print('split',attempt(lambda:(AA['q'].gen()^2+1).factor()))
+try:
+    second_round()
 except Exception as e:
     print('FATAL',type(e).__name__,str(e))

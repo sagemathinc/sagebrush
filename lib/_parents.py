@@ -406,9 +406,11 @@ class FactorizationOrder:
         True
     """
     _factor_type = "factorization.Factorization"
+    _unit = 1
+    _scalar = False
 
-    for _name in ("append", "clear", "extend", "insert", "pop", "remove", "reverse", "sort",
-                  "__setitem__", "__delitem__", "__iadd__", "__imul__"):
+    for _name in ("append", "clear", "extend", "insert", "pop", "remove", "reverse",
+                  "__delitem__", "__iadd__", "__imul__"):
         locals()[_name] = _NotOfFactorization(_name)
 
     def __reduce__(self):
@@ -447,6 +449,63 @@ class FactorizationOrder:
 
     def __invert__(self):
         return _arithmetic()._invert(self)
+
+    def __setitem__(self, index, item):
+        raise TypeError("factorization entries cannot be assigned")
+
+    def __neg__(self):
+        return _remake_factorization(type(self), list(self), dict(self.__dict__, _unit=-self._unit))
+
+    def __sub__(self, other):
+        return self.value() - (other.value() if isinstance(other, FactorizationOrder) else other)
+
+    def __rsub__(self, other):
+        return other - self.value()
+
+    def __truediv__(self, other):
+        return _arithmetic()._multiply(self, other, -1)
+
+    def is_integral(self):
+        return all(e >= 0 for p, e in self)
+
+    def is_commutative(self):
+        return True
+
+    def universe(self):
+        return parent_of(self[0][0]) if self else parent_of(self._unit)
+
+    def radical(self):
+        if not self.is_integral():
+            raise ValueError("negative powers have no integral radical")
+        return _remake_factorization(type(self), [(p, 1) for p, e in self], dict(self.__dict__, _unit=1))
+
+    def base_change(self, ring):
+        import sage_all
+        return sage_all.Factorization([(ring(p), e) for p, e in self], ring(self._unit), sort=False)
+
+    def _combine(self, other, choose):
+        import sage_all
+        left, right = dict(self), dict(other)
+        powers = [(p, choose(left.get(p, 0), right.get(p, 0))) for p in dict.fromkeys(list(left) + list(right))]
+        return sage_all.Factorization(powers)
+
+    def gcd(self, other):
+        return self._combine(other, min)
+
+    def lcm(self, other):
+        return self._combine(other, max)
+
+    def subs(self, *args, **kwds):
+        import sage_all
+        def sub(p):
+            return p.subs(*args, **kwds) if hasattr(p, "subs") else p
+        return sage_all.Factorization([(sub(p), e) for p, e in self], sub(self._unit))
+
+    def __call__(self, *args, **kwds):
+        import sage_all
+        def evaluate(p):
+            return p(*args, **kwds) if callable(p) else p
+        return sage_all.Factorization([(evaluate(p), e) for p, e in self], evaluate(self._unit))
 
     def _ordered(self, other, op, symbol):
         """Comparison hook for the arithmetic module."""
@@ -497,15 +556,27 @@ class FactorizationOrder:
     def __ge__(self, other):
         return self._compare_factorization(other, _op.ge)
 
-    def _set_powers(self, pairs, unit, scalar):
+    def _set_powers(self, pairs, unit, scalar, sort=True):
         powers = {}
         for p, e in pairs:
             powers[p] = powers.get(p, 0) + e
         terms = [(p, e) for p, e in powers.items() if e]
-        terms.sort(key=None if scalar else lambda t: (t[0].degree(), t[1], t[0]))
         list.__init__(self, terms)
         self._unit = unit
         self._scalar = scalar
+        if sort:
+            self.sort()
+
+    def sort(self):
+        if self and all(_is_a(p, _POLYNOMIALS) or type(p).__name__ == "Polynomial_padic" for p, e in self):
+            list.sort(self, key=lambda t: (t[0].degree(), t[1], t[0]))
+        elif self and type(self[0][0]).__name__ == "Expression":
+            list.sort(self, key=lambda t: t[0])
+        elif not hasattr(self, "_order_ideals"):
+            list.sort(self)
+
+    def simplify(self):
+        self._set_powers(list(self), self._unit, self._scalar, sort=False)
 
     def __repr__(self):
         if not self:
@@ -515,7 +586,7 @@ class FactorizationOrder:
             parts.append(str(self._unit) if self._scalar else "(%s)" % self._unit)
         for p, e in self:
             s = str(p)
-            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s):
+            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s or not self._scalar and s.startswith("-")):
                 s = "(%s)" % s
             parts.append(s if e == 1 else "%s^%d" % (s, e))
         return " * ".join(parts)
@@ -561,6 +632,33 @@ def polynomial_order(a, b, op):
     """
     if b is None:
         return op(1, 0)
+    if type(b).__name__ == "Expression":
+        from _sage_order import symbolic
+        return symbolic(a, b, op)
+    if type(b).__name__ == "RealIntervalElement":
+        if _is_a(a, (("_sage_rpoly", "PolynomialInexact"),)):
+            from _sage_order import incompatible
+            return incompatible(a, b, op)
+        from sage_all import AA, QQbar, QQ, ZZ
+        base = a.base_ring()
+        if base in (ZZ, QQ, AA):
+            return op(1, 0) if a.degree() > 0 else op(b.parent()(a[0]), b)
+        if a.degree() > 0 and (base is QQbar or _has_embedding(base)):
+            return op(1, 0)
+    if _is_a(b, _POLYNOMIALS):
+        left = getattr(a.parent(), "_symbolic", False)
+        if left != getattr(b.parent(), "_symbolic", False):
+            symbolic_poly, ordinary = (a, b) if left else (b, a)
+            base = ordinary.base_ring()
+            needs_place = (type(base).__name__ == "NumberField_absolute" or
+                           getattr(base, "_use_generic_polynomials", False) and
+                           not type(base).__name__.startswith("_Algebraic"))
+            if _characteristic(ordinary) or (needs_place and not _has_embedding(base)):
+                from _sage_order import incompatible
+                return incompatible(a, b, op)
+            if symbolic_poly.degree() > 0:
+                return op(int(left), int(not left))
+            return op(symbolic_poly[0], b) if left else op(a, symbolic_poly[0])
     if type(a) is not type(b) or a.parent() is not b.parent():
         from _sage_order import polynomial_pair
         pair = polynomial_pair(a, b, op)

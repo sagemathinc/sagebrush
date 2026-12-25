@@ -7184,10 +7184,18 @@ class Polynomial_ff:
         if isinstance(self.base_ring(), IntegerModRing_) and not self.base_ring().is_field():
             raise NotImplementedError("factorization of polynomials over rings with composite characteristic is not implemented")
         if not _is_ff_base(self.base_ring()):
-            if self.degree() == 0 and _both_algebraic(self, self):
-                from _sage_poly import PolyFactorization
-                return PolyFactorization([], self[0], field=True)
-            raise NotImplementedError("No certified rule for polynomial factorization on %s" % self.parent())
+            if _both_algebraic(self, self):
+                from _sage_order import split_polynomial
+                return split_polynomial(self, self.base_ring() is _sa().AA)
+            K = self.base_ring()
+            if hasattr(K, "absolute_field"):
+                from _sage_nfpoly import NFFactorization
+                A = K.absolute_field("a")
+                back, forward = A.structure()
+                F = A[self.variable_name()]([forward(c) for c in self.list()]).factor()
+                items = [(self.parent()([back(c) for c in h.list()]), e) for h, e in F]
+                return NFFactorization(items, back(F.unit()), self.parent())
+            raise NotImplementedError("Cannot factor polynomials over %s. Convert the coefficients to an absolute number field first." % K)
         F = _ff_roots()._Polynomial_ff_factor(self, **kwds)
         if not F:
             from _sage_poly import PolyFactorization
@@ -7303,7 +7311,7 @@ def _extension_key(a):
         return len(digits), digits
     if K._impl in ("givaro", "ntl"):
         return a._c[::-1]
-    raise NotImplementedError("No certified rule for finite field order on %s" % K)
+    raise NotImplementedError("Cannot compare elements in this representation of %s. Construct the field with its default implementation." % K)
 
 
 def _sort_key(c):

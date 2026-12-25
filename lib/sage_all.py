@@ -3672,8 +3672,10 @@ class Factorization(_FactorizationOrder, list):
         sage: factor(-9/10).value()
         -9/10
     """
-    def __init__(self, pairs, unit=1):
-        self._set_powers(pairs, Integer(unit) if isinstance(unit, int) else unit, True)
+    def __init__(self, pairs, unit=1, sort=True):
+        pairs = list(pairs)
+        scalar = all(isinstance(p, (int, _Fraction)) for p, e in pairs)
+        self._set_powers(pairs, Integer(unit) if isinstance(unit, int) else unit, scalar, sort)
 
 
 class IntegerFactorization(Factorization):

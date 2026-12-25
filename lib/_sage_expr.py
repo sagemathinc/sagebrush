@@ -1366,18 +1366,8 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
-        if op not in ("==", "!=") and _algebraic(other) and (
-                not other._is_real() or _nonreal_algebraic(self) and not (_sum_with_i(self) and other._is_rational())):
-            # (an order with a non-real element of QQbar, on either side, is
-            # QQbar's own, as before it converted: SR(2) > QQbar(I) and
-            # SR(I) < QQbar(2) are True, as in Sage)
-            return NotImplemented
-        if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
-            # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
-            from _sage_matrix import _cc_of_nonreal_number
-            c = _cc_of_nonreal_number(self)
-            if c is not None:
-                return (c == complex(other)) == (op == "==")
+        if type(other).__name__ == "RealIntervalElement" and other._lo == other._hi:
+            other = other._lo
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
         if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
@@ -1401,6 +1391,17 @@ class Expression:
             if op in ("==", "!=") and type(other).__name__ == "FractionFieldElement":
                 return NotImplemented  # (over AA, QQbar or GF(7): the fraction compares, a constant one as a number)
             raise
+        if o is None and _algebraic(other) and other._is_real():
+            coeffs = other._minpoly_coeffs()
+            if not any(coeffs[1:-1]):
+                q = -_Fraction(coeffs[0]) / coeffs[-1]
+                root = _expr(abs(q)) ** _Fraction(1, len(coeffs) - 1)
+                o = _to_s(root if other._cmp(0) > 0 else -root)
+            elif len(coeffs) == 3:
+                c, b, a = map(_Fraction, coeffs)
+                mid = -b / (2 * a)
+                radius = _expr(mid * mid - c / a) ** _Fraction(1, 2)
+                o = _to_s(_expr(mid) + (radius if other._cmp(mid) > 0 else -radius))
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
             if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:

@@ -16,32 +16,28 @@ def exercise():
         probe(C(0,n), C(1))
         probe(C(0,n), C(0,n))
         probe(C['x']([C(n),1]), C['x']([0,1]))
-    # The chosen rounding rule gives a tie even when the exact value is larger.
+    # Rational algebraic values keep their exact order at a rounding tie.
     probe(AA(1/3),RR(1/3))
     probe(QQbar(1/3),CC(1/3))
     probe(AA(1)+2^-80,RR(1))
+    probe(QQbar(1)+2^-80,CC(1))
+    probe(AA(2/7),RR(2/7))
+    probe(AA(2^-2000),RDF(0))
     # Distinct real parts take precedence at arbitrarily small separation.
     r=AA(2).sqrt()
     i=QQbar(-1).sqrt()
     for n in [200,1000]:
         probe(r,r+2^-n)
         probe(QQbar(1)+i,QQbar(1+2^-n)-i)
-    # A partial p-adic comparison and a nonreal or absent embedding are OPEN.
-    t=Qp(3)['t'].gen()
-    probe(t,t+1)
+    # A single exact order even when both greater comparisons were true.
     x=QQ['x'].gen()
-    u=NumberField(x^2-2,'u').gen()
-    probe(u,u+1)
-    # No convention for the order of genuinely multivariate factors.
-    try:
-        a,b=PolynomialRing(GF(7),'a,b').gens()
-        print(factor(a*b))
-    except Exception as e:print(type(e).__name__,str(e))
-    # Mixed symbolic bases, uncertified splitting and unshared exponent ranges.
-    probe(SR['t'].gen(),ZZ['t'].gen())
-    probe(ComplexField(100)(2^1100),CDF(1))
-    for P in [RR['x'],CC['x'],AA['x']]:
-        try: print(factor(P.gen()^2+1))
+    for K in (NumberField(x^3-5,'g'), NumberField(x^4+x+3,'h'), CyclotomicField(5)):
+        a=K.gen()
+        probe(a, K(1))
+        probe(a, a+1)
+    # Algebraic roots are rounded once.
+    for P in [RDF['x'],CDF['x']]:
+        try: print(factor(P.gen()^2-7))
         except Exception as e:print(type(e).__name__,str(e))
     # Comparison leaves a foreign Python type the reflected operation.
     class Other:
@@ -51,4 +47,10 @@ def exercise():
         try: print(value < Other())
         except Exception as e:print(type(e).__name__,str(e))
 try:exercise()
+except Exception as e:print('FATAL',type(e).__name__,str(e))
+try:
+    for A in (GF(3),GF(7),GF(25,'a')):
+        u,v=PolynomialRing(A,'u,v').gens()
+        a,b,c=u,-u+v,v-1
+        print((a<b,b<c,c<a),sorted([a,b,c]),sorted([b,c,a]),sorted([c,a,b]),(a*b*c).factor())
 except Exception as e:print('FATAL',type(e).__name__,str(e))

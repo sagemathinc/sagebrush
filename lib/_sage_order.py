@@ -9,6 +9,8 @@ import _parents as model
 
 def unsupported(a, b, op):
     """Decline foreign Python objects and diagnose incompatible parents."""
+    if type(b).__name__ == "Expression":
+        return symbolic(a, b, op)
     if b is None:
         return op(1, 0)
     if model._is_a(b, model._POLYNOMIALS):
@@ -28,69 +30,76 @@ def incompatible(a, b, op):
                     (model.SIGNS[op], model.parent_of(a), model.parent_of(b)))
 
 
-def refuse(what, a, b):
-    raise NotImplementedError("No certified rule for %s on %s and %s" %
-                              (what, model.parent_of(a), model.parent_of(b)))
+def symbolic(a, b, op):
+    """Preserve both sides of a symbolic relation, also for operator.lt etc."""
+    symbol = {operator.eq: "==", operator.ne: "!="}.get(op, model.SIGNS.get(op))
+    return b._rel(symbol, a, left=True)
 
 
 def field_pair(a, b):
-    """Return two elements in a common real field, or None on incompatibility."""
-    from _sage_nf import _real_order
+    """Two exact images in a common parent, or None for incompatible fields."""
+    from _sage_nf import _cyclo_order
     from _sage_nf_more import _algebraic, _embedded_image
     A, B = a._K, b._K
     if A is B or A == B:
-        if not _real_order(A):
-            refuse("real order", a, b)
         return a, b
-    if not (_real_order(A) and _real_order(B)):
+    if not model._has_embedding(A) or not model._has_embedding(B):
         return None
-    if A._embedding_key[0] == B._embedding_key[0] == "AlgebraicReal":
+    if (_cyclo_order(A) and _cyclo_order(B) or
+            A._embedding_key and B._embedding_key and
+            A._embedding_key[0] == B._embedding_key[0] == "AlgebraicReal"):
         return _algebraic(a), _algebraic(b)
-    v = _embedded_image(b, A)
-    if v is not None:
-        return a, v
-    v = _embedded_image(a, B)
-    if v is not None:
-        return v, b
-    if sorted((A._n, B._n)) in ([2, 2], [2, 3]):
-        return None
-    refuse("embedding identification", a, b)
+    for x, y in ((a, b), (b, a)):
+        S, T = x._K, y._K
+        if T._n % S._n:
+            continue
+        v = _embedded_image(x, T)
+        if v is None and T._n > 2 and not _cyclo_order(T):
+            # The fast coefficient map does not cover general extensions.
+            # Certify an existing field map on the primitive element.
+            try:
+                g = S.gen()
+                for phi in S.embeddings(T):
+                    if _algebraic(phi(g)) == _algebraic(g):
+                        v = phi(x)
+                        break
+            except (TypeError, ValueError, NotImplementedError):
+                pass
+        if v is not None:
+            return (v, y) if x is a else (y, v)
+    return None
 
 
 def field_order(a, b, op):
-    """Order at the chosen real place. Preserve quadratic reflected dispatch.
-
-    EXAMPLES::
-
-        sage: q = QQ['q'].gen()
-        sage: a = NumberField(q^2 - 3, 'a', embedding=-AA(3).sqrt()).gen()
-        sage: a < 0, -a <= AA(3).sqrt()
-        (True, True)
-    """
-    from _sage_nf import NumberFieldElement, _real_order, _inexact_number, _is_algebraic
+    """Order at a common place, preserving quadratic reflected dispatch."""
+    from _sage_nf import NumberFieldElement, _inexact_number, _is_algebraic, _is_expression
+    from _sage_nf_more import _algebraic, _nf_real
     if isinstance(b, NumberFieldElement):
         pair = field_pair(a, b)
         if pair is None:
-            if a._K._n != 2 and b._K._n == 2:
+            if a._K._n != 2 and b._K._n == 2 and op in model.SIGNS:
                 reverse = {operator.lt: operator.gt, operator.le: operator.ge,
                            operator.gt: operator.lt, operator.ge: operator.le}
                 return incompatible(b, a, reverse[op])
             return incompatible(a, b, op)
         u, v = pair
         if isinstance(u, NumberFieldElement):
+            if op in (operator.eq, operator.ne):
+                return op(u._c, v._c)
             return op(u._compare(v), 0)
         return op(u, v)
-    if not model.is_exact_number(b) and not _inexact_number(b):
-        return unsupported(a, b, op)
-    if not _real_order(a._K):
-        if _is_algebraic(b) and not model._has_embedding(a._K):
+    if _is_expression(b) or _is_algebraic(b) or _inexact_number(b):
+        if not model._has_embedding(a._K):
             return incompatible(a, b, op)
-        refuse("real order", a, b)
-    if _is_algebraic(b):
-        from _sage_nf_more import _algebraic
-        return op(_algebraic(a), b)
-    if _inexact_number(b):
+        if _is_expression(b):
+            return symbolic(a, b, op)
+        if _is_algebraic(b):
+            if type(b).__name__ == "AlgebraicReal" and not _nf_real(a._K):
+                return incompatible(a, b, op)
+            return op(_algebraic(a), b)
         return model.complex_order(a, b, op)
+    if not model.is_exact_number(b):
+        return unsupported(a, b, op)
     return op(a._compare(b), 0)
 
 
@@ -102,6 +111,12 @@ def polynomial_pair(a, b, op):
     from _sage_ff import Polynomial_ff
     from _sage_poly import Polynomial
     P, Q = model.parent_of(a), model.parent_of(b)
+    if type(b).__name__ == "Polynomial_padic":
+        pair = b._common(a)
+        if pair is None:
+            incompatible(a, b, op)
+            return None
+        return pair[::-1]
     poly = model._is_a(b, model._POLYNOMIALS)
     if model._is_a(b, model._SEVERAL):
         return NotImplemented
@@ -109,9 +124,12 @@ def polynomial_pair(a, b, op):
         return NotImplemented
     if isinstance(Q, type) and not isinstance(b, (int, float, complex, model._Fraction)):
         return NotImplemented
-    if getattr(P, "_symbolic", False) or getattr(Q, "_symbolic", False):
-        if P is not Q:
-            refuse("mixed symbolic comparison", a, b)
+    A, B = a.base_ring(), b.base_ring() if poly else Q
+    for field, base in ((A, B), (B, A)):
+        if isinstance(field, NumberField_absolute) and not model._has_embedding(field):
+            if base != field and base not in (model._ZZ[0], model._parent_QQ()):
+                incompatible(a, b, op)
+                return None
     try:
         if model._is_a(a, model._TOWER):
             return a._pair(b)
@@ -133,7 +151,9 @@ def polynomial_pair(a, b, op):
             x, y = b._pair(a, "==")
             if y is not None:
                 return y, x
-        A, B = a.base_ring(), b.base_ring() if poly else Q
+        if isinstance(A, NumberField_absolute) and isinstance(B, NumberField_absolute) and A != B:
+            if field_pair(A.gen(), B.gen()) is None:
+                raise TypeError
         C = _common_base(A, B)
         if C is None:
             raise TypeError
@@ -148,7 +168,7 @@ def polynomial_pair(a, b, op):
                 if isinstance(C, NumberField_absolute):
                     coeffs = [_embedded_image(t, C) for t in coeffs]
                     if any(t is None for t in coeffs):
-                        refuse("coefficient embedding", a, b)
+                        raise TypeError
                 else:
                     coeffs = [_algebraic(t) for t in coeffs]
             return R(coeffs)
@@ -157,4 +177,91 @@ def polynomial_pair(a, b, op):
         incompatible(a, b, op)
         return None
     except NotImplementedError:
-        refuse("polynomial coercion", a, b)
+        raise NotImplementedError("Cannot compare polynomials over %s and %s. Convert both to one coefficient ring first." % (A, B)) from None
+
+
+def _algebraic_roots(f, alg):
+    """Filter conjugate roots of the norm by exact synthetic division."""
+    from sage_all import QQ, PolynomialRing
+    cs = [alg.QQbar(c) for c in f.list()]
+    if not any(cs[1:-1]):
+        if not cs[0]:
+            return [(cs[0], f.degree())]
+        return [(r, 1) for r in (-cs[0] / cs[-1]).nth_root(f.degree(), all=True)]
+    gen = next(c._gen for c in cs if c._gen is not None)
+    if any(c._gen is not None and c._gen is not gen for c in cs):
+        raise NotImplementedError("Cannot factor polynomials whose coefficients use different algebraic generators. Express the coefficients in one number field first.")
+    y, t = PolynomialRing(QQ, "y,t").gens()
+    def evaluate(row):
+        v = y.parent()(0)
+        for a in reversed(row):
+            v = v * y + QQ(a)
+        return v
+    F = sum(evaluate(c._c) * t ** i for i, c in enumerate(cs))
+    norm = F.resultant(evaluate(gen.g), y).univariate_polynomial()
+    roots = []
+    for r, _ in norm.roots(alg.QQbar):
+        m = 0
+        while len(cs) > 1:
+            q = [cs[-1]]
+            for a in reversed(cs[1:-1]):
+                q.append(a + r * q[-1])
+            if cs[0] + r * q[-1]:
+                break
+            cs = q[::-1]
+            m += 1
+        if m:
+            roots.append((r, m))
+    return roots
+
+
+def split_polynomial(f, real):
+    """Factor represented Gaussian rationals via exact algebraic roots."""
+    from _sage_poly import PolyFactorization
+    import _sage_qqbar as alg
+    R, K = f.parent(), f.base_ring()
+    if not f:
+        raise ArithmeticError("factorization of 0 is not defined")
+    unit = f.leading_coefficient()
+    if f.degree() == 0:
+        return PolyFactorization([], unit, field=True)
+    if f.degree() == 1 and model._is_a(unit, model._ALGEBRAIC):
+        return PolyFactorization([(R([f[0] / unit, 1]), 1)], unit, field=True)
+
+    def exact(x):
+        if hasattr(x, "exact_rational"):
+            return x.exact_rational()
+        return model._Fraction(float(x))
+
+    if model._is_a(unit, model._ALGEBRAIC):
+        if real and f.degree() == 2:
+            b, c = f[1] / unit, f[0] / unit
+            delta = b ** 2 - 4 * c
+            if delta < 0:
+                return PolyFactorization([(R([c, b, 1]), 1)], unit, field=True)
+            if not delta:
+                return PolyFactorization([(R([b / 2, 1]), 2)], unit, field=True)
+            d = delta.sqrt()
+            return PolyFactorization([(R([(b - d) / 2, 1]), 1), (R([(b + d) / 2, 1]), 1)], unit, field=True)
+        parts = [alg._rational_parts(c) for c in f.list()]
+        if None in parts:
+            roots = _algebraic_roots(f, alg)
+        else:
+            re, im = zip(*parts)
+            roots = alg._polynomial_roots(list(re), alg.QQbar, list(im))
+    else:
+        re = [exact(c.real()) for c in f.list()]
+        im = [] if real else [exact(c.imag()) for c in f.list()]
+        roots = alg._polynomial_roots(re, alg.QQbar, im)
+    items = []
+    for z, m in roots:
+        if real and not z._is_real():
+            if z.imag() < 0:
+                continue
+            cs = [z.real() ** 2 + z.imag() ** 2, -2 * z.real(), 1]
+        else:
+            cs = [-z.real() if real else -z, 1]
+        items.append((R([K(c) for c in cs]), m))
+    if sum(h.degree() * m for h, m in items) != f.degree():
+        raise ArithmeticError("could not certify a complete set of roots")
+    return PolyFactorization(items, unit, field=True)

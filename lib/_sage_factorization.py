@@ -6,12 +6,6 @@ import operator as _op
 from _parents import FactorizationOrder, _Fraction as _F, _remake_factorization
 
 
-def _numbers(self):
-    """The value when it is an integer or a rational number, else None."""
-    v = self.value() if hasattr(self, "value") else None
-    return v if isinstance(v, (int, _F)) else None
-
-
 def _add(self, other):
     # (a list's own + would join the pairs)
     if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
@@ -19,61 +13,53 @@ def _add(self, other):
     return self.value() + (other.value() if isinstance(other, FactorizationOrder) else other)
 
 
-def _multiply(self, other):
-    # (a list's own * would repeat the pairs)
-    if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
-        return NotImplemented
-    w = other.value() if isinstance(other, FactorizationOrder) else other
-    if isinstance(w, (int, _F)) and not w and _numbers(self) is not None:
-        import sage_all
-        return sage_all.Factorization([(sage_all.Integer(0), 1)] + [t for t in self if t[0]], self._unit)
-    if isinstance(w, (int, _F)) and not w and self:
-        return _remake_factorization(type(self), [(self[0][0] * 0, 1)] + [t for t in self if t[0]], self.__dict__)
-    if _numbers(self) is None or not isinstance(w, (int, _F)) or not w:
-        v = self.value() * w
-        return v.factor() if hasattr(v, "factor") else NotImplemented
+def _multiply(self, other, sign=1):
     import sage_all
-    e = dict(self)
-    G = other if isinstance(other, FactorizationOrder) else sage_all.factor(w)
-    for p, k in G:
-        e[p] = e.get(p, 0) + k
-    return sage_all.Factorization(sorted((p, k) for p, k in e.items() if k), self._unit * G._unit)
+    if hasattr(self, "_order_ideals"):
+        v = other.value() if isinstance(other, FactorizationOrder) else other
+        return (self.value() * v ** sign).factor()
+    if isinstance(other, FactorizationOrder):
+        terms = list(other)
+        u = other.unit()
+    elif isinstance(other, (list, str, bytes)):
+        return NotImplemented
+    else:
+        terms, u = [(other, 1)], 1
+    if sign < 0:
+        u = _inverse_unit(u)
+    pairs = list(self) + [(p, e * sign) for p, e in terms]
+    # Promote a scalar factor to a constant in the polynomial ring.
+    rings = [p.parent() for p, e in pairs if _parents._is_a(p, _parents._POLYNOMIALS + _parents._SEVERAL)]
+    if rings and all(r == rings[0] for r in rings):
+        pairs = [(rings[0](p) if isinstance(p, (int, _F)) else p, e) for p, e in pairs]
+    return sage_all.Factorization(pairs, self.unit() * u)
+
+
+def _inverse_unit(u):
+    if isinstance(u, int):
+        import sage_all
+        return sage_all.QQ(1) / u
+    return 1 / u
 
 
 def _power(self, n):
-    """The n-th power: of the unit and of each factor; a negative one for
-    the factorization of a number.
-
-    EXAMPLES::
-
-        sage: factor(12)^2, factor(12)^-1, ~factor(-2/3), factor(12) * factor(12)^-1
-        (2^4 * 3^2, 2^-2 * 3^-1, -1 * 2^-1 * 3, 1)
-        sage: F = factor(QQ['x'](2)); F^2, F^3, ~F, (F^2).value(), F^0, factor(-1)^-2
-        (4, 8, 1/2, 4, 1, 1)
-        sage: R.<x> = QQ[]; (2*x + 2).factor()^2, ((2*x + 2).factor()^2).value()
-        ((4) * (x + 1)^2, 4*x^2 + 8*x + 4)
-    """
-    if not isinstance(n, int) or not hasattr(self, "value") and n < 1:
+    """Power the unit and scale the stored exponents in their original order."""
+    if not isinstance(n, int):
         return NotImplemented
-    n, u = int(n), self._unit
-    if _numbers(self) is not None:
-        import sage_all
-        if n < 0 and isinstance(u, int) and u not in (1, -1):
-            u = sage_all.QQ(u)
-        return sage_all.Factorization([(p, k * n) for p, k in self] if n else [], (u if n % 2 else 1) if u in (1, -1) else u ** n)
-    if n < 1:
-        return NotImplemented
-    state = dict(self.__dict__, _unit=u ** n)
+    unit = self.unit()
+    u = _inverse_unit(unit) ** (-n) if n < 0 else unit ** n
+    state = dict(self.__dict__, _unit=u)
     if state.get("_cv") is not None:
         state["_cv"] **= n
-    return _remake_factorization(type(self), [(p, k * n) for p, k in self], state)
+    return _remake_factorization(type(self), [(p, e * n) for p, e in self if n], state)
 
 
 def _invert(self):
-    r = _power(self, -1)
-    if r is NotImplemented:
-        raise TypeError("the inverse of this factorization is not available in sagebrush")
-    return r
+    result = _power(self, -1)
+    if result and type(result[0][0]).__name__ == "Expression":
+        list.reverse(result)
+    result.sort()
+    return result
 
 
 def _order(self, other, op):

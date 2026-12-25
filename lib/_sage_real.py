@@ -5016,6 +5016,12 @@ def _complex_compare(z, o, op):
     import operator
     if o is None:
         return op(1, 0)
+    for v, w in ((z, o), (o, z)):
+        if _parents._is_a(v, _parents._NUMBER_FIELD) and not _parents._has_embedding(v._K):
+            from _sage_order import incompatible
+            return incompatible(z, o, op)
+        if _parents._is_a(v, _parents._ALGEBRAIC) and type(w) is complex and op not in (operator.eq, operator.ne):
+            raise TypeError("a Python complex number has no ordering")
     if not (_inexact(o) or _parents.is_exact_number(o)):
         return unsupported(z, o, op)
     if all(isinstance(v, complex) or type(v).__name__ == "ComplexDoubleElement" for v in (z, o)):
@@ -5028,9 +5034,6 @@ def _complex_compare(z, o, op):
 
     def parts(x):
         if _parents._is_a(x, _parents._NUMBER_FIELD):
-            from _sage_nf import _real_order
-            if not _real_order(x._K):
-                raise NotImplementedError("No certified rule for floating comparison on %s" % x._K)
             from _sage_nf_more import _algebraic
             x = _algebraic(x)
         if _parents._is_a(x, _parents._ALGEBRAIC):
@@ -5043,16 +5046,18 @@ def _complex_compare(z, o, op):
             coords = x, 0
         return tuple(_to_real(R, v) for v in coords)
 
+    # A rational in AA or QQbar remains exact. Compare from the
+    # dyadic side, without converting its exponent into a denominator.
+    for x, y, direction in ((z, o, -1), (o, z, 1)):
+        if _parents._is_a(x, _parents._ALGEBRAIC) and x._is_rational():
+            re, im = parts(y)
+            if re._special == "nan" or im._special == "nan":
+                return None if op is None else op is operator.ne
+            c = direction * (re._cmpq(x._q()) or im._cmpq(0))
+            return c if op is None else op(c, 0)
     a, b = parts(z), parts(o)
     if any(v._special == "nan" for v in a + b):
         return None if op is None else op is operator.ne
-    if any(type(v).__name__ in ("RealDoubleElement", "ComplexDoubleElement") for v in (z, o)):
-        try:
-            for v in a + b:
-                _to_double(v)
-        except NotImplementedError:
-            from _sage_order import refuse
-            refuse("mixed exponent range", z, o)
     c = a[0]._cmpq(b[0]) or a[1]._cmpq(b[1])
     return c if op is None else op(c, 0)
 
@@ -5392,12 +5397,8 @@ class ComplexNumberMP:
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
-        if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
-            equal = o._mp_log_equal(self)
-            if equal is not None:
-                return equal
-            if o.variables():
-                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        if type(o).__name__ == "Expression":
+            return NotImplemented
         m = _sys.modules.get("_sage_ff")
         if m is not None and m.is_generic_polynomial(o):
             return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
@@ -7091,6 +7092,9 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.eq)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         if type(o).__name__ == "Polynomial":
@@ -7110,6 +7114,9 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.ne)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         if type(o).__name__ == "Polynomial":
@@ -7122,7 +7129,7 @@ class RealIntervalElement:
 
     def _beside(self, o):
         """o as an interval to order self with, or None (an array answers for each of its values)."""
-        if type(o).__name__ == "ndarray" or isinstance(o, (str, bytes)):
+        if type(o).__name__ in ("ndarray", "Polynomial") or isinstance(o, (str, bytes)):
             return None
         try:
             return self._o(o)
@@ -7137,18 +7144,30 @@ class RealIntervalElement:
             sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
             (True, False, True, True, True)
         """
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.lt)
         o = self._beside(o)
         return NotImplemented if o is None else self._hi < o._lo
 
     def __le__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.le)
         o = self._beside(o)
         return NotImplemented if o is None else self._hi <= o._lo
 
     def __gt__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.gt)
         o = self._beside(o)
         return NotImplemented if o is None else self._lo > o._hi
 
     def __ge__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.ge)
         o = self._beside(o)
         return NotImplemented if o is None else self._lo >= o._hi
 

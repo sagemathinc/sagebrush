@@ -1470,6 +1470,12 @@ class AlgebraicNumber:
 
     # ---- comparison
     def __eq__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, operator.eq)
+        if _is_a(o, _NUMBER_FIELD):
+            from _sage_order import field_order
+            return field_order(o, self, operator.eq)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         rp = _sys.modules.get("_sage_rpoly")
@@ -1499,6 +1505,9 @@ class AlgebraicNumber:
         return _same_root(self._minpoly_coeffs(), self._ball, o._ball)
 
     def __ne__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, operator.ne)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -1555,8 +1564,8 @@ class AlgebraicNumber:
         if _inexact(o):
             return _parents.complex_order(self, o, None)
         if _is_a(o, _NUMBER_FIELD):
-            from _sage_nf import _real_order
-            if not _real_order(o._K):
+            from _sage_nf_more import _nf_real
+            if not _parents._has_embedding(o._K) or isinstance(self, AlgebraicReal) and not _nf_real(o._K):
                 return NotImplemented
         if _parents.is_exact_number(o):
             return self._cmp(o)

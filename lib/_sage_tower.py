@@ -361,7 +361,8 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
-        if self._ring._symbolic and isinstance(other, _TowerPolynomial) and other._ring is self._ring:
+        if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
+                not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
             return self._order(other, _parents._op.eq)
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
@@ -382,7 +383,8 @@ class _TowerPolynomial:
             return False
 
     def __ne__(self, other):
-        if self._ring._symbolic and isinstance(other, _TowerPolynomial) and other._ring is self._ring:
+        if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
+                not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
             return self._order(other, _parents._op.ne)
         if self._ring._symbolic and isinstance(other, _multi.MFraction):
             return _multi._frac_more()._symbolic_compared(other, self, True, True)
@@ -734,7 +736,7 @@ class _TowerPolynomial:
         """
         R = self._ring
         if R._symbolic:
-            raise NotImplementedError("factorization over the symbolic ring")
+            raise NotImplementedError("Cannot factor polynomials over the symbolic ring. Substitute exact values and change the coefficient ring first.")
         A = R._inner
         if not self:
             raise ArithmeticError("factorization of 0 is not defined")

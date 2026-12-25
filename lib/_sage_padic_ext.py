@@ -1959,7 +1959,6 @@ class Polynomial_padic:
         return r
 
     def _order(self, o, op):
-        # Equality up to precision supplies no certified order of coefficients.
         if o is None:
             return op(1, 0)
         try:
@@ -1969,8 +1968,7 @@ class Polynomial_padic:
             return incompatible(self, o, op)
         if pair is None:
             return NotImplemented
-        from _sage_order import refuse
-        refuse("p-adic polynomial order", self, o)
+        return _parents.polynomial_order(pair[0], pair[1], op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

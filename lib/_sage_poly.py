@@ -2286,6 +2286,8 @@ class Polynomial:
             sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
             (True, False, False, True, False)
         """
+        if type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic:
+            return self._order(other, _parents._op.eq)
         if self._ring._base is ZZ and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
             return self._order(other, _parents._op.eq)
         try:
@@ -2300,6 +2302,9 @@ class Polynomial:
         return self._c == o._c
 
     def __ne__(self, other):
+        if (type(other).__name__ == "RealIntervalElement" or
+                type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic):
+            return self._order(other, _parents._op.ne)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -3677,7 +3682,7 @@ def _latex_factorization(factors, unit=None, bare_unit=False):
     """
     parts = []
     for s, e in factors:
-        if " + " in s or " - " in s:
+        if " + " in s or " - " in s or not bare_unit and s.startswith("-"):
             s = "(%s)" % s
         parts.append(s if e == 1 else "%s^{%d}" % (s, e))
     if unit is not None:

@@ -1093,10 +1093,9 @@ class PolynomialInexact:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def factor(self):
-        """A nonzero constant is a unit. Approximate splitting is uncertified."""
-        if self.degree() == 0:
-            return _sa()._unit_factorization(self[0])
-        raise NotImplementedError("No certified rule for numerical factorization on %s" % self.parent())
+        """Split the represented polynomial, rounding the resulting coefficients."""
+        from _sage_order import split_polynomial
+        return split_polynomial(self, not self._ring._complex)
 
     def _order(self, other, op):
         return _parents.polynomial_order(self, other, op)

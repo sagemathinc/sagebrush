@@ -1112,8 +1112,12 @@ class ElementMethods:
             sage: a = QuadraticField(2, 'a').gen(); (1 - a).sign()
             -1
         """
-        if not _real_order(self._K):
-            raise NotImplementedError("No certified rule for sign on %s" % self._K)
+        K = self._K
+        if not self._is_rational():
+            if K._n == 2 and K._f[1] ** 2 < 4 * K._f[0]:
+                raise ValueError("a nonreal quadratic element has no sign")
+            if K._n != 2 and not _real_order(K):
+                raise TypeError("sign requires a chosen real embedding")
         return self._compare(0)
 
     def _order(self, other, op):
