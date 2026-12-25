@@ -37,6 +37,7 @@ import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifa
 import { renderHeader } from "./header";
 import { uiNext } from "./ui-flag";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { leftSaid } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
@@ -764,7 +765,7 @@ function panel(id: string) {
   if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.`)) return;
+  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}`)) return;
   d.close();
   await forgetIt(l.record);
   sync();

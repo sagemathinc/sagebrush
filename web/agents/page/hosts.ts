@@ -22,6 +22,7 @@ import { linkOf } from "./host-live";
 import { versionLine } from "./host-update";
 import { uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
+import { leftSaid } from "./kept-files";
 
 declare const __SB_RELAYS__: string[] | undefined;
 declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
@@ -98,6 +99,9 @@ function hostsList(d: HTMLDialogElement) {
     b.onclick = async () => {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
+      // (text typed in its files that isn't there yet would go too: asked first)
+      const left = leftSaid(id);
+      if (left && !confirm(`Forget ${h.name} in this browser?${left}`)) return;
       b.disabled = true; b.textContent = "Forgetting…";
       if (await forget(h)) hostsList(d);
     };
