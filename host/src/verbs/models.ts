@@ -1,7 +1,9 @@
 // The verbs of open models (P8): the person's clients add, change and remove the host's open models. Every call is from
 // a paired device of the person's (the transport checks that first); a peer host can't call these. A key comes in
 // once, over the host's encrypted channel, and never goes back out (models.ts).
-//   models.list {}                                                       -> {models: [view], strict}
+//   models.list {fresh?: id}                                             -> {models: [view], strict}
+//                                                                        (fresh: that one's key asked about first: what's
+//                                                                         left on it now, or after 8 s what was known)
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?, run?,
 //               readChats?, ghReads?}
 //                                                                        -> {model: view}
@@ -31,7 +33,7 @@ const idOf = (o: Record<string, unknown>) => {
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => (obj(raw), {}), handler: () => ({ models: d.models.list(), strict: d.strict() }) });
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { if (p.fresh) await d.models.refreshKey(p.fresh); return { models: d.models.list(), strict: d.strict() }; } });
   t.register({
     name: "models.add",
     params: (raw) => {
