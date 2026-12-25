@@ -7349,6 +7349,35 @@ async function keysOverPlainAway(how, aFirst) {
 }
 async function awayFirst() { for (const how of ["", "moved", "in Trash"]) await keysOverPlainAway(how, true); }
 async function awaySecond() { for (const how of ["", "moved", "in Trash"]) await keysOverPlainAway(how, false); }
+// A notebook whose contents document sync stopped, in the tab with the connection: every tab says so, one opened later too,
+// and when that tab closes, the next one says what its own document sync finds.
+async function stoppedEverywhere() {
+  const nm = names(), what = "a stopped notebook, in every tab", id = await account(), f = await sealedFixture(id);
+  localStorage.clear();
+  const first = await W.Workspace.open(nm), c0 = viewClient(first, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(first, c0), 15_000), `${what}: (synced here before)`);
+  await stop(c0);
+  const ns = nsOf(c0);
+  first.close();
+  const open = async (code) => {
+    const p = await pageOver(nm, f, 0), ds = (p.ds = new p.P.DocSync({ keys: { ...keys, account: f.provider.account } }));
+    if (code) ds["stop"]("n0", code);
+    p.o.setDocs(ds);
+    p.o.start();
+    return p;
+  };
+  const a = await open("plain_doc");
+  await a.turnOn(ns);
+  check(await until(() => a.status().state === "synced", 15_000), `${what}: (the first tab connected): ` + J(a.status()));
+  const b = await open(), said = async (p) => J([p.o.stoppedDocs(), p.o.stoppedOf("n0"), p.P.foot(p.status(), Date.now(), 0, await p.P.readNotebooks(p.o, async () => ({ ids: [], over: false })))]);
+  const has = (n, more) => new RegExp(`${n} notebooks? can't sync`).test(more);
+  check(await until(async () => has(1, await said(b)) && b.o.stoppedOf("n0")?.code === "plain_doc", 5000) && !b.ds.stopped.size, `${what}: a tab opened after says it, and why: ` + J([await said(a), await said(b)]));
+  a.ds["stop"]("n1", "invalid");
+  check(await until(async () => has(2, await said(b)) && has(2, await said(a)) && b.o.stoppedOf("n1")?.code === "invalid", 5000), `${what}: one more stopped: both say it, at once: ` + J([await said(a), await said(b)]));
+  a.close();
+  check(await until(async () => b.o.isHolder() && !has("\\d+", await said(b)), 15_000), `${what}: the first closed, the other has the connection: what its own finds: ` + (await said(b)));
+  b.close();
+}
 /** A page of its own over the browser's stored data: a frame with its own copy of every module, which closing takes away
  * as closing a tab does (its transactions under way aborted, its connection cut). It starts as the site's page does: what
  * an earlier sync left is looked at first, then the owner. `set(P)`, given its modules, before anything else. Every
@@ -9369,7 +9398,7 @@ const CASES = {
   largeRenamedTwice,
   sealedDocFrames,
   keysOverPlain, keysOverPlainTwo, keysOverPlainCut, keysOverPlainTrash, keysOverPlainTrashOff,
-  keysOverPlainUnsent, keysOverPlainEmpty, keysOverPlainTabs, awayFirst, awaySecond, keysOverPlainNoCopy, keysOverPlainOlder, closedBefore, closedAfter, closedMiddle,
+  keysOverPlainUnsent, keysOverPlainEmpty, keysOverPlainTabs, awayFirst, awaySecond, keysOverPlainNoCopy, keysOverPlainOlder, stoppedEverywhere, closedBefore, closedAfter, closedMiddle,
   closedLast,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,

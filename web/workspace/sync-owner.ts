@@ -77,6 +77,10 @@ export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: 
 export type StatusMsg = { t: "status"; ns: string; epoch: number; gen: number; rev: number; snapshot: Snapshot };
 type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
+/** The notebooks the holder's document sync stopped, each with why: said by itself, beside its status, which has no room. */
+type StoppedMsg = { t: "stopped"; ns: string; epoch: number; gen: number; docs: [id: string, code: string][] };
+/** …at most so many of them. */
+const STOPPED_MAX = 500;
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
 
@@ -306,13 +310,25 @@ export class SyncOwner {
    * welcome then connects it). */
   setDocs(docs: ClientOptions["docs"]) {
     this.opts = { ...this.opts, docs };
+    // (one stopped: said here, and by the holder in every tab)
+    if (docs) docs.onStop = () => { this.sayStopped(); this.changed(); };
     if (this.client) void this.stopClient().then(() => this.reconcile());
   }
-  /** The notebooks this page's document sync stopped (2c-3: they won't send until 2c-4), none if it has no document
-   * sync here (another tab's page holds it). */
-  stoppedDocs(): string[] {
-    const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
-    return s instanceof Map ? [...s.keys()] : [];
+  /** The notebooks document sync stopped (2c-3: they won't send until 2c-4), and why: this page's, or, while another tab's
+   * page holds the connection, that one's, as it says. */
+  private stoppedMap(): ReadonlyMap<string, { code: string }> {
+    if (!this.isHolder() && this.lockHeld) return this.elsewhere;
+    const s = (this.opts.docs as { stopped?: ReadonlyMap<string, { code: string }> } | undefined)?.stopped;
+    return s instanceof Map ? s : new Map();
+  }
+  stoppedDocs(): string[] { return [...this.stoppedMap().keys()]; }
+  /** Why notebook `id` is stopped, if it is. */
+  stoppedOf(id: string): { code: string } | null { return this.stoppedMap().get(id) ?? null; }
+  private elsewhere: ReadonlyMap<string, { code: string }> = new Map();
+  /** The holder's stopped notebooks, for the other tabs. */
+  private sayStopped() {
+    if (!this.isHolder() || !this.life) return;
+    this.post({ t: "stopped", ns: this.life.ns, epoch: this.life.epoch, gen: this.gen, docs: [...this.stoppedMap()].slice(0, STOPPED_MAX).map(([id, s]) => [id, s.code]) });
   }
   /** The notebooks kept off sync here (sync-kept.ts): nothing of theirs waits to be sent. */
   keptDocs(): Promise<string[]> { return keptNow(this.w); }
@@ -563,6 +579,7 @@ export class SyncOwner {
     if (!same) {
       this.limit = null;
       this.holder = null;
+      this.elsewhere = new Map();
     }
     this.life = d;
     this.openStatus();
@@ -697,7 +714,7 @@ export class SyncOwner {
     this.statNs = ns;
     if (!ns || typeof BroadcastChannel !== "function") return;
     this.statCh = new BroadcastChannel(`sagebrush-sync-status:${this.w.ws.name}:${ns}`);
-    this.statCh.onmessage = (ev) => this.heard(ev.data as StatusMsg | HolderMsg | AskMsg);
+    this.statCh.onmessage = (ev) => this.heard(ev.data as StatusMsg | HolderMsg | AskMsg | StoppedMsg);
   }
   private closeStatus() {
     if (this.slot) clearTimeout(this.slot);
@@ -706,7 +723,7 @@ export class SyncOwner {
     this.statCh = null;
     this.statNs = "";
   }
-  private post(m: StatusMsg | HolderMsg | AskMsg) {
+  private post(m: StatusMsg | HolderMsg | AskMsg | StoppedMsg) {
     try { this.statCh?.postMessage(m); } catch {}
   }
   /** (syncReady) The server's log read to its end for `token` by whichever tab holds the connection: this page's
@@ -724,7 +741,7 @@ export class SyncOwner {
   private ask() {
     if (this.life) this.post({ t: "status?", ns: this.life.ns, epoch: this.life.epoch });
   }
-  private heard(m: StatusMsg | HolderMsg | AskMsg) {
+  private heard(m: StatusMsg | HolderMsg | AskMsg | StoppedMsg) {
     const l = this.life;
     if (!l || !m || m.ns !== l.ns) return;
     // (another epoch: the durable state read again, rather than the message dropped for ever)
@@ -735,6 +752,13 @@ export class SyncOwner {
       if (typeof m.fresh === "string") this.client?.refresh(m.fresh);
       this.forced = true;
       this.publish(true);
+      this.sayStopped();
+      return;
+    }
+    if (m.t === "stopped") {
+      if (this.isHolder() || m.gen < (this.holder?.gen ?? 0) || !Array.isArray(m.docs)) return;
+      this.elsewhere = new Map(m.docs.slice(0, STOPPED_MAX).map(([id, code]) => [String(id), { code: String(code) }]));
+      this.changed();
       return;
     }
     // (a holder newer than this page's own token: this page holds no longer)
@@ -742,7 +766,8 @@ export class SyncOwner {
     if (m.t === "holder") {
       if (m.gen > (this.holder?.gen ?? 0) && m.gen !== this.gen) {
         this.holder = { gen: m.gen, rev: 0, snapshot: null };
-          this.ask();
+        this.elsewhere = new Map();
+        this.ask();
         void this.checkLock();
       }
       return;
@@ -777,6 +802,7 @@ export class SyncOwner {
     this.post({ t: "holder", ns: l.ns, epoch: l.epoch, gen });
     this.forced = true;
     this.publish(true);
+    this.sayStopped();
   }
   /** The holder's publication, through one slot: at most one message per STATUS_PUB.minGapMs, the newest snapshot
    * kept for a trailing slot; an equal snapshot is not sent again unless `forced` (a status? asked meanwhile). */

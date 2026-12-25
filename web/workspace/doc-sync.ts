@@ -70,6 +70,8 @@ export class DocSync {
   private pullsOf = "";
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
+  /** …told as one is (the sync owner's, for every tab) */
+  onStop?: () => void;
   /** what happened, for tests and the driver: acks, refusals, applied pages */
   readonly events: Record<string, unknown>[] = [];
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
@@ -173,6 +175,7 @@ export class DocSync {
     if (conn !== undefined && conn !== this.conn) return false;
     this.stopped.set(id, { code, detail: detail?.slice(0, 300), at: (this.opts.now ?? Date.now)() });
     this.events.push({ t: "stopped", doc: id, code, detail });
+    this.onStop?.();
     return false;
   }
   // (the notebooks whose synced history has started here)
