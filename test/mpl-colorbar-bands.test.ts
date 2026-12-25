@@ -37,3 +37,8 @@ for kw in ({"boundaries": [0, 1, 2]}, {}):
   const cells = "['black', 'none', 'none', 'black']\n['black', 'black', 'black', 'black']\n";
   assert.equal(execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8" }), cells + cells);
 });
+
+test("a colorbar's limits, scale, autoscaling and ticks after calls on its Axes are Matplotlib 3.11.1's", () => {
+  const got = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), join(TEST, "mpl_colorbar_limits_cases.py")], { encoding: "utf8" }).split("\n");
+  assert.deepEqual(got, readFileSync(join(TEST, "mpl_colorbar_limits_cases.out"), "utf8").split("\n"));
+});

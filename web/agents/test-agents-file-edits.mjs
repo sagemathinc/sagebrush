@@ -106,11 +106,12 @@ try {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
       writable: () => !T.ro, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files.keys()].map(entry) : []; },
-      async read(p) { const f = files.get(p); if (T.slowRead) await wait(T.slowRead); if (T.fail) throw new Error(T.fail); if (!f) throw missing(); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
+      async read(p) { const f = files.get(p); if (T.slowRead) await wait(T.slowRead); if (T.fail) throw new Error(T.fail); if (T.large === p) throw Object.assign(new Error("too large to open here (70 MB)"), { code: "too_large" }); if (!f) throw missing(); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
       async versions(ps) { if (T.fail) throw new Error(T.fail); return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { if (T.slowWrite) await wait(T.slowWrite); const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; T.writes++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return { ok: true, version: String(gen), sha256: await sha(bytes) }; },
       async create(p, bytes) { if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); T.creates++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p); },
       async rename(a, b) { const f = files.get(a); if (!f) throw missing(); files.delete(a); files.set(b, { b: f.b, v: ++gen }); tell(); return entry(b); },
+      ${o.parts ? "readInParts: async () => { throw new Error('not here'); }," : ""}
       async trash(p) { const e = entry(p); files.delete(p); tell(); return e; }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     });
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], say = () => { for (const f of [...R.watchers]) f(); };
@@ -555,6 +556,28 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
       await press("data.bin"); await until(`!!${shown}?.querySelector('.host-dl')`, 8000).catch(() => {});
       const s = await ev(`({ dl: !!${shown}?.querySelector('.host-dl'), edit: [...${shown}.querySelectorAll('.mode-toggle')].some((b) => !b.hidden && /Edit/.test(b.textContent)) })`);
       ok("FE-binary", s.dl && !s.edit, "bytes 0 1 2: Download, no ✎ Edit", s);
+    },
+    async large() {
+      const field = `!!${shown}?.querySelector('.lf-edit, .mb')`, reload = () => ev(`(() => { const b = ${shown}.querySelector('.place-reload'); b?.click(); return !!b && !b.hidden; })()`);
+      const now = () => ev(`({ said: /Too large to open here \\(70 MB\\)/.test(${shown}?.querySelector('.place-body')?.textContent ?? ""), download: [...${shown}?.querySelectorAll('.host-dl') ?? []].filter((b) => b.offsetParent).length, field: ${field}, held: (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })() })`);
+      const right = (s) => s.said && s.download === 1 && !s.field && !s.held;
+      for (const [id, name] of [["code", "rows.csv"], ["md", "a.md"]]) {
+        const p = `/${name}`;
+        await register({ ...FILES, [p]: "one\n" }, { parts: true }); await press(name); await until(`/one/.test(${shown}?.querySelector('.place-body')?.textContent ?? "")`, 10000);
+        await edit(); await until(field, 5000);
+        await T(`t.large = "${p}"; t.theirs("${p}", "more")`); await until(`/Too large/.test(${shown}.textContent)`, 5000).catch(() => {}); await sleep(200);
+        const a = await now(); ok(`FE-large-${id}`, right(a), `${name}, too large while it's edited: said, with Download, no field`, a);
+        const pressed = await reload(); await sleep(700);
+        const b = await now(); ok(`FE-large-${id}-reload`, pressed && right(b), "…then Reload: the same, no field whose text nothing keeps", b);
+        await T(`t.connect()`); await sleep(1000);
+        const c = await now(); ok(`FE-large-${id}-back`, right(c), "…then its place connected again: the same", c);
+        await T(`t.large = ""; t.theirs("${p}", "two\\n")`); await until(`/two/.test(${shown}?.querySelector('.place-body')?.textContent ?? "")`, 5000).catch(() => {});
+        const d = { ...(await now()), text: await ev(`${shown}?.querySelector('.place-body')?.textContent ?? ""`) }; ok(`FE-large-${id}-small`, !d.said && /two/.test(d.text), "…then small again: its text shown", d);
+      }
+      // (what it is now is no text, found out by Reload: shown as it is, no field over it)
+      await register({ ...FILES, "/rows.csv": "one\n" }); await press("rows.csv"); await edit(); await until(field, 5000);
+      await T(`t.theirs("/rows.csv", "\\0", true)`); await reload(); await sleep(1000);
+      const e = await ev(`({ field: ${field}, download: !!${shown}?.querySelector('.host-dl') })`); ok("FE-data-reload", !e.field && e.download, "text replaced by data, then Reload: shown as it is, no field", e);
     },
     async picture() {
       await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
