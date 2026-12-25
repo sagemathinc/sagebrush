@@ -110,7 +110,7 @@ export async function e2eStart({
     const kit = { sealOps: m.sealOps, sopsItem: m.sopsItem, envHashOf: m.envHashOf, verifyRow: m.verifyRow, PULL_START: m.PULL_START, SealedHalt: m.SealedHalt, sealFile: m.sealFile, openFile: m.openFile, sealedSize: m.sealedSize };
     // (this device's approvals of new browsers that reached their append before a reload: finished in the background)
     void keys.resumeEnrollments?.().catch(() => {});
-    return { kind: "sealed", e2e: { keys, kit }, recoveryUnconfirmed: keys.recoveryUnconfirmed };
+    return { kind: "sealed", e2e: { keys, kit, docCek: { mint: m.mintDocCek, unwrap: m.unwrapDocCek } }, recoveryUnconfirmed: keys.recoveryUnconfirmed };
   } catch (e) {
     const code = (e as { code?: string })?.code;
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
