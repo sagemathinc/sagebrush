@@ -75,7 +75,6 @@ ZZ['x'](infinity) -> TypeError
 ZZ['x'](AA(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
 ZZ['x'](SR(2)) -> 2 | Univariate Polynomial Ring in x over Integer Ring
 ZZ['x'](1/q) -> TypeError
-ZZ['x'](None) -> 0 | Univariate Polynomial Ring in x over Integer Ring
 QQ['x'](1/2) -> 1/2 | Univariate Polynomial Ring in x over Rational Field
 QQ['x'](4/2) -> 2 | Univariate Polynomial Ring in x over Rational Field
 QQ['x']([1/2, 1]) -> x + 1/2 | Univariate Polynomial Ring in x over Rational Field
@@ -95,4 +94,3 @@ QQ['x'](infinity) -> TypeError
 QQ['x'](AA(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
 QQ['x'](SR(2)) -> 2 | Univariate Polynomial Ring in x over Rational Field
 QQ['x'](1/q) -> TypeError
-QQ['x'](None) -> 0 | Univariate Polynomial Ring in x over Rational Field

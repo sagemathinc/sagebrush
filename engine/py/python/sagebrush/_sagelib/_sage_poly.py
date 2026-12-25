@@ -1254,6 +1254,9 @@ def _ring_coefficient(B, c):
     Sage, and TypeError where c has no value in B."""
     if type(c) is int:
         return c
+    if c is None:
+        # (0 in Sage; a fraction's operators pass None on when the two operands have no common parent)
+        raise TypeError("None is not a coefficient")
     if isinstance(c, _F):
         if B is ZZ and c.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
