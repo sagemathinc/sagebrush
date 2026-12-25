@@ -554,7 +554,7 @@ class RationalValueMethods:
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
         if self._K._n > 2:
-            return _algebraic(self).floor()
+            return _sa().AA(self).floor()
         if self._K._emb is None:
             # (u + v*a = (n + m*sqrt(D))/d, a the larger root of x^2 + p*x + q as in the order)
             q, p = _F(self._K._f[0]), _F(self._K._f[1])
@@ -867,6 +867,37 @@ class ElementMethods:
     # in the field, and float, int, round, abs, n, ... of it are 3's).  An
     # irrational one has them where its field's embedding is modelled
     # exactly: a quadratic field's order, absolute value and symbolic form.
+    def abs(self, prec=None, i=None):
+        """The absolute value at the i-th embedding into CC, to prec bits; by
+        default at the specified embedding (exact if it is real), or the first.
+        An element of an order has the same absolute value as in the field: Sage
+        reads a flag of the field from the order there, so its answer varies.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 5)
+            sage: (a + 1).abs(), (a + 1).abs(prec=80)
+            (2.44948974278318, 2.4494897427831780981973)
+            sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r)
+            sage: w.abs(), w.abs()^2 == (1 - r)^2, w.abs(prec=80)  # sagebrush only
+            (r - 1, True, 0.41421356237309504880169)
+            sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c)
+            sage: abs(v), abs(v)^3 == 3, v.abs()^3 == 3  # sagebrush only
+            (c, True, True)
+            sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs()  # sagebrush only
+            2.41421356237309
+        """
+        K = self._K
+        p = 53 if prec is None else prec
+        if i is None:
+            if prec is None and K._emb is not None and K._real_embedding():
+                return abs(self)
+            if K._emb is not None:
+                return abs(self.n(p))
+            i = 0
+        return abs(self.complex_embeddings(p)[i])
+
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
 

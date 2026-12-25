@@ -10,10 +10,10 @@
 // What the person does meanwhile is kept for the page: the words typed in the message box, the chat or button clicked.
 (() => {
   // (a browser that lets the site keep nothing throws at the very name: the page's modules get one that lasts as long as
-  //  the page)
+  //  the page, and says so: `onlyHere`)
   for (const name of ["localStorage", "sessionStorage"]) {
     try { void window[name].length; } catch {
-      const m = new Map(), s = { getItem: (k) => m.get(String(k)) ?? null, setItem: (k, v) => void m.set(String(k), String(v)), removeItem: (k) => void m.delete(String(k)), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
+      const m = new Map(), s = { getItem: (k) => m.get(String(k)) ?? null, setItem: (k, v) => void m.set(String(k), String(v)), removeItem: (k) => void m.delete(String(k)), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, onlyHere: true };
       try { Object.defineProperty(window, name, { value: s, configurable: true }); } catch {}
     }
   }
@@ -214,10 +214,24 @@
     fit();
     ed.scrollTop = ed.scrollHeight;
     $(".composer").classList.toggle("has-text", !!ta.value.trim());
-    ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); });
+    ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); unkept(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } });
     for (const t of ["compositionstart", "compositionend"]) ta.addEventListener(t, () => { F.composing = t === "compositionstart"; });
     if (!home && !cl.contains("board-on") && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+  // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
+  //  is full. The page's own from then on: page/drafts.ts)
+  const asks = (e) => { if (!F.over && !keep()) { e.preventDefault(); e.returnValue = ""; } };
+  function unkept() {
+    addEventListener("beforeunload", asks);
+    let n = $("#draft-unkept");
+    if (!localStorage.onlyHere || (!n && !ta.value.trim())) return;
+    if (!n) {
+      n = Object.assign(document.createElement("div"), { id: "draft-unkept", textContent: "This browser lets this site store nothing, so this text isn't kept. Closing or reloading the page loses it." });
+      n.setAttribute("role", "status"); n.style.cssText = "font-size:12px;color:var(--muted);margin-top:4px";
+      $("#editor").after(n);
+    }
+    n.hidden = !ta.value.trim();
   }
   const send = () => { if (ta.value.trim()) F.send = { chat: at, text: ta.value }; };
   // (a click on the chat list or one of the page's own buttons: the last one is done once the page can; what's typed from
@@ -249,8 +263,8 @@
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till
   //  it's known whose it is, and those for a new chat, under no chat's id)
   const me = Math.random().toString(36).slice(2);
-  addEventListener("pagehide", () => {
-    if (F.over) return;
+  /** The words typed, stored; false: some are nowhere but here. */
+  function keep() {
     const DRAFTS = "sagebrush-agents-drafts-v1", EARLY = "sb-host-early-v1", beside = [];
     try {
       for (const [id, text] of F.words) {
@@ -267,6 +281,8 @@
       }
       const l = json(EARLY), was = Array.isArray(l) ? l : [], all = [...was.filter((x) => x?.page !== me), ...beside];
       if (beside.length || all.length < was.length) localStorage.setItem(EARLY, JSON.stringify(all));
-    } catch {}
-  });
+      return !localStorage.onlyHere || ![...F.words.values()].some((x) => x.trim());
+    } catch { return false; }
+  }
+  addEventListener("pagehide", () => { if (!F.over) keep(); });
 })();
