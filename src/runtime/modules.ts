@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -29,6 +29,11 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
+  // Notebook import dependencies, including negative searches and sys.modules hits.
+  search?: (base: string, isPackage: boolean) => void;
+  cached?: (module: any, name?: string) => void;
+  // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
+  admit?: (name: string, file: string, source: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
@@ -199,6 +204,7 @@ export function importModule(name: string): any {
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
     // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; the hardening review's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
+    loader.cached?.(existing, name);
     return existing;
   }
   const dot = name.lastIndexOf(".");
@@ -516,7 +522,11 @@ export function importFrom(m: any, name: string): any {
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
-  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) {
+    // A previously imported child can already be bound on the package.
+    loader.cached?.(v);
+    return v;
+  }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
     const lv = lazyName(m[NS_LAZY], name);
@@ -771,7 +781,7 @@ newBuiltinModule("sys", (m) => {
     if (mro.includes(T.tuple)) {
       // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
       e.args = code;
-      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+      e.$code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
     }
     throw raiseExc(e);
   });
@@ -784,8 +794,8 @@ newBuiltinModule("sys", (m) => {
     if (!isType(t)) raise(T.TypeError, `_clear_type_descriptors() argument must be type, not ${typeName(t)}`);
     // (a builtin type, object's among them, as CPython's: immutable)
     if ((t as any).$heap !== true) raise(T.TypeError, "argument is immutable");
-    t.$dict.delete("__dict__");
-    t.$dict.delete("__weakref__");
+    classDelete(t, "__dict__");
+    classDelete(t, "__weakref__");
     // (and the __dict__ descriptor the class's __dict__ view shows for the first class giving a __dict__: types.ts)
     (t as any).$dictDescrCleared = true;
     bumpVersion(t);
@@ -2119,13 +2129,16 @@ export const cFunctions = new WeakMap<object, Set<number>>();
 // frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
 // Python function of functools, singledispatch's wrapper, whose frame CPython has)
 export const cHelperModules = new WeakSet<object>();
+// (the wrappers of Python functions that NumPy has no frame for, lib/numpy's _keeps_matrix: only their own frame is
+// skipped, not those of the function they call)
+export const wrapperFunctions = new WeakMap<object, Set<number>>();
 export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
-function standsForC(f: any, helpers = false): void {
+function standsForC(f: any, helpers = false, table = cFunctions): void {
   if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
   const ns = ownNamespace(f.$globals);
   if (helpers) cHelperModules.add(ns);
-  let lines = cFunctions.get(ns);
-  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  let lines = table.get(ns);
+  if (lines === undefined) table.set(ns, (lines = new Set()));
   lines.add(f.$line);
 }
 // (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
@@ -2269,9 +2282,11 @@ newBuiltinModule("_pyjs_types", (m) => {
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
   // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
-  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it;
+  // helpers=None: a wrapper, only its own frame skipped)
   m.stands_for_c = builtin((f: any, helpers: any = false) => {
-    standsForC(f, helpers === true);
+    if (helpers === null) standsForC(f, false, wrapperFunctions);
+    else standsForC(f, helpers === true);
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
@@ -2622,7 +2637,16 @@ newBuiltinModule("gc", (m) => {
 let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
 const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
-const at = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+const pathAt = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+// (a name that isn't UTF-8, its odd bytes as os.fsdecode's surrogates: the bytes themselves, which node would write as
+// U+FFFD, one file for all such names. A browser's names are strings)
+const ODD_NAME = /[\udc80-\udcff]/u;
+const at = (p: any): any => {
+  const q = pathAt(p);
+  if (typeof q !== "string" || !ODD_NAME.test(q) || typeof require("fs").seekFd === "function") return q;
+  const B = (globalThis as any).Buffer;
+  return B.concat(q.split(/([\udc80-\udcff]+)/u).map((t: string, i: number) => (i % 2 ? B.from([...t].map((c) => c.charCodeAt(0) - 0xdc00)) : B.from(t))));
+};
 
 // ------------------------------------------------------------------ confinement (`notebook run --confine`)
 // A run confined to its roots (an agent's Delegate task: its work folder and its run's temporary folder).  Every path
@@ -2711,13 +2735,13 @@ export function confinedPath(roots: string[], base: string, p: string): string {
   return inRoot(end) ? end : refuse(p);
 }
 // (open(F, M).write(S)'s native step, file-once.ts, opens the path _fs would)
-export const hostPath = (p: string): string => at(p);
+export const hostPath = (p: string): any => at(p);
 // (a path as this working directory resolves it: the importer's too,
 // compile.ts, so that sys.path's relative entries follow os.chdir)
-export const cwdPath = (p: string): string => at(p);
+export const cwdPath = (p: string): string => pathAt(p);
 function chdir(p: string) {
   try {
-    process.chdir(at(p));
+    process.chdir(pathAt(p));
     if (virtualCwd !== null) virtualCwd = process.cwd();
   } catch (e: any) {
     if (e?.code !== "ERR_WORKER_UNSUPPORTED_OPERATION") throw e;
@@ -2763,11 +2787,271 @@ export const oserr = (e: any, path: string): never => {
   throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, e.code === "ENOENT" ? "No such file or directory" : STRERROR[e.code] ?? String(e.message), path]));
 };
 
+// (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes at the
+// position, an O_APPEND descriptor's writes at the end, as the kernel puts them: os.open's, and open()'s of one of them)
+interface FdPos { pos: number; append: boolean }
+const cliPos = new Map<number, FdPos>();
+
+// open()'s files that can write (lib/_pyjs_open.py's FileIO): each holds a descriptor from its open to its close, or
+// until it is collected, as CPython's do, so a rename, a removal or a change of permissions leaves it its file (#14444).
+// A program that drops thousands of them before any is collected would run out of descriptors: past HELD_MAX, the one used
+// longest ago is closed while its path still names its file, and opened again at its next use
+interface HeldFile {
+  fd: number;
+  path: any;
+  flags: number;
+  key: [number, number, number] | null; // (device, inode, permissions; null for what isn't a regular file)
+  at: FdPos | null; // (null: a stream, no position)
+  seq: boolean; // (a descriptor another program or the host opened: its position is the kernel's until a seek)
+  lent: boolean;
+  owner: WeakRef<any>;
+  own: boolean; // (collected unclosed, it closes its descriptor: false with closefd=False, and once that is closed)
+}
+// (below the 1024 a system usually gives a program; Node raises its own to the most allowed)
+const HELD_MAX = 800;
+const heldFiles = new Map<number, HeldFile>();
+const heldOpen = new Set<number>(); // (the handles with a descriptor that may be closed and opened again, by last use)
+let nextHeld = 1;
+const heldLent = new Set<HeldFile>(); // (the files on a descriptor the program gave)
+// (nothing is raised here, between cells: no code asked for it)
+const heldGone = new FinalizationRegistry<number>((h) => { try { letGo(h, heldFiles.get(h)?.own ?? false); } catch {} });
+// (descriptor fd is closed: a file still on it closes nothing when it is collected, as the number may be another file's by
+// then)
+function fdGone(fd: number): void {
+  for (const f of heldLent) if (f.fd === fd) f.own = false;
+}
+function letGo(h: number, close: boolean): any {
+  const f = heldFiles.get(h);
+  heldFiles.delete(h);
+  heldOpen.delete(h);
+  if (f !== undefined) heldLent.delete(f);
+  if (f === undefined || f.fd < 0 || (f.lent && !close)) return null;
+  if (f.lent) fdGone(f.fd);
+  cliPos.delete(f.fd);
+  checkedFds.delete(f.fd);
+  require("fs").closeSync(f.fd);
+  return null;
+}
+// (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
+// come to name another file or none)
+let heldWaiting: any = null;
+function lendDescriptors(most: number): void {
+  const fs = require("fs");
+  for (const h of heldOpen) {
+    if (heldOpen.size <= most) return;
+    const f = heldFiles.get(h)!;
+    heldOpen.delete(h);
+    let st: any;
+    try {
+      const o = f.owner.deref();
+      if (o !== undefined && heldWaiting !== null) callObj(heldWaiting, [o]);
+      st = fs.statSync(f.path);
+    } catch { continue; } // (no name for it now, or its bytes can't be written: kept open)
+    if (st.dev !== f.key![0] || st.ino !== f.key![1] || st.mode !== f.key![2]) continue;
+    fs.closeSync(f.fd);
+    f.fd = -1;
+  }
+}
+function openHeld(path: any, flags: number): number {
+  const fs = require("fs");
+  if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1);
+  try {
+    return fs.openSync(path, flags, 0o666);
+  } catch (e: any) {
+    if ((e?.code !== "EMFILE" && e?.code !== "ENFILE") || heldOpen.size === 0) throw e;
+    lendDescriptors(heldOpen.size >> 1);
+    return fs.openSync(path, flags, 0o666);
+  }
+}
+function heldFile(h: any): HeldFile {
+  const n = Number(h), f = heldFiles.get(n);
+  if (f === undefined) throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+  if (f.fd < 0) {
+    const fs = require("fs"), c = fs.constants;
+    const fd = openHeld(f.path, f.flags & ~(c.O_CREAT | c.O_EXCL | c.O_TRUNC));
+    const st = fs.fstatSync(fd);
+    if (st.dev !== f.key![0] || st.ino !== f.key![1]) {
+      fs.closeSync(fd);
+      throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+    }
+    f.fd = fd;
+    heldOpen.add(n);
+  } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n);
+  return f;
+}
+// (a failed read or write of an open file: no name in it, as CPython's)
+const fderr = (e: any): never => {
+  if (e?.$cls !== undefined) throw e;
+  if (e?.memory) raise(T.MemoryError);
+  if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0]]));
+  if (e?.code === undefined || e.errno === undefined) throw e;
+  throw markRaised(callObj(e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : T.OSError, [-e.errno, STRERROR[e.code] ?? String(e.message)]));
+};
+
 newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
+  const shim = typeof fs.seekFd === "function";
+  // (the file a path names, (device, inode), or None)
+  fn(m, "ident", (path: any) => {
+    try {
+      const st = fs.statSync(at(typeof path === "string" ? path : unbox(path)));
+      return tuple([st.dev, st.ino]);
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      return null;
+    }
+  });
+  // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
+  fn(m, "utf8_size", (s: string) => {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) continue;
+      if (c < 0x800) n += 1;
+      else if (c < 0xd800 || c > 0xdfff) n += 2;
+      else if (c < 0xdc00 && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) (n += 2), i++;
+      else return -1;
+    }
+    return n;
+  });
+  const op = (name: string, f: (h: HeldFile, ...a: any[]) => any) =>
+    fn(m, name, (h: any, ...a: any[]) => {
+      try {
+        return f(heldFile(h), ...a);
+      } catch (e: any) {
+        return fderr(e);
+      }
+    });
+  // (file opened as mode says, owner the Python file that has it, own whether it closes a descriptor given to it: its handle, whether it seeks, whether it is a terminal,
+  // and its (device, inode), None for what isn't a regular file)
+  fn(m, "hold", (file: any, mode: string, owner: any, own: any) => {
+    if (isinstance(file, T.str)) file = unbox(file);
+    const lent = typeof file !== "string";
+    try {
+      const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
+      // (the browser's takes Linux's numbers)
+      const c = shim ? { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
+      const flags = (up ? c.O_RDWR : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
+      const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
+      // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
+      // refuse. A browser's has no links)
+      const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
+      if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+      // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
+      // here, as CPython's open is, not at a write that a dropped file never makes)
+      if (shim && !lent && (k === "a" || k === "r") && fs.existsSync(path)) fs.accessSync(path, 2);
+      // (opened to update and not there: what the notebook waits for, as a read of a missing file is, fs.ts's readData)
+      if (shim && !lent && k === "r" && !fs.existsSync(path)) fs.existsRead(path);
+      const fd: number = lent ? p : openHeld(path, flags);
+      if (shim && !lent) fs.holdFd(fd);
+      let st: any = null;
+      try { st = fs.fstatSync(fd); } catch (e: any) {
+        if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
+      }
+      const file1 = st !== null && st.isFile(), chr = st !== null && !!st.isCharacterDevice?.();
+      const tty = chr && isatty(fd);
+      const known = lent ? cliPos.get(fd) : undefined;
+      const h = nextHeld++;
+      heldFiles.set(h, {
+        fd, path, flags, lent, owner: new WeakRef(owner), own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
+        at: file1 || (chr && !tty) ? known ?? { pos: k === "a" || (lent && !shim) ? st.size : 0, append: k === "a" } : null,
+      });
+      if (file1 && !lent && !shim) heldOpen.add(h);
+      heldGone.register(owner, h, owner);
+      const f = heldFiles.get(h)!;
+      if (lent) heldLent.add(f);
+      if (shim && f.at !== null && k === "a") fs.seekFd(fd, 0, 2);
+      return tuple([h, f.at !== null, tty, file1 ? tuple([st.dev, st.ino]) : null]);
+    } catch (e: any) {
+      return lent ? fderr(e) : oserr(e, file);
+    }
+  });
+  fn(m, "on_put_away", (f: any) => {
+    heldWaiting = f;
+    return null;
+  });
+  fn(m, "unhold", (h: any, close: any) => {
+    try {
+      return letGo(Number(h), O.truth(close));
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (all of b at pos, or at the file's position; how much was written: less than all only when the rest failed)
+  const put = (f: HeldFile, b: Uint8Array, pos: number | null): number => {
+    let k = 0;
+    while (k < b.length) {
+      try {
+        const n = fs.writeSync(f.fd, b, k, b.length - k, pos === null ? null : pos + k);
+        if (!(n > 0)) throw Object.assign(new Error("EIO"), { code: "EIO", errno: -5 });
+        k += n;
+      } catch (e: any) {
+        // (a pipe or a terminal that is full, its descriptor non-blocking: waited for, as a blocking one is)
+        if (e?.code === "EAGAIN" && f.at === null) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+        else if (k > 0) return k;
+        else throw e;
+      }
+    }
+    return k;
+  };
+  op("hwrite", (f, data: any) => {
+    const b = O.bufferOf(data)!, c = f.at;
+    // (no bytes: an appender's position stays too)
+    if (b.length === 0) return 0;
+    if (shim) return fs.writeSync(f.fd, b), b.length;
+    const n = put(f, b, c === null || c.append || f.seq ? null : c.pos);
+    if (c !== null) c.pos = c.append ? fs.fstatSync(f.fd).size : f.key === null ? 0 : c.pos + n;
+    return n;
+  });
+  // (data at pos, the file's position as it was)
+  op("hput", (f, data: any, pos: any) => {
+    const b = O.bufferOf(data)!, o = Number(pos);
+    if (shim) {
+      const was = fs.seekFd(f.fd, 0, 1);
+      fs.seekFd(f.fd, o, 0);
+      try { fs.writeSync(f.fd, b); } finally { fs.seekFd(f.fd, was, 0); }
+    } else put(f, b, o);
+    return null;
+  });
+  // (at most n bytes from the position, -1: all that are left)
+  op("hread", (f, n: any) => {
+    const c = f.at, size = fs.fstatSync(f.fd).size, want = Number(n);
+    const pos = shim ? fs.seekFd(f.fd, 0, 1) : c === null ? 0 : c.pos;
+    // (a file of size 0 may still have bytes, as /proc's do)
+    const most = want < 0 || want > size - pos ? Math.max(size - pos, want < 0 ? 4096 : Math.min(want, 4096)) : want;
+    if (shim) return new PyBytes(fs.readFd(f.fd, most));
+    const buf = new Uint8Array(most);
+    const got = fs.readSync(f.fd, buf, 0, most, c === null || f.seq ? null : c.pos);
+    if (c !== null && f.key !== null) c.pos += got;
+    return new PyBytes(got === most ? buf : buf.slice(0, got));
+  });
+  op("hseek", (f, off: any, whence: any) => {
+    if (f.at === null) throw Object.assign(new Error("ESPIPE"), { code: "ESPIPE", errno: -29 });
+    const o = Number(off), w = Number(whence), c = f.at;
+    if (shim) return fs.seekFd(f.fd, o, w);
+    if (f.key === null) return 0; // (a device, always at 0)
+    if (w === 1 && o === 0) return c.pos;
+    const to = o + (w === 0 ? 0 : w === 1 ? c.pos : fs.fstatSync(f.fd).size);
+    if (to < 0 || !Number.isSafeInteger(to)) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    f.seq = false;
+    return (c.pos = to);
+  });
+  op("htruncate", (f, size: any) => {
+    const n = Number(size);
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    fs.ftruncateSync(f.fd, n);
+    return null;
+  });
+  // (what tells that the file has been written since: its size and time of change. now: as the page has it, in a
+  // workspace)
+  op("stamp", (f, now: any = false) => {
+    if (shim) return fs.stampFd(f.fd, O.truth(now));
+    const st = fs.fstatSync(f.fd, { bigint: true });
+    return `${st.size}:${st.mtimeNs}`;
+  });
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2855,7 +3139,10 @@ newBuiltinModule("_fs", (m) => {
       if (k > 0 && !O.truth(close)) lentFds.set(f, k);
       else lentFds.delete(f);
     }
-    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    if (O.truth(close)) {
+      fdGone(f);
+      try { fs.closeSync(f); } catch {}
+    }
     return null;
   });
   fn(m, "write", (path: string, data: any, append: any) => {
@@ -2868,6 +3155,12 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
+  // (importlib.reload's source, about to run in a module's namespace: as an import's, loader.admit may refuse it. Its
+  // bytes are read as an import reads them, so both name a source alike)
+  fn(m, "admit_module", (name: any, path: any, source: PyBytes) => {
+    loader.admit?.(String(name), require("path").resolve(String(at(path))), readSource(source.a.subarray(0, source.n), path, "string"));
+    return null;
+  });
   // Denied by a sandbox counts as absent, as os.path.exists does for EACCES.
   const quiet = (f: () => boolean) => {
     try {
@@ -2878,7 +3171,7 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2889,7 +3182,7 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.existsSync(at(path)) && fs.statSync(at(path)).isDirectory()));
+  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a
@@ -3030,19 +3323,20 @@ newBuiltinModule("posix", (m) => {
 newBuiltinModule("os", (m) => {
   const fs = require("fs");
   const nodeOs = require("os");
-  const oserr = (e: any, path: any): never => {
+  // (to: the second path, os.rename's and os.replace's, "'a' -> 'b'")
+  const oserr = (e: any, path: any, to?: any): never => {
     // (an exception the file system raised as Python's own, a Stop's KeyboardInterrupt in a Terminal command: as it is)
     if (e?.$cls !== undefined) throw e;
     if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
     const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EEXIST" ? T.FileExistsError : e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
-    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path]));
+    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
   };
   const wrap = (name: string, f: (...a: any[]) => any) =>
     fn(m, name, (...a: any[]) => {
       try {
         return f(...a);
       } catch (e: any) {
-        if (e && e.code && e.errno !== undefined) return oserr(e, a[0]);
+        if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined);
         throw e;
       }
     });
@@ -3178,9 +3472,6 @@ newBuiltinModule("os", (m) => {
     if (i > 9223372036854775807n || i < -9223372036854775808n) raise(T.OverflowError, `Python int too large to convert to C ${c}`);
     return i;
   };
-  // (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes
-  // at the position, an O_APPEND descriptor's writes at the end, as the kernel puts them)
-  const cliPos = new Map<number, { pos: number; append: boolean }>();
   wrap("open", (p: any, flags: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), fl = cInt(flags), md = cInt(mode);
@@ -3201,6 +3492,7 @@ newBuiltinModule("os", (m) => {
   fn(m, "close", (fd: any) => fdCall(() => {
     const n = cInt(fd);
     fs.closeSync(fdOpen(n));
+    fdGone(n);
     cliPos.delete(n);
     checkedFds.delete(n);
     return null;

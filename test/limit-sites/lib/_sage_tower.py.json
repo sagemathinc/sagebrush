@@ -1,4 +1,8 @@
 {
+ "lib/_sage_tower.py :: _TowerPolynomial.__call__ :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_tower.py :: _TowerPolynomial._divide :: raise NotImplementedError(\"exact division over %r\" % self.base_ring()) #0": {
   "class": "coverage",
   "owner": "Sage polynomials",
