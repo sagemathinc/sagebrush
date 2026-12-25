@@ -25,6 +25,7 @@ import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
 import { copyPath } from "../../workspace/copy-name";
+import { lf, withEnds } from "../../workspace/line-ends";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
@@ -78,14 +79,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
-  // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for \r\n. `drawn`: the
-  //  file's text as this one gives it, so one that's untouched is never taken for an edit; `asFile`: an edited text with
-  //  the file's own line ends)
+  // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for
+  //  its other line ends. `drawn`: the file's text as this one gives it, so one that's untouched is never taken for an edit;
+  //  `asFile`: an edited text with the file's own line ends, each that wasn't changed as it is there)
   let drawn: string | null = null, asFile = (t: string) => t;
   const drew = () => {
-    const t = savedText ?? "", d = (drawn = latest()), end = t.startsWith(d) ? t.slice(d.length) : "";
-    const crlf = !end && t !== d && t.replace(/\r\n/g, "\n") === d && !/(^|[^\r])\n/.test(t);
-    asFile = crlf ? (x) => x.replace(/\r?\n/g, "\r\n") : /^(\r?\n)+$/.test(end) ? (x) => (/\n$/.test(x) ? x : x + end) : (x) => x;
+    const t = lf(savedText ?? ""), d = lf((drawn = latest())), rest = t.startsWith(d) ? t.slice(d.length) : "", end = /^\n+$/.test(rest) ? rest : "";
+    asFile = (x) => withEnds(savedText ?? "", lf(x) + (/\n$/.test(x) ? "" : end));
   };
   /** The text as the file would have it: the file's own where nothing was edited. */
   const value = () => { const t = latest(); return t === drawn && savedText !== null ? savedText : asFile(t); };

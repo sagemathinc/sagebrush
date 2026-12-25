@@ -5,6 +5,7 @@
 import { Model } from "./model.ts";
 import { inline, type Block } from "./parse.ts";
 import { colours } from "./colour.ts";
+import { withEnds } from "../workspace/line-ends.ts";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), ZW = "\u200b", FOLD = 20;
 const h = (tag: string, cls?: string, ...kids: any[]): any => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -88,7 +89,8 @@ export class Editor {
   stats: { last: number; max: number; n: number; drawn: number }; log: any[];
   focused = false;
   ta: HTMLTextAreaElement | null = null; hl: any = null; w: HTMLElement | null = null; // (the source view)
-  was: { v?: string; T?: string; crlf: boolean } | null = null;
+  was: { v?: string; T?: string; all: string | null } | null = null; // (the text as it came, where its line ends aren't all \n; `all`: what each of them is, if they're alike)
+  ended: { w: any; T: string; v: string } | null = null;
   comp: { a: number; f: number; pend: any } | null = null; // (an input method at work)
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
@@ -124,9 +126,16 @@ export class Editor {
   }
 
   /* ---- the text, from outside ---- */
-  // (inside, a line ends with \n. A text that came with other ends is given back as it came until it is changed, and then
-  // with the end most of its lines had)
-  get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
+  // (inside, a line ends with \n. A text that came with other ends is given back with them: each line that wasn't changed
+  // with its own, a new one with the end most of the others have)
+  get value() {
+    const { T } = this.m, w = this.was;
+    if (!w) return T;
+    if (T === w.T) return w.v!;
+    if (w.all) return T.replaceAll("\n", w.all);
+    if (this.ended?.w !== w || this.ended.T !== T) this.ended = { w, T, v: withEnds(w.v!, T) };
+    return this.ended.v;
+  }
   set value(v) {
     if (v === this.value) this.later = null; // (nothing changes: what is being composed goes on)
     else { this.stop(); this.whole("set", v); }
@@ -147,12 +156,12 @@ export class Editor {
     const at = (p) => (!stay ? T.length : p < s || (p === s && !(s === x && p === lo && lo < hi)) ? p : p >= x ? p + y - x : y);
     if (!stay) this.spots.clear();
     this.edit(kind, (m) => { m.T = T; m.a = at(m.a); m.f = at(m.f); m.pend = m.slot = m.born = m.rule = null; }, stay);
-    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.all ? { all: w.all } : w); // (its line ends come back with it)
   }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
-    const T = v.replace(/\r\n?/g, "\n"), n = v.split("\r\n").length - 1;
-    this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
+    const T = v.replace(/\r\n?/g, "\n");
+    this.was = { v, T, all: ["\r\n", "\r"].find((e) => T.replaceAll("\n", e) === v) ?? null };
     return T;
   }
   load(v: string) { this.stop(); this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
