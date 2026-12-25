@@ -5730,7 +5730,7 @@ class Axes:
         # (an alpha given replaces the color's own, which set_alpha(None)
         # brings back, as a plot line's)
         given = o["color"] or "#1f77b4"
-        p = AxLine(float(v), vertical, (float(lo), float(hi)), color=given if o["alpha"] is None else _opaque(given),
+        p = AxLine(float(v), vertical, (float(lo), float(hi)), ends="square", color=given if o["alpha"] is None else _opaque(given),
                    color_given=given, linestyle=o["linestyle"], thickness=o["linewidth"] * PT, alpha=o["alpha"], label=o["label"],
                    label_given=o["label_given"],
                    hidden=not o["visible"])
