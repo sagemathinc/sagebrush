@@ -111,7 +111,7 @@ try {
       async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.b = bytes.slice(); f.v = ++gen; window.__testLoc.writes++; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.b) }; },
-      async create(p, bytes) { if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p, files.get(p)); },
+      async create(p, bytes) { if (window.__slow) await new Promise((r) => setTimeout(r, window.__slow)); if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p, files.get(p)); },
       async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     };
     window.__testLoc = { files, writes: 0, text: (p) => new TextDecoder().decode(files.get(p).b), theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); } };
@@ -433,6 +433,16 @@ try {
   await press(toggle);
   ok("FV-md-paste-read", await until(`[...${shown}.querySelectorAll('.place-view img')].filter((i) => i.naturalWidth === 8).length >= 2`, 5000).catch(() => false), "…and read: both pictures are there");
   await press(toggle); await until(`!!${shown}.querySelector('.me')`, 5000).catch(() => {});
+  // (View pressed while a picture is still being saved: it comes once that's in the text. The editor gone meanwhile, by a
+  //  reload of the file: said, as the picture is in no text)
+  const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
+  await slow(1200); await put("late.png", PNG, "image/png"); await sleep(300); await press(toggle); await sleep(200);
+  const midway = await ev(`!!${shown}.querySelector('.me')`), came = await until(`!${shown}.querySelector('.me') && /late\\.png/.test(window.__testLoc.text("/words.md"))`, 6000).catch(() => false);
+  ok("FV-md-paste-view", midway && came && await until(`[...${shown}.querySelectorAll('.place-view img')].filter((i) => i.naturalWidth === 8).length >= 3`, 5000).catch(() => false), "View pressed while a picture is being saved: read, with the picture, once it's in the text", { midway, came, text: (await text()).slice(-120) });
+  await press(toggle); await until(`!!${shown}.querySelector('.me-c')`, 5000).catch(() => {}); const with3 = await text();
+  await put("lost.png", PNG, "image/png"); await sleep(300); await press(`${shown}.querySelector('.place-reload')`);
+  ok("FV-md-paste-late", await until(`/Saved beside words\\.md, but not put in its text: .*lost\\.png/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`, 6000).catch(() => false) && (await text()) === with3, "…its editor gone meanwhile: said, with what to put in the text", await ev(`document.querySelector("#toast")?.textContent`));
+  await slow(0); await until(`!!${shown}.querySelector('.me')`, 5000).catch(() => {});
   await press(toggle);
   ok("FV-md-view", (await ev(`!${shown}.querySelector('.me') && !!${shown}.querySelector('.place-view') && ${shown}.querySelector('.md-format').hidden && ${plain}.hidden`)), "View: read again");
 
@@ -447,7 +457,7 @@ try {
   ok("FV-md-browser", own.read && /Edit/.test(own.edit ?? "") && (await ev(file)) === "# My Own\n\nWords.\n", "This browser's Markdown file: read, ✎ Edit, and written in, as any other place's", { own, file: await ev(file) });
 
   // (its links: one to a file beside it opens that file, one to a heading goes there; the page itself stays)
-  await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), t = (s) => new TextEncoder().encode(s); await l.createByPerson("/Links.md", t("# Links\\n\\n[mine](Own.md) and [down](#far-down) and [gone](Gone.md)\\n\\n" + "Words.\\n\\n".repeat(80) + "## Far, down\\n\\nEnd.\\n")); return true; })()`);
+  await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), t = (s) => new TextEncoder().encode(s); await l.createByPerson("/Links.md", t("# Links\\n\\n[mine](Own.md) and [down](#far-down) and [gone](Gone.md) and [up](../other.md)\\n\\n" + "Words.\\n\\n".repeat(80) + "## Far, down\\n\\nEnd.\\n")); return true; })()`);
   await until(`!!${row("Links.md", "browser")}`, 10000); await press(row("Links.md", "browser"));
   const name = `${shown}?.querySelector('.place-name')?.textContent`, linkTo = (t) => press(`[...${shown}.querySelectorAll('.place-view a')].find((a) => a.textContent === ${JSON.stringify(t)})`);
   await until(`${name} === "Links.md" && !!${shown}.querySelector('.place-view a')`, 5000); await ev(`(window.__same = 1, true)`);
@@ -455,6 +465,8 @@ try {
   ok("FV-md-link-heading", await ev(`(() => { const h = ${shown}.querySelector('.place-view h2').getBoundingClientRect(), b = ${shown}.querySelector('.file-body').getBoundingClientRect(); return !location.hash && h.top >= b.top - 1 && h.top < b.bottom; })()`), "a link to a heading of the file: there");
   await linkTo("gone"); await sleep(300);
   ok("FV-md-link-gone", await ev(`${name} === "Links.md" && /isn't there/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`), "…to a file that isn't there: said", await ev(`document.querySelector("#toast")?.textContent`));
+  await linkTo("up"); await sleep(400);
+  ok("FV-md-link-up", await ev(`window.__same === 1 && ${name} === "Links.md" && /Can't open \\.\\.\\/other\\.md/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`), "…to one above the place's folder: said, and the page stays", await ev(`[location.href, document.querySelector("#toast")?.textContent]`));
   await linkTo("mine");
   ok("FV-md-link", (await until(`${name} === "Own.md"`, 5000).catch(() => false)) && await ev(`window.__same === 1`), "…to a file beside it: that file, in the same page", await ev(name));
 

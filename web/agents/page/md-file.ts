@@ -8,7 +8,7 @@ import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
 import { openAddress } from "./addresses";
 import { toast } from "./dom";
-import { besideFile } from "./pictures";
+import { besideFile, elsewhere } from "./pictures";
 import { md, typeset } from "./render";
 import { uiNext } from "./ui-flag";
 
@@ -20,6 +20,8 @@ export type MdFile = {
   follow(t: string): void;
   /** a picture of it has come */
   refresh(): void;
+  /** done once the pictures on their way to its place are in the text; null: none is (none: the plain editor, which takes none) */
+  added?(): Promise<void> | null;
   /** written in, from its start, or from what's at the top of `box`, scrolled, so nothing moves */
   focus(box: HTMLElement): void;
   /** in its place on the page: its Markdown itself is shown, if that's how the person has it */
@@ -39,7 +41,7 @@ export function mdComing(): Promise<void> | null {
 }
 
 /** The file's pictures (pictures.ts picturesOf). */
-export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null> };
+export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null>; late(md: string): void };
 export function mdFile(text: string, o: { label: string; scroller: HTMLElement; pictures: MdPictures; changed(t: string): void; turned(): void }): MdFile {
   if (editors && !matchMedia("(pointer: coarse)").matches) return editors.openFile(text, { ...o, typeset });
   // (the plain editor leaves out the blank lines around the text, and a line's end typed at the end is the text's last one
@@ -76,13 +78,20 @@ export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined,
     const a = (e.target as Element).closest?.("a[href]"), href = a?.getAttribute("href") ?? "", l = loc();
     if (!a || (a.closest(".me, .mb-edit") && !e.ctrlKey && !e.metaKey)) return;
     const hash = /^#(.*)/.exec(href)?.[1], to = hash === undefined ? besideFile(path, href) : null;
-    if (hash === undefined && to === null) return;
+    if (hash === undefined && elsewhere(href)) return;
     e.preventDefault(); e.stopPropagation();
     const slug = (s: string) => s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
     if (hash !== undefined) { let h = hash; try { h = decodeURIComponent(hash); } catch {} [...box.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((x) => slug(x.textContent ?? "") === h.toLowerCase())?.scrollIntoView({ block: "start" }); return; }
-    const at = l && addressOf(l, to!);
-    if (at) void openAddress(at); else toast(`Can't open ${to}`, 4000);
+    // (above the place's top folder: no file of it, and never the site's page of that name)
+    const at = l && to !== null && addressOf(l, to);
+    if (at) void openAddress(at); else toast(`Can't open ${to ?? href}`, 4000);
   }, true);
+}
+/** ✎ Edit or View pressed (`turn`) while `ed` is written in: at once, or, a picture pasted a moment ago still being saved,
+ *  once that's in the text. */
+export function turned(ed: () => MdFile | null, turn: () => void) {
+  const f = ed(), wait = f?.added?.();
+  if (wait) void wait.then(() => { if (ed() === f) turn(); }); else turn();
 }
 /** `el` in `box`, which scrolls it, in place of what was there (`was`: its editor, which is let go); `f`: the editor it is
  *  of, written in if `focus`: what is read stays where it is. */

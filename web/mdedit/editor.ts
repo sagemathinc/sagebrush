@@ -42,6 +42,8 @@ export interface Options {
    *  though one types on meanwhile; null, or an error: nothing (the page says why). `width`: how wide a copied piece of
    *  the screen was there, if not as many pixels as it has. While it takes its time: `editor.adding` */
   addFile?(blob: Blob, about: { language?: string; width?: number; batch?: Batch }): string | null | Promise<string | null>;
+  /** `addFile` gave `md` once the editor was gone: it's in no text */
+  late?(md: string): void;
   /** files pasted or dropped, `n` at once, before anything of them is read: what `addFile` is given with each; null: not
    *  taken (the page says why) */
   batch?(n: number): Batch | null;
@@ -435,11 +437,13 @@ export class Editor {
     try { md = (await this.o.addFile(blob, about)) ?? null; } catch {}
     clearTimeout(slow);
     this.adding--;
-    if (this.gone.signal.aborted) return null;
+    if (this.gone.signal.aborted) { if (md) this.o.late?.(md); return null; }
     if (this.row) say();
     while (this.comp) await new Promise((r) => setTimeout(r, 50)); // (never into an input method's work)
     return md;
   }
+  /** Done once every file on its way is in the text (or isn't coming); null: none is. */
+  added(): Promise<void> | null { return this.spots.size ? (async () => { while (this.spots.size) await new Promise((r) => setTimeout(r, 30)); })() : null; }
   // where a file will go: in place of what is selected, if that is still so once the file is there
   spot() { const s = { p: this.m.lo, s: this.m.lo, e: this.m.hi, T: this.m.T }; this.spots.add(s); return s; }
   // Markdown at a place marked earlier; the caret stays where it is now, or goes after it if it is still there

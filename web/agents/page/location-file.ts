@@ -26,7 +26,7 @@ import { hooks } from "./hooks";
 import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { fileLinks, inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
@@ -529,7 +529,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
     else { drawView(doc.text()); inPlace(box, view, was); }
   }
-  toggle.onclick = () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); };
+  toggle.onclick = () => { if (!closing) turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); }); };
   // (Reload: read again from where it is; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
   head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; void doc.reload().then(() => { if (mode === "edit") show(); }); };

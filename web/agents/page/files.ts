@@ -10,7 +10,7 @@ import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { fileLinks, inPlace, mdButtons, mdComing, mdFile, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts, type Host } from "./pane";
@@ -198,13 +198,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus); });
         };
         toggle.hidden = false;
-        toggle.onclick = () => {
+        toggle.onclick = () => turned(() => ed, () => {
           if (guard !== "open") return;
           text = latest();
           mode = mode === "edit" ? "view" : "edit";
           if (key) rememberMode(key, mode);
           show(true);
-        };
+        });
         latest = () => ed?.value ?? text;
         draw = (t) => { if (ed) ed.follow(t); else show(); };
         destroyEditor = () => { ed?.destroy(); pictures.end(); };

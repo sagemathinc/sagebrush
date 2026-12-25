@@ -62,9 +62,11 @@ export function load(chat: string, src: string): Promise<boolean> {
   return p;
 }
 
+/** Whether `src` names something that is no file here: another site, a mail address. */
+export const elsewhere = (src: string) => /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
 /** The path that `src`, an address in the file at `path`, names in the same place; null: it isn't one of that place's. */
 export function besideFile(path: string, src: string): string | null {
-  if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return null;
+  if (elsewhere(src)) return null;
   let p = src.split(/[?#]/)[0];
   try { p = decodeURIComponent(p); } catch {}
   const at = p.startsWith("/") ? [] : path.split("/").slice(1, -1);
@@ -114,6 +116,8 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       }
       return toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists)), null;
     },
+    /** One saved when its text was no longer being written in: said, as it's in no text. */
+    late(md: string) { toast(`Saved beside ${path.slice(path.lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
     end() { over = true; for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };
 }

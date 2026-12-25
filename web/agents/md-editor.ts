@@ -64,7 +64,7 @@ export function openFile(text: string, o: { label: string; scroller: HTMLElement
   ed = new Editor(document.createDocumentFragment() as unknown as Element, {
     value: text, label: o.label, breaks: false, fromHtml, still: true, scroller: o.scroller, onChange: o.changed, onMode: (on: boolean) => { keepSource(on); o.turned(); }, picture: (src: string) => o.pictures.get(src)?.url ?? null,
     // (a picture pasted or dropped goes beside the file; where its place in the text is gone meanwhile, it goes where the caret is)
-    addFile: (f: Blob, about: { width?: number }) => o.pictures.add(f as File, about.width), asFile: () => false,
+    addFile: (f: Blob, about: { width?: number }) => o.pictures.add(f as File, about.width), asFile: () => false, late: o.pictures.late,
     batch: (n: number) => (o.pictures.few(n) ? { stray: (md: string) => ed.insert(md, true), end() {} } : null),
     // (Tab leaves the text, but where it means something there; the way out from that is Escape, then Tab)
     onKey: (e: KeyboardEvent) => {
@@ -89,6 +89,7 @@ export function openFile(text: string, o: { label: string; scroller: HTMLElement
       if (ed.ta) ed.ta.setSelectionRange(s, e, f < a ? "backward" : "forward"); else ed.select();
     },
     refresh: () => ed.refresh(),
+    added: () => ed.added(),
     focus(box) {
       const top = box.getBoundingClientRect().top, k = box.scrollTop > 0 ? ed.root.kids.find((k) => k.el.getBoundingClientRect().top >= top) : null;
       const L = k && ed.m.leaves.find((L) => ed.m.top(L) === k.n);
