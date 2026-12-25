@@ -168,7 +168,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   addEventListener("message", onMessage);
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
-  const unwatch = loc.onChange(() => { if (alive && large) void smaller(); else if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
+  const unwatch = loc.onChange(() => { if (alive && large) void smaller(); else if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); }, o.path);
   // (as a workspace .tex: files.ts mountTexFrame)
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
@@ -230,8 +230,9 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
     }
   };
   o.say("Reading…");
+  // (followed first, then read: a change right after the read is told)
+  const unwatch = o.loc.onChange(() => void read(), o.path);
   void read();
-  const unwatch = o.loc.onChange(() => void read());
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
   return { text: () => text ?? "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }
@@ -261,8 +262,8 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
   };
   o.head.say("Reading…");
+  const unwatch = o.loc.onChange(() => void draw(), o.path);
   void draw();
-  const unwatch = o.loc.onChange(() => void draw());
   const dispose = async () => { alive = false; unwatch(); letGo(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }

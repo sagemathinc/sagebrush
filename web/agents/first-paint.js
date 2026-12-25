@@ -77,7 +77,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;
@@ -122,6 +122,7 @@
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
     // (Board, if a host of theirs had one: page/board.ts)
     if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
+    if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
     try { chats(list); } catch { list.replaceChildren(); }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
@@ -225,7 +226,7 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
     if (b?.id === "send") return send();
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
