@@ -76,6 +76,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
+import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
@@ -127,7 +128,7 @@ addEventListener("pagehide", (e) => {
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-      refused = false;
+      refused = keepsNothing();
     } catch { refused = true; }
   }
   // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
