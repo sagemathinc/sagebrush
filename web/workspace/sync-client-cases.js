@@ -8602,10 +8602,11 @@ async function sealedRebuild() {
     await stop(a);
     await wb.create("/from-b.txt", { content: "B's own bytes" });
     check(await until(() => settled(wb, b)), "sealed rebuild: (the other device's file up)");
+    // (read before anything is changed: a send run the stopped client was in may still number the first of them)
+    const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
     await wa.mkdir("/r1");
     await wa.create("/r2.txt", { content: "refused once" });
     await wa.mkdir("/r3");
-    const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
     await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
     await ctl("log", { reset: true });
     // (its download asked for before the rebuild, and put off until after it)
@@ -9237,11 +9238,12 @@ async function sealedRebuildVersions() {
   check(await until(() => settled(wa, a)), "sealed rebuild, old versions: synced");
   const adds = await threeAdds(id, wa, a, "/h.txt"), ns = nsOf(a);
   await stop(a);
+  // (read before anything is changed: a send run the stopped client was in may still number the first of them)
+  const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
   // (one accepted before the refusal: with none, the rebuild leaves what was logged since to the scan)
   await wa.mkdir("/accepted");
   await wa.mkdir("/refused");
   await wa.dropVersions("/h.txt");
-  const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
   await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
   let kept;
   W.REBUILD.before = async (phase) => { if (phase === "done") kept ??= (await metaGet(wa.ws, `sync:${ns}:pass:releases`))?.length ?? 0; };
