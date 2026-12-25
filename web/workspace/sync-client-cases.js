@@ -11128,6 +11128,143 @@ async function editInRemovedFolder() {
   }
 }
 
+// (a folder deleted for good while another device rebuilds: gone there too)
+async function goneWhileRebuilding() {
+  await account();
+  await ctl("set", { set: { serverNotices: true } });
+  const a = await fresh(), b = await fresh(), ca = viewClient(a), cb = viewClient(b), ns = () => cb.debug().ns ?? cb.status.ns;
+  const both = async () => (await settled(a, ca)) && (await settled(b, cb)) && ca.debug().cursor === cb.debug().cursor;
+  const paths = async (w) => J((await w.list("/", { recursive: true })).map((e) => e.path).sort());
+  const left = [];
+  for (let i = 0; i < 10; i++) {
+    await a.mkdir(`/m${i}`);
+    await a.create(`/m${i}/i.txt`, { content: "i" + i });
+    await until(both, 6000);
+    await sleep(100);
+    await obligeRebuild(b, ns());
+    cb.kick();
+    await sleep(i * 6);
+    await a.remove(`/m${i}`);
+    await a.emptyTrash();
+    if (!(await until(async () => (await both()) && !(await paths(b)).includes(`/m${i}"`), 4000))) left.push(i);
+  }
+  check(!left.length, `a folder deleted for good while another device rebuilds: gone there too: still there in tries ${J(left)}: ` + J([await paths(a), await paths(b), await metaGet(b.ws, `sync:${ns()}:listed`)]));
+  await stop(ca);
+  await stop(cb);
+}
+// (two folders moved into each other, one offline: the server has one of the moves; both devices have all that is in them)
+async function foldersCrossed() {
+  await account();
+  await ctl("set", { set: { serverNotices: true } });
+  const a = await fresh(), b = await fresh(), cb = viewClient(b);
+  let ca = viewClient(a);
+  const both = async () => (await settled(a, ca)) && (await settled(b, cb)) && ca.debug().cursor === cb.debug().cursor;
+  await b.mkdir("/g");
+  await b.mkdir("/x");
+  await b.create("/x/b.txt", { content: "first" });
+  await until(both, 6000);
+  await sleep(300);
+  await stop(ca);
+  await a.rename("/g", "/x/g");
+  await b.rename("/x", "/g/x");
+  await until(() => settled(b, cb), 6000);
+  ca = viewClient(a);
+  await until(both, 6000);
+  await sleep(500);
+  const p = Object.keys(await filesOf(b)).find((q) => q.endsWith("/b.txt"));
+  await b.write(p, "newest");
+  await b.create(p.replace("b.txt", "new.txt"), { content: "new" });
+  const same = async () => (await both()) && J(Object.entries(await filesOf(a)).sort()) === J(Object.entries(await filesOf(b)).sort());
+  check(await until(same, 6000), "two folders moved into each other: both devices have every file, with its newest text: " + J([await filesOf(a), await filesOf(b), await metaGet(a.ws, `sync:${ca.debug().ns ?? ca.status.ns}:listed`)]));
+  await stop(ca);
+  await stop(cb);
+}
+
+async function rebuildDeletes() {
+  // (what a rebuild finds deleted for good there goes here too, but for what isn't up yet, and what was in place there as it was
+  // deleted (#22856: made again); a device that an older build left apart comes together with the others by itself, once)
+  const nsAt = (c) => c.debug().ns ?? c.status.ns;
+  const pair = async (t) => {
+    await account();
+    await ctl("set", { set: { serverNotices: true } });
+    const a = await fresh(), b = await fresh(), ca = viewClient(a), cb = viewClient(b);
+    await a.mkdir("/m");
+    await a.mkdir("/m/n");
+    for (const [p, content] of [["/m/i.txt", "i"], ["/m/n/e.txt", "e"], ["/o.txt", "o"]]) await a.create(p, { content });
+    const both = async (cb2 = cb) => (await settled(a, ca)) && (await settled(b, cb2)) && ca.debug().cursor === cb2.debug().cursor;
+    check(await until(async () => (await both()) && J(await filesOf(b)) === J(await filesOf(a)) && Object.keys(await filesOf(b)).length === 3, 10_000), `${t}: (there on both)`);
+    return { a, b, ca, cb, both };
+  };
+  const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
+  const alike = async (x, cb, t, want) => {
+    check(await until(async () => (await x.both(cb)) && (await tree(x.a)) === (await tree(x.b)) && want(await tree(x.b)), 15_000), `${t}: the same on both: ` + J([cb.status, await tree(x.a), await tree(x.b)]));
+  };
+  {
+    const t = "a rebuild, a folder deleted for good meanwhile, an edit in it not up yet", x = await pair(t);
+    await stop(x.cb);
+    await x.b.write("/m/n/e.txt", "e, edited here");
+    await x.a.remove("/m");
+    await x.a.emptyTrash();
+    check(await until(() => settled(x.a, x.ca), 6000), `${t}: (deleted there)`);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    const cb = viewClient(x.b);
+    await alike(x, cb, t, (s) => s.includes("e, edited here") && !s.includes("i.txt"));
+    check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt)`);
+    await stop(x.ca); await stop(cb);
+  }
+  {
+    const t = "a rebuild, a folder deleted for good meanwhile though it was in place again", x = await pair(t);
+    await x.b.remove("/m");
+    check(await until(async () => (await x.both()) && !(await x.a.stat("/m")), 6000), `${t}: (in Trash on both)`);
+    await stop(x.ca);
+    await x.a.emptyTrash();
+    await x.b.restore("/Trash/m");
+    check(await until(() => settled(x.b, x.cb), 6000), `${t}: (taken back by one)`);
+    await stop(x.cb);
+    const ca = viewClient(x.a);
+    check(await until(() => settled(x.a, ca), 6000), `${t}: (deleted by the other, which hadn't read that)`);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    const cb = viewClient(x.b), y = { ...x, both: async () => (await settled(x.a, ca)) && (await settled(x.b, cb)) && ca.debug().cursor === cb.debug().cursor };
+    await alike(y, cb, t, (s) => ["/m/i.txt", "/m/n/e.txt"].every((p) => s.includes(J([p, p.at(-5)]))));
+    check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt)`);
+    await stop(ca); await stop(cb);
+  }
+  const rows = (w, f) => new Promise((ok, no) => { const tx = w.ws.transaction(["entries", "meta"], "readwrite"); f(tx.objectStore("entries"), tx.objectStore("meta")); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  {
+    const t = "a device an older build left apart", x = await pair(t), ns = nsAt(x.cb);
+    const had = (await all(x.b.ws, "entries")).filter((e) => e.path === "/m" || e.path === "/m/i.txt");
+    await x.a.remove("/m");
+    await x.a.emptyTrash();
+    check(await until(async () => (await x.both()) && !(await x.b.stat("/m")), 6000), `${t}: (deleted on both)`);
+    await stop(x.cb);
+    await rows(x.b, (st, meta) => { for (const e of had) st.put(e); meta.put({ count: 1, paths: [["/m", "kept"]] }, `sync:${ns}:listed`); meta.delete(`sync:${ns}:unplacedKept`); });
+    check(!!(await x.b.stat("/m/i.txt")), `${t}: (still here, as that build left it)`);
+    let cb = viewClient(x.b);
+    await alike(x, cb, t, (s) => !s.includes("/m"));
+    check(cb.stats.rebuildPasses === 1, `${t}: by one rebuild: ` + cb.stats.rebuildPasses);
+    await stop(cb);
+    cb = viewClient(x.b);
+    check(await until(() => x.both(cb), 6000), `${t}: opened again`);
+    await sleep(500);
+    check(!cb.stats.rebuildPasses, `${t}: and not once more: ` + cb.stats.rebuildPasses);
+    await stop(x.ca); await stop(cb);
+  }
+  {
+    const t = "a file whose folder isn't here yet", x = await pair(t), ns = nsAt(x.cb), e = await x.b.stat("/m/n/e.txt");
+    await stop(x.cb);
+    await rows(x.b, (st, meta) => { for (const p of ["/m", "/m/i.txt", "/m/n", "/m/n/e.txt"]) st.delete(p); meta.put(1, `sync:${ns}:unplaced:${e.fid}`); });
+    const cb = viewClient(x.b), said = [];
+    cb.onStatus((s) => said.push(s.state));
+    check(await until(async () => cb.debug().cursor === x.ca.debug().cursor && (await outbox(x.b)) === 0, 6000), `${t}: (the log read to its end)`);
+    await sleep(800);
+    check(cb.status.state !== "synced" && !said.includes("synced"), `${t}: not "synced" while it has no place: ` + J([cb.status, said]));
+    await x.a.rename("/m", "/q");
+    check(await until(async () => cb.status.state === "synced" && (await contentOf(x.b, "/q/n/e.txt")) === "e", 10_000), `${t}: at its place once that is there, then synced: ` + J([cb.status, await tree(x.b)]));
+    await stop(x.ca); await stop(cb);
+  }
+  await ctl("set", { set: { serverNotices: false } });
+}
+
 async function editInReusedFolder() {
   // (the same, where the folder's path was used by others too: the save goes with its own folder, never with another that was at
   // that path, and costs the same whatever Trash holds)
@@ -11306,6 +11443,9 @@ async function editInReusedFolder() {
 
 const CASES = {
   editInReusedFolder,
+  goneWhileRebuilding,
+  rebuildDeletes,
+  foldersCrossed,
   editInRemovedFolder,
   sealedNewer,
   t14Figures,

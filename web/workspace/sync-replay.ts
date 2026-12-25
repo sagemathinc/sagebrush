@@ -27,7 +27,7 @@ import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
-import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
+import { VIEW_STORES, applyView, viewer, noFolderYet, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
 import { capNow } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
@@ -1058,7 +1058,10 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
           await req(st.add(n));
           // (its one server op, with its row: exactly once, never with a staging path (r8 N3))
           if (own) await w.logServer(tx, ops, { op: x.op ?? "rename", path: x.was ?? x.from, to: L, kind: n.kind }, n);
-          if (rest === "" && x.to !== x.want) listed.push([L, noFolder(x) ? "no-folder" : "conflict"]);
+          if (rest === "" && x.to !== x.want) {
+            listed.push([L, noFolder(x) ? "no-folder" : "conflict"]);
+            if (noFolder(x) && x.top) noFolderYet(meta, ns, x.top);
+          }
           await breathe();
         }
         moved += rows.length;

@@ -15,7 +15,7 @@ import { inTx, req, hex } from "./db";
 import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
 import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store } from "./sync-overlay";
 import { D11, RW, entriesOf, type Mapping } from "./sync-rewrite";
-import { VIEW_STORES, applyView, type ListedWhy } from "./sync-view";
+import { VIEW_STORES, applyView, unplacedKeys, type ListedWhy } from "./sync-view";
 import { trashedHere } from "./sync-adopt";
 import { capNow, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
 import { ledgerPage } from "./sync-refs";
@@ -548,6 +548,35 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
   })();
 }
 
+/** What a view couldn't put at its place, or take away (its folder came in a later page, say), looked at again: as long as one
+ * of them could, for it may be the next one's folder.  At the end of a pull, when all that is on the server is known here. */
+export async function placeAgain(w: Workspace, ns: string): Promise<void> {
+  const cap = await capNow();
+  for (let round = 0; round <= MAX_DEPTH; round++) {
+    let on = false;
+    for (let from = `sync:${ns}:unplaced:`; ; ) {
+      const v = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+        const meta = tx.objectStore(META), all = unplacedKeys(ns);
+        const gen = genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
+        const keys = (await req(meta.getAllKeys(IDBKeyRange.bound(from, all.upper, true, true), D11.page))) as string[];
+        // (a large move under way places what it holds itself)
+        if (!keys.length || (await req(meta.get(crecordKey(gen)))) !== undefined || (await req(meta.get(markerKey(ns)))) !== undefined) return null;
+        for (const k of keys) meta.delete(k);
+        const r = await applyView({ w, tx, ns, store: idbStore(tx, gen), cap }, keys.map((k) => k.slice(all.lower.length)));
+        const left = (await req(meta.getAllKeys(IDBKeyRange.bound(keys[0], keys[keys.length - 1])))) as string[];
+        return { ...r, last: keys[keys.length - 1], went: left.length < keys.length };
+      }));
+      if (!v) break;
+      from = v.last;
+      on ||= v.went;
+      w.tell({ ops: v.ops, ...(v.renamed.length ? { renamed: v.renamed } : {}) });
+      for (const r of v.renamed) await w.retitleRenamed(r).catch((err) => console.warn("sync: retitling a renamed document:", err));
+      if (v.gone.length) await w.dropContents(v.gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+    }
+    if (!on) return;
+  }
+}
+
 /** (#22868) This device's adopts in a page of a data file another device had put there first, unseen when they were sent
  * (after "Delete my synced data" every device sends its files anew): an adopt of a file already there does nothing.  Where
  * the server's bytes are others, this device's present ones are to go up as a write with no `base`, which keeps both: a
@@ -770,13 +799,13 @@ export async function sealedPage(tx: IDBTransaction, prefix: string, taken: Sync
   if (at >= 0) meta.put(state, p.stateAt);
 }
 
-export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; after?: number; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
+export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; after?: number; more?: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
   const { runReplay, startReplay, startForget, comingKey } = await import("./sync-replay.ts");
   const { rewriting } = await import("./sync-rewrite.ts");
   for (let tries = 0; ; tries++) {
     try {
       await runReplay(w, page.ns);
-      await applyConfirmed(w, page.ns, page.ops, {
+      if (page.ops.length) await applyConfirmed(w, page.ns, page.ops, {
         after: page.after,
         sealed: page.sealed,
         docKeys: page.docKeys,
@@ -793,6 +822,7 @@ export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: 
         },
         afterLarge: () => runReplay(w, page.ns),
       });
+      if (!page.more) await placeAgain(w, page.ns);
       return;
     } catch (e) {
       if (!((e as { code?: string })?.code === "busy") || tries > 10_000) throw e;
