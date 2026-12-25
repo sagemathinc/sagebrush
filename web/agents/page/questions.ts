@@ -20,6 +20,7 @@ import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { setUnsent, unsentIn } from "./drafts";
 import { md, renderedNode, typeset } from "./render";
+import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -282,6 +283,7 @@ function where(turn: string) {
   if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
+  letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
   n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
 }

@@ -39,6 +39,8 @@ function put() {
   const log = $("#log");
   if (!held || !log.clientHeight) return;
   const node = held.at && renderedNode(held.at.entry);
+  // (that message isn't drawn now, as in the Turns view)
+  if (held.at && !node) return;
   if (node) {
     // (a message shorter than it was, as with a part of it shut again: its end)
     const r = node.getBoundingClientRect();
@@ -47,8 +49,9 @@ function put() {
   held.top = log.scrollTop; held.high = log.scrollHeight;
 }
 
-/** The person moves in the chat shown. */
-function letGo() { held = null; awaited = ""; }
+/** The person moves in the chat shown, or goes somewhere in it (a match, a turn, a question): it isn't brought back to
+ *  its place, also when it's only being shown now. */
+export function letGo() { held = null; awaited = ""; }
 /** The chat drawn goes to its end, as with a message sent: from now on that's its place. */
 export function atEnd() {
   const id = drawnThread(), log = $("#log");
