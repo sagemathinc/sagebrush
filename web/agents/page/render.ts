@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): drawing the chat.
 import { render as markdown } from "../../markdown";
 import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
+import { messageLinkHtml } from "../../workspace/message-link";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
@@ -74,8 +75,8 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, links = false): string {
+  return markdown(src, { texParens: true, remote: "click", ...(links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
 export const mdMine = (src: string) => md(src, { lines: true });
@@ -87,6 +88,9 @@ const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).so
 
 // (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
 if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
+
+/** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
+export const chatMd = (src: string): string => md(src, uiNext());
 
 let headerFor = "";
 export function renderAll() {
@@ -258,7 +262,7 @@ function unsentOf(e: UserEntry): Unsent {
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, chatMd) : withCopy(viewUserNode(e, chatMd, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
@@ -270,8 +274,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
       if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
-    md: (s: string) => md(s), said,
+    md: chatMd,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),

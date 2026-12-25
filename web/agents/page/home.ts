@@ -178,6 +178,8 @@ export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; mo
 let awaited: { chat: string; task: string } | null = null;
 const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+/** A new entry's state: the last one's, but for where the person was in it and what they were taken to (message-links.ts). */
+export const stateOfNew = () => { const { sbSpot: _s, sbTo: _t, ...rest } = history.state ?? {}; return Object.keys(rest).length ? rest : null; };
 let behind = ""; // (the place the board was opened over)
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
 let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
@@ -202,7 +204,7 @@ export function syncPlaceUrl(settled = false) {
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "msg", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
@@ -211,7 +213,7 @@ export function syncPlaceUrl(settled = false) {
   // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
   //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
   if ((!settled || leaving) && (placePushed === "board" ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
-  if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
+  if (placePushed && placePushed !== key) history.pushState(stateOfNew(), "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
 }

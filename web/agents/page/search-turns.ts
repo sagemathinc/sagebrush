@@ -26,10 +26,33 @@ const shown = () => (taskShown() ? null : hostAgents?.past.thread() ?? current()
 /** the same for the Turns view: never of a part of a chat, far back */
 const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current());
 
+/** A chat shown, as its row in the chat list shows it, but left where it's scrolled to, for the caller to scroll. `there`:
+ *  whether it's still in this browser, or on its host; `at`: only the part of it far back that this shows (host-past.ts).
+ *  False: what was shown stays (the person kept it, or the chat is gone). */
+export async function showChatAt(chat: string, there: () => boolean | Promise<boolean>, at?: { show(): void } | null): Promise<boolean> {
+  if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
+  // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
+  if (chat === state.current) {
+    if (fileMode && !(await leaveFiles())) return false;
+    at?.show();
+    renderAll();
+  } else {
+    if (!(await mayLeaveThread())) return false;
+    // (gone meanwhile: its host forgotten, or removed there)
+    if (!(await there())) return false;
+    at?.show();
+    state.current = chat;
+    setOpenArtifact(lastOpen(current()));
+    save();
+    renderAll();
+  }
+  document.body.classList.remove("nav-open");
+  return true;
+}
 /** the results pressed: only the last one opens */
 let pressed = 0;
-/** A result of Search chats: its chat shown (as its row in the chat list shows it), then found in it at its place. One
- *  far back in a chat on a host: with what's around it read first (host-past.ts). */
+/** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
+ *  around it read first (host-past.ts). */
 async function openHit(h: OpenHit) {
   // (a host's results are of its own chats only)
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
@@ -40,23 +63,7 @@ async function openHit(h: OpenHit) {
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
-  if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
-  // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
-  if (h.chat === state.current) {
-    if (fileMode && !(await leaveFiles())) return;
-    at?.show();
-    renderAll();
-  } else {
-    if (!(await mayLeaveThread())) return;
-    // (gone meanwhile: its host forgotten, or removed there)
-    if (!(await there())) return;
-    at?.show();
-    state.current = h.chat;
-    setOpenArtifact(lastOpen(current()));
-    save();
-    renderAll();
-  }
-  document.body.classList.remove("nav-open");
+  if (!(await showChatAt(h.chat, there, at))) return;
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
   findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });

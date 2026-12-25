@@ -206,6 +206,15 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       return i.search(p, ctx.conn?.id ?? "");
     },
   });
+  // (a link to a message (web/workspace/message-link.ts): the page opens a long conversation there)
+  t.register({
+    name: "chat.place",
+    params: (raw) => {
+      const o = obj(raw), part = o.part === undefined ? undefined : str(o, "part", { max: 7 });
+      return { conversation: convOf(o), entry: str(o, "entry", { max: 128 }), part };
+    },
+    handler: (p) => { known(p.conversation); return { seq: index?.()?.seqOf(p.conversation, p.entry, p.part) ?? null }; },
+  });
   t.register({
     name: "chat.interrupt",
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },

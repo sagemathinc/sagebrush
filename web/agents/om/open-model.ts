@@ -23,6 +23,8 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSess
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
+import { FIND_MESSAGE, findMessage } from "../find-message";
+import { FIND_RULE } from "../../workspace/message-link";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
@@ -167,7 +169,7 @@ export const OM_SYSTEM_FILES = `You are an agent in Sagebrush, inside the person
 
 ${FILES_INSTRUCTION}
 
-run_python runs Python in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person.
+run_python runs Python in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person. ${FIND_RULE}
 
 ${CONTEXT_RULE}
 
@@ -203,7 +205,7 @@ export type OMDeps = {
 /** turn_meta: the agent's own words about the turn it's running (events.ts TurnMeta). */
 export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type: "string" }, priority: { type: "string", enum: ["high", "normal", "low"] } }, required: [], doc: `Say what this turn is about, for the person's list of turns: subject, one line saying what it did or asks (at most 120 characters; "" clears it); priority: high when it needs the person (a decision, results they asked for), normal, or low. The last call wins.` };
 /** The tools a model is told (the same executor whichever list): the full docs, or short ones for a small context. */
-export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META];
+export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META, FIND_MESSAGE];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
@@ -231,13 +233,14 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
     .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (m, ...rest) => said(m, rest));
 }
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject" };
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
   const p = typeof args?.path === "string" ? args.path.slice(0, 300) : "";
   if (tool === "run_python") return { name: TOOL_WORDS[tool], summary: codeLine(args?.code) };
   if (tool === "search") return { name: TOOL_WORDS[tool], summary: String(args?.query ?? "").slice(0, 120) };
+  if (tool === "find_message") return { name: TOOL_WORDS[tool], summary: [args?.words, args?.at, args?.link].filter((x) => typeof x === "string").join(" · ").slice(0, 120) };
   if (tool === "turn_meta") return { name: TOOL_WORDS[tool], summary: [typeof args?.subject === "string" ? args.subject : "", typeof args?.priority === "string" ? `(${args.priority})` : ""].filter(Boolean).join(" ").slice(0, 120) };
   // (a tool it doesn't have: the call wasn't valid)
   return { name: TOOL_WORDS[tool] ?? "Invalid call", summary: TOOL_WORDS[tool] ? p : tool.slice(0, 80) };
@@ -500,6 +503,7 @@ export function openModels(d: OMDeps) {
         if (!ft) return { text: `no tool ${name}`, isError: true };
         if (name === "run_python") return runPython(pyFolder, String(args.code ?? ""), signal);
         if (name === "search") return search(args.query);
+        if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
           if (args.priority !== undefined && !["high", "normal", "low"].includes(String(args.priority))) return { text: "priority is high, normal or low", isError: true };
           const subject = typeof args.subject === "string" ? args.subject.slice(0, 400) : undefined;

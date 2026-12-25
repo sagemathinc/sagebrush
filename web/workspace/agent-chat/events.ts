@@ -164,7 +164,8 @@ export interface Artifact {
 // A turn's parts in arrival order: what the page lays out top to bottom.
 export type Part =
   | { kind: "thinking"; text: string; at?: number }
-  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
+  // (`time`: when it was begun, in a chat of a host's, whose log says so; else only its turn's start is known)
+  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
@@ -278,6 +279,8 @@ export interface Thread extends RunPlace {
   reader?: import("./reader-model").ReaderState;
 }
 
+/** What the line of a chat given to another agent says when that agent got what was said before; without it, it didn't. */
+export const GIVEN_SO_FAR = "which was given the conversation so far";
 /** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
  *  after it; never above a turn. */
 export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {

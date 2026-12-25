@@ -19,7 +19,7 @@ import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
-import { md, renderedNode, typeset } from "./render";
+import { chatMd, md, renderedNode, typeset } from "./render";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -236,7 +236,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
     drawn = now;
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
-      ask.innerHTML = `<div class="board-text">${md(b.q.text)}</div>`;
+      ask.innerHTML = `<div class="board-text">${chatMd(b.q.text)}</div>`;
       markIn(ask);
       if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);

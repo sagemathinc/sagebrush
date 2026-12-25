@@ -40,6 +40,10 @@ try {
   const s1 = await C.send(id, "hello host");
   ok(s1.state === "started", "send: it starts a turn", s1);
   ok(await until(() => text(t) === "stub reply to: hello host" && turns(t)[0]?.state === "completed", 15_000), "the turn's reply arrives in the thread, and the turn completes", text(t));
+  {
+    const said = turns(t)[0].parts.find((p) => p.kind === "message"), began = (await client.call("chat.events", { conversation: id, after: 0 })).result.events.find((e) => e.params.event?.type === "message_revised");
+    ok(began && said.time === began.t, "each of the agent's messages has the time it was begun", [said, began]);
+  }
   ok(users(t).length === 1 && users(t)[0].text === "hello host" && users(t)[0].mode === "sent", "the person's message is in the thread, before the turn");
   ok(changed > 0, "each change is told to the page");
   ok(turns(t)[0].agent === "Claude Code", "the turn names the agent that ran it (Claude Code), never a demo's", turns(t)[0].agent);

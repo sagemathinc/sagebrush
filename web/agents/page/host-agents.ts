@@ -71,6 +71,8 @@ const toSearch = (): HostToSearch[] => [...live.values()].sort((a, b) => a.recor
   away: () => !l.link.client && !!l.link.down,
   connect: () => openLink(l.record, l.link), call: callerOf(l.link).call,
 }));
+/** whether all its host has of a chat is here */
+const wholeHere = (id: string) => { const l = hostOf(id), n = l?.chats.lastOf(id); return !!l?.link.client && !!n && !loads.has(id) && !l.chats.problem(id) && n >= (summaryOf(id)?.last ?? 0); };
 /** a chat there looked at far back, without the rest of it loaded */
 const past = hostPast({
   async call(id, m, p) {
@@ -83,7 +85,7 @@ const past = hostPast({
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { title: titleOf(c), agent: c.agent, last: c.last ?? 0 } : null; },
   place(id, t) { const l = hostOf(id); if (l) placed(l, t); },
   async have(id) { const l = hostOf(id); return !l ? 0 : l.chats.lastOf(id) || (await cache.get(l.record.id, id))?.last || 0; },
-  whole(id) { const l = hostOf(id), n = l?.chats.lastOf(id); return !!l?.link.client && !!n && !loads.has(id) && !l.chats.problem(id) && n >= (summaryOf(id)?.last ?? 0); },
+  whole: (id) => wholeHere(id),
   begun: (id) => !!hostOf(id)?.chats.thread(id),
   async load(id, blank) {
     const l = hostOf(id);
@@ -1085,6 +1087,24 @@ const hostAgents: import("./state").HostAgents = {
     return t;
   },
   has: (id) => drafts.has(id) || !!hostOf(id),
+  here: (id) => drafts.get(id)?.thread ?? hostOf(id)?.chats.thread(id) ?? null,
+  kept: async (id) => { const l = hostOf(id); return l ? (await cache.get(l.record.id, id))?.thread ?? null : null; },
+  whole: (id) => drafts.has(id) || wholeHere(id),
+  async read(id) {
+    const l = hostOf(id);
+    if (!l) return drafts.has(id) ? null : "its chat isn't here any more.";
+    hostAgents.thread(id);
+    await loads.get(id);
+    if (!(await openLink(l.record, l.link))) return `${l.record.name} is offline.`;
+    await l.chats.catchUp(id);
+    return l.chats.problem(id) ?? null;
+  },
+  async placeOf(id, entry, part) {
+    const l = hostOf(id);
+    if (!l || (!l.link.client && !(await openLink(l.record, l.link)))) return null;
+    const r = await callerOf(l.link).call("chat.place", { conversation: id, entry, ...(part ? { part } : {}) }), n = "result" in r ? (r.result as { seq?: unknown } | undefined)?.seq : undefined;
+    return Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : null;
+  },
   opening: (id) => opening?.id === id,
   nowId,
   remote: (t) => remote(t.id),
@@ -1155,6 +1175,10 @@ const hostAgents: import("./state").HostAgents = {
     });
   },
   places: () => searcher.places(toSearch),
+  unheard() {
+    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), away = (r: HostRecord) => { const k = live.get(r.id)?.link; return !!k && !k.client && !!k.down; };
+    return l ? { asked: l.filter((r) => !away(r)).map((r) => r.name).sort(), away: l.filter(away).map((r) => r.name).sort() } : null;
+  },
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
   async isOn(host, id) {

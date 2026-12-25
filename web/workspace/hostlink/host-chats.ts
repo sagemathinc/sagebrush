@@ -788,7 +788,10 @@ export class HostChats {
         if (back) { delete back.outcome; delete back.error; delete back.finished; back.state = "running"; delete back.cut; }
         c.turnSeq += 1;
         apply(t, { ...ev, seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
-        const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);
+        const turn = t.entries.findLast((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);
+        // (when each of the agent's messages began: a turn may go on for hours)
+        const said = ev.type === "message_revised" ? turn?.parts.findLast((x) => x.kind === "message" && x.id === ev.message) : undefined;
+        if (said?.kind === "message") said.time ??= e.t;
         // (each turn names the agent the host logged with it; a log from before that, the conversation's own)
         if (turn && !turn.agent) {
           const kind = (typeof p.agent === "string" ? p.agent : this.chats.find((x) => x.id === t.id)?.agent) as AgentKind | undefined;

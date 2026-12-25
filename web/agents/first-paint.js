@@ -76,7 +76,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;

@@ -312,15 +312,13 @@
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
   .user .bubble { background: #ece9e0; border-radius: 14px; padding: 8px 14px; max-width: 85%; }
-  .user .bubble img[src^="blob:"] { max-width: 100%; height: auto; border-radius: 6px; vertical-align: bottom; }
-  .user .bubble img[src^="blob:"]:not([width]) { max-height: 15em; }
-  /* (its Copy and Remember in a line of their own under it: over it they hid a short message's words. The line is the
+  /* (its Copy, Copy link and Remember in a line of their own under it: over it they hid a short message's words. The line is the
      message's own space, so the pointer on its way there doesn't leave it; and where they always show, they stay clear
      of the answer's Copy) */
-  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; justify-items: end; margin-bottom: 0; }
+  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; justify-items: end; margin-bottom: 0; }
   .user > * { grid-column: 1 / -1; }
-  .user > .copy-msg { position: static; grid-column: 3; order: 2; margin: 3px 0 0 6px; }
-  .user > .remember-msg { grid-column: 2; order: 1; }
+  .user > .copy-msg { position: static; grid-column: 4; order: 3; margin: 3px 0 0 6px; }
+  .user > .remember-msg { grid-column: 3; order: 2; } .user > .link-msg { grid-column: 2; order: 1; }
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
@@ -1070,9 +1068,22 @@
   #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
-  #activity-wakes { display: block; width: 100%; max-width: 760px; margin: 0 auto 6px; padding: 2px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-  #activity-wakes:hover { color: var(--ink); }
-  #activity-btn:focus-visible, #activity-wakes:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  .link-msg { right: 52px; }
+  /* (a touch screen, where they always show: beside an agent's name, once its turn is tapped) */
+  @media (hover: none) { .turn:not(:hover) > .link-msg { opacity: 0; pointer-events: none; } }
+  .msg-link { color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: #9fb8e2; text-underline-offset: 3px; border-radius: 4px; }
+  .msg-link:hover, .msg-link:focus-visible { background: #e1eaf8; outline: none; }
+  .msg-link:focus-visible { box-shadow: 0 0 0 2px var(--accent2); }
+  /* (what it names, over the page: one size, whatever it says) */
+  #msg-peek { position: fixed; z-index: 60; box-sizing: border-box; width: min(360px, calc(100vw - 16px)); height: 92px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px #0000002a; font-size: 13.5px; line-height: 20px; pointer-events: none; overflow: hidden; }
+  #msg-peek[hidden] { display: none; }
+  #msg-peek div { overflow: hidden; } #msg-peek .mp-in, #msg-peek .mp-by { white-space: nowrap; text-overflow: ellipsis; }
+  #msg-peek .mp-by { color: var(--muted); font-size: 12.5px; } #msg-peek .mp-by b { color: var(--ink); }
+  #msg-peek .mp-text { height: 40px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  #msg-peek .mp-in { color: var(--muted); font-size: 12.5px; }
+  .msg-here { animation: msg-here 2.2s ease-out; border-radius: 8px; }
+  @keyframes msg-here { 0%, 55% { background: #fdf0c8; box-shadow: 0 0 0 6px #fdf0c8; } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+  #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   /* (the dialog that asks whether to pair: its buttons as the other host dialogs') */
   dialog.sb-hosts-dlg .row:has(> .sb-yes) { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   dialog.sb-hosts-dlg .row > :is(.sb-no, .sb-yes) { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; }
