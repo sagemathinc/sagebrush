@@ -234,7 +234,7 @@ try {
   await tests.call("board_reply", { thread: rank, text: HID, kind: "proposal" });
   const card = `${P}.rule`;
   ok("B-rule", await has(card, /Rule suggested by @tests[^]*not in force/, 5000) && (await ev(`document.querySelector(${JSON.stringify(card + " .text")}).textContent`)) === SHOWN && /written out here/.test(await text(card)) && /for every agent on lab box/.test(await text(card)), "a rule an agent suggests: whole, with what doesn't show written out, and what Keep does", await text(card));
-  ok("B-rule-list", /Rule to keep or drop/.test(await text(row(rank))) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
+  ok("B-rule-list", await has(row(rank), /Rule to keep or drop/, 5000) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
   // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
   //  that began the thread. The clock stands still meanwhile)
@@ -334,13 +334,18 @@ try {
     // (the very words typed here were there once, as the page has heard: they aren't now)
     if (seenMine) { await verb(c1, "board.edit", { post, text: own }); await sleep(900); }
     await unheard(theirs);
-    // (and it's further back in its thread than one answer goes)
-    before["board.thread"] = (raw) => { raw.max = 1; };
+    // (and it's further back in its thread than one answer goes. Once it's refused the page reads the thread again: the
+    //  host is slow with that one, and what it says and the choice are there with the words that say so)
+    let go1, reads = 0, slow = 0; const held = new Promise((r) => (go1 = r)), edits = before["board.edit"];
+    before["board.edit"] = (raw) => { reads = 0; return edits?.(raw); };
+    before["board.thread"] = (raw) => { raw.max = 1; if (!raw.before && ++reads === 2) { slow++; return held; } };
     await press("Save", mine);
     const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
-    delete before["board.thread"];
+    for (let i = 0; i < 100 && !slow; i++) await sleep(50);
+    const waits = slow === 1;
+    delete before["board.thread"]; if (edits) before["board.edit"] = edits; else delete before["board.edit"]; go1();
     const x = await first();
-    ok(id, said && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both and saves neither`, [said, t, await val(T1), x]);
+    ok(id, said && waits && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both at once and saves neither`, [said, waits, t, await val(T1), x]);
     await sleep(700); await press("Keep mine", mine); const shut = await closed(), y = await first();
     ok(`${id}-kept`, shut && y.text === own && y.holds === true, "...Keep mine: it's the person's words, and holds", y);
     delete before["board.edit"];

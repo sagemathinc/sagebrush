@@ -476,7 +476,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     // (another card of it, drawn since: as it is once this is known)
     if (pane !== p && pane?.host === p.host && pane.id === p.id) { const q = pane; setTimeout(() => { if (pane === q && q.t) drawPosts(q); }, 0); }
     acting.delete(card); saving.delete(k); card.removeAttribute("aria-busy"); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
-    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true); if (pane === p && !card.isConnected) o.toast(r.no, 6000); } return false; }
+    // (who called goes on at once: what it shows with these words doesn't wait for the thread to be read again)
+    if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) void drawThread(p.host, p.id, true).then(() => { if (pane === p && !card.isConnected) o.toast(r.no, 6000); }); return false; }
     const m = done?.(r.ok);
     if (m) o.toast(m, 5000);
     p.editing.delete(card.dataset.post!); cards.delete(card.dataset.post!);
