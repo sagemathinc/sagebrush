@@ -109,9 +109,9 @@ function awayPlace(l: FileLocation): FileLocation {
  *  under its id; away meanwhile, all asked of it says so. Its onChange tells of each coming and going too. */
 function following(l: FileLocation): FileLocation {
   const here = () => locations().find((x) => x.id === l.id), away = awayPlace(l), now = () => here() ?? away;
-  const onChange = (cb: () => void) => {
-    let at = here(), off = at?.onChange(cb);
-    const offAll = onLocations(() => { const n = here(); if (n === at) return; off?.(); at = n; off = n?.onChange(cb); cb(); });
+  const onChange = (cb: () => void, path?: string) => {
+    let at = here(), off = at?.onChange(cb, path);
+    const offAll = onLocations(() => { const n = here(); if (n === at) return; off?.(); at = n; off = n?.onChange(cb, path); cb(); });
     return () => { offAll(); off?.(); };
   };
   return new Proxy({} as FileLocation, { get: (_, k) => { if (k === "onChange") return onChange; const at = now(), v = Reflect.get(at, k); return typeof v === "function" ? v.bind(at) : v; } });
