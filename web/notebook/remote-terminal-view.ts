@@ -74,8 +74,10 @@ export const RECONNECT = { waitsMs: [1000, 2000, 4000, 8000, 15000], probeMs: 50
 
 const SESSION_KEY = (remoteId: string) => "sagebrush-rterm:" + remoteId;
 
-/** Nothing but escape sequences: CSI (the mouse's three bytes after ESC [ M included), SS3, and OSC or DCS up to its end. */
-const SEQUENCES = /^(\x1b(\[M[^]{3}|\[[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1b]*(\x07|\x1b\\)))+$/;
+/** Nothing but escape sequences: CSI (the mouse's three bytes after ESC [ M included), SS3, and OSC or DCS up to its end.
+ *  Each kind is told by its first characters, so no text is tried in two ways (a paste of ESC [ M over and over would take
+ *  the page minutes). */
+const SEQUENCES = /^(\x1b(\[M[^]{3}|\[(?!M)[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1b]*(\x07|\x1b\\)))+$/;
 
 /**
  * xterm in `body`, as every terminal here draws one: the safe options (web/term/xterm-view.ts), copy and paste keys,

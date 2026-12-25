@@ -442,6 +442,13 @@ try {
     await write("\\x1b[?1000h\\x1b[?1006h");
     const click = await got(async () => { for (const t of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type: t, x: 60, y: 40, button: "left", clickCount: 1 }); });
     ok("HT-redraw-text", words === "echo wo''rds" && pasted === "echo pa''sted", "text entered at once, or pasted, while old output is drawn again: it goes, once", [kit, words, pasted]);
+    // (a paste no pattern may take long over: at 40 of them one that tries it two ways takes seconds, and 7 times more for each 4)
+    const long = "\x1b[M".repeat(40) + "x", t0 = Date.now(), whole = await got(() => paste(long)), took = Date.now() - t0;
+    ok("HT-redraw-long", whole === long && took < 2000, "…a paste of ESC [ M over and over too, at once", [took, whole === long]);
+    // (xterm brackets no paste here (attachXterm), so it's no matter whether the redraw has come to where the shell asked for that)
+    await write("\\x1b[?2004h");
+    const lines = await got(() => paste("one\ntwo"));
+    ok("HT-redraw-lines", lines === "one\rtwo", "…and one of several lines is what it is outside a redraw: its text, with no marks around it", lines);
     ok("HT-redraw-keys", keys === "a|\r", "…and so does a key, once", keys);
     ok("HT-redraw-answers", answers === "" && click === "", "…what xterm answers to the old output, and the mouse, doesn't", [answers, click]);
     await ev(`(redraw.on = false, true)`);
