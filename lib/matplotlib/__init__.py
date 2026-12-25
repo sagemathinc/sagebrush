@@ -719,11 +719,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    # (matplotlib.text, as an attribute of the package, as matplotlib's pyplot imports it: networkx subclasses
-    # mpl.text.Text; imported when first read, so a start that only imports pyplot doesn't load it)
-    if name == "text":
-        import matplotlib.text
-        return matplotlib.text
+    # (the modules matplotlib's pyplot imports, as attributes of the package: networkx subclasses mpl.text.Text;
+    # each imported when first read, so a start that only imports pyplot doesn't load it)
+    if name in ("text", "patches", "lines", "collections", "axes", "figure", "gridspec", "image", "legend", "cm",
+                "container", "path", "table", "transforms"):
+        return __import__("matplotlib." + name, None, None, ["*"])
     msg = "module 'matplotlib' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 

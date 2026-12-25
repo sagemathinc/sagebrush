@@ -1284,10 +1284,15 @@ function lazyBackend(open: () => Promise<Backend>): Backend {
 let opening: Promise<Backend> | null = null, made: ChatStore | null = null;
 const storages = () => {
   let local: KV | null = null, session: KV | null = null;
-  try { local = localStorage; } catch {}
-  try { session = sessionStorage; } catch {}
+  // (a browser that lets the site keep nothing: the Agents page has a stand-in there that goes with the page (its first
+  //  paint, `onlyHere`), and what's in it isn't kept)
+  const kept = (s: Storage) => ((s as { onlyHere?: boolean }).onlyHere ? null : s);
+  try { local = kept(localStorage); } catch {}
+  try { session = kept(sessionStorage); } catch {}
   return { local, session };
 };
+/** Whether localStorage keeps nothing past this page. */
+export const keepsNothing = () => !storages().local;
 /** The page's database opened (once): IndexedDB, else localStorage. */
 export function startChatStore(): Promise<Backend> {
   return (opening ??= (async (): Promise<Backend> => {

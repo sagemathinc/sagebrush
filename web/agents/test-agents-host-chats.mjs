@@ -166,7 +166,7 @@ try {
   await say("slow one");
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
-  ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-stopped", await seen(`/You stopped this turn/.test(${log}) && !/Don't go on/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it, and the turn says that the person did", await ev(log));
   ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there

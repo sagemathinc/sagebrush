@@ -153,7 +153,7 @@ export default defineConfig({
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): its objects, one per host; the WebSockets one
               // address may open (120 a minute) and the hosts it may register (30 a minute), each in a namespace of its
               // own; who may use it, reviewed here, never a secret: the remotes' two accounts above (the end-to-end
-              // check's, which smoke.mjs signs in as, and the owner's).  site/test-host-relay-accounts.mjs checks both sites'
+              // check's, which dev-session.mjs signs in as, and the owner's).  site/test-host-relay-accounts.mjs checks both sites'
               HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "HostRelay" }),
               HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4110", simple: { limit: 120, period: 60 } }),
               HOST_RELAY_REG: bindings.rateLimit({ namespace: "4111", simple: { limit: 30, period: 60 } }),
