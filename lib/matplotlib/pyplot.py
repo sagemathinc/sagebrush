@@ -8096,6 +8096,7 @@ class Axes:
             o["yaxis_side"], o["ylabel_rotation"] = "right", 90
             for k in ("xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
+        from matplotlib._panel import Panel  # (loaded by the first drawing)
         return Panel(prims, **o)
 
 
