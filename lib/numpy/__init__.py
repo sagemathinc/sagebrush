@@ -1173,7 +1173,7 @@ def can_cast(from_, to, casting="safe"):
     elif isinstance(casting, str):
         mode = str.__str__(casting)
     else:
-        raise TypeError("casting must be str, not %s" % type(casting).__name__)
+        raise TypeError("casting must be str, not %s" % ("numpy.ndarray" if type(casting) is ndarray else type(casting).__name__))
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
@@ -6628,7 +6628,7 @@ def atleast_3d(*arys):
 
 def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
     arrays = list(arrays)
-    if out is None and dtype is None and casting == "same_kind":
+    if out is None and dtype is None and type(casting) is str and casting == "same_kind":
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
 
@@ -6653,8 +6653,10 @@ def _joined_shape(arrays, axis):
 
 
 def _concatenate_to(arrays, axis, out, dtype, casting):
-    if casting != "same_kind":
+    same_kind = type(casting) is str and casting == "same_kind"
+    if not same_kind:
         can_cast(bool_, bool_, casting)  # (its errors for the mode)
+        casting = bytes.decode(casting, "latin-1") if isinstance(casting, bytes) else str.__str__(casting)
     if out is not None:
         if dtype is not None:
             raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
@@ -6676,14 +6678,8 @@ def _concatenate_to(arrays, axis, out, dtype, casting):
                 raise ValueError("Output array is the wrong " + ("size" if axis is None else "shape"))
         r, to = None, _np_dtype(dtype) if out is None else out.dtype
     for a in arrays:
-        if a.dtype == to or (casting == "same_kind" and _KIND_RANK.get(a.dtype.kind, 9) <= _KIND_RANK.get(to.kind, -1)):
+        if a.dtype == to or (same_kind and _KIND_RANK.get(a.dtype.kind, 9) <= _KIND_RANK.get(to.kind, -1)):
             continue
-        if a.dtype.kind == "O" and to.kind == "U" and a.size and _builtins.all([type(x) is bytes for x in a.flat]):
-            # (bytes, which are objects here, are cast as NumPy's bytes arrays are)
-            n = _builtins.max(1, *[len(x) for x in a.flat])
-            if casting in ("same_kind", "unsafe") or casting == "safe" and (not to.itemsize or to.itemsize >= 4 * n):
-                continue
-            raise TypeError("Cannot cast array data from dtype('S%d') to %r according to the rule %r" % (n, to if to.itemsize else _np_dtype("U%d" % n), casting))
         if a.dtype.kind == "O" and to.kind == "U" and not to.itemsize:
             raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
         if not can_cast(a.dtype, to, casting):

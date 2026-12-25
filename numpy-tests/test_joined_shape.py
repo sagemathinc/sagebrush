@@ -29,11 +29,38 @@ for k, to in itertools.product(kinds, repeat=2):
             continue
         t((k, to, casting), lambda: np.concatenate([a, a], dtype=to, casting=casting))
         t((k, to, casting, "out"), lambda: np.concatenate([a, a], out=np.zeros(4, dtype=to), casting=casting))
-# Bytes, which join as text.
-b, s = np.array([b"a", b"bcd"]), np.array(["a", "bcd"])
-for casting in ("no", "equiv", "safe", "same_kind", "unsafe"):
-    for to in (str, "U2", "U3", "U5"):
-        t(("bytes", to, casting), lambda: np.concatenate([b, b], dtype=to, casting=casting))
-        t(("bytes, str", to, casting), lambda: np.concatenate([b, s], dtype=to, casting=casting))
-        t(("bytes, rows", to, casting), lambda: np.vstack([b, b], dtype=to, casting=casting))
-    t(("bytes, out", casting), lambda: np.concatenate([b, b], out=np.zeros(4, "U5"), casting=casting))
+# What casting= takes: a str, bytes or a subclass's own value, never an array or an equal object.
+
+
+class Mode(str):
+    def __eq__(self, other):
+        return True
+    __hash__ = str.__hash__
+
+
+class Equal:
+    def __eq__(self, other):
+        return True
+
+
+ints, floats = np.array([1, 2]), np.array([1.5, 2.5])
+for name, casting in (("array", np.array("same_kind")), ("bytes", b"same_kind"), ("bytes no", b"no"), ("bytes unsafe", b"unsafe"),
+                      ("np.str_", np.str_("same_kind")), ("Mode no", Mode("no")), ("Mode", Mode("same_kind")), ("Equal", Equal()),
+                      ("None", None), ("list", ["same_kind"]), ("other", "kind"), ("upper", "SAME_KIND")):
+    t((name, "plain"), lambda: np.concatenate([ints], casting=casting))
+    t((name, "up"), lambda: np.concatenate([ints], dtype=float, casting=casting))
+    t((name, "down"), lambda: np.concatenate([floats], dtype=int, casting=casting))
+    out = np.zeros(2)
+    t((name, "out"), lambda: np.concatenate([ints], out=out, casting=casting))
+    print(out.tolist())
+    t((name, "stack"), lambda: np.stack([ints], dtype=float, casting=casting))
+# An object array is not cast to text under the default rule, whatever it holds.
+for held in ([b"abc"], ["abc"], [b"abc", 1]):
+    o = np.array(held, object)
+    for casting in ("no", "safe", "same_kind", "unsafe"):
+        out = np.array(["!!!!"] * len(held))
+        if casting == "unsafe" and held == [b"abc", 1]:
+            continue
+        t((held, casting, "out"), lambda: np.concatenate([o], out=out, casting=casting))
+        print(out.tolist())
+        t((held, casting, "str"), lambda: np.concatenate([o], dtype=str, casting=casting))
