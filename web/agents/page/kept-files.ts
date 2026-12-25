@@ -10,6 +10,9 @@
 //   never saved by itself.
 // - A closed page's text of a file that was moved to this browser stays such a record, under the file's new place, till it's
 //   saved there or thrown away, whatever the file is called meanwhile. It's still text of that host's (`from`).
+// - A text the file's view can't show (it has another kind of name since) waits beside what is typed in that view: each has
+//   its own key in the tab's storage, a number after the path (waitKeys in location-file.ts), and its own record here, the
+//   same number after its page's name.
 // - A sign-out wipes them, and forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
@@ -22,8 +25,14 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 type Row = Kept & { at: number; on?: number; from?: string };
 type Left = { key: string; place: string; path: string; page: string; size: number; row: Row };
 /** `k`: the file's key in the tab's storage (location-file.ts keptKey). */
-const fileOf = (k: string): [string, string] => { try { return JSON.parse(k.slice(UNSAVED_PREFIX.length)); } catch { return ["", ""]; } };
+const fileOf = (k: string): [string, string, number?] => { try { return JSON.parse(k.slice(UNSAVED_PREFIX.length)); } catch { return ["", ""]; } };
 const keyOf = (place: string, path: string, of = page) => FILE_KEPT_PREFIX + JSON.stringify([place, path, of]);
+/** The file's own key, of one of a text that waits beside it. */
+const main = (k: string) => { const [place, path, n] = fileOf(k); return n ? UNSAVED_PREFIX + JSON.stringify([place, path]) : k; };
+/** Whose the record of `k` is here: this page's, by its number if it waits. */
+const pageFor = (k: string, of = page) => { const n = fileOf(k)[2]; return n ? `${of} ${n}` : of; };
+const ownerOf = (page: string) => page.split(" ")[0], ours = (r: { page: string }) => ownerOf(r.page) === page;
+const recordOf = (k: string) => { const [place, path] = fileOf(k); return keyOf(place, path, pageFor(k)); };
 function rows(): Left[] {
   const l: Left[] = [];
   try {
@@ -42,7 +51,7 @@ const waiting = new Map<string, Now>();
  *  closed since */
 const moved = new Map<string, string>();
 /** The host the text of file `k`, in this browser now, was typed on; undefined: none. */
-export const typedOn = (k: string) => moved.get(k);
+export const typedOn = (k: string) => moved.get(main(k));
 /** Signed out: every such file, each let go of by `drop`; what's typed in it from here on is this browser's own. */
 export function forgetTyped(drop: (k: string) => void) {
   for (const k of [...moved.keys()]) drop(k);
@@ -51,25 +60,23 @@ export function forgetTyped(drop: (k: string) => void) {
 /** File `k` has nothing of that text any more that isn't in the file: what's typed from here on is this browser's own. */
 export const ownNow = (k: string) => { moved.delete(k); };
 /** The text of a file that was on host place `from`, carried by its view to file `k` of this browser. */
-export function cameFrom(k: string, from: string) { if (ofHost(from) && !ofHost(fileOf(k)[0])) moved.set(k, from); }
+export function cameFrom(k: string, from: string) { if (ofHost(from) && !ofHost(fileOf(k)[0])) moved.set(main(k), from); }
 const ofHost = (place: string) => place.startsWith("machine:");
 let timer = 0;
 /** The text of file `k` as it is now, kept (within half a second, or as the page goes; asked for then, if it's a function);
  *  null: in the file, or let go. */
 export function keepFile(k: string, v: Now | null) {
-  const [place, path] = fileOf(k);
-  if (!ofHost(place) && !moved.has(k)) return;
+  if (!ofHost(fileOf(k)[0]) && !moved.has(main(k))) return;
   if (v) { waiting.set(k, v); timer ||= window.setTimeout(flush, 500); return; }
   waiting.delete(k);
-  try { localStorage.removeItem(keyOf(place, path)); } catch {}
+  try { localStorage.removeItem(recordOf(k)); } catch {}
   say(k, "");
 }
 /** The text of file `k`, kept now; false: it isn't (no room, too long, or a file of no host). */
 export function keepNow(k: string, v: Kept): boolean {
   keepFile(k, v);
   flush();
-  const [place, path] = fileOf(k);
-  try { return !fileUnkept(k) && localStorage.getItem(keyOf(place, path)) !== null; } catch { return false; }
+  try { return !fileUnkept(k) && localStorage.getItem(recordOf(k)) !== null; } catch { return false; }
 }
 /** What waits to be kept, kept now. */
 export function flush() {
@@ -79,9 +86,9 @@ export function flush() {
     waiting.delete(k);
     const v = typeof now === "function" ? now() : now;
     if (!v) { keepFile(k, null); continue; }
-    const [place, path] = fileOf(k), key = keyOf(place, path);
+    const [place] = fileOf(k), key = recordOf(k);
     // (forgotten, or signed out, maybe in another tab: nothing of it is written again)
-    const from = ofHost(place) ? undefined : moved.get(k);
+    const from = ofHost(place) ? undefined : typedOn(k);
     if (!hostRecords().some((r) => `machine:${r.id}` === (from ?? place))) { try { localStorage.removeItem(key); } catch {} continue; }
     hold();
     const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), ...(v.place ? { place: v.place } : {}), ...(from ? { from } : {}), at: Date.now() };
@@ -118,26 +125,26 @@ function hold() {
 async function closed(): Promise<(r: Left) => boolean> {
   let open: Set<string> | null = null;
   try { const q = await locks?.query(); if (q) open = new Set([...(q.held ?? []), ...(q.pending ?? [])].map((x) => x.name ?? "")); } catch {}
-  return (r) => r.page !== page && (open ? !open.has(LOCK + r.page) : (r.row.on ?? r.row.at) < Date.now() - OPEN_MS);
+  return (r) => !ours(r) && (open ? !open.has(LOCK + ownerOf(r.page)) : (r.row.on ?? r.row.at) < Date.now() - OPEN_MS);
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
-export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return rows().some((r) => r.place === place && r.path === path && r.page !== page); };
+export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return rows().some((r) => r.place === place && r.path === path && !ours(r)); };
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
- *  one waits for the next opening). */
-export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
-  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") === view);
+ *  one waits for the next opening). `can`: the text that view can't take instead, if there's a place for it here then. */
+export async function takeLeft(k: string, view: "text" | "notebook" | null, can?: () => boolean): Promise<Kept | null> {
+  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && !ours(r) && ((r.row.as ?? "text") === view) === !can);
   let gone = await closed();
   // (a tab that crashed or was just closed may take a moment to end)
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
   const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
-  return r ? take(r) : null;
+  return r && (!can || can()) ? take(r, place, path, pageFor(k)) : null;
 }
 function take(r: Left, place = r.place, path = r.path, of = page): Kept {
   const { on, from: was, ...row } = r.row, to = keyOf(place, path, of), from = ofHost(place) ? undefined : was ?? (ofHost(r.place) ? r.place : undefined);
   hold();
-  if (from && of === page) cameFrom(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
+  if (from && ownerOf(of) === page) cameFrom(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
   // (without locks: open from now if it's this page's; else its page is as it was)
-  const kept = { ...row, ...(from ? { from } : {}), ...(locks ? {} : { on: of === page ? Date.now() : on }) };
+  const kept = { ...row, ...(from ? { from } : {}), ...(locks ? {} : { on: ownerOf(of) === page ? Date.now() : on }) };
   // (the new one first, so there's always one. No room for both: the old one goes, and fits where it was)
   const put = () => localStorage.setItem(to, JSON.stringify(kept)), drop = () => localStorage.removeItem(r.key);
   if (to === r.key) try { put(); } catch {}
@@ -147,7 +154,7 @@ function take(r: Left, place = r.place, path = r.path, of = page): Kept {
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
  *  with it; "": none. Each by its name, two of one name by their paths. */
 export function leftSaid(id: string): string {
-  const paths = [...new Set(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && r.page !== page).map((r) => r.path))].sort(), last = (p: string) => p.split("/").pop()!;
+  const paths = [...new Set(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && !ours(r)).map((r) => r.path))].sort(), last = (p: string) => p.split("/").pop()!;
   if (!paths.length) return "";
   const names = paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
   // (a tab that has one open still shows it, to copy)
@@ -158,9 +165,9 @@ const asked = (v: Kept): Kept => (v.old ? { ...v, base: null, sent: null } : v);
 /** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it, a closed page's still,
  *  so it's there for whoever opens the file, also with this page gone. `other`: where the file is now has no view for that
  *  text (`fits`); it's `other`'s then, one text after another, and kept here no more once `other` has it. If it can't take
- *  it, the text still goes with the file: this page's, if it can have it wait there (`waits`), else a closed page's still. */
-export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }, fits: (path: string, view: "text" | "notebook") => boolean, other: (path: string, v: Kept) => Promise<boolean>, waits: (path: string, v: Kept | null) => boolean) {
-  const under = (r: Left) => r.place === from.place && r.page !== page && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
+ *  it, the text still goes with the file and waits there, this page's (`waits`: the key it has then, and told of it). */
+export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }, fits: (path: string, view: "text" | "notebook") => boolean, other: (path: string, v: Kept) => Promise<boolean>, waits: (path: string) => { k: string; has: (v: Kept) => void }) {
+  const under = (r: Left) => r.place === from.place && !ours(r) && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
   // (and what this page keeps of a file of no host is kept at its new name)
   if (!ofHost(to.place)) for (const [k, host] of [...moved]) {
     const [place, path] = fileOf(k);
@@ -178,7 +185,8 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
       if (fits(path, r.row.as ?? "text")) { take(r, to.place, path, r.page); continue; }
       const { on, at, from: _, ...v } = r.row;
       if (await other(path, asked(v))) { try { localStorage.removeItem(r.key); } catch {} continue; }
-      if (waits(path, null)) waits(path, take(r, to.place, path)); else take(r, to.place, path, r.page);
+      const w = waits(path);
+      w.has(take(r, to.place, path, pageFor(w.k)));
     }
   })());
 }
@@ -195,7 +203,7 @@ export const settling = () => busy;
 async function reclaim() {
   const mine: { k: string; was: string; at: number; r: Left }[] = [];
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try {
-    const [place, path] = fileOf(k), was = sessionStorage.getItem(k)!, v = JSON.parse(was), r = rows().find((r) => r.key === keyOf(place, path, v?.page));
+    const [place, path] = fileOf(k), was = sessionStorage.getItem(k)!, v = JSON.parse(was), r = rows().find((r) => r.key === keyOf(place, path, pageFor(k, v?.page)));
     if (r && v.page !== page) mine.push({ k, was, at: v.at ?? 0, r });
   } catch {}
   if (!mine.length) return;
@@ -206,7 +214,7 @@ async function reclaim() {
     if (!gone(x.r)) { if (locks && sessionStorage.getItem(x.k) === x.was) sessionStorage.removeItem(x.k); continue; }
     const r = rows().find((r) => r.key === x.r.key);
     if (!r) continue;
-    const v = take(r);
+    const v = take(r, r.place, r.path, pageFor(x.k));
     // (after a crash the tab's copy may be the older one)
     if (r.row.at > x.at) try { sessionStorage.setItem(x.k, JSON.stringify({ ...v, ...(typedOn(x.k) ? { from: typedOn(x.k) } : {}), page, at: r.row.at })); } catch {}
   }
@@ -217,7 +225,7 @@ if (typeof window !== "undefined") {
   // (the tab's own copies say which host they're from, also one too long for a record)
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
   during(reclaim());
-  const open = (on: number) => { for (const r of rows()) if (r.page === page) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
+  const open = (on: number) => { for (const r of rows()) if (ours(r)) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
   window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
   // (no locks here, as at a plain http address of one's own server: open still, by the time beside its text)

@@ -104,7 +104,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
-  const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };
+  const unsaved = (place: string, path: unknown) => { try { const k = UNSAVED_PREFIX + JSON.stringify([place, path]); return Object.keys(sessionStorage).some((x) => x === k || x.startsWith(`${k.slice(0, -1)},`)); } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
   edit(HOME_TABS_KEY, (v) => {
     const tabs = Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [];
