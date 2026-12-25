@@ -1,0 +1,129 @@
+// The person's hosts as places to search (the next UI's Search chats, ../chat-search-ui.ts): what this browser keeps of
+// their chats, searched at once as they type, whether the host can be reached or not; then the host's own search
+// (chat.search, host/src/chats/search-index.ts), which has all of them. A chat open here is searched as
+// it is now; the others' kept copies (hostlink/chat-cache.ts) are read into memory once, as the search box opens, only
+// their texts, a tool's output cut to BODY_MAX, KEEP_MAX characters in all, the chats seen last first; and let go a while
+// after it closes. A host is asked one search at a time: of those typed meanwhile, only the latest. What it answers is
+// checked: nothing but results, of a bounded number and size, gets into the list.
+import { fieldsOf, type SearchField } from "../../workspace/agent-chat/search";
+import type { Thread } from "../../workspace/agent-chat/events";
+import type { chatCache } from "../../workspace/hostlink/chat-cache";
+import type { Reply } from "../../workspace/hostlink/host-client";
+import { searchFields, type ChatHit, type SearchPlace } from "../chat-search-ui";
+
+export const BODY_MAX = 4_000, KEEP_MAX = 60_000_000;
+const LET_GO_MS = 120_000;
+
+/** One host as the page has it (host-agents.ts). */
+export type HostToSearch = {
+  id: string;
+  name: string;
+  /** its chats, the latest first */
+  chats: { id: string; title: string; updated: number }[];
+  /** a chat open here, with something in it */
+  open(chat: string): Thread | undefined;
+  /** it couldn't be reached when last tried */
+  away(): boolean;
+  /** its connection, opened if it isn't: false when it can't be */
+  connect(): Promise<boolean>;
+  call(method: string, params: unknown, ms?: number): Promise<Reply>;
+};
+/** the host's codes for a method it doesn't have */
+const UNKNOWN_METHOD = -32601;
+/** the most results of one answer, and the longest snippet and id in one (host/src/chats/search-index.ts gives less) */
+const HITS_MAX = 300, SNIPPET_MAX = 1000, ID_MAX = 300;
+const CHAT_ID = /^[a-z2-7]{16}$/, isId = (x: unknown): x is string => typeof x === "string" && x.length <= ID_MAX;
+/** One hit as the host gave it, or null for what isn't one. */
+function hitOf(h: any, title: (chat: string) => string): ChatHit | null {
+  const s = h?.snippet;
+  if (!isId(h?.conversation) || !CHAT_ID.test(h.conversation) || !isId(h.entry) || !Number.isSafeInteger(h.seq) || h.seq < 1 || !Number.isFinite(h.t) || !["text", "summary", "body"].includes(h.field) || !Number.isSafeInteger(h.n) || h.n < 1
+    || typeof s?.text !== "string" || s.text.length > SNIPPET_MAX || !Number.isSafeInteger(s.start) || !Number.isSafeInteger(s.end) || s.start < 0 || s.end < s.start || s.end > s.text.length) return null;
+  return { chat: h.conversation, title: title(h.conversation), t: h.t, entry: h.entry, kind: h.kind === "user" ? "user" : "turn", field: h.field, key: isId(h.key) ? h.key : "", ...(Number.isSafeInteger(h.piece) && h.piece > 0 ? { piece: h.piece } : {}), seq: h.seq, snippet: { text: s.text, start: s.start, end: s.end }, n: h.n, ...(h.more ? { more: true as const } : {}) };
+}
+
+type Texts = { at: number; fields: SearchField[]; size: number };
+const short = (f: SearchField): SearchField => (f.field === "body" && f.text.length > BODY_MAX ? { ...f, text: f.text.slice(0, BODY_MAX) } : f);
+
+export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "get">) {
+  /** the kept chats' texts, by host and chat */
+  const kept = new Map<string, Texts>();
+  let reading: Promise<void> | null = null, read = false, letGo: ReturnType<typeof setTimeout> | undefined, turn = 0;
+  /** the hosts being asked, and the search each is to be asked next */
+  const asking = new Set<string>(), next = new Map<string, (go: boolean) => void>();
+  /** Its turn to ask a host: false when a later search took it. */
+  const itsTurn = (host: string) => new Promise<boolean>((go) => { if (asking.has(host)) { next.get(host)?.(false); next.set(host, go); } else { asking.add(host); go(true); } });
+  const askedIt = (host: string) => { const n = next.get(host); next.delete(host); if (n) n(true); else asking.delete(host); };
+  const key = (host: string, chat: string) => `${host}\n${chat}`;
+
+  /** Every kept chat's texts read, the last seen first, a chat at a time (the page goes on between them); those read
+   *  before and not written since stay. */
+  async function readAll(hosts: () => HostToSearch[]) {
+    const mine = turn, rows = (await cache.list()).sort((a, b) => b.at - a.at), now = new Set(rows.map((r) => key(r.host, r.chat)));
+    for (const k of [...kept.keys()]) if (!now.has(k)) kept.delete(k);
+    let size = 0;
+    for (const r of rows) {
+      const k = key(r.host, r.chat), had = kept.get(k);
+      if (had?.at === r.at) { size += had.size; continue; }
+      if (size > KEEP_MAX) { kept.delete(k); continue; }
+      // (one open here is searched as it is)
+      if (hosts().find((h) => h.id === r.host)?.open(r.chat)) continue;
+      const c = await cache.get(r.host, r.chat);
+      // (let go meanwhile, or the hosts were forgotten)
+      if (turn !== mine) return;
+      if (!c) continue;
+      const fields = [...fieldsOf(c.thread)].map(short), n = fields.reduce((s, f) => s + f.text.length, 0);
+      kept.set(k, { at: r.at, fields, size: n });
+      size += n;
+      await new Promise((f) => setTimeout(f));
+    }
+    read = true;
+  }
+  const drop = () => { turn++; kept.clear(); reading = null; read = false; };
+
+  return {
+    places(hosts: () => HostToSearch[]): SearchPlace[] {
+      clearTimeout(letGo);
+      return hosts().map((h) => ({
+        id: h.id,
+        name: h.name,
+        here: (query, o) => searchFields((function* () {
+          for (const c of [...h.chats].sort((a, b) => b.updated - a.updated)) {
+            const t = h.open(c.id), title = c.title || "New chat";
+            if (t) yield { id: c.id, title, fields: fieldsOf(t) };
+            else { const k = kept.get(key(h.id, c.id)); if (k) yield { id: c.id, title, fields: k.fields }; }
+          }
+        })(), query, o),
+        ready() {
+          if (read) return null;
+          return (reading ??= readAll(hosts).finally(() => { reading = null; }));
+        },
+        away: h.away,
+        async ask(query, o) {
+          if (query.length > 500) return { none: "long" };
+          if (!(await h.connect())) return { none: "off" };
+          if (!(await itsTurn(h.id))) return { none: "failed" };
+          const r = await h.call("chat.search", { query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }, 15_000).finally(() => askedIt(h.id));
+          if (r.closed) return { none: "off" };
+          if (r.timeout) return { none: "slow" };
+          if (r.error) return r.error.code === UNKNOWN_METHOD ? { none: "old" } : { none: "failed", why: String(r.error.message).slice(0, 200) };
+          const a = r.result as { hits?: unknown; cut?: unknown; more?: unknown; reading?: { done?: unknown; total?: unknown }; unread?: unknown } | undefined;
+          if (!Array.isArray(a?.hits)) return { none: "failed" };
+          // (its chats as they're named now)
+          const names = new Map((hosts().find((x) => x.id === h.id)?.chats ?? h.chats).map((c) => [c.id, c.title]));
+          const done = Number(a.reading?.done), total = Number(a.reading?.total);
+          return {
+            hits: a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => names.get(c) || "Chat")).filter((x) => x !== null), more: a.more === true,
+            cut: new Set(Array.isArray(a.cut) ? a.cut.slice(0, HITS_MAX).filter(isId) : []),
+            ...(a.reading ? { reading: total > 0 ? Math.min(1, done / total) : 0 } : {}), ...(Array.isArray(a.unread) && a.unread.length ? { unread: a.unread.length } : {}),
+          };
+        },
+      }));
+    },
+    /** The box closed: what was read stays a while, for the next search, and is read again only where it changed. */
+    closed() { read = false; clearTimeout(letGo); letGo = setTimeout(drop, LET_GO_MS); },
+    /** The hosts were forgotten, or one was: nothing of theirs stays. */
+    drop,
+    /** (tests) the characters kept */
+    size: () => [...kept.values()].reduce((s, t) => s + t.size, 0),
+  };
+}

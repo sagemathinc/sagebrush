@@ -449,6 +449,8 @@ export function mountReader(d: ReaderDeps) {
 
   return {
     paint,
+    /** Whether a chat is read in the Turns view. */
+    turns: (t: Thread) => view(t) === "turns",
     /** The person sent a message from the composer: in the Turns view, its item opened (a steer's: its turn's). */
     sent() {
       const t = d.thread();
