@@ -169,17 +169,30 @@ await w.start();
   await y.start();
   ok((await y.find("Question 7:")).hits.length > 10 && !y.said.length, "opened again with nothing new: as it was", y.said);
 
-  // ---- killed with texts taken out and not yet put in again: a turn that goes on in the next part of the log
-  const big = world((d) => synthChat(d, { id: A, title: "long", turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }));
-  const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, "2"], { stdio: ["ignore", "inherit", "inherit"] });
-  const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
-  const torn = new Database(join(big.idx, "index.db"), { readonly: true }), stale = torn.query("SELECT count(*) AS n FROM units WHERE stale = 1").get().n;
-  torn.close();
-  await big.start(); await big.quiet(); big.I.stop();
-  const z = world(() => {});
-  z.logs = big.logs;
-  await z.start(); await z.quiet(); z.I.stop();
-  ok(end === "SIGKILL" && stale > 0 && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), "killed with texts that were to be written again: they are, as in one made at once", { end, stale, rows: big.rows().length, fresh: z.rows().length });
+  // ---- killed with texts to be written again: those not in yet, as a turn goes on in the next part of the log; and one
+  //      that was in, of a call that ends long after another began
+  const long = (i, turn_id = `t${i}`, ev = (event) => ["turn.event", { turn_id, agent: "claude", event }], call = (call, o) => ev({ type: "tool_call_finished", call, status: "ok", duration_ms: 1, ...o })) => [
+    ["chat.message", { id: `p${i}`, author: "person", text: "go", turn_id }], ev({ type: "turn_started" }),
+    ...["a", "b"].map((c) => ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: `run ${c}` })),
+    ...Array.from({ length: 496 }, (_, n) => ev({ type: "tool_output", call: "b", text: `line ${n}\n` })),
+    call("b", { body: "done" }), call("a", { body: "x".repeat(135_000) + "tailword" }), ev({ type: "turn_finished", outcome: "completed" }),
+  ];
+  for (const [what, make, nth, had] of [
+    ["not in yet", { turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }, 2, false],
+    ["that were in", { turns: 1, events: long }, 3, true],
+  ]) {
+    const big = world((d) => synthChat(d, { id: A, title: "long", ...make }));
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
+    const torn = new Database(join(big.idx, "index.db"), { readonly: true }), n = (sql) => torn.query(sql).get().n;
+    const stale = n("SELECT count(*) AS n FROM units WHERE stale = 1"), docs = n("SELECT count(*) AS n FROM docs WHERE unit IN (SELECT n FROM units WHERE stale = 1)");
+    torn.close();
+    await big.start(); await big.quiet(); big.I.stop();
+    const z = world(() => {});
+    z.logs = big.logs;
+    await z.start(); await z.quiet(); z.I.stop();
+    ok(end === "SIGKILL" && stale > 0 && docs > 0 === had && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), `killed with texts ${what}, to be written again: they are, as in one made at once`, { end, stale, docs, rows: big.rows().length, fresh: z.rows().length });
+  }
 
   // ---- damaged
   y.I.stop();
