@@ -2090,9 +2090,9 @@ class AxLine(Primitive):
             d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
         # (an end seen, inside the panel or unclipped: a solid line half its width longer there, matplotlib's projecting cap)
-        cap = "" if dash or o.get("clip") is not False and self.span == (0.0, 1.0) else ' stroke-linecap="square"'
+        ends = "" if dash or o.get("clip") is not False and self.span == (0.0, 1.0) else ' stroke-linecap="square"'
         return '<path d="%s" stroke="%s" stroke-width="%s"%s%s%s/>' % (
-            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)), cap,
+            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)), ends,
             ' stroke-dasharray="%s"' % dash if dash else "",
             ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
 
