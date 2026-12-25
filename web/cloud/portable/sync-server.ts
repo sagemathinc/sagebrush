@@ -43,7 +43,7 @@ export interface SyncServerOptions {
   /** the address the client-IP header may be trusted from (a reverse proxy); otherwise the socket's peer */
   trustedProxy?: string;
   /** rate-limit bindings: [limit, period seconds] each, over the single-node defaults */
-  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
+  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT", [number, number]>>;
   /**
    * The site's own relay for its people's hosts (web/cloud/hostrelay), at /relay/v1/* and /api/relay/v1/*: who may use
    * it, every account ("*") or those with these emails.  Only with `site`.  Unset: no relay, those paths answer 404.
@@ -183,7 +183,6 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_PREAUTH: lim("SYNC_PREAUTH", [600, 60]),
     SYNC_ACCOUNT_INGRESS: lim("SYNC_ACCOUNT_INGRESS", [3000, 60]),
     SYNC_FILES_LIMIT: lim("SYNC_FILES_LIMIT", [6000, 60]),
-    SYNC_AGENT_FAIL: lim("SYNC_AGENT_FAIL", [20, 60]),
   };
   // ---- the relay: off unless asked for, and never without the site's own origin (hosts sign for it, and a browser's
   // session counts only from it) and both limits (server.ts would go on without them)

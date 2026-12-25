@@ -37,7 +37,8 @@
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
 #   dev-probe: one probe of DEV by a person (Environment dev; no deploy): the inputs probe and probe_run; today the cloud
 #     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs), or volume-check, their signed-in check: a
-#     scratch account's session of five minutes, ended before the step does (web/cloud/sync/dev-volume-check.mjs).
+#     scratch account's session of five minutes, ended before the step does (web/cloud/sync/dev-volume-check.mjs), or
+#     host-relay, the relay's check from end to end in such a session (web/cloud/hostrelay/smoke.mjs, dev-session.mjs).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
@@ -88,9 +89,9 @@ on:
         type: boolean
         default: false
       probe:
-        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account)"
+        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account; host-relay: a host registered at the relay, paired from the page and called)"
         type: choice
-        options: [none, delete-run, delete-check, delete-cleanup, volume-check]
+        options: [none, delete-run, delete-check, delete-cleanup, volume-check, host-relay]
         default: none
       probe_run:
         description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits)"
@@ -575,7 +576,7 @@ jobs:
         run: node web/cloud/deploy/token-check.mjs
 
   dev-probe:
-    # (a probe of DEV, dispatched by a person: one DEV-only route asked, with DEV's token, never a deploy.  It
+    # (a probe of DEV, dispatched by a person: DEV asked, with DEV's sign-in token, never a deploy.  It
     # shares the workflow's lock, so no deploy runs beside it, and its repository token only reads.
     # web/cloud/deploy/check-workflow.mjs (DEV_PROBE_JOB) holds this job to exactly this text, comments aside.  Its log
     # and record are public: the probe's runner prints statuses, error codes, counts and the run id only)
@@ -596,13 +597,13 @@ jobs:
           node-version: "24.21.0"
       - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)
         id: dev
-        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check'
+        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node web/cloud/deploy/dev-version.mjs >> "$GITHUB_OUTPUT"
       - name: the probe
-        if: inputs.probe != 'volume-check'
+        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
           OP: ${{ inputs.probe }}
@@ -615,8 +616,35 @@ jobs:
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
         run: node web/cloud/sync/dev-volume-check.mjs
+      # (the host relay's check: only dev-session.mjs, before and after it, has DEV's sign-in token or a say in the
+      # session; the check itself, which runs the host's and the page's code, gets the session's file and no secret)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: inputs.probe == 'host-relay'
+        with:
+          version: "11.9.0"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.probe == 'host-relay'
+        with:
+          bun-version: "1.4.4"
+          no-cache: true
+      - name: the host relay's check, its packages (no install scripts)
+        if: inputs.probe == 'host-relay'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: the host relay's check, a session of five minutes
+        if: inputs.probe == 'host-relay'
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+        run: node web/cloud/hostrelay/dev-session.mjs open "$RUNNER_TEMP/relay-session"
+      - name: the host relay's check
+        if: inputs.probe == 'host-relay'
+        env:
+          CHROME: google-chrome
+        run: SMOKE_SESSION="$RUNNER_TEMP/relay-session" bun web/cloud/hostrelay/smoke.mjs
+      - name: the host relay's check, signed out
+        if: always() && inputs.probe == 'host-relay'
+        run: node web/cloud/hostrelay/dev-session.mjs close "$RUNNER_TEMP/relay-session"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && inputs.probe != 'volume-check'
+        if: always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'
         with:
           name: dev-probe-${{ github.run_id }}
           path: ${{ runner.temp }}/probe

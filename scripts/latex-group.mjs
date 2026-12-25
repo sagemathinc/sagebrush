@@ -251,7 +251,12 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23: rounded corners, styles with their own tips, labels (75,975 / 29,207 measured + 64)
   //  77,863 / 30,045: Dec 25, \cite, \ref and \label in a picture; reversed tips on curves and at every line width (77,799 / 29,981
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 77863, gzip: 30045 },
+  //  92,115 / 35,569: Dec 25, the references of a picture that isn't drawn, its structure read (engine/tikz-cites.mjs;
+  //  92,051 / 35,505 measured + 64)
+  //  77,331 / 29,962: Dec 25, every arrow tip drawn from pdflatex's measurements, the approximate shapes gone (77,267 / 29,898
+  //  measured + 64)
+  //  91,600 / 35,476: Dec 25, both together (91,536 / 35,412 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 91600, gzip: 35476 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -337,8 +342,8 @@ export const LATEX_LAZY_CAPS = {
   //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
   TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  Dec 24 2026: 8,444 / 4,008 measured + 64, with a heading's afterskip by a length)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8508, gzip: 4072 },
+  //  Dec 25 2026: 8,550 / 4,056 measured + 64, with \numexpr before a unit or a length)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 8614, gzip: 4120 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

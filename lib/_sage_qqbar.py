@@ -1045,6 +1045,12 @@ class AlgebraicNumber:
                         exact[i] = self._unity_part(i)
                         ok = ok and exact[i] is not None
                         continue
+                    # For a purely imaginary generator, odd powers contribute
+                    # nothing to the real part. Avoid a compositum just to
+                    # recover the constant coefficient at a rounding boundary.
+                    if i == 0 and not real and not any(self._c[2::2]) and _is_pure_imaginary(self._gen.g, self._gen):
+                        exact[0] = self._c[0]
+                        continue
                     w = self.real() if i == 0 else self.imag()
                     m = w._minpoly_coeffs()
                     if len(m) == 2:
@@ -2681,6 +2687,16 @@ def _convert(x):
     raise TypeError("Illegal initializer for algebraic number")
 
 
+def _turns(e):
+    """q with 0 <= q < 1 for e = e^(2*pi*I*q), written as a power of e (e^(2/7*I*pi)); None for any other e."""
+    import _sage_expr
+    op = e._op()
+    if op[0] != "pow" or op[1] != "ce":
+        return None
+    q = _sage_expr.Expression(op[2]) / (_sage_expr.I * _sage_expr.pi)
+    return _F(q.pyobject()) / 2 % 1 if q._s.startswith("n") else None
+
+
 def _from_expr(e, real_radicals=False):
     s = e._s
     if s.startswith("n"):
@@ -2706,6 +2722,9 @@ def _from_expr(e, real_radicals=False):
             r = r * convert(a)
         return r
     if tag == "pow":
+        q = _turns(e)
+        if q is not None:
+            return _root_of_unity(q.denominator) ** (q.numerator % q.denominator)
         b, x = convert(args[0]), convert(args[1])
         if not x._is_rational():
             raise TypeError("Illegal initializer for algebraic number")

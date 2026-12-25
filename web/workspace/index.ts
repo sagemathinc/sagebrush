@@ -14,7 +14,7 @@ export { reserve, reserved, RESERVE_BYTES } from "./reserve";
 export { IdbStore, IdbPatchStore, openHistoryDb, openBoardHistoryDb, setSaveGate, ownedByWorkspace, LOCK_WAIT, HISTORY_BACKLOG, JOURNAL_TX_HOOK, historyBacklog, onHistoryRefused, heldFor } from "../notebook/stores.js";
 export { Outbox, OUTBOX, Fenced, switchTo, currentLease, sender, wireOf, recordBytes, chargeOf, type Lease, type OutboxRecord, type WireOp } from "./sync-outbox";
 export { PINS, RELEASE_COST, VDUE, VOVER, BACKFILL, GONE, syncOff, cleanPins, scheduleClean, bytesFor, capNow, pinTotal, liveLease, epochOf, newEpoch, metaWrite, type Pin, type Pending, type NsState, type Skipped } from "./sync-pins";
-export { SyncClient, CLIENT, READY, SWEEP, realClock, type Clock, type SyncStatus, type IndexOp, type IndexPage, type Refusal, type ClientOptions, type Work } from "./sync-client";
+export { SyncClient, CLIENT, OTHER_OP, READY, SWEEP, realClock, type Clock, type SyncStatus, type IndexOp, type IndexPage, type Refusal, type ClientOptions, type Work } from "./sync-client";
 export { applyOps, applyConfirmed, confirmedIndex, cursorOf, confirmedEntry, genPrefix, genKey, cursorKey, idbStore } from "./sync-confirmed";
 export { OVERLAY } from "./sync-overlay";
 export { makeNoCopies, copyFolders } from "./sync-nocopy";
@@ -32,7 +32,7 @@ export { SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, 
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";
 export { install as installFetched, queued as fetchQueue } from "./sync-fetch";
 export { readLife, syncOffIf, sameLife, type LifeMark } from "./sync-pins";
-export { switchToIf } from "./sync-outbox";
+export { switchToIf, refusalsOf, type Refusal as SyncRefusal } from "./sync-outbox";
 export { detectOldSync, classificationProblems, OLD_SYNC_HOOK, OldSyncError, OLD_SYNC_MESSAGE, OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, PROTO, PROTO_KEY, SIGNAL_FAMILIES, LOCAL_FAMILIES, RETIRED_FAMILIES, SIGNAL_META, LOCAL_META, SYNC_ONLY_STORES, HISTORY_DBS, type OldSync } from "./sync-old";
 export { resetSyncHere, SYNC_RESET_HOOK, RESET as SYNC_RESET, RESET_BUTTON, RESET_CONFIRM, RESET_DONE, RENAMED_NOTE, BLOCKED_LINE, type SyncBlocked, type SyncBlockedWhy } from "./sync-reset";
 export { syncSection, OLD_SYNC_LINE, PanelPoll, PANEL, clampDelay, askStatus, foot, sidebarLine, sidebarTitle, reasonWords, REASON_WORDS, readNotebooks, unseenRefusals, raiseSeen, type Notebooks } from "./sync-panel";

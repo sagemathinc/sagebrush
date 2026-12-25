@@ -24,8 +24,8 @@ export interface Cloner {
   model(host: string, agent: AgentKind, slug: string): string;
   /** a mode's name there, as its program has it ("": not known) */
   mode(host: string, agent: AgentKind, id: string): string;
-  /** show a chat just made there */
-  made(host: string, chat: string): void;
+  /** a clone is asked for there: what shows it once it's made, if the person is still where they were then */
+  making(host: string): (chat: string) => void;
   dialog(cls: string, title: string): HTMLDialogElement;
   /** draw the chat list again */
   redraw(): void;
@@ -276,12 +276,13 @@ async function clone(chat: string) {
   // (its tags always named: with none shown, none, though it was given some meanwhile)
   go.onclick = async () => {
     go.disabled = true; note.textContent = "";
+    const made = A?.making(p.record.id);
     const r = await call(h, "clone.make", { from: chat, ...(name.value.trim() ? { title: name.value.trim() } : {}), ...(mine && handle.value.trim() ? { handle: handle.value.trim() } : {}), tags: tags.filter((x) => x.box.checked).map((x) => x.t), summary: sum.box.checked, sensors: sens.box.checked });
     go.disabled = false;
     const m = r.result as { conversation?: unknown; sensorsLeft?: unknown } | undefined;
     if (typeof m?.conversation !== "string") { note.textContent = `Not cloned: ${said(r)}.`; return; }
     if (Number(m.sensorsLeft)) toast(`${m.sensorsLeft} of its sensors couldn't be copied.`, 6000);
-    if (d.isConnected) { d.close(); A?.made(p.record.id, m.conversation); }
+    if (d.isConnected) { d.close(); made?.(m.conversation); }
   };
 }
 

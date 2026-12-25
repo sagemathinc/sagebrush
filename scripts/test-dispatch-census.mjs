@@ -133,6 +133,67 @@ ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls di
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
 const fake = (r) => ({ dispatchFetch: async (url, init) => ((fake.last = { url, init }), r) });
+// (a request the runtime never read, by the failure undici gives and the time since the call: sent once more, or not. This
+// Miniflare reads each request as the real one does, `new Request(url, init)`, and notes what would arrive)
+{
+  const real = performance.now, say = console.error;
+  const closed = (over = {}) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(over.message ?? "other side closed"), { code: over.code ?? "UND_ERR_SOCKET", socket: { bytesRead: over.bytesRead ?? 0, bytesWritten: 1871 } }) });
+  const POST = { method: "POST", redirect: "manual", headers: { "x-m": "ok" }, body: "b" };
+  const run = async (ms, fails, url = "http://x/a", init = POST, meanwhile = () => {}) => {
+    let now = 0;
+    const said = [], sent = [];
+    const m = { dispatchFetch: async (u, i) => {
+      const r = new Request(u, i);
+      sent.push([r.method, r.url, r.redirect, r.headers.get("x-m"), r.headers.get("content-type")?.split(";")[0], await r.text()].join(" "));
+      meanwhile();
+      now += ms;
+      const e = fails[sent.length - 1];
+      if (e) throw e;
+      return new Response("ok");
+    } };
+    performance.now = () => now;
+    console.error = (l) => said.push(l);
+    try {
+      return { got: await dispatch(m, url, init).then((r) => r.text(), (e) => e), sent, said };
+    } finally {
+      performance.now = real;
+      console.error = say;
+    }
+  };
+  const e = closed(), again = await run(15000, [e]);
+  ok(again.got === "ok" && again.sent.length === 2 && again.said.length === 1 && /15 s after the call, 1871 bytes written/.test(again.said[0]), "a new connection closed unread after 15 s: the request is sent once more, and that is said, with the bytes written");
+  const second = closed(), twice = await run(15000, [e, second]);
+  ok(twice.got === second && twice.sent.length === 2, "…once: the second failure is thrown");
+  const url = new URL("http://x/first"), headers = new Headers({ "x-m": "first" }), body = new URLSearchParams("a=first");
+  for (const [what, u, i, change] of [
+    ["an object of headers and a text", "http://x/a", POST],
+    ["no method, headers or body", "http://x/a", { redirect: "error" }],
+    ["a URL, Headers and a form, all reused by the caller meanwhile", url, { method: "PUT", redirect: "manual", headers, body }, () => { url.pathname = "/other"; headers.set("x-m", "other"); body.set("a", "other"); }],
+  ]) {
+    const { got, sent } = await run(15000, [e], u, i, change);
+    ok(got === "ok" && sent.length === 2 && sent[0] === sent[1], `the second is the same request: ${what}: ${sent.join(" | ")}`);
+  }
+  const follow = { method: "POST", headers: { "x-m": "ok" }, body: "b" };
+  for (const [what, ms, err, u, i] of [
+    ["one before the 15 s are over", 14999, e],
+    ["one on a connection that had answered before", 15000, closed({ bytesRead: 1 })],
+    ["a refused connection", 15000, closed({ code: "ECONNREFUSED" })],
+    ["a socket error of another kind", 15000, closed({ message: "bad" })],
+    ["redirects followed (the default): the connection may be a redirect's, after a POST carried out", 15000, e, "http://x/a", follow],
+    ["…said outright", 15000, e, "http://x/a", { ...follow, redirect: "follow" }],
+    ["no init at all", 15000, e, "http://x/a", null],
+    ["a Request, its body used", 15000, e, new Request("http://x/a", POST), null],
+    ["a Request with a plain init", 15000, e, new Request("http://x/a"), { redirect: "manual" }],
+    ["headers from an iterator, used up", 15000, e, "http://x/a", { ...POST, headers: new Headers({ "x-m": "ok" }).entries() }],
+    ["headers in a list", 15000, e, "http://x/a", { ...POST, headers: [["x-m", "ok"]] }],
+    ["bytes, which the caller may reuse", 15000, e, "http://x/a", { ...POST, body: Buffer.from("b") }],
+    ["a streamed body, used", 15000, e, "http://x/a", { ...POST, body: new Response("b").body, duplex: "half" }],
+    ["an option it doesn't know", 15000, e, "http://x/a", { ...POST, signal: new AbortController().signal }],
+  ]) {
+    const r = u === undefined ? await run(ms, [err]) : await run(ms, [err], u, i);
+    ok(r.got === err && r.sent.length === 1 && r.said.length === 0, `not sent again, and thrown as it came: ${what}`);
+  }
+}
 for (const status of [204, 205, 304]) {
   const r = new Response(null, { status });
   const got = await dispatch(fake(r), "http://x/a", { method: "GET" }).catch((e) => e);

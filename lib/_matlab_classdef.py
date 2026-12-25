@@ -292,7 +292,7 @@ def set_member(obj, name, path, i, v, ctx):
         obj.props[name] = v
     else:
         cur = obj.props[name]
-        obj.props[name] = _m._asg(cur if not _m._isempty_double(cur) else None, path, i + 1, v)
+        obj.props[name] = _m._asg(cur, path, i + 1, v)
     return obj
 
 

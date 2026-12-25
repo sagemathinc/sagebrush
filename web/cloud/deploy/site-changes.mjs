@@ -6,19 +6,22 @@
 //   their pull requests: the commits between the deploy's commit and the one before it (GitHub's compare), on master's
 //     first-parent line.  A pull request that landed in a batch is closed, not merged, on GitHub, so its own state says
 //     nothing: the commit subjects do.  A batch (TRAINS) is followed into the commits it brought and isn't listed itself;
-//   notes: the file NOTES names, written by scripts/change-notes/prepare.mjs (which checks and gates each one, in a step
-//     without secrets).  Here only its shape is checked: a file that isn't exactly notes of number, headline, summary,
-//     tags and audience is refused whole.  A note that is no longer in the file is taken out of the table.
+//   notes: scripts/change-notes/notes.jsonl of this checkout, a file reviewed like any other (scripts/change-notes/prepare.mjs
+//     writes it, and scripts/test-change-notes.mjs checks and gates every line of it in CI).  Here only its shape is
+//     checked: a file with a line that isn't a note exactly as that script writes it is refused whole.  A
+//     pull request labelled no-change-note now has its note left out, whatever the file says; a note that is no longer in
+//     the file is taken out of the table, all of them when the file is empty.  Without the file the notes stay as they are.
 // FAIL CLOSED: a list not read to its end, a deploy whose commits don't follow the one before, or an answer that isn't
 // as expected stops the run before that deploy is written; a deploy is one statement, whole or not at all.
 //   node web/cloud/deploy/site-changes.mjs dev|prod      (env GITHUB_TOKEN, REPO, CLOUDFLARE_API_TOKEN,
-//                                                         CLOUDFLARE_ACCOUNT_ID, [NOTES])
-import { readFileSync } from "node:fs";
+//                                                         CLOUDFLARE_ACCOUNT_ID)
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "../auto-dev/github.mjs";
 import { CONFIG, dbIds } from "./d1-migrate.mjs";
 
 const SHA = /^[0-9a-f]{40}$/, RUN = /^[0-9]{1,20}$/;
+export const NOTES_FILE = fileURLToPath(new URL("../../../scripts/change-notes/notes.jsonl", import.meta.url));
 export const TRAINS = /^(?:batch|pins|core-api)\//;
 // (a batch that landed squashed: one commit, whose own commits only its pull request still has)
 const SQUASHED = /^Train \S+: (\d+) reviewed (?:\S.* )?PRs? \(#([1-9]\d*)\)$/;
@@ -53,6 +56,17 @@ export function landed(commits, head) {
   return out;
 }
 
+/** The pull requests in a batch that landed squashed, from its own commits: as many as it says, or, when it doesn't say
+ * (`count` null), one for each commit that isn't a merge or a stamp. */
+async function ofBatch(gh, repo, number, count) {
+  const { items, complete } = await gh.list(`/repos/${repo}/pulls/${number}/commits`, null, { maxPages: 5 });
+  // (master merged into the batch names none; a pull request that isn't named leaves the count short)
+  const names = items.map((x) => named(subjectOf(x))), got = [...new Set(names.filter(Boolean))];
+  const all = count === null ? items.every((x, i) => names[i] || x.parents?.length > 1 || /^(?:wasm\/pins\.json|Core API level \d+): /.test(subjectOf(x))) : got.length === count;
+  if (!complete || !all) throw new Error(`the ${count === null ? "" : count + " "}pull requests of the squashed batch #${number} weren't read`);
+  return got;
+}
+
 /** The commits after `from` up to `to`, all of them; [] when `to` is `from` or before it (a deploy of an older
  * commit brings nothing new). */
 export async function between(gh, repo, from, to) {
@@ -71,10 +85,7 @@ export async function between(gh, repo, from, to) {
   for (const c of commits) {
     const m = SQUASHED.exec(subjectOf(c));
     if (!m) continue;
-    const { items, complete } = await gh.list(`/repos/${repo}/pulls/${m[2]}/commits`, null, { maxPages: 5 });
-    // (master merged into the batch names none; a pull request that isn't named leaves the count short)
-    c.landed = [...new Set(items.map((x) => named(subjectOf(x))).filter(Boolean))];
-    if (!complete || c.landed.length !== Number(m[1])) throw new Error(`the ${m[1]} pull requests of the squashed batch #${m[2]} weren't read`);
+    c.landed = await ofBatch(gh, repo, m[2], Number(m[1]));
   }
   if (new Set(commits.map((c) => c.sha)).size !== total) throw new Error(`${commits.length} of ${total} commits read from ${from.slice(0, 8)} to ${to.slice(0, 8)}`);
   // (and their first-parent line must lead from `to` back to `from`: a commit missing from it would hide what it brought)
@@ -86,7 +97,9 @@ export async function between(gh, repo, from, to) {
     if (!c.landed && !named(subjectOf(c))) {
       const prs = await gh.get(`/repos/${repo}/commits/${at}/pulls?per_page=100`);
       if (!Array.isArray(prs)) throw new Error(`the pull request of the commit ${at.slice(0, 8)} wasn't read`);
-      c.landed = prs.filter((p) => p?.merge_commit_sha === at && p.merged_at && Number.isSafeInteger(p.number)).map((p) => p.number);
+      c.landed = [];
+      const said = /^Train \S+: (\d+) reviewed /.exec(subjectOf(c));
+      for (const p of prs) if (p?.merge_commit_sha === at && p.merged_at && Number.isSafeInteger(p.number)) c.landed.push(...(said || TRAINS.test(p.head?.ref ?? "") ? await ofBatch(gh, repo, p.number, said ? Number(said[1]) : null) : [p.number]));
     }
     at = c.parents?.[0]?.sha;
   }
@@ -97,7 +110,7 @@ export async function between(gh, repo, from, to) {
 /** The mode's successful deploys, oldest first: { id, run_id, at_ms, core, n }, id the record's own (a run made again
  * has a record each time).  `known`: ids whose status isn't asked for again (they are in the table, so they succeeded). */
 export async function deploysOf(gh, repo, mode, known = new Set()) {
-  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${mode}-site`, null, { maxPages: 50 });
+  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${mode}-site`, null, { maxPages: 50, toEmpty: true });
   if (!complete) throw new Error("the deploy records weren't read to their end");
   const out = [];
   for (const d of [...items].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id)) {
@@ -115,16 +128,36 @@ export async function deploysOf(gh, repo, mode, known = new Set()) {
   return out;
 }
 
-/** The notes of a prepared file ({ format: "sagebrush-notes-1", notes: [...] }), or an error: every one of them, with these
- * five fields and no other. */
+/** The notes in the file's text, or an error: every line one of them, exactly as prepare.mjs writes it (so no field twice,
+ * none but these five), and shaped as the page would show it (web/deploys.ts parseNote; the tags' names and the finer
+ * rules are CI's to check).  [] for an empty file: none any more. */
 export function notesOf(text) {
-  let o = null;
-  try { o = JSON.parse(text); } catch {}
-  const s = (x, min, max) => typeof x === "string" && x.length >= min && x.length <= max;
-  const good = (x) => x && typeof x === "object" && Object.keys(x).sort().join() === "audience,headline,number,summary,tags" && Number.isSafeInteger(x.number) && x.number > 0 && s(x.headline, 1, 100) && s(x.summary, 0, 450)
-    && Array.isArray(x.tags) && x.tags.length >= 1 && x.tags.length <= 4 && x.tags.every((t) => s(t, 1, 24)) && (x.audience === "user" || x.audience === "internal");
-  if (o?.format !== "sagebrush-notes-1" || !Array.isArray(o.notes) || !o.notes.length || !o.notes.every(good) || new Set(o.notes.map((x) => x.number)).size !== o.notes.length) throw new Error("the notes file isn't a sagebrush-notes-1 file of at least one note: the notes stay as they are");
-  return o.notes;
+  const s = (x, max) => typeof x === "string" && x.trim() !== "" && x.length <= max && x.isWellFormed() && !/[^\P{Cc}\t\n\r]/u.test(x);
+  const good = (x) => x && typeof x === "object" && Number.isSafeInteger(x.number) && x.number > 0 && s(x.headline, 100) && s(x.summary, 450)
+    && Array.isArray(x.tags) && x.tags.length >= 1 && x.tags.length <= 4 && x.tags.every((t) => s(t, 24)) && new Set(x.tags).size === x.tags.length
+    && (x.audience === "user" || x.audience === "internal") && (x.audience === "internal") === x.tags.includes("internal");
+  const bad = (n) => { throw new Error(`the notes file's line ${n} isn't a note as it is written, or is a second one: the notes stay as they are`); };
+  const notes = [], seen = new Set(), lines = text.split("\n");
+  // (each line ends in a line end; the text after the last is empty)
+  if (lines.pop() !== "") bad(lines.length + 1);
+  for (const [i, l] of lines.entries()) {
+    let x = null;
+    try { x = JSON.parse(l); } catch {}
+    if (!good(x) || seen.has(x.number) || l !== JSON.stringify({ number: x.number, headline: x.headline, summary: x.summary, tags: x.tags, audience: x.audience })) bad(i + 1);
+    seen.add(x.number);
+    notes.push(x);
+  }
+  return notes;
+}
+
+/** The notes file's text, or null when there is no such file; an error when it can't be read or isn't UTF-8. */
+export const textOf = (file) => (existsSync(file) ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(file)) : null);
+
+/** The pull requests that have no note, labelled so now: all of them, or an error (a list cut short would publish one). */
+export async function hiddenNow(gh, repo) {
+  const { items, complete } = await gh.list(`/repos/${repo}/issues?state=all&labels=no-change-note`, null, { maxPages: 50, toEmpty: true });
+  if (!complete || !items.every((x) => Number.isSafeInteger(x?.number))) throw new Error("the pull requests without a note weren't read to their end: the notes stay as they are");
+  return new Set(items.map((x) => x.number));
 }
 
 /** The D1 database over Cloudflare's API: q(sql, params) -> rows.  An error says its status and codes, no more. */
@@ -142,35 +175,47 @@ const PUT_NOTES = `INSERT INTO change_notes (number, headline, summary, tags, au
 SELECT value->>'$.number', value->>'$.headline', value->>'$.summary', value->'$.tags', value->>'$.audience' FROM json_each(?1) WHERE true
 ON CONFLICT (number) DO UPDATE SET headline = excluded.headline, summary = excluded.summary, tags = excluded.tags, audience = excluded.audience`;
 
-export async function sync({ gh, repo, mode, q, notes = null, log = console.log }) {
+/** `read`: gives the notes file's text, or null when there is none.  It is called only once the deploys are written, so a
+ * file that can't be read, or is refused, costs the list no deploy; and a list of deploys that fails doesn't keep a note
+ * up that has been taken back: the notes are stored all the same, and then the run fails. */
+export async function sync({ gh, repo, mode, q, read = () => null, log = console.log }) {
   const tables = await q("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('site_deploys', 'change_notes')");
   if (tables.length !== 2) { log("the tables aren't in this database yet (0024_site_changes.sql): nothing written"); return { deploys: 0, notes: 0, removed: 0 }; }
-  const known = new Map((await q("SELECT id, previous_core FROM site_deploys")).map((r) => [r.id, r.previous_core]));
-  const deploys = await deploysOf(gh, repo, mode, known);
-  let added = 0;
-  for (let i = 0; i < deploys.length; i++) {
-    const d = deploys[i], prev = i ? deploys[i - 1].core : null;
-    if (known.has(d.id) && known.get(d.id) === prev) continue;
-    // (the first deploy recorded has none before it to compare with: listed without changes)
-    const prs = prev ? landed(await between(gh, repo, prev, d.core), d.core) : [];
-    await q("INSERT INTO site_deploys (id, run_id, env, at_ms, core, previous_core, n, prs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE SET previous_core = excluded.previous_core, prs = excluded.prs", [d.id, d.run_id, mode, d.at_ms, d.core, prev, d.n, JSON.stringify(prs)]);
-    added++;
-    log(`deploy ${d.n} (${d.core.slice(0, 8)}, run ${d.run_id}): ${prs.length} pull requests`);
+  let added = 0, refused = null;
+  async function putDeploys() {
+    const known = new Map((await q("SELECT id, previous_core FROM site_deploys")).map((r) => [r.id, r.previous_core]));
+    const deploys = await deploysOf(gh, repo, mode, known);
+    for (let i = 0; i < deploys.length; i++) {
+      const d = deploys[i], prev = i ? deploys[i - 1].core : null;
+      if (known.has(d.id) && known.get(d.id) === prev) continue;
+      // (the first deploy recorded has none before it to compare with: listed without changes)
+      const prs = prev ? landed(await between(gh, repo, prev, d.core), d.core) : [];
+      await q("INSERT INTO site_deploys (id, run_id, env, at_ms, core, previous_core, n, prs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE SET previous_core = excluded.previous_core, prs = excluded.prs", [d.id, d.run_id, mode, d.at_ms, d.core, prev, d.n, JSON.stringify(prs)]);
+      added++;
+      log(`deploy ${d.n} (${d.core.slice(0, 8)}, run ${d.run_id}): ${prs.length} pull requests`);
+    }
   }
-  if (notes === null) { log("no notes file: the notes stay as they are"); return { deploys: added, notes: 0, removed: 0 }; }
+  try { await putDeploys(); } catch (err) { refused = err; log(`the deploys stop here: ${err.message}`); }
+  const text = read();
+  if (text === null) { log("no notes file: the notes stay as they are"); if (refused) throw refused; return { deploys: added, notes: 0, removed: 0 }; }
+  const file = notesOf(text), hidden = file.length ? await hiddenNow(gh, repo) : new Set(), notes = file.filter((x) => !hidden.has(x.number));
   const gone = await q("DELETE FROM change_notes WHERE number NOT IN (SELECT value FROM json_each(?1)) RETURNING number", [JSON.stringify(notes.map((x) => x.number))]);
   for (let i = 0; i < notes.length; i += 200) await q(PUT_NOTES, [JSON.stringify(notes.slice(i, i + 200))]);
-  log(`notes: ${notes.length} stored, ${gone.length} removed`);
+  log(`notes: ${notes.length} stored, ${gone.length} removed, ${file.length - notes.length} labelled no-change-note`);
+  if (refused) throw refused;
   return { deploys: added, notes: notes.length, removed: gone.length };
+}
+
+export async function main(mode, e, { fetch = globalThis.fetch, file = NOTES_FILE, log = console.log } = {}) {
+  for (const k of ["GITHUB_TOKEN", "REPO", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) if (!e[k]) throw new Error(`${k} isn't set`);
+  const ids = dbIds(readFileSync(CONFIG, "utf8"), mode);
+  if (ids.reason) throw new Error(ids.reason);
+  return sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN, fetch }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN, fetch }), read: () => textOf(file), log });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const mode = process.argv[2], e = process.env;
-    for (const k of ["GITHUB_TOKEN", "REPO", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) if (!e[k]) throw new Error(`${k} isn't set`);
-    const ids = dbIds(readFileSync(CONFIG, "utf8"), mode);
-    if (ids.reason) throw new Error(ids.reason);
-    await sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN }), notes: e.NOTES ? notesOf(readFileSync(e.NOTES, "utf8")) : null });
+    await main(process.argv[2], process.env);
   } catch (err) {
     console.error(`FAILED: ${err.message}`);
     process.exit(1);
