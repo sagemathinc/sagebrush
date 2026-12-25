@@ -88,6 +88,7 @@ import { mountPlus } from "./page/plus-menu";
 import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/memory";
@@ -477,6 +478,7 @@ let stopReviewButton: (() => void) | null = null; // (the "Review changes" butto
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
+    followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
     setWorkspace(await Workspace.open());
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)

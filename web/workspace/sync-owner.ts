@@ -285,7 +285,10 @@ export class SyncOwner {
 
   /** A lifecycle change made here (after its durable write): every tab told, this one reconciled. */
   nudge(kind: LifeKind) {
-    try { this.lifeCh?.postMessage({ kind }); } catch {}
+    // (a page whose owner was never started, or is suspended, has no channel open: one for this message)
+    const ch = this.lifeCh ?? (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name) : null);
+    try { ch?.postMessage({ kind }); } catch {}
+    if (ch !== this.lifeCh) ch?.close();
     if (kind !== "on") this.limit = null;
     void this.reconcile();
   }

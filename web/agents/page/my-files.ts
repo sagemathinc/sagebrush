@@ -8,7 +8,7 @@ import type { MyFiles, MyFilesView } from "../../workspace/my-files";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { signedInHere, unreadSince } from "../../workspace/signed-in";
+import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
 
 // (who was signed in here as this page loaded, and when: a file made on this page before its account was read (offline,
@@ -19,7 +19,7 @@ const loadedAt = Math.min(Date.now(), unreadSince()), signedInAtLoad = signedInH
 let account: string | null = null;
 let mf: MyFiles | null = null;
 let view: MyFilesView | null = null;
-let starting = false;
+let starting: Promise<void> | null = null;
 const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
@@ -38,8 +38,9 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
-  flush: async () => { await flushOpen(); if (mf) await mf.flush(8000); },
-  unsent: async () => (mf ? mf.pendingNow() : 0),
+  flush: async () => { await flushOpen(); await starting; if (mf) await mf.flush(8000); },
+  // (My files not here yet, and these files are its copy: not known, never "none")
+  unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
@@ -59,13 +60,12 @@ export function workspaceOpened() {
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
-  starting = true;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void }): MyFiles | null }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void }): MyFiles | null }, number]) => {
     mf = m.bootMyFiles(ws, { account: who, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") });
     mf?.onChange((v) => {
       view = v.state === "unavailable" ? null : v;
       for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); }
     });
-  }).catch((e) => console.warn("my files:", e)).finally(() => { starting = false; });
+  }).catch((e) => console.warn("my files:", e)).finally(() => { starting = null; });
 }

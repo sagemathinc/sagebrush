@@ -14,6 +14,11 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 
 export const MY_FILES_KEY = "myfiles";
+/** "myfiles:made:<identity>": whose a file just made is (its account's hash), written with the file, in its transaction
+ *  (api.ts), and taken into `owners` by the next look (takeMade): a page closed right after a save loses nothing. */
+const MADE = "myfiles:made:";
+/** The file `id`, made in the transaction `meta` is of, is `account`'s. */
+export const noteMade = (meta: IDBObjectStore, id: string, account: string) => void meta.put(account, MADE + id);
 /** What the Sync line says while My files owns this browser's files. */
 export const MY_FILES_REASON = "My files (Cloud) syncs this browser's files";
 
@@ -49,6 +54,31 @@ export function readMyFiles(w: Pick<Workspace, "ws">): Promise<MyFilesBinding | 
     const r = w.ws.transaction("meta", "readonly").objectStore("meta").get(MY_FILES_KEY);
     r.onsuccess = () => ok(r.result === undefined ? null : valid(r.result) ? r.result : "unreadable");
     r.onerror = () => no(r.error);
+  });
+}
+
+/** The files noted as made (noteMade) given to their accounts in the binding, and the notes dropped, in one transaction. */
+export function takeMade(w: Pick<Workspace, "ws">): Promise<void> {
+  const range = IDBKeyRange.bound(MADE, MADE + "\uffff");
+  return new Promise((ok, no) => {
+    // (usually none: looked for without holding up the workspace's own changes)
+    const any = w.ws.transaction("meta", "readonly").objectStore("meta").count(range);
+    any.onerror = () => no(any.error);
+    any.onsuccess = () => {
+      if (!any.result) return ok();
+      const tx = w.ws.transaction("meta", "readwrite"), st = tx.objectStore("meta");
+      Promise.all([req(st.get(MY_FILES_KEY)), req(st.getAllKeys(range)), req(st.getAll(range))]).then(([v, keys, who]) => {
+        if (v !== undefined && !valid(v)) return; // (a binding that can't be read is never written over)
+        const by = new Map<string, string[]>();
+        keys.forEach((k, i) => by.set(who[i] as string, [...(by.get(who[i] as string) ?? []), String(k).slice(MADE.length)]));
+        let b = v as MyFilesBinding | undefined;
+        if (b) for (const [account, ids] of by) b = claimFor(b, account, ids) ?? b;
+        if (b !== v) st.put(b, MY_FILES_KEY);
+        st.delete(range);
+      }, no);
+      tx.oncomplete = () => ok();
+      tx.onerror = tx.onabort = () => no(tx.error);
+    };
   });
 }
 

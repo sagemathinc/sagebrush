@@ -221,6 +221,15 @@ async function followLock(back: boolean) {
   location.reload();
 }
 
+/** This page follows who is signed in here from now on (once): called by every page that opens the workspace, whether or
+ *  not it shows the account. */
+export function followFiles() {
+  if (listening) return;
+  listening = true;
+  // (signed in or out in another tab: this one follows)
+  addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
+}
+
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
 export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
   if (!document.getElementById("sbacct-css")) {
@@ -229,11 +238,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     st.textContent = CSS;
     document.head.append(st);
   }
-  if (!listening) {
-    listening = true;
-    // (signed in or out in another tab: this one follows)
-    addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
-  }
+  followFiles();
   slot.classList.add("sbacct");
   if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
@@ -369,10 +374,10 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 const SITE_KEY_DB = "sagebrush-site-key-v1";
 
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
- *  files' changes; `unsent` counts the changes still not in Cloud after; `unsaved` the open files whose edits still
+ *  files' changes; `unsent` counts the changes still not in Cloud after (null: it can't be known yet); `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
 /** `close`: lets go of the workspace. */
-type PageHooks = { close?: () => void; flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
+type PageHooks = { close?: () => void; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -387,9 +392,14 @@ export const unsentQuestion = (n: number) =>
   `${n} change${n === 1 ? "" : "s"} in My files ${n === 1 ? "hasn't" : "haven't"} reached Cloud yet (this browser is offline, or still saving). ` +
   `${n === 1 ? "It stays" : "They stay"} in this browser and ${n === 1 ? "goes" : "go"} up the next time you're signed in here. Sign out anyway?`;
 
+/** …and when it isn't known whether any haven't (My files still opening, or its files couldn't be read). */
+export const UNKNOWN_QUESTION =
+  "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
+  "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
+
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t));
@@ -398,7 +408,8 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   let k = 0;
   try { k = unsaved ? unsaved() : 0; } catch {}
   if (k > 0 && !ask(unsavedQuestion(k))) return false;
-  const n = unsent ? await unsent().catch(() => 0) : 0;
+  const n = unsent ? await unsent().catch(() => null) : 0;
+  if (n === null) return ask(UNKNOWN_QUESTION);
   if (!(n > 0)) return true;
   return ask(unsentQuestion(n));
 }
