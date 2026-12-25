@@ -95,4 +95,3 @@ Higham's book is named above for orientation, from memory; it wasn't opened and 
 **Beyond the largest double (Z2h).** The question whether the sizes add up beyond it is one more comparison of the same kind, asked first. No pair that differs means a sum of 0, so an exactly symmetric matrix needs no rule of its own.
 
 **det() at the lower end (D4q).** `_in_doubt` is the one place that says when the pivots of a regular matrix can't be trusted; det() and determinant() both ask it. det() may still answer 0 if `_vanishes` shows that the exact determinant rounds to 0: first by a bound that costs n^2, then up to order 16 by elimination in whole numbers.
-

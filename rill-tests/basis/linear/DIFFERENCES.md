@@ -5,7 +5,8 @@
 ## Refused, though a course or a textbook uses it
 * `solve()`, `det()`, `determinant()`, `chol2inv()` (size 2 and more) with Inf in the numbers: `det(matrix(c(Inf, 1, 2, 3), 2))` (S16p to C11a).
 * The vectors of a complex matrix, not Hermitian, with two equally long elements: `eigen(matrix(c(1+1i, 2, 2, 1+1i), 2))`; the values come with `only.values = TRUE` (Z4b, Z4e). Two values of the same modulus: `eigen(matrix(c(1+0i, 2i, 2i, 1+0i), 2))` (Z5a).
-* `solve(m, tol = 0)` where rounding, not the matrix, makes a pivot 0: `solve(matrix(c(1, 1/3, 1/3, 1/9), 2), tol = 0)` (S6g). At the default `tol` it is the error on the condition number, as in R.
+* `solve(m, tol = 0)` where rounding, not the matrix, makes a pivot 0: `solve(matrix(c(1, 1/3, 1/3, 1/9), 2), tol = 0)` (S6g). At the default `tol` it is the error on the condition number, as in R. (R may name U[k,k] there: `solve(matrix(c(5, 3, 1, 0.6000000000000001), 2))`.)
+* `solve()` of a matrix whose numbers are near 1e-308, so that its inverse nearly leaves the range of doubles. Never in a course.
 * `eigen()` without `symmetric` where the elements that differ from their mirror images add up beyond the largest double: `eigen(matrix(c(1, 1.7e308, 1.6e308, 2), 2))`. With `symmetric = TRUE` or `FALSE` there is an answer (Z2h); a complex matrix can then still meet the refusals Z3i and Z5a. Never in a course.
 * `det()` of a regular matrix whose factorization hangs on numbers below 2^-1022, unless its determinant is shown to round to 0: `det(matrix(c(3,1,0,0, 1,1/3,0,0, 0,0,1,5e-324, 0,0,0,1), 4))` (D4q). `determinant()` as before.
 * `diag<-` on a data frame whose columns don't fit its rows (G8m).

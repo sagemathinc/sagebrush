@@ -59,7 +59,7 @@ nam = lambda r: None if not r.attrs or "names" not in r.attrs else r.attrs["name
 ok("S14c names of a vector result", nam(solve(N2, vec([1, 2]))) == ab and nam(solve(P2, vec([1, 2]))) is None and nam(solve(mat([2, 1, 1, 3], 2, dn=(ab, None)), vec([1, 2]))) is None)
 ok("singular", ends(RError, solve, mat([1, 2, 2, 4], 2)) and ends(RError, solve, mat(range(1, 10), 3)) and ends(RError, solve, mat([0], 1)))
 ok("LINPACK", ends(RError, solve, P2, LINPACK=T) and ends(RError, solve, P2, LINPACK=F) and ends(RError, c2i, P2, LINPACK=F))
-ok("S22 close to tol, both sides decided", 
+ok("S22 close to tol, both sides decided",
    solve(mat([1, .3, .3, .09 * (1 + 2 ** -49)], 2), tol=num(TOL / 10)).data and ends(RError, solve, mat([1, .3, .3, .09 * (1 + 2 ** -49)], 2), tol=num(TOL * 10)))
 ok("C2a chol2inv size cut", all(c2i(P2, size=v).data == [.25] for v in (num(1.5), num("1.9", "character"), num("0x1", "character"), num(" 1 ", "character"))) and all(ends(RError, c2i, P2, size=v) for v in (num(.9), num("1e-1", "character"), num("x", "character"))))
 ok("C6a chol2inv of a vector", near(c2i(num(5)).data, [.04]) and c2i(vec([2, 3])).data == [.25] and ends(RError, c2i, vec([1, 2, 3], "integer")))

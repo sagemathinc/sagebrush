@@ -117,20 +117,20 @@ x diag       [,1] [,2]
 [1,]  TRUE TRUE
 [2,] FALSE TRUE
 f x      [,1] [,2]
-[1,] 1    1   
-[2,] 2    2   
+[1,] 1    1${"   "}
+[2,] 2    2${"   "}
 Levels: 1 2
 f x      [,1] [,2]
-[1,] 1    1   
-[2,] 2    2   
+[1,] 1    1${"   "}
+[2,] 2    2${"   "}
 Levels: 1 2
 f x      [,1] [,2]
-[1,] 1    2   
-[2,] 1    2   
+[1,] 1    2${"   "}
+[2,] 1    2${"   "}
 Levels: 1 2
 f x      [,1] [,2]
-[1,] 1    2   
-[2,] 1    2   
+[1,] 1    2${"   "}
+[2,] 1    2${"   "}
 Levels: 1 2
 x M      [,1] [,2]
 [1,]    1    1
@@ -165,7 +165,7 @@ kronecker(as.Date("2024-01-01"), 1:2, function(x, y) { print(x); y })
 [1] 11 12 13 21 22 23
 [1] 4 5
 [1] "a" "a" "b" "b"
-object 'h' of mode 'function' was not found 
+object 'h' of mode 'function' was not found${" "}
 [1] "factor"
 [1] 2 3 3 4
 [1] "2024-01-01" "2024-01-01"
@@ -195,19 +195,19 @@ row  x  y
 row   x   y
   a 1.5 3.5
   b 2.5 4.5
-        
+${"        "}
 cylinder [,1] [,2]
        4    1    3
        6    2    4
       letter
-       p   q 
+       p   q${" "}
   [1,] "a" NA
    row
 col a b
   x 2 4
   y 6 8
-a b 
-4 6 
+a b${" "}
+4 6${" "}
       [,1]
  [1,]    1
  [2,]    2
@@ -237,7 +237,7 @@ a b
       g
 r      a b
    g
-r  
+r${"  "}
   a
   b
 `));

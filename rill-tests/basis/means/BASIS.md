@@ -62,7 +62,7 @@ Rows written 2026-12-24 21:00 UTC, before any code; rows with a later time in ro
 
 Round 13: row 50 was written three times: 00:31, after j and k were answered (00:41), and with the same-times rule now in it (01:04); each time before the code for it. Rows 40, 50 and 54 were written anew at 2026-12-25 00:31 UTC, before the code; the old ones are in previous-round12/BASIS.md.
 
-Round 12: rows 49, 50, 53 and 54 were written at 2026-12-24 23:55 UTC, before the code; the programs asked/g to i were asked before them. 
+Round 12: rows 49, 50, 53 and 54 were written at 2026-12-24 23:55 UTC, before the code; the programs asked/g to i were asked before them.
 
 Round 11 changed rows 7, 12 to 15, 20, 29, 34, 39 to 41, 43, 44, 46, 47 and added 48 to 52, all from observation; the old rows are in previous-round3/BASIS.md.
 Also confirmed by observation: 5 (a:m3), 8, 9, 17, 19, 21, 23 (b:g0 to g7, b:h1 to h7), 16 (a:m5), 25 (b:w4), 28 (b:w5), 35 (c:a4), 36 to 38 (b:g0, a:s6).

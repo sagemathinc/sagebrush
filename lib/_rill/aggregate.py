@@ -259,6 +259,9 @@ _NAMESPACE_FIRST = frozenset("""
     tcrossprod terms tolower toupper trimws trunc typeof unique unlist vapply var which which.max which.min with
     ! != $ $<- %% %*% %/% %in% %o% & * + - / : < <= == > >= [ [<- [[ [[<- ^ names<- |
     array is.array dim<-
+    La.svd as.qr backsolve col colMeans colSums determinant diag<- eigen forwardsolve is.matrix is.qr kappa kronecker
+    lower.tri norm qr qr.Q qr.R qr.X qr.coef qr.fitted qr.qty qr.qy qr.resid qr.solve rcond row rowMeans rowSums
+    slice.index solve.qr svd upper.tri weighted.mean %x%
 """.split())
 
 

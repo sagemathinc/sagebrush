@@ -42,8 +42,8 @@ summary(1.23e-20, digits = 2)[["Mean"]]
 `);
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, `[1] TRUE
-   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-   4.20   13.08   19.25   18.81   25.28   33.90 
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.${" "}
+   4.20   13.08   19.25   18.81   25.28   33.90${" "}
 [1] 1.2e-20
 `);
 });
