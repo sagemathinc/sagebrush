@@ -498,7 +498,7 @@ def test_seventh_round():
     d = frame(chr_([]), ('a', vec()), ('b', vec(kind='integer')))
     for f, other in itertools.product(ops, (dbl([2]), d, dbl([]), RList([dbl([2])]))):
         ok(group, call(f, d, other).attrs['row.names'].type == 'integer' and call(f, d, other).attrs['row.names'].data == [], (f, other))
-    ok(group, outcome('round', d) == 'NotSupported')                                   # R52: one digit, no rows
+    ok(group, [c.data for c in call('round', d).data] == [[], []] and call('round', d).attrs['row.names'].data == [])   # R52: one digit, no rows
     for more, kept in (({}, {'dim'}), ({'dimnames': RList([uv])}, {'dim'}), ({'dimnames': RList([NULL])}, {'dim'})):          # R52
         ok(group, set(call('round', frame(rows, ('a', vec(2., 4., dim=int_([2]), **more)))).data[0].attrs) == kept, more)
     # refused before: a matrix without rows (M71), a table() column (M72, M73)

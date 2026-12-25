@@ -3,7 +3,7 @@
 ## At the top: refusals of something a course or textbook uses
 - **`x / crossprod(x)` for an x with names**, and every other longer vector with names beside an array of one element (`x / (t(x) %*% x)`), for `/`, `^`, `%%`, `%/%` in both orders (M102). Without names it works, with a warning. Way round it: `x / drop(crossprod(x))` or `x / sum(x^2)`.
 - An operator on a data frame whose result has another number of rows, if its row names are 1, 2, ... or it has one row: `d / table(...)` of two dimensions, `d / NULL` (M108).
-- `round()` and `signif()` of a data frame without rows, or with more digits than rows (R52).
+- `round()` and `signif()` of a data frame with more digits than rows (R52); one digit fits a data frame without rows.
 - A complex power with an exponent beyond 2^25 in size (P10): `(0.6+0.8i)^1e12`.
 - `round()` of a date-time, `round(Sys.time(), "hours")` (R40): its result is a broken-down date-time, which belongs to the part on dates; dates and time differences with fewer values than digits (R53).
 - Two series without a common time, one a matrix (M104); two objects with rules of different kinds, such as a factor and a Date (M106).

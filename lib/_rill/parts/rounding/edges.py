@@ -254,7 +254,7 @@ def _as_floats(v):
 
 def _round_column(function, sess, call, column, wanted, rows):
     """One column of a data frame, digits running down it.  R26, R32, R34, R52"""
-    if len(wanted) > min(rows, len(column.data)):
+    if len(wanted) > (min(rows, len(column.data)) if rows or column.data else 1):  # (without rows one digit fits)
         raise NotSupported('rounding a data frame with more digits than it has rows')
     dim = _attribute(column, 'dim')
     labelled = dim is not None and len(dim.data) == 1
@@ -305,7 +305,7 @@ def _digits_function(name, start, single, single_complex):
                 kinds = _attribute(column, 'class')
                 if kinds is not None and not set(kinds.data) <= {'AsIs', 'ts', 'mts', 'matrix', 'array', 'table', 'noquote'}:  # R32, R34, R38
                     raise NotSupported(f'{name}() of a data frame with a column that has a class')
-                columns.append(_round_column(function, sess, call, column, wanted, _rows(x)))
+                columns.append(_round_column(function, sess, call, column, wanted, _rows(x) or len(x.attrs['row.names'].data)))
             return RList(columns, x.attrs)
         if any(has_class(x, c) for c in DATED):                                    # R21, R25
             if name != 'round':
