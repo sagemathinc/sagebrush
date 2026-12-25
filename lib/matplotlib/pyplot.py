@@ -8566,8 +8566,7 @@ class Figure:
     def get_facecolor(self):
         """The figure's facecolor as an RGBA tuple, as matplotlib's."""
         from matplotlib.colors import to_rgba
-        f = self._facecolor
-        return f if isinstance(f, tuple) and len(f) == 4 and not isinstance(f[0], str) else to_rgba(f)
+        return tuple(float(v) for v in to_rgba(self._facecolor))
 
     def get_size_inches(self):
         import numpy as np
