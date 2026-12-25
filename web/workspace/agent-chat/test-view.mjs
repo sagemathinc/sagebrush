@@ -532,6 +532,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const qt = q.entries.find((x) => x.kind === "turn");
   const open = turnNode(q, qt, hooks).innerHTML;
   check(/data-approve="1">Continue</.test(open) && /data-approve="0">Stop</.test(open), "a question card: its own Allow and Deny words", open);
+  const away = turnNode(q, qt, { ...hooks, inOtherTab: () => true }).innerHTML;
+  check(!/data-approve/.test(away) && /att-state">Answer it in the tab where this runs</.test(away), "…and in another tab than the one it runs in: no buttons, and where to answer", away);
   qe({ type: "attention", id: "repeat-1", kind: "question", state: "denied", title: "The agent seems stuck repeating read", summary: "s", buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
   check(/att-state">Stopped</.test(turnNode(q, qt, hooks).innerHTML), "…and once answered, its own word for the answer");
 }

@@ -16,8 +16,14 @@ import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, wr
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
+/** A notebook with an interpreter started. `chat`: the one it's open beside. */
+export type Notebook = { key: string; title: string; running: boolean; chat?: string };
 export type ViewOptions = {
   activity: Activity;
+  notebooks: () => Notebook[];
+  openNotebook: (n: Notebook) => void;
+  /** stops its running cell (its variables stay), or, of one that is idle, its interpreter */
+  stopNotebook: (n: Notebook) => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** stops one: what went wrong, if anything did */
@@ -205,6 +211,7 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
+  function stopBook(b: Notebook) { said = ""; o.stopNotebook(b); draw(); }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   const win = makeWindow({
@@ -220,15 +227,22 @@ export function mountActivity(o: ViewOptions): View {
       if (reading && now?.sha !== reading.sha) { if (now) said = "What you were reading has changed. Review it again."; reading = null; }
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.notebooks(), names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
-      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running();
+      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running(), books = where ? [] : o.notebooks();
       const asks = hosts.flatMap((h) => h.proposals.filter((p) => !where || (h.id === where.host && p.conversation === where.conversation)).map((p) => proposal(h, p)));
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        books.length > 0 && el("section", "act-books", {}, el("h4", "", {}, "Notebooks"), ...books.map((b) => el("div", "act-run", { "data-notebook": b.key },
+          el("span", `act-dot${b.running ? " on" : ""}`, { "aria-hidden": "true" }),
+          el("span", "act-t", { title: b.title }, b.title),
+          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} in this browser${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
+          button("Open", `nb-open ${b.key}`, () => { win.close(); o.openNotebook(b); }),
+          b.running ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Stops the running cell. Variables stay." })
+            : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
     },

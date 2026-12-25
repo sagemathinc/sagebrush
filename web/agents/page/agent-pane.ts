@@ -9,7 +9,7 @@ import { createPermissions } from "../../notebook/permissions.js";
 import type { Workspace } from "../../workspace/api";
 import { inApp } from "../../tauri-ipc";
 import { $ } from "./dom";
-import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHost } from "./pane";
+import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHost, takeOver } from "./pane";
 import { mountHost } from "./pane-hosts";
 import { current, session, state } from "./session";
 import { fileMode } from "./home";
@@ -94,9 +94,12 @@ function paneRun(ref: string, path: string, gone: () => void, from?: { conversat
   const thread = state.threads.find((t) => t.id === from.conversation);
   if (!workspace || !thread || thread.id !== current().id || fileMode || !turnRuns(thread, from.turnId)) return null;
   const turnId = from.turnId;
-  const mine = () => current().id === thread.id && !fileMode && turnRuns(thread, turnId);
+  // (the notebook the run is in: one that goes on behind another chat (pane.ts goesOn) keeps its run)
+  let inHost: Host | undefined;
+  const behind = () => !!inHost && hosts.get(inHost.key) === inHost && !!inHost.nb?.kernel?.();
+  const mine = () => ((current().id === thread.id && !fileMode) || behind()) && turnRuns(thread, turnId);
   // (the person went to another chat, or Home, the call's turn still running: before any cell, today's run, not a stop)
-  const left = () => (current().id !== thread.id || fileMode || leavingThread === thread.id) && turnRuns(thread, turnId);
+  const left = () => (current().id !== thread.id || fileMode || leavingThread === thread.id) && !behind() && turnRuns(thread, turnId);
   // (a pane that can't run it, known now: today's run, and nothing added or shown)
   if (hosts.get(hostKey(thread.id, path))?.nb?.canRun(ref) === false) return null;
   const shownOther = document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== path;
@@ -115,6 +118,7 @@ function paneRun(ref: string, path: string, gone: () => void, from?: { conversat
   }
   const h = hosts.get(hostKey(thread.id, path));
   if (!h?.nb) return null;
+  inHost = h;
   // (behind another tab: its tab says it changed, until it is shown)
   if (shownHost() !== h) {
     h.changed = true;
@@ -129,7 +133,7 @@ function paneRun(ref: string, path: string, gone: () => void, from?: { conversat
 /** An artifact's host made without showing it (its notebook live, hidden): for an agent's edit behind another tab. */
 function hiddenHost(threadId: string, a: Artifact) {
   const key = hostKey(threadId, a.id);
-  if (hosts.has(key)) return;
+  if (hosts.has(key) || takeOver(key)) return;
   const { body } = paneShell($("#artifacts"));
   const el = document.createElement("div");
   el.className = "pane-host";

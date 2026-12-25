@@ -1021,6 +1021,22 @@ def _amos_jv_half(v, x):
 
 def _complex_bessel(name):
     def g(v, z):
+        if name == "jv" and v == 0:
+            if z.imag == 0:
+                return complex(_jv(0, z.real))
+            # J0's entire series (DLMF 10.2.2). Refuse cancellation outside
+            # the region where the sum of absolute terms is well conditioned.
+            if abs(z) - abs(z.imag) <= 4 and _math.isfinite(abs(z)):
+                term = total = 1 + 0j
+                k = 1
+                while True:
+                    term *= -(z / (2 * k)) ** 2
+                    prev, total = total, total + term
+                    if total == prev:
+                        return total
+                    if not _math.isfinite(abs(total)):
+                        break
+                    k += 1
         raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
     return g
 
