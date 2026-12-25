@@ -37,12 +37,13 @@ import { current, save, session, state } from "./session";
 import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
-import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
+import { LINUX_PROTO, delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { leftSaid } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
@@ -973,7 +974,7 @@ function panel(id: string, view?: HostView) {
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.`)) return;
+  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}`)) return;
   d.close();
   await forgetIt(l.record);
   sync();
@@ -1190,6 +1191,9 @@ function askBar(t: Thread) {
 
 /** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. Asked too
  *  while it isn't known yet whose this browser's hosts are: each has its row, named once that is known. */
+const inTab = () => (LINUX_PROTO ? "Claude, Codex or an open model in this tab, while it's open" : "An open model in this tab, while it's open");
+/** The menu's words, if it's open, as who can be had in this browser changes (page/linux-may.ts). */
+export function newChatWords() { const s = document.querySelector(".new-menu .new-in-tab"); if (s) s.textContent = inTab(); }
 export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const was = document.querySelector(".new-menu");
   if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
@@ -1205,7 +1209,8 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   hosts();
   for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
-  item("In this browser", "Claude, Codex or an open model in this tab, while it's open", here);
+  item("In this browser", inTab(), here);
+  menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
   item("Add a host…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else anchor.after(menu);

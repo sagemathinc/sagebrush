@@ -75,6 +75,7 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
+import { followLinuxMay, leaveLinux, onlyAsk, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
@@ -409,7 +410,13 @@ if (uiNext()) {
   // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
   //  chat on the way, so it is gone back to)
   let home: string | null | undefined;
-  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+  mountSideAccount(async () => {
+    home = fileMode ? openArtifact : undefined;
+    leaveLinux();
+    const go = await mayLeaveThread();
+    if (!go) stayedLinux();
+    return go;
+  }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
@@ -417,7 +424,7 @@ if (uiNext()) watchPageBuild();
 mountHome();
 mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
-if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
+if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
     editor.value = b.dataset.try!;
@@ -482,7 +489,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { for (const t of state.threads) session.strays(t); renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -605,3 +612,6 @@ mountLayout();
 //  come in the message box, and Enter send them)
 if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
+//  was, so this changes the page only when the answer has changed)
+if (uiNext()) void followLinuxMay();

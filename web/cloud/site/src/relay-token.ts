@@ -14,6 +14,8 @@
 // RELAY_HMAC base64-decoded: 32 random bytes, a secret set on the Worker by hand from the relay's own copy, never in this
 // repository or a deploy's secrets file. The relay checks it once, when its WebSocket opens.
 //
+// GET /api/relay/token, from this site: {"may": true or false}, whether that rule lets this account have one.
+//
 // Nothing is logged. The answer is never cached.
 //
 // Production (./prod.ts) answers the same route by another rule, and is off until its settings exist:
@@ -22,7 +24,8 @@
 //   RELAY_URL        where: the relay's origin, wss://...
 //   RELAY_HMAC       that relay's own key, never DEV's
 //   RELAY_LIMIT      tokens a minute per account; without this binding nobody gets one
-// A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.
+// A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.  One whose settings are
+// there and malformed gives nobody a token either; its GET is a 503, for that is no answer about the account.
 //   GET /api/relay/token    {"may": true or false}: may this account use it?  No token is made
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
@@ -116,6 +119,17 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   if (req.method === "OPTIONS") {
     return linux ? no(204, { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" }) : no(403);
   }
+  // (GET, the Agents page's own: may this account use it? No token is made. A browser sends no Origin with it)
+  if (req.method === "GET" && (origin === null || origin === url.origin)) {
+    const from = req.headers.get("sec-fetch-site");
+    if (from !== null && from !== "same-origin") return no(403);
+    // (a setting that isn't right says nothing of the account: an error, and the page keeps the answer it had. Also one
+    //  that only a token needs: a yes would offer what then gets a 503)
+    if (!relayKey(env) || !(await passReady(env))) return no(503);
+    const who = await relayAccess(req, env, ctx, deps);
+    if (who === 503) return no(503);
+    return Response.json({ may: typeof who !== "number" && who.id !== "proto" }, { headers: { "cache-control": "no-store" } });
+  }
   if (req.method !== "POST") return no(405, { ...cors, allow: "POST" });
   if (!linux && origin !== url.origin) return no(403);
   const site = req.headers.get("sec-fetch-site");
@@ -125,13 +139,8 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   const who = await relayAccess(req, env, ctx, deps);
   if (typeof who === "number") return no(who, cors);
   if (linux && who.id === "proto") return no(403, cors);
-  let key: Uint8Array;
-  try {
-    key = Uint8Array.from(atob(env.RELAY_HMAC.trim()), (c) => c.charCodeAt(0));
-  } catch {
-    return no(503, cors);
-  }
-  if (key.length < 32) return no(503, cors);
+  const key = relayKey(env);
+  if (!key) return no(503, cors);
   const nowS = deps.nowS?.() ?? Math.floor(Date.now() / 1000);
   const { token, expires } = await mint(key, who.id, nowS);
   const pass = passKey ? await ticket(passKey, "linux-pass-v1", who.id, expires) : undefined;
@@ -157,6 +166,12 @@ const relayKey = (env: RelayTokenEnv): Uint8Array | null => {
   }
 };
 
+/** Whether a page with a Linux origin can get its pass there: its key is right. (A site without that origin needs none.) */
+const passReady = async (env: RelayTokenEnv) => (!env.LINUX_ORIGIN && !env.LINUX_ASSET_HMAC) || !!(await assetKey(env.LINUX_ASSET_HMAC));
+
+/** Whether production's settings are all there, right or not. */
+const set = (env: RelayTokenEnv) => /[^\s,]/.test(env.RELAY_ACCOUNTS ?? "") && !!env.RELAY_HMAC && !!env.RELAY_URL && !!env.RELAY_LIMIT;
+
 type Deps = { sessionOf?: SessionOf; nowS?: () => number };
 
 /** Production's /api/relay/token (above), or null for another path. */
@@ -175,8 +190,10 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   const site = req.headers.get("sec-fetch-site");
   if (site !== null && site !== (linux ? "same-site" : "same-origin")) return no(403, cors);
   const accounts = listed(env), key = relayKey(env), host = relayHost(env);
-  // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at)
-  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return say(get ? { may: false } : { relay: null });
+  // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at.  A malformed one
+  //  says nothing of who may: for GET it's an error, and the page keeps the answer it had)
+  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
+  if (get && !(await passReady(env))) return no(503, cors);
   const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
   const who = await sessionOf(req, env, ctx);
   if (get) return say({ may: !!who && accounts.has(who.id) });

@@ -42,8 +42,9 @@ export interface LocalTurn {
   answer(id: string, approve: boolean): void;
   done: Promise<void>;
   /** a real local agent's (the /linux/ prototype's agent in browser): the person's message into the running turn,
-   *  without interrupting it; false when it can't take it now (then it is queued) */
-  steer?(text: string): boolean;
+   *  without interrupting it; false when it can't take it now (then it is queued); a promise: whether its agent was
+   *  given it, once that's known */
+  steer?(text: string): boolean | Promise<boolean>;
 }
 
 export interface SessionHost {
@@ -784,6 +785,8 @@ export class ChatSession {
     const remote = this.host.remote?.(thread);
     if (remote) return remote.submit(text, mode);
     if (mode !== "note" && !this.canSend(thread)) return false;
+    // (one that waits there from a page that is gone is said to be not sent before this one goes ahead of it)
+    if (mode !== "note") this.strays(thread);
     const busy = this.isRunning(thread);
     // (a turn away: no one to interrupt, so a message waits for its end, which the agent's log says once connected)
     const away = !busy && this.isAway(thread);
@@ -806,7 +809,25 @@ export class ChatSession {
     const own = mode === "steer" ? this.localSteer(thread) : undefined;
     if (own) {
       // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
-      if (own.turn.steer!(entry.text)) { entry.receipt = "delivered"; this.steeredInto(thread, entry, own.turn_id); }
+      const took = own.turn.steer!(entry.text), into = (e: UserEntry) => { e.receipt = "delivered"; this.steeredInto(thread, e, own.turn_id); };
+      if (took === true) into(entry);
+      else if (took) {
+        // (said to be delivered once it is: till then it's one of those that haven't gone, on its way, so a copy of the
+        //  chat kept meanwhile, or another tab's, never says more)
+        entry.mode = "queued";
+        entry.steers = true;
+        void took.catch(() => false).then((ok) => this.atOnce(() => {
+          const e = this.has(thread) ? thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === entry.id && !!x.steers) : undefined;
+          if (!e) return;
+          if (!ok) return this.leave(thread, [e], "turn");
+          delete e.steers;
+          e.mode = "steer";
+          this.gone(e);
+          into(e);
+          this.save();
+          this.host.changed(true);
+        }));
+      }
       else { entry.mode = "queued"; this.setQueue(thread, [...this.waiting(thread), entry]); }
     } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
@@ -956,11 +977,19 @@ export class ChatSession {
   }
   /** The messages waiting in the kept chat that don't say whom they are for, as a page before this one wrote them (it kept
    *  its queue in memory alone, so none is in the chat's either): no one will send them, so they are the person's, whoever
-   *  is connected. The agent's log may yet say that one went. */
+   *  is connected. The agent's log may yet say that one went. Nor will anyone send one that waited in a page that is gone
+   *  for an agent of that page's own (the scripted demo, Claude or Codex in the browser), once there is somebody the
+   *  person could send it to. (An open model's: goOn) A word that was on its way into a turn of such a page is the
+   *  person's at once: that turn is over. */
   private unnamed(thread: Thread) {
-    this.leave(thread, thread.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !e.unsent && !e.to?.here && e.to?.agent === undefined && !this.sure.has(e.id)));
+    const here = !this.host.inPage?.(thread) && (this.live() || this.host.mayDemo(thread));
+    this.leave(thread, thread.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !e.unsent && !this.sure.has(e.id) && (e.steers || (e.to?.here ? here : e.to?.agent === undefined))));
   }
-  private leave(thread: Thread, lost: UserEntry[]) {
+  /** Those of a page that is gone, looked for again (unnamed): not while another tab is at work in the chat. */
+  strays(thread: Thread) {
+    if (thread.entries.some((e) => e.kind === "user" && e.mode === "queued" && !e.unsent && !this.sure.has(e.id)) && !this.busyElsewhere(thread)) this.unnamed(thread);
+  }
+  private leave(thread: Thread, lost: UserEntry[], why?: UserEntry["unsent_why"]) {
     if (!lost.length) return;
     const inPage = !!this.host.inPage?.(thread), live = this.live();
     for (const e of lost) {
@@ -968,6 +997,10 @@ export class ChatSession {
       e.unsent = true;
       e.v = (e.v ?? 0) + 1;
       if (live && !inPage && e.to?.run !== undefined && e.to.run !== this.run?.instance) e.unsent_why = "run";
+      else if (why) e.unsent_why = why;
+      // (one that was on its way to a running turn as its page went: nobody knows)
+      else if (!inPage && e.to?.here && !e.steers && !this.sure.has(e.id)) e.unsent_why = "page";
+      delete e.steers;
       this.sure.delete(e.id);
     }
     this.setQueue(thread, this.waiting(thread).filter((e) => !lost.includes(e)));
@@ -1043,7 +1076,7 @@ export class ChatSession {
   /** What the page says of a message that waits for an agent that isn't the one connected here: that agent's name; `free`:
    *  no other tab says it is at work in the chat, so the person may send it from here, or remove it. */
   waitsFor(thread: Thread, entry: UserEntry): { agent: string; free: boolean } | undefined {
-    if (entry.mode !== "queued" || entry.unsent || entry.to?.agent === undefined) return undefined;
+    if (entry.mode !== "queued" || entry.unsent || entry.steers || entry.to?.agent === undefined) return undefined;
     if (this.live() && this.run && entry.to.agent === this.run.name && entry.to.run === this.run.instance) return undefined;
     const free = !this.host.elsewhere?.().has(thread.id);
     if (!free) this.look(thread);
@@ -1051,7 +1084,9 @@ export class ChatSession {
   }
   /** The name of the agent the person's Send would give it to now, if it isn't the one it was written for. */
   sendsTo(thread: Thread, entry: UserEntry): string | undefined {
-    const now = this.whom(thread)?.to.agent;
+    const w = this.whom(thread)?.to, now = w?.agent;
+    // (one of this page's own for another of them: the demo's for Claude, say)
+    if (w?.here && entry.to?.here && !this.host.inPage?.(thread)) { const a = this.host.localAgent?.(thread.id) ?? undefined; return a !== entry.agent ? a : undefined; }
     return now !== undefined && entry.to?.agent !== undefined && entry.to.agent !== now ? now : undefined;
   }
   /** The person sends a message the page wouldn't by itself (`unsent`, or waiting for another agent): to the agent there
