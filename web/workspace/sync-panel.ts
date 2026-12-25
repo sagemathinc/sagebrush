@@ -20,14 +20,14 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 import { switchToIf } from "./sync-outbox";
 import { readLife, sameLife, syncOffIf, type LifeMark } from "./sync-pins";
-import { SyncOwner } from "./sync-owner";
+import { STARTED_OVER, SyncOwner } from "./sync-owner";
 import { accountHash } from "../sync-protocol/protocol";
 import { openHistoryDb } from "../notebook/stores.js";
 import { readDebt, unackedDocs } from "../journal/rows.js";
 import { CLIENT, type Refusal } from "./sync-client";
 import { listedSummary, type Listed } from "./sync-view";
 import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } from "./sync-old";
-import { RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
+import { MAY_BE_BACK, RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
 import { signInUrl } from "../share-client/upload";
 import { syncConfirmDocs } from "./doc-sync-switch";
@@ -187,12 +187,13 @@ export const SYNC_LINE = "Sync your files and notebooks between your own devices
  * browser has keys for it; `elsewhere`, only other devices do; `unavailable`, the site has no encrypted sync. */
 type Setup = "asking" | "unavailable" | "none" | "here" | "elsewhere" | "withheld" | "unknown";
 // (while the account has no keys the encryption section has one button, the setup's, which this panel's own button
-// presses: not shown twice. What it says of a setup that failed is shown)
+// presses: not shown twice. What it says of a setup that failed is shown, and so is what the setup needs first, with its
+// link: signing in again)
 let styled = false;
 function style() {
   if (styled) return;
   styled = true;
-  document.head.append(h("style", { textContent: ".sync-e2e.setup > :not(.error) { display: none; }" }));
+  document.head.append(h("style", { textContent: ".sync-e2e.setup > :not(.error, .warn, .warn + p) { display: none; }" }));
 }
 
 /** The Sync section, drawn into `into`; dispose() (the panel's close) ends its poll and its subscription. */
@@ -248,6 +249,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   const poll = new PanelPoll(boundStatus, (a) => answered(a), opts.random, opts.after);
   const e2e = e2eSection(e2eBox, {
     chain: async () => {
+      // (no setup under way: one that was agreed to and came to nothing is over, and what turns sync on next asks)
+      if (!e2e.busy()) agreed = false;
       const account = last?.account;
       let c: { status: number; entries?: unknown } = { status: 0 };
       try {
@@ -300,7 +303,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       if (!signedOut) poll.later(a.retryAfter);
       return;
     }
-    poll.good();
+    // (while the account's keys can't be read, each try waits longer than the one before)
+    if (setup !== "unknown") poll.good();
     if (last?.account !== a.account) {
       setup = "asking";
       agreed = false;
@@ -390,8 +394,12 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
       else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));
-      else if (setup === "elsewhere") line(elsewhere, "storage#sync");
+      else if (setup === "elsewhere") {
+        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
+        line(elsewhere, "storage#sync");
+      }
       else {
+        if (startedOver()) sec.append(h("p", { textContent: STARTED_OVER }), h("p", { className: "note", textContent: MAY_BE_BACK }));
         sec.append(btn("Turn on sync…", () => void (setup === "none" ? setUpOnce() : enableOnce())));
         line(setup === "here" && on ? elsewhere : SYNC_LINE, "storage#sync");
       }
@@ -444,7 +452,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
         const shown = refused.slice(-CLIENT.refusalsKept);
         const what = `${refused.length} change${refused.length === 1 ? "" : "s"} the server refused (${shown.length} shown of ${refused.length} kept`;
         const summary = h("summary", { textContent: what + (unseen ? `, ${unseen} new)` : ")") });
-        const rows = h("div", { className: "sync-refused-rows" }, ...shown.map((r) => h("div", { textContent: `${r.path || "(no path)"}: ${r.code}` })));
+        const rows = h("div", { className: "sync-refused-rows" }, ...shown.map((r) => h("div", { textContent: `${r.path || "(no path)"}: ${refusalWords(r)}` })));
         rows.style.maxHeight = "12em";
         rows.style.overflowY = "auto";
         const list = h("details", { className: "sync-refused" }, summary, rows);
@@ -508,7 +516,11 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     agreed = false;
     try { uploads = await uploadWords(last.status); } finally { enabling = false; }
     if (setup === "none" && !poll.closed) [...e2eBox.querySelectorAll("button")].find((b) => b.textContent === "Turn on encrypted sync…")?.click();
+    // (its question answered yes, and then its next one with Cancel: over)
+    if (!e2e.busy()) agreed = false;
   }
+  /** Whether sync is off here because what was synced as it was is cleared (SyncOwner), until it is turned on again. */
+  const startedOver = () => owner.view().s.message === STARTED_OVER;
   /** What turning sync on uploads, in words. */
   async function uploadWords(st: Status): Promise<string> {
     const use = await host.usage(), supported = "limit_bytes" in st;
@@ -519,7 +531,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // "0 data files")
     const fetched = owner.view().s.used && use.files.count > 0 ? " (files fetched from your other devices included)" : "";
     const docs = await syncConfirmDocs(location.origin, f);
-    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${lim}${warn}`;
+    return `${use.files.count} data file${use.files.count === 1 ? "" : "s"} (${fmt(use.files.bytes)}) will be encrypted and uploaded${fetched}. ${docs}${startedOver() ? `\n${MAY_BE_BACK}` : ""}${lim}${warn}`;
   }
   /** `expect`: the account the caller turns sync on for (the E2E section's setup); nothing is sent for any other */
   async function enableOnce(expect?: string) {
@@ -568,6 +580,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       return poll.request();
     }
     let lease;
+    const again = startedOver();
     try {
       lease = await switchToIf(w, `${bound}:${body.generation}:${w.device}`, mark);
     } catch (e) {
@@ -579,7 +592,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       note = "Sync was turned on for your account, but this browser's sync changed meanwhile (another tab), so it was left as it is";
       return poll.request();
     }
-    note = "";
+    note = again ? MAY_BE_BACK : "";
     owner.nudge("on");
     host.say("Sync turned on");
     poll.request();
@@ -700,7 +713,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
 
 /** The Files sidebar's sync line ("" hides it): the foot's words while sync is on (with the notebooks', `nb`: readNotebooks); once sync was used here and is
  * off, "Sync off" (and why: "Sync off: your synced data was deleted"); never used here, nothing. */
-export function sidebarLine(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; full?: boolean }, now = Date.now(), nb?: Notebooks): string {
+export function sidebarLine(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now = Date.now(), nb?: Notebooks): string {
   if (s.state !== "off") return foot(s, now, 0, nb);
   // (sync on here but not running now: what hasn't gone up is said, never nothing)
   if (hasUnsent(s)) return unsentWords(s);
@@ -725,7 +738,7 @@ export const NB_AGAIN_MS = 3000;
 /** The foot's words for a snapshot (r2 §2.3); while sync is on, the notebooks' (`nb`: edits waiting, said while
  * offline or syncing, and those that can't sync), and how many changes the server refused that nobody has looked at
  * yet, pointing to their list (the panel's "changes the server refused", below the foot). */
-export function foot(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; full?: boolean }, now = Date.now(), refused = 0, nb?: Notebooks): string {
+export function foot(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now = Date.now(), refused = 0, nb?: Notebooks): string {
   let base = footOf(s, now, nb);
   if (s.state === "off" || base === "Sync off") return base;
   const k = nb?.stopped ?? 0;
@@ -751,7 +764,7 @@ export function unsentWords(s: { unsent?: number; unsentMore?: boolean }): strin
   if (s.unsentMore && u === 0) return "some changes not sent";
   return s.unsentMore ? `${u.toLocaleString("en-US")} or more changes not sent` : `${u.toLocaleString("en-US")} change${u === 1 ? "" : "s"} not sent`;
 }
-function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; full?: boolean }, now: number, nb?: Notebooks): string {
+function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; lastSynced?: number; stays?: { n: number; large: number }; full?: boolean }, now: number, nb?: Notebooks): string {
   // (what hasn't gone up: the client's waiting records, or this browser's count of changes not sent, the larger)
   const u = s.unsent ?? 0, n = Math.max(s.waiting ?? 0, u);
   const notSent = hasUnsent(s) ? ` · ${unsentWords(s)}` : "";
@@ -759,7 +772,14 @@ function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMor
   switch (s.state) {
     // (never "Synced" while a change of this browser hasn't gone up, or a notebook's edits: Files is done first; nor while
     // edits are, or may be, on another device alone)
-    case "synced": return hasUnsent(s) ? unsentWords(s) : nb?.waiting && nb.full ? `Storage full: ${waitingWords(0, nb)} wait` : nb?.waiting ? `Syncing ${waitingWords(0, nb)}…` : nb?.behind || nb?.unsure ? behindWords(nb) : s.lastSynced ? `Synced · ${ago(now - s.lastSynced)}` : "Synced";
+    case "synced": {
+      if (hasUnsent(s)) return unsentWords(s);
+      if (nb?.waiting) return nb.full ? `Storage full: ${waitingWords(0, nb)} wait` : `Syncing ${waitingWords(0, nb)}…`;
+      if (nb?.behind || nb?.unsure) return behindWords(nb);
+      // (nor plainly while a file's version stays in this browser)
+      const k = s.stays, not = k?.n ? `, ${k.n} file${k.n === 1 ? "" : "s"} not${k.large === k.n ? " (too large)" : k.large ? "" : " (not sent)"}` : "";
+      return `Synced${not}${s.lastSynced ? ` · ${ago(now - s.lastSynced)}` : ""}`;
+    }
     case "syncing": return `Syncing ${waitingWords(n, nb)}`.trimEnd() + "…";
     case "offline": return `Offline: ${waitingWords(n, nb) || `${n} changes`} wait`;
     case "paused": return `Paused: ${s.reason ?? "waiting"}${notSent}`;
@@ -814,6 +834,12 @@ export function raiseSeen(db: IDBDatabase, ns: string, n: number): Promise<void>
     tx.oncomplete = () => ok();
     tx.onerror = tx.onabort = () => no(tx.error);
   });
+}
+/** Why a change didn't sync, in the panel's list: a file's version that stays in this browser said in words. */
+function refusalWords(r: Refusal): string {
+  if (r.id !== undefined && r.code === "too_large") return `too large to sync yet${r.limit ? ` (files of up to ${fmt(r.limit)} sync)` : ""}. It stays in this browser; your other devices keep the version before it, if there was one`;
+  if (r.id !== undefined && r.code === "not_sent") return "this version's contents couldn't be read here, or the server didn't take them. Save the file again to sync it; your other devices keep the version before it, if there was one";
+  return r.code;
 }
 /** How many of `refused` came after the seen mark `seen` (the n of the newest shown when the list was last opened).
  * An entry without a number (kept before refusals were numbered) isn't counted as new. */

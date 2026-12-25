@@ -136,6 +136,8 @@ export class DocSync {
   readonly full = new Set<string>();
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
+  /** …told as one is, or no longer is (the sync owner's, for every tab) */
+  onStop?: () => void;
   /** the notebooks asked for that aren't here, and that no device has sent since the account was encrypted: what the
    * server has of them is refused for good, so they wait for a device that has them (one that arrives leaves this) */
   readonly absent = new Set<string>();
@@ -195,7 +197,9 @@ export class DocSync {
    * sync any more. */
   async listRead() {
     const link = this.link;
-    for (const id of this.stopped.keys()) if (await link?.kept?.(id).catch(() => false)) this.stopped.delete(id);
+    let less = false;
+    for (const id of [...this.stopped.keys()]) if (await link?.kept?.(id).catch(() => false)) less = this.stopped.delete(id) || less;
+    if (less) this.onStop?.();
   }
   disconnected() { this.link = null; this.conn++; }
   /** Another device changed `doc` (`changed {owner, doc, head}`): pulled (and started here if it wasn't). */
@@ -266,6 +270,7 @@ export class DocSync {
     if (conn !== undefined && conn !== this.conn) return false;
     this.stopped.set(id, { code, detail: detail?.slice(0, 300), at: (this.opts.now ?? Date.now)() });
     this.events.push({ t: "stopped", doc: id, code, detail });
+    this.onStop?.();
     return false;
   }
   // (the notebooks whose synced history has started here)

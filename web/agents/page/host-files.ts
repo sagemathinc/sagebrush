@@ -10,7 +10,7 @@ import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, onOurs, ourHosts } from "./host-live";
 import { uiNext } from "./ui-flag";
-import { dropFilesBeside, dropTabsOf } from "./home";
+import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 
 type Mounted = { key: string; off: () => void; close: () => void };
 const mounted = new Map<string, Mounted>();
@@ -38,7 +38,7 @@ if (typeof window !== "undefined" && uiNext()) {
   syncHostFiles();
   onOurs.add(syncHostFiles);
   window.addEventListener(HOSTS_CHANGED, syncHostFiles);
-  window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); forgetPlaces(of); });
+  window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); forgetPlaces(of); unnameHosts(); });
   // (another tab paired or forgot a host)
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") syncHostFiles(); });
 }

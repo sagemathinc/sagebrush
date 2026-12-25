@@ -28,7 +28,7 @@
 import type { Workspace } from "./api";
 import { inTx, req } from "./db";
 import { PROTO, PROTO_KEY, SYNC_ONLY_STORES } from "./sync-old";
-import { PINS, RELEASE_COST, RELEASE_STORES, afterReleases, liveLease, newEpoch, release, scheduleClean, syncOffIf, type Pin } from "./sync-pins";
+import { PINS, RELEASE_COST, RELEASE_STORES, afterReleases, liveLease, newEpoch, release, scheduleClean, syncOffIf, type OffWhy, type Pending, type Pin } from "./sync-pins";
 
 /** Why sync can't be turned on in this browser: its sync data is from an older version (a reset clears it), or
  * couldn't be read (reload; no reset offered). */
@@ -40,7 +40,9 @@ export const BLOCKED_LINE: Record<SyncBlockedWhy, string> = {
   unreadable: "Couldn't read this browser's sync data. Reload and try again.",
 };
 export const RESET_BUTTON = "Reset sync on this browser…";
-export const RESET_CONFIRM = "Reset sync on this browser? This forgets how this browser was linked to sync. Your files here stay, and nothing on the server is deleted. Afterwards, turn sync on again: this browser joins as a new device, and if a file here and one in your synced files clash, both are kept.";
+/** What a browser that joins again with the files it has may bring back, said before the person agrees and once after. */
+export const MAY_BE_BACK = "Files deleted on another device may be back; if two versions differed, both are kept.";
+export const RESET_CONFIRM = `Reset sync on this browser? This forgets how this browser was linked to sync. Your files here stay, and nothing on the server is deleted. Afterwards, turn sync on again: this browser joins as a new device. ${MAY_BE_BACK}`;
 export const RESET_DONE = "Sync was reset on this browser. Turn sync on to join as a new device.";
 export const RENAMED_NOTE = "Some files here had the same name as synced ones: both were kept, the ones from this browser renamed.";
 
@@ -58,12 +60,15 @@ const ORPHAN = "sync:orphan:";
 const ORPHAN_COST = 3;
 const wellFormed = (p: Pin | undefined) => !!p && typeof p.storage === "object" && p.storage !== null && ("fileBytes" in p.storage || "version" in p.storage);
 
-/** This browser's sync link forgotten (see above): files and the history databases untouched, nothing sent. */
-export async function resetSyncHere(w: Workspace): Promise<void> {
+/** This browser's sync link forgotten (see above): files and the history databases untouched, nothing sent. `why`: kept
+ * in the lease if sync was on here (OffWhy).  `only`: the link of these namespaces alone, others' kept as they are (synced
+ * encrypted: sync-owner.ts clearUnsealed): off here only if the one in use is among them. */
+export async function resetSyncHere(w: Workspace, why?: OffWhy, only?: string[]): Promise<void> {
+  if (only) return forget(w, only, why);
   // (1) off: a live lease turned off as the switch does; else the epoch moved on, if there are pins to purge
   SYNC_RESET_HOOK.fault?.("off");
   const live = await inTx(w.ws, "meta", "readonly", async (tx) => !!(await liveLease(tx.objectStore("meta"))));
-  if (live) await syncOffIf(w);
+  if (live) await syncOffIf(w, undefined, why);
   else {
     await inTx(w.ws, ["meta", "pins"], "readwrite", async (tx) => {
       if (((await req(tx.objectStore("pins").count())) as number) > 0) await newEpoch(tx.objectStore("meta"));
@@ -99,21 +104,74 @@ export async function resetSyncHere(w: Workspace): Promise<void> {
   afterReleases(w);
 }
 
+/** Namespaces `only` forgotten, the others' state as it is.  Pins are the namespace in use's only (another's were purged as
+ * it was left), so there are none to release for any other. */
+async function forget(w: Workspace, only: string[], why?: OffWhy): Promise<void> {
+  const cur = await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current"))) as { ns: string } | undefined;
+  if (cur && only.includes(cur.ns)) {
+    SYNC_RESET_HOOK.fault?.("off");
+    await syncOffIf(w, undefined, why);
+    SYNC_RESET_HOOK.fault?.("clean");
+    await scheduleClean(w);
+    await releaseLeftovers(w);
+  }
+  SYNC_RESET_HOOK.fault?.("forget-before");
+  await inTx(w.ws, ["meta", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
+    const meta = tx.objectStore("meta");
+    let top = 0;
+    for (const ns of only) {
+      const kept = [] as [string, unknown][];
+      for (const c of KEPT_COUNTERS) kept.push([`sync:${ns}:${c}`, await req(meta.get(`sync:${ns}:${c}`))]);
+      for (const c of ["genNext", "indexGen"]) {
+        const v = (await req(meta.get(`sync:${ns}:${c}`))) as unknown;
+        if (Number.isSafeInteger(v)) top = Math.max(top, v as number);
+      }
+      // (its own keys, and its index generations')
+      for (const [from, to] of [[`sync:${ns}:`, `sync:${ns};`], [`sync:${ns}#`, `sync:${ns}$`]]) await req(meta.delete(IDBKeyRange.bound(from, to, false, true)));
+      for (const [k, v] of kept) if (Number.isSafeInteger(v)) meta.put(v, k);
+      if (top) meta.put(top, `sync:${ns}:genNext`);
+      for (const s of ["outbox", "syncIndex", "adoptJournal", "syncLedger"]) for (const range of [IDBKeyRange.bound([ns], [ns, []]), IDBKeyRange.bound([ns + "#"], [ns + "$"], false, true)]) await req(tx.objectStore(s).delete(range));
+    }
+    const was = (await req(meta.get("sync:genTop"))) as unknown;
+    if (top > (Number.isSafeInteger(was) ? (was as number) : 0)) meta.put(top, "sync:genTop");
+    await new Promise<void>((ok, no) => {
+      const c = tx.objectStore("pending").openCursor();
+      c.onerror = () => no(c.error);
+      c.onsuccess = () => {
+        const x = c.result;
+        if (!x) return ok();
+        const p = x.value as Pending;
+        if (only.some((ns) => p.byNs?.[ns])) {
+          const byNs = Object.fromEntries(Object.entries(p.byNs!).filter(([ns]) => !only.includes(ns)));
+          x.update({ id: p.id, ...(p.latest ? { latest: p.latest } : {}), ...(Object.keys(byNs).length ? { byNs } : {}) });
+        }
+        x.continue();
+      };
+    });
+    SYNC_RESET_HOOK.fault?.("forget");
+    meta.put(PROTO, PROTO_KEY);
+  });
+  afterReleases(w);
+}
+
 /** The counters that fence, kept across a reset (as turning sync off never deletes the lease, so none comes back):
  * the lease, as a lease turned off at the next generation (every lease taken before fenced; the next enable takes
  * the one after it); the lifecycle epoch, moved on (every owner's lifecycle before it fenced); and, for the lease's
  * namespace and those queued for their ledgers' deletion (at most OBSOLETE.max), the dseq allocator (a dseq is never
  * reused in its namespace, so a re-enable of the same namespace sends after what the server has from this device),
- * the rebuild's counter, the sender's intent revision and the ledger's revision.  A few gets, bounded. */
+ * the rebuild's counter, the sender's intent revision and the ledger's revision.  And one for all namespaces, those
+ * left long ago too: the highest generation a rebuild took (`sync:genTop`; the next is above it, so what an ended
+ * connection still does for a rebuild of before never meets another of the same number).  The namespaces above have it
+ * as their own last one too, for a tab of an earlier version, which doesn't read the shared one. */
 export const KEPT_COUNTERS = ["dseq", "rebuildN", "intentRev", "ledgerRev"] as const;
 async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
   const out: [string, unknown][] = [];
-  const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown } | undefined;
+  const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown; why?: OffWhy } | undefined;
   const epoch = (await req(meta.get("sync:epoch"))) as unknown;
   out.push(["sync:epoch", (Number.isSafeInteger(epoch) && (epoch as number) >= 0 ? (epoch as number) : 0) + 1]);
   const names = new Set<string>();
   if (cur && typeof cur.ns === "string") {
-    out.push(["sync:current", { ns: cur.ns, gen: (Number.isSafeInteger(cur.gen) && (cur.gen as number) >= 0 ? (cur.gen as number) : 0) + 1, off: true }]);
+    out.push(["sync:current", { ns: cur.ns, gen: (Number.isSafeInteger(cur.gen) && (cur.gen as number) >= 0 ? (cur.gen as number) : 0) + 1, off: true, ...(cur.why === "encrypted" ? { why: cur.why } : {}) }]);
     names.add(cur.ns);
   }
   const queued = (await req(meta.get("sync:obsolete"))) as unknown;
@@ -121,6 +179,17 @@ async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
   for (const ns of names) for (const c of KEPT_COUNTERS) {
     const v = await req(meta.get(`sync:${ns}:${c}`));
     if (Number.isSafeInteger(v)) out.push([`sync:${ns}:${c}`, v]);
+  }
+  let top = 0;
+  for (const k of (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[]) {
+    if (!/^sync:(genTop|.*:(genNext|indexGen))$/.test(k)) continue;
+    const v = (await req(meta.get(k))) as unknown;
+    if (Number.isSafeInteger(v)) top = Math.max(top, v as number);
+  }
+  if (top) {
+    out.push(["sync:genTop", top]);
+    // (and as each namespace's own last one, all that a tab still running an earlier version reads)
+    for (const ns of names) out.push([`sync:${ns}:genNext`, top]);
   }
   return out;
 }

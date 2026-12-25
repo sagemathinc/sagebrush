@@ -6320,6 +6320,7 @@ const docSyncReady = (async () => {
     begun: () => w.journalBegun(),
     reopen: reopenJournaled,
     setDocs: (docs) => owner.setDocs(docs),
+    stoppedOf: (id) => owner.stoppedOf(id),
     needReload: docSyncReload,
     warn: (...a) => console.warn(...a),
   })) === "on";

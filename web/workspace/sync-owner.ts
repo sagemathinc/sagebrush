@@ -31,14 +31,17 @@ import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
-import { noteStartOver } from "./sync-outbox";
 import { accountHash } from "../sync-protocol/protocol";
-import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
+import { detectOldSync, syncedAs, PROTO, PROTO_KEY, PROTO_UNSEALED, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
-import { e2eStart, CONTENT_SEALED, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { e2eStart, CONTENT_SEALED, NOT_HERE, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { here as e2eHere, type Here } from "./e2e-here";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
-export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
+export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart>; e2eHere?: Here };
+
+/** What the sidebar and the panel say once what was synced from here as it was is cleared, until sync is turned on again. */
+export const STARTED_OVER = "Sync now encrypts your files. Turn it on again to go on.";
 
 export const STATUS_PUB = {
   /** status messages at most this often (one slot) */
@@ -70,10 +73,14 @@ export function startSync(w: Workspace, opts: ClientOptions): SyncClient {
 }
 
 /** What the foot shows: the holder's snapshot, or this page's own client's status. */
-export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
+export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: SyncStatus["stays"]; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
 export type StatusMsg = { t: "status"; ns: string; epoch: number; gen: number; rev: number; snapshot: Snapshot };
 type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
+/** The notebooks the holder's document sync stopped, each with why: said by itself, beside its status, which has no room. */
+type StoppedMsg = { t: "stopped"; ns: string; epoch: number; gen: number; docs: [id: string, code: string][] };
+/** …at most so many of them. */
+const STOPPED_MAX = 500;
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
 
@@ -303,13 +310,25 @@ export class SyncOwner {
    * welcome then connects it). */
   setDocs(docs: ClientOptions["docs"]) {
     this.opts = { ...this.opts, docs };
+    // (one stopped: said here, and by the holder in every tab)
+    if (docs) docs.onStop = () => { this.sayStopped(); this.changed(); };
     if (this.client) void this.stopClient().then(() => this.reconcile());
   }
-  /** The notebooks this page's document sync stopped (2c-3: they won't send until 2c-4), none if it has no document
-   * sync here (another tab's page holds it). */
-  stoppedDocs(): string[] {
-    const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
-    return s instanceof Map ? [...s.keys()] : [];
+  /** The notebooks document sync stopped (2c-3: they won't send until 2c-4), and why: this page's, or, while another tab's
+   * page holds the connection, that one's, as it says. */
+  private stoppedMap(): ReadonlyMap<string, { code: string }> {
+    if (!this.isHolder() && this.lockHeld) return this.elsewhere;
+    const s = (this.opts.docs as { stopped?: ReadonlyMap<string, { code: string }> } | undefined)?.stopped;
+    return s instanceof Map ? s : new Map();
+  }
+  stoppedDocs(): string[] { return [...this.stoppedMap().keys()]; }
+  /** Why notebook `id` is stopped, if it is. */
+  stoppedOf(id: string): { code: string } | null { return this.stoppedMap().get(id) ?? null; }
+  private elsewhere: ReadonlyMap<string, { code: string }> = new Map();
+  /** The holder's stopped notebooks, for the other tabs. */
+  private sayStopped() {
+    if (!this.isHolder() || !this.life) return;
+    this.post({ t: "stopped", ns: this.life.ns, epoch: this.life.epoch, gen: this.gen, docs: [...this.stoppedMap()].slice(0, STOPPED_MAX).map(([id, s]) => [id, s.code]) });
   }
   /** Of its notebooks with edits waiting, those the server had no room for (doc-sync.ts `full`). */
   fullDocs(): string[] { return [...((this.opts.docs as { full?: ReadonlySet<string> } | undefined)?.full ?? [])]; }
@@ -367,6 +386,7 @@ export class SyncOwner {
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
+    if (cur.why === "encrypted") return { state: "off", used: true, message: STARTED_OVER };
     return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
@@ -405,7 +425,7 @@ export class SyncOwner {
    * sync data unreadable (no reset: reload).  Read afresh. */
   async blocked(): Promise<SyncBlocked | null> {
     const o = await this.detectOld();
-    if (!o.old) return null;
+    if (!o.old || o.waits) return null;
     const why = o.unreadable ? "unreadable" : "old-format";
     return { why, canReset: why === "old-format", line: BLOCKED_LINE[why] };
   }
@@ -422,26 +442,47 @@ export class SyncOwner {
     this.nudge("off");
     await this.reconcile();
   }
-  // (an answer kept, except one from a read that failed (old, failing closed): read again next time)
+  // (an answer kept, except one that may be another the next time: a read that failed, a start over that waits)
   private async detectOld(): Promise<OldSync> {
     let o = await detectOldSync(this.w);
     if (o.unsealed) o = await this.clearUnsealed();
-    this.old = o.unreadable ? null : o;
+    this.old = o.unreadable || o.waits ? null : o;
     return o;
   }
-  /** What a sync from before end-to-end encryption left here, cleared by itself (sync-reset.ts: every file stays, nothing
-   * is asked of the server), so this browser is as one that never synced. One tab at a time, and only if it is still
-   * there by then: another tab may have cleared it, and sync been turned on since. One that fails leaves the state
-   * old: no client, and the panel's own reset offered; tried again at the next look. */
+  /** What was synced here as it is, before sync was end-to-end encrypted only, cleared by itself (sync-reset.ts: every file
+   * stays, nothing is asked of the server), so this browser is as one that never synced. Never what was synced encrypted:
+   * that goes on, its builds' marker alone moved to this build's (syncedAs tells them apart; nothing is touched when it
+   * can't). Nor on a site that doesn't offer encrypted sync, where it couldn't go on, or while that isn't known. One tab at
+   * a time, and only if it is still there by then: another tab may have cleared it, and sync been turned on since. One that
+   * fails leaves the state old: no client, and the panel's own reset offered; tried again at the next look. */
   private async clearUnsealed(): Promise<OldSync> {
     const clear = async (): Promise<OldSync> => {
       const now = await detectOldSync(this.w);
       if (!now.unsealed) return now;
-      await this.stopClient();
-      await this.applyRead();
-      await noteStartOver(this.w);
-      await resetSyncHere(this.w);
-      try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
+      let as: Awaited<ReturnType<typeof syncedAs>>;
+      try {
+        as = await syncedAs(this.w, (this.opts.e2eHere ?? e2eHere).sealed);
+      } catch (e) {
+        console.warn("sync owner: how this browser synced can't be read:", e);
+        return { old: true, unreadable: true, why: "unreadable: " + ((e as Error)?.message ?? String(e)) };
+      }
+      if (as.readable.length) {
+        const waits = await this.unoffered();
+        if (waits) return { old: true, why: "unsealed", waits };
+        const cur = (await this.current())?.ns;
+        if (typeof cur === "string" && as.readable.includes(cur)) {
+          await this.stopClient();
+          await this.applyRead();
+        }
+        await resetSyncHere(this.w, "encrypted", as.sealed.length ? as.readable : undefined);
+        try { this.lifeCh?.postMessage({ kind: "off" }); } catch {}
+      } else {
+        await inTx(this.w.ws, "meta", "readwrite", async (tx) => {
+          const meta = tx.objectStore("meta");
+          if ((await req(meta.get(PROTO_KEY))) === PROTO_UNSEALED) meta.put(PROTO, PROTO_KEY);
+        });
+        return detectOldSync(this.w);
+      }
       return { ...(await detectOldSync(this.w)), unsealed: true };
     };
     const locks = globalThis.navigator?.locks;
@@ -452,13 +493,50 @@ export class SyncOwner {
       return { old: true, why: "unsealed" };
     }
   }
+  /** Why encrypted sync can't be turned on here now, if it can't: the site has none, or it isn't known (signed out: the
+   * page asks for that itself). */
+  private async unoffered(): Promise<OldSync["waits"]> {
+    const ac = new AbortController();
+    const cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => ac.abort());
+    try {
+      const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
+      const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/e2e/chain?from=0", { credentials: "same-origin", signal: ac.signal });
+      void r.body?.cancel().catch(() => {});
+      return r.status === 200 ? undefined : r.status === 404 ? { reason: NOT_HERE, retry: false } : r.status === 401 || r.status === 403 ? { retry: false } : { reason: E2E_UNREADABLE, retry: true };
+    } catch {
+      return { reason: E2E_UNREADABLE, retry: true };
+    } finally {
+      cancel();
+    }
+  }
+  /** Whether anything was changed here after what namespace `ns` has looked at. */
+  private changedSince(ns: string): Promise<boolean> {
+    return inTx(this.w.ws, ["meta", "ops"], "readonly", async (tx) => {
+      const scanned = ((await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
+      return new Promise<boolean>((ok, no) => {
+        const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
+        c.onerror = () => no(c.error);
+        c.onsuccess = () => {
+          if (!c.result) return ok(false);
+          if ((c.result.value as { origin?: string }).origin !== "server") return ok(true);
+          c.result.continue();
+        };
+      });
+    });
+  }
+  private current(): Promise<{ ns?: unknown; off?: boolean } | undefined> {
+    return inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")));
+  }
   /** What this browser had read of the synced log and not finished applying (a large folder's move, its move to Trash or its
    * deletion, applied in steps) finished before its index is forgotten: else what another device deleted would be live
-   * here still, and sent as this browser's own. One that can't be finished is left as it is. */
+   * here still, and sent as this browser's own. One that can't be finished is left as it is. Nor is it once sync was turned
+   * off here and something changed since: those changes aren't known to sync, and one may be in what would go. */
   private async applyRead(): Promise<void> {
-    const cur = await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current"))) as { ns?: unknown } | undefined;
+    const cur = await this.current();
     if (typeof cur?.ns !== "string") return;
+    const { ns, off } = cur;
     try {
+      if (off && (await this.changedSince(ns))) return;
       await confirmedIndex(this.w)({ ns: cur.ns, ops: [] });
     } catch (e) {
       console.warn("sync owner: a change read before couldn't be applied:", e);
@@ -471,13 +549,19 @@ export class SyncOwner {
     // (old sync state here: no client, whatever the lease says.  Old is kept; clean is read again while a lease is
     // live, which is one read (this build's enable writes the marker with the lease), so an old build's lease is seen)
     const old = this.old && (this.old.old || !d) ? this.old : await this.detectOld();
+    // (cleared just now: sync is off here since)
+    if (old.unsealed) {
+      d = await this.durable();
+      this.leaseNs = d?.ns ?? null;
+    }
     if (old.old) {
       if (this.client) await this.stopClient();
       this.life = null;
       this.limit = null;
       this.holder = null;
-      this.own = { state: "off", used: true, reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON };
+      this.own = { state: "off", used: true, ...(old.waits ? (old.waits.reason ? { reason: old.waits.reason } : {}) : { reason: old.unreadable ? UNREADABLE_REASON : OLD_SYNC_REASON }) };
       this.changed();
+      if (old.waits?.retry) this.later();
       return;
     }
     if (d) {
@@ -499,6 +583,7 @@ export class SyncOwner {
     if (!same) {
       this.limit = null;
       this.holder = null;
+      this.elsewhere = new Map();
     }
     this.life = d;
     this.openStatus();
@@ -633,7 +718,7 @@ export class SyncOwner {
     this.statNs = ns;
     if (!ns || typeof BroadcastChannel !== "function") return;
     this.statCh = new BroadcastChannel(`sagebrush-sync-status:${this.w.ws.name}:${ns}`);
-    this.statCh.onmessage = (ev) => this.heard(ev.data as StatusMsg | HolderMsg | AskMsg);
+    this.statCh.onmessage = (ev) => this.heard(ev.data as StatusMsg | HolderMsg | AskMsg | StoppedMsg);
   }
   private closeStatus() {
     if (this.slot) clearTimeout(this.slot);
@@ -642,7 +727,7 @@ export class SyncOwner {
     this.statCh = null;
     this.statNs = "";
   }
-  private post(m: StatusMsg | HolderMsg | AskMsg) {
+  private post(m: StatusMsg | HolderMsg | AskMsg | StoppedMsg) {
     try { this.statCh?.postMessage(m); } catch {}
   }
   /** (syncReady) The server's log read to its end for `token` by whichever tab holds the connection: this page's
@@ -660,7 +745,7 @@ export class SyncOwner {
   private ask() {
     if (this.life) this.post({ t: "status?", ns: this.life.ns, epoch: this.life.epoch });
   }
-  private heard(m: StatusMsg | HolderMsg | AskMsg) {
+  private heard(m: StatusMsg | HolderMsg | AskMsg | StoppedMsg) {
     const l = this.life;
     if (!l || !m || m.ns !== l.ns) return;
     // (another epoch: the durable state read again, rather than the message dropped for ever)
@@ -671,6 +756,13 @@ export class SyncOwner {
       if (typeof m.fresh === "string") this.client?.refresh(m.fresh);
       this.forced = true;
       this.publish(true);
+      this.sayStopped();
+      return;
+    }
+    if (m.t === "stopped") {
+      if (this.isHolder() || m.gen < (this.holder?.gen ?? 0) || !Array.isArray(m.docs)) return;
+      this.elsewhere = new Map(m.docs.slice(0, STOPPED_MAX).map(([id, code]) => [String(id), { code: String(code) }]));
+      this.changed();
       return;
     }
     // (a holder newer than this page's own token: this page holds no longer)
@@ -678,6 +770,7 @@ export class SyncOwner {
     if (m.t === "holder") {
       if (m.gen > (this.holder?.gen ?? 0) && m.gen !== this.gen) {
         this.holder = { gen: m.gen, rev: 0, snapshot: null };
+        this.elsewhere = new Map();
         this.ask();
         void this.checkLock();
       }
@@ -713,6 +806,7 @@ export class SyncOwner {
     this.post({ t: "holder", ns: l.ns, epoch: l.epoch, gen });
     this.forced = true;
     this.publish(true);
+    this.sayStopped();
   }
   /** The holder's publication, through one slot: at most one message per STATUS_PUB.minGapMs, the newest snapshot
    * kept for a trailing slot; an equal snapshot is not sent again unless `forced` (a status? asked meanwhile). */
@@ -752,7 +846,7 @@ export class SyncOwner {
   }
 }
 
-const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
+const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.stays ? { stays: s.stays } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
 const utf8 = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
 /** The status message as published: within STATUS_PUB.maxBytes serialized, UTF-8, the whole message measured, its
  * envelope included (the hardening review's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half

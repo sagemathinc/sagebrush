@@ -214,6 +214,8 @@ export interface EnableDeps {
   reopen(): Promise<boolean>;
   /** document sync on the sync owner's connection (SyncOwner.setDocs) */
   setDocs(docs: Docs): void;
+  /** why a notebook is stopped, by whichever page's document sync holds the connection (SyncOwner.stoppedOf) */
+  stoppedOf?(id: string): { code: string } | null;
   /** DOC_SYNC_RELOAD said (the page's bar) */
   needReload(): void;
   warn(...a: unknown[]): void;
@@ -264,10 +266,11 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
     // (a notebook listed here by sync with none of its history yet (the page's openArrived): pulled and started on
     // whichever page holds the connection; a pull of one the server doesn't have yet does nothing (unknown_doc))
     mod.DOC_SYNC.pull = (id) => { docs.kick(id, true); try { ch?.postMessage({ pull: id }); } catch {} };
-    // (a notebook this page's DocSync stopped (a snapshot start, a chain, an invalid answer): never "still arriving")
-    // (nor one no device has sent since the account was encrypted: said, and asked for again)
+    // (a notebook this page's DocSync stopped, or the one of the page that holds the connection (a snapshot start, a chain,
+    // an invalid answer): never "still arriving"; nor one no device has sent since the account was encrypted: said, and
+    // asked for again)
     mod.DOC_SYNC.stoppedOf = (id) => {
-      const s = docs.stopped?.get(id);
+      const s = docs.stopped?.get(id) ?? d.stoppedOf?.(id);
       if (s || !docs.absent?.has(id)) return s ?? null;
       mod.DOC_SYNC.pull?.(id);
       return { code: "plain_doc" };

@@ -309,6 +309,10 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: _EigenSpace.__call__ :: raise NotImplementedError(\"coercion into this eigenspace is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: Vector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
   "class": "none",
   "owner": "Sage-mode vectors (operands that are no vectors)",
@@ -373,6 +377,10 @@
   },
   "owner": "matrices (constructor allocation)",
   "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _block_entry :: raise NotImplementedError(\"block_matrix with p-adic blocks is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items.\"\"\" #0": {
   "class": "none",
@@ -538,6 +546,14 @@
   "owner": "Sage kernel",
   "reason": "Sage's own TypeError for this operand of a vector (a number, a list or a string), independent of input size"
  },
+ "lib/_sage_matrix.py :: _other_block_ring :: raise NotImplementedError(\"matrices over %s are not available in sagebrush yet\" % (others[0],)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix.py :: _other_block_ring :: raise NotImplementedError(\"matrices over %s are not available in sagebrush yet\" % (rings[0],)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: _over_residues :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field' and 'Finite Field of size 11' #0": {
   "class": "none",
   "owner": "Sage matrices",
@@ -602,5 +618,15 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
+ },
+ "lib/_sage_matrix.py :: block_matrix :: NotImplementedError: matrices over Univariate Polynomial Ring in t over Rational Field are not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
  }
 }

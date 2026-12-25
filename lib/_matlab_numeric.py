@@ -80,7 +80,7 @@ def pascal_(n, k=0.0, *args):
         for j in range(i + 1):
             L[i, j] = (-1) ** j * _math.comb(i, j)
     if k == 0:
-        P = np.array([[float(_math.comb(i + j, j)) for j in range(n)] for i in range(n)])
+        P = np.array([[float(_math.comb(i + j, j)) for j in range(n)] for i in range(n)]).reshape((n, n))
     elif k == 1:
         P = L
     else:
@@ -91,6 +91,14 @@ def pascal_(n, k=0.0, *args):
     return _as_class(P, cls)
 
 
+def _built_class(*parts):
+    """the class of toeplitz's or hankel's matrix, made of the elements of its arguments, joined in the order given: the
+    first integer class, then single, else double, as [a; b] has it (their pages accept integers and state no class for
+    the result; in Octave toeplitz joins r and c, hankel c and r)"""
+    ks = [_m.class_(v) for v in parts if v is not None]
+    return next((k for k in ks if k in _m._INTS), "single" if "single" in ks else "double")
+
+
 @_bs("vander")
 def vander_(v, n=None):
     c = _arr(v).reshape(-1).astype(np.complex128 if _arr(v).dtype.kind == "c" else np.float64)
@@ -98,7 +106,7 @@ def vander_(v, n=None):
     V = np.ones((c.size, m), dtype=c.dtype)
     for j in range(m - 2, -1, -1):
         V[:, j] = V[:, j + 1] * c
-    return _unmat(V)
+    return _m._finish(_m._contig(V.T), _m._float_class(v))
 
 
 @_bs("toeplitz")
@@ -106,6 +114,7 @@ def toeplitz_(c, r=None):
     """toeplitz(c, r): c down the first column, r along the first row (c(1)
     winning, with a warning, when they differ); toeplitz(r): symmetric, or
     Hermitian for complex r"""
+    cls = _built_class(r, c)
     if r is None:
         rr = _arr(c).reshape(-1)
         cc = np.conj(rr) if rr.dtype.kind == "c" else rr
@@ -123,13 +132,14 @@ def toeplitz_(c, r=None):
     for i in range(m):
         for j in range(n):
             T[i, j] = cc[i - j] if i >= j else rr[j - i]
-    return _unmat(T)
+    return _unmat(T) if cls == "double" else _m._finish(_m._contig(T.T), cls)
 
 
 @_bs("hankel")
 def hankel_(c, r=None):
     """hankel(c): c in the first column, zeros below the anti-diagonal;
     hankel(c, r): c in the first column, r in the last row (c(end) wins)"""
+    cls = _built_class(c, r)
     cc = _arr(c).reshape(-1)
     m = cc.size
     if r is None:
@@ -145,7 +155,7 @@ def hankel_(c, r=None):
         for j in range(n):
             k = i + j
             H[i, j] = cc[k] if k < m else rr[k - m + 1]
-    return _unmat(H)
+    return _unmat(H) if cls == "double" else _m._finish(_m._contig(H.T), cls)
 
 
 @_bs("rosser")
@@ -294,7 +304,8 @@ def linsolve_(a, b, opts=None):
                            "MATLAB:linsolve:unsupported")
     if flags.get("TRANSA"):
         A = np.conj(A.T)
-    return _m.mldivide(_unmat(A), b)
+    # (A in its own class: a single A gives a single X, as without options)
+    return _m.mldivide(_m._finish(_m._contig(A.T), _m._float_class(a)), b)
 
 
 # ------------------------------------------------------------------ polynomials
@@ -312,10 +323,6 @@ def _trim(c):
     return c[k:]
 
 
-def _row_value(c):
-    return _box(np.array(c.reshape((-1, 1))))
-
-
 def _deriv(c):
     n = c.size
     if n <= 1:
@@ -330,13 +337,14 @@ def polyder_(nargout, a, b=None):
     if b is None:
         return _m._finish(_trim(_deriv(A)).reshape((-1, 1)), _m._float_class(a))
     B = _poly_row(b)
+    out = lambda c: _m._finish(np.array(c.reshape((-1, 1))), _m._float_class(a, b))
     if nargout < 2:
         # (the product a*b: a' b + a b')
-        return _row_value(_trim(_add_poly(np.convolve(_deriv(A), B), np.convolve(A, _deriv(B)))))
+        return out(_trim(_add_poly(np.convolve(_deriv(A), B), np.convolve(A, _deriv(B)))))
     # (the quotient a/b: (a' b - a b') / b^2)
     num = _add_poly(np.convolve(_deriv(A), B), -np.convolve(A, _deriv(B)))
     den = np.convolve(B, B)
-    return [_row_value(_trim(num)), _row_value(_trim(den))]
+    return [out(_trim(num)), out(_trim(den))]
 
 
 def _add_poly(p, q):
@@ -351,9 +359,11 @@ def _add_poly(p, q):
 def polyint_(p, k=0.0):
     c = _poly_row(p)
     n = c.size
-    r = np.zeros(n + 1, dtype=c.dtype)
+    # (the constant may be complex, as the page says, also when p is real)
+    kv = _arr(k).reshape(-1)[0] if _m._isnumlike(k) and _arr(k).dtype.kind == "c" and _m._numel(k) else _scalar(k)
+    r = np.zeros(n + 1, dtype=np.complex128 if isinstance(kv, (complex, np.complexfloating)) else c.dtype)
     r[:n] = c / np.arange(n, 0, -1)
-    r[n] = _scalar(k) if not (isinstance(k, complex)) else k
+    r[n] = kv
     return _m._finish(r.reshape((-1, 1)), _m._float_class(p, k))
 
 
@@ -367,14 +377,16 @@ def polyvalm_(p, X):
     Y = np.zeros((n, n), dtype=np.result_type(c.dtype, M.dtype))
     for a in c:
         Y = Y @ M + a * np.eye(n)
-    return _unmat(Y)
+    return _m._finish(_m._contig(Y.T), _m._float_class(p, X))
 
 
 # ------------------------------------------------------------------ piecewise polynomials
 
-def _pp(breaks, coefs, pieces, order, dim):
-    return _m._struct1({"form": Char("pp"), "breaks": _box(np.array(np.asarray(breaks, dtype=np.float64).reshape((-1, 1)))),
-                        "coefs": _unmat(np.asarray(coefs)), "pieces": float(pieces), "order": float(order),
+def _pp(breaks, coefs, pieces, order, dim, bcls="double", ccls="double"):
+    """the piecewise polynomial's struct, its breaks and coefs of the classes bcls and ccls"""
+    return _m._struct1({"form": Char("pp"),
+                        "breaks": _m._finish(np.array(np.asarray(breaks, dtype=np.float64).reshape((-1, 1))), bcls),
+                        "coefs": _m._finish(_m._contig(np.asarray(coefs).T), ccls), "pieces": float(pieces), "order": float(order),
                         "dim": float(dim) if type(dim) is int else _box(np.array([[float(k)] for k in dim]))})
 
 
@@ -427,10 +439,18 @@ def _cubic_coefs(x, y, d):
     h = np.diff(x)
     y = np.asarray(y)
     d = np.asarray(d)
+    if y.dtype.kind == "c" or d.dtype.kind == "c":
+        # (the real and imaginary parts apart: either may be a straight line)
+        return _m._cplx(_cubic_coefs(x, y.real, d.real), _cubic_coefs(x, y.imag, d.imag))
     delta = np.diff(y) / h
-    c3 = (d[:-1] + d[1:] - 2 * delta) / (h * h)
-    c2 = (3 * delta - 2 * d[:-1] - d[1:]) / h
-    return np.stack([c3, c2, d[:-1], y[:-1]], axis=1)
+    # (from the slopes' differences to the chord's, delta. Where both are within its rounding, 2^-49, the piece is the
+    # line: their errors would grow as the square and cube of the distance far outside the data)
+    e0, e1 = d[:-1] - delta, d[1:] - delta
+    near = 2.0 ** -49 * np.abs(delta)
+    line = (np.abs(e0) <= near) & (np.abs(e1) <= near)
+    e0, e1 = np.where(line, 0.0, e0), np.where(line, 0.0, e1)
+    # (divided by h twice: h^2 may underflow)
+    return np.stack([(e0 + e1) / h / h, -(2 * e0 + e1) / h, np.where(line, delta, d[:-1]), y[:-1]], axis=1)
 
 
 def _xy_data(x, y):
@@ -446,6 +466,9 @@ def _xy_data(x, y):
         X = X[order]
         if Y.shape[1] == X.size:
             Y = Y[:, order]
+        elif Y.shape[1] == X.size + 2:
+            # (spline's end slopes stay at the ends: the page has y(1) at min(x), y(end) at max(x))
+            Y = Y[:, np.concatenate([[0], order + 1, [X.size + 1]])]
         if np.any(np.diff(X) == 0):
             raise _err("The data sites should be distinct.")
     return X, Y, vec
@@ -548,7 +571,7 @@ def _spline_pp(x, y):
             order = 3
             f12 = (yv[1] - yv[0]) / (X[1] - X[0])
             f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            f123 = (f23 - f12) / (X[2] - X[0])
+            f123 = (f23 - f12) / (X[2] - X[0]) if abs(f23 - f12) > 2.0 ** -49 * abs(f12) else 0.0
             rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
@@ -567,6 +590,10 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     n = X.size
     h = np.diff(X)
     delta = np.diff(y) / h
+    if s0 == s1 and np.all(delta == s0):
+        # (a straight line)
+        return np.full(n, s0)
+    h = np.array(_m._even_steps(h.tolist()))
     r = np.zeros(n, dtype=np.result_type(y.dtype, np.float64))
     r[0] = s0
     r[n - 1] = s1
@@ -633,15 +660,19 @@ def _pp_or_values(builder, x, y, xq):
             sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
     X, C, dim, _ = builder(*sites)
     if xq is None:
-        return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim)
+        return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim, _m._float_class(x), _m._float_class(x, y))
     qs = _arr(xq).astype(np.float64).reshape(-1)
     vals = _ppval(X, C, dim, qs)
     # (at a data site its value, which the piece that ends there only rounds to)
     k = np.minimum(np.searchsorted(S, qs), S.size - 1)
     at = S[k] == qs
     vals[:, at] = Y[:, k[at] + ends]
-    r = _pp_shaped(vals, dims, xq)
-    return _m._finish(_m._farr(r), "single") if "single" in (_m.class_(x), _m.class_(y), _m.class_(xq)) else r
+    return _single_of(_pp_shaped(vals, dims, xq), x, y, xq)
+
+
+def _single_of(r, *xs):
+    """r, computed in double: single when one of xs is"""
+    return _m._finish(_m._farr(r), "single") if "single" in [_m.class_(x) for x in xs] else r
 
 
 @_bs("spline")
@@ -671,7 +702,9 @@ def makima_(x, y, xq=None):
 @_bs("ppval")
 def ppval_(pp, xx):
     br, C, dim = _pp_parts(pp)
-    return _pp_shaped(_ppval(br, C, dim, _arr(xx).astype(np.float64).reshape(-1)), _pp_dims(pp), xx)
+    d = pp.a[0]
+    r = _pp_shaped(_ppval(br, C, dim, _arr(xx).astype(np.float64).reshape(-1)), _pp_dims(pp), xx)
+    return _single_of(r, d["breaks"], d["coefs"], xx)
 
 
 @_bs("mkpp")
@@ -679,19 +712,22 @@ def mkpp_(breaks, coefs, d=1.0):
     br = _arr(breaks).reshape(-1).astype(np.float64)
     dims = [_m._int_arg(float(k), "dimension") for k in _arr(d).reshape(-1).tolist()] or [1]
     dim = _m._prod(dims)
-    C = _mat(coefs)
+    C = _m._farr(coefs)
     pieces = br.size - 1
     if C.size % (pieces * dim):
         raise _err("The number of coefficients does not match the number of pieces and the dimension.")
     order = C.size // (pieces * dim)
-    C = C.reshape((pieces * dim, order)) if C.shape != (pieces * dim, order) else C
-    return _pp(br, C, pieces, order, dims if len(dims) > 1 else dim)
+    # (coefs of another shape, a vector or an N-D array say: in MATLAB's element order, down the columns, as reshape does)
+    C = C.reshape((order, pieces * dim)).T
+    return _pp(br, C, pieces, order, dims if len(dims) > 1 else dim, _m._float_class(breaks), _m._float_class(coefs))
 
 
 @_bi("unmkpp")
 def unmkpp_(nargout, pp):
     br, C, dim = _pp_parts(pp)
-    out = [_box(np.array(br.reshape((-1, 1)))), _unmat(C), float(br.size - 1), float(C.shape[1]), pp.a[0].get("dim", 1.0)]
+    d = pp.a[0]
+    out = [_m._finish(np.array(br.reshape((-1, 1))), _m._float_class(d["breaks"])),
+           _m._finish(_m._contig(C.T), _m._float_class(d["coefs"])), float(br.size - 1), float(C.shape[1]), d.get("dim", 1.0)]
     return out[0] if nargout <= 1 else out[:nargout]
 
 
@@ -711,7 +747,8 @@ def interp2_(*args):
     uniform grid) or spline (a tensor-product not-a-knot spline, which
     extrapolates unless given extrapval); the grid increasing or decreasing"""
     args = list(args)
-    single = bool(args) and _m.class_(args[2] if sum(1 for a in args if not _istext(a)) >= 5 else args[0]) == "single"
+    vcls = _m.class_(args[2] if sum(1 for a in args if not _istext(a)) >= 5 else args[0]) if args else "double"
+    single = vcls == "single"
     method, extrap = "linear", None
     if args and not _istext(args[-1]) and len(args) >= 2 and _istext(args[-2]):
         extrap = _fill_value(args.pop(), "interp2")
@@ -720,6 +757,9 @@ def interp2_(*args):
     if method not in ("linear", "nearest", "cubic", "spline"):
         raise _err("Invalid interpolation method." if method not in ("makima", "pchip") else
                    "interp2: the '%s' method is not supported in Sagebrush." % method)
+    if vcls in _m._INTS and method != "nearest":
+        # (the page: "If V has an integer type, then the interpolation method must be "nearest"")
+        raise _err("interp2: values of an integer class are interpolated only by the 'nearest' method.")
     if len(args) in (1, 2):
         V = _mat(args[0])
         k = _m._int_arg(args[1]) if len(args) == 2 else 1
@@ -806,6 +846,10 @@ def interp2_(*args):
     out[inside] = res[inside]
     out[~inside] = _math.nan if extrap is None else extrap
     r = _unmat(out.reshape(shape))
+    if vcls in _m._INTS and not isinstance(extrap, complex):
+        # (V's elements in V's class; a query outside the grid, NaN, is that class's 0. There are no complex integers:
+        # with a complex extrapolation value the result is double)
+        return _m._finish(_m._farr(r), vcls)
     # (a single V gives a single result, as in MATLAB: linear and nearest computed in single; cubic and spline in
     # double, then rounded)
     return _m._canon(_arr(r).astype(np.float32 if out.dtype.kind != "c" else np.complex64)) if single else r
@@ -892,7 +936,11 @@ def _spline_slopes_along(g, V, k):
     rows = M.reshape((g.size, -1))
     with np.errstate(all="ignore"):
         d = _m._spline_slopes([float(x) for x in g], list(rows), lambda: _cubic_admit("spline", g.size, 1, 0, 1))
-    return np.moveaxis(np.stack(d).reshape(M.shape), 0, k)
+        d = np.stack(d)
+        delta = np.diff(rows, axis=0) / np.diff(g).reshape((-1, 1))
+        # (a straight line's slopes are its chords')
+        d = np.where((delta == delta[0]).all(axis=0), delta[0], d)
+    return np.moveaxis(d.reshape(M.shape), 0, k)
 
 
 def _spline_step(s, h, y0, y1, d0, d1):
@@ -900,6 +948,9 @@ def _spline_step(s, h, y0, y1, d0, d1):
     with np.errstate(all="ignore"):
         delta, u = (y1 - y0) / h, s / h
         r = y0 + s * (d0 + u * ((3 * delta - 2 * d0 - d1) + u * (d0 + d1 - 2 * delta)))
+        near = 2.0 ** -49 * np.abs(delta)
+        # (outside the cell, slopes within the chord's rounding: the line, as _cubic_coefs has it)
+        r = np.where(((s < 0) | (s > h)) & (np.abs(d0 - delta) <= near) & (np.abs(d1 - delta) <= near), y0 + s * delta, r)
         return np.where(s == h, y1 + 0 * r, r)
 
 
