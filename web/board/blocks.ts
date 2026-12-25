@@ -220,6 +220,15 @@ export class BlockEditor {
     return this.offset;
   }
 
+  /** The caret or selection of the block being written, in `text` (the whole text, which may begin with the blank lines
+   *  `value` leaves out), its line ends counted as one character: anchor and focus. */
+  caretIn(text: string): { a: number; f: number } | null {
+    const t = this.field;
+    if (!t) return null;
+    const n = text.slice(0, Math.max(0, text.indexOf(this.value)) + this.fieldOffset).replace(/\r\n?/g, "\n").length, back = t.selectionDirection === "backward";
+    return { a: n + (back ? t.selectionEnd : t.selectionStart), f: n + (back ? t.selectionStart : t.selectionEnd) };
+  }
+
   /** Its text changed elsewhere (`v`: all of it), told to nobody: the block being written stays, with its focus, and its
    *  caret at the same words, whatever changed around it or in it.  `to`: where a place in the text as it was is in `v`. */
   follow(v: string, to: Places) {

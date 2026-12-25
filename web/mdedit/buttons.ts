@@ -25,7 +25,8 @@ export function press(e: Editor, k: string, at?: HTMLElement) {
 
 let open: { close(): void; at: HTMLElement } | null = null;
 /** `p`, open at the button `at` until something in it is chosen, a press elsewhere, Escape, any key that isn't for it, or
- *  the editor's end. While it's open its keys (the arrows, Enter, Escape) go nowhere else. */
+ *  the editor's end. While it's open its keys (the arrows, Enter, Escape) go nowhere else, nor does any key
+ *  pressed with the focus in it. */
 function popup(e: Editor, at: HTMLElement, p: HTMLElement, byKey: boolean) {
   open?.close();
   const gone = new AbortController(), signal = gone.signal, all = () => [...p.querySelectorAll("button")];
@@ -49,6 +50,7 @@ function popup(e: Editor, at: HTMLElement, p: HTMLElement, byKey: boolean) {
     else if (i >= 0 && (x.key === "Enter" || x.key === " ")) { take(); bs[i].click(); }
     else if (x.key === "Tab") { take(); close(); e.focus(); }
     else if (!p.contains(document.activeElement)) close(); // (typing goes on)
+    else x.stopImmediatePropagation(); // (nor the page's: on a board Delete would delete the note being written, Ctrl+Z undo an earlier step)
   }, { capture: true, signal });
   return close;
 }
@@ -63,6 +65,14 @@ function colors(e: Editor, at: HTMLElement, byKey = false) {
   const close = popup(e, at, p, byKey);
 }
 
+/** The button that shows the Markdown itself, as plain text, and the text as it looks again: one click either way. */
+export function plain(): HTMLButtonElement & { of(e: Editor | null): void } {
+  let e: Editor | null = null;
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "me-plain", textContent: "Markdown", title: `Show the Markdown (${SHIFT}M)` });
+  b.onmousedown = (x) => x.preventDefault(); // (the caret stays in the text)
+  b.onclick = () => { if (e) press(e, "source"); };
+  return Object.assign(b, { of(x: Editor | null) { e = x; b.setAttribute("aria-pressed", String(!!x?.ta)); } });
+}
 /** Opens the menu for `e` at the button `at`, or closes it if it's open there. `byKey`: the button was pressed with a key,
  *  so the first item gets the focus. `file`: false leaves out "Picture or file…" where the page has a button of its own
  *  for that; a page that takes no files has none anyway. */

@@ -15,6 +15,17 @@ const PAGE_CSS = `
   --hk: #7a3e9d; --hb: #1f5fa8; --hs: #3b7a3a; --hn: #a8571f; --hc: #7d7a70; --hd: #1f5fa8; --hf: #1f5fa8; }
 #editor .me-c code.me-addr { background: #e1eaf8; box-shadow: 0 0 0 1px #c9d7ee; }
 `;
+/** The editor's own styles, once; and the page's for it (by themselves: a notebook's cell in the page has its own,
+ *  md-editor.ts there). */
+function styled() {
+  for (const [k, text] of [["", css], ["box", PAGE_CSS]]) {
+    if (document.querySelector(`style[data-me="${k}"]`)) continue;
+    const s = document.createElement("style");
+    s.dataset.me = k;
+    s.textContent = text;
+    document.head.append(s);
+  }
+}
 export type Parts = {
   value: string; caret: { a: number; f: number } | null; placeholder: string;
   /** the chat whose text this is, and what a chat is called now (one made on a computer meanwhile has another name) */
@@ -38,12 +49,7 @@ export type Parts = {
 };
 
 export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: boolean): boolean; menu(at: HTMLElement, byKey: boolean): void } {
-  if (!document.querySelector("style[data-me]")) {
-    const s = document.createElement("style");
-    s.dataset.me = "";
-    s.textContent = css + PAGE_CSS;
-    document.head.append(s);
-  }
+  styled();
   let setting = false;
   const tell = (name: string) => { if (ed?.el.isConnected) ed.el.dispatchEvent(new CustomEvent<AtField>(name, { bubbles: true, detail: field })); };
   // (an address in `code` is marked, as the box did before: the class only, the text untouched)
