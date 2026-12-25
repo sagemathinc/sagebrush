@@ -242,6 +242,7 @@ export const SINCE: { page: number; between?: () => Promise<void> } = { page: 50
  * own (noteChange): the ops after `from`, or after what `ns` has looked at, by their numbers in this browser's log and by no
  * clock, a page of them (with meta, ops and pending).  Asked by whatever takes or renews a lease, its last page with it.  Until each is noted,
  * nothing of the server's may be applied: its version would be put in the place of a change nothing here says is one.
+ * No bytes are pinned for it: changed again before it is sent, only the newest goes up.
  * Returns where the page ended, or null once no op is left. */
 export async function noteSince(tx: IDBTransaction, ns: string, from?: number): Promise<number | null> {
   const scanned = (await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined;
