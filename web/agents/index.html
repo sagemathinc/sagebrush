@@ -748,7 +748,8 @@
   .delegate-dlg menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
   /* (the page's own buttons, as its other dialogs have them) */
   .delegate-dlg :is(menu, .proposal-actions, .sbpv p) button, #task-view .steer button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
-  .delegate-dlg :is(menu, .proposal-actions) button.primary, #task-view .steer button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .delegate-dlg :is(menu, .proposal-actions) button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  #task-view .steer button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
   .delegate-dlg menu button[aria-disabled="true"], #task-view .steer button[aria-disabled="true"] { opacity: .5; cursor: default; }
   .delegate-dlg .docs .icon { border: 0; background: none; color: var(--muted); cursor: pointer; }
   .proposal-actions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }

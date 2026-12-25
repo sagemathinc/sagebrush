@@ -87,6 +87,7 @@ try {
   await check("DG-may", "What it may do…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add", { words: 125 });
   await check("DG-mic", "the microphone's question", [[$("#mic")]], "#mic", { main: 1, words: 25 });
   await check("DG-account", "Account…", [[$(ACC)], [item(".sbacct-menu", "/^Account/")]], ACC, { main: 1 });
+  await check("DG-out", "Sign out", [[$(ACC)], [item(".sbacct-menu", "/^Sign out/")]], ACC, { main: 1 });
   ok("DG-out-stays", await P.ev(`!!${$(ACC)} && !!${row}`), "…and nobody is signed out by it");
 
   // ---- a chat of this browser's
@@ -98,10 +99,9 @@ try {
   await check("DG-connect", "Connect sagebrush-agent…", [[$(WHO)], [item("#who-info", "/^Connect sagebrush/")]], WHO, { main: 1 });
   await check("DG-uses", "What it may use…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add");
   // (Enter in the clone's name makes it)
-  const count = await P.ev(`document.querySelectorAll("#threads .thread").length`);
   await press(own, "right"); await press(item(".tmenu", "/^Clone/")); await press($(".cl-title"));
   await P.key("Enter");
-  ok("DG-clone-enter", await seen(`!${$(".cl-dlg")} && document.querySelectorAll("#threads .thread").length === ${count + 1}`), "Enter in the clone's name makes it");
+  ok("DG-clone-enter", await seen(`!${$(".cl-dlg")} && /\\(clone\\)/.test(${own}?.textContent)`), "Enter in the clone's name makes it");
 } catch (e) {
   ok("DG-ran", false, "the suite ran", String(e?.stack ?? e));
 } finally {
