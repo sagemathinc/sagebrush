@@ -67,7 +67,7 @@ export const DEFAULTS = {
     /** a side with more than this waiting has stopped reading when it takes nothing… */
     stalledBytes: 1 << 20,
     /** …for this many ms: then the pipe is closed */
-    stalledMs: 30_000,
+    stalledMs: 60_000,
     /** bytes that may wait in all the pipes to one host id, both ways: past it, the pipe with the most waiting is closed */
     bufferedBytesPerId: 64 << 20,
   },
