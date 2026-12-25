@@ -236,6 +236,24 @@ try {
     await type("X");
     ok("FT-caret-paragraph", (await box()) === "firXst one\n\nsecond one", "…in the first of two paragraphs", await box());
   }
+  // ---- the new Markdown editor in the box (page/md-composer.ts): it takes the caret over from there, and puts it itself
+  {
+    await seed(CHATS, { "sb-ui": "next", "sagebrush-md-editor": "1" }); await go(URL_("gamma")); await sleep(1300);
+    await reload({ meanwhile: async () => { await type("reviewtext"); for (let i = 0; i < 4; i++) await key("ArrowLeft", 37); }, wait: 700 });
+    await type("X");
+    await key("ArrowRight", 39);
+    const there = await until(`!!document.querySelector("#editor .me-c")`, 8000), text = () => ev(`document.querySelector("#editor .me-c")?.innerText.trim()`);
+    await type("Y");
+    ok("FT-md-caret", there && (await text()) === "reviewXtYext", "with the new editor: the caret where it was", await text());
+    const at = await ev(`(async () => {
+      const m = await import("/agents/md-editor.js"), el = document.body.appendChild(document.createElement("div")), no = () => null;
+      const b = m.open(el, { value: "one two", caret: null, placeholder: "", chat: () => "c", nowId: (c) => c, typed: no, key: () => false, addFile: no, batch: no, asFile: () => false, picture: no, typeset: no, address: () => false, source: false, onSource: no });
+      const sel = () => { const s = getSelection(); return [s.anchorOffset, s.focusOffset]; };
+      const r = []; b.focusAt(4); r.push(sel()); b.focusAt(4, 7); r.push(sel()); b.focusAt(4, 99); r.push(sel(), b.value); el.remove(); return JSON.stringify(r);
+    })()`);
+    ok("FT-md-place", at === '[[4,4],[4,7],[4,7],"one two"]', "…and a place or a selection given to it", at);
+    await ev(`(localStorage.removeItem("sagebrush-md-editor"), true)`);
+  }
 
   // ---- a chat's ⋯
   {

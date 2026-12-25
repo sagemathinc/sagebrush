@@ -28,6 +28,8 @@ export interface MessageBox {
   /** what the person is writing in now, if they are */
   readonly field: HTMLElement | null;
   focus(): void;
+  /** writes in it, the caret at a place of the text (or that much selected) */
+  focusAt?(a: number, f?: number): void;
   setPlaceholder(text: string): void;
   /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
   add?(text: string): void;
@@ -94,6 +96,12 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
     add(v: string) { if (now.add) { now.add(v); keysShown(v); h.changed?.(now.value, true); } else box.value = v; },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
     focus: () => now.focus(),
+    focusAt(a: number, f = a) {
+      if (now !== editor) { if (now.focusAt) now.focusAt(a, f); else now.focus(); return; }
+      editor.focusAt(a);
+      const ta = editor.field;
+      if (ta && f > a) ta.setSelectionRange(ta.selectionStart, Math.min(ta.value.length, ta.selectionStart + f - a));
+    },
     setPlaceholder(t: string) { placeholder = t; now.setPlaceholder(t); },
     // (another editor in the box's place, with its text, caret and focus. This one goes only once the other is there)
     swap(make: (p: BoxParts) => MessageBox) {
