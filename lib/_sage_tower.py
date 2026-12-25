@@ -116,6 +116,9 @@ class _TowerRing(_poly.PolynomialRing_):
                         # (an element of GF(49) in the prime field by its residue)
                         return self([_poly.ZZ(c._c[0] if type(c).__name__ == "FiniteFieldElement" and not any(c._c[1:]) else c) for c in x.list()])
                     return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
+        if type(x).__name__ == "Series":
+            # (no element of the inner ring: x would become its variable)
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         return _TowerPolynomial(self, [B(x)])
 
     def _from_terms(self, terms, names):

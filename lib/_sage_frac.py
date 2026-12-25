@@ -103,6 +103,8 @@ class _FractionField(_ParentMethods):
             3*w
         """
         R = self._R
+        if den is None and type(num).__name__ == "Series":
+            return self._series(num)
         if isinstance(num, FractionFieldElement) and den is None:
             if num._num.parent() == R:
                 return num
@@ -135,6 +137,33 @@ class _FractionField(_ParentMethods):
                 return FractionFieldElement(*_ring_fraction(R, num))
             return self._quotient(n, R(1))
         return self._quotient(num, R(1) if den is None else den)
+
+    def _series(self, s):
+        """The power or Laurent series s in this field; one with an error term
+        only where its polynomial converts, over a finite or number field.
+
+        EXAMPLES::
+
+            sage: u = LaurentSeriesRing(QQ, 'u').gen(); QQ['x'].fraction_field()(u + 1/u), GF(7)['x'].fraction_field()(u/2)
+            ((x^2 + 1)/x, 4*x)
+        """
+        R, B, v, cs = self._R, s._R._base, s._v, list(s._c)
+        if type(R).__name__ not in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_"):
+            return self._quotient(s, R(1))
+        if not any(cs):
+            return self(0)
+        if B is R and v == 0 and len(cs) == 1 and s._prec is None:
+            # (a constant series, by its coefficient in this ring)
+            return self(cs[0])
+        p, SR, over_q = B.characteristic(), _sa().SR, type(R).__name__ == "PolynomialRing_"
+        far = B is SR or p and p != R.base_ring().characteristic()
+        nested = type(B).__name__.startswith(("PolynomialRing_", "_FractionField"))
+        if (B is R or type(B).__name__ == "SeriesRing_" or B is SR and type(R.base_ring()).__name__ == "FiniteField_ext"
+                or (far or nested) and v < 0 or (far or nested and over_q) and s._prec is not None):
+            raise TypeError("unable to convert %r to an element of %r" % (s, self))
+        if s._prec is not None and (v < 0 or over_q):
+            raise NotImplementedError("converting a series with an error term to a rational function is not available in sagebrush yet")
+        return self._quotient(R([0] * max(v, 0) + cs), R([0] * max(-v, 0) + [1]))
 
     def _quotient(self, num, den):
         """num/den in this field: over ZZ, polynomials with rational coefficients have the denominators cleared."""
@@ -559,6 +588,8 @@ def _only_converts(o, R):
         TypeError
         TypeError
         TypeError
+        sage: q = ZZ['x'].quotient(polygen(ZZ)^2 + 1, 'w'); u = QQ[['x']].gen(); q(u), q.gen() == u
+        (w, False)
     """
     if o is None or isinstance(o, (list, tuple, dict, str, range)):
         return True
@@ -566,7 +597,7 @@ def _only_converts(o, R):
     if ring not in ("PolynomialRing_", "PolynomialRing_nf_"):
         return False
     ff = _sys.modules.get("_sage_ff")
-    return (name == "pAdicCappedRelativeElement" or ff is not None and isinstance(o, ff.IntegerMod)
+    return (name in ("Series", "pAdicCappedRelativeElement") or ff is not None and isinstance(o, ff.IntegerMod)
             or ring == "PolynomialRing_" and name in ("Polynomial_nf", "PolynomialInexact", "AlgebraicNumber", "AlgebraicReal"))
 
 

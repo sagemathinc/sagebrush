@@ -28,3 +28,20 @@ for A in (RR, RealField(100)):
     F = g.parent().fraction_field()
     for e in (F(g.parent()(1), g.parent()(2)), F(4*g + 6, g.parent()(2)), F(g^2 - 1, g.parent()(1/2)), F(g.parent()(1), g)):
         print(repr(A), '|', [val(lambda: B['s'](e)) for B in Bs])
+
+# Converting is not coercing: quotients, rings of two levels and series over QQ['x'] take no power series.
+R = ZZ['x']
+u = QQ[['x']].gen()
+q = R.quotient(R.gen()^2 + 1, 'w')
+Y = QQ['x']['y']
+P = PowerSeriesRing(QQ['x'], 'y')
+L = LaurentSeriesRing(QQ[['x']], 'y')
+print(val(lambda: q(u)), [val(f) for f in (lambda: q.gen() + u, lambda: u / q.gen(), lambda: ZZ(q.gen() == u), lambda: ZZ(q(1) == u^0))])
+v = QQ[['t']].gen()
+print([val(f) for f in (lambda: Y.gen() + v, lambda: v * Y.gen(), lambda: ZZ(Y(1) == v^0), lambda: P(L(1)), lambda: ZZ(L(1) in P))])
+
+# Series into fraction fields: a Laurent series over a power of the variable.
+for S in (LaurentSeriesRing(QQ, 'x'), LaurentSeriesRing(GF(7), 't'), PowerSeriesRing(QQ, 's'), P):
+    u = S.gen()
+    for e in (S(0), S(1), u^2, 1/u, 3/u^2 + u):
+        print(repr(S), '|', e, '|', [val(lambda: B['x'].fraction_field()(e)) for B in (ZZ, QQ, GF(7))])

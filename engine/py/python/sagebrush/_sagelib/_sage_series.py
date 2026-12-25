@@ -471,6 +471,9 @@ class SeriesRing_(_ParentMethods):
             else:
                 if not self._laurent and x._v < 0:
                     raise TypeError("self is not a power series")
+                if x._R._base is not self._base and type(x._R._base).__name__ == "SeriesRing_" and type(self._base).__name__ == "PolynomialRing_":
+                    # (series over QQ[[x]] give none over QQ['x'], though QQ['x'](QQ[[x]].gen()) is x)
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
