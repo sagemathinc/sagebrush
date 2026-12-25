@@ -14,7 +14,8 @@
 // - This browser's files as the prototype has its own: a single click a preview tab, also for a file whose tab was closed
 //   beside the chat (its artifact kept there); a .tex with its source and PDF side by side, File ▾ and no Terminal, beside
 //   a chat as in Home; a notebook's toolbar flush with the pane.
-// - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off.
+// - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
+// - the Files list stays where it's scrolled to when a place that was away is back.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -415,6 +416,17 @@ try {
   ok("FV-md-caret", await until(`/^My # Words/.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => false), "✎ Edit on a Markdown file: what's typed next is written in it", await ev(`window.__testLoc.text("/words.md")`));
   const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
+  // (the place away: the list stays where it is when the place is back)
+  const list = `(() => { let e = ${row("words.md")} ?? ${row("z20.txt")}; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e; })()`;
+  await ev(`(window.__list = ${list}, window.__list.scrollTop = 300, window.__testLoc.go(true), true)`);
+  await until(`${row("z20.txt")}?.classList.contains("off") || /offline/i.test(document.querySelector("#side-files-body").textContent)`, 5000).catch(() => {});
+  await ev(`(${row("z20.txt")}.focus(), true)`);
+  const before = await ev(`window.__list.scrollTop`);
+  await ev(`(window.__testLoc.go(false), true)`);
+  await until(`!${row("z20.txt")}?.classList.contains("off")`, 5000);
+  await sleep(700);
+  ok("FV-back-still", before > 100 && (await ev(`window.__list.scrollTop`)) === before, "…back: the Files list where it was scrolled to", { before, now: await ev(`window.__list.scrollTop`) });
   ok("FV-views-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its pane head as it was

@@ -916,7 +916,12 @@ export function createFiles(hooks: TreeHooks) {
     for (let i = s; i < e; i++) {
       const r = rows[i], sig = sigOf(r);
       let x = drawn.get(r.key);
-      if (!x || x.sig !== sig && !dragKeys.has(r.key)) { x = { sig, el: rowEl(r) }; drawn.set(r.key, x); changed = true; }
+      if (!x || x.sig !== sig && !dragKeys.has(r.key)) {
+        const old = x?.el;
+        x = { sig, el: rowEl(r) }; drawn.set(r.key, x); changed = true;
+        // (in its old one's place: all the rows taken out first, as when their host is back, would scroll the tree to its top)
+        if (old && old.parentElement === root) old.replaceWith(x.el);
+      }
       if (x.el.hidden) x.el.hidden = false;
       want.push(x.el); keep.add(r.key);
     }
