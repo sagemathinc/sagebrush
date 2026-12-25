@@ -745,6 +745,14 @@ try {
     k = await N.dial();
     ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
   }
+  // (in the page's own panel, which has no network line: above the terminal, until it's connected again)
+  await ev(`__h.port.postMessage({ look: { light: true, colors: { background: "#ffffff", foreground: "#111111", cursor: "#111111", selectionBackground: "#cccccc" } } })`);
+  const above = () => evalIn(N.X, `(() => { const s = document.getElementById("status"); return s.checkVisibility() ? document.getElementById("say").textContent : null; })()`);
+  await until(() => ev("__h.log.some((m) => m.dressed)")); const quiet = await above();
+  site.answer = () => 500; k = await N.dial(); await N.saw(k, "closed");
+  const why = await above();
+  site.answer = (t) => t; k = await N.dial(); await N.saw(k, "got");
+  ok(quiet === null && why === "The relay token: HTTP 500." && await until(async () => (await above()) === null, 3000), "in the page's panel: said above the terminal, and gone once it's connected", [quiet, why, await above()]);
   // (the account turned off: by the site's answer at the next connection, or by the relay)
   site.answer = (t) => t;
   const outcome = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i}).map((m) => m.event.draft).slice(-2))`).then(JSON.parse);

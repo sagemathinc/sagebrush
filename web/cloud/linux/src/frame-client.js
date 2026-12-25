@@ -269,7 +269,7 @@ const ON = {
   clear: (s) => clearChat(s.chat),
   result: (r) => { const w = calls.get(r.id); if (w) { calls.delete(r.id); w({ content: r.content, ...(r.isError ? { isError: true } : {}) }); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
-  terminal: () => { void bootLinux().then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
     const st = document.documentElement.style;
@@ -315,7 +315,7 @@ function status(text, frac, short, read = false) {
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
+function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -347,7 +347,7 @@ async function askSite() {
   if (over) throw new Error(over);
   $("term").style.visibility = "";
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (err.message === OFF ? turnedOff() : say(err.message, true))), 5 * 60 * 1000); }
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => { if (!ENDS.has(err.message)) say(err.message, true); }), 5 * 60 * 1000); }
   return { relay: to.href, token: t.token };
 }
 /** Before anything of the person's goes to a Linux that is somebody's already (a message, a word to a running turn, its
@@ -372,6 +372,8 @@ const FIRST = `Sign in on ${APP} first, then try again.`;
 const ENDS = new Set([OFF, OTHER, OUT, FIRST]);
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
+/** Why there's no network, in the page's own panel, where the network line isn't shown: above the terminal, until there is one. */
+let lost = "";
 // (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
 //  this account may; none is kept from before. The guest's network outlives a token,
 //  and the relay ends connections (idle, 6 hours, its own restart). The SDK's worker knows one address for good, so the
@@ -387,18 +389,34 @@ function answerDials() {
   if (dials) return;
   const ch = (dials = new BroadcastChannel(DIAL));
   ch.onmessage = async ({ data: m }) => {
-    if (m.up) return net(NETWORK);
+    if (m.up) { if (lost && $("say").textContent === lost) say(""); lost = ""; return net(NETWORK); }
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
     if (!m.ask) return;
     try { ch.postMessage({ to: m.ask, ...await dialWith() }); }
-    catch (e) { if (!ENDS.has(e?.message)) net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
+    catch (e) { if (!ENDS.has(e?.message)) { net(lost = String(e?.message ?? e)); if (look) say(lost, true); } ch.postMessage({ to: m.ask, no: true }); }
   };
 }
-/** The site or the relay says this account may not: said, and the turns under way end now, not after the agent's retries. */
-function turnedOff() {
-  net(OFF);
-  status(OFF, null, "turned off", true);
-  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", OFF);
+/** The site or the relay says this account may not, or it isn't the one signed in: said, to the page first (what waits
+ *  there isn't to come here), and the turns under way end now, not after the agent's retries. What the terminal shows is
+ *  the account's: covered while it isn't the one here; and another's page ends that Linux. */
+function turnedOff(why = OFF) {
+  post({ off: { why: why === OTHER ? "other" : why === OFF ? "off" : "out", text: why } });
+  net(why);
+  status(why, null, "turned off", true);
+  if (why !== OFF) $("term").style.visibility = "hidden";
+  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", why);
+  if (over) endLinux();
+}
+/** The machine, once it runs; ended for good, its disk written first. */
+let machine = null;
+function endLinux() {
+  const vm = machine;
+  machine = null;
+  if (!vm) return;
+  try { pty?.kill?.("SIGKILL"); } catch {}
+  pty = null;
+  $("term").replaceChildren();
+  void Promise.resolve(vm.sync({ timeout: 10000 })).catch(() => {}).then(() => vm.close?.()).catch(() => {});
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -715,7 +733,7 @@ function newTurn(id, code, chat, agent) {
     // (cleared: the chat's clears when the turn was sent; a clear since then means its process and session or thread
     //  serve this turn only, never the chat's next one)
     // (used: says what it used, once, as it ends however it does; at: when it began, as its first event said)
-    id, agent, emit, calls: new Map(), ended: false, used: null, at: Date.now(), done, lost: 0, cleared: clears.get(chat) ?? 0,
+    id, agent, emit, calls: new Map(), ended: false, used: null, at: Date.now(), done, lost: [], cleared: clears.get(chat) ?? 0,
     end(outcome, message) {
       if (t.ended) return;
       const e = usageEvent(t.used?.() ?? [], { duration_ms: Date.now() - t.at, paid: t.paid?.() });
@@ -1114,7 +1132,8 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (r.error) return no(r.error.message);
     turnId = r.result?.turn?.id ?? null;
     if (turnId) mine.meter.turns.add(turnId);
-    if (!turnId) { t.lost += carried; return finish("failed", "Codex didn't start a turn"); }
+    if (!turnId) return no("Codex didn't start a turn");
+    for (const said of carried) said(true);
     // (Codex keeps a turn's overrides for the thread's next turns)
     if (okArg(model)) mine.model = model;
     if (effort) mine.effort = effort;
@@ -1147,7 +1166,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (im || ie) { const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }; told = JSON.stringify(e); t.emit(e); }
     mine.turn = hooks;
     await start(prompt + runsNote(id, ownSession(id, t), im, codexModels.find((x) => x.slug === im)?.name ?? im, ie), shown);
-  })().catch((e) => t.end("error", `Couldn't reach Codex: ${e?.message ?? e}`));
+  })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {
       const me = mine;
