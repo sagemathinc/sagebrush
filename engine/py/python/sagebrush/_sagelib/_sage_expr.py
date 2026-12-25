@@ -2175,13 +2175,73 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            return int(float(self))
+            # (decided by an enclosure, or as before from the double)
+            from _sage_constants import _from_double, _truncated
+            v = _truncated(self)
+            if v is None:
+                v = _from_double(self)
+            if v is None:
+                v = float(self)
         return int(v)
 
-    def _integer_(self, ZZ=None):
+    def __trunc__(self):
+        return int(self)
+
+    def __floor__(self):
+        return self._whole_number("floor")
+
+    def __ceil__(self):
+        return self._whole_number("ceil")
+
+    def __round__(self, ndigits=None):
+        # (a precision that is 0 gives an Integer, any other a float, as Sage;
+        # an integer of another type counts, 1/2, 1.0 and "1" do not)
+        if not ndigits:
+            return self.round()
+        import operator
+        from sage_all import Integer, RDF
+        if isinstance(ndigits, (_Fraction, Expression)):
+            ndigits = Integer(ndigits)
+        return RDF(round(float(self), operator.index(ndigits)))
+
+    def round(self):
+        """The nearest integer to a real constant, the even one of two.
+
+        EXAMPLES::
+
+            sage: (log(SR(243))/log(SR(3))).round(), (-sqrt(2)).round()
+            (5, -1)
+            sage: (SR(5)/2).round(), round(SR(7)/2), round(pi, 2)
+            (2, 4, 3.14)
+        """
+        return self._whole_number("round")
+
+    def _whole_number(self, which):
+        import math
+        from _sage_constants import _rounded, _whole
+        from sage_all import Integer
         v = _py_number(self._s)
+        if which == "round" and self._names():
+            raise ValueError("could not convert %s to a real number" % self)
+        if which == "round" and _has_inexact(self._s):
+            # (its error is not known: real_part(gamma(1 + I)) is a double here)
+            raise TypeError("the integer nearest to the inexact %s is not available in sagebrush yet" % self)
+        if not isinstance(v, (int, _Fraction, float)):
+            v = _rounded(self) if which == "round" else _whole(self, which)
+            if v is None:
+                v = float(self)
+                if which == "round":
+                    raise ValueError("cannot decide the integer nearest to %s" % self)
+        return Integer(round(v) if which == "round" else getattr(math, which)(v))
+
+    def _integer_(self, ZZ=None):
+        from _sage_constants import _exact_integer
+        v = _py_number(self._s)
+        if v is None:
+            v = _exact_integer(self)
         if isinstance(v, int):
             return v
+        # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
@@ -3219,6 +3279,21 @@ def _number_parts(e):
         return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
     c = complex(e)
     return _expr(c.real), _expr(c.imag) if c.imag else zero
+
+
+def _has_inexact(s):
+    return any(_call("number", v)[0] in ("f", "m", "w") for v in _leaves(s))
+
+
+def _leaves(s):
+    todo, r = [Expression(s)], []
+    while todo:
+        v = todo.pop()
+        ops = v.operands()
+        todo.extend(ops)
+        if not ops:
+            r.append(v._s)
+    return r
 
 
 class Typeset:
@@ -6918,21 +6993,30 @@ def _integer_if_constant(r, which):
     if len(ops) != 1 or r.variables() or not isinstance(ops[0], Expression):
         return r
     # a constant the engine left unevaluated (floor(sqrt(2)*10^20)): refine an interval until
-    # both of its ends give the same floor (ceil), as Sage does
-    from sage_all import RealIntervalField
+    # both of its ends give the same floor (ceil), as Sage does.  Within 2^-200 of an integer
+    # try a proof before more bits: floor(log(1000)/log(10)) is 3, floor(tanh(60)) 0
+    from sage_all import Integer, RealIntervalField
+    from _sage_constants import _real_throughout, _whole
     c = ops[0]
-    for bits in (64, 256, 1024, 4096, 16384):
-        try:
-            iv = RealIntervalField(bits)(c)
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            # (a non-real constant has no real enclosure: floor(4*I + 3)
-            # stays symbolic, as in Sage)
-            return r
-        lo, hi = iv.lower(), iv.upper()
-        a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
-        if a == b:
-            return a
-    return r
+
+    def refined(*precisions):
+        for bits in precisions:
+            try:
+                iv = RealIntervalField(bits)(c)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                # (a function without an interval, or a non-real constant: floor(4*I + 3)
+                # stays symbolic, as in Sage)
+                return None
+            lo, hi = iv.lower(), iv.upper()
+            a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
+            if a == b:
+                return a
+
+    n = refined(64, 256)
+    if n is None:
+        n = _whole(c, which) if _real_throughout(c) else None
+        n = refined(1024, 4096, 16384) if n is None else Integer(n)
+    return r if n is None else n
 
 
 def floor(*args, **kwds):

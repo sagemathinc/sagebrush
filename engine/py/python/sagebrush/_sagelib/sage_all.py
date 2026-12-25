@@ -189,6 +189,7 @@ __all__ = [
     "radical",
     "CRT",
     "CRT_list",
+    "cyclotomic_polynomial",
     "quadratic_residues",
     "solve_mod",
     "rational_reconstruction",
@@ -2565,6 +2566,19 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if isinstance(x, _Expr):
+        # (the number the expression is, converted by its own rule: int()
+        # truncates its float, so Integer(pi) was 3.  A float in it is refused:
+        # it can be the floor of a rounded part, imag_part(tanh(log(SR(-5)))))
+        from _sage_expr import _py_number
+        v = _py_number(x._s)
+        if v is None:
+            from _sage_constants import _exact_integer, _from_double
+            v = _exact_integer(x)
+            v = _from_double(x, strict=True) if v is None else v
+        if v is None or isinstance(v, (float, complex)):
+            raise TypeError("unable to convert %s to an integer" % x)
+        return _int_value(v)
     if hasattr(x, "_integer_"):
         n = x._integer_(ZZ)
         if not isinstance(n, int):
@@ -4847,22 +4861,21 @@ def inverse_mod(a, m):
         sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
         443480982
     """
-    if isinstance(a, int) and isinstance(m, int):
+    if isinstance(a, int) and isinstance(m, int) and m != 0:
         if abs(m) == 1:
-            return 0
-        if _exact_int(a) and _exact_int(m) and m != 0 and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
+            return Integer(0)
+        if _exact_int(a) and _exact_int(m) and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
             x = _zz("zz_invmod", a, abs(m))["inv"]
-            if x is None:
-                raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
-            # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
-            # whose __pow__ wraps its result, else int)
-            x = int(x, 16)
-            return _Integer(x) if type(a) is not int else x
-        try:
-            return pow(a, -1, abs(m))
-        except ValueError:
-            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
-    return pow(a, -1, m)
+            if x is not None:
+                return Integer(int(x, 16))
+        else:
+            try:
+                return Integer(pow(int(a), -1, abs(int(m))))
+            except ValueError:
+                pass
+        raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+    from _sage_nt_more import _inverse_mod_general
+    return _inverse_mod_general(a, m)
 
 
 def power_mod(a, k, m):
@@ -4873,7 +4886,14 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
-    return pow(a, k, m)
+    if _exact_int(a) and _exact_int(k) and _exact_int(m) and (k > 0 and m or k and m > 1):
+        try:
+            r = pow(int(a), int(k), int(m))
+            return r if type(a) is int and type(m) is int else _Integer(r)
+        except ValueError:
+            pass  # (not invertible: refused below)
+    from _sage_nt_more import power_mod as _impl
+    return _impl(a, k, m)
 
 
 def _kronecker_int(x):
@@ -4995,67 +5015,12 @@ def crt(a, b, m=None, n=None):
         sage: crt([2, 3, 1], [5, 7, 9])
         262
     """
+    from _sage_nt_more import CRT_list, _crt_pair
     if m is None:
         if not isinstance(a, list):
             raise TypeError("expected a list of residues")
-        if not isinstance(b, list):
-            raise ValueError("expected a list of moduli")
-        rs, ms = a, b
-        if len(rs) != len(ms):
-            raise ValueError("arguments to CRT must be lists of the same length")
-    else:
-        rs, ms = [a, b], [m, n]
-    if len(rs) == 1:
-        return parent(ms[0])(rs[0])
-    if ms and isinstance(ms[0], _Polynomial) and ms[0].base_ring() is QQ:
-        from _sage_frac import _inverse_mod
-        R = ms[0].parent()
-        x, M = R(rs[0]), ms[0]
-        for r, mi in zip(rs[1:], ms[1:]):
-            mi = R(mi)
-            g = M.gcd(mi)
-            delta, rem = (R(r) - x).quo_rem(g)
-            if rem:
-                raise ValueError("incompatible polynomial congruences")
-            N = mi // g
-            x += M * (delta * _inverse_mod(M // g, N) % N)
-            M *= N
-            x %= M
-        return x
-    if not all(isinstance(v, int) for v in rs + ms):
-        x, M = rs[0], ms[0]
-        for r, mi in zip(rs[1:], ms[1:]):
-            g, s, _ = xgcd(M, mi)
-            delta, rem = (r - x).quo_rem(g)
-            if rem:
-                raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
-            x += M * delta * s
-            M = M.lcm(mi) if _poly_like(M) else abs(M * mi // g)
-            x %= M
-        return x
-    # (integers, as Sage: from the first congruence as given, each next one
-    # combined with the moduli by their absolute values, the solution in
-    # 0, ..., lcm - 1 (crt(1, 2, -3, 5) is 7); two zero moduli are a
-    # division by zero, an incompatible pair "no solution" (naming the
-    # moduli and residues so far), then a zero modulus a modulo by zero,
-    # CORR-BCC-1)
-    if not rs:
-        return Integer(0)
-    x, M = rs[0], ms[0]
-    for r, mi in zip(rs[1:], ms[1:]):
-        A, B = abs(M), abs(mi)
-        g = _math.gcd(A, B)
-        if g == 0:
-            raise ZeroDivisionError("Integer division by zero")
-        if (r - x) % g:
-            raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
-        if A == 0 or B == 0:
-            raise ZeroDivisionError("Integer modulo by zero")
-        _, s, _ = xgcd(A, B)
-        x += A * ((r - x) // g * s % (B // g))
-        M = A * B // g
-        x %= M
-    return Integer(x)
+        return CRT_list(a, b)
+    return _crt_pair(a, b, m, n)[0]
 
 
 def is_pseudoprime(n):
@@ -5143,6 +5108,18 @@ def CRT_list(values, moduli=None):
     """
     from _sage_nt_more import CRT_list as _impl
     return _impl(values, moduli)
+
+
+def cyclotomic_polynomial(n, var='x'):
+    """The n-th cyclotomic polynomial over ZZ in the given variable.
+
+    EXAMPLES::
+
+        sage: cyclotomic_polynomial(12), cyclotomic_polynomial(3, 'w')
+        (x^4 - x^2 + 1, w^2 + w + 1)
+    """
+    from _sage_nt_more import cyclotomic_polynomial as _impl
+    return _impl(n, var)
 
 
 def quadratic_residues(n):

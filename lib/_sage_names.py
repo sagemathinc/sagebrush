@@ -581,6 +581,7 @@ ALL = (
     'csc',
     'csch',
     'cube',
+    'cyclotomic_polynomial',
     'cylindrical_plot3d',
     'deepcopy',
     'denominator',
