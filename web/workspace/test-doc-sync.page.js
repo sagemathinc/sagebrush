@@ -8,7 +8,7 @@ import { W, N, H, DS, P, NB, ST, E, DK } from "./all.js";
 W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
 
 const J = JSON.stringify;
-const T = { stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };
+const T = { asked: [], stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };
 window.T = T;
 // (this device's console warnings, as text: a remote change the store didn't merge says why there (store.js remoteArrived))
 const warn = console.warn.bind(console);
@@ -109,7 +109,7 @@ T.connect = async (dev, account) => {
   await T.ds.connected({
     owner,
     reserve: () => ++T.req,
-    ask: (req, msg) => new Promise((answer) => { T.pending.set(req, answer); ws.send(J({ ...msg, req })); }),
+    ask: (req, msg) => new Promise((answer) => { T.asked.push([msg.doc, msg.t]); T.pending.set(req, answer); ws.send(J({ ...msg, req })); }),
   });
   return true;
 };
@@ -146,6 +146,8 @@ T.record = async (id) => { const r = await rawGet(T.w.main, "notebooks", id); re
 /** DEV's notebook sync turned off or on in this page (a notebook made and saved before sync was on, as a device has) */
 T.docSync = (on) => { N.DOC_SYNC.on = !!on; return N.DOC_SYNC.on; };
 T.journal = async (id) => { const js = await N.readJournal(T.hdb, id); return { start: js.start, slot: js.slot, lrows: js.lrows, cursor: js.cursor, J: js.J }; };
+/** What this device asked the server about notebook `id` since the last look: the requests' kinds, in order. */
+T.askedOf = (id) => T.asked.splice(0).filter(([doc]) => doc === id).map(([, t]) => t);
 T.events = () => T.ds.events.splice(0);
 T.stopped = () => Object.fromEntries(T.ds.stopped);
 /** (case C) This device's pull cursor for `id` dropped from its history (its synced history kept), and the notebook

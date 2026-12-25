@@ -7239,6 +7239,9 @@ const sealedCount = async () => (await ctl("probe")).index.length;
 // The browser is closed in the middle of sending everything again, at each place, and opened again: it goes on from
 // there (nothing the server has goes twice, nothing starts over again), and at no moment, before or after, does it say
 // "synced" with a file still to go. (The last is a control: started over a second time, it can't go on.)
+// (Files only. Notebooks' contents go up again under a new document id, which is still to come: until then a notebook
+// synced in the clear stays here, whole, and can't sync (test-doc-sync.mjs case V). Closing in the middle of the
+// notebooks, each under one new id, belongs here, after "before the last answer".)
 const keysOverPlainClosed = (place) => async () => {
   const what = `closed ${place}`, nm = names();
   localStorage.clear();

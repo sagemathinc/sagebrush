@@ -31,6 +31,11 @@ export interface DocLink {
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
 export type Stopped = { code: string; detail?: string; at: number };
+/** A notebook synced in the clear before the account's key chain started: the server refuses its id for good. It stops
+ * here with this code, whatever asked, everything of it kept in this browser, and nothing asked again; it needs a new
+ * document id to sync. (`unknown_doc` without the reason is a document the server doesn't have, or a deleted one.) */
+export const PLAIN_DOC = "plain_doc";
+const plainDoc = (a: Record<string, unknown>) => a.code === "unknown_doc" && (a.detail as { reason?: unknown } | null | undefined)?.reason === PLAIN_DOC;
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
@@ -279,7 +284,7 @@ export class DocSync {
       if (code !== "readonly") setTimeout(() => { if (this.held.get(id) !== token) return; this.held.delete(id); this.kick(id); }, this.opts.retryMs ?? 30_000);
       return;
     }
-    this.stop(id, code, JSON.stringify(a.detail ?? {}).slice(0, 200));
+    this.stop(id, plainDoc(a) ? PLAIN_DOC : code, JSON.stringify(a.detail ?? {}).slice(0, 200));
   }
 
   // ---- receiving
@@ -303,7 +308,7 @@ export class DocSync {
       }
       if (a.t === "error") {
         // (not on the server yet (its first claim makes it): nothing to pull)
-        if (a.code === "unknown_doc") return true;
+        if (a.code === "unknown_doc" && !plainDoc(a)) return true;
         this.refused(id, a, conn);
         return false;
       }

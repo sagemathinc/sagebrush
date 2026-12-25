@@ -87,7 +87,7 @@ if (CLOUD) {
 } else ref = new ReferenceServer();
 // (each device's session, as its Cookie header's name=value)
 const signIn = async () => (CLOUD ? await cloud.signIn(ACCOUNT) : `${SESSION_COOKIE}=${ref.signIn(ACCOUNT)}`);
-const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), N: await signIn(), Q: await signIn() };
+const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), H: await signIn(), I: await signIn(), J: await signIn(), N: await signIn(), P: await signIn(), R2: await signIn(), Q: await signIn() };
 // (sync on for the account, as its first device's enable does: off, the server refuses every hello `readonly`)
 const enabled = await (CLOUD ? cloud.enable(sessions.A) : ref.fetch(new Request("http://ref/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions.A } }))).then((r) => r.json());
 if (enabled.state !== "active") { emit.enableFail(enabled); process.exit(1); }
@@ -1659,6 +1659,49 @@ try {
     const [qs6, qj6, qo6] = [await Qd.call("stopped"), await Qd.call("journal", NC6), await Qd.call("open", NC6)];
     check(ecleared?.t === "ack" && e1.batches[0]?.seq === 100_000 && !qs6[NC6] && qj6.cursor?.after === 100_000 && qo6?.codes === J([["a", "DIGITS-1"]]), "C-6: a clear across a digit boundary (root at seq 100,000): a device with no cursor reads it, chained from the seed at 100,000: " + J({ ack: ecleared?.t, code: ecleared?.code, root: e1.batches[0]?.seq, stop: qs6[NC6], after: qj6.cursor?.after, codes: qo6?.codes }));
     for (const d of [A, Nd, Qd]) await d.call("disconnect");
+  }
+
+  // V. A notebook synced in the clear before the account's key chain started: the server refuses its id for good
+  // (`plain_doc`). It is kept here in full, its unsent edit too, said as one that can't sync, and asked for once a
+  // connection, never in a loop; a device that has only its Files entry is told the same. A document the server just
+  // doesn't have (no reason given) is no such notebook: it goes up as ever
+  progress("case V");
+  if (!CLOUD) {
+    const NP = "91a10000-0000-4000-8000-000000000001", NEW = "91a10000-0000-4000-8000-000000000002";
+    const Pd = await device("P"), Rd = await device("R2");
+    await Pd.call("connect", "P", ACCOUNT);
+    await Pd.call("open", NP, [["a", "PLAIN-1"]]);
+    await Pd.call("kick", NP);
+    await Pd.call("idle");
+    await Pd.call("edit", NP, [["a", "PLAIN-2"]]);
+    await Pd.call("idle");
+    await Pd.call("disconnect");
+    await Pd.call("edit", NP, [["a", "PLAIN-3"]]);
+    const [j0, r0] = [await Pd.call("journal", NP), await Pd.call("record", NP)];
+    check(j0.lrows === 1 && ref.controls.doc(ACCOUNT, NP).batches.length === 2, "V-1: two versions on the server in the clear, a third not sent: " + J({ unsent: j0.lrows, batches: ref.controls.doc(ACCOUNT, NP).batches.length }));
+    // (the chain's start marks what is there as plain; the chain itself isn't this case's, whose DocSync has no keys)
+    ref.controls.setChain(ACCOUNT, { account: "c".repeat(64), head: "a".repeat(64), generation: 1, signers: new Map() });
+    ref.controls.setChain(ACCOUNT, null);
+    await Pd.call("askedOf", NP);
+    await Pd.call("connect", "P", ACCOUNT);
+    for (let i = 0; i < 4; i++) { await Pd.call("kick", NP); await Pd.call("idle"); }
+    const got = await Pd.call("askedOf", NP);
+    const [s1, j1, r1, e1] = [await Pd.call("stopped"), await Pd.call("journal", NP), await Pd.call("record", NP), await Pd.call("events")];
+    check(s1[NP]?.code === "plain_doc", "V-2: the server's plain_doc stops the notebook under that name: " + J(s1[NP]));
+    check(got.length === 1 && got[0] === "pull", "V-2: …asked for once, though kicked four times more: no loop: " + J(got));
+    check(J(j1) === J(j0) && J(r1) === J(r0) && r1.codes === J([["a", "PLAIN-3"]]), "V-2: …its text, its unsent edit, its versions and its cursor all as they were: " + J({ codes: r1.codes, unsent: j1.lrows }));
+    check(!e1.some((e) => e.doc === NP && e.t === "ack" && e.patch === j0.slot.last), "V-2: …its unsent edit never acknowledged");
+    check(await Pd.call("edit", NP, [["a", "PLAIN-4"]]) === true && (await Pd.call("record", NP)).codes === J([["a", "PLAIN-4"]]), "V-3: it is edited and saved here as before");
+    await Pd.call("open", NEW, [["a", "NEW-1"]]);
+    await Pd.call("kick", NEW);
+    await Pd.call("idle");
+    check(!(await Pd.call("stopped"))[NEW] && ref.controls.doc(ACCOUNT, NEW)?.batches.length === 1, "V-4: a new notebook, which the server doesn't have either, goes up");
+    await Rd.call("connect", "R2", ACCOUNT);
+    await Rd.call("kick", NP, true);
+    await Rd.call("idle");
+    const [s2, j2] = [await Rd.call("stopped"), await Rd.call("journal", NP)];
+    check(s2[NP]?.code === "plain_doc" && !j2.start, "V-5: a device with only its Files entry is told the same, nothing started there: " + J(s2[NP]));
+    for (const d of [Pd, Rd]) await d.call("disconnect");
   }
 
   } // (part 2 ends)
