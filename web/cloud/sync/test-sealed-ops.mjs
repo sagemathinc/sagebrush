@@ -940,6 +940,8 @@ await section("a notebook synced in the clear, then a key chain: it stays stored
   ok(J((await ws.ask({ t: "pull_index", after: 0 }))?.ops ?? []) === "[]", "(the index log is empty)");
   const DOC = "e0e0e0e0e0e0", pull = { t: "pull", doc: DOC, epoch: 1, after: 0 };
   ok((await ws.ask(pull))?.items?.length === 1, "(it is read, before)");
+  const next = await ws.ask({ t: "batch", doc: DOC, epoch: 1, kind: "board", ...sealedPatch("clientE001", 2, body) });
+  ok(next?.batch?.seq > b.batch.seq, "(and a second batch)", next);
   const early = await ws.ask({ t: "ticket", doc: DOC });
   ok(typeof early?.ticket === "string", "(and a ticket for its own connection given)");
   const open = await docSocket(s, DOC, (await ws.ask({ t: "ticket", doc: DOC })).ticket);
@@ -948,10 +950,10 @@ await section("a notebook synced in the clear, then a key chain: it stays stored
   const g = await account(NB).genesis();
   const gr = await post(s, NB, "/api/sync/v1/e2e/chain", g.body);
   ok(gr.status === 201, "a key chain begins over an account whose only plaintext is a notebook's: " + gr.status);
-  const old = (r) => r?.t === "error" && r.code === "unknown_doc" && r.detail?.reason === "plain_doc";
-  for (const [what, m] of everyPath(DOC, b.batch.seq)) {
+  const old = (r) => r?.t === "error" && r.code === "unknown_doc" && r.detail?.reason === "plain_doc" && r.detail.head === next.batch.seq;
+  for (const [what, m] of everyPath(DOC, next.batch.seq)) {
     const r = await ws.ask(m);
-    ok(old(r), `${what} of it, after: refused (unknown_doc, plain_doc)`, r);
+    ok(old(r), `${what} of it, after: refused (unknown_doc, plain_doc), with how far its stored changes go`, r);
   }
   const lateTicket = await docSocket(s, DOC, early.ticket);
   ok(lateTicket.status !== 101, "a ticket given before the chain opens nothing after it: " + lateTicket.status);
@@ -1007,8 +1009,8 @@ await section("notebooks synced in the clear, one deleted for good before the ke
   ok((await post(s, ND, "/api/sync/v1/e2e/chain", (await account(ND).genesis()).body)).status === 201, "(the key chain)");
   for (const [which, doc] of Object.entries({ ...DOCS, ...NAMED })) {
     const gone = which === "alone" || which === "folder" || which.endsWith("Gone"), got = [];
-    for (const [what, m] of everyPath(doc, seqs[doc] ?? 1)) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null]); }
-    ok(got.length === 10 && got.every(([, code, reason]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc")), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash", named: "only in the index", namedGone: "only in the index, deleted for good", desktopGone: "deleted for good by a device with a name for its id" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
+    for (const [what, m] of everyPath(doc, seqs[doc] ?? 1)) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null, r?.detail?.head ?? null]); }
+    ok(got.length === 10 && got.every(([, code, reason, , head]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc") && head === (gone ? null : seqs[doc] ?? 0)), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash", named: "only in the index", namedGone: "only in the index, deleted for good", desktopGone: "deleted for good by a device with a name for its id" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
   }
   ws.ws.close();
 });
