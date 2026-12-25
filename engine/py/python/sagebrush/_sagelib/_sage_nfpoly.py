@@ -311,9 +311,9 @@ class PolynomialRing_nf_:
         if type(x).__name__ in ("Vector", "FFVector"):
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
-        if isinstance(x, (list, tuple)):
-            from _sage_poly import _numbers
-            return Polynomial_nf(self, list(_numbers(x, self._base)))
+        if isinstance(x, (list, tuple, range)):
+            from _sage_poly import _coefficients
+            return Polynomial_nf(self, _coefficients(self._base, x))
         if isinstance(x, str):
             # (integer literals are field elements, so that '1/10' is exact,
             # not a float; the ring's variable wins over the field's
@@ -330,7 +330,7 @@ class PolynomialRing_nf_:
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
-        return Polynomial_nf(self, [x])
+        return self([x])
 
     def __iter__(self):
         raise NotImplementedError("object does not support iteration")

@@ -4832,12 +4832,29 @@ class PolynomialRing_ff_(_ParentMethods):
             return Polynomial_ff(self, [B(c) for c in x._c])
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
-        if isinstance(x, (list, tuple)):
-            from _sage_poly import _numbers
-            return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
+        if isinstance(x, (list, tuple, range)):
+            from _sage_poly import _coefficients
+            return Polynomial_ff(self, [B(c) for c in _coefficients(B, x)])
+        if x is None:
+            return self.zero()
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            return Polynomial_ff(self, _dict_coeffs(B, _mpoly_coeffs(x, self._name)))
+        if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1:
+            return self(x.numerator())
         if isinstance(x, str):
-            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
-            return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
+            try:
+                r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
+                if isinstance(r, Polynomial_ff) and r._ring is self:
+                    return r
+            except (TypeError, ArithmeticError):
+                if not isinstance(B, IntegerModRing_) or B.is_field():
+                    raise
+                # (a quotient modulo n, which has no fractions of
+                # polynomials: 's/3' and '4/2' are read over QQ)
+                Q = _sa().QQ
+                r = _eval_str(x, self._name, Q[self._name].gen(), Q)
+            return self(r)
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:
