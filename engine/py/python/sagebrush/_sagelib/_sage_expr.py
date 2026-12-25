@@ -11120,11 +11120,15 @@ def _held_sample(f, names, fast, notes):
             return c
         return _m.nan if w == w and doubtful(c, r, w) else w
 
-    def absorbed(t, v):
+    def absorbed(t, v, gone):
         nonlocal wide
         notes["watched"] = True
         if notes["exact"]:
-            # (first: it is faster than the bound, and has no noise that a quadrature would subdivide for)
+            # (first: it is faster than the bound, and has no noise that a quadrature would subdivide for. But
+            # 1 + 3^(-t^2) has millions of digits at t = 2000, and no part of them matters)
+            c, r = bounded(t) if gone else (_m.nan, _INF)
+            if c and c == c and r < _m.log2(abs(c)) - 53:
+                return c
             w = tried(t)
             if w == w:
                 return w
@@ -11160,7 +11164,8 @@ def _held_sample(f, names, fast, notes):
             if _m.isfinite(v):
                 kind = hidden(t)
                 if not kind:
-                    return v if watch is None or not watch(t) else absorbed(t, v)
+                    part = watch is not None and watch(t)
+                    return absorbed(t, v, part == "gone") if part else v
                 special = kind == "special"
         except ZeroDivisionError:
             past, v = False, _INF
@@ -11239,11 +11244,13 @@ def _watch(f, names):
         try:
             sizes = [abs(v) for v in values(t)]
         except OverflowError:
-            return True
+            return "gone"
         except (ArithmeticError, ValueError, TypeError, NotImplementedError):
             return False
         low, high = min(sizes), max(sizes)
-        if high == _INF or low < 2.0 ** -1022 or low < 1e-100 and high > 1e100:
+        if not low or high == _INF:
+            return "gone"
+        if low < 2.0 ** -1022 or low < 1e-100 and high > 1e100:
             return True
         try:
             return loses(t)

@@ -519,14 +519,15 @@ def _descend(values, i, step):
     return values[i]
 
 
-def _break_points(f, a, b, points):
+def _break_points(f, a, b, points, flat=1e-14):
     """Points of ]a, b[ to split at, and an estimate of the integral of |f|.
 
     An unbounded side is cut at the powers of 2 and a bounded interval into
     eighths. Every part is sampled, more closely towards the given points
     and the ends. Each narrow peak or dip seen there is framed by points at
     distances growing from its width, so that no rule on the parts can pass
-    over it (QUADPACK's QAGP takes such points from the user).
+    over it (QUADPACK's QAGP takes such points from the user). A rise of less
+    than flat of the value is the rounding of a constant, not a peak.
     """
     if math.isinf(a) or math.isinf(b):
         start = 0.0 if math.isinf(a) and math.isinf(b) else (b if math.isinf(a) else a)
@@ -568,7 +569,7 @@ def _break_points(f, a, b, points):
             base = max(_descend(heights, i, -1), _descend(heights, i, 1))
             if base == -math.inf:
                 base = min(0.0, top)
-            if not base < top:
+            if not top - base > flat * max(abs(base), abs(top)):
                 continue
             p, w = _peak(height, grid[i - 1], grid[i], grid[i + 1], base)
             j = min(max(bisect.bisect_right(cuts, p), 1), len(cuts) - 1)
@@ -609,7 +610,7 @@ def _confirmed(f, a, b, value, points, known=(), slow=lambda: False, noise=None)
     of the samples so far make in the integral from lo to hi.
     """
     try:
-        cuts, mass = _break_points(f, a, b, points)
+        cuts, mass = _break_points(f, a, b, points, 1e-11 if slow() else 1e-14)
         known = {p for p in known if a < p < b}
         found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value, 1e-10 if slow() else 1e-12, noise if slow() else None)
         if found is None or found[1] > (1e-7 if slow() else 1e-9) * abs(found[0]):
@@ -1503,7 +1504,7 @@ class _BallMath:
                 parts += ((c - square - low) / (2 * v),)
                 near = abs(parts[3]) * 2.0 ** -50
             else:
-                near = 0.0 if c == 0 and name != "acos" or c == 1 and name == "log" else abs(v) * (2.0 ** -46 if name == "gamma" else 2.0 ** -52)
+                near = 0.0 if c == 0 and name != "acos" or c == 1 and name == "log" or name == "gamma" and c in _GAMMAS else abs(v) * (2.0 ** -46 if name == "gamma" else 2.0 ** -52)
             key = _KEYS[name]
             # (two terms: the second one is below the digits of the first)
             noise = _nudge(near, c, key), _nudge(abs(parts[0]) * (2.0 ** -44 if name == "gamma" else (1 + c * c) * 2.0 ** -49 if name[:3] == "erf" else 2.0 ** -49), c, key, 3.0)
@@ -1538,6 +1539,7 @@ _SLOPES = {
     "acos": lambda c, v: (-1 / math.sqrt(1 - c * c), 3 if abs(c) < 0.5 else 18) if abs(c) < 0.875 else (0.0, math.inf),
     "atanh": lambda c, v: (1 / (1 - c * c), 3 if abs(c) < 0.5 else 18) if abs(c) < 0.875 else (0.0, math.inf)}
 _KEYS = {name: 7.0 + i for i, name in enumerate(_SLOPES)}
+_GAMMAS = {float(n) for n in range(1, 19)}  # (where gamma's double is exact)
 # f(0), f'(0) and f''(0)/2 where f(t) isn't about t for a tiny t
 _SERIES = {"exp": (1.0, 1.0, 0.5), "cos": (1.0, 0.0, -0.5), "cosh": (1.0, 0.0, 0.5)}
 
