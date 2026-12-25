@@ -5728,7 +5728,9 @@ class Polynomial_ff:
         elif not _is_ff_base(self._ring._base):
             import _sage_poly
             if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b)) and b.parent() is not self._ring:
-                # (nor has it a common ring for two polynomials, as Sage's)
+                # (nor has it a common ring for two polynomials, as Sage's; a constant one is converted into the base ring)
+                if b.degree() <= 0:
+                    return self.quo_rem(self._ring._base(b[0]))[0]
                 raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % (self._ring, b.parent()))
         return self.quo_rem(b)[0]
 
