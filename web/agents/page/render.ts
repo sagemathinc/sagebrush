@@ -14,7 +14,7 @@ import { showDraft } from "./drafts";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
-import { keepPlace } from "./read-place";
+import { atEnd, keepPlace, watchSize } from "./read-place";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -89,7 +89,7 @@ export function renderThread() {
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
   if (renderedThread !== thread.id) {
-    keepPlace(renderedThread);
+    keepPlace();
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
     renderedThread = thread.id;
@@ -129,7 +129,7 @@ export function renderThread() {
     //  turn) can't be relied on to be where the chat puts it)
     const after: Element = prev ?? $("#empty");
     if (after.nextElementSibling !== r.node) after.after(r.node);
-    if (made) typeset(r.node, thread);
+    if (made) { typeset(r.node, thread); watchSize(r.node); }
     prev = r.node;
   }
   let gone = false;
@@ -165,6 +165,7 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
+  if (force) atEnd();
 }
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */

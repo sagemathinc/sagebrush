@@ -52,6 +52,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
+export const READ_PLACES = "sb-read-places-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
@@ -94,6 +96,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));

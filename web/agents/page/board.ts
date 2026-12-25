@@ -8,6 +8,7 @@ import { $, toast } from "./dom";
 import { boardPlace, fileMode, syncPlaceUrl } from "./home";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
+import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
 import { openArtifact } from "./state";
@@ -55,6 +56,7 @@ function address(push: boolean) {
 async function show(thread = "", push = true) {
   const was = boardPlace.on;
   boardPlace.on = true; at = thread; under = openArtifact;
+  keepPlace();
   document.body.classList.add("board-on");
   document.body.classList.remove("nav-open");
   drawRow();

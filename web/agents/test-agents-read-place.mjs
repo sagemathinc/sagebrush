@@ -70,6 +70,58 @@ try {
   await P.until(`document.querySelectorAll('#log .turn').length === 9`);
   await sleep(300);
   ok((await P.ev(LEFT)) < 5, "…and shown there from then on", await P.ev(LEFT));
+
+  // Home at once after a move: the last place counts
+  const home = async () => { await P.until(`document.body.classList.contains('file-main')`); await sleep(400); };
+  const back = async (n) => { await click(P, row(n ? a : b)); await P.until(`!document.body.classList.contains('file-main') && document.querySelectorAll('#log .turn').length === ${n || 1}`); await sleep(300); };
+  await P.ev(`(document.querySelector('#log').dispatchEvent(new WheelEvent('wheel')), document.querySelector('#log').scrollTop = 430, true)`); await sleep(400);
+  await P.ev(`(async () => { const l = document.querySelector('#log'); l.scrollTop = l.scrollHeight; await new Promise((r) => setTimeout(r, 40)); document.querySelector('#brand').click(); return true; })()`);
+  await home(); await back(9);
+  ok((await P.ev(LEFT)) < 5, "moved to the end, and Home at once: at the end", await P.ev(LEFT));
+
+  // the page loaded again on Home: a chat drawn there and never shown keeps its place, as the next is opened
+  await click(P, "#brand"); await home();
+  await P.navigate(url.replace("&chat", "&home")); await home();
+  await back(0); await back(9);
+  ok((await P.ev(LEFT)) < 5, "left at its end, loaded again on Home, another chat and back: at the end", await P.ev(LEFT));
+  const mid = await read(P);
+  await click(P, "#brand"); await home();
+  await P.navigate(url.replace("&chat", "&home")); await home();
+  await back(0); await back(9);
+  ok(mid[0] >= 0 && await same(P, mid), "…read further up: there", [mid, await at(P)]);
+  // (and behind the board)
+  await click(P, "#side-board"); await P.until(`document.body.classList.contains('board-on')`); await sleep(500);
+  await click(P, row(a)); await P.until(`!document.body.classList.contains('board-on')`);
+  ok(await same(P, mid), "the board and back: the same", [mid, await at(P)]);
+
+  // formulas, set a moment after the chat is drawn: they change the height above and at the place
+  await click(P, "#new");
+  await P.until(`document.querySelectorAll('#log .turn').length === 0`);
+  for (let n = 0; n < 5; n++) {
+    await P.draft(`note ${n}\n\n` + Array.from({ length: n === 2 ? 8 : 2 }, () => "$$\\frac{1}{\\frac{2}{\\frac{3}{4}}}$$").join("\n\n"));
+    await click(P, "#note");
+    await P.until(`document.querySelectorAll('#log .user').length === ${n + 1}`);
+  }
+  await P.until(`document.querySelectorAll('#log .user .katex').length >= 16`, 20000);
+  await sleep(300);
+  ok((await P.ev(LEFT)) < 5, "formulas sent: at the end once they are set", await P.ev(LEFT));
+  const c = await shown(P), high = await P.ev(`document.querySelector('#log').scrollHeight`);
+  const settled = async () => { for (let i = 0; i < 100 && (await P.ev(`document.querySelector('#log').scrollHeight`)) !== high; i++) await sleep(50); await sleep(400); };
+  await click(P, row(b)); await P.until(`document.querySelectorAll('#log .turn').length === 1`);
+  await click(P, row(c)); await P.until(`document.querySelectorAll('#log .user').length === 5`); await settled();
+  ok((await P.ev(LEFT)) < 5, "formulas, left at the end: at the end once they are set", await P.ev(LEFT));
+  await P.ev(`(() => { const l = document.querySelector('#log'), u = l.querySelectorAll('.user')[2]; l.scrollTop += u.getBoundingClientRect().top - l.getBoundingClientRect().top + u.getBoundingClientRect().height * .7; return true; })()`); await sleep(400);
+  const deep = await at(P);
+  await click(P, row(b)); await P.until(`document.querySelectorAll('#log .turn').length === 1`);
+  await click(P, row(c)); await P.until(`document.querySelectorAll('#log .user').length === 5`); await settled();
+  ok(deep[0] === 2 && deep[1] < -200 && await same(P, deep), "…far down in one with many: the same place", [deep, await at(P)]);
+  await sleep(1200);
+  await P.reload();
+  await P.until(`document.querySelectorAll('#log .user').length === 5`); await settled();
+  ok(await same(P, deep), "…the page loaded again: the same", [deep, await at(P)]);
+  // (a move after that stays where it was made)
+  await P.ev(`(document.querySelector('#log').scrollTop = 60, true)`); await sleep(500);
+  ok((await P.ev(`document.querySelector('#log').scrollTop`)) === 60, "…moved then: it stays where it was moved to", await P.ev(`document.querySelector('#log').scrollTop`));
   ok(!P.errors.length, "no page errors", P.errors);
 } catch (e) { failures++; console.log("FAIL " + (e?.stack ?? e)); }
 finally { await B.close(); server.kill(); }

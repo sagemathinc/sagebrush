@@ -180,6 +180,12 @@ try {
   await go(await ev("location.href"));
   const late = await backAt();
   ok("HC-read-place-late", late === true, "…also when its messages come from the host", [readWas, late]);
+  const toEnd = `(() => { const l = document.querySelector("#log"); return Math.round(l.scrollHeight - l.clientHeight - l.scrollTop); })()`, entries = await ev(`document.querySelectorAll("#log .user, #log .turn").length`);
+  await ev(`(document.querySelector("#log").scrollTop = 1e6, true)`); await sleep(400);
+  await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
+  await go(await ev("location.href"));
+  await until(`document.querySelectorAll("#log .user, #log .turn").length === ${entries}`); await sleep(700);
+  ok("HC-read-end-late", (await ev(toEnd)) < 5 && (await ev(`document.querySelector("#log").scrollTop`)) > 200, "…and one left at its end is at its end", await ev(toEnd));
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // ---- the host stopped, and started again
