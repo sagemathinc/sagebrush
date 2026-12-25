@@ -8,6 +8,8 @@
 //   text KaTeX can't typeset (KaTeX's own error, from the main bundle, met in the chunk's drawing; it asks for the
 //   math fix-ups' chunk, bundled here too, and one that still fails with them is said once, not asked for again: #18158);
 // - a picture a PythonTeX result makes is drawn by the first response (the figures' chunk after PythonTeX's pass);
+// - enumitem's labels and calc's expressions from the lists' chunk, declared or not in the text's first 4,096
+//   characters (the preload), and without it LaTeX's own labels and a notice;
 // - a chunk that failed keeps its notice and problem when another chunk's load renders again: beamer's under the
 //   figures', the figures' under PythonTeX's.
 // Pictures here are made by a macro (\B{tikzpicture}), so the text doesn't declare them and nothing is fetched early.
@@ -28,7 +30,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["engine/natbib.mjs", "sagebrush-latex-natbib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/lists.mjs", "sagebrush-latex-lists.js"], ["engine/internals.mjs", "sagebrush-latex-internals.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["engine/natbib.mjs", "sagebrush-latex-natbib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -53,7 +55,7 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-boxes.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-latex-natbib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-boxes.js", "sagebrush-latex-lists.js", "sagebrush-latex-internals.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-latex-natbib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
@@ -127,6 +129,24 @@ try {
     const failed = await ask({ text: doc("\\B{framed}Inside\\E{framed}" + pic("\\draw (0,0) -- (1,1);"), B + pkg + "\n") }, { fail: ["sagebrush-latex-boxes.js"] });
     check("bundled-boxes-failed", failed?.ok && probs(failed).filter((p) => p.kind === "boxes").length === 1
       && /LaTeX boxes could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && html(failed).includes("Inside") && html(failed).includes('class="tikz"'), failed);
+  }
+
+  // ---- the lists' chunk, fetched before the first render or, when the text's start doesn't declare it, after it
+  {
+    const l = (pad) => "\\documentclass{article}\n" + pad + "\\usepackage[shortlabels]{enumitem}\\usepackage{calc}\\newcounter{n}\\setcounter{n}{3*4+1}\n\\begin{document}\n\\begin{enumerate}[(a)]\\item A\\label{a}\\end{enumerate}See \\ref{a}, \\arabic{n}.\n\\end{document}\n";
+    const text = (rep) => html(rep).replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    const early = await ask({ text: l("") }), late = await ask({ text: l("%" + "x".repeat(5000) + "\n") }), none = await ask({ text: l("") }, { fail: ["sagebrush-latex-lists.js"] });
+    check("lists: labels and calc from the chunk, preloaded or asked for", text(early) === "(a)ASee(a),13." && text(late) === text(early), [text(early), text(late)]);
+    check("lists: a chunk that failed: LaTeX's labels and one notice", /1\.A/.test(text(none)) && (html(none).match(/could not be loaded/g) || []).length === 1, text(none));
+  }
+
+  // ---- LaTeX's own programming commands (engine/internals.mjs): preloaded by name, asked for where one is reached another way
+  {
+    const src = (c) => "\\documentclass{article}\n\\makeatletter\\def\\sec{" + c + "{section}{1}{0pt}{2ex}{1ex}{\\bfseries}}\\makeatother\n\\begin{document}\n\\sec{Seen}Text.\n\\end{document}\n";
+    const by = src("\\@startsection"), other = src("\\csname @startsection\\endcsname"), text = (rep) => html(rep).replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    const early = await ask({ text: by }), late = await ask({ text: other }), none = await ask({ text: by }, { fail: ["sagebrush-latex-internals.js"] });
+    check("internals: a heading by \\@startsection, preloaded or asked for", text(early) === "1SeenText." && html(early) === html(late), [html(early), html(late)]);
+    check("internals: a chunk that failed: one notice, the text kept", /Seen/.test(text(none)) && /Text\./.test(text(none)) && (html(none).match(/could not be loaded/g) || []).length === 1, text(none));
   }
 
   // ---- TikZ's problems through the chunk's boundary
@@ -274,6 +294,18 @@ try {
     const failed = await ask({ text: doc(body + pic("\\draw (0,0) -- (1,1);"), pre + B) }, { fail: [file] });
     check("algorithms-failed-kept-under-figures", failed?.ok && probs(failed).filter((p) => p.kind === "algorithms").length === 1 &&
       html(failed).includes("Algorithms could not be loaded") && html(failed).includes("ready") && html(failed).includes('class="tikz"'), failed);
+  }
+  // ---- the lists' and counters' chunk: a document's own section format, asked for by the render (\def, so nothing is
+  // fetched early), and a computed counter, read as the document is expanded again; both in the first response; a failed
+  // fetch keeps LaTeX's own numbers and says so; not fetched for a document without either
+  {
+    const file = "sagebrush-latex-lists.js", src = doc("\\def\\thesection{\\Roman{section}}\\section{S}\\label{s}See \\ref{s}. \\newcounter{n}\\setcounter{n}{\\numexpr 6*7\\relax}\\arabic{n}."), txt = (r) => html(r).replace(/<[^>]*>/g, "");
+    const ok = await ask({ text: src });
+    check("lists-first-response", ok?.ok && !probs(ok).length && /See I\. +42\./.test(txt(ok)), { problems: probs(ok), t: txt(ok).slice(0, 300) });
+    const failed = await ask({ text: src }, { fail: [file] });
+    check("lists-failed", failed?.ok && /The lists and counters could not be loaded \(HTTP 404\)/.test(html(failed)) && /See 1\./.test(txt(failed)), { problems: probs(failed), t: txt(failed).slice(0, 300) });
+    const plain = await ask({ text: doc("\\section{S}\\begin{enumerate}\\item a\\end{enumerate}\\setcounter{section}{4}") }, { fail: [file] });
+    check("lists-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }
 
   // ---- a failed chunk's notice stays when another chunk's load renders again
