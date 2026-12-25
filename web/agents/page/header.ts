@@ -27,6 +27,9 @@ function keptWhere() {
   return "Chats are kept in this browser only.";
 }
 
+/** Whether chat `id` goes to Claude or Codex in this tab: not one on a host, an open model's, or a connected agent's. */
+const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgents?.opening(id) && !pageAgent?.has(id) && !live();
+
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
@@ -35,7 +38,7 @@ export function renderHeader() {
   if (LINUX_PROTO) {
     $("#howto").hidden = true; $("#connect").hidden = true;
     if (!goneHere(current())) $("#send-hint").hidden = true;
-    if (linuxFor(current().id)) linuxClaude?.showChat(current().id); else $("#agent-opts").hidden = true;
+    linuxClaude?.showChat(inTab(current().id) ? current().id : null);
   }
   // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
   //  status's popover's, below, or the chooser's "on your computer")
