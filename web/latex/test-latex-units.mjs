@@ -4194,7 +4194,8 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   // (a \\footnote in a formula too, inline or displayed, and in a minipage)
   { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnote{N}$ \\[y\\footnote{M}\\]"); check("note-format-footnote-in-math", h.includes("x\\text{$^{\u2217}$}") && h.includes("y\\text{$^{\u2020}$}") && /\u2217 N \u2020 M$/.test(h), h); }
   { const [h] = run("\\renewcommand{\\thefootnote}{\\alph{footnote})}", "$x\\footnote{N}$"); check("note-format-footnote-in-math-text", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
-  { const [h] = run("\\renewcommand{\\thempfootnote}{\\fnsymbol{mpfootnote}}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage", h.includes("x\\text{$^{\u2217}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thempfootnote}{\\alph{mpfootnote})}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage", h.includes("x\\text{$^{\\text{a)}}$}"), h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "\\begin{minipage}{5cm}$x\\footnote{N}$\\end{minipage}"); check("note-format-footnote-in-math-minipage-default", h.includes("x\\text{$^{a}$}"), h); }
   // (in math the mark's text, its special characters escaped; a \\ref to a mark with math typeset; one that grows without end said)
   { const [h] = run("\\renewcommand{\\thefootnote}{\\#\\arabic{footnote}}", "$x\\footnotemark$\\footnotetext{n\\label{k}} $\\ref{k}$"); check("note-format-in-math-escaped", h.includes("\\text{$^{\\text{\\#1}}$}") && h.split("\\#1").length === 3, h); }
   { const [h] = run("\\renewcommand{\\thefootnote}{$\\alpha$}", "A\\footnote{n\\label{k}} \\ref{k}"); check("note-format-ref-math", h.includes("\\text{$\\alpha$}"), h); }
