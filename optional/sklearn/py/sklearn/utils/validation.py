@@ -219,7 +219,7 @@ def _sk_unique_columns(df):
 
 
 def _sk_asfortranarray(a):
-    # (np.asfortranarray(a). Sagebrush's np.asfortranarray refuses to copy an object or str array (TypeError from
+    # (np.asfortranarray(a). Older versions of np.asfortranarray refuse to copy an object or str array (TypeError from
     # its _own): such an array gets a Fortran-ordered copy with NumPy's strides here, a view of a C-ordered copy of
     # its transpose, B1851)
     if a.dtype.kind not in "OU" or a.ndim == 0 or a.flags["F_CONTIGUOUS"]:
@@ -312,22 +312,21 @@ def _sk_fortran_copy(array, dtype=None, fresh=False):
 def _sk_relayout(array, perm, dtype=None, fresh=False):
     # (a copy of array, in dtype, whose strides decrease along perm. Fortran order (perm reversed) is an array of its
     # own, _sk_fortran_copy, as NumPy's copy is. Any other perm is a C-ordered copy of the permuted axes, permuted
-    # back: a view of that copy, since Sagebrush's numpy has no copy in order "K" to own it, B1851.)
+    # back. The intermediate must be C-ordered even when np.array defaults to preserving the input strides.)
     if perm == list(range(len(perm) - 1, -1, -1)):
         return _sk_fortran_copy(array, dtype, fresh)
     inverse = [0] * len(perm)
     for k, i in enumerate(perm):
         inverse[i] = k
-    return np.array(array.transpose(perm), dtype=dtype, copy=True).transpose(inverse)
+    return np.array(array.transpose(perm), dtype=dtype, copy=True, order="C").transpose(inverse)
 
 
 def _sk_copy(array, dtype, order):
     # (np.array(array, dtype=dtype, order=order, copy=True), keeping the array's memory order for order None, "K" or
-    # "A" as NumPy does, in any number of dimensions (_sk_axis_order). Sagebrush's np.array copies in C order whatever
-    # order= says, B1851.)
+    # "A" as NumPy does, in any number of dimensions, including on older cores without copy order support.)
     perm = _sk_axis_order(array, order)
     if perm == list(range(array.ndim)):
-        return np.array(array, dtype=dtype, copy=True)
+        return np.array(array, dtype=dtype, copy=True, order="C")
     return _sk_relayout(array, perm, dtype)
 
 

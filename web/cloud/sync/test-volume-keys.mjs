@@ -66,12 +66,19 @@ const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0
 const A = "5ea1ed00-0101-4e2e-8e2e-e2e2e2e2e201"; // the main account
 const N = "5ea1ed00-0102-4e2e-8e2e-e2e2e2e2e202"; // no key chain
 const SITE = "https://sagebrush.test";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
-const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
+const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET", "CLOUD_BUCKET"] };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: "43019", simple: { limit: 1_000_000, period: 60 } } };
+// (R2's DeleteObjects, for the volumes deleted below: refused, or done on the test's bucket; test-cloud-delete.mjs checks the request itself)
+let bucket = null;
+const r2 = async (req) => {
+  if (!bucket) return new Response("", { status: 503 });
+  await bucket.delete([...(await req.text()).matchAll(/<Key>([^<]*)<\/Key>/g)].map((x) => x[1]));
+  return new Response("<DeleteResult></DeleteResult>");
+};
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [{ ...base, name: "on", bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: ["sagebrush.test/*"], ratelimits }],
+  workers: [["on", { CLOUD_VOLUMES: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");
@@ -137,6 +144,10 @@ try {
   const V0 = V.cases[0], VOL = V0.vid;
   // (volume ids for the cases below: a letter, repeated)
   const vol = (c) => c.repeat(26);
+  // (the volumes the rows are for: a key is stored only for a volume of the account's own)
+  const volumes = await mf.getDurableObjectNamespace("SYNC_VOLUME", "on"), volume = (vid) => volumes.get(volumes.idFromName("vol:" + vid));
+  const make = async (vid, id) => { const r = await volume(vid).create({ vid, owner: hashOf(id), device: "one", sealed_meta: "m", config: b64("config"), key_commitment: "kc" }); ok(r.ok?.generation === 0, `(a volume ${vid.slice(0, 3)}…)`); };
+  await Promise.all([VOL, ..."sfergab".split("").map(vol)].map((v) => make(v, A)).concat(make(vol("n"), N)));
   const COMMIT = (vid) => commitOf(ctx.account, vid, V0.mk);
   // The vector's master key sealed under this account's own epochs, for the rows that are opened below.
   const seal = (n) => {
@@ -171,7 +182,62 @@ try {
   const p4 = await put(phone, VOL, 0, row0, { commitment: COMMIT(vol("x")) });
   ok(p4.status === 409 && p4.reason === "commit_mismatch" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `the same wrap under another commitment is refused (${p4.status} ${p4.reason})`);
 
-  // the signature: by a current device, over every column of exactly this row
+  // (the same wrap and commitment, signed by another current device: another row, and the first signer's is kept)
+  const p5 = await put(phone, VOL, 0, row0);
+  ok(p5.status === 409 && p5.reason === "key_exists" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `the same wrap signed by another device is refused, the first signer kept (${p5.status} ${p5.reason})`);
+
+  // the volume: the account's own, or nothing is stored, whoever signed
+  {
+    const had = JSON.stringify(await seam(A));
+    const theirs = await put(lap, vol("n"), 0, SEALED(1)), none = await put(lap, vol("m"), 0, SEALED(1));
+    ok(theirs.status === 404 && theirs.error === "missing" && JSON.stringify(theirs) === JSON.stringify(none), `another account's volume and none at all: refused alike (${JSON.stringify(theirs)} ${JSON.stringify(none)})`);
+    await make(vol("d"), A);
+    ok((await put(lap, vol("d"), 0, SEALED(1))).status === 201 && (await keys(vol("d"))).keys.length === 1, "(its control) a volume of the account's: stored");
+    ok(JSON.parse(had).e2e_volume_wraps === 1 && (await seam(A)).e2e_volume_wraps === 2, "and nothing was stored for the two refused");
+    // (a delete that began, whatever R2 answers it: no key for the volume from then on)
+    const del = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
+    const dead = await put(lap, vol("d"), 0, SEALED(1));
+    ok(dead.status === 410 && dead.error === "deleted" && (await keys(vol("d"))).keys.length === 1, `a deleted volume: refused (${dead.status} ${dead.error}; ${JSON.stringify(del)})`);
+
+    // (deleted for good, by a purge and by the orphan sweep, while a key's PUT that had found the volume is held before
+    //  its transaction: the PUT is refused, no row appears, and rows the volume had are gone)
+    bucket = await mf.getR2Bucket("CLOUD_BUCKET", "on");
+    const YEAR = 366 * 86400_000, hold = (ms) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ hold: ms }) });
+    const has = async (v) => (await keys(v)).keys.length;
+    for (const [c, how] of [["p", "purge"], ["w", "sweep"]]) {
+      const v = vol(c), t0 = Date.now();
+      await make(v, A);
+      await hold(1800);
+      const held = put(lap, v, 0, SEALED(1));
+      await new Promise((r) => setTimeout(r, 400));
+      const go = () => (how === "purge" ? volume(v).purge({ vid: v, owner: hashOf(A) }) : volume(v).sweep({ vid: v, owner: hashOf(A), created_ms: t0 - YEAR }));
+      if (how === "purge") await go();
+      await volume(v).testAhead({ ms: YEAR });
+      const done = await go(), at1 = Date.now() - t0;
+      ok(done.ok?.state === "deleted" && at1 < 1700, `the ${how} finishes while the PUT is held: ${JSON.stringify(done)} after ${at1} ms`);
+      const r = await held;
+      ok(r.status === 410 && r.error === "deleted" && (await has(v)) === 0, `a PUT under way when the ${how} finished: refused, nothing stored (${r.status} ${r.error}, ${await has(v)} rows)`);
+    }
+    await hold(0);
+    ok((await has(vol("d"))) === 1, "(a volume whose deletion hasn't finished still has its row)");
+    await volume(vol("d")).testAhead({ ms: YEAR });
+    const over = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
+    ok(over.ok?.state === "deleted" && (await has(vol("d"))) === 0 && (await keys(VOL)).keys.length === 1, `deleted: its keys went with it, no other volume's did (${JSON.stringify(over)})`);
+  }
+
+  // cloud volumes off (unset, or "0"): every signed-in PUT is a 404, whatever it is and however old the sign-in
+  for (const site of ["https://unset.test", "https://zero.test"]) {
+    const to = (o) => dispatch(mf, site + "/api/sync/v1/e2e/volume-key/" + VOL, { method: "PUT", redirect: "manual", ...o }).then(answer);
+    const h = { cookie: s, origin: site, "x-sync-account": hashOf(A) }, js = { "content-type": "application/json" };
+    const got = [await to({ headers: { ...h, ...js }, body: "{}" }), await to({ headers: { ...h, ...js }, body: "not json" }), await to({ headers: h, body: "x" }), await to({ headers: { ...h, ...js }, body: "x".repeat(5000) })];
+    await age(s, 3600_000);
+    got.push(await to({ headers: { ...h, ...js }, body: "{}" }));
+    await age(s, -3600_000);
+    ok(got.every((r) => r.status === 404 && r.error === "missing"), `${site}: 404 each time (${got.map((r) => r.status + " " + r.error)})`);
+    ok((await to({ headers: { origin: site, ...js }, body: "{}" })).status === 401, `${site}: signed out, 401`);
+  }
+
+  // the signature: by a current device, over every column it sends of exactly this row
   const stranger = await device("stranger");
   const S1 = vol("s");
   const bad = [

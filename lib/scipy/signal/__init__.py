@@ -29,7 +29,7 @@ def _arg_peaks_as_expected(value):
     value = np.asarray(value)
     if value.size == 0:
         value = np.array([], dtype=np.intp)
-    if not np.can_cast(value.dtype, np.intp, "safe"):
+    if value.dtype.kind == "U" or not np.can_cast(value.dtype, np.intp, "safe"):
         raise TypeError("cannot safely cast `peaks` to dtype('intp')")
     value = value.astype(np.intp)
     if value.ndim != 1:
@@ -41,7 +41,7 @@ def _arg_wlen_as_expected(value):
     if value is None:
         # (no window: the whole signal)
         value = -1
-    elif 1 < value:
+    elif _greater(value, 1):
         # (SciPy rounds up a Python float or a float64, then converts as
         # np.intp does: a float32, a 0-d array, a Fraction or Decimal truncate)
         if isinstance(value, float) and (not isinstance(value, np.generic) or isinstance(value, np.float64)):
@@ -50,6 +50,70 @@ def _arg_wlen_as_expected(value):
     else:
         raise ValueError(f"`wlen` must be larger than 1, was {value}")
     return value
+
+
+def _is_complex(value):
+    """Is value a NumPy complex number or array?  (Not a Python complex, which
+    has no order: SciPy's comparisons raise TypeError for it.)"""
+    return isinstance(value, (np.ndarray, np.generic)) and value.dtype.kind == "c"
+
+
+def _held(value):
+    """The NumPy real or complex floating number that an object array of one
+    item holds, any other value itself."""
+    if isinstance(value, np.ndarray) and value.dtype == object and value.size == 1:
+        item = value.reshape(())[()]
+        if isinstance(item, np.inexact):
+            return item
+    return value
+
+
+def _invalid(what, stacklevel):
+    """NumPy's warning or error for an invalid floating point operation, as
+    np.errstate says"""
+    how = np.geterr()["invalid"]
+    if how == "raise":
+        raise FloatingPointError("invalid value encountered in " + what)
+    if how != "ignore":
+        _warnings.warn("invalid value encountered in " + what, RuntimeWarning, stacklevel=stacklevel)
+
+
+def _unordered(value, number, bound):
+    """Does comparing value with bound compare a NaN, for NumPy an invalid
+    operation?  Of a complex array's numbers, and of the one an object array
+    holds (number); not for a scalar or an array of floats.  Imaginary parts
+    are compared only if the real ones are equal."""
+    if number is value and not (isinstance(value, np.ndarray) and _is_complex(value)):
+        return False
+    re, im = number.real, number.imag
+    return bool(np.any((re != re) | ((re == bound) & (im != im))))
+
+
+def _less(value, bound):
+    """value < bound, a real number: as NumPy orders complex numbers, by the
+    real part and then by the imaginary one.  A NaN imaginary part makes the
+    comparison False for an array, not for a scalar."""
+    number = _held(value)
+    if _unordered(value, number, bound):
+        _invalid("less", 4)
+    if not _is_complex(number):
+        return number < bound
+    re, im = number.real, number.imag
+    if isinstance(number, np.ndarray):
+        return ((re < bound) & (im == im)) | ((re == bound) & (im < 0))
+    return re < bound or (re == bound and im < 0)
+
+
+def _greater(value, bound):
+    number = _held(value)
+    if _unordered(value, number, bound):
+        _invalid("greater", 5)
+    if not _is_complex(number):
+        return bound < number
+    re, im = number.real, number.imag
+    if isinstance(number, np.ndarray):
+        return ((bound < re) & (im == im)) | ((re == bound) & (0 < im))
+    return bound < re or (re == bound and 0 < im)
 
 
 def _scalar(value):
@@ -61,21 +125,43 @@ def _scalar(value):
     return value
 
 
+def _array_float(value):
+    """float(value) of an array, 0-d: its item's float, so a string's number
+    is read and a complex number is a TypeError."""
+    number = _scalar(value)
+    return float(number if value.dtype == object else number.item())
+
+
 def _np_intp(value):
     """np.intp(value): a NumPy float out of range (or not finite) becomes the
-    smallest intp with NumPy's cast warning, a NumPy unsigned integer wraps."""
-    value = _scalar(value)
-    if isinstance(value, np.complexfloating):
+    smallest intp, with NumPy's cast warning or error as np.errstate says; a
+    NumPy unsigned integer wraps.  An array of one item is cast before SciPy
+    refuses it for its dimensions."""
+    if not (isinstance(value, np.ndarray) and value.ndim):
+        return _cast_intp(value)
+    if value.size == 1:
+        _cast_intp(value.reshape(()))
+    return _scalar(value)
+
+
+def _cast_intp(value):
+    held = isinstance(value, np.ndarray) and value.dtype == object
+    value = _held(value)
+    if _is_complex(value):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
-                       stacklevel=4)
-        value = value.real
+                       stacklevel=5)
+        value = np.asarray(value).real
+    value = _scalar(value)
+    if held:
+        # (its int(), with Python's errors)
+        return _intp(value)
     if isinstance(value, np.unsignedinteger):
         value = int(value)
         return value - 2 ** 64 if 2 ** 63 <= value else value
     if isinstance(value, np.floating):
         f = float(value)
         if not (_math.isfinite(f) and _INTP_MIN <= _math.trunc(f) < 2 ** 63):
-            _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            _invalid("cast", 6)
             return _INTP_MIN
         return _math.trunc(f)
     return _intp(value)
@@ -90,13 +176,19 @@ def _intp(value):
 
 def _real(value):
     """A float argument of SciPy's compiled peak functions (a C double)."""
-    value = _scalar(value)
+    if isinstance(value, np.ndarray):
+        number = _held(value) if value.ndim == 0 else value
+        if not isinstance(number, np.complexfloating):
+            return _array_float(value)
+        # (cast here, not by float(): the warning names the caller's line)
+        value = number
     if isinstance(value, np.complexfloating):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
                        stacklevel=4)
         value = value.real
     if isinstance(value, (str, bytes)) or not (hasattr(value, "__float__") or hasattr(value, "__index__")):
-        raise TypeError("must be real number, not %s" % type(value).__name__)
+        module = "numpy." if isinstance(value, np.generic) else ""
+        raise TypeError("must be real number, not %s%s" % (module, type(value).__name__))
     return float(value)
 
 
@@ -124,8 +216,9 @@ def _buffer(value, argname, dtype, cname):
         if value.ndim != 1:
             raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % value.ndim)
         name = value.dtype.name
-        if name == "float16":
-            raise ValueError("Does not understand character buffer dtype format string ('e')")
+        code = "e" if name == "float16" else "w" if value.dtype.kind == "U" else None
+        if code is not None:
+            raise ValueError("Does not understand character buffer dtype format string ('%s')" % code)
         if value.dtype != dtype:
             got = "Python object" if name == "object" else "'%s'" % _C_NAMES.get(name, name)
             raise ValueError("Buffer dtype mismatch, expected 'const %s' but got %s" % (cname, got))
@@ -269,17 +362,10 @@ def _peak_prominences(x, peaks, wlen):
             np.array(right_bases, dtype=np.intp))
 
 
-def _div(a, b):
-    # (a C double's division: by zero, an infinity or NaN)
-    if b == 0:
-        return _math.nan if a == 0 or a != a else _math.copysign(_math.inf, a) * _math.copysign(1.0, b)
-    return a / b
-
-
 def _peak_widths(x, peaks, rel_height, *prominence_data):
-    rel_height = _real(rel_height)
     if len(prominence_data) != 3:
         raise TypeError("_peak_widths() takes exactly 6 positional arguments (%d given)" % (3 + len(prominence_data)))
+    rel_height = _real(rel_height)
     prominences = _buffer(prominence_data[0], "prominences", np.float64, "float64_t")
     left_bases = _buffer(prominence_data[1], "left_bases", np.intp, "intp_t")
     right_bases = _buffer(prominence_data[2], "right_bases", np.intp, "intp_t")
@@ -299,14 +385,17 @@ def _peak_widths(x, peaks, rel_height, *prominence_data):
         while i_min < i and height < xs[i]:
             i -= 1
         left_ip = float(i)
-        if xs[i] < height:
-            left_ip += _div(height - xs[i], xs[i + 1] - xs[i])
+        # (a prominence below 0 puts the height above the peak: a neighbour as
+        # high as the peak is no crossing, and one outside x, where SciPy reads
+        # past the end of its buffer, isn't there)
+        if xs[i] < height and i + 1 < n and xs[i + 1] != xs[i]:
+            left_ip += (height - xs[i]) / (xs[i + 1] - xs[i])
         i = peak
         while i < i_max and height < xs[i]:
             i += 1
         right_ip = float(i)
-        if xs[i] < height:
-            right_ip -= _div(height - xs[i], xs[i - 1] - xs[i])
+        if xs[i] < height and 0 < i and xs[i - 1] != xs[i]:
+            right_ip -= (height - xs[i]) / (xs[i - 1] - xs[i])
         width = right_ip - left_ip
         if width == 0:
             show_warning = True
@@ -360,7 +449,7 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
     holding what the conditions given computed.
     """
     x = _arg_x_as_expected(x)
-    if distance is not None and distance < 1:
+    if distance is not None and _less(distance, 1):
         raise ValueError("`distance` must be greater or equal to 1")
 
     peaks, left_edges, right_edges = _local_maxima_1d(x)
@@ -406,10 +495,11 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
         select(_select_by_property(properties["prominences"], pmin, pmax))
 
     if width is not None:
-        wmin, wmax = _unpack_condition_args(width, x, peaks)
+        # (before width's own checks: their errors come after the widths' warning or error)
         properties.update(zip(["widths", "width_heights", "left_ips", "right_ips"],
                               _peak_widths(x, peaks, rel_height, properties["prominences"],
                                            properties["left_bases"], properties["right_bases"])))
+        wmin, wmax = _unpack_condition_args(width, x, peaks)
         select(_select_by_property(properties["widths"], wmin, wmax))
 
     return peaks, properties

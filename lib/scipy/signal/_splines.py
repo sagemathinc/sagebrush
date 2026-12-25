@@ -3,6 +3,7 @@
 import math
 
 import numpy as np
+from _numpy import _admit_work
 from numpy import (
     abs,
     add,
@@ -22,7 +23,7 @@ from numpy import (
 
 from ._arraytools import axis_reverse, axis_slice
 from ._filter import lfilter, lfiltic, sosfilt
-from ._support import _unsupported, xp_promote
+from ._support import xp_promote
 
 
 def _coeff_smooth(lam):
@@ -257,8 +258,7 @@ def qspline1d_eval(cj, newx, dx=1.0, x0=0):
 
 def symiirorder1(signal, c0, z1, precision=-1.0):
     """Implement a smoothing IIR filter with mirror-symmetric boundary conditions using a cascade of first-order sections."""
-    signal = xp_promote(signal, force_floating=True)
-    signal = np.asarray(signal)
+    signal = np.asarray(xp_promote(signal, force_floating=True))
     if abs(z1) >= 1:
         raise ValueError("|z1| must be less than 1.0")
     if signal.ndim > 2:
@@ -298,41 +298,88 @@ def symiirorder2(input, r, omega, precision=-1.0):
         squeeze_dim = True
     if np.iscomplexobj(input):
         raise TypeError(f"Cannot cast array data from {input.dtype!r} to dtype('float64') according to the rule 'safe'")
-    precision = _precision(input, precision)
-    rsq = r * r
-    a2 = 2 * r * math.cos(omega)
-    a3 = -rsq
-    cs = 1 - 2 * r * math.cos(omega) + rsq
-    sos = np.asarray([cs, 0, 0, 1, -a2, -a3], dtype=input.dtype)
-
-    # SciPy's boundary routines take C doubles, even for float32 signals.
-    # Comparing a NumPy float32 directly with pi would round pi to float32.
+    precision = float(_precision(input, precision))
+    # The boundary values are full sums over the mirrored signal, and a
+    # float32 signal is filtered in double and rounded once. SciPy cuts the
+    # last two samples' sums at sqrt(precision), rounds every step to float32
+    # for such a signal, and has the wrong sign in those samples' weights at
+    # omega = pi (test/scipy_signal_mirror.py).
+    x = input.astype(np.float64)
     r = float(r)
     omega = float(omega)
-    gain = float(input.dtype.type(1 - 2 * r * math.cos(omega) + r * r))
-    ic_fwd = symiirorder2_ic_fwd(input, gain, r, omega, precision)
+    if r <= -1:
+        # The mirrored signal's sums diverge: SciPy's, cut at the precision
+        out = _symiirorder2_diverging(input, r, omega, precision)
+        return out[0] if squeeze_dim else out
+    _scipy_boundary_weights(x.shape[1], input.dtype, r, omega, precision)
+    pole = _pole(r, omega)
+    ic_fwd, ic_bwd = _symiirorder2_ends(x, pole)
 
-    # Apply first the system cs / (1 - a2 * z^-1 - a3 * z^-2)
-    # Compute the initial conditions in the form expected by sosfilt
-    coef = np.asarray([[a3, a2], [0, a3]], dtype=input.dtype)
-    zi = np.matmul(coef, ic_fwd[:, :, None])[:, :, 0]
-
-    y_fwd, _ = sosfilt(sos, axis_slice(input, 2), zi=zi[None])
-    y_fwd = np.c_[ic_fwd, y_fwd]
-
-    # Then compute the symmetric backward starting conditions
-    ic_bwd = symiirorder2_ic_bwd(input, gain, r, omega, precision)
-
-    # Apply the system cs / (1 - a2 * z^1 - a3 * z^2)
-    # Compute the initial conditions in the form expected by sosfilt
-    zi = np.matmul(coef, ic_bwd[:, :, None])[:, :, 0]
-    y, _ = sosfilt(sos, axis_slice(y_fwd, -3, step=-1), zi=zi[None])
-    out = np.c_[axis_reverse(y), axis_reverse(ic_bwd)]
+    # Apply first the system cs / (1 - a2 * z^-1 - a3 * z^-2), then
+    # cs / (1 - a2 * z^1 - a3 * z^2).
+    if pole[2] < 1e-2 and x.shape[1] > 2:
+        y_fwd = _smooth_near(x, ic_fwd, pole)
+        out = _smooth_near(y_fwd[:, ::-1], ic_bwd, pole)[:, ::-1]
+    else:
+        out = _smooth(x, ic_fwd, ic_bwd, pole[3], 2 * r * math.cos(omega), -r * r)
+    out = out.astype(input.dtype)
 
     if squeeze_dim:
         out = out[0]
 
     return np.asarray(out)
+
+
+def _smooth(x, ic_fwd, ic_bwd, cs, a2, a3):
+    sos = np.asarray([cs, 0, 0, 1, -a2, -a3], dtype=x.dtype)
+    # The states sosfilt expects
+    coef = np.asarray([[a3, a2], [0, a3]], dtype=x.dtype)
+    zi = np.matmul(coef, ic_fwd[:, :, None])[:, :, 0]
+    y_fwd, _ = sosfilt(sos, axis_slice(x, 2), zi=zi[None])
+    y_fwd = np.c_[ic_fwd, y_fwd]
+    zi = np.matmul(coef, ic_bwd[:, :, None])[:, :, 0]
+    y, _ = sosfilt(sos, axis_slice(y_fwd, -3, step=-1), zi=zi[None])
+    return np.c_[axis_reverse(y), axis_reverse(ic_bwd)]
+
+
+def _pole(r, omega):
+    """(m, delta, near, cs, fall, flip) for the pole r * exp(i * omega), abs(r) < 1.
+
+    m = abs(r), and delta is its angle from the real axis, from pi where flip
+    is set. near = abs(1 - m * exp(i * delta))**2, the gain cs =
+    1 - 2 * r * cos(omega) + r**2 and fall = 1 - r**2, each without the
+    cancellation of those formulas as the pole approaches 1 or -1."""
+    m = abs(r)
+    cosine, sine = math.cos(omega), abs(math.sin(omega))
+    flip = (cosine < 0) != (r < 0)
+    # (measured without subtracting a rounded pi)
+    delta = math.atan2(sine, abs(cosine))
+    near = (1 - m) ** 2 + 4 * m * math.sin(delta / 2) ** 2
+    cs = (1 - m) ** 2 + 4 * m * math.cos(delta / 2) ** 2 if flip else near
+    return m, delta, near, cs, (1 - m) * (1 + m), flip
+
+
+def _smooth_near(x, ends, pole):
+    """One pass of the filter from its first two outputs, for a pole near 1 or -1.
+
+    The usual recurrence y[k] = cs x[k] + a2 y[k-1] + a3 y[k-2] loses the
+    gain to rounding there. This is the same one for the steps d[k] =
+    y[k] - y[k-1]: d[k] = d[k-1] - fall d[k-1] + cs x[k] - near y[k-1].
+    A pole near -1 becomes one near 1 when every other sign changes."""
+    _, _, near, cs, fall, flip = pole
+    sign = -1.0 if flip else 1.0
+    out = np.empty(x.shape)
+    for i, (row, (y0, y1)) in enumerate(zip(x.tolist(), ends.tolist())):
+        y = sign * y1
+        d = y - y0
+        done, s = [y0, y1], 1.0
+        for v in row[2:]:
+            d += cs * s * v - near * y - fall * d
+            y += d
+            done.append(s * y)
+            s *= sign
+        out[i] = done
+    return out
 
 
 def sepfir2d(input, hrow, hcol):
@@ -375,69 +422,137 @@ def symiirorder1_ic(signal, z1, precision):
     z1 = signal.dtype.type(z1 if np.iscomplexobj(signal) else np.real(z1))
     if abs(z1) >= 1:
         raise ValueError("|z1| must be less than 1.0")
-    # Only the initial sum walks consecutive storage in row-sized blocks.
-    # Fortran-contiguous arrays expose all those values in memory order.
-    if signal.flags.f_contiguous and not signal.flags.c_contiguous:
-        signal = signal.ravel(order="K").reshape(signal.shape)
+    # Sum each row's own samples. SciPy reads consecutive storage here, so for
+    # a strided or Fortran-ordered input it sums samples of other rows or
+    # samples outside the input (test/scipy_signal_mirror.py).
     value = signal[:, :1].copy()
     weight = signal.dtype.type(1)
     for j in range(signal.shape[1] - 1):
         weight *= z1
         value += weight * signal[:, j : j + 1]
-        if abs(weight) <= precision:
-            # A strided view may not contain the samples that walk needs.
-            if not signal.flags.c_contiguous and (j or signal.shape[0] > 1):
-                _unsupported("symiirorder1 with noncontiguous boundary samples")
+        # (squares, as SciPy compares: float32 ones may both underflow to 0)
+        if abs(weight) ** 2 <= precision * precision:
             return value
     raise ValueError("Sum to find symmetric boundary conditions did not converge.")
 
 
-def _boundary_sum(x, weights, tol_sq, total=None):
-    # Accumulate directly into the starting value to round each addition
-    # in the signal dtype. The last sample is the convergence limit.
-    if total is None:
-        total = np.zeros(x.shape[0], dtype=x.dtype)
-    for j in range(x.shape[1] - 1):
-        weight = weights[j]
-        total += weight * x[:, j]
-        if weight * weight <= tol_sq:
-            return total
-    raise ValueError("Sum to find symmetric boundary conditions did not converge.")
+def _scipy_boundary_weights(n, dtype, r, omega, precision):
+    """SciPy's boundary weights, each with the number of samples that reach the precision.
 
-
-def symiirorder2_ic_fwd(x, cs, rho, omega, precision):
-    k = np.arange(x.shape[1] + 2)
-    if omega == 0 or omega == math.pi:
-        pole = rho if omega == 0 else -rho
-        hc = cs * pole**k * (k + 1)
-    else:
-        hc = cs * rho**k * sin(omega * (k + 1)) / math.sin(omega)
-    hc = hc.astype(x.dtype)
-    tol_sq = precision * precision
-    first = _boundary_sum(x, hc[1:], tol_sq, hc[0] * x[:, 0])
-    second = _boundary_sum(x, hc[2:], tol_sq, hc[0] * x[:, 1] + hc[1] * x[:, 0])
-    return np.column_stack((first, second))
-
-
-def symiirorder2_ic_bwd(x, cs, rho, omega, precision):
-    k = abs(np.arange(-1, x.shape[1] + 2))
-    rsq = rho * rho
+    Refuse a signal too short for that. These are SciPy's formulas, in the
+    signal's dtype and with its wrong sign at pi, so that the same calls are
+    refused. They play no other part in the result unless r <= -1."""
+    rsq = r * r
     gamma = (1 - rsq) / (1 + rsq)
-    # SciPy rounds both cs squared and the resulting gain before using
-    # them in double-precision expressions.
-    cssq = float(x.dtype.type(cs * cs))
-    if omega == 0 or omega == math.pi:
-        d = 1 - rsq
-        c0 = cssq * ((1 + rsq) / (d * d * d))
-        # At pi only the linear term alternates.
-        linear = k if omega == 0 else k * (-1.0) ** k
-        factor = 1 + gamma * linear
+    ends = omega == 0 or omega == math.pi
+    alternate = -1.0 if omega == math.pi else 1.0
+    cs = float(dtype.type(1 - 2 * r * math.cos(omega) + rsq))
+    cssq = float(dtype.type(cs * cs))
+    if ends:
+        c0 = cssq * ((1 + rsq) / (1 - rsq) ** 3) if rsq != 1 else math.inf * cssq  # (nan for 0 / 0)
     else:
-        c0 = cssq * (1 + rsq) / (1 - rsq) / (1 - 2 * rsq * math.cos(2 * omega) + rsq * rsq)
-        factor = cos(omega * k) + (gamma / math.tan(omega)) * sin(omega * k)
-    hs = (float(x.dtype.type(c0)) * rsq ** (0.5 * k) * factor).astype(x.dtype)
-    # Unlike the forward sum, the backward sum compares the squared
-    # weight directly with precision.
-    last = _boundary_sum(x[:, ::-1], hs[1:-2] + hs[2:-1], precision)
-    prev = _boundary_sum(x[:, ::-1], hs[:-3] + hs[3:], precision)
-    return np.column_stack((last, prev))
+        c0 = (1 - rsq) * (1 - 2 * rsq * math.cos(2 * omega) + rsq * rsq)
+        c0 = cssq * (1 + rsq) / c0 if c0 else math.inf * cssq
+    c0 = float(dtype.type(c0))
+
+    def hc(k):
+        if ends:
+            return (cs * (alternate * r) ** k * (k + 1)).astype(dtype)
+        return (cs * r**k * sin(omega * (k + 1)) / math.sin(omega)).astype(dtype)
+
+    def hs(k):
+        k = abs(k)
+        factor = 1 + gamma * k * alternate**k if ends else cos(omega * k) + gamma / math.tan(omega) * sin(omega * k)
+        return (c0 * abs(r) ** k * factor).astype(dtype)
+
+    sums = [
+        (lambda k: hc(k + 1), precision * precision),
+        (lambda k: hc(k + 2), precision * precision),
+        (lambda k: hs(k) + hs(k + 1), precision),
+        (lambda k: hs(k - 1) + hs(k + 2), precision),
+    ]
+    found = []
+    for f, limit in sums:
+        # Most weights get there within a few hundred samples.
+        start, stop = 0, 256
+        while start < n - 1:
+            # (a nan weight passes, as in SciPy)
+            small = np.flatnonzero(~(f(np.arange(start, min(stop, n - 1))) ** 2 > limit))
+            if len(small):
+                break
+            start, stop = stop, 4 * stop
+        else:
+            raise ValueError("Sum to find symmetric boundary conditions did not converge.")
+        found.append((f, start + int(small[0]) + 1))
+    return cs, hc(np.arange(2)), found
+
+
+def _symiirorder2_diverging(x, r, omega, precision):
+    """What SciPy returns for r <= -1, in the signal's dtype."""
+    cs, hc, found = _scipy_boundary_weights(x.shape[1], x.dtype, r, omega, precision)
+
+    def add(total, signal, weights):
+        # (each addition rounded in the signal's dtype, as SciPy's loop)
+        f, count = weights
+        for j, w in enumerate(f(np.arange(count))):
+            total = total + w * signal[:, j]
+        return total
+
+    back = x[:, ::-1]
+    zero = np.zeros(x.shape[0], dtype=x.dtype)
+    ic_fwd = np.column_stack((add(hc[0] * x[:, 0], x, found[0]), add(hc[0] * x[:, 1] + hc[1] * x[:, 0], x, found[1])))
+    ic_bwd = np.column_stack((add(zero, back, found[2]), add(zero, back, found[3])))
+    return _smooth(x, ic_fwd, ic_bwd, cs, 2 * r * math.cos(omega), -r * r)
+
+
+def _symiirorder2_ends(x, pole):
+    """The first two samples after the causal half of the filter and the last two (last first) after both halves."""
+    n = x.shape[1]
+    r, delta, near, cs, fall, flip = pole
+    cosine = math.cos(delta)
+    # The weights are combinations of r**k cos(k omega) and r**k sin(k omega).
+    # The mirrored signal repeats after 2n samples, so those weights and their
+    # sums over all repeats are enough, as far as r**k matters to a double.
+    size = 2 * n
+    if 0 < r:
+        size = min(size, math.ceil(math.log(1e-31) / math.log(r)))
+    elif r == 0:
+        size = 0
+    size += 4
+    _admit_work(12 * 8 * size, "scipy.signal.symiirorder2")
+    k = np.arange(size)
+    # s = r**k sin(k angle) / sin(angle), or its limit
+    tiny = delta < 1e-15
+    c = r**k * cos(delta * k)
+    s = r**k * (k if tiny else sin(delta * k) / math.sin(delta))
+    q = r * r
+    c0 = cs * cs * (1 + q) / (fall * (fall * fall + 4 * q * math.sin(delta) ** 2))
+    sign = 1.0 - 2.0 * (k % 2) if flip else 1.0
+
+    def responses(c, s):
+        # The impulse responses of the causal half and of both halves
+        return cs * sign * (c + cosine * s), c0 * sign * (c + fall / (1 + q) * cosine * s)
+
+    hc, hs = responses(c, s)
+    # Sum each weight over the repeats: z**k / (1 - z**(2n)), z = r exp(i delta).
+    repeat = r ** (2 * n)
+    u = (-math.expm1(2 * n * math.log(r)) if r else 1.0) + 2 * repeat * math.sin(n * delta) ** 2
+    v = repeat * (2 * n if tiny else math.sin(2 * n * delta) / math.sin(delta))
+    square = math.sin(delta) ** 2
+    norm = u * u + v * v * square
+    gc, gs = responses((c * u - s * v * square) / norm, (c * v + s * u) / norm)
+
+    def folded(weights):
+        # The weight of each sample of the signal mirrored at both ends
+        weights = weights[: 2 * n]
+        i = np.arange(len(weights))
+        return np.bincount(np.minimum(i, 2 * n - 1 - i), weights, n)
+
+    first, second = folded(gc[1:]), folded(gc[2:])
+    first[0] += hc[0]
+    second[1] += hc[0]
+    second[0] += hc[1]
+    before = hs[1] + (gs[2 * n - 1] if size >= 2 * n else 0.0)
+    last, previous = folded(gs[:-1] + gs[1:]), folded(np.r_[before, gs[:-3]] + gs[2:])
+    back = x[:, ::-1]
+    return np.column_stack((x @ first, x @ second)), np.column_stack((back @ last, back @ previous))

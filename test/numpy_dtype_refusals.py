@@ -79,11 +79,11 @@ check("np.dtype({'names':['x','y'], 'formats':['i2','i4'], 'offsets':[0,4]})", "
 check("np.dtype({'x':('i4',0)})", "|V4", record)
 check("np.dtype(('i4', (2,3)))", "|V24", "subarray dtype is not supported yet")
 check("np.dtype([('a','i4',2),('b','S7')], align=True)", "|V16", "structured dtype with align=True is not supported yet")
-check("np.dtype('f8', align=True)", "<f8", "dtype with align=True is not supported yet")
+check("np.dtype('f8', align=True)", "<f8")
 check("np.dtype('f8', align=False)", "<f8")
 check("np.dtype('f8', copy=True)", "<f8", "dtype with copy=True or metadata is not supported yet")
-check("np.dtype('>i2')", ">i2", "non-native byte order dtype '>i2' is not supported yet")
-check("np.zeros(1, '>h')", ">i2", "dtype '>h' is not supported yet")
+check("np.dtype('>i2')", ">i2")
+check("np.zeros(1, '>h')", ">i2")
 check("np.dtype('<u4')", "<u4")
 check("np.dtype('>u1')", "|u1")
 check("np.ndarray((2,), 'i2')", "<i2")
@@ -93,7 +93,7 @@ check("np.dtype('>S7')", "|S7", flexible(">S7"))
 check("np.dtype('V')", "|V0", flexible("V", "void"))
 check("np.dtype('2i4')", "|V8", "subarray dtype is not supported yet")
 check("np.array([([1,2],1)], dtype=[('x','i4',2),('y','i4')])", "|V12", record)
-check("np.dtype('>i02')", ">i2", "dtype '>i02' is not supported yet")
+check("np.dtype('>i02')", ">i2")
 check("np.dtype('T')", "StringDType()", "dtype 'T' is not supported yet")
 check("np.dtype('O4')", "|O", "dtype 'O4' is not supported yet")
 check("np.dtype('f8', metadata={})", "<f8", "dtype with copy=True or metadata is not supported yet")
@@ -114,6 +114,10 @@ check("np.dtype([(1,'f8')])", "TypeError: First element of field tuple is neithe
 check("np.dtype([('x','i4'),('x','f8')])", "ValueError: field 'x' occurs more than once")
 check("np.dtype([('x','i4',-1)])", "ValueError: invalid shape in fixed-type tuple: dimension smaller then zero.")
 check("np.dtype({'names':['x','y'], 'formats':['i4']})", "ValueError: 'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
+check("np.dtype({'names':['a'], 'formats':['f8','zz']})", "|V8", record)  # extra entries are ignored
+check("np.dtype({'names':['a'], 'formats':['f8','i4'], 'offsets':[0]})", "|V8", record)
+check("np.dtype({'names':['a'], 'formats':['f8'], 'offsets':[0,8], 'titles':['x','y']})", "|V8", record)
+check("np.dtype({'names':['a','b'], 'formats':['f8','i4'], 'offsets':[0]})", "ValueError: 'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
 check("np.dtype({'names':['x'], 'formats':['i4'], 'offsets':[1]}, align=True)", "ValueError: offset 1 for NumPy dtype with fields is not divisible by the field alignment 4 with align=True")
 check("np.dtype({'a':('i4',0),'b':('O',0)})", "TypeError: Cannot create a NumPy dtype with overlapping object fields")
 check("np.dtype(('i4', (1,)*65))", "ValueError: invalid shape in fixed-type tuple.")
@@ -161,13 +165,16 @@ check("np.isin(np.array([b'x'],object),[b'x'])", ("|b1", [True]))
 check("np.array([b'',np.int8(-1),np.uint8(2)])", "|S4", ours="|O")
 check("np.array([np.int8(-1),np.uint8(2),b''])", "|S6", ours="|O")
 
-# A buffer reader accepts non-native data and returns native values.
-# Array constructors and casts must refuse to claim that byte order.
+# Non-native data keeps its byte order, in a buffer reader and in the
+# array constructors and casts, whatever kind of text names the dtype.
 for spec in ("b'>i2'", "np.str_('>i2')", "np.array(['>i2'])[0]"):
     check(r"np.frombuffer(b'\x00\x01\x00\x02',dtype=" + spec + ").tolist()", [1, 2])
     for expr in ("np.array([1],dtype={})", "np.asarray([1],dtype={})", "np.zeros(1,dtype={})",
                  "np.ones(1,dtype={})", "np.full(1,2,dtype={})", "np.array([1]).astype({})"):
-        check(expr.format(spec), ">i2", "non-native byte order dtype '>i2' is not supported yet")
+        check(expr.format(spec), ">i2")
+    check("np.dtype('>i2') == " + spec, True)
+    check("np.dtype('<i2') == " + spec, False)
+    check("np.ndarray((1,), " + spec + ", b'\\x01\\x00').tolist()", [256])
 check(r"np.frombuffer(b'\x01\x00',dtype=b'<i2').tolist()", [1])
 check(r"np.frombuffer(b'x\x3f\xc0\x00\x00',dtype=b'>f4',offset=1).tolist()", [1.5])
 

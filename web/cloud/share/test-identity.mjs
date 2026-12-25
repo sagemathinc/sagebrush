@@ -305,6 +305,9 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
 
   // (active users AU-4: a WorkOS sign-in's callback counts its account active on its day; a fresh account is new, and
   // counted once: its second sign-in that day changes neither count)
+  // (all of it on one UTC day: with less than 20 s of the day left, the next one is waited for)
+  const left = 86_400_000 - Date.now() % 86_400_000;
+  if (left < 20_000) await new Promise((r) => setTimeout(r, left + 100));
   const today = () => new Date().toISOString().slice(0, 10);
   const day = async () => (await db.prepare("SELECT new_accounts, first_day FROM activity_days WHERE day = ?1 AND population = 'account' AND client = 'all'").bind(today()).first()) ?? { new_accounts: 0, first_day: 0 };
   const d0 = await day();

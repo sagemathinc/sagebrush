@@ -47,6 +47,11 @@ export const ERR = {
   UNKNOWN_METHOD: -32601,
   BAD_PARAMS: -32602,
   NOT_ALLOWED: -32003,
+  /** a file operation that couldn't be done: data.reason says why (not_found, exists, conflict, not_a_folder,
+   *  is_a_folder, not_empty, denied, too_large, refused) */
+  FILE: -32004,
+  /** a call that came after the time its client gave it (`by`, beat.ts): not begun; data {reason: "late", beat} */
+  LATE: -32005,
   INTERNAL: -32603,
 } as const;
 
@@ -54,6 +59,7 @@ export const ERR = {
 //      refused by the verb registry (verbs.ts), so a new family is added here first, in its slice's PR.
 export const FAMILIES = {
   hello: "P1", // the handshake on a paired channel
+  ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
   "chat.": "P2", // conversations, turns, steering
@@ -67,6 +73,7 @@ export const FAMILIES = {
   "kernel.": "P5", // notebooks on hosts
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
+  "board.": "P6",
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",

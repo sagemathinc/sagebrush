@@ -7,7 +7,9 @@
 //   bun web/latex/test-latex-kernel-internals.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { safePreviewHtml } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -119,7 +121,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 // ---- the glue scanner: a kern takes no stretch, a skip one plus and one minus, a scaled register a dimension
 //      (Codex #13718 round 1, items 1 and 10)
 {
-  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5 plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
   const two = text(doc("", "A.\\vskip 2pt plus 1pt plus3 points."));
   check(/^A\.\s*plus3 points\.$/.test(two), "\\vskip 2pt plus 1pt plus3 points.: the second plus kept", two);
   for (const [src, what] of [["A.\\makeatletter\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip\\makeatother\\par B.", "\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip"],
@@ -179,7 +181,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const cm = doc("", "\\makeatletter\\@startsection{paragraph}{4}{0pt}{1ex}{0,5em}{}{Title}\\makeatother Body.");
   check(/<h5[^>]*>Title<\/h5>/.test(cm), "afterskip 0,5em (a comma for the point): a heading of its own", cm);
   // (a kern takes no stretch even with a unit; an amount without a unit is not read)
-  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5 plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
   check(text(doc("", "A.\\hskip 3 cats.")) === "A. 3 cats." || text(doc("", "A.\\hskip 3 cats.")) === "A.3 cats.", "\\hskip 3 cats.: no unit, the 3 not read as an amount", text(doc("", "A.\\hskip 3 cats.")));
 }
 // ---- Codex #13718 final round: a counter of its own printed by \the<counter>, reset within sections
@@ -267,6 +269,77 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(ei.includes("[1]") && fg.includes("[2]"), "a counter reset by [enumi] or [figure]: as before, 1 and 2", [ei, fg]);
   const pb = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\refstepcounter{ex}\n\nText.\\label{e}[\\ref{e}]"));
   check(pb.includes("[I]"), "a paragraph break between: still the counter's", pb);
+}
+
+// (its font, around it in the field)
+{
+  const h = new Engine({}).update("\\documentclass{article}\n\\title{T \\textbf{\\today}}\\author{A}\\date{\\emph{\\today}}\\renewcommand{\\today}{Red}\n\\begin{document}\n\\maketitle\n\\end{document}\n", {}).chunks.join("");
+  check(/class="b">Red</.test(h) && /class="it">Red</.test(h), "\\today in a title, in the font around it", h);
+}
+// ---- one clock for a whole result: an edit a minute later doesn't mix two values of \time
+{
+  const D = globalThis.Date; let at = new D(2026, 11, 23, 5, 57, 30).getTime();
+  globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [at])); } };
+  try {
+    const eng = new Engine({}), doc = (x) => "\\documentclass{article}\n\\begin{document}\nFirst \\the\\time.\n\n" + ("Test sentence. ".repeat(20) + "\n\n").repeat(25) + "Last " + x + " \\the\\time.\n\\end{document}\n";
+    const times = (r) => r.chunks.join(" ").match(/\b35\d\b/g)?.join(" ");
+    const a = eng.update(doc("A"), {}), b0 = eng.update(doc("AB"), {}); at += 60000; const b = eng.update(doc("B"), {});
+    check(times(a) === "357 357" && b0.stats.mode !== "cold" && times(b) === "358 358", "\\time a minute later", [times(a), b0.stats.mode, times(b)]);
+    const p = new Engine({}), q = (x) => doc(x).replaceAll("\\the\\time", "t"); p.update(q("A"), {}); at += 864e5; check(p.update(q("B"), {}).stats.mode !== "cold", "a document without a date isn't expanded again for the clock");
+    // (the first use of the clock in an edit reads the present, whatever the document was opened at)
+    const day = (x) => "\\documentclass{article}\n\\title{T}\\author{A}\n\\begin{document}\nFirst Last" + x + ".\n\\end{document}\n", say = (e, x) => e.update(day(x), {}).chunks.join(" ").replace(/<[^>]+>/g, " ");
+    const e1 = new Engine({}), e2 = new Engine({}), e3 = new Engine({}), d0 = new Date().getDate(); for (const e of [e1, e2]) say(e, ""); say(e3, " \\today"); at += 864e5;
+    const d1 = new Date().getDate(); check(d1 !== d0 && say(e1, " \\today").includes("December " + d1 + ",") && say(e2, " \\maketitle").includes("December " + d1 + ","), "the first \\today after midnight");
+    say(e3, " \\today A"); at += 60000; check(say(e3, " \\today A \\the\\time").includes(String(new Date().getHours() * 60 + new Date().getMinutes())), "the first \\time after the date was read");
+  } finally { globalThis.Date = D; }
+}
+// ---- \today in a title: the one \maketitle finds, in any field, before or after its \title or \date; pdflatex's outputs
+{
+  const TA = "\\title{T}\\author{A}", STEP = "\\newcounter{c}\\renewcommand{\\today}{\\stepcounter{c}\\arabic{c}}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
+    D8 = new Date(), iso = [D8.getFullYear(), D8.getMonth() + 1, D8.getDate()].join("-");
+  const page1 = (cls, pre, body) => new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  for (const [cls, pre, body, want] of [
+    ["article", TA + R, "\\maketitle Body.", "T A March 3, 2020 Body."],
+    ["article", TA + "\\date{Version of \\today}" + R, "\\maketitle Body.", "T A Version of March 3, 2020 Body."],
+    ["article", "\\title{Notes of \\today}\\author{A}\\date{}" + R, "\\maketitle Body.", "Notes of March 3, 2020 A Body."],
+    ["article", TA, "\\renewcommand{\\today}{\\textbf{BOLD}}\\maketitle Body.", "T A BOLD Body."],
+    ["article", TA, "\\maketitle\\renewcommand{\\today}{LATE} Body \\today.", "T A " + now + " Body LATE."],
+    ["article", TA + "\\date{\\today}", "\\maketitle Body \\today.", "T A " + now + " Body " + now + "."],
+    ["article", TA + "\\renewcommand{\\today}{}", "\\maketitle Body.", "T A Body."],
+    ["article", TA + R + "\\let\\om\\maketitle\\renewcommand{\\maketitle}{\\om}", "\\maketitle Body.", "T A March 3, 2020 Body."],
+    // (the usual ways to write one: from \year, \month and \day, and from the old one)
+    ["article", TA + "\\renewcommand{\\today}{\\number\\year-\\number\\month-\\number\\day}", "\\maketitle Body \\today.", "T A " + iso + " Body " + iso + "."],
+    ["article", TA + "\\year=2020 \\renewcommand{\\today}{\\the\\year}", "\\maketitle Body.", "T A 2020 Body."],
+    ["article", TA + "\\let\\oldtoday\\today\\renewcommand{\\today}{Version \\oldtoday}", "\\maketitle Body.", "T A Version " + now + " Body."],
+    ["article", TA + "\\renewcommand{\\today}{Sec \\ref{s}}", "\\maketitle\\section{S}\\label{s}", "T A Sec 1 1 S"],
+    // (not run where it isn't printed; a box keeps the one it was made with)
+    ["article", "\\newcounter{c}\\renewcommand{\\today}{\\stepcounter{c}\\arabic{c}}", "Body \\today.", "Body 1."],
+    ["article", "\\renewcommand{\\today}{Rev \\today}", "Body.", "Body."],
+    ["article", "\\newsavebox\\bx\\sbox\\bx{\\today}\\renewcommand{\\today}{X}", "Body \\usebox\\bx.", "Body " + now + "."],
+    ["amsart", TA + R, "\\maketitle Body.", "T A Body."],
+    ["amsart", TA + "\\date{\\today}" + R, "\\maketitle Body.", "T A Body. Date : March 3, 2020."],
+    // (run once for each time it is printed, and never for a date that isn't; a name saved from it keeps its text)
+    ["article", TA + "\\date{}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", TA + "\\date{Final}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Final Count=0."],
+    ["amsart", TA + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", TA + STEP, "\\maketitle Count=\\arabic{c}.", "T A 1 Count=1."],
+    ["article", TA + "\\date{\\today/\\today}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A 1/2 Count=2."],
+    ["article", TA + "\\edef\\stamp{\\today}\\date{\\stamp}\\renewcommand{\\today}{Red}", "\\maketitle Body \\stamp.", "T A " + now + " Body " + now + "."],
+    ["article", TA + "\\newcommand{\\stamp}{of \\today}\\date{\\stamp}\\renewcommand{\\today}{Red}", "\\maketitle", "T A of Red"],
+    ["article", TA + "\\let\\orig\\today\\renewcommand{\\today}{Version \\orig}\\date{\\today}", "\\maketitle", "T A Version " + now],
+    ["article", TA + "\\year=2000 \\renewcommand{\\today}{\\number\\year}\\date{\\today}\\year=2001 ", "\\maketitle", "T A 2001"],
+    ["article", TA + "\\renewcommand{\\today}{Red}\\date{\\today}\\renewcommand{\\today}{Blue}", "\\maketitle", "T A Blue"],
+    ["article", TA + "\\year=2001 \\month=7 \\day=9 ", "\\maketitle Today: \\today.", "T A July 9, 2001 Today: July 9, 2001."],
+    ["article", TA + "\\usepackage{siunitx}\\DeclareSIUnit\\year{yr}\\date{\\today}", "\\maketitle\\count1=1990 \\year\\count1 \\the\\year", "T A " + now + " 1990"],
+    ["article", TA + "\\date{\\today}\\date{Later}" + R, "\\maketitle", "T A Later"],
+    ["IEEEtran", TA + "\\date{\\today}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", "\\usepackage{etoolbox}\\patchcmd{\\maketitle}{x}{y}{}{}\\title{T \\today}\\author{A}\\date{\\today}\\renewcommand{\\today}{Red}", "\\maketitle Body.", "T Red A Red Body."],
+    ["article", "\\title{T\\thanks{On \\today}}\\author{A}\\date{}\\renewcommand{\\today}{Red}", "\\maketitle Body.", "T \u2217 A Body. \u2217 On Red"],
+    ["article", TA + "\\date{\\today}", "{\\renewcommand{\\today}{In}\\maketitle} Body \\today.", "T A In Body " + now + "."],
+    ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red T A Blue"],
+    ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\maketitle\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\maketitle\\end{frame}", "T A Red T A Blue"],
+    ["article", TA + "\\newcommand{\\updated}[1][\\today]{Updated #1}\\date{\\updated}\\renewcommand{\\today}{June 1, 2025}", "\\maketitle", "T A Updated June 1, 2025"],
+  ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);

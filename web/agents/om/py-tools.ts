@@ -25,6 +25,8 @@ const S = { type: "string" };
 export const RUN_MS = 20_000, OUT_MAX = 4000;
 /** The most an interpreter may take to start and load its language, before the run's own limit counts (ms). */
 export const START_MS = 60_000;
+/** How long a file a run made may still take to be saved once Stop is pressed (ms; less than open-model.ts's STOP_MS). */
+const SAVE_STOP_MS = 3000;
 /** notebook_check's limits: each cell, and all of them. */
 export const CELL_MS = 20_000, CHECK_MS = 60_000;
 /** The most of the working folder given to Python: files, all their bytes (each one's at most what's saved from a run,
@@ -180,12 +182,23 @@ export function hintFor(text: string, folder: string): string {
   return t;
 }
 
+/** `p`, or `else_` once Stop was pressed and SAVE_STOP_MS have passed: a save that never answers holds up no other run. */
+function soonOnceStopped<T>(p: Promise<T>, signal: AbortSignal | undefined, else_: T): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((res, rej) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => { timer = setTimeout(() => res(else_), SAVE_STOP_MS); };
+    if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
+    p.then(res, rej).finally(() => { clearTimeout(timer); signal.removeEventListener("abort", onAbort); });
+  });
+}
 /** run_python: `code` in the chat's working folder, what it saved there kept (by the file tools' rules; `saved`: those
  *  files' addresses, as the page knows them, whatever the code printed). */
 export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, ms = RUN_MS, startMs = START_MS): Promise<ToolOut> {
   return serial<ToolOut>(async () => {
     // (its folder's files now: given to the interpreter, each one's sha256 kept as the base of a change to it)
     const all = await folder.files().catch((): Awaited<ReturnType<PyFolder["files"]>> => []);
+    if (signal?.aborted) return { text: NOT_RUN, isError: true };
     const files = all.filter((f): f is typeof f & { bytes: Uint8Array } => !!f.bytes), pre = folder.path.replace(/\/$/, "") + "/";
     const left = all.filter((f) => !f.bytes).map((f) => (f.path.startsWith(pre) ? f.path.slice(pre.length) : f.path));
     const base = new Map<string, string>(files.map((f) => [f.path, f.sha256]));
@@ -198,7 +211,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     for (const [p, bytes] of wrote) {
       if (bytes === null) continue;
       if (!p.startsWith(pre)) { if (!/^\/(tmp|\$)/.test(p)) elsewhere.push(p); continue; }
-      const s = await folder.save(p, bytes, base.get(p) ?? null, signal);
+      const s = await soonOnceStopped(folder.save(p, bytes, base.get(p) ?? null, signal), signal, { shown: p, ok: false, why: "stopped before it answered: it may still be saved" });
       if (s.ok) saved.push(s.shown); else failed.push(`${s.shown} (${s.why ?? "not saved"})`);
     }
     const text = [r.error ? hintFor(clip(r.text), folder.address) : clip(r.text),

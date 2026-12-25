@@ -16,8 +16,10 @@
 //
 // The server never sees MK and can't open a wrap. What it checks is who stores one: a PUT carries an Ed25519
 // signature, by a device current in the account's key chain, over the bytes below (the sealed-op pattern,
-// sealed-op.mjs). They cover every column of the row, so a session alone can't store one, and a signature for one
-// volume, key generation, recipient, format or wrap can't be moved to another. Pinned by vectors/volume-key.json.
+// sealed-op.mjs). They cover every column the device sends and the chain's generation, so a session alone can't store one, and a signature for one
+// volume, key generation, recipient, format or wrap can't be moved to another. The
+// row's chain position (`seq`) is the server's own note of when it stored the row, and isn't signed. Pinned by
+// vectors/volume-key.json.
 
 import { canonText, enc, sha256b64 } from "./core/sealed-prims.mjs";
 

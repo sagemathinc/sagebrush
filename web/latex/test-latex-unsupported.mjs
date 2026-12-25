@@ -9,7 +9,9 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
 import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
@@ -241,6 +243,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
   const sp = said("\\begin{itemize}\\item a\\end{itemize }");
   check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (a table's cell is a group of its own over the environment's: the \end is compared with the environment, by the name as
+  //  written; so is one after a formula left open, a brace too many, or an environment whose end code closes the table)
+  for (const [what, body, want] of [
+    ["a table ended by another name", "\\begin{tabular}{l}a & b\\\\ c\n\\end{tabluar}", ["\\begin{tabular} on line 3 ended by \\end{tabluar}"]],
+    ["a table ended with a space in the name, its cell with an \\aftergroup", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular }", ["\\begin{tabular} on line 3 ended by \\end{tabular }"]],
+    ["the same, matched", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular}", []],
+    ["a table never ended", "\\begin{tabular}{l}a", ["\\begin{tabular} on line 3 ended by \\end{document}"]],
+    ["a matched table with rows and a formula", "\\begin{tabular}{ll}$x$ & \\bfseries b\\\\ {c} & d\\end{tabular}", []],
+    ["a table in a user's environment", "\\newenvironment{t}{\\begin{tabular}{l}}{\\end{tabular}}\\begin{t}a\\\\b\\end{t}\\begin{itemize}\\item c\\end{itemize}", []],
+    ["a brace too many, then a match", "\\begin{itemize}\\item a}\\end{itemize}", []],
+    ["a brace too many, then a mismatch", "\\begin{itemize}\\item a}\\end{enumerate}", ["\\begin{itemize} on line 3 ended by \\end{enumerate}"]],
+    ["\\left without \\right in an alignment", "\\begin{align*}\\left(x &= y\\end{align*}\\begin{itemize}\\item a\\end{itemize}", []],
+  ]) { const got = ended(said(body)).map((p) => p[2].split(":")[0]); check(eq(got, want), what, got); }
   // (an edit above the \begin: the line said moves with it, the reused events' marker too)
   {
     const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
@@ -355,6 +370,23 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   ]) {
     const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
     check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);
+  }
+  // (\AtEndOfPackage: run when the package's file ends, before what follows \usepackage; pdflatex's outputs)
+  for (const [use, m, n, want] of [
+    ["\\usepackage[a]{m}", "\\DeclareOption{a}{\\AtEndOfPackage{\\add{L}}}" + P + "\\add{e}", "", "eL"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}}\\AtEndOfPackage{\\add{2}}\\add{e}", "", "e12o"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}\\AtEndOfPackage{\\add{3}}\\add{2}}\\add{m}", "", "m12o"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{L}}\\add{e}\n\\endinput\n\\add{x}", "", "eL"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\q#1{\\add{(#1)}}\\q{b}}\\add{m}", "", "m(b)"],
+    ["\\usepackage[u]{m}", "\\DeclareOption*{\\AtEndOfPackage{\\add{[\\CurrentOption]}}}" + P + "\\add{e}", "", "e[]"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\x@y{at}\\add{\\x@y}}", "", "at"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\RequirePackage{n}\\add{z}}\\add{m}", "\\add{n}\\AtEndOfPackage{\\add{N}}", "mnNzo"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{M}}\\RequirePackage{n}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "nNmM"],
+    ["\\usepackage{m,n}", "\\AtEndOfPackage{\\add{M}}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "mMnN"],
+    ["\\usepackage{m}\\AtEndOfPackage{\\add{D}}\\add{o}", "\\add{m}", "", "mo"],
+  ]) {
+    const h = run("", D + use, { "m.sty": m, "n.sty": n });
+    check(h === "R: " + want + ".", "at the package's end " + use + " " + m + ": " + want, h);
   }
 }
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
@@ -559,6 +591,59 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   }
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
+}
+
+// ---- a package's commands beside TeX's own rules (the late review of #19907): each result is pdfLaTeX's, with the same
+//      command given by a package file
+{
+  const say = (x) => function () { this.pushList(this.str2toks(x)); };
+  packageCommands({ packages: ["sbarg"], commands: { sbarg: function () { this.readArgShortRaw(); this.pushList(this.str2toks("ARG")); }, sbargb: function () { this.shortArg(); this.pushList(this.str2toks("ARG")); } } });
+  packageCommands({ packages: ["sb+plus"], commands: { sbplus: say("PLUS") } });
+  packageCommands({ packages: ["sbpkga"], commands: { sbtwo: say("A") } });
+  packageCommands({ packages: ["sbpkgb"], commands: { sbtwo: say("B") } });
+  packageCommands({ classes: [/^sbglobcls/g], commands: { sbglob: say("GLOB") } });
+  const run = (pre, body, cls = "article") => { const r = new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}); return { t: r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), p: r.problems.map((p) => p.kind + ":" + (p.name ?? "")) }; };
+  const is = (pre, body, want, what, cls) => { const r = run(pre, body, cls); check(r.t.replace(/ /g, "") === want.replace(/ /g, ""), what, [r.t.slice(0, 120), r.p]); return r; };
+  // \relax is no meaning to \providecommand or \newcommand
+  is("\\let\\sbfoo\\relax\\usepackage{sbtestpkg}", "X\\sbfoo", "XPKG", "a name let to \\relax before the package: the package's");
+  is("\\expandafter\\ifx\\csname sbfoo\\endcsname\\relax\\fi\\usepackage{sbtestpkg}", "X\\sbfoo", "XPKG", "a name \\csname made before the package: the package's");
+  const rl = is("\\let\\mine\\relax\\newcommand{\\mine}{OWN}", "X\\mine", "XOWN", "\\newcommand on a name that is \\relax defines it");
+  check(!rl.p.length, "and isn't said to be already defined", rl.p);
+  // (but not \relax itself, nor a name beginning with "end", as LaTeX has it)
+  is("\\newcommand{\\relax}{ZAP}", "Q\\relax R\\setcounter{page}{3}S", "QRS", "\\newcommand{\\relax}: refused");
+  is("\\let\\endfoo\\relax\\newcommand{\\endfoo}{ZAP}", "Q\\ifx\\endfoo\\relax REL\\else NOTREL\\fi", "QREL", "\\newcommand on an \\end... name that is \\relax: refused");
+  is("\\let\\mine\\relax\\providecommand{\\mine}{OWN}\\providecommand{\\mine}{TWO}", "X\\mine", "XOWN", "\\providecommand on a name that is \\relax defines it, once");
+  is("\\let\\xspace\\relax\\usepackage{xspace}\\newcommand{\\z}{Z\\xspace}", "Q\\z{} a", "QZ a", "\\xspace let to \\relax before the package: the package's");
+  // an unfinished argument drops the command only
+  for (const c of ["sbarg", "sbargb"]) {
+    const r = run("\\usepackage{sbarg}", "Before \\" + c + "{half\n\nNEXT");
+    check(/Before/.test(r.t) && /NEXT/.test(r.t) && !/ARG/.test(r.t) && r.p.includes("runaway:" + c), "\\" + c + "{ unfinished: said, and the text after it stays", [r.t.slice(0, 120), r.p]);
+  }
+  is("\\usepackage{sbarg}", "X\\sbarg{a}Y", "XARGY", "\\sbarg with its argument: as before");
+  // the group a package is loaded in ends its commands, not the load
+  const iff = "\\ifdefined\\sbfoo PKG\\else ABSENT\\fi";
+  is("{\\usepackage{sbtestpkg}}", iff, "ABSENT", "a package loaded in a group: its command ends with it");
+  is("{\\usepackage{sbtestpkg}}\\usepackage{sbtestpkg}", iff, "ABSENT", "and the package stays loaded: a second \\usepackage is nothing");
+  // the package's name: a macro's, with a +, after many others
+  is("\\def\\mypkg{sbtestpkg}\\usepackage{\\mypkg}", "X\\sbfoo", "XPKG", "\\usepackage{\\mypkg}: the package it names");
+  is("\\def\\mypkg{amsmath,sbtestpkg}\\usepackage{\\mypkg,sbpkga}", "X\\sbfoo\\sbtwo", "XPKGA", "a macro for some of the list");
+  is("\\usepackage{sb+plus}", "X\\sbplus", "XPLUS", "a package's name with a +");
+  is("\\usepackage{" + "amsmath,".repeat(70) + "sbtestpkg}", "X\\sbfoo", "XPKG", "after one package named 70 times");
+  is("\\usepackage{" + Array.from({ length: 70 }, (_, i) => "sbpad" + i).join() + ",sbtestpkg}", "X\\sbfoo", "XPKG", "after 70 other packages");
+  {
+    const files = new Map([["m-x.sty", "\\newcommand{\\jx}{JOB}"]]);
+    const r = new Engine({}).update("\\documentclass{article}\\usepackage{\\jobname-x}\\begin{document}X\\jx\\end{document}", { inputs: { files, resolve: (x) => (files.has(x) ? { key: x } : { why: "not found" }), jobname: "m" } });
+    check(/XJOB/.test(r.chunks.join("").replace(/<[^>]+>/g, "")) && !r.problems.some((p) => p.kind === "package"), "\\usepackage{\\jobname-x}: the file named after the document", [r.chunks, r.problems]);
+  }
+  // \newcommand of a package's command, in the preamble
+  for (const [pre, cls, name] of [["\\usepackage{sbtestpkg}", "article", "sbfoo"], ["", "sbtestcls", "sbfoo"]]) {
+    const r = is(pre + "\\newcommand{\\sbfoo}{DOC}", "X\\sbfoo", "XPKG", "\\newcommand after the " + (pre ? "package" : "class") + ", in the preamble: the first one stays", cls);
+    check(r.p.includes("redefined:" + name), "and it is said to be already defined", r.p);
+  }
+  // two packages' commands of one name; a class pattern that keeps a position
+  is("\\usepackage{sbpkga}\\let\\savetwo\\sbtwo\\let\\sbtwo\\undefined\\usepackage{sbpkgb}", "\\ifx\\savetwo\\sbtwo SAME\\else DIFF\\fi-\\savetwo-\\sbtwo", "DIFF-A-B", "\\ifx on two packages' commands of one name: different");
+  is("\\usepackage{sbpkga}\\let\\savetwo\\sbtwo", "\\ifx\\savetwo\\sbtwo SAME\\else DIFF\\fi", "SAME", "\\ifx on a command and its \\let: the same");
+  for (const n of ["first", "second"]) is("", "X\\sbglob", "XGLOB", "a class's command in the " + n + " document of one class", "sbglobcls");
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);

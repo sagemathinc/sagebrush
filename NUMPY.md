@@ -41,11 +41,12 @@ pass, and CI runs them.
   NumPy's iterator visits the array, so they agree to the last bit for a
   transposed, F-ordered, strided or reversed array too
   (`numpy-tests/test_reduce_order.py`). `mean`, `var` and `std` follow
-  NumPy's formulas. One gap remains: an operation's result (`a + 1`,
-  `astype`) is laid out in C order, where NumPy keeps an F-ordered or
-  transposed input's layout, so a reduction of such a result (a sum, a
-  mean, or `var` and `std` of it) can differ from NumPy's in the last bits;
-  `var` and `std` of the input itself agree.
+  NumPy's formulas. On ndarray inputs, `np.copy`, `np.array`, `np.asarray`
+  and `astype` keep memory order by default. Arithmetic such as `a + 1` can
+  still produce a C-ordered result where NumPy keeps an F-ordered or
+  transposed input's layout. A reduction of that result (a sum, mean, `var`
+  or `std`) can then differ from NumPy's in the last bits. `var` and `std` of
+  the input itself agree.
 - **Random:** NumPy's exact streams.
   - `np.random.seed` and `RandomState`: MT19937 with NumPy's legacy seeding,
     53-bit doubles, polar-method normals, masked-rejection integers, and
@@ -125,10 +126,19 @@ pass, and CI runs them.
   `bincount`, `digitize`, `interp`, `convolve`, `gradient`, `trapezoid`,
   `diff`, `cross`, `einsum` (without repeated indices), `tensordot`, `kron`.
 - **`linalg`:** `solve`, `inv`, `det`, `slogdet`, `qr`, `cholesky`,
-  `eigh`/`eigvalsh` (tred2/tql2), general `eig`/`eigvals` (orthes/hqr2, with
-  complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
+  `eigh`/`eigvalsh` (tred2/tql2), general `eig`/`eigvals` (LAPACK's `dgeev`,
+  ported: the eigenvalues come in NumPy's order, see below), `svd` (Golub–Kahan–Reinsch),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
+  - `eig` and `eigvals` of a real matrix, and so `roots`, are a port of LAPACK's `dgeev`, which stores each
+    eigenvalue where it deflates, so they come in NumPy's order. Its vector norms are rounded as NumPy's OpenBLAS rounds
+    them on x86-64 (in 80-bit registers), since a last bit can decide which eigenvalue deflates first. For the same reason
+    the order of a larger matrix's eigenvalues depends on the BLAS, in NumPy too: on 1,075 test matrices the order was
+    NumPy's (Haswell kernels) for all up to 12×12, 93% at 40×40 and 83% at 75×75. NumPy with its Nehalem kernels agrees
+    with its Haswell ones as often (93% and 83%), and with neither is the order kept from about 200×200.
+  - `dgeev` scales a matrix of very large entries down and loses small ones beside them. An eigenvalue that is a diagonal
+    entry (its row or column is zero beside it, or permutations make it so) is that entry in `eig` and `eigvals` here:
+    `eigvals(diag([1e300, 1e-300]))` is `[1e300, 1e-300]`, where NumPy gives `[1e300, 0]`.
   - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
     rank-deficient matrix's smallest singular value is computed as a rounding
     residue near eps·max(s), which side of the cutoff it lands on depends on
@@ -181,6 +191,11 @@ pass, and CI runs them.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
+- **`.flat`** reads and writes the array in C order, including through
+  transposed and strided views. Comparisons use all current elements in
+  that order without advancing the iterator, so `a.flat[a.flat != 2] = 0`
+  updates the matching elements. For a non-C-contiguous array, `np.asarray`
+  of the iterator makes a read-only copy and `flat.copy()` a writable one.
 
 **Not yet:**
 - object and structured arrays (string arrays, dtype `<Un`, support creation,
@@ -195,9 +210,7 @@ pass, and CI runs them.
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
-  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8).
 
 ## Speed
 
@@ -240,14 +253,15 @@ Dense linear algebra, the FFT, `exp`, `log`, `sin`, `cos`, sorting and random
 number generation run in Rust
 ([kernels/src](kernels/src)). They are compiled for
 `wasm32-unknown-unknown` with `simd128`, `no_std` and without wasm-bindgen,
-to a 74 KB module:
+to a 109 KB module:
 
 - `dgemm`: matmul, register-blocked 4×4 with `f64x2`;
 - `dgetrf`/`dgetrs`: LU with partial pivoting (`det`, `slogdet`, `solve`,
   `inv`);
 - `dgeqr`: Householder QR (`qr`, and tall matrices before the SVD);
 - `dsyev`: tred2 + tql2 (`eigh`, `eigvalsh`);
-- `dgeev`: orthes + hqr2 (`eig`, `eigvals`, `roots`);
+- `dgeev`: LAPACK's (`eig`, `eigvals`, `roots`), in `kernels/geev`, a 39 KB module of its own
+  (`lib/numpy/_geev_wasm.py`), loaded at the first call for 4 rows or more;
 - `dgesvd`: Golub–Kahan–Reinsch (`svd`, `pinv`, `lstsq`, `matrix_rank`,
   `polyfit`);
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,
@@ -317,7 +331,7 @@ into the same cache sets, which made the FFT slower than JavaScript.
 
 `scripts/build-kernels.mjs` embeds the module as base64 in
 `src/runtime/kernels_wasm.ts`, which is committed, so building sagebrush
-does not need Rust. `src/runtime/kernels.ts` compiles it synchronously on
+does not need Rust (`kernels/geev` in `lib/numpy/_geev_wasm.py`). `src/runtime/kernels.ts` compiles it synchronously on
 first use and copies operands into its linear memory. Copying is O(n²)
 against O(n³) work.
 

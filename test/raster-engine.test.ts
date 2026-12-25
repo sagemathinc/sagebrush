@@ -117,10 +117,11 @@ test("the heap's page bound: memory.size never passes the pages it had at rs_beg
 test("an allocation that can't fail cleanly traps, with the refused growth recorded for the host", () => {
   // 2,000,000 dashes' path (tens of MB, in tiny-skia's PathBuilder, which
   // allocates infallibly) on an instance allowed 8 pages: a trap, and the
-  // record says what was asked for
+  // record says what was asked for (the line is near the picture: of one
+  // that goes far away only the dashes around the picture are made)
   const e = fresh();
   e.rs_begin(8);
-  const svg = picture(10, 10, `<line x1="0" y1="5" x2="2000000" y2="5" stroke="black" stroke-dasharray="0.5 0.5"/>`);
+  const svg = picture(10, 10, `<line x1="0" y1="5" x2="80000" y2="5" stroke="black" stroke-dasharray="0.02 0.02"/>`);
   assert.throws(() => render(e, svg), WebAssembly.RuntimeError);
   const f = refusal(e);
   assert.ok(f.need > 0 && f.size + f.need > f.limit, JSON.stringify(f));

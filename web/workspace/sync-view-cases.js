@@ -174,7 +174,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   const echoes = log.filter((o) => o.device === w.device && recs.some((r) => r.dseq === o.dseq && r.op.op === o.op && r.op.path === o.path)).map((o) => ({ dseq: o.dseq, seq: o.seq }));
   await W.stageEchoes(w, ns, p, echoes);
   await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
-  await W.logDone(w, ns);
+  await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
   while (!(await W.captureStep(w, ns)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
   const d = await W.rebuildDone(w, ns);
@@ -681,6 +681,25 @@ async function writeBasesMore() {
     await t.drain();
     await t.up();
     await is(t, first === "create" ? `/f.txt=X /n.txt=${last}` : `/f.txt=${last}`, `a ${first} of Z1 undecided through a rebuild, ${last} made from it: no copy`);
+  }
+
+  // (#22868: a first sync of a file in Trash here, with other bytes there: never brought out for them)
+  for (const there of [true, false]) {
+    t = await start();
+    const { w } = t;
+    await w.write("/f.txt", "Z");
+    await w.remove("/f.txt");
+    const ns = "b".repeat(32) + ":1:" + w.device, ob = new W.Outbox(w, await W.switchTo(w, ns));
+    await W.captureAdoption(w, ns);
+    const page = [t.op({ op: "adopt", path: "/f.txt", kind: "file", fid: t.fid, sha256: await H("Y"), size: 1 })];
+    if (there) page.push(t.op({ op: "remove", path: "/f.txt", to: "/Trash/f.txt", kind: "file", fid: t.fid }));
+    await W.applyConfirmed(w, ns, page);
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    const recs = await ob.records(), ops = recs.map((r) => t.echo(r));
+    await ob.confirmed(recs.map((r) => r.dseq));
+    await W.applyConfirmed(w, ns, ops);
+    const e = (await w.list("/Trash")).find((x) => x.fid === t.fid);
+    await is(t, "", `a first sync, Z in Trash here, Y ${there ? "in Trash" : "in its folder"} there: Y, in Trash, no copy`, sh[e?.sha256] === "Y");
   }
 
   // (the review's second round)

@@ -101,6 +101,11 @@ class StringDtype(object):
 STR = StringDtype(na_value=float("nan"))
 
 
+def unzero(v):
+    """A 0-d array (a[0, ...] of one) as its NumPy scalar; anything else as it is"""
+    return v[()] if isinstance(v, np.ndarray) and v.ndim == 0 else v
+
+
 def _string_dtype():
     """The str dtype, as a pickled StringDtype loads."""
     return STR

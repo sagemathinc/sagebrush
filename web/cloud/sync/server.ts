@@ -48,11 +48,14 @@ import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
-import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
+import { joinOn, type CliEnv } from "./cli-on.ts";
+import type { SyncAccount as CloudAccount } from "./account.ts";
+import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
-import type { SyncVolume } from "./volume.ts";
+import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -62,9 +65,7 @@ declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> 
   constructor(length: number);
 }
 
-export type Env = SyncEnv & ShareEnv & {
-  /** cloud volumes, where they are bound (DEV) */
-  SYNC_VOLUME?: Namespace<SyncVolume>;
+export type Env = SyncEnv & ShareEnv & CliEnv & {
   /** a test seam: this account id's enable stops after its registration, as if its answer were held (CORR-A62-1) */
   SYNC_TEST_HOLD_ENABLE?: string;
   /** a test seam: registering this account id in D1 fails, as an outage would (CORR-00F-1) */
@@ -281,10 +282,10 @@ onAccountPurge(syncAccountPurge);
 /** Whether a deleted account still has cloud volumes (web/cloud/sync/volume.ts), each of which waits for the last upload
  *  that could still land.  It has them deleted, so it is for an account's deletion only. */
 export const volumesLeft = async (shareEnv: ShareEnv, account: string): Promise<boolean> => {
-  const env = shareEnv as unknown as Env;
-  if (!env.SYNC_VOLUME) return false;
+  const { SYNC_VOLUME } = shareEnv as unknown as VolumeEnv;
+  if (!SYNC_VOLUME) return false;
   const owner = await accountHash(account);
-  return (await env.SYNC_VOLUME.get(env.SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
+  return (await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
 };
 onAccountPurgeWaits(volumesLeft);
 
@@ -481,7 +482,10 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers }), (v) => json(v, 201));
+      // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
+      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
@@ -494,6 +498,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
+      // (where cloud volumes are off there are none to keep keys for)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
       if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
@@ -504,7 +511,35 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
-      return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+      // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
+      // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
+      const own = await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
+      if ("error" in own) return own.error.status === 410 ? gone() : err(404, "missing", { message: "no such volume" });
+      const put = await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b });
+      // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
+      if ("error" in put && put.error.detail?.reason === "deleted") return gone();
+      return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
+    }
+    // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
+    // sign-in was confirmed recently; cancelled from any of the person's sessions
+    if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
+      // (whether it is offered here at all, and the account a code is for: the page checks that it is its own)
+      if (joinOn(env) && m === "GET" && p === "/api/sync/v1/e2e/enroll-cli") return json({ account: who.id });
+      const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
+      if (!joinOn(env) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
+      const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
+      if (cancel) return answer(await codes.cliCancel({ account: who.id, bind, session: cancel[1] }), json);
+      if (!freshCovers(who.reauthMs)) return freshRefusal();
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const text = await readBounded(req, 1 << 10);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 10 });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["session", "access_hash"], "code");
+      } catch {
+        return err(400, "invalid", { message: "send {session, access_hash}" });
+      }
+      return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
     }
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);

@@ -16,6 +16,8 @@ import { uiNext } from "./ui-flag";
 let findBar: FindBar | null = null;
 let chatsSearch: ChatsSearch | null = null;
 let reader: ReturnType<typeof mountReader> | null = null;
+/** In the Turns view, the turn holding an entry opened, so the page draws it; false: it was, or that view is off. */
+export const revealEntry = (entry: string): boolean => reader?.reveal(entry) ?? false;
 
 // (a task's view over the chat (delegate-ui.ts): neither the find bar nor the Turns view is the chat's then)
 const taskShown = () => document.body.classList.contains("task-shown");

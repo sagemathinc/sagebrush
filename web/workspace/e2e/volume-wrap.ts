@@ -8,7 +8,7 @@
 //     ended still has its keys, and with the server could plant a key of their own;
 //   - a wrap that isn't the one encoding, doesn't open for exactly this row, or holds another key than its commitment's.
 // Each is a VolumeKeyError with its own `why`. None of them ever means "this volume is empty".
-import { VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_GENERATION, SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./volume-key.mjs";
+import { EPOCH_ID, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_GENERATION, SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./volume-key.mjs";
 import { b64, sha256b64, unb64 } from "./core/sealed-prims.mjs";
 import { fleetCore } from "../fleet/install.ts";
 import { mintedEpoch, type EpochKeys } from "./keys.ts";
@@ -52,6 +52,7 @@ function place(keys: EpochKeys, vid: string): { account: string; epoch: number }
   // (the bundle as deriveEpochKeys made it: a copy naming another account or epoch is refused there)
   const m = mintedEpoch(keys);
   if (typeof vid !== "string" || !VOLUME_ID.test(vid)) no("bad_input", "a volume id is 26 lowercase base32 characters");
+  if (!EPOCH_ID.test(String(m.n))) no("bad_input", "an epoch of at most 15 digits, as the server takes them");
   return { account: m.account, epoch: m.n };
 }
 
@@ -69,9 +70,16 @@ export async function volumeKeyPut(p: {
 }): Promise<{ key_gen: number; recipient_kind: "account-epoch"; recipient_id: string; alg: number; sealed: string; commitment: string; signer: string; sig: string }> {
   const { account, epoch } = place(p.keys, p.vid);
   if (!(p.mk instanceof Uint8Array) || p.mk.length !== VOLUME_KEY) no("bad_input", `a volume key is ${VOLUME_KEY} bytes`);
-  const commitment = await volumeKeyCommitment(account, p.vid, p.mk);
-  await sameAsFirst(p.seen, p.vid, commitment);
-  const sealed = await wrapKey(p.keys.wrap, volumeKeyContext(account, p.vid, epoch), p.mk);
+  // (one copy, taken before anything is awaited, for the commitment and the wrap both: a caller that clears or reuses
+  // its buffer meanwhile would have them made of different keys, and a stored row is never replaced. Not slice(): a Node
+  // Buffer's shares its memory)
+  const mk = new Uint8Array(p.mk);
+  let commitment: string, sealed: Uint8Array;
+  try {
+    commitment = await volumeKeyCommitment(account, p.vid, mk);
+    await sameAsFirst(p.seen, p.vid, commitment);
+    sealed = await wrapKey(p.keys.wrap, volumeKeyContext(account, p.vid, epoch), mk);
+  } finally { mk.fill(0); }
   const row = { key_gen: VOLUME_KEY_GENERATION, recipient_kind: "account-epoch" as const, recipient_id: String(epoch), alg: VOLUME_KEY_ALG, commitment, signer: p.signer.id };
   const msg = await volumeKeyPutMessage({ account, chainGeneration: p.chainGeneration, vid: p.vid, keyGen: row.key_gen, recipientKind: row.recipient_kind, recipientId: row.recipient_id, alg: row.alg, sealed, commitment, signer: row.signer });
   return { ...row, sealed: b64(sealed), sig: b64(await p.signer.sign(msg)) };
@@ -95,6 +103,14 @@ export async function storeVolumeKey(p: Parameters<typeof volumeKeyPut>[0] & { s
   return openVolumeKey({ keys: p.keys, currentEpoch: p.keys.n, vid: p.vid, rows: await p.server.rows(p.vid), seen: p.seen });
 }
 
+/** A row's wrap, in the one format there is. */
+function sealedOf(r: VolumeKeyRow): Uint8Array {
+  let sealed: Uint8Array;
+  try { sealed = unb64(r.sealed); } catch { return no("unknown_format", "a sealed volume key is base64url"); }
+  if (r.alg !== VOLUME_KEY_ALG || sealed.length !== SEALED_VOLUME_KEY || sealed[0] !== VOLUME_KEY_ALG) no("unknown_format", "This volume's key is in a format this app doesn't open.");
+  return sealed;
+}
+
 /**
  * The volume's key, from the server's rows for it, opened with one epoch's keys. `currentEpoch` is the verified key
  * chain's. `no_row_for_epoch`: the volume isn't sealed for this epoch (yet); a device that has opened the volume before
@@ -109,14 +125,14 @@ export async function openVolumeKey(p: { keys: EpochKeys; currentEpoch: number; 
     if (r.key_gen !== VOLUME_KEY_GENERATION) no("other_generation", `The server has key generation ${r.key_gen} for this volume, which no signed record names.`);
     if (r.commitment !== p.rows[0].commitment) no("other_commitment", "The server has two different keys for this volume.");
     await sameAsFirst(p.seen, p.vid, r.commitment);
+    // (the format of a row for another kind of recipient isn't this device's to judge: it never opens one)
+    if (r.recipient_kind === "account-epoch") sealedOf(r);
   }
   if (epoch < p.currentEpoch && await p.seen.get(p.vid) === null)
     no("older_epoch_unseen", "This volume isn't sealed for the current epoch yet. A device that has opened it before must do that.");
   const row = p.rows.find((r) => r.recipient_kind === "account-epoch" && r.recipient_id === String(epoch));
   if (!row) return no("no_row_for_epoch", `This volume's key isn't sealed for epoch ${epoch}.`);
-  let sealed: Uint8Array;
-  try { sealed = unb64(row.sealed); } catch { return no("unknown_format", "a sealed volume key is base64url"); }
-  if (row.alg !== VOLUME_KEY_ALG || sealed.length !== SEALED_VOLUME_KEY || sealed[0] !== VOLUME_KEY_ALG) no("unknown_format", "This volume's key is in a format this app doesn't open.");
+  const sealed = sealedOf(row);
   let mk: Uint8Array;
   try { mk = await unwrapKey(p.keys.wrap, volumeKeyContext(account, p.vid, epoch), sealed); }
   catch { return no("wont_open", "This volume's stored key doesn't open for this volume and epoch."); }

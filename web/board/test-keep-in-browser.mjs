@@ -9,9 +9,9 @@ const stored = new Map();
 globalThis.indexedDB = {
   open() {
     opens++;
-    const r = {};
+    const r = new EventTarget(), fire = (type, e) => { r.dispatchEvent(new Event(type)); r[`on${type}`]?.(e); };
     setTimeout(() => {
-      if (mode === "noStore") { r.error = new Error("no store"); r.onerror?.(); return; }
+      if (mode === "noStore") { r.error = new Error("no store"); fire("error"); return; }
       r.result = {
         createObjectStore() {},
         close() {},
@@ -31,8 +31,8 @@ globalThis.indexedDB = {
           return t;
         },
       };
-      r.onupgradeneeded?.({ oldVersion: 0 });
-      r.onsuccess?.();
+      fire("upgradeneeded", { oldVersion: 0 });
+      fire("success");
     });
     return r;
   },

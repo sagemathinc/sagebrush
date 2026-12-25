@@ -81,8 +81,8 @@ try {
       cells: [{ id: "c1", cell_type: "code", source: "print(6 * 7)", metadata: {}, outputs: [], execution_count: null }] });
     const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
     globalThis.__SAGEBRUSH_TEST_COCALC__ = {
-      fetch: async () => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
-        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
+      fetch: async (_url, init) => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
+        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: JSON.parse(init?.body ?? "{}").code === "SECOND" ? "two.ipynb" : "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
       connect: () => ({ close() {}, versions: async (ps) => ps.map((path) => ({ path, ...version })), read: async () => ({ bytes, version, sha256: "s1" }), list: async () => ({ entries: [] }) }),
     };
   })();` });
@@ -93,6 +93,14 @@ try {
   ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
   ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
   ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
+
+  // (#6243: a second landing link in this same tab: only the fragment changes, and the page opens that link too. The hub
+  //  here names the notebook by the code it is given)
+  at = "a second landing link in the same tab";
+  await ev(`(globalThis.__firstPage = true, location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, path: sagebrush.notebook?.store?.path, hash: location.hash.length })");
+  ok((await ev("location.hash")) === "", "a second landing link pasted into the open tab opens its notebook, its fragment gone (#6243)");
 
   at = "running Python";
   // (#6276: the cell's text locked while the entry can't write, and the cell run by its own Run button, a real hover and
@@ -105,6 +113,23 @@ try {
   await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true && runAt.w > 0 && runShown, `Python runs under the entry's headers, by the cell's Run button, its text locked here (#6276: ${JSON.stringify({ readOnlyAtRun, runAt, runShown })})`);
+
+  // (#6243: after that run, whose output isn't saved, a link asks before it is opened; stayed, the page is as it was)
+  at = "a landing link after a run";
+  let staying = true;
+  const asks = [], onAsk = (m) => { if (m.method === "Page.javascriptDialogOpening") { asks.push(m.params.type === "confirm" ? m.params.message : m.params.type); void send("Page.handleJavaScriptDialog", { accept: staying === false }); } };
+  await send("Page.enable"); events.push(onAsk);
+  await ev(`(location.hash = "#code=THIRD&project=6a1d2c3b-0000-4000-8000-000000000001&path=three.ipynb", true)`);
+  await until("location.hash === ''", 30000);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("sagebrush.notebook.store.path === 'two.ipynb' && sagebrush.notebook.cells()[0].out.textContent.trim()")) === "42", `after a run, a landing link asks first; stayed, the notebook and its output are kept (${JSON.stringify(asks)})`);
+  // (accepted, with work the browser itself would ask about: it is opened, and nothing asked twice)
+  at = "a landing link accepted after a run";
+  staying = false; asks.length = 0;
+  await ev(`(globalThis.__firstPage = true, addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, hash: location.hash.length })");
+  events.splice(events.indexOf(onAsk), 1);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("location.hash")) === "", `accepted, the link is opened, asked once (${JSON.stringify(asks)})`);
 
   at = "the service worker's copy";
   // Install caches the shell and activate claims this page. Reloading while

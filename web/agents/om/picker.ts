@@ -100,7 +100,7 @@ function style() {
   .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
   .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
   .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
-  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
+  .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
   .lp-opt.om-open-opt .om-on-pi { font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   ` }));
 }

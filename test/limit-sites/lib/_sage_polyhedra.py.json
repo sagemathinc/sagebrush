@@ -1,0 +1,7 @@
+{
+ "lib/_sage_polyhedra.py :: Polyhedron_._same_space :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op,) + pair)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for polyhedra in spaces of different dimensions, Sage's coercion message; refuses nothing for size"
+ }
+}

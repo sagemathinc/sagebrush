@@ -63,6 +63,40 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   ok(files.length >= 5 && stray.length === 0, `L-2: every label a module of e2e/ spells (${files.length} files, subdirectories too; ${spelled.length} spelled) is one of LABELS`, stray);
 }
 
+// ---- N: in Node, where bytes are mostly Buffers. A Buffer is a Uint8Array whose slice() shares its memory, so a copy made
+// with it is none: what a call clears when it is done would be the caller's own bytes
+{
+  const hx = (b) => Buffer.from(b).toString("hex"), J = JSON.stringify;
+  const e2e = await import(join(e2eDir, "index.ts")), { sealFile, openFile } = await import(join(e2eDir, "blob-wire.ts"));
+  const want = Buffer.from("the bytes a caller read from a file, and still needs"), sum = createHash("sha256").update(want).digest();
+  // (a Buffer of its own, and one that is part of a larger one, as small reads are)
+  const own = (b) => Buffer.from(Uint8Array.from(b).buffer), part = (b) => { const all = Buffer.alloc(b.length + 16, 0xee); all.set(b, 8); return all.subarray(8, 8 + b.length); };
+  const k = await e2e.deriveEpochKeys(Uint8Array.from(S), "acct-1", 7), cek = await e2e.importCek(Uint8Array.from(CEK));
+  const L = { maxPlaintext: MiB, maxCompressed: MiB, maxRatio: 10 }, h = { ...IDX_H, plaintextLength: want.length, compressedLength: want.length };
+  const store = e2e.pinnedCodec("store.1"), opens = async (f) => { try { return want.equals(await f()); } catch (e) { return String(e?.code ?? e); } };
+  const plainBlob = await e2e.sealBlob(k, Uint8Array.from(sum), Uint8Array.from(want), "store.1"), kf = await e2e.fileKey(k.blobKey, Uint8Array.from(sum), "store.1");
+  for (const [what, of] of [["a Buffer", own], ["part of a larger Buffer", part]]) {
+    // (each with bytes of its own: whether they are left as they were, and what the sealed thing opens to)
+    const left = {}, opened = {};
+    const one = async (n, seal, open) => { const b = of(want), d = of(sum), r = await seal(b, d); left[n] = b.equals(want) && d.equals(sum); opened[n] = await opens(() => open(r)); return r; };
+    await one("object", (b) => e2e.sealObject(cek, h, b), (o) => e2e.openObject(cek, h, o, store.inflate, L));
+    const r = await one("blob", (b, d) => e2e.sealBlob(k, d, b, "store.1"), (x) => e2e.openBlob(kf, x.header, x.chunks, store.inflate, L));
+    await one("file", (b, d) => sealFile(k, d, b), (f) => openFile(k, Uint8Array.from(sum), f.address, f.body, L));
+    ok(J(left) === J({ object: true, blob: true, file: true }), `N-1: ${what} sealed (an object, a blob, a file): the caller's bytes and digest are left as they were`, left);
+    ok(J(opened) === J({ object: true, blob: true, file: true }) && J(r.chunks.map(hx)) === J(plainBlob.chunks.map(hx)), "N-1: and what is sealed opens, a blob's chunks the same as a Uint8Array's", opened);
+    // (cleared by the caller as soon as the call is made)
+    const early = async (seal) => { const x = of(want), y = of(sum), doing = seal(x, y); x.fill(0); y.fill(0); return doing; };
+    const got = [await opens(async () => e2e.openObject(cek, h, await early((x) => e2e.sealObject(cek, h, x)), store.inflate, L)), await opens(async () => { const e = await early((x, y) => e2e.sealBlob(k, y, x, "store.1")); return e2e.openBlob(kf, e.header, e.chunks, store.inflate, L); })];
+    ok(J(got) === J([true, true]), `N-2: ${what} cleared by its caller while it is sealed: the bytes as given are sealed`, got);
+    // (what a codec hands back is a buffer of its own)
+    const x = of(want), out = [store.deflate(x), store.inflate(x, MiB)]; x.fill(0);
+    ok(out.every((y) => want.equals(y)), `N-3: store.1, given ${what}, gives a new buffer both ways`);
+  }
+  // (an inflate that hands back a view of the buffer it was given, as a Buffer: copied before that buffer is cleared)
+  const view = (c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength);
+  ok((await opens(async () => e2e.openObject(cek, h, await e2e.sealObject(cek, h, Uint8Array.from(want)), view, L))) === true && (await opens(() => e2e.openBlob(kf, plainBlob.header, plainBlob.chunks, view, L))) === true, "N-4: an inflate that gives back a Buffer over its input: the opened bytes aren't cleared with it");
+}
+
 // ---- the page: e2e/ and @hpke/core, bundled for Chromium
 const dir = mkdtempSync(join(tmpdir(), "sb-e2e-"));
 const entry = join(dir, "entry.ts");

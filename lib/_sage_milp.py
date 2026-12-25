@@ -552,6 +552,10 @@ def _keystr(k):
 
 # ------------------------------------------------------------------ programs
 
+# (Sage's solvers' names, in lower case: one solver of our own answers to all)
+_SOLVERS = {"glpk", "glpk/exact", "coin", "cplex", "cvxopt", "cvxpy", "gurobi", "highs", "ppl", "interactivelp"}
+
+
 class MixedIntegerLinearProgram:
     """A (mixed integer) linear program.
 
@@ -579,6 +583,9 @@ class MixedIntegerLinearProgram:
 
     def __init__(self, solver=None, maximization=True, constraint_generation=False, check_redundant=False, base_ring=None):
         self._max = bool(maximization)
+        if solver is not None and not callable(solver) and str(solver).lower() not in _SOLVERS:
+            raise ValueError("'solver' should be set to 'GLPK', 'GLPK/exact', 'Coin', 'CPLEX', 'CVXOPT', 'CVXPY', 'Gurobi', 'HiGHS', "
+                             "'PPL', 'InteractiveLP', None, or a callable, not %r" % (solver,))
         if solver is None:
             sa = _sa()
             if base_ring is None or base_ring is sa.RDF:

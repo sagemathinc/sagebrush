@@ -124,7 +124,7 @@ def triangular(I, algorithm):
                 return -1 if S._dom._is_negative((f - g)._leading()[1]) else 1
         return 0
 
-    out.sort(key=cmp_to_key(compare) if S._base is _sa().QQ else None)
+    out.sort(key=cmp_to_key(compare) if S._base is _sa().QQ else lambda row: [_leading_first(f) for f in row])
     if algorithm == "singular:triangLfak":
         out = [row for i, row in enumerate(out) if not i or out[i-1] != row]
     return [S.ideal(row) for row in out]
@@ -179,7 +179,7 @@ def transformed(I, algorithm, other_ring):
             fixed.append(f)
         else:
             moved.append(f)
-    return PolynomialSequence(R, sorted(fixed, reverse=True) + sorted(moved))
+    return PolynomialSequence(R, sorted(fixed, key=_leading_first, reverse=True) + sorted(moved, key=_leading_first))
 
 
 def _component(I):
@@ -236,8 +236,14 @@ def _monomial_components(R, G):
 def _factors(f):
     """Coprime primary powers, with coordinate factors last."""
     factors = list(f.factor())
-    return (sorted((t for t in factors if not t[0].is_term()), reverse=True)
-            + sorted(t for t in factors if t[0].is_term()))
+    key = lambda t: (_leading_first(t[0]), t[1])
+    return (sorted((t for t in factors if not t[0].is_term()), key=key, reverse=True)
+            + sorted((t for t in factors if t[0].is_term()), key=key))
+
+
+def _leading_first(f):
+    """A sort key: the monomials from the leading one, each before its coefficient (not the order f < g)."""
+    return f._cmp_key()
 
 
 def _projection(I, f):

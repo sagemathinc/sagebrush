@@ -26,7 +26,7 @@
 //
 // The prototype's host items (a sensor's wake, a scheduled prompt, a proposal, another agent's message, a fresh run, a
 // memory request, a sign-in) come with the host lanes, as their fields come into events.ts.
-import type { Thread, Turn, UserEntry } from "./events";
+import { TURN_PRIORITIES, TURN_SUBJECT_MAX, type Thread, type Turn, type TurnMeta, type TurnPriority, type UserEntry } from "./events";
 
 export type Entry = UserEntry | Turn;
 export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
@@ -50,18 +50,14 @@ export const READER_LIMITS = { opened: 1000, unread: 1000, starred: 1000 };
  *  is never read by the watermark alone (those are read by their stamp). */
 export const WATERMARK_SLACK = 10_000;
 
-/** What an agent may say of its turn (its turn_meta tool): a subject, one line of plain text; a priority, high (it
- *  needs the person), normal or low (for the record). Read from a turn's `meta` where an agent set one, checked here:
- *  a thread kept from before may hold anything. */
-export type TurnPriority = "high" | "normal" | "low";
-export type TurnMeta = { subject?: string; priority?: TurnPriority };
-export const TURN_PRIORITIES: readonly TurnPriority[] = ["high", "normal", "low"];
-const SUBJECT_MAX = 120;
+/** What an agent said of its turn (its turn_meta tool; the types are events.ts's): a subject, one line of plain text; a
+ *  priority, high (it needs the person), normal or low (for the record). Read from a turn's `meta` where an agent set
+ *  one, checked here: a thread kept from before may hold anything. */
 function metaOf(t: Turn): TurnMeta | undefined {
   const m = (t as Turn & { meta?: unknown }).meta as { subject?: unknown; priority?: unknown } | undefined;
   if (!m || typeof m !== "object") return undefined;
   const out: TurnMeta = {};
-  if (typeof m.subject === "string" && m.subject.trim()) out.subject = Array.from(m.subject.replace(/\s+/g, " ").trim()).slice(0, SUBJECT_MAX).join("");
+  if (typeof m.subject === "string" && m.subject.trim()) out.subject = Array.from(m.subject.replace(/\s+/g, " ").trim()).slice(0, TURN_SUBJECT_MAX).join("");
   if (typeof m.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(m.priority)) out.priority = m.priority as TurnPriority;
   return out;
 }
@@ -95,7 +91,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   const of = new Map<string, ReaderItem>(); // a turn's item, by turn id
   const steerTurn = new Map<string, string>(); // a steer drawn inside a turn: its turn id
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steerTurn.set(p.id, e.turn_id);
-  // (the messages a turn says it answers: no other turn takes them. One that isn't in this chat: as if it said none)
+  // (the messages a turn says it answers: no other turn takes them. A turn that says none (""), or one that isn't in
+  //  this chat, is by itself; only one kept from before turns said it goes with the oldest message waiting)
   const users = new Set<string>(), answered = new Set<string>();
   for (const e of thread.entries) if (e.kind === "user") users.add(e.id);
   for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(e.answers)) answered.add(e.answers);
@@ -115,7 +112,7 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   };
   for (const e of thread.entries) {
     if (e.kind === "turn") {
-      const it = (e.answers && users.has(e.answers) ? byMessage.get(e.answers) : takeWaiting()) ?? add(e);
+      const it = (e.answers === undefined ? takeWaiting() : byMessage.get(e.answers)) ?? add(e);
       if (it.entries[0] !== e) it.entries.push(e);
       it.turns.push(e);
       of.set(e.turn_id, it);
@@ -133,7 +130,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
     const it = add(e);
     it.start = e;
     byMessage.set(e.id, it);
-    if (!noTurn(e) && !answered.has(e.id)) waiting.push(it);
+    // (one marked not sent waits for the person, not for a turn)
+    if (!noTurn(e) && !e.unsent && !answered.has(e.id)) waiting.push(it);
   }
   for (const it of items) {
     let last = 0, time = Infinity, n = 0, lastKey = it.id;
@@ -216,9 +214,10 @@ export function replyText(it: ReaderItem): string {
 /** A one-line summary of the reply: its first sentence. */
 export const replyLine = (it: ReaderItem) => firstSentence(replyText(it));
 
-export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "message";
+export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "unsent" | "message";
 export function itemState(it: ReaderItem): ItemState {
   const t = it.turns.at(-1);
+  if (!t && it.start?.unsent) return "unsent";
   if (!t) return it.start && !noTurn(it.start) ? "waiting" : "message";
   if (!t.outcome) return t.away ? "away" : "running";
   if (t.outcome === "error" || t.error) return "error";

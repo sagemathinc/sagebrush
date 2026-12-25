@@ -1,0 +1,94 @@
+title=7 [{'text': '7'}, None, '7']
+title=2024 [{'text': '2024'}, None, '2024']
+title=2.5 [{'text': '2.5'}, None, '2.5']
+title=0 [None, {'t': 60}, None]
+title=0.0 [None, {'t': 60}, None]
+title='' [None, {'t': 60}, None]
+title=None [None, {'t': 60}, None]
+title='a' [{'text': 'a'}, None, 'a']
+title=True [{'text': 'True'}, None, 'True']
+title=False [None, {'t': 60}, None]
+title=nan [{'text': 'nan'}, None, 'nan']
+title=inf [{'text': 'inf'}, None, 'inf']
+title=1e+20 [{'text': '1e+20'}, None, '1e+20']
+title=-3 [{'text': '-3'}, None, '-3']
+title=1000000000000000000000000000000 [{'text': '1000000000000000000000000000000'}, None, '1000000000000000000000000000000']
+title=np.float64(2.5) [{'text': '2.5'}, None, '2.5']
+title=np.int64(7) ValueError: Invalid value of type 'numpy.int64' received for the 'text' property of layout.title Received value: np.int64(7) The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=np.float32(2.5) ValueError: Invalid value of type 'numpy.float32' received for the 'text' property of layout.title Received value: np.float32(2.5) The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=Decimal('1.5') ValueError: Invalid value of type 'decimal.Decimal' received for the 'text' property of layout.title Received value: Decimal('1.5') The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=1j ValueError: Invalid value of type 'builtins.complex' received for the 'text' property of layout.title Received value: 1j The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=b'x' ValueError: Invalid value of type 'builtins.bytes' received for the 'text' property of layout.title Received value: b'x' The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=[1] ValueError: Invalid value of type 'builtins.list' received for the 'text' property of layout.title Received value: [1] The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title=(1,) ValueError: Invalid value of type 'builtins.tuple' received for the 'text' property of layout.title Received value: (1,) The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title={'text': 'a'} ValueError: Invalid value of type 'builtins.dict' received for the 'text' property of layout.title Received value: {'text': 'a'} The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+title={} [None, {'t': 60}, None]
+title=[] [None, {'t': 60}, None]
+{'text': '7'}
+update_layout(title=7) [{'text': '7'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title=2.5) [{'text': '2.5'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title=True) [{'text': 'True'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title=np.float64(2.5)) [{'text': '2.5'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'title' property of layout Received value: np.int64(7) The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(title=[1]) ValueError: Invalid value of type 'builtins.list' received for the 'title' property of layout Received value: [1] The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(title_text=7) [{'text': '7'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title_text=2.5) [{'text': '2.5'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title_text=True) [{'text': 'True'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title_text=np.float64(2.5)) [{'text': '2.5'}, None, {'text': 'x'}, {'text': 'z'}]
+update_layout(title_text=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'text' property of layout.title Received value: np.int64(7) The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+update_layout(title_text=[1]) ValueError: Invalid value of type 'builtins.list' received for the 'text' property of layout.title Received value: [1] The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+update_layout(legend_title=7) [None, {'text': '7'}, {'text': 'x'}, {'text': 'z'}]
+update_layout(legend_title=2.5) [None, {'text': '2.5'}, {'text': 'x'}, {'text': 'z'}]
+update_layout(legend_title=True) [None, {'text': 'True'}, {'text': 'x'}, {'text': 'z'}]
+update_layout(legend_title=np.float64(2.5)) [None, {'text': '2.5'}, {'text': 'x'}, {'text': 'z'}]
+update_layout(legend_title=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'title' property of layout.legend Received value: np.int64(7) The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.legend.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(legend_title=[1]) ValueError: Invalid value of type 'builtins.list' received for the 'title' property of layout.legend Received value: [1] The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.legend.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(scene_xaxis_title=7) [None, None, {'text': '7'}, {'text': 'z'}]
+update_layout(scene_xaxis_title=2.5) [None, None, {'text': '2.5'}, {'text': 'z'}]
+update_layout(scene_xaxis_title=True) [None, None, {'text': 'True'}, {'text': 'z'}]
+update_layout(scene_xaxis_title=np.float64(2.5)) [None, None, {'text': '2.5'}, {'text': 'z'}]
+update_layout(scene_xaxis_title=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'title' property of layout.scene.xaxis Received value: np.int64(7) The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.scene.xaxis.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(scene_xaxis_title=[1]) ValueError: Invalid value of type 'builtins.list' received for the 'title' property of layout.scene.xaxis Received value: [1] The 'title' property is an instance of Title that may be specified as: - An instance of :class:`plotly.graph_objs.layout.scene.xaxis.Title` - A dict of string/value properties that will be passed to the Title constructor
+update_layout(scene_zaxis_title_text=7) [None, None, {'text': 'x'}, {'text': '7'}]
+update_layout(scene_zaxis_title_text=2.5) [None, None, {'text': 'x'}, {'text': '2.5'}]
+update_layout(scene_zaxis_title_text=True) [None, None, {'text': 'x'}, {'text': 'True'}]
+update_layout(scene_zaxis_title_text=np.float64(2.5)) [None, None, {'text': 'x'}, {'text': '2.5'}]
+update_layout(scene_zaxis_title_text=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'text' property of layout.scene.zaxis.title Received value: np.int64(7) The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+update_layout(scene_zaxis_title_text=[1]) ValueError: Invalid value of type 'builtins.list' received for the 'text' property of layout.scene.zaxis.title Received value: [1] The 'text' property is a string and must be specified as: - A string - A number that will be converted to a string
+update_traces(name=7) 7
+update_traces(name=2.5) 2.5
+update_traces(name=True) True
+update_traces(name=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'name' property of scatter3d Received value: np.int64(7) The 'name' property is a string and must be specified as: - A string - A number that will be converted to a string
+update_traces(hovertemplate=7) 7
+update_traces(hovertemplate=2.5) 2.5
+update_traces(hovertemplate=True) True
+update_traces(hovertemplate=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'hovertemplate' property of scatter3d Received value: np.int64(7) The 'hovertemplate' property is a string and must be specified as: - A string - A number that will be converted to a string - A tuple, list, or one-dimensional numpy array of the above
+update_traces(legendgroup=7) 7
+update_traces(legendgroup=2.5) 2.5
+update_traces(legendgroup=True) True
+update_traces(legendgroup=np.int64(7)) ValueError: Invalid value of type 'numpy.int64' received for the 'legendgroup' property of scatter3d Received value: np.int64(7) The 'legendgroup' property is a string and must be specified as: - A string - A number that will be converted to a string
+labels={'x': 7} TypeError
+labels={'x': 2.5} TypeError
+labels={'x': None} TypeError
+labels={'x': 'p'} color=u<br>p=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+labels={'y': 7} TypeError
+labels={'y': 2.5} TypeError
+labels={'y': None} TypeError
+labels={'y': 'p'} color=u<br>x=%{x}<br>p=%{y}<br>z=%{z}<extra></extra>
+labels={'z': 7} TypeError
+labels={'z': 2.5} TypeError
+labels={'z': None} TypeError
+labels={'z': 'p'} color=u<br>x=%{x}<br>y=%{y}<br>p=%{z}<extra></extra>
+labels={'color': 7} TypeError
+labels={'color': 2.5} TypeError
+labels={'color': None} TypeError
+labels={'color': 'p'} p=u<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+labels={'unused': 7} color=u<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+labels={'unused': 2.5} color=u<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+labels={'unused': None} color=u<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+labels={'unused': 'p'} color=u<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>
+7 True
+2.5 True
+True True
+1e+20 True
+-3 True
