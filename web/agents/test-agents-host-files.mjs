@@ -509,23 +509,67 @@ try {
       const rec11 = await ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11b")); return [k, localStorage.getItem(k)]; })()`);
       signedOut = async () => {
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}, ${JSON.stringify(rec11[1])}), true)`);
-        const X = await anotherTab(), own = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
-        const look = async () => [(await X.ev(shown)).trim().slice(0, 80), (await X.ev(ask)).slice(0, 80), await X.ev(own)];
-        const open = async () => { if (!(await X.until(`!!${row("base11b.csv", "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`); await X.until(`!!${row("base11b.csv", "browser")}`); await X.ev(`(${row("base11b.csv", "browser")}.click(), true)`); };
+        const X = await anotherTab(), ours = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
+        const look = async () => [(await X.ev(shown)).trim().slice(0, 80), (await X.ev(ask)).slice(0, 80), await X.ev(ours)];
+        // (the browser's own place opened if it's shut: never pressed blindly, which would shut one that was only slow)
+        const opened = async (T, r) => { await T.send("Page.bringToFront"); for (let i = 0; i < 8; i++) { if (await T.until(`!!${r}`, 4000).then(() => true, () => false)) break; await T.ev(`(/▸/.test(${mine}?.textContent ?? "") && ${mine}.click(), true)`); } await T.until(`!!${r}`); await T.ev(`(${r}.click(), true)`); };
+        const open = () => opened(X, row("base11b.csv", "browser"));
         await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
         const was = await look();
+        // (and another tab, where such a text was given up for the file's, with words typed since)
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv"))}, ${JSON.stringify(rec11[1])}), true)`);
+        const Y = await anotherTab(), six = row("base6.csv", "browser");
+        const openSix = () => opened(Y, six);
+        await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
+        await Y.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /theirs/i.test(b.textContent)).click(), true)`);
+        await Y.until(`${ask} === "" && !/base closed draft/.test(${shown})`, 8000); await sleep(800);
+        if (!(await Y.ev(`!!${box}`))) { await Y.ev(`(${toggle}.click(), true)`); await Y.until(`!!${box}`); }
+        await Y.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`);
+        await Y.send("Input.insertText", { text: "typed since " });
         // (as a sign-out in this tab does it, web/workspace/hostlink/sign-out.ts forgetNow: the records gone, the other tabs told)
         await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget " + Date.now()), true)`);
         await sleep(1500);
         const then = await look();
         await X.send("Page.reload"); await sleep(500); await X.until(`document.readyState === "complete" && !!${mine}`); await sleep(1500);
-        if (!(await X.ev(shown)).trim()) await open();
+        await open();
         await sleep(2500);
         const after = await look(), kept = await keptHere();
         await X.die();
-        return { was, then, after, kept };
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await sleep(1500);
+        await openSix();
+        const own = (await Y.until(`/typed since/.test(${shown})`, 5000).catch(() => false)) === true, sixth = (await Y.ev(shown)).slice(0, 80);
+        await Y.die();
+        return { was, then, after, kept, own, sixth };
       };
       await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11")).forEach((k) => localStorage.removeItem(k)), true)`);
+
+      // (a notebook's, renamed to a kind of file whose view is there but can't take it, with no room for a copy's name)
+      {
+        const to = `base13${"x".repeat(241)}.json`, draft = book("x = 1 # my draft");
+        writeFileSync(at("base13.ipynb"), book("x = 1 # original"));
+        await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base13.ipynb", "left13"]))}, JSON.stringify({ text: ${JSON.stringify(draft)}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base13.ipynb")}`, 4000).catch(() => false))) await X.ev(`(${row("proj/")}.click(), true)`);
+        await X.until(`!!${row("base13.ipynb")}`); await rename(X, row("base13.ipynb"), to); await X.until(`!!${row(to)}`, 10000); await sleep(1500);
+        await X.ev(`(${row(to)}.click(), true)`); await X.until(`/original/.test(${shown})`, 15000); await sleep(1500);
+        const its = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base13")).map((k) => localStorage.getItem(k)).join()`;
+        const said = await X.ev(ask), there = await X.ev(its), offered = await X.ev(`[...document.querySelectorAll(".pane-bar button")].some((b) => /Download a copy/.test(b.textContent))`);
+        await X.die();
+        ok("HF-moved-notebook-waits", /from before it had this name/.test(said) && offered && /my draft/.test(there), "a notebook's text, the file renamed so that its view can't take it and no copy fits beside it: offered as a download over the open file, and stored still", { said, offered, there: there.slice(0, 200) });
+        await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base13")).forEach((k) => localStorage.removeItem(k)), true)`);
+      }
+      // (a notebook's text put back: stored at every moment, while its file is read too)
+      {
+        writeFileSync(at("base14.ipynb"), book("x = 1 # original"));
+        await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base14.ipynb", "left14"]))}, JSON.stringify({ text: ${JSON.stringify(book("x = 1 # put back"))}, base: null, as: "notebook", at: Date.now() - 60000 })), true)`);
+        const X = await anotherTab(); if (!(await X.until(`!!${row("base14.ipynb")}`, 4000).catch(() => false))) await X.ev(`(${row("proj/")}.click(), true)`);
+        await X.until(`!!${row("base14.ipynb")}`);
+        await X.ev(`(() => { window.none = 0; window.looks = 0; const has = () => [localStorage, sessionStorage].some((s) => Object.keys(s).some((k) => k.includes("base14") && /put back/.test(s.getItem(k)))); setInterval(() => { looks++; if (!has()) none++; }, 5); ${row("base14.ipynb")}.click(); return true; })()`);
+        await X.until(`/^base14/.test(${ask})`, 15000); await sleep(1500);
+        const [none, looks, said] = await X.ev(`[none, looks, ${ask}]`);
+        await X.die();
+        ok("HF-notebook-stored", none === 0 && looks > 50, "a closed tab's notebook text put back: stored all the while", { none, looks, said });
+        await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base14")).forEach((k) => localStorage.removeItem(k)), true)`);
+      }
 
       const long = `base12${"x".repeat(240)}.png`, me = { send, ev, until };
       writeFileSync(at("base12.csv"), "base"); await left("base12.csv", "base twelve draft");
@@ -673,6 +717,7 @@ try {
   if (!(await seen(`!!${row("proj/")}`, 4000))) { await press(place); await until(`!!${row("proj/")}`, 15000); }
   const out = await signedOut();
   ok("HF-moved-signed-out", /base closed draft/.test(out.was[0]) && /base closed draft/.test(out.was[2]) && [out.then, out.after].every(([text, bar, own]) => /base newer|^base$/.test(text) && !bar && !own) && !out.kept, "signed out: a tab that shows text typed on a host in a file of this browser shows the file as it is, also loaded again, with nothing kept", out);
+  ok("HF-moved-own", out.own, "…and words typed in such a file after the host's text was given up are this browser's own: still there", out.sixth);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

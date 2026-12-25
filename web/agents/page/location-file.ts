@@ -35,7 +35,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
 import { saveBlob } from "../../workspace/place-download";
-import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, mayBeLeft, moveLeft, onUnkept, settling, stamp, takeLeft, typedOn } from "./kept-files";
+import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -341,7 +341,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   }
   const loc = locations().find((l) => l.id === a.location);
   const name = path.split("/").pop() || path;
-  const setBar = (b: Host["bar"]) => { if (hosts.get(h.key) !== h) return; h.bar = b; if (shownHost() === h) renderBar(h); };
+  let notice: Host["bar"] = null; // (there while the view has nothing else to say)
+  const setBar = (b: Host["bar"]) => { if (hosts.get(h.key) !== h) return; h.bar = b ?? notice; if (shownHost() === h) renderBar(h); };
   // (whose the texts kept are isn't settled yet: a moment)
   const wait = carry ? null : settling();
   if (wait) { const head = placeHead({ name, place: loc?.label ?? "", path, address: null }); head.say("Loading…"); h.el.replaceChildren(head.head); void wait.then(() => { if (hosts.get(h.key) === h) { h.el.replaceChildren(); mount(threadId, a, h); } }); return; }
@@ -355,7 +356,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   if (takes) handed.delete(key);
   const left = takes ? leftBehind.get(key) : undefined;
   if (left) { leftBehind.delete(key); unsavedDocs.delete(left); }
-  if (waits && !takes) setBar({ kind: "refused", text: `Your last changes to ${path}, from before it had this name, aren't saved and can't be shown in this view.`, actions: [{ label: "Download a copy", run: () => { saveDownload({ name: copyName(path), text: waits.text, type: "text/plain;charset=utf-8" }); letWait(key); guardLeave(); setBar(null); } }] });
+  // (…and stored: what the view keeps of its own never takes its place, till it's downloaded)
+  if (waits && !takes) { if (!handed.has(key)) waitWith(key, waits); setBar(notice = { kind: "refused", text: `Your last changes to ${path}, from before it had this name, aren't saved and can't be shown in this view.`, actions: [{ label: "Download a copy", run: () => { saveDownload({ name: copyName(path), text: waits.text, type: "text/plain;charset=utf-8" }); notice = null; letWait(key); guardLeave(); setBar(null); } }] }); }
+  const put = (v: Kept | null) => { if (takes || !handed.has(key)) writeKept(key, v); };
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   drops.set(h, { key, end: () => {}, drop() { this.end(); setBar(null); again({ kept: null, edit: false, sel: null, focus: false }); } });
@@ -422,18 +425,18 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     let letGo = false;
     // (its text for after the page is closed: written out only when it's kept, not at each key)
     const nbKept = (): Kept | null => { const v = nbNow(); return v && { ...v, as: "notebook" }; };
-    const keepNb = () => keepFile(key, nb.unsaved() ? nbKept : null);
+    const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
     const nb = mountPlaceNotebook({
       box, loc, path, address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
-      touched: () => { if (!letGo) keepFile(key, nbKept); },
+      touched: () => { if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
       edited: (changed) => { if (letGo) return; keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
       running: (on) => ranOrStopped(h, on), kernelChanged,
     });
-    writeKept(key, null);
-    if (before) keepFile(key, { ...before, as: "notebook" });
+    // (put back: stored all the while its file is read. The tab's own copy goes once it's kept for after the page is closed)
+    if (!before) put(null); else if (keepNow(key, { ...before, as: "notebook" })) try { sessionStorage.removeItem(key); } catch {}
     const bar = () => { if (nb.doc.state().kind === "clean") old = false; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs(), unkept: fileUnkept(key), old }); };
     onUnkept.add(bar);
     const unsaved = () => nb.unsaved();
@@ -448,7 +451,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       if (now === at || (now.status() === "offline" && at.id === now.id && isAway.has(now) && isAway.has(at))) return;
       nb.connect((at = now));
     });
-    const gone = () => { letGo = true; off(); onUnkept.delete(bar); keepFile(key, null); unsavedDocs.delete(unsaved); guardLeave(); };
+    const gone = () => { letGo = true; off(); onUnkept.delete(bar); put(null); unsavedDocs.delete(unsaved); guardLeave(); };
     // (a notebook's host: the pane asks it whether a cell runs before it closes, and interrupts it if the person says)
     h.nb = {
       el: box, ready: nb.ready, isRunning: nb.isRunning, kernel: nb.kernel, stopKernel: nb.stopKernel, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
@@ -478,12 +481,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     use(mountShownFile(box, { loc: following(loc), path, head }));
     return;
   }
-  mountText(a, h, loc, head, box, setBar, before, carry, again);
+  mountText(a, h, loc, head, box, setBar, before, carry, again, put);
 }
 
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
  *  block editor, or the code editor with its colours behind the text); what isn't text is shown as it is. */
-function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void) {
+function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void) {
   const path = a.path!, name = path.split("/").pop() || path, ext = extOf(path);
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
@@ -527,7 +530,15 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const key = keptKey(loc.id, path);
   let old = !!before?.old;
   const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, ...(old ? { old } : {}) });
-  const keep = () => { if (gone) return; const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null); guardLeave(); };
+  let restored = !before; // (what was kept is in the doc)
+  const keep = () => {
+    if (gone) return;
+    const st = doc.state(), v = doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null;
+    put(v);
+    // (saved, or given up for the file's: no text of a host's is left)
+    if (!v && restored && st.kind === "clean") ownNow(key);
+    guardLeave();
+  };
   const edited = (t: string) => {
     if (closing) return;
     doc.edit(t);
@@ -655,7 +666,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (carry?.sel && mode === "edit" && !isMd) ta.setSelectionRange(...carry.sel);
   };
   if (before) {
-    void doc.restore(before.text, before.base, before.sent ?? null).then(keep);
+    void doc.restore(before.text, before.base, before.sent ?? null).then(() => { restored = true; keep(); });
     guardLeave(); // (at once: leaving while the file is still being read asks too)
     void doc.ready().then(() => back(carry?.focus ?? false));
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
@@ -691,7 +702,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     // (what was typed is the doc's already, input by input: the editor's text isn't taken for an edit of its own)
     const kept = await doc.close();
     if (!kept && doc.keptSay) sayKept(loc, doc.keptSay.as, doc.keptSay.text);
-    if (!kept) { if (!gone) { writeKept(key, null); letGo(); } }
+    if (!kept) { if (!gone) { put(null); letGo(); } }
     else {
       notKept = true;
       closing = false;
@@ -703,10 +714,10 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     }
     return { ok: true };
   };
-  h.dispose = async () => { letGo(); writeKept(key, null); doc.dispose(); await shownAsIs?.dispose(); };
+  h.dispose = async () => { letGo(); put(null); doc.dispose(); await shownAsIs?.dispose(); };
   h.handOver = async (place, to) => {
     const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
-    letGo(); writeKept(key, null); doc.dispose();
+    letGo(); put(null); doc.dispose();
     if (v) await handOn(place, to, v, "text", a.location!, out);
     await shownAsIs?.dispose();
   };

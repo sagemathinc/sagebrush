@@ -48,6 +48,8 @@ export function forgetTyped(drop: (k: string) => void) {
   for (const k of [...moved.keys()]) drop(k);
   moved.clear();
 }
+/** File `k` has nothing of that text any more that isn't in the file: what's typed from here on is this browser's own. */
+export const ownNow = (k: string) => { moved.delete(k); };
 /** The text of a file that was on host place `from`, carried by its view to file `k` of this browser. */
 export function cameFrom(k: string, from: string) { if (ofHost(from) && !ofHost(fileOf(k)[0])) moved.set(k, from); }
 const ofHost = (place: string) => place.startsWith("machine:");
@@ -61,6 +63,13 @@ export function keepFile(k: string, v: Now | null) {
   waiting.delete(k);
   try { localStorage.removeItem(keyOf(place, path)); } catch {}
   say(k, "");
+}
+/** The text of file `k`, kept now; false: it isn't (no room, too long, or a file of no host). */
+export function keepNow(k: string, v: Kept): boolean {
+  keepFile(k, v);
+  flush();
+  const [place, path] = fileOf(k);
+  try { return !fileUnkept(k) && localStorage.getItem(keyOf(place, path)) !== null; } catch { return false; }
 }
 /** What waits to be kept, kept now. */
 export function flush() {
@@ -129,8 +138,10 @@ function take(r: Left, place = r.place, path = r.path, of = page): Kept {
   if (from && of === page) cameFrom(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
   // (without locks: open from now if it's this page's; else its page is as it was)
   const kept = { ...row, ...(from ? { from } : {}), ...(locks ? {} : { on: of === page ? Date.now() : on }) };
-  // (the old one first: there may be no room for both. It fits where it was)
-  try { localStorage.removeItem(r.key); localStorage.setItem(to, JSON.stringify(kept)); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} }
+  // (the new one first, so there's always one. No room for both: the old one goes, and fits where it was)
+  const put = () => localStorage.setItem(to, JSON.stringify(kept)), drop = () => localStorage.removeItem(r.key);
+  if (to === r.key) try { put(); } catch {}
+  else try { put(); drop(); } catch { try { drop(); put(); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} } }
   return asked(row);
 }
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
