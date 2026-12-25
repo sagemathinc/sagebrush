@@ -184,7 +184,7 @@ export class DeviceKeys implements OpKeys {
   #current: { n: number; S: Uint8Array } | null = null;
   #derived = new Map<number, EpochKeys>();
   #seen = new Set<string>();
-  #turn: Promise<unknown> = Promise.resolve();
+  #opening: Promise<boolean> | null = null;
   #ended: "forked" | "no_device" | null = null;
 
   private constructor(
@@ -613,34 +613,22 @@ export class DeviceKeys implements OpKeys {
     return keys;
   }
 
-  // (one at a time: two notebooks ask for the same epoch at once as a page connects, and a wrapper is opened once: the
-  //  second to open it would be refused as a replay, where in its turn it finds the secret here)
-  private secret(n: number): Promise<Uint8Array | null> {
-    const got = this.#turn.then(() => this.#secret(n));
-    this.#turn = got.catch(() => {});
-    return got;
-  }
-  async #secret(n: number): Promise<Uint8Array | null> {
-    const E = e2eCore();
-    const cur = this.state.epoch.n;
-    if (n > cur) return null;
-    if (this.#current?.n !== cur) {
-      const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`);
-      if (r.status !== 200 || typeof r.json.wrapper !== "string") return null;
-      const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
-      const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });
-      this.#seen.add(got.id);
-      if (got.n !== cur) return null;
-      this.#current = { n: cur, S: got.S };
-    }
-    if (n === cur) return this.#current!.S;
+  private async secret(n: number): Promise<Uint8Array | null> {
+    if (n > this.state.epoch.n) return null;
+    // (again if the chain moved on to a next epoch while a wrapper was fetched)
+    while (this.#current?.n !== this.state.epoch.n) if (!(await this.#open())) return null;
+    // (the current epoch, its secret and its keyring's hash, all read here with no wait between: a removal meanwhile
+    //  overwrites the old secret, and the walk below goes on from its own copy)
+    const E = e2eCore(), { epoch, epochs } = this.state, cur = epoch.n, now = this.#current!.S;
+    if (n === cur) return now;
+    const own = now.slice();
     // (an older epoch: back along the chained keyrings from the current one, each checked against the chain)
-    const commits = new Map(this.state.epochs.map((e: { n: number; commit: string }) => [e.n, e.commit]));
+    const commits = new Map(epochs.map((e: { n: number; commit: string }) => [e.n, e.commit]));
     try {
       // (walkBack's JSDoc types its callbacks loosely)
       const walkBack = E.walkBack as unknown as (a: Record<string, unknown>) => Promise<Uint8Array>;
       const S = await walkBack({
-        S: this.#current!.S, n: cur, expect: this.state.epoch.keyring?.hash, to: n, account: this.account,
+        S: own, n: cur, expect: epoch.keyring?.hash, to: n, account: this.account,
         row: async (k: number) => {
           const r = await this.t("GET", `${API}/keyring/${k}`);
           if (r.status !== 200) throw new DeviceKeysError("server", "a keyring couldn't be read");
@@ -654,7 +642,28 @@ export class DeviceKeys implements OpKeys {
       return S;
     } catch {
       return null;
+    } finally {
+      own.fill(0);
     }
+  }
+
+  /** The current epoch's wrapper fetched and opened, once for all who ask meanwhile (two notebooks do, as a page connects): it
+   * opens only once, so the second to open it would be refused as a replay. Only this is shared: an older epoch's walk, which
+   * may wait long for a keyring, keeps nobody else waiting. False: it can't be had now, and the next to ask tries again. */
+  #open(): Promise<boolean> {
+    return (this.#opening ??= this.#openWrapper().finally(() => { this.#opening = null; }));
+  }
+  async #openWrapper(): Promise<boolean> {
+    const E = e2eCore(), asked = this.state.epoch.n;
+    const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`);
+    if (r.status !== 200 || typeof r.json.wrapper !== "string") return false;
+    const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
+    const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });
+    this.#seen.add(got.id);
+    // (never back to an older epoch than a removal here has begun meanwhile)
+    if (!this.#current || this.#current.n < got.n) this.#current = { n: got.n, S: got.S };
+    else got.S.fill(0);
+    return got.n === asked || got.n === this.state.epoch.n;
   }
 }
 
