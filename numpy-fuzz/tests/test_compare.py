@@ -348,7 +348,7 @@ class Elements(unittest.TestCase):
             self.assertEqual(r["class"], expected, e)
 
     def test_writer_is_bounded_by_the_field(self):
-        # tests4 on #14608: exp(v0, out=v0) then add(v0, 1., out=v0). s1's own result is exp's
+        # From #14608: exp(v0, out=v0) then add(v0, 1., out=v0). s1's own result is exp's
         # value: one ulp is within exp's tolerance, not filed under add's exact comparison.
         info = gen.stmt_info(program(("build.C", build("float64", [flit(.5)])),
                                      ("exp", call("exp", var("v0"), out=var("v0"))),
@@ -362,7 +362,7 @@ class Elements(unittest.TestCase):
         self.assertEqual(compare(n, s, info)["class"], "silent wrong")
 
     def test_power_calls_keep_the_tolerance(self):
-        # numeric-review: x ** 0.5 is NumPy's sqrt, exact; np.power(x, 0.5) is pow, one ulp allowed.
+        # x ** 0.5 is NumPy's sqrt, exact; np.power(x, 0.5) is pow, one ulp allowed.
         up = struct.unpack("<d", struct.pack("<q", struct.unpack("<q", struct.pack("<d", 1.5))[0] + 1))[0]
         for form, expected in [("**", "silent wrong"), ("power", "match")]:
             node = {"k": "bin", "op": "**", "l": var("v0"), "r": flit(.5)} if form == "**" else \
