@@ -283,6 +283,12 @@ def _solve(solver, nargout, args):
     return out[:nargout]
 
 
+def _reaches(t, h, tf, direction):
+    """whether a step h from t ends at tf: it would pass it, or leave less than the smallest step before it"""
+    left = direction * (tf - (t + h))
+    return left <= 0 or left < max(1e-12 * abs(h), min(16 * _EPS * max(abs(tf), 1.0), 0.5 * abs(h)))
+
+
 class _Rosenbrock:
     """ode23s's steps: the modified Rosenbrock triple, the Jacobian at the start of each step and the time derivative
     by a forward difference"""
@@ -302,7 +308,8 @@ class _Rosenbrock:
         rejected = False
         while True:
             h = self.h
-            if direction * (t + h - tf) > 0 or abs(tf - t - h) < 1e-12 * abs(h):
+            last = _reaches(t, h, tf, direction)
+            if last:
                 h = tf - t
             if abs(h) < 16 * _EPS * max(abs(t), 1.0):
                 return None
@@ -331,8 +338,8 @@ class _Rosenbrock:
                 self.h = direction * min(abs(h) * fac, maxstep)
                 self.nsteps += 1
                 data = (t, h, y.copy(), ynew.copy(), k1.copy(), k2.copy())
-                self.t, self.y, self.fy = t + h, ynew, F2
-                return t + h, ynew, data
+                self.t, self.y, self.fy = tf if last else t + h, ynew, F2
+                return self.t, ynew, data
             self.nfailed += 1
             rejected = True
             self.h = h * max(0.1, 0.8 * err ** (-1.0 / 3.0))
@@ -385,14 +392,15 @@ class _NDF:
                 _rescale(D, k, hmax / h)
                 self.h = h = hmax
                 self.LU = None
-            if direction * (t + h - tf) > 0:
+            last = _reaches(t, h, tf, direction)
+            if last and h != tf - t:
                 r = (tf - t) / h
                 _rescale(D, k, r)
                 self.h = h = tf - t
                 self.LU = None
             if abs(h) < 16 * _EPS * max(abs(t), 1.0):
                 return None
-            tn = t + h
+            tn = tf if last else t + h
             kap = self.kappa[k]
             alpha = (1.0 - kap) * _GAMMA[k]
             c = h / alpha

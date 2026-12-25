@@ -6315,6 +6315,14 @@ def _int_arg(v, what="argument"):
     return int(x)
 
 
+def _positive_dim(v):
+    """a dimension argument: a positive integer scalar"""
+    d = _int_arg(v, "dimension")
+    if d < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    return d
+
+
 def _dimsarg(args, fname):
     """size arguments: (n), (m, n, ...), ([m n ...]); a trailing class name or 'like', x"""
     args = list(args)
@@ -8689,6 +8697,11 @@ def _fftn_core(x, sizes, inverse, name, nd=None, symmetric=False):
     them for fftn), each page beyond them apart, X padded or cut to sizes first"""
     dims = len(_dims(x)) if nd is None else nd
     sz = sizes  # (parsed and checked by _fft_parse)
+    if nd is None and sz is not None:
+        # (fftn and ifftn: a length for each dimension of X, and for dimensions of size 1 beyond them, zero-padded)
+        if len(sz) < dims:
+            raise _err("%s: the size vector must have at least ndims(X) = %d elements." % (name, dims))
+        dims = len(sz)
     # (X made dense only after the sizes are checked: an invalid size is refused at once)
     A = _farr(x, name)
     while A.ndim < dims:
@@ -8801,9 +8814,7 @@ _fft_entry("ifftn", True, None)
 def _fftshift_call(x, dim, inverse):
     """the zero frequency to the middle (fftshift: each axis rolled by floor(n/2)) or back"""
     A = _arr(x)
-    if dim is not None and _int_arg(dim, "dimension") < 1:
-        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
-    axes = range(A.ndim) if dim is None else [A.ndim - _int_arg(dim, "dimension")]
+    axes = range(A.ndim) if dim is None else [A.ndim - _positive_dim(dim)]
     r = A
     for ax in axes:
         if 0 <= ax < r.ndim:

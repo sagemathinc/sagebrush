@@ -101,7 +101,9 @@ test("quad: values at the ends of the double range, the evaluation limit there, 
     "lastwarn(''); [q, n] = quad(@(x) exp(1.5*x), -0.5, 1, 0); fprintf('%.14f %d %d\\n', q, n, isempty(lastwarn));",
   ].join("\n")));
   assert.deepEqual(out.filter((l) => !l.startsWith("Warning")), [
-    "1.33333333333333 5", "1 13", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), (1 - Math.cos(5)).toFixed(6) + " 1.2e-319", "0.800000 0.800000", "1 10001 1",
+    // (two evaluations more for the first, where quad looks at two more points of a wide interval before it accepts it;
+    // the second, a step at the midpoint of an interval, is halved until the tolerance is met)
+    "1.33333333333333 7", "1 175", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), (1 - Math.cos(5)).toFixed(6) + " 1.2e-319", "0.800000 0.800000", "1 10001 1",
     ((Math.E - 1)).toFixed(14) + " 4097 1", ((Math.exp(1.5) - Math.exp(-0.75)) / 1.5).toFixed(14) + " 8193 1",
   ]);
 });

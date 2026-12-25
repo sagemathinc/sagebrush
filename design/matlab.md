@@ -1108,6 +1108,41 @@ The rest:
   evaluations, whatever the integrand. Sagebrush's quad never goes beyond
   10001: a subinterval whose step or halves would is accepted with the
   value it has, and a warning says the tolerance may not be met;
+- quad accepts a subinterval of at least 1/16 of the whole only when the
+  integrand at two more, unequally spaced points is near the quartic
+  through its five: five equally spaced points alone gave 0 for
+  sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
+  value is the same;
+- the ODE solvers stop early only when a step must be smaller than the
+  smallest one. A solution that slides along a jump of the slope, or ends
+  before tspan does, can take tiny steps until the run is interrupted:
+  many tiny steps in a row can also be a fast transient, after which the
+  steps grow again;
+- linprog finds no feasible point (exitflag -2) when a constraint is off by
+  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+  (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
+  size, and is so again with each row divided by a power of 2 near its
+  largest coefficient. So the misfit of a row with large coefficients can be
+  more than 1e-7: 1e6*x = 1e6 and 1e6*x = 1e6 + 5e-4 together count as
+  feasible;
+- fminunc's first search starts with a step as long as the gradient. When
+  the step it ends with is at least that long, or it finds none, and
+  max(1, norm(x)) is shorter, the function is evaluated at that distance
+  too, and a second search starts there if it is lower (or the first found
+  no step); the lower of the two results is taken. Exit flag 1 compares
+  the largest gradient component with OptimalityTolerance times that of the
+  first gradient, or 1: MathWorks' fminunc example prints a measure divided
+  by 1 plus the first one. From a very steep start it can so be 1 far from
+  a minimum;
+- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
+  largest entry. Where that is more than 1, as for data with large values,
+  the steps are short and the fit can stop near x0. So a second fit goes on
+  from its result with a damping of at most 1 and, if the better of the two
+  stopped at a limit, a third one starts so from x0. The smallest sum of
+  squares is returned, with its exit flag; iterations and funcCount count
+  all the fits. A default limit is for each fit, so funcCount can be up to
+  about three times 100*numberOfVariables; a limit the user sets is for all
+  of them together, and the first fit gets it first;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;

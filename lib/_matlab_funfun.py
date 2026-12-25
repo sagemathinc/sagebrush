@@ -1017,6 +1017,10 @@ def lsqnonneg_(nargout, *args):
 # whatever the integrand, warning "maximum iteration count reached")
 _QUAD_MAX_EVALS = 10001
 
+# (quad's check of a wide subinterval: the two further points, as fractions of its width, and the rounding allowed)
+_QUAD_CHECK = (0.1382, 0.6459)
+_QUAD_ROUND = 1e-13
+
 
 @_bi("quad")
 def quad_(nargout, fun, *args):
@@ -1034,7 +1038,11 @@ def quad_(nargout, fun, *args):
     subinterval is accepted, with the value R, when |R - T| is at most tol,
     or when it holds no machine number between its ends and its midpoint
     (with a warning that tol may not be met); otherwise its halves are
-    integrated in turn, to any depth.  (Its two tests are those of Gander
+    integrated in turn, to any depth.  Five equally spaced points can
+    miss an integrand altogether (sin(pi*x).^2 on [0, 4] is 0 at all of
+    them), so a subinterval of at least 1/16 of the whole is accepted only
+    if f at two more points, unequally spaced, is near the quartic through the five
+    (Sagebrush's own check, two evaluations; the value stays R).  (Its two tests are those of Gander
     and Gautschi, "Adaptive quadrature -- revisited", BIT 40, 2000, the
     reference the page gives, with the page's absolute tolerance.)
 
@@ -1118,6 +1126,27 @@ def quad_(nargout, fun, *args):
     def isfinite(v):
         return _math.isfinite(v.real) and _math.isfinite(v.imag)
 
+    def seen(lo, w, fs):
+        # (whether the five samples show the integrand: at two more points it differs from the quartic through them by
+        # little over the interval's width: by 15 tol, which is what |R - T| <= tol allows |T - S|, or by rounding.
+        # An infinite or NaN value there is not that)
+        if lo + 0.1382 * w == lo or not w:
+            return True
+        big = max(max(abs(v.real), abs(v.imag)) for v in fs)
+        c = 2.0 ** -8 if big > 2.0 ** 1000 else 1.0
+        got = values([lo + s * w for s in _QUAD_CHECK])
+        for s, g in zip(_QUAD_CHECK, got):
+            p = 0.0
+            for i in range(5):
+                u = 1.0
+                for j in range(5):
+                    if j != i:
+                        u *= (4 * s - j) / (i - j)
+                p += u * (c * fs[i])
+            if not abs(w) * abs(c * g - p) <= c * max(15 * tol, _QUAD_ROUND * abs(w) * big):
+                return False
+        return True
+
     a, b = ends
     fa, fm, fb = values([a, (a + b) / 2, b])
     warned = set()
@@ -1156,6 +1185,8 @@ def quad_(nargout, fun, *args):
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS
+            if met and finite and not (tiny or full) and abs(w) >= abs(b - a) / 16:
+                met = seen(lo, w, (f0, f1, f2, f3, f4))
         if not (met or tiny or not finite or full):
             fr["state"] = "left"
             fr["quarters"] = (f1, f3)
