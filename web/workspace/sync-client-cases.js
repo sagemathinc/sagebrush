@@ -7350,8 +7350,10 @@ async function trashReadBefore(off) {
     await metaPutRaw(b.ws, W.PROTO_KEY, W.PROTO_UNSEALED);
     if (off) {
       await metaPutRaw(b.ws, "sync:current", { ...(await metaGet(b.ws, "sync:current")), off: true });
-      await b.write("/big/3.txt", "mine, since");
-      await b.create("/big/new.txt", { content: "new, since" });
+      // (the move's steps may still be going on here: refused, as a person is, until they are done)
+      const free = async (f, n = 100) => { for (;;) try { return await f(); } catch (e) { if (e?.code !== "busy" || !n--) throw e; await sleep(100); } };
+      await free(() => b.write("/big/3.txt", "mine, since"));
+      await free(() => b.create("/big/new.txt", { content: "new, since" }));
     }
     const d = await clearedBy(b);
     if (off) {
