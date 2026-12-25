@@ -2456,8 +2456,9 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const hold = Number((this.env as { SYNC_TEST_LEASE_HOLD_MS?: string }).SYNC_TEST_LEASE_HOLD_MS);
     if (testMode(this.env) && hold > 0) await new Promise((res) => setTimeout(res, hold));
     if ("error" in l) {
-      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked)
-      if (l.error.detail?.lapsed === true && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
+      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked. Or
+      // the document is no longer served (account.ts notPlain): the ticket it asks for then says so)
+      if ((l.error.detail?.lapsed === true || l.error.code === "unknown_doc") && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
       this.end(ws, "this socket's lease ended");
       return false;
     }
