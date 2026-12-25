@@ -130,7 +130,7 @@ export class LocationDoc {
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
   constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     this.opened = this.read();
   }
 
@@ -276,7 +276,7 @@ export class LocationDoc {
     if (!this.alive || loc === this.loc) return Promise.resolve();
     this.off();
     this.loc = loc;
-    this.off = loc.onChange(() => void this.changedElsewhere());
+    this.off = loc.onChange(() => void this.changedElsewhere(), this.path);
     if (!this.base) { this.opened = this.read(); return this.opened.then(() => this.queue); }
     return this.line(async () => { await this.read(); }).then(() => this.queue);
   }

@@ -8,8 +8,8 @@
 // - Nothing is thrown away by a refusal: writeIfUnchanged answers {conflict} with what's there now, or {missing}; any
 //   other refusal (the host's own folder, a permission, the host unreachable) is an Error whose message a person
 //   reads, and the person's text stays where it is.
-// - Changes: each folder listed is watched (fs.watch, this connection only; the oldest let go past WATCH_MAX), watched
-//   again after the connection comes back, and fs.changed tells the panel to read again. While the host can't be
+// - Changes: each folder listed, and that of each open file, is watched (fs.watch, this connection only; past
+//   WATCH_MAX the oldest let go, one with an open file last), watched again after the connection comes back, and fs.changed tells the panel to read again. While the host can't be
 //   reached and the location is shown, it's tried again now and then, so a host that comes back is shown again.
 // - The host's Trash: listed at "trash:" (outside the home folder's own paths, so it hides no folder), one entry per
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
@@ -74,6 +74,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (folders watched on this connection, oldest first; watched again when the connection comes back)
   const watched: string[] = [];
+  // (the folders of the files that are open, and how many are in each: watched as long, whether they were listed or not)
+  const open = new Map<string, number>();
 
   // (while it can't be reached and something shows it: tried again now and then (5 s, doubling to a minute), so a host
   //  that comes back is shown again without the person having to do anything)
@@ -125,7 +127,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     const i = watched.indexOf(dir);
     if (i >= 0) watched.splice(i, 1);
     watched.push(dir);
-    while (watched.length > WATCH_MAX) { const old = watched.shift()!; void conn.call("fs.unwatch", { path: await abs(old).catch(() => old) }).catch(() => {}); }
+    while (watched.length > WATCH_MAX) {
+      const old = watched.splice(Math.max(0, watched.findIndex((d) => d !== dir && !open.has(d))), 1)[0];
+      void conn.call("fs.unwatch", { path: await abs(old).catch(() => old) }).catch(() => {});
+    }
     try { await call("fs.watch", { path: await abs(dir) }); } catch { const k = watched.indexOf(dir); if (k >= 0) watched.splice(k, 1); }
   }
 
@@ -144,7 +149,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       backoff = RETRY_MIN_MS;
       // (a new connection has none of the old one's watches)
       home = null;
-      const again = [...watched];
+      const again = [...new Set([...watched, ...open.keys()])];
       watched.length = 0;
       void (async () => { for (const d of again) await watch(d); })();
     }
@@ -177,7 +182,21 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     trashedFrom: (p) => { const at = trashId(p); return at === null ? "" : p.slice(HOST_TRASH_DIR.length + 1 + at.length).replace(/\/[^/]*$/, "") || "/"; },
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
-    onChange(cb) { listeners.add(cb); return () => void listeners.delete(cb); },
+    onChange(cb, path) {
+      // (told once for each time it asked: the same function may follow several files)
+      const f = () => cb(), p = path === undefined ? null : pathOf(path), dir = p === null ? null : p.replace(/\/[^/]*$/, "") || "/";
+      listeners.add(f);
+      if (dir !== null) { open.set(dir, (open.get(dir) ?? 0) + 1); if (!watched.includes(dir)) void watch(dir); }
+      let on = true;
+      return () => {
+        if (!on) return;
+        on = false;
+        listeners.delete(f);
+        if (dir === null) return;
+        const n = open.get(dir)! - 1;
+        if (n) open.set(dir, n); else open.delete(dir);
+      };
+    },
 
     async list(dir) {
       if (dir === HOST_TRASH_DIR) {

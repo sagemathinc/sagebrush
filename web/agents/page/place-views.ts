@@ -176,8 +176,9 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
     } catch (e) { if (alive) o.say(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`); }
   };
   o.say("Reading…");
+  // (followed first, then read: a change right after the read is told)
+  const unwatch = o.loc.onChange(() => void read(), o.path);
   void read();
-  const unwatch = o.loc.onChange(() => void read());
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
   return { text: () => text ?? "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }
@@ -207,8 +208,8 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
   };
   o.head.say("Reading…");
+  const unwatch = o.loc.onChange(() => void draw(), o.path);
   void draw();
-  const unwatch = o.loc.onChange(() => void draw());
   const dispose = async () => { alive = false; unwatch(); letGo(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }

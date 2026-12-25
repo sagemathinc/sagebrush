@@ -6,7 +6,7 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -134,9 +134,18 @@ try {
   told = 0;
   writeFileSync(join(home, "outside.txt"), "x"); // (the top is watched too: listed above)
   ok(await until(() => told > 0, 5000), "…and in the top folder");
+  // (a file open whose folder was never listed: written again on the host, in place or put in its stead)
+  mkdirSync(join(home, "unlisted")); writeFileSync(join(home, "unlisted", "report.md"), "Original report 10");
+  const dU = new LocationDoc(L, "/unlisted/report.md", { text() {}, state() {} }); await dU.ready();
+  writeFileSync(join(home, "unlisted", "report.md"), "Revised report 42");
+  ok(await until(() => dU.text() === "Revised report 42", 5000), "a file open from a folder never listed, written again there: its new text is shown", dU.text());
+  writeFileSync(join(home, "unlisted", "next"), "Third report 7"); renameSync(join(home, "unlisted", "next"), join(home, "unlisted", "report.md"));
+  ok(await until(() => dU.text() === "Third report 7", 5000), "…also when another is put in its place", dU.text());
   // (watches stay bounded: the oldest let go)
   for (let i = 0; i < WATCH_MAX + 5; i++) { mkdirSync(join(home, "many", String(i)), { recursive: true }); await L.list(`/many/${i}`); }
   ok(true, "listing more folders than the watch limit doesn't fail");
+  writeFileSync(join(home, "unlisted", "report.md"), "Fourth report 8");
+  ok(await until(() => dU.text() === "Fourth report 8", 5000), "…and an open file is still followed", dU.text());
 
   // ---- big files
   const big = new Uint8Array(9 << 20).fill(65);
@@ -239,6 +248,10 @@ try {
   told = 0;
   writeFileSync(join(home, "proj", "after-reconnect.txt"), "x");
   ok(await until(() => told > 0, 5000), "after the connection came back its folders are watched again");
+  writeFileSync(join(home, "unlisted", "report.md"), "Fifth report 9");
+  ok(await until(() => dU.text() === "Fifth report 9", 5000), "…and an open file's");
+  dU.dispose(); told = 0; writeFileSync(join(home, "unlisted", "report.md"), "x"); await new Promise((r) => setTimeout(r, 600));
+  ok(dU.text() === "Fifth report 9", "one that's closed isn't followed");
   // (dropped again, with nothing asked of it: tried again by itself, and told when it's back)
   client.close();
   await until(() => !conn.online(), 3000);
