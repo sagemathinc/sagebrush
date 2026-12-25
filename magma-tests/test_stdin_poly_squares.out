@@ -1,0 +1,119 @@
+true x
+true 2*x
+true 0
+true 2
+true 1/2
+false
+false
+false
+false
+false
+true x - 1
+true x - 2/3
+true x^4 - 6*x^2 + 9
+true x^2 + 1/2
+false
+false
+false
+true x^4 + x^3
+Univariate Polynomial Ring in x over Rational Field
+false
+false
+true 3*t - 2
+true t - 1
+false
+false
+true 8*t^6 + 12*t^5 - 54*t^4 - 59*t^3 + 135*t^2 + 75*t - 125
+true 6*t + 12
+true 0
+Univariate Polynomial Ring in t over Integer Ring
+true 4*u + 2
+true 0
+true 4
+false
+true 2*u^2 + 2*u + 6
+false
+false
+false
+true y + 1
+false
+true 1
+true z + a^2
+true a^2*z + 1
+false
+true c*v + 1
+false
+true v^2 + c^5*v + c^2
+true c
+x - 1
+2*t
+4*u
+0
+
+>> Sqrt(x);
+       ^
+Runtime error in 'Sqrt': Argument has no square root
+
+
+>> Sqrt(3*u^2);
+       ^
+Runtime error in 'Sqrt': Argument has no square root
+
+true -w
+true -w + 1
+true (-w^2 + 1)/(w + 3)
+true -2/3
+false
+false
+true 0
+true 1.50000000000000000000000000000
+false
+true 0.000000000000000000000000000000
+false
+false
+
+>> IsSquare([1]);
+           ^
+Runtime error in 'IsSquare': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> IsSquare(Integers());
+           ^
+Runtime error in 'IsSquare': Bad argument types
+Argument types given: RngInt
+
+
+>> IsSquare(Matrix(Rationals(), 1, 1, [4]));
+           ^
+Runtime error in 'IsSquare': Cannot take square roots for this ring
+
+true
+false
+false
+true
+false
+true
+false
+true
+false
+true
+true
+false
+
+>> IsUnit(Matrix(Integers(), 1, 2, [1,2]));
+         ^
+Runtime error in 'IsUnit': Argument 1 is not square
+
+
+>> IsUnit([1]);
+         ^
+Runtime error in 'IsUnit': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> IsUnit(Integers());
+         ^
+Runtime error in 'IsUnit': Bad argument types
+Argument types given: RngInt
+

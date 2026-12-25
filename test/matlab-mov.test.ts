@@ -88,7 +88,8 @@ test("a window far longer than the data: the same as one cut at the data's lengt
 test("a fill value with a window past the data: the statistic of the padded data, the fill values taken together", () => {
   // (each case against the statistic of the explicitly padded window, worked out in a loop: [b f] windows past the
   // data's ends on both sides, by 1 and by many, and on one side only, where the last (or first) element's window
-  // holds the data and the fill values past the far end alone; the fill value 0, 2.5, NaN ('fill') and 9 and -9,
+  // holds the data and the fill values past the far end alone; the fill value 0, 2.5, 'fill' (NaN; -Inf for
+  // movmax and Inf for movmin, as their pages say) and 9 and -9,
   // beyond the data's values, so that a maximum, a minimum or a median shows each fill value counted; with and
   // without 'omitnan'; a median's fill values outnumbering the data by fewer than two, by two and by many)
   const x = "[4 NaN 8 6 -1 2.5]";
@@ -101,8 +102,9 @@ test("a fill value with a window past the data: the statistic of the padded data
           const id = `${s}_${b}_${f}_${v}_${omit.slice(1, 5)}`.replace(/[.-]/g, "m");
           cases.push(id);
           const ends = v === "NaN" ? "'fill'" : v;
+          const pad = v !== "NaN" ? v : s === "max" ? "-Inf" : s === "min" ? "Inf" : v;
           lines.push(
-            `y = mov${s}(x, [${b} ${f}], ${omit}, 'Endpoints', ${ends}); p = [${v} * ones(1, ${b}) x ${v} * ones(1, ${f})]; z = zeros(1, 6);`,
+            `y = mov${s}(x, [${b} ${f}], ${omit}, 'Endpoints', ${ends}); p = [${pad} * ones(1, ${b}) x ${pad} * ones(1, ${f})]; z = zeros(1, 6);`,
             `for i = 1:6, w = p(i:i + ${b + f}); if strcmp(${omit}, 'omitnan'), w = w(~isnan(w)); elseif any(isnan(w)), w = NaN; end, if isempty(w), z(i) = NaN; else, z(i) = ${s === "sum" ? "sum(w)" : s === "var" ? "var(w)" : `${s}(w)`}; end, end`,
             `fprintf('${id}|%s|%s\\n', sprintf('%.17g ', y), sprintf('%.17g ', z));`,
           );
@@ -291,10 +293,10 @@ test("a window of equal values: variance and standard deviation exactly 0, as MA
   }
   assert.deepEqual(got.get("one"), [0, 0, 0, 0, 0, 0]);
   assert.deepEqual(got.get("neg"), [0]);
-  // (each window holding two or more infinities: NaN; movstd([Inf Inf], 2) starts with [Inf] alone, one value, 0 as
-  // before; [-Inf -Inf 2] with [0 1] ends on 2 alone, 0)
+  // (each window holding an infinity: NaN, one alone too, as MATLAB R2026b's movstd([Inf Inf], 2) starts (issue #2241);
+  // [-Inf -Inf 2] with [0 1] ends on 2 alone, 0)
   const inf = got.get("inf")!;
-  assert.ok(inf.slice(0, 7).every(Number.isNaN) && inf[7] === 0 && Number.isNaN(inf[8]), `inf: ${inf}`);
+  assert.ok(inf.length === 9 && inf.every(Number.isNaN), `inf: ${inf}`);
   assert.ok(got.get("infomit")!.slice(0, 3).every(Number.isNaN), `infomit: ${got.get("infomit")}`);
   const infbf = got.get("infbf")!;
   assert.ok(Number.isNaN(infbf[0]) && Number.isNaN(infbf[1]) && infbf[2] === 0, `infbf: ${infbf}`);

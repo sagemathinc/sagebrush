@@ -27,9 +27,9 @@ const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 let failures = 0, count = 0;
-function ok(cond, what) {
+function ok(cond, what, detail) {
   count++;
-  console.log((cond ? "ok   " : "FAIL ") + what);
+  console.log((cond ? "ok   " : "FAIL ") + what + (!cond && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : ""));
   if (!cond) failures++;
 }
 async function section(name, fn, ms = 120_000) {
@@ -53,7 +53,7 @@ const P = "5ea1ed00-0004-4e2e-8e2e-e2e2e2e2e204"; // the sync generation: deleti
 const S = "5ea1ed00-0005-4e2e-8e2e-e2e2e2e2e205"; // what a device that pulls needs: the signed fields, acks, a refusal's end
 const X = "5ea1ed00-0006-4e2e-8e2e-e2e2e2e2e206"; // the agents' index of an account that becomes encrypted
 const Y = "5ea1ed00-0007-4e2e-8e2e-e2e2e2e2e207"; // an account encrypted before its first grant
-const Z = "5ea1ed00-0008-4e2e-8e2e-e2e2e2e2e208"; // (unused: an index building over plaintext ops can no longer get a key chain)
+const Z = "5ea1ed00-0008-4e2e-8e2e-e2e2e2e2e208"; // (unused)
 const K = "5ea1ed00-0009-4e2e-8e2e-e2e2e2e2e209"; // releases keyed to the add they end
 const L = "5ea1ed00-000a-4e2e-8e2e-e2e2e2e2e20a"; // an object made before the index's references
 const F = "5ea1ed00-000b-4e2e-8e2e-e2e2e2e2e20b"; // a sealed op held across a release floor's rise
@@ -66,18 +66,22 @@ const BR = "5ea1ed00-0010-4e2e-8e2e-e2e2e2e2e210"; // an upload in progress at a
 const BM = "5ea1ed00-0011-4e2e-8e2e-e2e2e2e2e211"; // a chunked file's manifest, then genesis
 const RR = "5ea1ed00-0012-4e2e-8e2e-e2e2e2e2e212"; // a bare upload held past its first check while genesis lands
 const MR = "5ea1ed00-0013-4e2e-8e2e-e2e2e2e2e213"; // a manifest held past its first check while genesis lands
+const ND = "5ea1ed00-0016-4e2e-8e2e-e2e2e2e2e216"; // notebooks in the clear, some deleted, then genesis
+const BV = "5ea1ed00-0017-4e2e-8e2e-e2e2e2e2e217"; // a chunked file being checked as genesis lands
+const BF = "5ea1ed00-0015-4e2e-8e2e-e2e2e2e2e215"; // an upload that ends after genesis
+const FO = "5ea1ed00-0019-4e2e-8e2e-e2e2e2e2e219"; // each op names the one it follows
 const SITE = "https://sagebrush.test";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 // (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR].join(",");
+const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV, FO].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
 }));
@@ -234,7 +238,7 @@ async function socket(session, origin = SITE) {
         setTimeout(() => { const j = waiting.indexOf(w); if (j >= 0) waiting.splice(j, 1), resolve(null); }, 5000);
       });
     },
-    async ask(m) { const n = ++req; s.send({ ...m, req: n }); return s.next((x) => x.req === n); },
+    async ask(m) { const n = ++req; s.send({ ...m, req: n }); const a = await s.next((x) => x.req === n); if (m.t === "sops") answered(m.ops, a); return a; },
   };
   return s;
 }
@@ -244,6 +248,28 @@ async function hello(s, device) {
   await s.next((m) => m.t === "index");
   return w;
 }
+/** A document's own connection, by a ticket: its status, and when it ends. */
+async function docSocket(session, doc, ticket) {
+  const r = await at(SITE, `/api/sync/v1/doc/${hashOf(NB)}/${doc}?ticket=${ticket}`, { headers: { cookie: session, origin: SITE, upgrade: "websocket" } });
+  if (r.status !== 101) return { status: r.status };
+  const ws = r.webSocket, closed = new Promise((done) => ws.addEventListener("close", (e) => done({ code: e.code })));
+  ws.accept();
+  return { status: 101, ws, closed, doc };
+}
+/** A batch's patches with one patch of a sealed slice's form (or `body`), and its fence generations. */
+const sealedPatch = (client, cseq = 1, body = Buffer.concat([Buffer.from([1, 0, 0, 0, 32]), Buffer.from("a".repeat(32)), Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), randomBytes(68)])) =>
+  ({ patches: [{ cseq, id: pidOf(client, cseq), parents: [], size: body.length }], body: body.toString("base64"), fgen: { [client]: 0 } });
+const pidOf = (client, cseq) => cseq.toString(36).padStart(11, "0") + "_" + client;
+/** What a client can ask of a document it has: every message that names one. */
+const everyPath = (doc, seq) => {
+  const { fgen, ...root } = sealedPatch("clientE001", 2), { fgen: _, ...plain } = sealedPatch("clientE001", 2, Buffer.from('{"patch":"plain"}'));
+  return Object.entries({
+    "a push in the clear": { t: "batch", doc, epoch: 1, kind: "notebook", ...plain, fgen }, "a clear in the clear": { t: "clear", doc, expect_head: { epoch: 1, seq }, root: plain, fgen },
+    "a pull": { t: "pull", doc, epoch: 1, after: 0 }, "a ticket": { t: "ticket", doc }, "a claim": { t: "doc_claim", doc, epoch: 1, client: "clientE002" },
+    "a fence": { t: "doc_fence", doc, epoch: 1, clients: [{ client: "clientE001", target: 1 }] }, "a push": { t: "batch", doc, epoch: 1, kind: "notebook", ...root, fgen }, "a clear": { t: "clear", doc, expect_head: { epoch: 1, seq }, root, fgen },
+    "a snapshot": { t: "snapshot", doc, at_seq: 1, sha256: "a".repeat(64), bytes: 10 }, "a checkpoint": { t: "snapshot", doc, at_seq: 1, sha256: "a".repeat(64), bytes: 10, cut_patch: pidOf("clientE001", 1), chain: "a".repeat(64) },
+  });
+};
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 /** A blob's keyed address, as an end-to-end device names it (e2e PR 3b): every account this test seals is one. */
 const kaddr = (b) => "a1:" + sha(b);
@@ -251,10 +277,23 @@ const putBlob = (s, bytes, address = kaddr(bytes)) => at(SITE, `/api/sync/v1/blo
 /** A sealed op as a device makes it: an envelope (random bytes: the server never reads it), signed by E2E device `d`
  * of `W` under chain state `st` (and its generation, unless `extra.chainGen` says another), for sync device `sdev` at
  * `dseq`, in sync generation `extra.gen` (1 unless said). */
+const places = new Map(), byEnv = new Map(); // (each device's dseqs: the envelope made last for it, and how it was decided)
+const after = (dev, dseq) => { for (let k = dseq - 1; k > 0; k--) { const p = dev.get(k); if (p && !p.refused) return p.hash; } return ""; };
+function answered(ops, a) {
+  for (const [i, o] of (Array.isArray(a?.ops) ? a.ops : []).entries()) {
+    const p = byEnv.get(ops[i]?.env);
+    if (p && o.dseq === ops[i].dseq && !o.undecided) p.dev.set(o.dseq, o.code ? { refused: true } : { hash: o.env_sha256 });
+  }
+}
 async function signed(W, d, st, sdev, dseq, extra = {}) {
   const env = random(48), adds = extra.adds ?? [], releases = extra.releases ?? [], chainGen = extra.chainGen ?? st.generation;
-  const msg = await sealedOpMessage({ account: W.ctx.account, syncGeneration: extra.gen ?? 1, chainGeneration: chainGen, head: st.head, device: sdev, dseq, env, adds, releases, signer: d.id });
-  return { dseq, head: st.head, chain_gen: chainGen, env: Buffer.from(env).toString("base64"), adds, releases, signer: d.id, sig: b64(await d.sign.sign(msg)) };
+  const at = W.ctx.account + "|" + sdev, dev = places.get(at) ?? places.set(at, new Map()).get(at);
+  const follows = extra.first ? {} : { after: extra.after ?? after(dev, dseq) }; // (`first`: the first signed form)
+  const msg = await sealedOpMessage({ account: W.ctx.account, syncGeneration: extra.gen ?? 1, chainGeneration: chainGen, head: st.head, device: sdev, dseq, env, adds, releases, signer: d.id, ...follows });
+  const op = { dseq, head: st.head, chain_gen: chainGen, env: Buffer.from(env).toString("base64"), adds, releases, signer: d.id, sig: b64(await d.sign.sign(msg)), ...follows };
+  byEnv.set(op.env, { dev });
+  dev.set(dseq, { hash: envHash(op.env) });
+  return op;
 }
 /** An envelope's hash as an ack names it: SHA-256, unpadded base64url (worked out here independently of the server). */
 const envHash = (envB64) => createHash("sha256").update(Buffer.from(envB64, "base64")).digest("base64url");
@@ -269,6 +308,9 @@ await section("what a device signs: a fixed vector, written out by hand", async 
   const got = Buffer.from(await sealedOpMessage(op));
   ok(got.equals(want), "the signed bytes are exactly the domain, a newline and the canonical body: " + got.toString("utf8").slice(0, 120));
   ok(createHash("sha256").update(got).digest("hex") === "d9309aea7d6cef498c7abfb7d949d38b9c9ee5542a929054f322032a5bf77755", "and their SHA-256 is the pinned one");
+  // (the second form: its own domain, and the envelope it follows, "" for a device's first)
+  for (const follows of ["C".repeat(43), ""])
+    ok(Buffer.from(await sealedOpMessage({ ...op, after: follows })).equals(Buffer.from("sagebrush.e2e.sealed-op.v2\n" + body.replace('"chain_generation"', `"after":"${follows}","chain_generation"`), "utf8")), "the second form's bytes: " + (follows ? "after an envelope" : "a device's first"));
 });
 
 await section("no key chain: sealed ops are refused for the whole message", async () => {
@@ -337,7 +379,21 @@ await section("sealed ops: signed by a current device, under the current head", 
   const mixed = await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n), await signed(W, d, old, dev, n + 1)] });
   ok(mixed?.code === "conflict" && mixed.detail?.reason === "stale_head" && (await logRows()) === rowsMixed, "[current head, stale head]: the whole message refused, stale_head, nothing stored: " + JSON.stringify(mixed));
   const staleAlone = await ws.ask({ t: "sops", ops: [await signed(W, d, old, dev, n)] });
-  ok(staleAlone?.code === "conflict" && staleAlone.detail?.reason === "stale_head" && staleAlone.detail.head?.hash === st.head, "an op under the old head: stale_head, naming the current one");
+  ok(staleAlone?.code === "conflict" && staleAlone.detail?.reason === "stale_head" && staleAlone.detail.head?.hash === st.head && staleAlone.detail.next_dseq === n, "an op under the old head: stale_head, naming the current one, and up to where this device's ops are decided");
+  const lostAck = await ws.ask({ t: "sops", ops: [{ ...good, sig: "" }, await signed(W, d, old, dev, n)] });
+  ok(lostAck?.detail?.reason === "stale_head" && lostAck.detail.next_dseq === n && (await logRows()) === rowsMixed, "an accepted op sent again with one under the old head: stale_head, only the new one to be sealed again: " + JSON.stringify(lostAck));
+  // (and the head moved while a message's checks ran: refused at its commit, the same way)
+  await seam(A, { sealedHold: 1500 });
+  const heldOp = ws.ask({ t: "sops", ops: [good, await signed(W, d, st, dev, n)] });
+  await new Promise((r) => setTimeout(r, 300));
+  const ad2 = await W.add(st, d);
+  ok((await post(s, A, "/api/sync/v1/e2e/chain", ad2.body)).status === 201, "(another device added meanwhile)");
+  const atCommit = await heldOp;
+  await seam(A, { sealedHold: 0 });
+  st = ad2.next;
+  W.devices.push(ad2.nd);
+  ok(atCommit?.code === "conflict" && /moved/.test(atCommit.detail?.message ?? "") && atCommit.detail.reason === "stale_head" && atCommit.detail.head?.hash === st.head && atCommit.detail.next_dseq === n && (await logRows()) === rowsMixed,
+    "the head moved during the checks: refused at the commit, stale_head, from the same dseq on, nothing stored: " + JSON.stringify(atCommit));
   const reused = await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n)] });
   ok(Number.isInteger(reused?.ops?.[0]?.seq), "re-sealed under the current head, the same dseq: accepted");
   n += 1;
@@ -397,7 +453,7 @@ await section("sealed ops: signed by a current device, under the current head", 
   ];
   const codes = [];
   for (const [i, m] of malformed.entries()) codes.push((await ws.ask({ t: "sops", ops: [{ dseq: n + i, ...m }] }))?.ops?.[0]?.code ?? "ok");
-  codes.push((await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n + malformed.length)] }))?.ops?.[0]?.seq !== undefined ? "ok" : "refused");
+  codes.push((await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n + malformed.length, { after: after(places.get(W.ctx.account + "|" + dev), n) })] }))?.ops?.[0]?.seq !== undefined ? "ok" : "refused");
   ok(JSON.stringify(codes) === JSON.stringify(["invalid", "limit", "invalid", "invalid", "invalid", "limit", "invalid", "invalid", "invalid", "ok"]),
     "an empty envelope, one over 64 KiB, an address twice, a malformed head, a plaintext field, 65 references, no signer, no chain generation, a malformed one: each refused; the next accepted: " + JSON.stringify(codes));
   n += malformed.length + 1;
@@ -482,19 +538,19 @@ await section("what a device that pulls needs: every signed value served, the en
   // (every signed value is served as it was signed: the signed bytes rebuilt from the served row verify, and no field can change alone)
   const row = (await logOf()).find((o) => o.device === dev && o.dseq === one.dseq);
   const rebuild = (r) => sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: r.chain_gen, head: r.head, device: r.device, dseq: r.dseq,
-    env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer });
+    env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, ...(r.after === undefined ? {} : { after: r.after }) });
   const verifies = async (r) => verifyStrict(d.sign.raw, await rebuild(r), unb64(r.sig, 64));
   const signedBytes = await sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: one.chain_gen, head: one.head, device: dev, dseq: one.dseq,
-    env: new Uint8Array(Buffer.from(one.env, "base64")), adds: one.adds, releases: one.releases, signer: one.signer });
-  ok(row && Buffer.from(await rebuild(row)).equals(Buffer.from(signedBytes)) && row.signer === d.id && row.sig === one.sig && row.chain_gen === st.generation && (await verifies(row)),
+    env: new Uint8Array(Buffer.from(one.env, "base64")), adds: one.adds, releases: one.releases, signer: one.signer, after: one.after });
+  ok(row && row.after === one.after && Buffer.from(await rebuild(row)).equals(Buffer.from(signedBytes)) && row.signer === d.id && row.sig === one.sig && row.chain_gen === st.generation && (await verifies(row)),
     "the served row rebuilds the signed bytes exactly, and its signature verifies: " + JSON.stringify(row && { signer: row.signer, chain_gen: row.chain_gen, head: row.head }));
   const tampered = {
     device: "sealed-dev-s002", dseq: row.dseq + 1, head: "B".repeat(43), chain_gen: newId(), env: Buffer.from(random(48)).toString("base64"),
-    adds: ["0".repeat(64)], releases: [{ address: "1".repeat(64), add: 1 }], signer: newId(), sig: b64(random(64)),
+    adds: ["0".repeat(64)], releases: [{ address: "1".repeat(64), add: 1 }], signer: newId(), sig: b64(random(64)), after: b64(random(32)),
   };
   const held = {};
   for (const [k, v] of Object.entries(tampered)) held[k] = await verifies({ ...row, [k]: v });
-  ok(Object.values(held).every((x) => x === false) && Object.keys(held).length === 9, "each served signed value changed alone (device, dseq, head, chain generation, envelope, adds, releases, signer, signature): the signature fails: " + JSON.stringify(held));
+  ok(Object.values(held).every((x) => x === false) && Object.keys(held).length === 10, "each served signed value changed alone (device, dseq, head, chain generation, envelope, adds, releases, signer, signature, the envelope it follows): the signature fails: " + JSON.stringify(held));
 
   // (a chain generation that isn't the chain's current one: the whole message, as a stale head)
   const rows0 = (await logOf()).length;
@@ -514,12 +570,72 @@ await section("what a device that pulls needs: every signed value served, the en
   ok((await logOf()).length === rows1 + 1 && (await refs()) === 0, "…only the first is in the log, and the undecided one's reference wasn't counted");
   const w2 = await hello(await socket(s), "sealed-dev-s001");
   ok(w2?.next_dseq === n + 2, "…the next dseq is the first undecided one: the refused one was spent, the undecided ones weren't (" + w2?.next_dseq + ")");
-  const resent = await ws.ask({ t: "sops", ops: [later, last] });
-  ok(resent?.ops?.every((o) => Number.isInteger(o.seq) && o.env_sha256 !== undefined) && (await refs()) === 1, "the undecided ones sent again: decided as new, accepted, the reference counted: " + JSON.stringify(resent?.ops));
+  // (the answer lost, and the same message sent again: what comes after the refused one was sealed as following it)
+  const whole = await ws.ask({ t: "sops", ops: [first, bad, later, last] });
+  ok(J(whole?.ops) === J(mid?.ops) && (await logOf()).length === rows1 + 1 && (await refs()) === 0, "the same message again: the same answer, and nothing after the refused one is taken: " + J(whole?.ops));
+  const w3 = await hello(await socket(s), "sealed-dev-s001");
+  ok(w3?.next_dseq === n + 2, "…and no dseq was spent (" + w3?.next_dseq + ")");
+  const alone = await ws.ask({ t: "sops", ops: [later, last] });
+  ok(alone?.ops?.length === 2 && alone.ops.every((o) => o.undecided === true) && (await logOf()).length === rows1 + 1, "the two alone, still naming the refused one: undecided: " + J(alone?.ops));
+  const again1 = await signed(W, d, st, dev, n + 2, { adds: [kaddr(blob)] }), again2 = await signed(W, d, st, dev, n + 3);
+  const resent = await ws.ask({ t: "sops", ops: [again1, again2] });
+  ok(resent?.ops?.every((o) => Number.isInteger(o.seq) && o.env_sha256 !== undefined) && (await refs()) === 1, "sealed again after the accepted one: decided as new, accepted, the reference counted: " + JSON.stringify(resent?.ops));
   otherAdd = { blob, seq: resent.ops[0].seq };
   const refusedAgain = await ws.ask({ t: "sops", ops: [bad] });
   ok(refusedAgain?.ops?.[0]?.code === "missing" && refusedAgain.ops[0].undecided === undefined, "the refused one sent again: its refusal, kept");
+  // (a refused one with accepted ones since, sent again before a new one: the new one follows those, so it is decided)
+  const past = await ws.ask({ t: "sops", ops: [bad, again1, again2, await signed(W, d, st, dev, n + 4)] });
+  ok(past?.ops?.[0]?.code === "missing" && past.ops.length === 4 && past.ops.slice(1).every((o) => Number.isInteger(o.seq)), "an old refusal, two accepted since and a new one: the new one is taken: " + J(past?.ops));
   ws.ws.close();
+});
+
+await section("each op names the envelope it follows: this device's newest accepted one, or it isn't decided", async () => {
+  const s = await enabled(FO), W = account(FO), g = await W.genesis(), d = g.d, st = g.next, dev = "sealed-dev-f001";
+  ok((await post(s, FO, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
+  const ws = await socket(s);
+  await hello(ws, dev);
+  const rows = async () => (await ws.ask({ t: "pull_index", after: 0 }))?.ops ?? [], next = async (x = dev) => { const w = await socket(s), r = await hello(w, x); w.ws.close(); return r.next_dseq; };
+  const send = async (...ops) => (await ws.ask({ t: "sops", ops }))?.ops?.map((o) => (Number.isInteger(o.seq) ? "seq" : o.code ?? (o.undecided === true ? "undecided" : "?"))).join();
+  const other = "Z".repeat(43);
+  ok((await send(await signed(W, d, st, dev, 1, { after: other }), await signed(W, d, st, dev, 2))) === "undecided,undecided" && (await rows()).length === 0 && (await next()) === 1, "a device's first op that names one before it: undecided, with what comes after it; nothing stored, no dseq spent");
+  const one = await signed(W, d, st, dev, 1), two = await signed(W, d, st, dev, 2);
+  ok(one.after === "" && two.after === envHash(one.env) && (await send(one, two)) === "seq,seq", "the first names none, the next the one before it in the message: accepted");
+  for (const [what, x] of [["an older accepted one", envHash(one.env)], ["none", ""], ["one nobody has", other]])
+    ok((await send(await signed(W, d, st, dev, 3, { after: x }))) === "undecided" && (await next()) === 3, "naming " + what + " instead of the newest: undecided, no dseq spent");
+  // (ops that name a refused one)
+  const bad = await signed(W, d, st, dev, 3, { adds: ["e".repeat(64)] }), early = await signed(W, d, st, dev, 4), more = await signed(W, d, st, dev, 5);
+  const [a1, a2, a3] = await Promise.all([send(bad), send(early), send(more)]);
+  ok(a1 === "missing" && a2 === "undecided" && a3 !== "seq" && (await rows()).length === 2 && (await next()) === 4, "ops that name a refused one: none is taken: " + J([a1, a2, a3]));
+  ok((await send(await signed(W, d, st, dev, 4))) === "seq", "sealed again after the newest accepted one: accepted");
+  // (each device has its own)
+  const dev2 = "sealed-dev-f002", ws2 = await socket(s);
+  await hello(ws2, dev2);
+  const theirs = await signed(W, d, st, dev2, 1, { after: envHash(two.env) }), own = await signed(W, d, st, dev2, 1);
+  ok((await ws2.ask({ t: "sops", ops: [theirs] }))?.ops?.[0]?.undecided === true && Number.isInteger((await ws2.ask({ t: "sops", ops: [own] }))?.ops?.[0]?.seq), "another device's op names its own device's, never this one's");
+  // (a form that isn't one spends its dseq as any malformed op does; `after` changed after it was signed is no signature)
+  ok((await send({ ...(await signed(W, d, st, dev, 5)), after: "x" })) === "invalid", "a name that isn't an envelope's hash: refused, invalid");
+  const six = await signed(W, d, st, dev, 6), n0 = (await rows()).length;
+  const moved = await ws.ask({ t: "sops", ops: [{ ...six, after: other }] });
+  ok(moved?.code === "forbidden" && (await rows()).length === n0, "the name changed after signing: forbidden, nothing stored");
+
+  // (ops of the first form, from before: one accepted then is answered as it was, served as it was, and followed; a new one
+  // is asked for again, whole, as under a moved head, and spends nothing)
+  await seam(FO, { sealedFirst: true });
+  const old = await signed(W, d, st, dev, 6, { first: true });
+  ok(!("after" in old) && (await send(old)) === "seq", "(an op of the first form, as accepted before)");
+  await seam(FO, { sealedFirst: false });
+  ok((await send(old)) === "seq", "it sent again: its answer, as then");
+  const late = await ws.ask({ t: "sops", ops: [old, await signed(W, d, st, dev, 7, { first: true })] });
+  ok(late?.code === "conflict" && late.detail?.reason === "stale_head" && late.detail.head?.hash === st.head && late.detail.next_dseq === 7 && (await next()) === 7, "a new one of the first form: the whole message asked for again (stale_head), no dseq spent: " + J(late));
+  const after6 = await signed(W, d, st, dev, 7);
+  ok(after6.after === envHash(old.env) && (await send(after6)) === "seq", "the same change in the second form, after the old one: accepted");
+  const log = await rows(), served = log.slice(-2);
+  const good = await Promise.all(log.map(async (r) => verifyStrict(d.sign.raw, await sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: r.chain_gen, head: r.head, device: r.device, dseq: r.dseq, env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, ...(r.after === undefined ? {} : { after: r.after }) }), unb64(r.sig, 64))));
+  ok(!("after" in served[0]) && served[1].after === envHash(old.env) && good.every((x) => x === true), "the log over the border: each row as it was signed, and every signature verifies: " + J(good));
+  const newest = {};
+  ok(log.every((r) => { const ok1 = r.after === undefined || r.after === (newest[r.device] ?? ""); newest[r.device] = envHash(r.env); return ok1; }), "and every one names its device's one before it in the log");
+  ws.ws.close();
+  ws2.ws.close();
 });
 
 await section("releases keyed to the add they end: exact, once, and only an index add", async () => {
@@ -646,7 +762,7 @@ await section("an object made before the index's references: its restart makes t
 await section("an index log is plaintext or sealed, never both; an encrypted account's agents' index: off, every route that reads it refused", async () => {
   const agentCall = (token, verb, params) => at(SITE, "/api/agent/v1/" + verb, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify(params) });
   const grant = async (s, id) => (await (await post(s, id, "/api/sync/v1/grants", { agent: "an agent", scopes: [{ path: "/", access: "read" }] })).json()).token;
-  // (X: plaintext first, its agents' index built; then no key chain can begin over it: genesis refused, and nothing changes)
+  // (X: plaintext first, its agents' index built; then a key chain begins: what was in the clear stays stored, and none of it is served)
   const s = await enabled(X);
   const ws = await socket(s);
   const n = (await hello(ws, "sealed-dev-x001")).next_dseq;
@@ -662,12 +778,34 @@ await section("an index log is plaintext or sealed, never both; an encrypted acc
   }
   ok(st?.status === 200, "(before any key chain: the agents' index is built and answers)");
   const W = account(X);
-  const g = await W.genesis();
+  const g = await W.genesis(), stored = J(await ax.testOps());
+  ok(stored.includes("/before"), "(the plaintext op is stored)");
   const gr = await post(s, X, "/api/sync/v1/e2e/chain", g.body);
   const grb = await gr.json().catch(() => ({}));
-  ok(gr.status === 409 && grb.error === "conflict" && grb.reason === "plaintext_log" && (await seam(X, {})).e2e_chain <= 0,
-    "genesis over a log that holds a plaintext op: refused (409 conflict, plaintext_log), no chain stored: " + J({ status: gr.status, body: grb }));
-  ok((await agentCall(token, "stat", { path: "/before" })).status === 200, "…and the plaintext account goes on as before: its agents' index still answers");
+  ok(gr.status === 201 && (await seam(X, {})).e2e_chain === 1, "a key chain begins over a log that holds a plaintext op: " + J({ status: gr.status, body: grb }));
+  ok(J(await ax.testOps()) === stored, "the op stays stored as it was");
+  const sees = async (w) => { const a = await w.ask({ t: "pull_index", after: 0 }); return a?.ops?.map((o) => o.path ?? "sealed"); };
+  ok(J(await sees(ws)) === "[]", "and the log no longer serves it: " + J(await sees(ws)));
+  const late = await ws.ask({ t: "ops", ops: [{ dseq: n + 1, t: Date.now(), by: "person", op: "mkdir", path: "/late", kind: "folder", fid: "0000000000000d03" }] });
+  ok(late?.code === "conflict" && late.detail?.reason === "sealed_account", "a device that was connected all along adds nothing in the clear any more: " + J(late));
+  const sx = await ws.ask({ t: "sops", ops: [await signed(W, g.d, g.next, "sealed-dev-x001", n + 1)] });
+  ok(Number.isInteger(sx?.ops?.[0]?.seq) && J(await sees(ws)) === '["sealed"]', "a sealed op is taken at that place, and the log serves it alone: " + J({ sx: sx?.ops, log: await sees(ws) }));
+  const w2 = await socket(s);
+  w2.send({ t: "hello", v: 3, device: "sealed-dev-x002", name: "test", index_after: 0 });
+  await w2.next((m) => m.t === "welcome" || m.t === "error");
+  const first = await w2.next((m) => m.t === "index");
+  ok(J(first?.ops?.map((o) => o.path ?? "sealed")) === '["sealed"]', "a device that connects now is given the sealed op alone: " + J(first));
+  w2.ws.close();
+  // (a device proves its place (marks.ts) by what it was given: the digest of that one entry, from the log's start. Worked out here again)
+  {
+    const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"], o = first.ops[0];
+    const digest = createHash("sha256").update("sagebrush sync mark 1\n\n" + J([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex"), w3 = await socket(s);
+    w3.send({ t: "hello", v: 3, device: "sealed-dev-x002", name: "test", index_after: o.seq, marks: [{ seq: o.seq, digest }] });
+    const w = await w3.next((m) => m.t === "welcome" || m.t === "error");
+    ok(w?.common === o.seq && w.place === digest, "and its place in the log is known by what it was given", w);
+    w3.ws.close();
+  }
+  ok((await agentCall(token, "stat", { path: "/before" })).status === 409, "its agents' index, built in the clear, answers nothing any more");
   ws.ws.close();
   // (Y: a key chain first: its first grant starts no index, every route that reads one is refused, its log takes no
   // plaintext op, and sealed ops go on)
@@ -699,8 +837,6 @@ await section("an index log is plaintext or sealed, never both; an encrypted acc
   const iy2 = await (await objectOf(Y)).testIndex({});
   ok((iy2?.state ?? null) === null, "Y: and no index was started from a log it can't read: " + J(iy2?.state ?? null));
   wy.ws.close();
-  // (an index still building when a key chain is made can no longer happen: an index builds only over plaintext ops,
-  // and genesis is refused over any, as X's row shows; Z is kept in the account list, unused)
   const sn = await enabled(N);
   const tn = await grant(sn, N);
   const pn = await agentCall(tn, "stat", { path: "/" });
@@ -708,13 +844,13 @@ await section("an index log is plaintext or sealed, never both; an encrypted acc
   ok(bn.reason !== "encrypted" && [200, 503].includes(pn.status), "a plaintext account's agents' stat is answered as before: " + pn.status);
 });
 
-await section("a plaintext op raced against genesis: exactly one of the two lands, decided in the account object's own steps", async () => {
+await section("a plaintext op raced against genesis: it is before the chain or refused, decided in the account object's own steps", async () => {
   const s = await enabled(G);
   const ws = await socket(s);
   const n = (await hello(ws, "sealed-dev-g001")).next_dseq;
   const W = account(G);
   const g = await W.genesis();
-  // (genesis held between its checks, which pass over the empty log, and its transaction; the plaintext op lands then)
+  // (genesis held between its checks and its transaction; the plaintext op lands then)
   await seam(G, { hold: 600 });
   const pending = post(s, G, "/api/sync/v1/e2e/chain", g.body);
   await new Promise((r) => setTimeout(r, 150));
@@ -722,8 +858,9 @@ await section("a plaintext op raced against genesis: exactly one of the two land
   const gr = await pending;
   await seam(G, { hold: 0 });
   const grb = await gr.json().catch(() => ({}));
-  ok(Number.isInteger(op?.ops?.[0]?.seq) && gr.status === 409 && grb.reason === "plaintext_log" && (await seam(G, {})).e2e_chain <= 0,
-    "the plaintext op lands while genesis is held past its checks; genesis, decided in its own transaction, is then refused (plaintext_log), no chain stored: " + J({ op: op?.ops?.[0], genesis: gr.status, reason: grb.reason }));
+  const log = await ws.ask({ t: "pull_index", after: 0 }), stored = await (await objectOf(G)).testOps();
+  ok(Number.isInteger(op?.ops?.[0]?.seq) && gr.status === 201 && J(log?.ops) === "[]" && stored.length === 1 && stored[0].path === "/raced",
+    "the plaintext op lands while genesis is held past its checks; the chain, decided in its own transaction, begins after it: the op is stored and not served: " + J({ op: op?.ops?.[0], genesis: gr.status, body: grb, log: log?.ops }));
   ws.ws.close();
 });
 
@@ -806,7 +943,7 @@ await section("an end-to-end account's notebooks take sealed patches only, and i
   wn.ws.close();
 });
 
-await section("a notebook in the clear, with no index op: no key chain begins over it either", async () => {
+await section("a notebook synced in the clear, then a key chain: it stays stored, and is neither served nor written again", async () => {
   const s = await enabled(NB);
   const ws = await socket(s);
   await hello(ws, "sealed-dev-e001");
@@ -815,31 +952,135 @@ await section("a notebook in the clear, with no index op: no key chain begins ov
   const b = await ws.ask({ t: "batch", doc: "e0e0e0e0e0e0", epoch: 1, kind: "board", patches: [{ cseq: 1, id: (1).toString(36).padStart(11, "0") + "_clientE001", parents: [], size: body.length }], body: body.toString("base64"), fgen: { clientE001: 0 } });
   ok(b?.t === "ack", "(a board's first batch, in the clear: its document made by its claim and this batch, no index op)", b);
   ok(J((await ws.ask({ t: "pull_index", after: 0 }))?.ops ?? []) === "[]", "(the index log is empty)");
+  const DOC = "e0e0e0e0e0e0", pull = { t: "pull", doc: DOC, epoch: 1, after: 0 };
+  ok((await ws.ask(pull))?.items?.length === 1, "(it is read, before)");
+  const next = await ws.ask({ t: "batch", doc: DOC, epoch: 1, kind: "board", ...sealedPatch("clientE001", 2, body) });
+  ok(next?.batch?.seq > b.batch.seq, "(and a second batch)", next);
+  const early = await ws.ask({ t: "ticket", doc: DOC });
+  ok(typeof early?.ticket === "string", "(and a ticket for its own connection given)");
+  const open = await docSocket(s, DOC, (await ws.ask({ t: "ticket", doc: DOC })).ticket);
+  ok(open.status === 101, "(and one connection opened: " + open.status + ")");
+  const ns = await mf.getDurableObjectNamespace("SYNC_DOC", "on"), object = ns.get(ns.idFromName(`doc:${hashOf(NB)}:${DOC}`)), stored = J(await object.testDigest());
   const g = await account(NB).genesis();
   const gr = await post(s, NB, "/api/sync/v1/e2e/chain", g.body);
-  const grb = await gr.json().catch(() => ({}));
-  ok(gr.status === 409 && grb.reason === "plaintext_log" && (await seam(NB, {})).e2e_chain <= 0, "genesis over an account whose only plaintext is a notebook's: refused (409, plaintext_log), no chain stored: " + J({ status: gr.status, body: grb }));
+  ok(gr.status === 201, "a key chain begins over an account whose only plaintext is a notebook's: " + gr.status);
+  const old = (r) => r?.t === "error" && r.code === "unknown_doc" && r.detail?.reason === "plain_doc" && r.detail.head === next.batch.seq;
+  for (const [what, m] of everyPath(DOC, next.batch.seq)) {
+    const r = await ws.ask(m);
+    ok(old(r), `${what} of it, after: refused (unknown_doc, plain_doc), with how far its stored changes go`, r);
+  }
+  const lateTicket = await docSocket(s, DOC, early.ticket);
+  ok(lateTicket.status !== 101, "a ticket given before the chain opens nothing after it: " + lateTicket.status);
+  // (this deployment renews a connection's lease at its first message after a second)
+  const after = async (c) => {
+    const got = [];
+    c.ws.addEventListener("message", (e) => got.push(((m) => m.t === "error" ? J(m) : m.t)(JSON.parse(e.data))));
+    await new Promise((r) => setTimeout(r, 1100));
+    c.ws.send(J({ t: "doc_claim", req: 1, doc: c.doc, epoch: 1, client: "clientE004" }));
+    const closed = await Promise.race([c.closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 2000))]);
+    return { closed, got };
+  };
+  const was = await after(open);
+  ok(was.closed && !was.got.includes("ack") && !was.got.includes("revoked"), "and a connection that was open ends when it is next renewed, taking nothing more, and not as a session that was ended: " + J(was));
+  ok(J(await object.testDigest()) === stored, "its patches stay stored as they were");
+  // (the same notebook goes on as a new document)
+  const NEW = "e0e0e0e0e0e1";
+  await ws.ask({ t: "doc_claim", doc: NEW, epoch: 1, client: "clientE003" });
+  ok((await ws.ask({ t: "batch", doc: NEW, epoch: 1, kind: "board", ...sealedPatch("clientE003") }))?.t === "ack" && (await ws.ask({ ...pull, doc: NEW }))?.items?.length === 1, "a new document syncs, sealed");
+  const own = await docSocket(s, NEW, (await ws.ask({ t: "ticket", doc: NEW })).ticket), now = await after(own);
+  ok(own.status === 101 && !now.closed && now.got.includes("ack"), "over a connection of its own too: " + J(now));
+  own.ws?.close();
   ws.ws.close();
 });
 
-await section("files in the clear: no key chain begins over them, and none lands once one has begun", async () => {
+await section("notebooks synced in the clear, one deleted for good before the key chain, one with its folder, one only in Trash, one kept; some of which only the index had anything", async () => {
+  const s = await enabled(ND), ws = await socket(s), dev = "00000000000000d1";
+  let n = (await hello(ws, dev)).next_dseq;
+  const DOCS = { alone: "f0f0f0f0f0a1", folder: "f0f0f0f0f0a2", trash: "f0f0f0f0f0a3", kept: "f0f0f0f0f0a4", again: "f0f0f0f0f0a5" }, seqs = {};
+  for (const doc of Object.values(DOCS)) {
+    await ws.ask({ t: "doc_claim", doc, epoch: 1, client: "clientE001" });
+    seqs[doc] = (await ws.ask({ t: "batch", doc, epoch: 1, kind: "notebook", ...sealedPatch("clientE001", 1, Buffer.from('{"patch":"plain"}')) }))?.batch?.seq;
+  }
+  const op = (o) => ({ dseq: n++, t: Date.now(), by: "person", kind: "notebook", ...o });
+  const F = "00000000000000f1", TRASH = "/Trash";
+  const ops = await ws.ask({ t: "ops", ops: [
+    op({ op: "create", path: "/alone.ipynb", ref: DOCS.alone }), op({ op: "mkdir", path: "/f", kind: "folder", fid: F }), op({ op: "create", path: "/f/in.ipynb", ref: DOCS.folder, parent: F }),
+    op({ op: "create", path: "/trash.ipynb", ref: DOCS.trash }), op({ op: "create", path: "/kept.ipynb", ref: DOCS.kept }), op({ op: "create", path: "/again.ipynb", ref: DOCS.again }),
+    op({ op: "remove", path: "/alone.ipynb", ref: DOCS.alone }), op({ op: "forget", path: TRASH + "/alone.ipynb", ref: DOCS.alone }),
+    op({ op: "remove", path: "/f", kind: "folder", fid: F }), op({ op: "forget", path: TRASH + "/f", kind: "folder", fid: F }),
+    op({ op: "remove", path: "/trash.ipynb", ref: DOCS.trash }), op({ op: "remove", path: "/again.ipynb", ref: DOCS.again }), op({ op: "restore", path: TRASH + "/again.ipynb", ref: DOCS.again }),
+  ] });
+  ok(ops?.ops?.length === 13 && ops.ops.every((o) => Number.isInteger(o.seq)) && Object.values(seqs).every(Number.isInteger), "(five notebooks, synced in the clear)", ops);
+  // (only in the index, and from a device whose id isn't 16 hex: nothing was sent for them, or that device deleted them)
+  const NAMED = { named: "f0f0f0f0f0b1", namedGone: "f0f0f0f0f0b2", desktopGone: "f0f0f0f0f0b3" }, desk = await socket(s);
+  await ws.ask({ t: "doc_claim", doc: NAMED.desktopGone, epoch: 1, client: "clientE001" });
+  seqs[NAMED.desktopGone] = (await ws.ask({ t: "batch", doc: NAMED.desktopGone, epoch: 1, kind: "notebook", ...sealedPatch("clientE001", 1, Buffer.from('{"patch":"plain"}')) }))?.batch?.seq;
+  const more = await ws.ask({ t: "ops", ops: [op({ op: "create", path: "/named.ipynb", ref: NAMED.named }), op({ op: "create", path: "/n.ipynb", ref: NAMED.namedGone }), op({ op: "remove", path: "/n.ipynb", ref: NAMED.namedGone }), op({ op: "forget", path: TRASH + "/n.ipynb", ref: NAMED.namedGone })] });
+  n = (await hello(desk, "desktop-1")).next_dseq;
+  const theirs = await desk.ask({ t: "ops", ops: [op({ op: "create", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "remove", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "forget", path: TRASH + "/d.ipynb", ref: NAMED.desktopGone })] });
+  ok(more?.ops?.length === 4 && theirs?.ops?.length === 3 && [...more.ops, ...theirs.ops].every((o) => Number.isInteger(o.seq)), "(and three more: two only in the index, one deleted by a device with a name for its id)", { more, theirs });
+  desk.ws.close();
+  ok((await post(s, ND, "/api/sync/v1/e2e/chain", (await account(ND).genesis()).body)).status === 201, "(the key chain)");
+  for (const [which, doc] of Object.entries({ ...DOCS, ...NAMED })) {
+    const gone = which === "alone" || which === "folder" || which.endsWith("Gone"), got = [];
+    for (const [what, m] of everyPath(doc, seqs[doc] ?? 1)) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null, r?.detail?.head ?? null]); }
+    ok(got.length === 10 && got.every(([, code, reason, , head]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc") && head === (gone ? null : seqs[doc] ?? 0)), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash", named: "only in the index", namedGone: "only in the index, deleted for good", desktopGone: "deleted for good by a device with a name for its id" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
+  }
+  ws.ws.close();
+});
+
+await section("files in the clear, then a key chain: they stay stored, none is served, and none lands once it has begun", async () => {
   const gateOn = (name, on) => at(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
-  const refusedGenesis = async (id, s, what) => {
+  const begin = async (id, s, what, count) => {
+    const before = await seamAll(id, {});
     const gr = await post(s, id, "/api/sync/v1/e2e/chain", (await account(id).genesis()).body);
-    const grb = await gr.json().catch(() => ({}));
-    ok(gr.status === 409 && grb.reason === "plaintext_log" && (await seam(id, {})).e2e_chain <= 0, `genesis over ${what}: refused (409, plaintext_log), no chain stored: ` + J({ status: gr.status, body: grb }));
+    const after = await seamAll(id, {});
+    ok(gr.status === 201 && after.e2e_chain === 1 && before[count] === 1 && after[count] === 1, `a key chain begins over ${what}, which stays stored: ` + J({ status: gr.status, after }));
   };
-  // (genesis over what is already there: a held blob, an upload in progress, a chunked file's manifest)
+  // (over what is already there: a held blob, an upload in progress, a chunked file's manifest)
   const sh = await enabled(BH);
   const hb = Buffer.from("BH's blob in the clear");
-  ok((await putBlob(sh, hb, sha(hb))).status === 201, "(BH: a blob held at its bare SHA-256)");
-  await refusedGenesis(BH, sh, "a blob held at a bare SHA-256");
+  const bh = await objectOf(BH), readBH = () => bh.read({ account: BH, sha256: sha(hb), who: "devices" });
+  ok((await putBlob(sh, hb, sha(hb))).status === 201 && typeof (await readBH()).ok?.key === "string", "(BH: a blob held at its bare SHA-256, and read)");
+  const wb = await socket(sh), fid = "00000000000000b1", versions = async () => (await bh.versions({ account: BH, fid })).ok?.length;
+  await wb.ask({ t: "ops", ops: [{ dseq: (await hello(wb, "00000000000000d2")).next_dseq, t: Date.now(), by: "person", op: "create", path: "/bh.bin", kind: "file", fid, sha256: sha(hb), size: hb.length }] });
+  wb.ws.close();
+  ok((await versions()) === 1, "(and a version of a file)");
+  await begin(BH, sh, "a blob held at a bare SHA-256", "plain_holdings");
+  ok((await readBH()).error?.detail?.reason === "sealed_account", "it is not served any more (conflict, sealed_account)");
+  ok((await versions()) === 0, "nor listed as a version");
   const sr = await enabled(BR);
   ok((await seamAll(BR, { plant: "reservation" })).plain_reservations === 1, "(BR: an upload in progress at a bare SHA-256)");
-  await refusedGenesis(BR, sr, "an upload in progress at a bare SHA-256");
+  await begin(BR, sr, "an upload in progress at a bare SHA-256", "plain_reservations");
   const sm = await enabled(BM);
   ok((await seamAll(BM, { plant: "manifest" })).plain_files === 1, "(BM: a chunked file's manifest registered)");
-  await refusedGenesis(BM, sm, "a chunked file's manifest");
+  await begin(BM, sm, "a chunked file's manifest", "plain_files");
+  {
+    const o = await objectOf(BM), f = { account: BM, sha256: "f".repeat(64) };
+    for (const [what, r] of [["read", await o.getManifest(f)], ["checked further", await o.verifyBegin(f)]]) ok(r.error?.detail?.reason === "sealed_account", `it is not ${what} any more: ` + J(r));
+  }
+  // (an upload that had its place before the chain began, and ends after)
+  {
+    const sf = await enabled(BF), o = await objectOf(BF), fb = Buffer.from("BF's upload"), r = await o.reserve({ account: BF, sha256: sha(fb), ct_sha256: sha(fb), size: fb.length });
+    ok(typeof r.ok?.id === "string", "(BF: an upload has its place)");
+    await begin(BF, sf, "that upload", "plain_reservations");
+    const end = await o.finalize({ account: BF, id: r.ok.id, size: fb.length });
+    ok(end.error?.detail?.reason === "sealed_account" && (await seamAll(BF, {})).plain_holdings === 0, "ended after the chain began: not taken: " + J(end));
+  }
+  // (a chunked file whose check had begun, and ends after)
+  await setPlan(BV, { ...plan, max_file_bytes: 64 << 20 });
+  try {
+    const sv = await enabled(BV), o = await objectOf(BV), c1 = randomBytes(8 << 20), c2 = randomBytes(1 << 20), all = Buffer.concat([c1, c2]);
+    for (const c of [c1, c2]) await putBlob(sv, c, sha(c));
+    const reg = await post(sv, BV, "/api/sync/v1/manifest", { manifest: { v: 1, cdc: "fastcdc-gear-v1/1M/4M/8M", sha256: sha(all), size: all.length, chunks: [[sha(c1), c1.length], [sha(c2), c2.length]] } });
+    const f = { account: BV, sha256: sha(all) }, b = (await o.verifyBegin(f)).ok;
+    ok(reg.ok && typeof b?.attempt === "string", "(BV: a chunked file registered, its check begun)", { status: reg.status, b });
+    await begin(BV, sv, "that file", "plain_files");
+    const end = await o.verifyEnd({ ...f, reg: b.reg, vinc: b.vinc, mdigest: b.mdigest, attempt: b.attempt, from: b.position, to: b.to, keys: b.chunks.map((c) => c.key), sha_state: null, short: true });
+    ok(end.error?.detail?.reason === "sealed_account" && (await seamAll(BV, {})).plain_files === 1, "its check ended after the chain began: not taken, and it stays stored: " + J(end));
+  } finally {
+    await setPlan(BV, plan);
+  }
   // (a bare upload past its first check, held before its allocation, while genesis lands: refused at the allocation,
   // nothing reserved or held)
   const srr = await enabled(RR);

@@ -296,7 +296,10 @@ Parent(q^3/q) eq L, Parent(q^3/q) eq P;
 `), "u^2\n1 + u + O(u^5)\ntrue false\nu^-1 + O(u^2)\n");
 });
 
-test("Magma 2.18-5 units, unary plus, categories and series characteristic", () => {
+// Magma 2.18-5 differs on units: it answers true for IsUnit(PQ!0), IsUnit(L!0) and, over the
+// integers, IsUnit(Z!2) (its 1/(PQ!0) is "Division by zero", and its 1/(Z!2) leaves the ring).
+// 0 and 2 aren't units there, so these answers are the mathematical ones.
+test("units of series rings (0 and 2 over the integers are none), unary plus, categories, characteristic", () => {
   assert.equal(run(`L<u> := LaurentSeriesRing(Rationals()); PQ<q> := PowerSeriesRing(Rationals());
 F5<x5> := PowerSeriesRing(GF(5),8); C<i> := ComplexField(10);
 IsUnit(PQ!2), IsUnit(u), IsUnit(i);

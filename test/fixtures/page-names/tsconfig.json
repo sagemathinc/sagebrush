@@ -1,0 +1,6 @@
+{
+  "//": "scripts/page-names.mjs's control: each fault it looks for, once, also in what the entry only imports, and one more type error than knownErrors.",
+  "extends": "../../../tsconfig.web-page.json",
+  "knownErrors": 0,
+  "files": ["entry.mts"]
+}

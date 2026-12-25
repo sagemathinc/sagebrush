@@ -1,5 +1,6 @@
 // The end-to-end encryption's crypto core (design: e2e-encryption.md §3): the labels, the epoch and blob keys, the
-// chunked AEAD, HPKE through the fleet core, and the browser-floor check. Not used by the page yet.
+// chunked AEAD, HPKE through the fleet core, and the browser-floor check, which device-keys.ts runs
+// before it makes a device's first keys.
 export { LABELS } from "./labels.ts";
 export { CODEC, ADDRESS, deriveEpochKeys, wireAddress, fileKey, chunkKey } from "./keys.ts";
 export type { EpochKeys } from "./keys.ts";

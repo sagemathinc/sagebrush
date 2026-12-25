@@ -29,12 +29,12 @@ test("stdlib_imports_cases.out is what CPython 3.14.10 prints", (t) => {
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
 
-// (what is not here yet says so: NotImplementedError naming it, or bz2's when a stream is made; _ast's PyCF_* flags,
-// which compile() doesn't take yet, as ast's, and so `from _ast import *`, which CPython's gives them)
+// (what is not here yet says so: NotImplementedError naming it, or bz2's when a stream is made; _ast's PyCF_* flags
+// whose effect compile() doesn't have yet, as ast's, and so `from _ast import *`, which CPython's gives them)
 test("what ast, _ast, importlib.util, importlib.resources and bz2 don't have yet is refused", () => {
   const src = String.raw`
 import ast, _ast, bz2, importlib.util, importlib.resources
-for f in (lambda: ast.PyCF_ONLY_AST, lambda: ast.main, lambda: _ast.PyCF_ONLY_AST, lambda: exec("from _ast import *", {}),
+for f in (lambda: ast.PyCF_TYPE_COMMENTS, lambda: ast.main, lambda: _ast.PyCF_TYPE_COMMENTS, lambda: exec("from _ast import *", {}),
           lambda: importlib.util.find_spec, lambda: importlib.util.LazyLoader,
           lambda: importlib.resources.read_text, lambda: bz2.compress(b"x"), lambda: bz2.decompress(b"BZh9")):
     try:
@@ -50,10 +50,10 @@ for f in (lambda: ast.nothing, lambda: importlib.util.nothing):
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, [
-    "NotImplementedError ast.PyCF_ONLY_AST is not supported yet: compile() takes no PyCF_* flags in Sagebrush",
-    "NotImplementedError ast.main is not supported yet: compile() takes no PyCF_* flags in Sagebrush",
-    "NotImplementedError _ast.PyCF_ONLY_AST is not supported yet: compile() takes no PyCF_* flags in Sagebrush",
-    "NotImplementedError _ast.PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet: compile() takes no PyCF_* flags in Sagebrush",
+    "NotImplementedError ast.PyCF_TYPE_COMMENTS is not supported yet",
+    "NotImplementedError ast.main is not supported yet",
+    "NotImplementedError _ast.PyCF_TYPE_COMMENTS is not supported yet",
+    "NotImplementedError _ast.PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet",
     "NotImplementedError importlib.util.find_spec is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
     "NotImplementedError importlib.util.LazyLoader is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
     "NotImplementedError importlib.resources: importlib.resources.read_text is not supported yet in Sagebrush",

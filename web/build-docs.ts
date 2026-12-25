@@ -8,6 +8,7 @@ import { Marked, type Tokens } from "marked";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { textRenderer } from "./markdown-text";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = "https://sagebrush.space";
@@ -41,9 +42,12 @@ export function renderTopic(topic: string, md: string): { title: string; descrip
   const description = md.match(/^<!--\s*description:\s*([\s\S]*?)-->/)?.[1].replace(/\s+/g, " ").trim() ?? "";
   const title = src.match(/^# (.+)$/m)?.[1].trim() ?? topic;
   const ids = new Set<string>();
+  // (raw HTML stays as written: this build reads only web/docs/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     renderer: {
+      ...textRenderer,
       heading({ tokens, depth, text }: Tokens.Heading) {
         if (depth !== 2) return `<h${depth}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
         const hit = /\s*\{#([a-z0-9-]+)\}\s*$/.exec(text);

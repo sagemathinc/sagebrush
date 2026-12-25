@@ -28,7 +28,7 @@ import { LABELS } from "./labels.ts";
 import { ADDRESS, chunkKey, codecBytes, fileKey, mintedEpoch, wireAddress } from "./keys.ts";
 import { pinnedCodec } from "./codecs.ts";
 import type { EpochKeys } from "./keys.ts";
-import { buf, bytes32, concat, field, name, refuse, u32, u64, utf8 } from "./bytes.ts";
+import { buf, bytes32, concat, copyOf, field, name, refuse, u32, u64, utf8 } from "./bytes.ts";
 
 export const CHUNK = 1 << 20;
 export const TAG = 16;
@@ -151,7 +151,7 @@ async function assemble(h: { plaintextLength: number; compressedLength: number }
     }
     const out = await inflate(compressed, h.plaintextLength);
     if (!(out instanceof Uint8Array) || out.length !== h.plaintextLength) refuse("bad_form", "the inflated bytes aren't the declared length");
-    return out.buffer === compressed.buffer ? out.slice() : out;
+    return out.buffer === compressed.buffer ? copyOf(out) : out;
   } finally {
     compressed.fill(0);
   }
@@ -164,7 +164,7 @@ export async function sealObject(cek: CryptoKey, h: ObjectHeader, compressed: Ui
   cekShape(cek);
   const fields = objectFields(h);
   sealable(h, compressed);
-  const bytes = compressed.slice(); // (a copy before any await: the caller's buffer may change meanwhile)
+  const bytes = copyOf(compressed); // (a copy before any await: the caller's buffer may change meanwhile)
   try {
     const count = chunkCount(h.compressedLength), sealId = globalThis.crypto.getRandomValues(new Uint8Array(SEAL_ID));
     const key = await objectKey(cek, fields, sealId), head = concat(utf8(LABELS.objectChunkAad), fields, sealId);
@@ -198,12 +198,12 @@ export async function openObject(cek: CryptoKey, h: ObjectHeader, sealed: { seal
 export async function sealBlob(keys: EpochKeys, sha: Uint8Array, plaintext: Uint8Array, codec: string): Promise<{ header: BlobHeader; chunks: Uint8Array[] }> {
   // (the account and key handles come from what deriveEpochKeys recorded, never from the object's own fields)
   const epoch = mintedEpoch(keys);
-  const digest = bytes32(sha, "a blob's SHA-256").slice();
+  const digest = copyOf(bytes32(sha, "a blob's SHA-256"));
   if (!(plaintext instanceof Uint8Array)) refuse("bad_form", "a blob's plaintext is bytes");
   codecBytes(codec);
   const pinned = pinnedCodec(codec);
   // (copies before any await: neither buffer of the caller can change what is hashed, compressed or sealed)
-  const pt = plaintext.slice();
+  const pt = copyOf(plaintext);
   let compressed: Uint8Array | undefined, kFile: Uint8Array | undefined;
   try {
     if (!same(new Uint8Array(await subtle().digest("SHA-256", buf(pt))), digest)) refuse("bad_form", "the plaintext isn't the file its SHA-256 names");

@@ -68,6 +68,42 @@ for p in [3, 65537, 4294967291, 9223372036854775783]:
         assert lazy(h) and h.list()[-1] == h.leading_coefficient() and not lazy(h)
         checked += 1
 
+
+# Sage 10.10. A fallback at either length would also give the right
+# answer. Fail immediately if the Python remainder loop runs.
+def no_remainder(self, other):
+    raise AssertionError("Python remainder in prime-field resultant")
+
+
+saved_mod = FF.Polynomial_ff.__mod__
+FF.Polynomial_ff.__mod__ = no_remainder
+try:
+    for p, n, want, disc in [(2**61 - 1, 16384, 1559266993736286130, 1381123979927937325),
+                             (998244353, 65536, 458761234, 796359774)]:
+        R = PolynomialRing(GF(p), "x")
+        a = R([31*i*i + 5*i + 23 for i in range(n)] + [p - 1])
+        b = R([i**3 + 17 for i in range(n - 1)] + [3])
+        assert a.resultant(b) == want, (p, n)
+        assert a.discriminant() == disc, (p, n)
+        checked += 1
+finally:
+    FF.Polynomial_ff.__mod__ = saved_mod
+
+# Refuse packing before the first conversion to a word array.
+import _capacity
+saved_figure, saved_words = _capacity.heap_figure, FF._words
+try:
+    _capacity.heap_figure = lambda: 1024
+    FF._words = None
+    try:
+        a.resultant(b)
+        raise AssertionError("packing was not refused")
+    except MemoryError as exc:
+        assert type(exc).__name__ == "SagebrushMemoryError"
+finally:
+    _capacity.heap_figure, FF._words = saved_figure, saved_words
+checked += 1
+
 # error records: the code picks the exception, the text is the engine's
 for code, exc in [(6, ValueError), (7, ValueError), (8, RuntimeError)]:
     text = b"a fixed text"

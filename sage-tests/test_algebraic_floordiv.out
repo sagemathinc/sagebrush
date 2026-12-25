@@ -1,0 +1,235 @@
+Algebraic Real Field by Integer Ring x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Integer Ring y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Rational Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Rational Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Algebraic Real Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+x + 2 | Univariate Polynomial Ring in x over Algebraic Real Field
+Algebraic Real Field by Algebraic Real Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Algebraic Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Real Field by Algebraic Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Real Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Integer Ring x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Integer Ring y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Rational Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Rational Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Algebraic Real Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Algebraic Real Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+Algebraic Field by Algebraic Field x
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+x + 2 | Univariate Polynomial Ring in x over Algebraic Field
+Algebraic Field by Algebraic Field y
+1/2*x^2 + 3/2*x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+TypeError
+ValueError
+-x^2 - 1 | Univariate Polynomial Ring in x over Algebraic Real Field
+0.7071067811865475?*x^2 + 1.414213562373095? | Univariate Polynomial Ring in x over Algebraic Real Field
+Algebraic Real Field by Multivariate Polynomial Ring in y, z over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Multivariate Polynomial Ring in w over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Univariate Polynomial Ring in y over Symbolic Ring
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Univariate Polynomial Ring in y over Univariate Polynomial Ring in t over Integer Ring
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Fraction Field of Univariate Polynomial Ring in y over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+Algebraic Real Field by Multivariate Polynomial Ring in y, z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*x | Univariate Polynomial Ring in x over Algebraic Real Field
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+TypeError
+TypeError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Real Field
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Algebraic Field by Multivariate Polynomial Ring in y, z over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Multivariate Polynomial Ring in w over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Univariate Polynomial Ring in y over Symbolic Ring
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Univariate Polynomial Ring in y over Univariate Polynomial Ring in t over Integer Ring
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Fraction Field of Univariate Polynomial Ring in y over Rational Field
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+Algebraic Field by Multivariate Polynomial Ring in y, z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+0 | Univariate Polynomial Ring in x over Algebraic Field
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field
+1/2*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^2 - 3 over its base field

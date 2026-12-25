@@ -112,7 +112,7 @@ def load(name, path, body, function_file):
     """the class in the classdef file at path (its Python, body): defined, with the method files of its @-folder,
     and registered; its constructor, a built-in"""
     del _PENDING[:]
-    ns = {"__name__": "_matlab_class_" + name}
+    ns = {"__name__": "_matlab_class_" + name, "_mpath": path}
     exec(body, ns)
     if not _PENDING:
         raise _err("%s: the file defines no class." % name)
@@ -292,7 +292,7 @@ def set_member(obj, name, path, i, v, ctx):
         obj.props[name] = v
     else:
         cur = obj.props[name]
-        obj.props[name] = _m._asg(cur if not _m._isempty_double(cur) else None, path, i + 1, v)
+        obj.props[name] = _m._asg(cur, path, i + 1, v)
     return obj
 
 

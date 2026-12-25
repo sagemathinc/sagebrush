@@ -4,19 +4,29 @@
 // no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
+import { relayBase, relayUrl } from "../relay/address.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
-const wsUrl = (relay: string, path: string) => relay.replace(/^http/, "ws").replace(/\/$/, "") + path;
-
-/** May a sign-in token go to this relay? Only over TLS (wss:, https:) or to this machine (localhost, 127.0.0.0/8, ::1):
- *  anywhere else it would cross the network unencrypted. */
+/** May a sign-in token go to this relay? Only over TLS (wss:, https:) or to this machine (localhost, 127.0.0.0/8, ::1, or
+ *  a name under .localhost, which dial() takes to 127.0.0.1): anywhere else it would cross the network unencrypted. */
 export function tokenGoesSafely(relay: string): boolean {
   const u = new URL(relay);
   if (u.protocol === "wss:" || u.protocol === "https:") return true;
   const h = u.hostname.toLowerCase();
-  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  return h === "localhost" || h.endsWith(".localhost") || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
+/** A socket to the relay. A plain ws: name under .localhost (a site being tried out on this machine,
+ *  http://site.localhost) is dialed at 127.0.0.1 itself, the name in the Host header: no resolver is asked, so none can
+ *  send the token anywhere else. */
+export function dial(url: string): WebSocket {
+  const u = new URL(url);
+  if (u.protocol !== "ws:" || !u.hostname.endsWith(".localhost")) return new WebSocket(url);
+  const host = u.host;
+  u.hostname = "127.0.0.1";
+  return new WebSocket(u.href, { headers: { Host: host } } as never);
 }
 
 export type RelayLinkOptions = {
@@ -33,7 +43,8 @@ export type RelayLinkOptions = {
 
 export function relayLink(o: RelayLinkOptions) {
   const { keys } = o;
-  const origin = relayOrigin(o.relay);
+  // (the relay's base URL, its path kept: the hosted relay answers under /relay on its site; signatures name the origin)
+  const base = relayBase(o.relay), origin = relayOrigin(o.relay);
   if (o.token && !tokenGoesSafely(o.relay))
     throw new Error(`not sending the sign-in token to ${origin}: it would cross the network unencrypted. Use a wss: or https: relay (plain ws: is only for this machine)`);
   const pipes = new Set<WebSocket>();
@@ -42,7 +53,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   function pipe(id: string) {
     if (pipes.size >= (o.maxPipes ?? DEFAULTS.linkPipes)) return;
-    const ws = new WebSocket(wsUrl(o.relay, `/v1/accept?pipe=${id}`));
+    const ws = dial(relayUrl(base, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
     const raw: RawSock = {
@@ -58,7 +69,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   async function run() {
     for (let backoff = 1000; !stopped; backoff = Math.min(backoff * 2, 60_000)) {
-      const ws = new WebSocket(wsUrl(o.relay, "/v1/host"));
+      const ws = dial(relayUrl(base, `/v1/host?host=${keys.id}`));
       control = ws;
       const closed = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (e) => resolve({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
       ws.onmessage = (e) => {
@@ -76,6 +87,8 @@ export function relayLink(o: RelayLinkOptions) {
       // (another process registered this same host: it wins, and this one stops trying)
       if (c.code === 4409) { state = "replaced"; o.log("another process registered this host at the relay: this one stopped using it"); return; }
       if (c.code === 4403) { state = "not admitted"; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
+      // (said by the relay itself: too many hosts with this token)
+      else if (c.code === 4429) { state = "refused"; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
       else if (c.code === 4401) { state = "refused"; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)

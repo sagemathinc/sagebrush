@@ -3,8 +3,10 @@
 // writes them as their JSON (the bytes `read` gives are what `create` and `writeIfUnchanged` take back), and their size
 // is that JSON's.
 import { WorkspaceError, type Entry, type Workspace } from "./api";
+import { bytesOut } from "./file-out";
 import { kindOf, TRASH } from "./paths";
-import type { FileLocation, LocationEntry, WriteResult } from "./locations";
+import type { ChangeBy, Expect, FileLocation, LocationEntry, WriteResult } from "./locations";
+import { keepHere } from "../board/images";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -16,12 +18,31 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 /** A workspace entry's version as a location's: its identity (a data file's fid, a document's ref: one made again at
  * the same path is a new one) and its revision, else its time. Opaque; compared for equality only. */
 const versionOf = (e: Entry) => `${e.fid ?? e.ref ?? e.path}:${e.rev ?? e.updated}`;
+/** Which entry it is (LocationEntry.id): its kind, when it was made, its file id and its document, and, in the Trash,
+ *  where it was, when it went, and that time's own id (one from another device, or from before those ids, has none). */
+const idOf = (e: Entry) => JSON.stringify([e.kind, e.created, e.fid ?? "", e.ref ?? "", e.trashed ? { from: e.trashed.from, at: e.trashed.at, id: e.trashed.id } : ""]);
+type Went = { from: string; at: number; id?: string } | "";
+/** The same time put in the Trash: by its id where both have one, else by where it was and when it went. */
+const sameTime = (a: unknown, b: unknown): boolean => {
+  const x = a as Went, y = b as Went;
+  if (!x || !y) return !x === !y;
+  return x.id && y.id ? x.id === y.id : x.from === y.from && x.at === y.at;
+};
+/** Whether `e` is the entry `id` said. (An id the entry didn't have yet and was given since (the migrator's) is still
+ *  that entry: its kind, its time and, a document, its document are the same.) */
+function isStill(e: Entry, id: string): boolean {
+  let was: unknown[];
+  try { was = JSON.parse(id); } catch { return false; }
+  if (!Array.isArray(was)) return false;
+  const [kind, created, fid, ref, trashed] = was, now = JSON.parse(idOf(e)) as unknown[];
+  return e.kind === kind && e.created === created && (!fid || fid === now[2]) && ref === now[3] && sameTime(trashed, now[4]);
+}
 // (a path as the workspace has it: no trailing "/", the top "/")
 const norm = (p: string) => (p.length > 1 && p.endsWith("/") ? p.replace(/\/+$/, "") || "/" : p);
 
 /** A workspace entry as a location's (a document's size given separately: the workspace doesn't keep it). */
 export function locationEntry(e: Entry, size?: number): LocationEntry {
-  return { path: e.path, kind: e.kind === "folder" ? "folder" : "file", size: e.kind === "folder" ? 0 : size ?? e.size ?? 0, mtime_ms: e.updated, version: versionOf(e) };
+  return { path: e.path, kind: e.kind === "folder" ? "folder" : "file", size: e.kind === "folder" ? 0 : size ?? e.size ?? 0, mtime_ms: e.updated, version: versionOf(e), id: idOf(e) };
 }
 
 // (a read's content as bytes: a data file's are its bytes; a notebook's or board's, its document as JSON)
@@ -30,7 +51,16 @@ const asBytes = (content: unknown): Uint8Array => (content instanceof Uint8Array
 //  refused (invalid) if they aren't)
 function asContent(path: string, bytes: Uint8Array): unknown {
   if (kindOf(path) === "file") return bytes;
-  try { return JSON.parse(dec.decode(bytes)); } catch { throw new WorkspaceError("invalid", `${path} is a ${kindOf(path)}: its bytes must be its JSON`); }
+  // (an empty .ipynb, as `touch` makes: an empty notebook)
+  if (kindOf(path) === "notebook" && !bytes.length) return {};
+  let v: any;
+  try { v = JSON.parse(dec.decode(bytes)); } catch { throw new WorkspaceError("invalid", `${path} is a ${kindOf(path)}: its bytes must be its JSON`); }
+  if (kindOf(path) !== "notebook" || !v || typeof v !== "object" || Array.isArray(v.cells)) return v;
+  // (nbformat 3's worksheets, their cells in order, one list, which the workspace converts as it does nbformat 4's;
+  //  JSON with neither isn't a notebook: refused, never made as an empty one)
+  if (!Array.isArray(v.worksheets)) throw new WorkspaceError("invalid", `${path} isn't a notebook (it has no cells)`);
+  const { worksheets, ...rest } = v;
+  return { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? []) };
 }
 
 /** This browser's workspace as the Files section's first location. */
@@ -47,11 +77,29 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     const bytes = asBytes(r.content);
     return { r, bytes, version: versionOf(r.entry), sha256: await sha256Hex(bytes) };
   };
+  /** What's at `path`, if it's still what `expect` says (else a conflict), as the workspace's own expectation: checked
+   *  again there, holding its lock, so nothing changed or replaced in between is touched. */
+  const expected = async (path: string, expect?: Expect): Promise<{ entry: Entry; rev?: number }> => {
+    let entry = await ws.stat(path), rev: number | undefined;
+    if (!entry) throw new WorkspaceError("missing", `${path} isn't there any more`);
+    if (expect?.id !== undefined && !isStill(entry, expect.id)) throw new WorkspaceError("conflict", `${path} was moved or replaced meanwhile`);
+    if (expect?.sha256 !== undefined) {
+      const now = await readNow(path);
+      if (!now || now.sha256 !== expect.sha256) throw new WorkspaceError("conflict", `${path} was changed meanwhile`);
+      entry = now.r.entry; rev = now.r.rev;
+    }
+    return { entry, rev };
+  };
+  const asExpect = ({ entry: e, rev }: { entry: Entry; rev?: number }) => ({ kind: e.kind, created: e.created, fid: e.fid, ref: e.ref, ...(rev !== undefined ? { rev } : {}) });
   const loc: FileLocation = {
     id: "browser",
     label,
     kind: "browser",
-    caps: { restore: true },
+    // (its place in agents' addresses: browser:/…, address.ts)
+    place: { name: "browser" },
+    // (history: an agent's change (`by` given) keeps the version before it and its result, credited to it: a data
+    //  file's in its write's own transaction, a notebook's in its TimeTravel (api.ts write, S6))
+    caps: { restore: true, history: true, trashRead: true },
     trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
@@ -66,11 +114,14 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       if (!n) throw new WorkspaceError("missing", `${path} isn't there`);
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
     },
+    readOut: (path) => bytesOut(ws, norm(path)),
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },
-    async writeIfUnchanged(path, bytes, baseSha): Promise<WriteResult> {
+    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy): Promise<WriteResult> {
       path = norm(path);
+      // (an agent's change: made as that agent, its versions kept with its author)
+      const w = by ? ws.asAgent(by.author) : ws;
       // (the bytes as given at the call: a caller's change to them afterwards is never written, nor hashed)
       const mine = bytes.slice(), mineSha = await sha256Hex(mine), content = asContent(path, mine);
       // (the base the caller saw, checked, then the workspace's own conditional write at the revision just read: a
@@ -82,14 +133,14 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
         // (only that entry, at that revision: a document has no fid, so its identity (kind, ref, creation) is checked
         //  too; one trashed and made again at the path meanwhile is refused, never written over)
         const e0 = now.r.entry;
-        const { entry, rev } = await ws.write(path, content, { base: now.r.rev, fid: e0.fid, expect: { kind: e0.kind, ref: e0.ref, fid: e0.fid, created: e0.created } });
+        const { entry, rev, late } = await w.write(path, content, { base: now.r.rev, fid: e0.fid, expect: { kind: e0.kind, ref: e0.ref, fid: e0.fid, created: e0.created } });
         // (the digest of what's stored now, as `read` gives it: a document is stored as the workspace has it, which
         //  can differ from the JSON given; the next save from this answer then matches. Read back as this write left
         //  it (the same entry, at this write's revision); if another write came after it already, the digest given)
         const after = await readNow(path);
         const same = after && after.r.rev === rev && (after.r.entry.fid ?? after.r.entry.ref) === (e0.fid ?? e0.ref);
         // (the version and digest as read gives them, so a later read of the unchanged file matches this answer)
-        return { ok: true, version: same ? after.version : versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha };
+        return { ok: true, version: same ? after.version : versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha, ...(late ? { late } : {}) };
       } catch (e) {
         if (!(e instanceof WorkspaceError) || (e.code !== "conflict" && e.code !== "missing")) throw e;
         // (what's there now; gone meanwhile: missing)
@@ -98,10 +149,35 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       }
     },
     // (the workspace's own create: one name, one file, whoever asks at once (the other is refused, exists))
-    async create(path, bytes) { path = norm(path); const mine = bytes.slice(); return sized(await ws.create(path, { content: asContent(path, mine) })); },
-    async rename(from, to) { return sized((await ws.rename(from, to))!); },
-    async trash(path) { return sized(await ws.remove(path)); },
-    async restore(path) { return sized(await ws.restore(path)); },
+    // (an agent's new file: made as that agent (the operation log credits it); nothing is replaced, so no version)
+    async create(path, bytes, by?: ChangeBy) { path = norm(path); const mine = bytes.slice(); return sized(await (by ? ws.asAgent(by.author) : ws).create(path, { content: asContent(path, mine) })); },
+    // (the person's own New, as the file browser's: provenance "person")
+    async createByPerson(path, bytes) { path = norm(path); const mine = bytes.slice(); return sized(await ws.createByPerson(path, { content: asContent(path, mine) })); },
+    async rename(from, to, expect) {
+      // (a notebook, a board and a data file are kept differently: a name of another kind would leave it one its name
+      //  isn't, which nothing could save or copy)
+      const was = await ws.stat(norm(from)), kind = kindOf(norm(to));
+      if (was && was.kind !== "folder" && kind !== was.kind && kind !== kindOf(was.path)) throw new WorkspaceError("invalid", `${was.path.slice(was.path.lastIndexOf("/") + 1)} is a ${was.kind === "file" ? "file" : was.kind}, and that's the name of a ${kind}: keep its extension, or make a new one and copy what's in it`);
+      return sized((await ws.rename(from, to, expect ? { expect: asExpect(await expected(norm(from), expect)) } : {}))!);
+    },
+    // (the workspace's own Duplicate: a notebook's pictures embedded, a board's copied to its folder, the copy's
+    //  provenance its source's)
+    async copy(from, to, expect) {
+      const x = expect ? asExpect(await expected(norm(from), expect)) : undefined;
+      const e = await ws.duplicate(norm(from), norm(to), { pictures: { keep: keepHere }, ...(x ? { expect: x } : {}) });
+      return { ...(await sized(e)), ...(e.picturesLeft ? { left: e.picturesLeft } : {}) };
+    },
+    async still(path, id) { const e = await ws.stat(norm(path)); return !!e && isStill(e, id); },
+    async trash(path, expect) { path = norm(path); return sized(await ws.remove(path, expect ? asExpect(await expected(path, expect)) : undefined)); },
+    // (put back only if it's what went there that time: one put back since, another now under its name in the Trash, is
+    //  left as it is)
+    async restore(path, expect) {
+      if (!expect) return sized(await ws.restore(path));
+      const e = await ws.stat(path);
+      if (!e || (expect.id !== undefined && !isStill(e, expect.id))) throw new WorkspaceError("missing", `${path.slice(path.lastIndexOf("/") + 1)} was already restored or deleted`);
+      // (the workspace checks it again, holding its lock, by that time's own id, where it has one)
+      return sized(await ws.restore(path, e.trashed?.id ? e : undefined));
+    },
     async mkdir(path) { return locationEntry(await ws.mkdir(path)); },
     async unlink(path) { await ws.emptyTrash([path]); },
   };

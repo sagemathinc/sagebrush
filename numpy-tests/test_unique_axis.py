@@ -29,6 +29,8 @@ for ax in (0, 1, 2, -1):
 show("3-d reconstruct", lambda: np.take(*np.unique(c, axis=1, return_inverse=True), axis=1))
 
 # order: lexicographic over the flattened sub-arrays, numbers before NaN; equal rows merged, the first kept
+tied = np.array([[0., 0.], [2., 1.], [2., 2.], [3., 3.], [4., 4.], [1., 5.]])
+show("float ties", lambda: np.unique(tied, axis=0, return_index=True))
 f = np.array([[1.0, np.nan], [1.0, np.nan], [0.0, 2.0], [1.0, -1.0], [np.nan, 0.0], [1.0, -1.0], [-1.5, 9.0]])
 show("float rows with NaN", lambda: np.unique(f, axis=0, return_index=True, return_inverse=True, return_counts=True))
 show("float rows equal_nan False", lambda: np.unique(f, axis=0, equal_nan=False))

@@ -1,0 +1,16 @@
+[
+  {"id": "reshape", "code": ["import numpy as np\nnp.arange(6).reshape(2, 3)"], "compare": "exact-text"},
+  {"id": "broadcast", "code": ["import numpy as np\n(np.arange(3) + np.array([[1], [10]])).tolist()"], "compare": "exact-text"},
+  {"id": "strided-view", "code": ["import numpy as np\na = np.arange(8)\na[::2] *= -1\na.tolist()"], "compare": "exact-text"},
+  {"id": "boolean-mask", "code": ["import numpy as np\na = np.arange(10)\na[a % 3 == 1].tolist()"], "compare": "exact-text"},
+  {"id": "matmul", "code": ["import numpy as np\n(np.eye(3, dtype=int) @ np.arange(3)).tolist()"], "compare": "exact-text"},
+  {"id": "linear-solve", "code": ["import numpy as np\nnp.linalg.solve([[3, 1], [1, 2]], [9, 8]).tolist()"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "singular", "code": ["import numpy as np\nnp.linalg.inv(np.zeros((2, 2)))"], "compare": "error-class"},
+  {"id": "svd", "code": ["import numpy as np\nnp.linalg.svd([[3., 4.], [1., 2.]], compute_uv=False).tolist()"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "seeded-random", "code": ["import numpy as np\nnp.random.default_rng(42).integers(0, 100, size=6).tolist()"], "compare": "exact-text"},
+  {"id": "seeded-normal", "code": ["import numpy as np\nnp.random.default_rng(7).normal(size=4).tolist()"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "int-width", "code": ["import numpy as np\nnp.asarray([1]).dtype.name"], "compare": "exact-text"},
+  {"id": "large-int", "code": ["import numpy as np\nnp.array([2**40], dtype=np.int64).tolist()"], "compare": "exact-text"},
+  {"id": "unsigned-wrap", "code": ["import numpy as np\n(np.array([254, 255], dtype=np.uint8) + 1).tolist()"], "compare": "exact-text"},
+  {"id": "nan-mean", "code": ["import numpy as np\nfloat(np.nanmean([1., np.nan, 4.]))"], "compare": "numeric(1e-9, 1e-12)"}
+]

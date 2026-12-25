@@ -588,7 +588,7 @@ try {
 } finally {
   chrome?.kill(); server?.kill();
   await new Promise((r) => setTimeout(r, 300));
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(join(here, "dist", gbName), { force: true });
 }
 console.log(fails.length ? `test-latex-build-page: ${fails.length} of ${checks} FAILED` : `ok: an agent's latex_build, ${checks} checks`);

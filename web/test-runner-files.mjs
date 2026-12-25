@@ -85,6 +85,9 @@ try {
   const r0 = requests.length;
   const lazy = (await ev("t.run('import heapq\\nprint(heapq.nsmallest(2, [3, 1, 2]))', 'python')")).trim();
   ok(lazy === "[1, 2]" && requests.length === r0, "a library module imported later, its chunk from the files given, nothing fetched: " + lazy);
+  // An export carries mod-ipywidgets.src without its optional precompiled file.
+  const slider = (await ev("t.run('import ipywidgets as w\\nprint(w.IntSlider(value=7).value)', 'python')")).trim();
+  ok(slider === "7" && requests.length === r0, "ipywidgets runs from the exported sources without a fetch: " + slider);
   // from inside the worker, where escaped code would run
   const wk = workers.at(-1);
   const probe = wk && (await ev(`(async () => {

@@ -15,7 +15,8 @@
       }
     ],
     "differs": [
-      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals without a fixed precision."
+      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals without a fixed precision.",
+      "IsUnit is false for 0, and for 2 over the integers; Magma 2.18-5 answers true."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",

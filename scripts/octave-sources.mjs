@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import pin from "../web/vendor/octave/manifest.json" with { type: "json" };
 import inventory from "../web/vendor/octave/sources.json" with { type: "json" };
@@ -36,6 +36,40 @@ export function checkRuntime(runtime = pin, requireWire = true) {
 export function checkWire(name, bytes, { wire, sha256 }) {
   check(bytes, wire, name);
   check(name.endsWith(".gz") ? bytes : gunzipSync(bytes), sha256, name + " (raw)");
+}
+
+// The published runtime (a GitHub Release of this repository, named by Octave's version and the build lock).
+export const releaseBase = "https://github.com/sagemathinc/sagebrush/releases/download/" +
+  `octave-runtime-${pin.components.octave}-${pin.lockSha256.slice(0, 8)}`;
+
+// Release assets have no directories: each file is attached under its own name.
+export function releaseAssets(names = Object.keys(pin.files)) {
+  const assets = Object.fromEntries(names.map(name => [name, basename(name)]));
+  if (new Set(Object.values(assets)).size !== names.length) throw new Error("Two Octave runtime files have the same release asset name");
+  return assets;
+}
+
+// One raw runtime file, checked. No base: the Release. Another base (a directory, file URL or https) has the build's own layout.
+export async function runtimeFile(name, { sha256 }, base = "", get = fetch) {
+  const path = base ? name : releaseAssets()[name];
+  const from = base || releaseBase;
+  let bytes, at;
+  if (from.startsWith("https://")) {
+    at = from.replace(/\/$/, "") + "/" + path;
+    try {
+      const r = await get(at);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      bytes = Buffer.from(await r.arrayBuffer());
+    } catch (e) {
+      throw new Error(`Octave runtime file ${name} couldn't be downloaded from ${at}: ${e.cause?.message ?? e.message}`);
+    }
+  } else {
+    at = join(from.startsWith("file:") ? fileURLToPath(from) : from, path);
+    try { bytes = readFileSync(at); }
+    catch (e) { throw new Error(`Octave runtime file ${name} couldn't be read: ${e.message}`); }
+  }
+  check(bytes, sha256, `${name} from ${at}`);
+  return bytes;
 }
 
 export function sourceManifest(data = inventory) {

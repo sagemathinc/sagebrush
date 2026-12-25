@@ -1,5 +1,5 @@
 // Driven by test-fallback-runtimes.mjs --octave, through the same notebook and trusted Tab events.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import pin from "../vendor/octave/manifest.json" with { type: "json" };
@@ -248,6 +248,20 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
     const hash = await ev(`fetch("${path}").then(async r => r.ok && Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer())), b => b.toString(16).padStart(2, "0")).join(""))`);
     check(hash === sha256 && md.includes(`(${path}) | ${hash} |`), "Octave: published SHA-256 for " + file);
   }
+
+  // One file gone from the site: named in the cell, the other languages' cells as before, and found again once it is back.
+  await ev("K.restart()");
+  await send("Network.clearBrowserCache");
+  const [gone] = Object.keys(pin.files).slice(-1), held = join(site, base + pin.files[gone].wire + ".bin");
+  renameSync(held, held + ".gone");
+  const missing = await oct("disp(42)");
+  check(missing.info?.error === true && missing.out === `[err]MATLAB (GNU Octave) couldn't start: its runtime file ${gone} is missing from this site (HTTP 404)\n`, "Octave: a missing runtime file is named in the cell", missing);
+  const python = await ev('exec("cpython", "print(6 * 7)")', 120000);
+  check(python.out === "42\n" && !python.info?.error, "Octave: with its file missing, Python (CPython) still runs", python);
+  renameSync(held + ".gone", held);
+  await ev("K.restart()");
+  const back = await oct("disp(42)");
+  check(back.out === "42\n" && !back.info?.error, "Octave: the file back, Restart starts it", back);
 
   // Change only gzip's timestamp. Without the hash check this still unpacks and runs.
   await ev("K.restart()");
