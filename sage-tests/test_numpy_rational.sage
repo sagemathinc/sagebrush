@@ -83,7 +83,46 @@ rows("ufuncs", ["np.%s(%s)" % (f, x) for f in ("add", "less") for x in ("i, h", 
   + ["np.%s(%s)" % (f, s) for f in ("sqrt", "negative", "floor", "isfinite") for s in ("q", "z")]
   + ["np.add(i, big)", "np.multiply(big, i)", "np.equal(i, big)", "np.less(big, i)", "np.clip(i, h, z)", "np.dot(i, z)", "np.dot(h, i)",
      "np.sum([h, z])", "np.isclose(f, h)", "np.isin(f, h)", "np.outer([h, z], [z])", "np.concatenate([[h], [z]])"], ia)
-rows("a border operand", ["i + QQ(2**63)", "i - QQ(-2**63-1)", "f + QQ(2**63)", "f * (QQ(10**400+1)/3)", "i < QQ(2**63-1)", "i < QQ(2**63)", "i == QQ(2**53+1)"], ia)
+rows("a border operand", ["i + QQ(2**63)", "i - QQ(-2**63-1)", "f + QQ(2**63)", "f * (QQ(10**400+1)/3)", "i < QQ(2**63-1)", "i < QQ(2**63)", "i == QQ(2**53+1)", "np.array([2**53]) == QQ(2**53+1)"], ia)
+# (whole numbers past int64, b, or that no double holds, w and m; fractions whose float is not their int() or truth)
+V = {"b": QQ(2^63), "c": QQ(2^64), "w": QQ(2^53+1), "m": QQ(2^63-1), "n1": 1-1/10^20, "n2": -1+1/10^20, "t": 1/10^400, "i": np.arange(I(3)),
+  "i1": np.arange(I(1), I(4)), "f": ia["f"], "C": [True, False]}
+rows("exact text", ["np.array(w, dtype='U')", "np.array(w, dtype='U3')", "np.array(m, dtype='U19')", "np.array(-m, dtype='U19')", "np.array(-m, dtype='U25')", "np.array([w], dtype='U')"], V)
+rows("copy=False", ["np.array(%s, dtype=%s, copy=False)" % (x, d) for x, ds in (("w", ("float", "np.int8", "bool", "object", "'U3'")), ("m", ("object",)),
+  ("b", ("None", "int", "float", "object", "'U3'")), ("h", ("float", "int", "object")), ("z", ("int", "float", "object"))) for d in ds], V)
+print("# storing them")
+def put(dt, how, v):
+    a = np.zeros((), dtype=dt) if how == "..." else np.zeros(I(2), dtype=dt)
+    if how == "...": a[...] = v
+    elif how == ":": a[:] = v
+    elif how == "item": a[I(1)] = v
+    elif how == "[0,1]": a[[I(0), I(1)]] = v
+    elif how == "list": a[:] = [v, I(1)]
+    elif how == "tuple": a[:] = (v, v)
+    elif how == "fancy list": a[[I(0), I(1)]] = [v, I(1)]
+    elif how == "mask list": a[np.array([True, True])] = [v, I(1)]
+    elif how == "mixed": a[:] = [v, 1.5r]
+    elif how == "flat": a.flat[I(0)] = v
+    elif how == "flat list": a.flat[:] = [v, I(1)]
+    elif how == "array": a = np.array([[v], [I(1)]], dtype=dt)
+    else: a.fill(v)
+    return a
+for dt, vs, hows in (("uint8", "n1 n2", ("...", ":", "item", "[0,1]", "list", "tuple", "fancy list", "mask list", "mixed", "flat", "flat list", "array", "fill")),
+  ("int8", "n2", (":", "list", "fancy list", "fill")), ("int64", "n1", (":", "list", "fancy list", "mixed", "flat list", "fill")), ("uint64", "n2", ("list", "fill")),
+  ("bool", "t", ("...", ":", "item", "[0,1]", "list", "tuple", "fancy list", "mask list", "mixed", "flat", "flat list", "array", "fill")),
+  ("float64", "t w m", ("list", "fancy list", "flat list")), ("complex128", "w", ("list",)),
+  ("object", "w b", ("...", ":", "item", "list", "flat", "fill")), ("U3", "w m", ("...", ":", "item", "[0,1]", "list"))):
+    for how in hows:
+        for v in vs.split(): show("%s %s %s" % (dt, how, v), lambda: put(dt, how, V[v]))
+rows("one element, no dimensions", ["(lambda a: (a.__setitem__(Ellipsis, h), a.item())[I(1)])(np.empty((), dtype=object))"], dict(V, I=I))
+rows("ufuncs of one past int64", ["np.%s(b)" % f for f in ("negative", "absolute", "reciprocal", "floor", "ceil", "logical_not",
+  "sin", "exp", "log2", "rint", "cbrt", "arctan", "deg2rad", "isfinite", "isnan", "signbit", "spacing")] + ["np.sqrt(c)", "[type(e).__name__ for e in np.sqrt([h, QQ(2**80)])]", "np.negative([b, h])", "np.logical_not([b])"], V)
+rows("two operands past int64", ["np.%s(%s)" % (f, x) for f in ("logical_and", "logical_or") for x in ("b, z", "z, b", "h, b", "b, i1", "i1, b", "i1, [b]")]
+  + ["np.%s(b, z)" % f for f in ("maximum", "fmin", "power", "logical_xor", "fmod", "arctan2", "hypot", "copysign", "logaddexp", "bitwise_and", "less")], V)
+rows("a list with one as an operand", ["i + [b]", "[b] + i", "i - (b,)", "i * [b, h, z]", "i / [b]", "i // [b]", "[b] / i", "f + [b]", "i & [b]", "i == [b]", "i < [b, h, z]", "[b] >= f",
+  "i + [h]", "divmod(i, [b])", "divmod([b], i)", "divmod(i, [h])", "operator.iadd(i.copy(), [b])", "np.add(i, [b])", "np.multiply(i, [b])", "np.add([b], z)",
+  "np.maximum(i1, [b, h, z])", "np.less(i1, [b])"], V)
+rows("where", ["np.where(C, %s)" % x for x in ("b, h", "h, b", "b, None", "b, z", "w, b", "b, [b, z]", "b, [h, z]", "[b, z], h", "w, None", "None, m", "h, None", "b, 'a'", "w, 'a'", "'a', h", "w, [b, z]", "[h, QQ(2**80)], z", "[h, QQ(2**80)], [None, h]")], V)
 print("# plain Fraction and Decimal")
 fr, de = fractions.Fraction(I(1), I(2)), decimal.Decimal('0.5')
 for n in ("i", "f"):

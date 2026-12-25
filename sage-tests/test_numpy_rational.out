@@ -394,6 +394,205 @@ f * (QQ(10**400+1)/3) -> [inf, inf] | float64 (2,) | float
 i < QQ(2**63-1) -> [True, True, True] | bool (3,) | bool
 i < QQ(2**63) -> [True, True, True] | bool (3,) | bool
 i == QQ(2**53+1) -> [False, False, False] | bool (3,) | bool
+np.array([2**53]) == QQ(2**53+1) -> [False] | bool (1,) | bool
+# exact text
+np.array(w, dtype='U') -> '9007199254740993' | <U21 () | str
+np.array(w, dtype='U3') -> '900' | <U3 () | str
+np.array(m, dtype='U19') -> '9223372036854775807' | <U19 () | str
+np.array(-m, dtype='U19') -> '-922337203685477580' | <U19 () | str
+np.array(-m, dtype='U25') -> '-9223372036854775807' | <U25 () | str
+np.array([w], dtype='U') -> ValueError
+# copy=False
+np.array(w, dtype=float, copy=False) -> ValueError
+np.array(w, dtype=np.int8, copy=False) -> ValueError
+np.array(w, dtype=bool, copy=False) -> ValueError
+np.array(w, dtype=object, copy=False) -> ValueError
+np.array(w, dtype='U3', copy=False) -> ValueError
+np.array(m, dtype=object, copy=False) -> ValueError
+np.array(b, dtype=None, copy=False) -> 9223372036854775808 | object () | Rational
+np.array(b, dtype=int, copy=False) -> ValueError
+np.array(b, dtype=float, copy=False) -> ValueError
+np.array(b, dtype=object, copy=False) -> 9223372036854775808 | object () | Rational
+np.array(b, dtype='U3', copy=False) -> ValueError
+np.array(h, dtype=float, copy=False) -> 0.5 | float64 () | float
+np.array(h, dtype=int, copy=False) -> ValueError
+np.array(h, dtype=object, copy=False) -> ValueError
+np.array(z, dtype=int, copy=False) -> 4 | int64 () | int
+np.array(z, dtype=float, copy=False) -> ValueError
+np.array(z, dtype=object, copy=False) -> ValueError
+# storing them
+uint8 ... n1 -> 1 | uint8 () | int
+uint8 ... n2 -> 255 | uint8 () | int
+uint8 : n1 -> [1, 1] | uint8 (2,) | int
+uint8 : n2 -> [255, 255] | uint8 (2,) | int
+uint8 item n1 -> [0, 0] | uint8 (2,) | int
+uint8 item n2 -> [0, 0] | uint8 (2,) | int
+uint8 [0,1] n1 -> [1, 1] | uint8 (2,) | int
+uint8 [0,1] n2 -> [255, 255] | uint8 (2,) | int
+uint8 list n1 -> [0, 1] | uint8 (2,) | int
+uint8 list n2 -> [0, 1] | uint8 (2,) | int
+uint8 tuple n1 -> [0, 0] | uint8 (2,) | int
+uint8 tuple n2 -> [0, 0] | uint8 (2,) | int
+uint8 fancy list n1 -> [0, 1] | uint8 (2,) | int
+uint8 fancy list n2 -> [0, 1] | uint8 (2,) | int
+uint8 mask list n1 -> [0, 1] | uint8 (2,) | int
+uint8 mask list n2 -> [0, 1] | uint8 (2,) | int
+uint8 mixed n1 -> [0, 1] | uint8 (2,) | int
+uint8 mixed n2 -> [0, 1] | uint8 (2,) | int
+uint8 flat n1 -> [0, 0] | uint8 (2,) | int
+uint8 flat n2 -> [0, 0] | uint8 (2,) | int
+uint8 flat list n1 -> [0, 1] | uint8 (2,) | int
+uint8 flat list n2 -> [0, 1] | uint8 (2,) | int
+uint8 array n1 -> [[0], [1]] | uint8 (2, 1) | int
+uint8 array n2 -> [[0], [1]] | uint8 (2, 1) | int
+uint8 fill n1 -> [0, 0] | uint8 (2,) | int
+uint8 fill n2 -> [0, 0] | uint8 (2,) | int
+int8 : n2 -> [-1, -1] | int8 (2,) | int
+int8 list n2 -> [0, 1] | int8 (2,) | int
+int8 fancy list n2 -> [0, 1] | int8 (2,) | int
+int8 fill n2 -> [0, 0] | int8 (2,) | int
+int64 : n1 -> [1, 1] | int64 (2,) | int
+int64 list n1 -> [0, 1] | int64 (2,) | int
+int64 fancy list n1 -> [0, 1] | int64 (2,) | int
+int64 mixed n1 -> [0, 1] | int64 (2,) | int
+int64 flat list n1 -> [0, 1] | int64 (2,) | int
+int64 fill n1 -> [0, 0] | int64 (2,) | int
+uint64 list n2 -> [0, 1] | uint64 (2,) | int
+uint64 fill n2 -> [0, 0] | uint64 (2,) | int
+bool ... t -> False | bool () | bool
+bool : t -> [False, False] | bool (2,) | bool
+bool item t -> [False, True] | bool (2,) | bool
+bool [0,1] t -> [False, False] | bool (2,) | bool
+bool list t -> [True, True] | bool (2,) | bool
+bool tuple t -> [True, True] | bool (2,) | bool
+bool fancy list t -> [True, True] | bool (2,) | bool
+bool mask list t -> [True, True] | bool (2,) | bool
+bool mixed t -> [True, True] | bool (2,) | bool
+bool flat t -> [True, False] | bool (2,) | bool
+bool flat list t -> [True, True] | bool (2,) | bool
+bool array t -> [[True], [True]] | bool (2, 1) | bool
+bool fill t -> [True, True] | bool (2,) | bool
+float64 list t -> [0.0, 1.0] | float64 (2,) | float
+float64 list w -> [9007199254740992.0, 1.0] | float64 (2,) | float
+float64 list m -> [9.223372036854776e+18, 1.0] | float64 (2,) | float
+float64 fancy list t -> [0.0, 1.0] | float64 (2,) | float
+float64 fancy list w -> [9007199254740992.0, 1.0] | float64 (2,) | float
+float64 fancy list m -> [9.223372036854776e+18, 1.0] | float64 (2,) | float
+float64 flat list t -> [0.0, 1.0] | float64 (2,) | float
+float64 flat list w -> [9007199254740992.0, 1.0] | float64 (2,) | float
+float64 flat list m -> [9.223372036854776e+18, 1.0] | float64 (2,) | float
+complex128 list w -> [(9007199254740992+0j), (1+0j)] | complex128 (2,) | complex
+object ... w -> 9007199254740993 | object () | int
+object ... b -> 9223372036854775808 | object () | Rational
+object : w -> [9007199254740993, 9007199254740993] | object (2,) | int
+object : b -> [9223372036854775808, 9223372036854775808] | object (2,) | Rational
+object item w -> [0, 9007199254740993] | object (2,) | int
+object item b -> [0, 9223372036854775808] | object (2,) | int
+object list w -> [9007199254740993, 1] | object (2,) | Rational
+object list b -> [9223372036854775808, 1] | object (2,) | Rational
+object flat w -> [9007199254740993, 0] | object (2,) | Rational
+object flat b -> [9223372036854775808, 0] | object (2,) | Rational
+object fill w -> [9007199254740993, 9007199254740993] | object (2,) | Rational
+object fill b -> [9223372036854775808, 9223372036854775808] | object (2,) | Rational
+U3 ... w -> '900' | <U3 () | str
+U3 ... m -> '922' | <U3 () | str
+U3 : w -> ['900', '900'] | <U3 (2,) | str
+U3 : m -> ['922', '922'] | <U3 (2,) | str
+U3 item w -> ValueError
+U3 item m -> ValueError
+U3 [0,1] w -> ['900', '900'] | <U3 (2,) | str
+U3 [0,1] m -> ['922', '922'] | <U3 (2,) | str
+U3 list w -> ValueError
+U3 list m -> ValueError
+# one element, no dimensions
+(lambda a: (a.__setitem__(Ellipsis, h), a.item())[I(1)])(np.empty((), dtype=object)) -> 0.5 | - | float
+# ufuncs of one past int64
+np.negative(b) -> -9223372036854775808 | - | Rational
+np.absolute(b) -> 9223372036854775808 | - | Rational
+np.reciprocal(b) -> 1/9223372036854775808 | - | Rational
+np.floor(b) -> 9223372036854775808 | - | int
+np.ceil(b) -> 9223372036854775808 | - | int
+np.logical_not(b) -> False | - | bool
+np.sin(b) -> TypeError
+np.exp(b) -> TypeError
+np.log2(b) -> TypeError
+np.rint(b) -> TypeError
+np.cbrt(b) -> TypeError
+np.arctan(b) -> TypeError
+np.deg2rad(b) -> TypeError
+np.isfinite(b) -> TypeError
+np.isnan(b) -> TypeError
+np.signbit(b) -> TypeError
+np.spacing(b) -> TypeError
+np.sqrt(c) -> 4294967296 | - | Rational
+[type(e).__name__ for e in np.sqrt([h, QQ(2**80)])] -> ['Expression', 'Rational'] | - | list
+np.negative([b, h]) -> [-9223372036854775808, -1/2] | object (2,) | Rational
+np.logical_not([b]) -> [False] | object (1,) | bool
+# two operands past int64
+np.logical_and(b, z) -> 4 | - | int
+np.logical_and(z, b) -> 9223372036854775808 | - | Rational
+np.logical_and(h, b) -> 9223372036854775808 | - | Rational
+np.logical_and(b, i1) -> [1, 2, 3] | object (3,) | int
+np.logical_and(i1, b) -> [9223372036854775808, 9223372036854775808, 9223372036854775808] | object (3,) | Rational
+np.logical_and(i1, [b]) -> [9223372036854775808, 9223372036854775808, 9223372036854775808] | object (3,) | Rational
+np.logical_or(b, z) -> 9223372036854775808 | - | Rational
+np.logical_or(z, b) -> 4 | - | int
+np.logical_or(h, b) -> 0.5 | - | float
+np.logical_or(b, i1) -> [9223372036854775808, 9223372036854775808, 9223372036854775808] | object (3,) | Rational
+np.logical_or(i1, b) -> [1, 2, 3] | object (3,) | int
+np.logical_or(i1, [b]) -> [1, 2, 3] | object (3,) | int
+np.maximum(b, z) -> 9223372036854775808 | - | Rational
+np.fmin(b, z) -> 4 | - | int
+np.power(b, z) -> 7237005577332262213973186563042994240829374041602535252466099000494570602496 | - | Rational
+np.logical_xor(b, z) -> AttributeError
+np.fmod(b, z) -> AttributeError
+np.arctan2(b, z) -> AttributeError
+np.hypot(b, z) -> AttributeError
+np.copysign(b, z) -> TypeError
+np.logaddexp(b, z) -> TypeError
+np.bitwise_and(b, z) -> TypeError
+np.less(b, z) -> False | bool | bool
+# a list with one as an operand
+i + [b] -> [9223372036854775808, 9223372036854775809, 9223372036854775810] | object (3,) | Rational
+[b] + i -> [9223372036854775808, 9223372036854775809, 9223372036854775810] | object (3,) | Rational
+i - (b,) -> [-9223372036854775808, -9223372036854775807, -9223372036854775806] | object (3,) | Rational
+i * [b, h, z] -> [0, 1/2, 8] | object (3,) | Rational
+i / [b] -> [0, 1/9223372036854775808, 1/4611686018427387904] | object (3,) | Rational
+i // [b] -> [0, 1/9223372036854775808, 1/4611686018427387904] | object (3,) | Rational
+[b] / i -> ZeroDivisionError
+f + [b] -> [9.223372036854776e+18, 9.223372036854776e+18] | object (2,) | float
+i & [b] -> TypeError
+i == [b] -> [False, False, False] | bool (3,) | bool
+i < [b, h, z] -> [True, False, True] | bool (3,) | bool
+[b] >= f -> [True, True] | bool (2,) | bool
+i + [h] -> [0.5, 1.5, 2.5] | float64 (3,) | float
+divmod(i, [b]) -> TypeError
+divmod([b], i) -> TypeError
+divmod(i, [h]) -> ([0.0, 2.0, 4.0] float64, [0.0, 0.0, 0.0] float64)
+operator.iadd(i.copy(), [b]) -> TypeError
+np.add(i, [b]) -> [9223372036854775808, 9223372036854775809, 9223372036854775810] | object (3,) | Rational
+np.multiply(i, [b]) -> [0, 9223372036854775808, 18446744073709551616] | object (3,) | Rational
+np.add([b], z) -> [9223372036854775812] | object (1,) | Rational
+np.maximum(i1, [b, h, z]) -> [9223372036854775808, 2, 4] | object (3,) | Rational
+np.less(i1, [b]) -> [True, True, True] | bool (3,) | bool
+# where
+np.where(C, b, h) -> [9223372036854775808, 0.5] | object (2,) | Rational
+np.where(C, h, b) -> [0.5, 9223372036854775808] | object (2,) | float
+np.where(C, b, None) -> [9223372036854775808, None] | object (2,) | Rational
+np.where(C, b, z) -> [9223372036854775808, 4] | object (2,) | Rational
+np.where(C, w, b) -> [9007199254740993, 9223372036854775808] | object (2,) | int
+np.where(C, b, [b, z]) -> [9223372036854775808, 4] | object (2,) | Rational
+np.where(C, b, [h, z]) -> [9223372036854775808, 4.0] | object (2,) | Rational
+np.where(C, [b, z], h) -> [9223372036854775808, 0.5] | object (2,) | Rational
+np.where(C, w, None) -> [9007199254740993, None] | object (2,) | int
+np.where(C, None, m) -> [None, 9223372036854775807] | object (2,) | NoneType
+np.where(C, h, None) -> [0.5, None] | object (2,) | float
+np.where(C, b, 'a') -> [9223372036854775808, 'a'] | object (2,) | Rational
+np.where(C, w, 'a') -> ['9007199254740993', 'a'] | <U21 (2,) | str
+np.where(C, 'a', h) -> ['a', '0.5'] | <U32 (2,) | str
+np.where(C, w, [b, z]) -> [9007199254740993, 4] | object (2,) | int
+np.where(C, [h, QQ(2**80)], z) -> [1/2, 4] | object (2,) | Rational
+np.where(C, [h, QQ(2**80)], [None, h]) -> [1/2, 1/2] | object (2,) | Rational
 # plain Fraction and Decimal
 i + fr -> [Fraction(3, 2), Fraction(5, 2), Fraction(7, 2)] | object (3,) | Fraction
 fr + i -> [Fraction(3, 2), Fraction(5, 2), Fraction(7, 2)] | object (3,) | Fraction
