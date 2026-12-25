@@ -50,6 +50,8 @@ export const UNPLACED = {
   "web/workspace/test-workspace-pages.mjs :: mkdirSync(${JSON.stringify(profile)})": "a watchdog's source; profile is the suite's Chrome profile under tmpdir()",
   "web/agents/test-agents-host-update.mjs :: mkdirSync(dirname(exeOf(dir, v)))": "a version's folder in the test's host folder, under its tempHome(...) in tmpdir()",
   "web/agents/test-agents-host-update.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
+  "web/agents/test-agents-host-window.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
+  "web/agents/test-agents-host-install.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/om/test-file-tools.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-python.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-requests.mjs :: mkdir()": "a stand-in location's method (it does nothing): not a call, no dir",

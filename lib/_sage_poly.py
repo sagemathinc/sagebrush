@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, pushout
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
 import sys as _sys
 
 
@@ -24,6 +24,12 @@ def _norm(c):
     f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
+    return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
+
+
+def _rational(c):
+    """The int or fraction c in QQ, an integral one too: 5 // 3 is 5/3 there."""
+    f = _F(c)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
 
@@ -280,13 +286,24 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
-            return x._is_rational() and (self._field or x.is_integer())
-        try:
-            return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
-        except Exception:
-            return False
+        if type(x) is int:
+            return True
+        if isinstance(x, _F):
+            return self._field or x.denominator == 1 if type(x) is _F else self._field or x.denominator() == 1
+        if self._field:
+            if _is_real(x):
+                return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
+            P = _parents.parent_of(x)
+            if not isinstance(P, type) and _parents._layer(x)[0] is None and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)
+        elif type(x).__name__ in ("FiniteFieldElement", "RealIntervalElement"):
+            # (an element of the prime field is an integer's residue; an interval that is one integer)
+            if type(x).__name__ == "RealIntervalElement":
+                v = x.lower()
+                return bool(v == x.upper()) and v in self
+            import _sage_ffsub
+            return _sage_ffsub.prime_value(x) is not None
+        return _member(self, x)
 
     def is_field(self):
         """Whether the ring is a field.
@@ -1629,6 +1646,12 @@ def _polynomial_slice(f, s):
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
+# The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
+_VALUES_OF_CONSTANTS = frozenset((
+    "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",
+    "ComplexDoubleElement", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "pAdicCappedRelativeElement"))
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -2201,12 +2224,27 @@ class Polynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        """Whether self is other, a polynomial or a number: a constant is
+        the number it is, in the real, complex, algebraic and p-adic fields
+        too.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[]; [R(2) == F(2) for F in (RR, RDF, CC, CDF, AA, QQbar, RIF)]
+            [True, True, True, True, True, True, True]
+            sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
+            (True, False, False, True, False)
+        """
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
             return False
         if o is None:
+            if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
+                return self[0] == other
+            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+                return self[0] == other
             return NotImplemented
         return self._c == o._c
 
@@ -2295,7 +2333,10 @@ class Polynomial:
 
     def __divmod__(self, other):
         o = self._coerce(other)
-        return NotImplemented if o is None else self.quo_rem(o)
+        if o is None:
+            L, other = self._nf_lift(other)
+            return NotImplemented if L is None else divmod(L, other)
+        return self.quo_rem(o)
 
     def _plain(self):
         # (self as a Polynomial itself: a subclass's own fields, read
@@ -2612,21 +2653,41 @@ class Polynomial:
         from _sagebrush_lib import poly
         return _from_tokens(self._qq_ring(), poly.qscale(self._c, 1 / lc, raw=True))
 
+    def inverse_mod(self, m):
+        """self^-1 modulo m, which is converted into this ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (2*x + 1).inverse_mod(x^2 + 1), R(2).inverse_mod(0)
+            (-2/5*x + 1/5, 1/2)
+            sage: S.<z> = ZZ[]; z.inverse_mod(2*z^2 + 1), (3*z + 2).inverse_mod(3)
+            (-2*z, -1)
+            sage: x.inverse_mod(x^2)
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: element is non-invertible
+        """
+        import _sage_frac_more
+        return _sage_frac_more.polynomial_inverse_mod(self, m)
+
     def content(self):
-        """The gcd of the coefficients (over ZZ), as Sage's content().
+        """The gcd of the coefficients (over ZZ), with the sign of the leading
+        one, as Sage's content().
 
         EXAMPLES::
 
             sage: R.<x> = ZZ[]
-            sage: (6*x^2 + 4*x + 2).content()
-            2
+            sage: (6*x^2 + 4*x + 2).content(), (3 - 6*x).content()
+            (2, -3)
         """
         from math import gcd
         g = 0
         for a in self._c:
             if self._ring._base is ZZ:
                 g = gcd(g, a)
-        return g if self._ring._base is ZZ else _F(1)
+        if self._ring._base is not ZZ:
+            return _rational(1)
+        return -g if self._c and self._c[-1] < 0 else g
 
     def _integral(self):
         """(d, the integer coefficients of d * self): over ZZ the coefficients
@@ -2806,19 +2867,6 @@ class Polynomial:
             rows.append(row)
         return tuple([Polynomial(S, [n * (L // d) for n, d in row]) for row in rows])
 
-    def inverse_mod(self, modulus):
-        """The inverse of this polynomial modulo modulus.
-
-        EXAMPLES::
-
-            sage: R.<x> = QQ[]; (x + 1).inverse_mod(x^2 + 1)
-            -1/2*x + 1/2
-            sage: S.<z> = ZZ[]; z.inverse_mod(2*z + 1), (1 + 2*z).inverse_mod(4)
-            (-2, -2*z + 1)
-        """
-        from _sage_nt_more import _poly_inverse_mod
-        return _poly_inverse_mod(self, modulus)
-
     def reverse(self, degree=None):
         """The polynomial with its coefficients reversed: x^d * f(1/x), d the
         degree (or `degree`, the terms past it dropped).
@@ -2970,6 +3018,8 @@ class Polynomial:
             sage: a, b = S([2/3, -5/7, 3/10, 1/6]), S([5/14, -7/12, 3/8])
             sage: a.resultant(b), b.resultant(a), a.discriminant(), b.discriminant()
             (12193/13335840, 12193/13335840, -93473/171500, -197/1008)
+            sage: S([3, 1]).resultant(RR['t']([1.5, 2]))
+            -4.50000000000000
 
         The memory check before the computation uses Hadamard's bound
         ||a||^deg b ||b||^deg a on the integral resultant and allows
@@ -2994,21 +3044,29 @@ class Polynomial:
             # (over another ring that a common ring holds both of, there:
             # QQ's and a number field's, ZZ's and a finite field's)
             from _sage_polyops import _pair
+            # (AA and QQbar: below)
+            algebraic = type(getattr(_sa().parent(other), "base_ring", lambda: None)()).__name__ in ("_AlgebraicRealField", "_AlgebraicField")
             try:
-                f, o = _pair(self, other)
+                f, o = (None, None) if algebraic else _pair(self, other)
             except NotImplementedError:
                 o = None
             if o is not None:
                 return f.resultant(o)
-            # (a polynomial in the same variable over an inexact ring: its
-            # coefficients read exactly over QQ, as before; the result stays
-            # an integer or rational rather than moving into that ring)
+            # (a polynomial in the same variable over another ring, RR or AA: the
+            # result is in that ring, over RR the exact resultant of the two over RR, rounded)
             try:
                 if str(other.parent().gen()) != self._ring._name:
                     raise TypeError
-                o = other.change_ring(QQ)
+                B = other.base_ring()
+                if algebraic:
+                    return _sa().PolynomialRing(B, self._ring._name)(self.list()).resultant(other)
+                # (a real number's exact value: QQ(0.1) is the simplest fraction that rounds to it)
+                exact = _F if B is _sa().RDF else lambda c: c.exact_rational() if hasattr(c, "exact_rational") else c
+                # (both in B first: x - 100/3 and its image over RR have the resultant 0)
+                f, o = (Polynomial(self._qq_ring(), [_F(exact(c)) for c in p]) for p in (map(B, self.list()), other.list()))
             except (AttributeError, TypeError, ValueError, ArithmeticError):
                 raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
+            return other.base_ring()(f.resultant(o))
         # (over QQ the result is in QQ, integral or not, as Sage's)
         over_qq = self._ring._base is QQ or o._ring._base is QQ
         a, b = self.change_ring(QQ), o.change_ring(QQ)
@@ -3204,8 +3262,8 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^4 - 1).factor()
             (x - 1) * (x + 1) * (x^2 + 1)
-            sage: (2*x^2 - 2).factor()
-            2 * (x - 1) * (x + 1)
+            sage: F = (2*x^2 - 2).factor(); F, [g.degree() for g, e in F]
+            (2 * (x - 1) * (x + 1), [0, 1, 1])
             sage: (x^6 - 1).factor()
             (x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1)
         """
@@ -3223,9 +3281,10 @@ class Polynomial:
                 # (printed as Sage prints the integer factorization: 2^2 * 3)
                 cf = sa.factor(abs(content)) if abs(content) > 1 else None
                 return PolyFactorization([(p, e) for p, e in (cf or [])], unit, constant=cf, constant_value=1)
+            # (the content's primes and the unit are constants of ZZ[x], as Sage's)
             for p, e in (sa.factor(abs(content)) if abs(content) > 1 else []):
-                items.append((p, e))
-            return PolyFactorization(items, unit)
+                items.append((Polynomial(self._ring, [p]), e))
+            return PolyFactorization(items, Polynomial(self._ring, [unit]))
         d, c = self._integral()
         content, fs = poly.factor(c) if self.degree() > 0 else (c[0], [])
         items = []
@@ -3344,7 +3403,7 @@ class Polynomial:
             # over ZZ the content counts: 4x = 2^2 x is not squarefree (the
             # second review's R2-POL-F3); over a field it is a unit
             return all(e == 1 for _, e in self.factor())
-        return all(e == 1 for _, e in self.factor() if isinstance(_, Polynomial))
+        return all(e == 1 for _, e in self.factor())
 
     def squarefree_decomposition(self):
         """The square-free decomposition, as Sage's: one factor for each
@@ -3420,7 +3479,9 @@ class Polynomial:
                 g = parts[0][0]
                 items = [(Polynomial(g._ring, [_F(a) * lc for a in g._c]), 1)] + parts[1:]
                 unit = _F(1)
-        return PolyFactorization(items, _norm(unit), field=True, by_exponent=True)
+        # (over QQ the unit is a constant polynomial, and that of a constant its value, as Sage's)
+        unit = _norm(unit) if self._ring._base is ZZ else Polynomial(self._ring, [unit]) if parts else _rational(unit)
+        return PolyFactorization(items, unit, field=True, by_exponent=True)
 
     def roots(self, ring=None, multiplicities=True):
         """The roots in the base ring (or `ring`, ZZ or QQ): [(root, m)].
@@ -3432,6 +3493,8 @@ class Polynomial:
             [(-1/2, 1), (1, 2)]
             sage: (x^2 - 2).roots(), (x^2 - 2).roots(multiplicities=False)
             ([], [])
+            sage: (x - 5).roots()[0][0] // 3, (x - 5).roots(ZZ)[0][0] // 3
+            (5/3, 1)
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
 
@@ -3488,7 +3551,10 @@ class Polynomial:
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them
-            import _sage_qqbar
+            if not self:
+                if R is _sage_qqbar.AA:
+                    return []
+                raise ValueError("square-free decomposition not defined for zero polynomial")
             T = _sage_qqbar.AlgebraicReal if R is _sage_qqbar.AA else _sage_qqbar.AlgebraicNumber
             out = []
             factors = self.factor()
@@ -3496,10 +3562,10 @@ class Polynomial:
             # A linear part alone has an exact rational root.
             degrees = {}
             for g, e in factors:
-                if isinstance(g, Polynomial):
+                if isinstance(g, Polynomial) and g.degree() > 0:
                     degrees[e] = degrees.get(e, 0) + g.degree()
             for g, e in factors:
-                if isinstance(g, Polynomial):
+                if isinstance(g, Polynomial) and g.degree() > 0:
                     for r in _sage_qqbar._roots_of(_sage_qqbar._primitive(g.list()), _sage_qqbar.AlgebraicNumber):
                         if r._is_real_gen():
                             root = T(r._gen, r._c, r._civ)
@@ -3510,15 +3576,8 @@ class Polynomial:
                             out.append((root, e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
-            # A double cannot order roots separated by less than one
-            # ulp. Compare the algebraic values themselves to break ties.
-            def root_key(pair):
-                r = pair[0]
-                if r._is_real_gen():
-                    return (0, float(r._approx(20)[0]), r)
-                re, im = r._approx(20)[:2]
-                return (1, float(re), float(im), r)
-            out.sort(key=root_key)
+            from functools import cmp_to_key
+            out.sort(key=cmp_to_key(lambda s, t: _sage_qqbar._root_cmp(s[0], t[0])))
             if R is _sage_qqbar.AA:
                 # Splitting a quadratic into linear factors loses the
                 # precision of the joint real-root isolation.
@@ -3605,8 +3664,10 @@ class PolyFactorization(_parents.FactorizationOrder, list):
         sage: R.<x> = ZZ[]
         sage: F = (2*x^2 - 2).factor(); F
         2 * (x - 1) * (x + 1)
-        sage: list(F), F.unit()
-        ([(2, 1), (x - 1, 1), (x + 1, 1)], 1)
+        sage: list(F), F.unit(), F[0][0].parent()
+        ([(2, 1), (x - 1, 1), (x + 1, 1)], 1, Univariate Polynomial Ring in x over Integer Ring)
+        sage: F = R(-12).factor(); F, list(F), latex(F)
+        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
     """
 
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
@@ -3619,6 +3680,9 @@ class PolyFactorization(_parents.FactorizationOrder, list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (an integer's prime factors, as its own factorization)
+                return f
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)
@@ -3726,9 +3790,9 @@ class _FractionFactorization(PolyFactorization):
         super().__init__([], unit, field=True)
         self._parent = field
         if field is QQ:
-            self.extend(sorted(items))
+            list.extend(self, sorted(items))
         else:
-            self.extend(sorted(items, key=lambda t: (t[0].degree(), t[1])))
+            list.extend(self, sorted(items, key=lambda t: (t[0].degree(), t[1])))
 
     def __repr__(self):
         if self._parent is QQ and self:

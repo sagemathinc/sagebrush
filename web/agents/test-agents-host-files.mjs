@@ -105,7 +105,8 @@ try {
   // ---- a file opens beside the chat; edited, saved only over the version it came from
   await press(row("notes.txt"));
   ok("HF-open", await seen(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "") && /lab box/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "")`), "a host file opens beside the chat, named with its host");
-  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
+  // (Edit; not the two beside it, which are there while a file still loads and Edit is hidden)
+  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy):not(.place-reload)')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("HF-edit-offered", await ev(`!!${toggle}`), "a connected host's file: ✎ Edit offered");
   await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
