@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { createHmac, randomBytes } from "node:crypto";
 import worker from "./src/dev.ts";
-import { ASSETS, keyOf } from "./src/assets.ts";
+import production from "./src/prod.ts";
+import { ASSETS, FRAME_ASSETS, keyOf } from "./src/assets.ts";
+import { DEPLOYMENTS } from "./deployments.ts";
 
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
@@ -30,8 +32,8 @@ function bucket(over = {}) {
 const NOW = 1795000000, KEY = randomBytes(32), RELAY_KEY = randomBytes(32);
 const clock = Date.now;
 Date.now = () => NOW * 1000;
-const APP = "https://dev.sagebrush.space";
-const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), APP_ORIGIN: APP, ...over });
+const APP = "https://dev.sagebrush.space", RELAY = "wss://relay-dev.sagebrush.cloud";
+const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, ...over });
 const bindings = env();
 const sign = (key, text) => createHmac("sha256", key).update(text).digest("base64url");
 function signed(context, account = "disk_0-A", expires = NOW + 600) {
@@ -151,7 +153,9 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   const fhtml = await r.text(), fcsp = r.headers.get("content-security-policy") ?? "";
   ok(r.status === 200 && fcsp === `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ${APP} wss://relay-dev.sagebrush.cloud; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors ${APP}; base-uri 'none'; form-action 'none'`, "the frame's exact CSP: framed by the app origin only; its fetches to here, the app (the relay token) and the relay", fcsp);
   ok(!r.headers.has("x-frame-options") && r.headers.get("cross-origin-resource-policy") === "same-site" && r.headers.get("cache-control") === "no-store", "the frame: no X-Frame-Options (its CSP names the one ancestor), CORP same-site (the isolated app page embeds it), never cached");
-  ok(fhtml.includes(`<html lang="en" data-app="${APP}">`), "the app origin written into the page: the script's one postMessage target");
+  ok(fhtml.includes(`<html lang="en" data-app="${APP}" data-relay="${RELAY}">`), "the app origin written into the page: the script's one postMessage target; and the relay's, the only one it takes from the site");
+  ok((await (await request("/linux/frame", {}, env({ RELAY_BY_QUERY: "1" }))).text()).includes(`data-relay="${RELAY}" data-relay-by="query">`), "RELAY_BY_QUERY: said to the script");
+  ok((await (await request("/linux/frame", {}, env({ RELAY_INSTALLS: "1" }))).text()).includes(`data-relay="${RELAY}" data-relay-installs="yes">`), "RELAY_INSTALLS: said to the script");
   const fs = [...fhtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
   ok(fs.length === 1 && /src="\/linux\/frame\.js"/.test(fs[0][1]) && fs[0][2].trim() === "" && !/\son[a-z]+=| style=|<style|\/linux\/assets\//i.test(fhtml), "one script, /linux/frame.js: nothing inline, no early asset load", fs.map((s) => s[0]));
   r = await request("/linux/frame", { method: "HEAD" });
@@ -159,6 +163,11 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   for (const bad of [undefined, "", "*", "null", `${APP}/`, `${APP}/agents/`, "http://dev.sagebrush.space", "https://*.sagebrush.space", `${APP}" onload="x`, `${APP} https://evil.example`, "javascript:alert(1)", "https://user@dev.sagebrush.space"]) {
     r = await request("/linux/frame", {}, env({ APP_ORIGIN: bad }));
     ok(r.status === 503 && !r.headers.has("content-security-policy"), `APP_ORIGIN ${JSON.stringify(bad)}: no frame (503, closed)`);
+  }
+  for (const bad of [undefined, "", "*", "wss://*.sagebrush.cloud", `${RELAY}/`, "https://relay-dev.sagebrush.cloud", "ws://relay-dev.sagebrush.cloud", `${RELAY} wss://evil.example`, `${RELAY}; script-src *`, `${RELAY}" x="`, "wss:", "wss://u@relay-dev.sagebrush.cloud"]) {
+    r = await request("/linux/frame", {}, env({ RELAY_ORIGIN: bad }));
+    const page = await request("/linux/", {}, env({ RELAY_ORIGIN: bad }));
+    ok(r.status === 503 && !r.headers.has("content-security-policy") && page.status === 503, `RELAY_ORIGIN ${JSON.stringify(bad)}: no frame and no page (503, closed)`);
   }
   r = await request("/linux/frame.js");
   const fjs = await r.text();
@@ -182,6 +191,28 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   ok((fjs.match(/addEventListener\("message"/g) ?? []).length === 1, "one window message listener (the handshake)");
   const on = fjs.slice(fjs.indexOf("const ON = {"), fjs.indexOf("function onPort"));
   ok(on.length > 0 && !/\b(read|exec|shell|file|spawn)\b\s*:/.test(on) && !/vm\.(exec|spawn)/.test(on), "the page's messages: no file read, exec or shell among them");
+}
+
+// ---- production's Worker: the frame and its files only, each deployment with its own names
+{
+  const d = DEPLOYMENTS.prod, dv = DEPLOYMENTS.dev;
+  const ask = (path, init, e = env({ APP_ORIGIN: d.app, RELAY_ORIGIN: d.relay })) => production.fetch(new Request(d.linux + path, init), e);
+  r = await ask("/linux/frame");
+  const pcsp = r.headers.get("content-security-policy") ?? "", text = await r.text();
+  ok(r.status === 200 && pcsp === `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ${d.app} ${d.relay}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors ${d.app}; base-uri 'none'; form-action 'none'`, "production's frame: its own app origin and its own relay in the policy", pcsp);
+  ok(!/dev/.test(pcsp) && !/-dev\b|dev\./.test(text) && text.includes(`data-app="${d.app}" data-relay="${d.relay}"`), "  ...and nothing of DEV's in the policy or the page", text.slice(0, 200));
+  ok(["worker", "bucket", "linux", "app", "relay"].every((k) => d[k] !== dv[k]), "production and DEV share no name: Worker, bucket, origins, relay");
+  ok(d.relayByQuery === undefined && d.relayInstalls === undefined, "production's relay never takes the token in the address, nor reaches package servers");
+  for (const p of ["/", "/linux", "/linux/", "/linux/app.js", "/linux/app.css", "/api/relay/token"]) ok((await ask(p)).status === 404, `production: ${p} isn't there (404)`);
+  const got = { cookie };
+  for (const p of Object.keys(ASSETS)) {
+    const st = (await ask("/linux/assets/" + p, { method: "HEAD", headers: got })).status, none = (await ask("/linux/assets/" + p, { method: "HEAD" })).status;
+    const frames = Object.hasOwn(FRAME_ASSETS, p);
+    if (st !== (frames ? 200 : 404) || none !== (frames ? 401 : 404)) ok(false, `production: ${p}`, [st, none]);
+  }
+  ok(Object.keys(FRAME_ASSETS).length === 20 && !Object.keys(FRAME_ASSETS).some((p) => /0\.2\.0|agent-layer|08e8344/.test(p)), "production serves the frame's 20 files, with the cookie only, and none that only DEV's page uses");
+  r = await production.fetch(new Request(d.linux + "/linux/session", { method: "POST", headers: { origin: d.linux, "content-type": "application/json" }, body: JSON.stringify({ pass }) }), env({ LINUX_ASSET_HMAC: randomBytes(32).toString("base64") }));
+  ok(r.status === 401 && !r.headers.has("set-cookie"), "a pass signed with another deployment's key opens nothing");
 }
 
 // ---- its script
@@ -373,10 +404,8 @@ for (const headers of [{}, { range: "bytes=1-3" }]) {
   ok(r.status === 502, "object size changed between HEAD and GET: never served");
 }
 const config = readFileSync(new URL("./cloudflare.config.ts", import.meta.url), "utf8");
-ok(config.includes('if (mode !== "dev") throw') && config.includes('name: "sagebrush-linux-dev"') && config.includes('domains: ["linux-dev.sagebrush.space"]'), "DEV only on the Linux domain");
-ok(config.includes('LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" })') && config.includes("LINUX_ASSET_HMAC: bindings.secret()") &&
-  config.includes('APP_ORIGIN: bindings.text("https://dev.sagebrush.space")') &&
-  (config.match(/bindings\./g) ?? []).length === 3 && !/RELAY_HMAC|\bassets:/.test(config), "only R2, the asset key and the exact app origin; no site assets or relay key");
+// (its values, evaluated for each mode: test-copy-assets.mjs)
+ok(config.includes("LINUX_ASSET_HMAC: bindings.secret()") && !/RELAY_HMAC|\bassets:/.test(config) && (config.match(/bindings\.secret\(/g) ?? []).length === 1, "one secret, the asset key: no site assets, no relay key");
 
 Date.now = clock;
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);

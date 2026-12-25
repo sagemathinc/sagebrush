@@ -50,6 +50,8 @@ const WEB_LINKS = A + "xterm-addon-web-links-0.12.0/addon-web-links.mjs";
 const DEBIAN = new URL(A + "debian-13.7-f690ed220a14dcec.erofs", location.href).href;
 // (the one origin that may hold this frame and talk to it: the Worker writes it from its APP_ORIGIN setting)
 const APP = document.documentElement.dataset.app ?? "";
+// (the relay's origin: the Worker writes it from its RELAY_ORIGIN setting, as in this page's policy)
+const RELAY = document.documentElement.dataset.relay ?? "";
 const V = 1;
 const $ = (id) => document.getElementById(id);
 
@@ -284,9 +286,12 @@ let refreshing = false;
 async function relayToken() {
   const r = await fetch(APP + "/api/relay/token", { method: "POST", credentials: "include" });
   if (r.status === 401) throw new Error(`Sign in on ${APP} first, then try again.`);
-  if (r.status === 403) throw new Error("This account may not use Linux in the browser yet (it needs a verified, eligible address).");
+  if (r.status === 403) throw new Error("Claude and Codex in the browser are turned off for this account.");
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
   const { pass, ...token } = await r.json();
+  if (!token.relay) throw new Error("Claude and Codex in the browser are turned off for this account.");
+  // (only the relay this origin was deployed for, which is also the only one its policy lets through)
+  if (!RELAY || !URL.canParse(token.relay) || new URL(token.relay).origin !== RELAY) throw new Error("The site named a relay this page doesn't know. Reload the page.");
   const session = await fetch("/linux/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass }) });
   if (!session.ok) throw new Error(`Linux session: HTTP ${session.status}.`);
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)

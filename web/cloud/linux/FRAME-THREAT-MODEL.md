@@ -25,7 +25,13 @@ so the limits below are the whole of what it can do outside its own Linux.
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
   share no storage.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
-  literals or private addresses.
+  literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
+  (`deployments.ts`), and the frame refuses any other address the site gives it.
+
+## Deployments
+
+DEV and production each have their own Worker, origin, private bucket, asset key and relay; nothing is shared, and a pass
+or a cookie of one opens nothing on the other. Production serves the frame and the frame's files only.
 
 ## What does not bound it
 

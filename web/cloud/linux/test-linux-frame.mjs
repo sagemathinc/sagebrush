@@ -219,7 +219,7 @@ const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
 } });
 // (localhost on two ports: two origins of one site, as dev.sagebrush.space and linux-dev.sagebrush.space are)
 APP = `http://localhost:${app.port}`;
-const env = { APP_ORIGIN: APP, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
+const env = { APP_ORIGIN: APP, RELAY_ORIGIN: "wss://relay-dev.sagebrush.cloud", LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
