@@ -137,7 +137,8 @@ try {
 
   // ---- what the volume itself holds to: the token's end, and at most 64 sockets
   const session = sha(c1.slice(c1.indexOf("=") + 1));
-  const direct = async (v, until, since) => wrap(await volume(v).fetch("https://volume/feed", { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-cloud", "x-cloud-owner": hashOf(A), "x-cloud-account": A, "x-cloud-session": session, "x-cloud-device": "0".repeat(32), "x-cloud-until": String(until), "x-cloud-since": String(since) } }));
+  const raw = (v, until, since) => volume(v).fetch("https://volume/feed", { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-cloud", "x-cloud-owner": hashOf(A), "x-cloud-account": A, "x-cloud-session": session, "x-cloud-device": "0".repeat(32), "x-cloud-until": String(until), "x-cloud-since": String(since) } });
+  const direct = async (v, until, since) => wrap(await raw(v, until, since));
   const short = await direct(vid, Date.now() + 1500, gen);
   await short.quiet();
   ok(short.closed() === null, "a socket whose token is about to lapse is open");
@@ -154,6 +155,13 @@ try {
     await Promise.all(rest.map((s) => s.quiet()));
     ok(more.every((s) => s.status === 101 && s.closed() === null) && rest.filter((s) => s.closed() === 4408).length === 4 && over.closed() === null, "four more at once: four closed: " + rest.filter((s) => s.closed() === 4408).length);
     for (const s of [...rest, ...more, over]) if (s.closed() === null) s.ws.close(1000);
+    // (the two oldest have clients that don't answer: each newcomer closes another one, not the same again)
+    const mute = await newVolume(c1, t1), [m1, m2] = [await raw(mute, later, 0), await raw(mute, later + 1, 0)];
+    const others = await Promise.all(Array.from({ length: 62 }, () => direct(mute, later + 1000, 0)));
+    for (let i = 0; i < 2; i++) others.push(await direct(mute, later + 1000, 0));
+    const [w1, w2] = [await wrap(m1), await wrap(m2)];
+    ok((await w1.closes()) === 4408 && (await w2.closes()) === 4408 && others.every((s) => s.closed() === null), "two more, while the oldest's client hasn't answered: the two oldest are closed: " + J([w1.closed(), w2.closed()]));
+    for (const s of others) s.ws.close(1000);
   }
 
   // ---- slow answers: nothing is told late, out of order or to a socket whose token lapsed meanwhile
