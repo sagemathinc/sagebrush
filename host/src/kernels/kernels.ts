@@ -330,6 +330,8 @@ export function openKernels(o: KernelsOptions) {
      *  (a page whose connection dropped sends again what wasn't answered, and nothing runs twice). */
     send(page: Page, id: string, m: unknown, seq?: number) {
       const k = mine(page, id), body = JSON.stringify(m);
+      // (a page's last words that come after the next page took the kernel: that one has said they never did)
+      if (seq !== undefined && [...k.pages.keys()].at(-1) !== page.id) throw new KernelError("another page has this kernel now", "taken");
       if (Buffer.byteLength(body) > L.sendBytes) throw new KernelError(`too large for the kernel (at most ${L.sendBytes >> 20} MB)`, "too_large");
       if (seq !== undefined && seq <= k.seq) return {};
       // (one before it was refused: this one waits for it, so they're never taken out of order)
@@ -348,7 +350,7 @@ export function openKernels(o: KernelsOptions) {
       if (!k || k.device !== page.device) return gone(page, id);
       if (!k.pages.has(page.id)) room(page);
       clearTimeout(k.timer);
-      k.pages.set(page.id, page);
+      k.pages.delete(page.id); k.pages.set(page.id, page); // (the last one: send)
       for (const x of k.kept) if (x.n > have) page.notify("kernel.msg", said(k, x));
       return { id, n: k.n, seq: k.seq, runs: [...k.busy], ...(have < k.lostTo ? { lost: true } : {}) };
     },

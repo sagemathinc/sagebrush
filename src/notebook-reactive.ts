@@ -532,8 +532,8 @@ export class Reactive {
   // What a Run that waited leaves alone, decided once, as it starts: of the cells it covers, each whose text another
   // program wrote since it was pressed (`changed`), and those that need one (all of them: `blocked`).  It covers `ids` and
   // what it would run before them: the stale or `pending` cells they need, by the texts as they were at the press or as
-  // they are now, and the cells changing an object one of these changes; then what runs after them, since it needs one.  (One that ran and is up to date isn't covered:
-  // its value is what the person saw, and is used as it is.)
+  // they are now, and the cells changing an object one of these changes.  (One that ran and is up to date isn't covered:
+  // its value is what the person saw, and is used as it is.)  The rest of what an action would run: leaveTheirs.
   private async unseen(ids: string[], pending: string[], theirs: string[], cells: CellInfo[], seen: Seen): Promise<{ changed: Set<string>; blocked: Set<string> }> {
     const edited = [...ids, ...pending];
     const then = await this.graphNow(edited, cells.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code })));
@@ -553,12 +553,32 @@ export class Reactive {
       const needs = new Set([...changed, ...graphs.flatMap((g) => [...g.closure(changed)])]);
       for (const id of covered) if (needs.has(id)) blocked.add(id);
     }
-    // (and of the cells that would run after those that do run: the same)
-    const after = then.closure(ids.filter((id) => !blocked.has(id)));
-    const late = theirs.filter((id) => after.has(id) && !changed.has(id));
-    for (const id of late) changed.add(id);
-    for (const id of late.length ? then.closure(late) : []) if (after.has(id)) blocked.add(id);
     return { changed, blocked };
+  }
+  // (each cell whose text another program wrote since the Run in progress was pressed: none of them runs in it)
+  private theirs = new Set<string>();
+  // A cell the action leaves alone (`written`: its own text is another; else that of one it needs), and why, said of it.
+  private leaveAlone(id: string, written: boolean, now: string | undefined): string {
+    const note = written ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
+    this.leave.set(id, note);
+    // (its Run was asked for with a text it isn't registered with: a Run that needs it later runs that text first, not
+    // the older one; with the text it has run, its value is still good)
+    if (this.registered.get(id)?.source !== now) this.waitsForRun.add(id);
+    return note;
+  }
+  // The same of the cells an action is about to run, whatever brought each of them in (what a cell brought along makes
+  // rerun, an edit not run yet, what was typed since): those written elsewhere, all that needs one, and the cells
+  // changing one object with one of these.
+  private leaveTheirs(running: string[]) {
+    const all = new Set(running), out = new Set(running.filter((id) => this.theirs.has(id) && !this.leave.has(id)));
+    if (!out.size) return;
+    const texts = new Map(this.host.cells().map((c) => [c.id, c.code]));
+    for (let size = -1; size !== out.size;) {
+      size = out.size;
+      for (const id of this.graph.closure([...out])) if (all.has(id)) out.add(id);
+      for (const id of all) if (!out.has(id) && [...this.familyOf(id)].some((f) => out.has(f))) out.add(id);
+    }
+    for (const id of out) if (!this.leave.has(id)) this.leaveAlone(id, this.theirs.has(id), texts.get(id));
   }
 
   /**
@@ -1007,6 +1027,7 @@ export class Reactive {
       this.counts.rederives = this.counts.outputsKept = 0;
       this.action++;
       this.leave = new Map();
+      this.theirs = new Set();
       this.host.beginAction?.();
       try {
         return await f();
@@ -1185,15 +1206,9 @@ export class Reactive {
     const theirs = seen && ids.length ? cells.filter((c) => c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id) : [];
     if (theirs.length) {
       const { changed: written, blocked } = await this.unseen(ids, pending.filter((id) => present.has(id)), theirs, cells, seen!);
-      for (const id of blocked) {
-        const note = written.has(id) ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
-        this.leave.set(id, note);
-        // (its Run was asked for with a text it isn't registered with: a Run that needs it later runs that text first, not
-        // the older one; with the text it has run, its value is still good)
-        if (this.registered.get(id)?.source !== cells.find((c) => c.id === id)!.code) this.waitsForRun.add(id);
-        // (only said: nothing ran, so one that was up to date still is, and its value can be used)
-        this.host.status(id, { state: "stale", why: "changed", note });
-      }
+      this.theirs = new Set(theirs);
+      // (only said: nothing ran, so one that was up to date still is, and its value can be used)
+      for (const id of blocked) this.host.status(id, { state: "stale", why: "changed", note: this.leaveAlone(id, written.has(id), cells.find((c) => c.id === id)!.code) });
       ids = ids.filter((id) => !blocked.has(id));
       // (nor is a text not seen submitted for a cell that needs none of it)
       const drop = new Set([...theirs, ...blocked]);
@@ -1475,6 +1490,7 @@ export class Reactive {
         for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
       }
     }
+    this.leaveTheirs([...required, ...optional]);
     const byHand = this.byHand();
     for (const id of this.leave.keys()) byHand.set(id, "changed");
     // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell

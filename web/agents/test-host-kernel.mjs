@@ -118,6 +118,59 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   b.w.terminate(); a.w.dead = true;
 }
 
+// …however late the notebook runs the cell again: it's never sent as a new run, and what came of it meanwhile isn't lost
+{
+  const runs = [{ id: 3, cell: "slow", from: 10 }, { id: 4, cell: "over", from: 11 }, { id: 5, cell: "never", from: 12 }, { id: 6, cell: "deleted", from: 12 }];
+  let changed = 0, h;
+  h = fakeHost({ "kernel.attach": (p) => { for (const [n, m] of [[13, { id: 3, start: true }], [14, { id: 3, out: "one" }], [15, { id: 4, start: true }], [16, { id: 4, done: true, ms: 1 }]]) if (n > p.have) h.tell("kernel.msg", { id: "nbs", n, m }); return { result: { id: p.id, n: 16, seq: 5, runs: [3, 6] } }; } });
+  const cells = { 1: "slow", 2: "over", 3: "never", 4: "slow" };
+  store.set("sb-host-kernels-v1", JSON.stringify({ [`${h.place.id}\0${PATH}`]: { kernels: [{ id: "nbs", next: 6, runs }] } }));
+  const t = await takeBack(h.place, PATH), { w, got } = worker(h, { took: t, cellOf: (id) => cells[id], leftChanged: () => changed++ });
+  w.only(new Set(["slow", "over", "never"]));
+  await until(() => h.called("kernel.attach").length, 2000);
+  await sleep(3500); // (past what a page used to wait)
+  ok(h.called("kernel.attach")[0].have === 10 && !got.some((m) => m.id !== undefined) && w.goesOn("slow") && w.goesOn("never") && [...w.left].join() === "6" && changed === 1, "taken back, its cells not run again yet: nothing of theirs is lost or shown elsewhere, and the one with no cell here is known", [got, [...w.left]]);
+  h.tell("kernel.msg", { id: "nbs", n: 17, m: { id: 3, out: "two" } });
+  w.postMessage({ id: 1, code: "another text by now" }); await sleep(10);
+  h.tell("kernel.msg", { id: "nbs", n: 18, m: { id: 3, out: "three" } }); h.tell("kernel.msg", { id: "nbs", n: 19, m: { id: 3, done: true } });
+  ok(JSON.stringify(got.filter((m) => m.id === 1).map((m) => m.out ?? Object.keys(m).at(-1) )) === '["start","one","two","three","done"]' && !h.called("kernel.send").length, "a cell that still runs there, run again here late: not sent, and all it wrote comes to it, in order", [got, h.called("kernel.send")]);
+  w.postMessage({ id: 2, code: "y" }); await sleep(10);
+  ok(got.some((m) => m.id === 2 && m.done) && !h.called("kernel.send").length, "…one that ended before its cell was run again: its end comes, and it isn't sent", got);
+  w.postMessage({ id: 3, code: "z" }); await sleep(10);
+  ok(/Not run: it never reached box/.test(got.find((m) => m.id === 3 && m.text)?.text) && got.some((m) => m.id === 3 && m.done && m.error) && !h.called("kernel.send").length, "…one the host never got: said so, it ends, and it isn't sent", got);
+  ok(!JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0${PATH}`].kernels[0].runs.some((r) => r.id < 6), "…and none of them is kept as one that runs");
+  w.postMessage({ id: 4, code: "x" }); await sleep(10);
+  ok(h.called("kernel.send").length === 1 && h.called("kernel.send")[0].m.id === 10 && h.called("kernel.send")[0].seq === 6, "a Run after that is a run of its own", h.called("kernel.send"));
+  w.terminate();
+}
+
+// …and a kernel that's gone is said once such a cell is there to be told, or none is to come
+for (const comes of [true, false]) {
+  const h = fakeHost({ "kernel.attach": () => refused("this kernel isn't running on the host any more: stopped", { reason: "not_running" }) }), errors = [], answers = [];
+  const { w, got } = worker(h, { took: { id: "nbg", next: 3, runs: [{ id: 3, cell: "slow", from: 1 }, { id: 2, cell: "next", from: 1 }], release() {} }, cellOf: () => "slow", answered: (there) => answers.push(there) });
+  w.onerror = (e) => errors.push(e.whole);
+  await until(() => h.called("kernel.attach").length, 2000); await sleep(20);
+  const early = [errors.length, answers.length, w.dead];
+  if (comes) w.postMessage({ id: 1, code: "x" }); else w.only(new Set());
+  await sleep(10);
+  ok(early.join() === "0,0,false" && errors.length === 1 && /ended while this page was away/.test(errors[0]) && answers.join() === "false" && w.dead && !h.called("kernel.send").length, `a kernel that's gone, ${comes ? "its cell run again here late: told then, and not run in another" : "and no cell comes: told all the same"}`, [early, errors, answers, got]);
+}
+
+// a Stop that got no answer, the connection gone: said again once it's back, and no other run's
+{
+  const h = fakeHost(), { w } = worker(h);
+  await started(h); await sleep(10);
+  w.postMessage({ id: 1, code: "x" }); await sleep(10);
+  h.on["kernel.interrupt"] = () => ({ closed: { code: 1006 } });
+  w.interrupt(1); await sleep(10);
+  h.set(false); w.postMessage({ id: 2, code: "y" }); delete h.on["kernel.interrupt"]; await sleep(10);
+  h.set(true); await sleep(30);
+  ok(JSON.stringify(h.called("kernel.interrupt").map((p) => p.upTo)) === "[1,1]", "a Stop no answer came to is said again once it's connected, for the same runs", h.called("kernel.interrupt"));
+  h.set(false); await sleep(10); h.set(true); await sleep(30);
+  ok(h.called("kernel.interrupt").length === 2, "…once");
+  w.terminate();
+}
+
 // (one whose cell isn't in the notebook any more, or that this browser kept nothing of: the host says that it goes on)
 {
   let changed = 0, h;

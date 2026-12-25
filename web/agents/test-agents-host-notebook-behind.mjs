@@ -7,7 +7,7 @@
 //   (built as test-agents-host-notebook.mjs says)
 //   CHROME=google-chrome bun web/agents/test-agents-host-notebook-behind.mjs      (SB_SAGEBRUSH: another sagebrush command)
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,11 +44,16 @@ const file = join(home, "proj", "run.ipynb"), notebook = JSON.stringify({ cells:
 writeFileSync(file, notebook);
 // (one with a cell that runs for a while)
 CODE.walk = `import time as t3\nfor i3 in range(120):\n    print("w%d;" % i3, end="", flush=True)\n    t3.sleep(0.1)`;
+// (…and one that runs till it's stopped, the next one waiting for it)
+CODE.loop = `import time as t5\nwhile True:\n    t5.sleep(0.1)`;
+CODE.next = `open("two.txt", "a").write("ran")`;
+writeFileSync(join(home, "proj", "two.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ["first", "loop", "next"].map((id) => ({ cell_type: "code", id, metadata: {}, source: CODE[id], execution_count: null, outputs: [] })) }));
 writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ["first", "walk", "after"].map((id) => ({ cell_type: "code", id, metadata: {}, source: CODE[id], execution_count: null, outputs: [] })) }));
 // (each writes to a file as it runs; l4 runs till there is one called go)
 const mark = (name, what) => `open("${name}.txt", "a").write(str(${what}) + " ")`;
 Object.assign(CODE, { l1: `y = [1]\n${mark("made", "y[0]")}`, l2: mark("used", "len(y)"), l3: mark("other", 3), l4: `import os, time as t4\ny.append(2)\nprint("on", flush=True)\nwhile not os.path.exists("go"):\n    t4.sleep(0.1)\nprint("over")` });
 CODE.l1theirs = CODE.l1.replace("[1]", "[7]"); CODE.l2theirs = `${CODE.l2} # theirs`; CODE.l4theirs = `${CODE.l4} # theirs`;
+Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
 const late = (...ids) => writeFileSync(join(home, "proj", "late.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ids.map((k) => ({ cell_type: "code", id: k.slice(0, 2), metadata: {}, source: CODE[k], execution_count: null, outputs: [] })) }));
 late("l1", "l2", "l3");
 // (three more, of one short cell)
@@ -82,6 +87,12 @@ try {
   const onHost = async (f, ms = 10000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) { try { if (f()) return true; } catch {} } return false; };
   await send("Runtime.enable");
   await send("Page.enable");
+  // (the analyzer of cells answers nothing till it's let: a slow page)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const W = Worker, held = [];
+    window.__analyze = () => { sessionStorage.removeItem("slow-analyzer"); for (const f of held.splice(0)) f(); return true; };
+    window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-analyze/.test(u)) this.slow = true; } postMessage(...a) { if (this.slow && sessionStorage.getItem("slow-analyzer")) held.push(() => super.postMessage(...a)); else super.postMessage(...a); } };
+  })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `hnb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
@@ -128,7 +139,8 @@ try {
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
-  await sleep(500);
+  // (paired and connected: New asks where from then on)
+  await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
   // (a chat of the host, nothing sent in it yet; the others are this browser's)
   const A = await newChat("chat A", "On lab box");
 
@@ -208,45 +220,66 @@ try {
   // ---- its chat deleted: it ends
   // (Run pressed before the host has said that it's gone)
   const attach = H.kernels.attach;
-  let asks = 0, slow = 2000;
-  H.kernels.attach = async (...a) => { asks++; await sleep(slow); try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
+  // (the host answers a page that asks for its kernel when the test says so)
+  let asks = 0, answer = () => {}, answered = Promise.resolve();
+  const wait = () => { asks = 0; answered = new Promise((r) => { answer = r; }); };
+  wait();
+  H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
   await toChat(B_);
   await show();
   await onHost(() => asks > 0);
   await run("after");
   ok("NB-early", H.kernels.count() === 0 && !(await ev(`/ended while/.test(${out("long")})`)), "(Run pressed on another cell before the host has answered)", H.kernels.count());
+  answer();
   ok("NB-gone-said", await seen(`/ended while this page was away/.test(${out("long")}) && ${idle("long")}`, 15000), "opened again, the cell that ran there says that its kernel ended", await ev(`[${out("long")}, ${word("hnb-kstate")}]`));
   ok("NB-early-runs", await onHost(() => H.kernels.count() === 1) && await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000) && (await ev(`/ended while/.test(${out("long")})`)), "…and the Run goes on in another kernel, with the cell it needs", await ev(`[${cell("after")}?.className, ${out("after")}, ${out("first")}, ${word("hnb-warn")}, ${word("hnb-kstate")}]`));
   // (the same with no cell running there; and one taken back by Stop isn't run)
-  const gone = async () => {
+  const gone = async (k = "first", name) => {
     await sleep(1000);
     await send("Page.navigate", { url: "about:blank" });
     await onHost(() => H.kernels.list({ device: "" }).kernels[0]?.open === false);
     H.kernels.stop({ device: "" }, H.kernels.list({ device: "" }).kernels[0].id, true);
     await onHost(() => H.kernels.count() === 0);
-    asks = 0;
+    wait();
     await go(`${origin}/agents/?chat=${B_}&speed=20`);
-    if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
+    if (!(await seen(`!!${nb} && !!${cell(k)}`, 8000))) await show(name);
     await onHost(() => asks > 0);
   };
   await gone();
   await run("after");
+  answer();
   ok("NB-early-idle", await onHost(() => H.kernels.count() === 1) && await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000), "…also when no cell ran there", await ev(`[${cell("after")}?.className, ${out("after")}, ${word("hnb-kstate")}]`));
   await gone();
   await press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
+  answer();
   ok("NB-early-all", await onHost(() => H.kernels.count() === 1) && await seen(`${cell("long")}.classList.contains("running") && ${idle("ticks")} && ${out("ticks")}.trim() === ${JSON.stringify(TICKS)}`, 60000), "…and Run all runs them all", await ev(`[...${nb}.querySelectorAll(".cell")].map((c) => c.className)`));
   await sleep(1000);
   await run("long");
   await until(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 15000);
-  slow = 5000;
   await gone();
   await run("after");
   await until(`!${idle("after")}`, 4000);
   await sleep(600); // (a Stop right after Run is a double click)
   await run("after");
-  await sleep(7000);
+  answer();
+  await until(idle("after"));
+  await sleep(2000);
   ok("NB-early-stop", H.kernels.count() === 0 && (await ev(idle("after"))), "…but not once Stop is pressed on it", [H.kernels.count(), await ev(`[${cell("after")}?.className, ${out("after")}]`)]);
+  // (Run all, a cell running and the next one waiting for it there: neither runs in another kernel)
   H.kernels.attach = attach;
+  await show("two.ipynb");
+  await until(`!!${cell("next")}`);
+  await press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
+  await onHost(() => H.kernels.count() === 1, 20000);
+  await until(`${cell("loop")}.classList.contains("running")`, 60000);
+  H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
+  await gone("next", "two.ipynb");
+  answer();
+  ok("NB-gone-two", await seen(`/ended while this page was away/.test(${cell("loop")}?.innerText) && ${idle("loop")} && ${idle("next")}`, 15000), "two that ran there, or waited: the first says that the kernel ended", await ev(`[${cell("loop")}?.innerText, ${cell("next")}?.innerText]`));
+  await sleep(2000);
+  ok("NB-gone-none", H.kernels.count() === 0 && !existsSync(join(home, "proj", "two.txt")), "…and none is run in another kernel", [H.kernels.count(), await ev(`[${cell("loop")}?.className, ${cell("next")}?.className, ${cell("next")}?.innerText]`)]);
+  H.kernels.attach = attach;
+  await show();
   await run("first");
   ok("NB-another", await onHost(() => H.kernels.count() === 1, 20000), "the next run there starts another", await ev(`[${cell("first")}?.className, ${out("first")}, ${word("hnb-warn")}, ${word("hnb-kstate")}]`));
   await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
@@ -344,7 +377,8 @@ try {
     const says = (k) => ev(`(${cell(k)}?.innerText ?? "")`), stale = (k) => `${cell(k)}?.classList.contains("stale")`;
     const kernels = () => H.kernels.list({ device: "" }).kernels.filter((k) => /late/.test(k.path));
     const take = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
-    const openLate = async (k) => { if (!(await seen(`!!${nb} && !!${cell(k)}`, 8000))) { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row("late.ipynb")}`))) await press(row("proj")); await until(`!!${row("late.ipynb")}`, 10000); await press(row("late.ipynb")); await until(`!!${nb} && !!${cell(k)}`, 20000); } };
+    // (what this page wrote last may be asked about, the file being another by then: the file's is taken)
+    const openLate = async (k) => { if (await seen(`!!${take} || (!!${nb} && !!${cell(k)})`, 8000) && (await ev(`!!${take}`))) await press(take); if (!(await seen(`!!${nb} && !!${cell(k)}`, 8000))) { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row("late.ipynb")}`))) await press(row("proj")); await until(`!!${row("late.ipynb")}`, 10000); await press(row("late.ipynb")); await until(`!!${nb} && !!${cell(k)}`, 20000); } };
     const here = await newChat("chat L");
     const away = async () => { await sleep(1000); await send("Page.navigate", { url: "about:blank" }); await onHost(() => kernels()[0]?.open === false); };
     const again = async (k) => { await go(`${origin}/agents/?chat=${here}&speed=20`); await openLate(k); };
@@ -353,22 +387,21 @@ try {
     await run("l2");
     ok("NB-late-first", await onHost(() => wrote("made") === "1" && wrote("used") === "1", 60000) && await seen(idle("l2")), "(a cell run, with the one it needs)", [wrote("made"), wrote("used")]);
     // Run pressed before the host has said that the kernel is gone; the cell it needs is changed there before it has
-    H.kernels.attach = async (...a) => { asks++; await sleep(slow); try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
-    slow = 6000;
+    H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
     for (const all of [false, true]) {
       if (all) { late("l1", "l2", "l3"); await sleep(500); }
       await away();
       for (const k of kernels()) H.kernels.stop({ device: "" }, k.id, true);
       await onHost(() => kernels().length === 0);
-      asks = 0;
+      wait();
       await again("l1");
       await onHost(() => asks > 0);
       if (all) await press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`); else await run("l2");
       late("l1theirs", "l2", "l3");
       await written("l1theirs");
-      const inTime = !/not run/.test(await says("l1theirs"));
+      answer();
       const told = await seen(`/not run: a cell it needs changed in the file after you pressed Run/.test(${cell("l2")}?.innerText)`, 20000);
-      ok(all ? "NB-late-all" : "NB-late-one", inTime && told && /not run: changed in the file after you pressed Run/.test(await says("l1theirs")) && (!all || await onHost(() => wrote("other") === "3", 40000)) && wrote("made") === "1" && wrote("used") === "1", all ? "Run all too: only the cells that weren't changed, and don't need one that was, run" : "Run pressed before the host has said that the kernel is gone, and the cell it needs changed in the file meanwhile: neither runs in the new one, and that's said", { inTime, told, made: wrote("made"), used: wrote("used"), other: wrote("other"), l1: await says("l1theirs"), l2: await says("l2") });
+      ok(all ? "NB-late-all" : "NB-late-one", told && /not run: changed in the file after you pressed Run/.test(await says("l1theirs")) && (!all || await onHost(() => wrote("other") === "3", 40000)) && wrote("made") === "1" && wrote("used") === "1", all ? "Run all too: only the cells that weren't changed, and don't need one that was, run" : "Run pressed before the host has said that the kernel is gone, and the cell it needs changed in the file meanwhile: neither runs in the new one, and that's said", { told, made: wrote("made"), used: wrote("used"), other: wrote("other"), l1: await says("l1theirs"), l2: await says("l2") });
       if (all) {
         await until(idle("l3"), 20000);
         await run("l2");
@@ -400,6 +433,54 @@ try {
         { "NB-on": "the page left and back while a cell runs: it goes on, the cell whose list it changes isn't run again, and what depends on it runs after it", "NB-on-reader": "…a cell that depends on it changed in the file meanwhile isn't run", "NB-on-text": "…and one whose own text was changed ends, all it wrote there, and is shown as not up to date" }[id],
         { on, over, made: [made, wrote("made")], used: [used, wrote("used")], l4: await ev(`[${cell(l4)}?.className, ${out(l4)}]`), l2: await ev(`${cell(l2)}?.className`) });
     }
+    // a page so slow that its cells come back long after its kernel has: the one that runs is never sent again, whatever
+    // the file says by then; Stop before that stops it, and only it
+    const was = kernels()[0].id, slowly = async (k) => { wait(); H.kernels.attach = (...a) => { asks++; return attach(...a); }; await again(k); await onHost(() => asks > 0, 20000); H.kernels.attach = attach; await sleep(3500); };
+    late("s1", "s2");
+    await written("s1");
+    for (const stop of [false, true]) {
+      rmSync(go2, { force: true });
+      const before = wrote("s");
+      await until(idle("s1"), 20000);
+      await run("s1");
+      await until(`/s on/.test(${out("s1")}) && !/s over/.test(${out("s1")})`, 40000);
+      const ran = wrote("s");
+      await ev(`(sessionStorage.setItem("slow-analyzer", "1"), true)`);
+      await away();
+      late(stop ? "s1" : "s1theirs", "s2");
+      await slowly(stop ? "s1" : "s1theirs");
+      const k = stop ? "s1" : "s1theirs";
+      if (stop) {
+        // (Activity knows that it runs)
+        await act();
+        const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+        await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
+        await press(button);
+        await onHost(() => !kernels()[0]?.running);
+        await shut();
+        await sleep(2500); // (a cell that doesn't stop within two seconds is ended with its kernel)
+      } else writeFileSync(go2, "");
+      const early = [await ev(`${cell(k)}?.className`), kernels().length];
+      await ev(`__analyze()`);
+      const end = await seen(`${stop ? `/KeyboardInterrupt/` : `/s on\\s+s over/`}.test(${out(k)}) && ${idle(k)}`, 20000);
+      await sleep(1000);
+      ok(stop ? "NB-slow-stop" : "NB-slow", end && wrote("s") === ran && ran === `${before} 1`.trim() && kernels().length === 1 && kernels()[0].id === was, stop ? "…Stop before then stops it, its kernel and variables stay" : "a slow page takes a running cell back long after its kernel: it isn't run again, nor is what the file says now", { early, s: [before, ran, wrote("s")], out: await ev(`[${cell(k)}?.className, ${out(k)}]`), kernels: [kernels(), was] });
+      late("s1", "s2");
+      await written("s1");
+    }
+    // a Run the host never got, the page gone with it: said, and the next one runs
+    const deliver = H.kernels.send;
+    let lost = 0;
+    H.kernels.send = () => { lost++; return new Promise(() => {}); };
+    await run("s2");
+    await onHost(() => lost > 0);
+    await send("Page.navigate", { url: "about:blank" });
+    await onHost(() => kernels()[0]?.open === false);
+    H.kernels.send = deliver;
+    await again("s2");
+    ok("NB-never", await seen(`/Not run: it never reached lab box/.test(${cell("s2")}?.innerText) && ${idle("s2")}`, 20000), "a Run that never reached the host, the page loaded again: said, and its cell doesn't wait", await ev(`[${cell("s2")}?.className, ${cell("s2")}?.innerText]`));
+    await run("s2");
+    ok("NB-never-again", await seen(`${out("s2")}.trim() === "s2 ran" && ${idle("s2")}`, 20000) && kernels()[0]?.id === was, "…and runs when Run is pressed again", await ev(out("s2")));
   }
   // ---- the page reloaded while a cell runs, its chat left, and other notebooks run and left: what's closed to make room
   //      is one that waits, never the one that runs, though it was left first

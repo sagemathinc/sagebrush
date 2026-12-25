@@ -2055,3 +2055,74 @@ test("otherwise: no output that running would change is left out", async () => {
   }
   assert.ok(compared > rounds / 5 && moved > compared / 4 && named < all / 2, `${compared} compared, ${moved} outputs moved, ${named} of ${all} named`);
 });
+
+test("Run stale, waited: a stale cell another program rewrote isn't run, nor its stale reader; the rest are", async () => {
+  // never run: every cell is stale
+  const nb = await shared(["a = 1", "b = a", "c = 1", "print(c)"]);
+  assert.deepEqual([...nb.r.stale].sort(), ["c0", "c1", "c2", "c3"]);
+  let p = nb.r.run([...nb.r.stale], { stale: true });
+  nb.write(0, "a = 666");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), rep.stale.sort()], [["c2", "c3"], ["c0", "c1"], ["c0", "c1"]]);
+  assert.deepEqual((await nb.r.run([...nb.r.stale], { stale: true })).ran, ["c0", "c1"]);
+  assert.equal(nb.r.submitted("c0"), "a = 666");
+  // stale through the budget: ran before, then what they need changed
+  const old = await shared(["s = 0", "a = s", "b = a", "c = s", "print(c)"]);
+  await old.r.runAll();
+  old.write(0, "s = 1", false);
+  await old.r.run(["c0"], { budget: 0 });
+  assert.deepEqual([...old.r.stale].sort(), ["c1", "c2", "c3", "c4"]);
+  p = old.r.run([...old.r.stale], { stale: true });
+  old.write(1, "a = s + 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), rep.stale.sort(), old.r.submitted("c1")], [["c3", "c4"], ["c1", "c2"], ["c1", "c2"], "a = s"]);
+  assert.deepEqual((await old.r.run([...old.r.stale], { stale: true })).ran, ["c1", "c2"]);
+});
+
+test("a cell that would run because the Run brings along what it needs: not run with a text another program wrote meanwhile", async () => {
+  // (c1 is pressed; c0, never run, runs before it, and so c2 and c3 after it)
+  const make = () => shared(["x = 1", "print(x)", "y = x + 1", "print(y)", "print(x, 0)"]);
+  const nb = await make();
+  const p = nb.r.run(["c1"]);
+  nb.write(2, "y = x + 20");
+  const rep = await p;
+  assert.deepEqual([rep.ran.sort(), rep.notRun?.sort(), rep.stale.sort()], [["c0", "c1", "c4"], ["c2", "c3"], ["c2", "c3"]]);
+  assert.match(nb.note("c2")!, /changed in the file after you pressed Run/);
+  assert.match(nb.note("c3")!, /a cell it needs changed/);
+  // (pressed with that text shown: it runs)
+  assert.deepEqual((await nb.r.run(["c3"])).ran, ["c2", "c3"]);
+  assert.equal(nb.r.submitted("c2"), "y = x + 20");
+  // (nothing changed: all of them)
+  assert.deepEqual((await (await make()).r.run(["c1"])).ran.sort(), ["c0", "c1", "c2", "c3", "c4"]);
+});
+
+test("a cell another program wrote while a Run waited isn't run with its older text, whichever way the Run comes to it", async () => {
+  // (typed, not run: as it was run it needs the cell that's pressed)
+  const typed = await shared(["b = 1", "a = b + 1", "print(a)"]);
+  await typed.r.runAll();
+  typed.write(1, "a = 5", false);
+  let p = typed.r.run(["c0"]);
+  typed.write(1, "a = b + 20");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort(), typed.r.submitted("c1")], [["c0"], ["c1", "c2"], "a = b + 1"]);
+  assert.match(typed.note("c1")!, /changed in the file after you pressed Run/);
+  assert.deepEqual((await typed.r.run(["c2"])).ran, ["c1", "c2"]);
+  assert.equal(typed.r.submitted("c1"), "a = b + 20");
+  // (what's typed in the pressed cell meanwhile gives another one what it reads)
+  const reads = await shared(["a = 0", "z = 1", "print(a)"]);
+  await reads.r.runAll();
+  reads.write(0, "print(z)", false);
+  await reads.r.run(["c0"]);
+  p = reads.r.run(["c0"]);
+  reads.write(2, "print(a, 666)");
+  reads.write(0, "a = 2", false);
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun, reads.r.submitted("c2")], [["c0"], ["c2"], "print(a)"]);
+  // (one object changed in more than one cell: none of them without the one that was written)
+  const one = await shared(["l = []", "l.append(1)", "l.append(2)", "n = 1", "print(n)"]);
+  await one.r.runAll();
+  p = one.r.run(["c0"]);
+  one.write(2, "l.append(666)");
+  rep = await p;
+  assert.ok(!rep.ran.includes("c2") && one.r.submitted("c2") === "l.append(2)", JSON.stringify(rep));
+});

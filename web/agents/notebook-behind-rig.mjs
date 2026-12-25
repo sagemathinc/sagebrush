@@ -97,7 +97,9 @@ export async function openPage() {
     const was = await current();
     await press(`document.querySelector("#new")`);
     // (with a host paired it asks where)
-    if (await seen(`!!document.querySelector(".new-menu")`, 1500)) await press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
+    const where = `[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`;
+    await until(`!!${where}`, 10000);
+    await press(where);
     await until(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(was)}`, 5000);
     const id = await current();
     await ev(`(() => { const t = document.querySelector("#editor textarea"); t.focus(); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -114,7 +116,8 @@ export async function openPage() {
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
-  await sleep(500);
+  // (paired and connected: New asks where from then on)
+  await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
   return { ev, seen, until, send, press, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
 }
 /** Runs a suite: its checks counted, everything ended after. */

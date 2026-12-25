@@ -337,6 +337,8 @@ export function mountPlaceNotebook(o: {
     // (which cell each run is of, for the kernel's own record of what it still runs)
     const cellOf = new Map<number, string>(), about = new Map<number, Pick<Run, "text" | "book">>();
     const book = (mode: string, seen: Map<string, any>) => textMark(mode, JSON.stringify([...seen].map(([id, c]) => [id, c.code])));
+    // (the cells whose runs of the page before are taken up again, and the kernel they're on)
+    let resumed: { w: HostKernelWorker; cells: Set<string> } | null = null;
     const saveRan = () => {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
       if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
@@ -346,9 +348,14 @@ export function mountPlaceNotebook(o: {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
       // (only names to delete, a removed cell's: no interpreter, none to delete, and none is started for it)
       if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead || k.worker.asleep)) return sink?.done?.(0);
+      const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
+      // (a run of the page before, or one after it, that its kernel took with it: never run anew in another)
+      if (resumed && cell && code) {
+        const { w, cells } = resumed;
+        if ((cells.delete(cell) && !w.goesOn(cell)) || k.worker !== w || w.dead) return sink?.stopped?.(`\n${w.why || "Not run: run it again."}\n`);
+      }
       if (!k.worker || k.worker.dead) { try { k.start(); } catch (e) { return sink?.stopped?.(`\nNot run: ${String((e as Error)?.message ?? e)}\n`); } }
       if (k.worker.asleep) { chrome.kernelStatus("loading…"); k.worker.wake(); }
-      const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
       if (onHost && cell && sink) {
         const c = comp?.cells().find((x: any) => x.id === cell), mark = ranMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code, code), done = sink.done;
         const w = k.worker;
@@ -366,10 +373,22 @@ export function mountPlaceNotebook(o: {
     };
     // (Stop while the host can't be reached: it would end in a restart, and the variables there lost, for nothing)
     const interrupt = k.interrupt.bind(k);
+    let stopWords: string | undefined;
+    const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
     k.interrupt = (message?: string) => {
       early?.clear();
-      if (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep && !k.worker.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
+      const w = there();
+      if (w && !w.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
+      // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
+      if (w && resumed?.w === w && !k.pending.size) { w.interrupt(0); return; }
+      stopWords = message;
       return interrupt(message);
+    };
+    // (nor does one end in a restart whose answer can't come, the connection gone meanwhile: it's stopped once that's back)
+    const restart = k.restart.bind(k);
+    k.restart = (message?: string) => {
+      if (message !== undefined && message === stopWords && there()?.reachable === false) { o.toast(`${host!.label} can't be reached now: the cell stops once it's back.`, 5000); return; }
+      return restart(message);
     };
     const store = {
       load: async () => ({ ...structuredClone(d), rev }),
@@ -456,17 +475,20 @@ export function mountPlaceNotebook(o: {
     });
     // (cells of it that still run there, or wait to: running here again, what they wrote meanwhile shown. Nothing else runs
     //  for them; what depends on them does after them, unless the notebook changed since Run was pressed)
-    const goOn = (runs: Run[]) => {
+    const goOn = (runs: Run[], w: HostKernelWorker) => {
       const cells = new Map<string, any>(comp.cells().map((c: any) => [c.id, c])), mine = runs.filter((r) => cells.has(r.cell)), now = book(comp.mode, comp.seenNow());
+      const going = { w, cells: new Set(mine.map((r) => r.cell)) };
+      w.only(going.cells);
       if (!mine.length) return;
+      resumed = going;
       // (one whose text isn't what runs there: what it shows is the other text's, so it's stale once it ends)
       const other = mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
       void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !other.length && mine.every((r) => r.book === now) } }).then(() => {
         for (const id of other) { ran.delete(id); k.ran?.delete(id); k.reactive?.staleFromElsewhere(id); }
         if (other.length) saveRan();
-      });
+      }).finally(() => { if (resumed === going) resumed = null; w.only(new Set()); });
     };
-    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; goOn(back0.runs ?? []); early = new Set(); } else back0?.release();
+    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; if (k.worker instanceof HostKernelWorker) goOn(back0.runs ?? [], k.worker); early = new Set(); } else back0?.release();
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();
@@ -486,7 +508,7 @@ export function mountPlaceNotebook(o: {
     for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
   };
   // (runs its host goes on with from before this page, whose cell isn't here)
-  const left = () => (kernel?.worker instanceof HostKernelWorker ? kernel.worker.left.size : 0);
+  const left = () => (kernel?.worker instanceof HostKernelWorker ? kernel.worker.unshown : 0);
   const me: PlaceNotebook = {
     ready,
     doc,

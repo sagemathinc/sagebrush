@@ -210,6 +210,21 @@ try {
   await run("after");
   ok("HN-stop-kept", await seen(`${out("after")}.trim() === "x is 41"`, 10000), "…its variables kept", await ev(out("after")));
 
+  // (the connection gone as Stop is pressed: the kernel isn't ended for not answering, and the Stop comes once that's back)
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  await sleep(1200);
+  const interrupt = H.kernels.interrupt;
+  H.kernels.interrupt = () => new Promise(() => {});
+  await ev(`(${cell("long")}.querySelector('.runb').click(), __cut(true), true)`);
+  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await sleep(2500);
+  H.kernels.interrupt = interrupt;
+  await ev(`__cut(false)`);
+  ok("HN-stop-dropped", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 40000), "Stop as the connection drops: the cell stops once it's back", await ev(out("long")));
+  await run("after");
+  ok("HN-stop-dropped-kept", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 10000) && H.kernels.count() === 1, "…its variables kept", await ev(out("after")));
+
   // ---- the connection dropped while a cell runs
   await run("ticks");
   await until(`/t3;/.test(${out("ticks")})`, 10000);
@@ -254,6 +269,7 @@ try {
   const isStale = (k) => ev(`${cell(k)}.classList.contains("stale")`);
   ok("HN-order-before", !(await isStale("z3")) && !(await isStale("after")), "(the cells that ran are up to date)");
   await onHost(() => /half done/.test(readFileSync(file, "utf8")));
+  await until(`/Saved in lab box/.test(${word("hnb-saved")})`); // (and the page knows it: else it keeps the text, and asks)
   await send("Page.navigate", { url: "about:blank" });
   await sleep(500);
   const nbf = JSON.parse(readFileSync(file, "utf8")), at = (k) => nbf.cells.findIndex((c) => [c.source].flat().join("") === CODE[k]);
