@@ -57,6 +57,7 @@ await Promise.all([
       const cookie = await h.signIn(A);
       await h.enable(cookie);
       for (const p of ["", `/${c.session}/cancel`]) ok((await at("POST", "/api/sync/v1/e2e/enroll-cli" + p, { cookie, origin: h.url }, { session: c.session, access_hash: c.accessHash })).status === 404, `${what}: no code either ${p}`);
+      ok((await at("GET", "/api/sync/v1/e2e/enroll-cli", { cookie, origin: h.url })).status === 404, `${what}: nor is it offered`);
     }
   } finally { await h.stop(); }
 }));
@@ -127,7 +128,11 @@ try {
     for (const [what, body] of [["no hash", { access_hash: undefined }], ["a short hash", { access_hash: c.accessHash.slice(1) }], ["a session that isn't one", { session: "x" }], ["one field more", { access: c.access }]])
       ok((await open(c, { body })).status === 400, `a code with ${what}: 400`);
     { const r = await req("POST", "/api/sync/v1/e2e/enroll-cli", { headers: { origin: h.url }, json: { session: c.session, access_hash: c.accessHash } }); ok(r.status === 401, "nor without a session", r); }
-    ok((await req("GET", "/api/sync/v1/e2e/enroll-cli", { cookie: cookies[A] })).status === 404, "only POST");
+    {
+      const mine = await req("GET", "/api/sync/v1/e2e/enroll-cli", { cookie: cookies[A] }), none = await req("GET", "/api/sync/v1/e2e/enroll-cli", { headers: { origin: h.url } });
+      ok(mine.status === 200 && mine.raw === J({ account: A }) && none.status === 401 && !none.account, "asked whether it is offered: the session's own account, and nothing without a session", { mine, none });
+      ok((await req("GET", "/api/sync/v1/e2e/enroll-cli/", { cookie: cookies[A] })).status === 404 && (await req("GET", `/api/sync/v1/e2e/enroll-cli/${c.session}/cancel`, { cookie: cookies[A] })).status === 404 && (await req("PUT", "/api/sync/v1/e2e/enroll-cli", { cookie: cookies[A], json: {} })).status === 404, "nothing else but a POST");
+    }
     for (const p of ["enroll-cli/enroll-cli", "enroll-cli/", "enroll-cli/x/enroll-cli", `enroll-cli/${c.session}`, `enroll-cli/${c.session}/cancel/enroll-cli`])
       ok((await req("POST", "/api/sync/v1/e2e/" + p, { cookie: cookies[A], json: { session: c.session, access_hash: c.accessHash } })).status === 404 && (await object(A).testCodes()).length === 0, `no such route: ${p}`);
     const r = await open(c);
