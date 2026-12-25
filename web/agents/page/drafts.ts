@@ -57,7 +57,7 @@ let draftTimer = 0;
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
  *  in the last week. */
-function onHosts(): (id: string) => boolean {
+export function onHosts(): (id: string) => boolean {
   let ids: Set<string> | null = null;
   const kept = () => { const s = new Set<string>(); try { for (const l of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (Array.isArray(l)) for (const c of l) s.add(c?.id); } catch {} return s; };
   return (id) => !!hostAgents?.has(id) || (isNewHostChat(id) && Date.now() - parseInt(id.split("-")[1], 36) < 7 * 86_400_000) || (ids ??= kept()).has(id);

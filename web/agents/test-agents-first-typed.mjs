@@ -157,8 +157,40 @@ try {
     ok("FT-new-sent-once", (await ev(sent)) === 1, "…once", await ev(sent));
   }
 
+  // ---- New chat clicked, typed, and something else clicked after it: the words are the new chat's all the same
+  {
+    await fresh();
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("then folded"); await click("#side-files .sec-h"); }, wait: 900 });
+    const now = await shown(), d = await drafts();
+    ok("FT-new-section", now !== "gamma" && d[now] === "then folded" && !d.gamma && (await box()) === "then folded" && !(await ev(`document.querySelector("#side-files").classList.contains("open")`)), "New chat, words, a section folded: the new chat has them, and the section is folded", { now, d, b: await box() });
+    await click("#side-files .sec-h");
+    await fresh();
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("then another"); await click('#threads [data-was="alpha"]'); }, wait: 1500 });
+    const at = await shown(), e = await drafts(), its = Object.keys(e).filter((k) => e[k] === "then another");
+    ok("FT-new-other", at === "alpha" && its.length === 1 && !["alpha", "gamma", "math", "snow"].includes(its[0]) && (await box()) === "" && (await ev(`!!document.querySelector('#threads [data-thread="' + ${JSON.stringify(its[0] ?? "")} + '"]')`)), "New chat, words, another chat clicked: that one is shown, and a new chat has the words", { at, e, b: await box() });
+  }
+
+  // ---- the chat shown clicked, and gone on typing
+  {
+    await fresh();
+    await reload({ meanwhile: async () => { await type("one"); await click('#threads [data-was="gamma"]'); await sleep(60); await type(" two"); }, wait: 700 });
+    ok("FT-same-click", (await box()) === "one two" && (await shown()) === "gamma", "the chat shown clicked between two words: both are in the box", await box());
+  }
+
+  // ---- an address that names no chat there is (one deleted, an old link; a host's that no host here has), or a pairing's:
+  //      another chat is shown then, which nobody chose. The words stay in its box, and nothing is sent by itself
+  for (const [id, path] of [["gone", "chat=nosuchchat"], ["pair", "pair"], ["host", "chat=abcdefghijklmnop"]]) {
+    await fresh();
+    await reload({ path: `/agents/?ui=next&${path}&speed=20`, meanwhile: async () => { await type(`for nobody ${id}`); await key("Enter", 13, 8); }, wait: 2500 });
+    const n = await ev(`[...document.querySelectorAll("#log .user")].filter((e) => /for nobody/.test(e.textContent)).length`), b = await box();
+    ok(`FT-not-sent-${id}`, n === 0 && b === `for nobody ${id}`, `?${path}: not sent, the words in the box`, { n, b, at: await shown(), d: await drafts() });
+    if (id === "gone") ok("FT-said", await ev(`/That chat isn.t here any more\\. Your message wasn.t sent/.test(document.body.innerText)`), "…and that's said");
+  }
+
   // ---- the caret
   {
+    // (the new chats made above have pushed the first ones out of the list's view)
+    await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
     await fresh();
     await reload({ meanwhile: async () => { await click('#threads [data-was="alpha"]'); await sleep(60); await type("reviewtext"); await key("ArrowLeft", 37); }, wait: 500 });
     await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "alpha"`, 3000); await sleep(200);

@@ -25,7 +25,7 @@
   // (the next UI as page/ui-flag.ts decides)
   const ui = q.get("ui"), kept = get("sb-ui"), raw = get(KEY);
   const next = ui === "next" || (ui !== "classic" && kept === "next");
-  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, send: null, over: false, done: false, draw() {}, rows: () => [] });
+  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all
   //      the same)
@@ -231,14 +231,18 @@
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
     else if (b) F.asked = { id: b.id };
     if (!row && b?.id !== "new") return;
+    // (a new chat asked for is made whatever is clicked after it, for the words typed in it)
+    if (!row) F.news = true;
     F.asked = row ? { chat: row.dataset.was } : F.asked;
     for (const x of document.querySelectorAll("#threads .thread.on")) x.classList.remove("on");
     row?.classList.add("on");
     const to = row ? row.dataset.was : "";
-    if (to === at) return;
+    // (the chat shown already, or New chat again: on with what's typed)
+    const on = () => { if (!home && !cl.contains("board-on")) ta.focus({ preventScroll: true }); };
+    if (to === at) { setTimeout(on); return; }
     at = to; F.send = null;
     ta.value = begin(); fit();
-    if (!home && !cl.contains("board-on")) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; ta.focus({ preventScroll: true }); }
+    if (!home && !cl.contains("board-on")) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

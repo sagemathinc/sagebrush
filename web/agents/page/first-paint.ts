@@ -8,10 +8,11 @@
 //   and gave back, commands, requests' details, pictures and formulas; and everything of the person's hosts, of which
 //   only the number of rows is kept. Gone at a sign-out, when a host is forgotten and when a chat in it is deleted.
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
-import { $ } from "./dom";
-import { forNew, newDraft, takeNew, typedBefore } from "./drafts";
+import { $, toast } from "./dom";
+import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { fileMode } from "./home";
 import { hooks } from "./hooks";
+import { ourHosts } from "./host-live";
 import { over } from "./left";
 import { loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
@@ -30,6 +31,8 @@ type First = {
   from: Map<string, string>;
   /** the last click: a chat of the list, its ⋯, one of the page's buttons, a section's heading, one of Home's */
   asked: { chat?: string; more?: string; id?: string; section?: string; home?: string } | null;
+  /** New chat was clicked, maybe before the last click */
+  news?: boolean;
   send: { chat: string; text: string } | null;
   board?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
@@ -80,26 +83,32 @@ function takeChat() {
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
-  if (!ta?.isConnected) { F!.over = true; return act(false); }
+  if (!ta?.isConnected) { F!.over = true; return void act(false); }
   // (never under an input method's work: its letters are in that box)
   if (F!.composing) { ta.addEventListener("compositionend", () => setTimeout(takeBox), { once: true }); return; }
   F!.over = true;
   const focused = document.activeElement === ta, text = ta.value, [a, b] = [ta.selectionStart, ta.selectionEnd];
   caret = { text, a, b };
   const last = F!.asked;
+  for (const t of state.threads) known.add(t.id);
+  // (the words are the chat's they were typed in, and are sent in no other)
   for (const [id, words] of F!.words) {
     if (inChat(id)) typedBefore(id, words, F!.from.get(id) ?? "");
-    // (for a new chat: the one asked for since, else the one shown in its place)
-    else if (last?.id === "new") { if (words.trim()) forNew(fresh = words); }
-    else if (words.trim()) { newDraft(state.current, words); landed = state.current; }
+    // (for a new chat: the one asked for since, else the empty one the page shows in its place)
+    else if (!id && F!.news) { if (words.trim()) forNew(fresh = words); }
+    else if (words.trim()) {
+      newDraft(state.current, words);
+      if (!id && !current().entries.length) landed = state.current;
+      // (at the address of a chat that's gone another is shown: they're in its box, and only the person sends them)
+      else if (F!.send?.chat === id) { F!.send = null; toast(id ? "That chat isn't here any more. Your message wasn't sent: it's in the box." : "Your message wasn't sent: it's in the box.", 8000); }
+    }
   }
-  if (last?.id === "new") before = state.current;
   ta.remove();
   if (focused) { editor.focus(); if (!last?.chat && last?.id !== "new") place(); }
-  act(focused);
+  void act(focused);
 }
 /** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
-const inChat = (id: string) => !!id && (isHostChat(id) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
+const inChat = (id: string) => !!id && ((isHostChat(id) && (ourHosts() === null || onHosts()(id))) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
 let caret: { text: string; a: number; b: number } | null = null;
 /** The caret where it was in the first box, if its words are the ones in the page's. */
 function place() {
@@ -111,11 +120,13 @@ function place() {
   const f = editor.field;
   if (f && c.b > c.a) f.setSelectionRange(f.selectionStart, Math.min(f.value.length, f.selectionStart + c.b - c.a));
 }
-/** The words for a new chat asked for, till it's made and shown (with hosts it's asked where first); the chat before it;
- *  the new one they are in now. */
-let fresh = "", before = "", landed = "";
+/** The words for a new chat asked for, till one is made and shown (with hosts it's asked where first; not made then, they
+ *  wait for the next one); the new one they are in now; the chats there were before. */
+let fresh = "", landed = "";
+const known = new Set<string>(), began = Date.now();
+const isNew = (id: string) => (isNewHostChat(id) ? parseInt(id.split("-")[1], 36) >= began : !known.has(id) && !isHostChat(id));
 function land() {
-  if (!fresh || over || state.current === before || current().entries.length || draftOf !== state.current) return;
+  if (!fresh || over || !isNew(state.current) || current().entries.length || draftOf !== state.current) return;
   const words = fresh;
   fresh = ""; landed = state.current;
   newDraft(landed, words);
@@ -124,11 +135,21 @@ function land() {
   soLong();
 }
 hooks.threadRender.push(() => { if (fresh) setTimeout(land); });
-function act(focused: boolean) {
+async function act(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
-  if (!a) return;
   const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
+  // (New chat, and something else after it: the new one first, if there are words for it)
+  if (F!.news && a?.id !== "new" && (fresh || !a?.chat)) {
+    press("#new");
+    if (a?.chat) {
+      for (let i = 0; i < 80 && fresh && !document.querySelector(".new-menu"); i++) await new Promise((r) => setTimeout(r, 25));
+      // (it asks on which computer, and another chat was clicked since: it isn't made)
+      if (document.querySelector(".new-menu")) press("#new");
+      if (over) return;
+    }
+  }
+  if (!a) return;
   if (a.chat) {
     press(row(a.chat));
     // (shown once the one before it is left: the caret then where it was)
@@ -157,10 +178,10 @@ export function firstDraw() {
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
     return;
   }
+  ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
   const q = new URLSearchParams(location.search);
   // (a chat to be made as the page starts: there's none to draw yet)
   if (q.has("new")) return;
-  ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
   renderSidebar();
   $("#threads").removeAttribute("aria-busy");
   if (!fileMode) {
