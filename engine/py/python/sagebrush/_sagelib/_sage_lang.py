@@ -102,6 +102,9 @@ def _steps(start, end, step, tolerance):
         n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
         return n, q == n
     if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
+        if kind == "AlgebraicNumber":
+            from _sage_qqbar import AA
+            q = AA(q)  # (ceil is a method of the real ones only)
         n = int(q.ceil())
         return n, bool(q == n)
     if kind.startswith("RealInterval"):
@@ -1150,10 +1153,15 @@ class RealNumber(float):
 
             sage: RR(0.5).exact_rational(), RR(1/3).exact_rational()
             (1/2, 6004799503160661/18014398509481984)
+            sage: RR(-3).exact_rational(), RR(-3).exact_rational().parent()
+            (-3, Rational Field)
         """
         from fractions import Fraction
-        from _sage_poly import _norm
-        return _norm(Fraction(float(self)))
+        from _sage_poly import QQ
+        x = float(self)
+        if x - x != 0:
+            raise ValueError("unable to convert %s to a rational number" % self)
+        return QQ(Fraction(x))
 
     def frac(self):
         """The fractional part, with the sign of self even for zero."""
@@ -1909,7 +1917,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1936,6 +1944,10 @@ class _RealField(_ParentMethods):
             Univariate Polynomial Ring in t over Real Field with 53 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -2116,13 +2128,7 @@ class _RealField(_ParentMethods):
         return RealNumber(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        if hasattr(x, "_constant_in"):
-            return x._constant_in(self)  # (a multivariate polynomial or fraction)
-        try:
-            float(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
     def _name(self):
         return "RealField53_RNDN"

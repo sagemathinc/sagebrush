@@ -255,6 +255,10 @@ def _elementwise(op):
     return op in gen.UFUNC_TABLE or gen.OP_UFUNC.get(op, "matmul") in gen.UFUNC_TABLE
 
 
+# Ufuncs whose every loop gives a bool: their result is never a NaN.
+BOOL_UFUNCS = {f for f, row in gen.UFUNC_TABLE.items() if not set(row) - set("?.")}
+
+
 def nan_taint(info, n, s):
     """Where a NaN's sign is one NumPy leaves unspecified: {"stmt": {sid: tainted},
     "elem": {element key: [(sid, tainted after sid)]}}.
@@ -360,6 +364,8 @@ def nan_taint(info, n, s):
             # statement's operands carry. One that is not elementwise spreads it to every element.
             got = [etaint(a, shape, sid) for a in args]
             per = [any(x) for x in zip(*got)] if got else [False] * size
+            # An element that is a number whatever its operands' signs has no NaN sign to pass on.
+            per = [t and f is not False for t, f in zip(per, enan(e, shape, sid))]
             return per if _elementwise(op) else [any(per)] * size
         frm = rule["from"]
         if frm == "none":
@@ -403,6 +409,14 @@ def nan_taint(info, n, s):
         if parts and parts[0] in ("array", "asarray", "asanyarray", "astype", "negative", "-x",
                                   "positive", "+x", "conjugate") and parts[1]:
             return enan(parts[1][0], shape, sid)
+        if parts and "where" not in parts[2]:  # a mask leaves out='s old elements in place
+            op, args, _ = parts
+            if gen.OP_UFUNC.get(op, op) in BOOL_UFUNCS:
+                return [False] * size
+            if op in ("fmax", "fmin") and len(args) >= 2:
+                # a NaN only where both operands are
+                both = zip(enan(args[0], shape, sid), enan(args[1], shape, sid))
+                return [False if False in x else None if None in x else True for x in both]
         return unknown
 
     for sid in sorted(info):
@@ -486,13 +500,30 @@ def nan_sign_noise(info, path, a, b, taint):
 
 
 def gate(info, n, m, h):
+    """Per-field head-vs-master gate against NumPy.
+
+    A field whose only difference from NumPy is a NaN sign NumPy leaves unspecified matches it,
+    as in differences(): head's such fields are counted under the rule in "noise", never failed.
+    """
+    taint = {"m": nan_taint(info, n, m), "h": nan_taint(info, n, h)}
     n, m, h = map(flatten, (n, m, h))
-    result = {"fail": [], "changed": [], "fix": []}
+    result = {"fail": [], "changed": [], "fix": [], "noise": {}}
+
+    def matches(p, side, obs):
+        if equal(info, p, n, obs):
+            return True, False
+        noise = nan_sign_noise(info, p, n[0].get(p, ABSENT), obs[0].get(p, ABSENT), taint[side])
+        return noise, noise
+
     for p in sorted(n[0].keys() | m[0].keys() | h[0].keys(), key=order):
-        if equal(info, p, n, m):
-            if not equal(info, p, n, h):
+        master, _ = matches(p, "m", m)
+        head, noise = matches(p, "h", h)
+        if noise:
+            result["noise"][NAN_RULE] = result["noise"].get(NAN_RULE, 0) + 1
+        if master:
+            if not head:
                 result["fail"].append(p)
-        elif equal(info, p, n, h):
+        elif head:
             result["fix"].append(p)
         elif not equal(info, p, m, h):
             result["changed"].append(p)

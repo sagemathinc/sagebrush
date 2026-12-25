@@ -15,10 +15,18 @@ from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _ove
 
 def partial_fraction_decomposition(self):
     R = self._num.parent()
-    zz = _over_zz(R)
     n, d = self._num, self._den
-    if zz:
-        return _pfd_zz(n, d, R)
+    if _over_zz(R):
+        q, parts, monic = _pfd_zz(n, d, R)
+        if monic:
+            return q, parts
+        # (division in ZZ[x] by a factor such as 2*x + 7 keeps terms above the
+        # factor's degree in the remainders, so the quotient of n by d isn't
+        # the polynomial part: that is what the parts leave of the fraction)
+        q = self
+        for p in parts:
+            q = q - p
+        return q.numerator(), parts
     q, r = n.quo_rem(d)
     P = d.parent()
     parts = []
@@ -52,7 +60,7 @@ def _pfd_zz(n, d, R):
     # (x + 1 is 2 modulo x - 1: 1/(x^2 - 1) is "element is non-invertible"),
     # a content above 1 refused the same way
     from _sage_poly import PolynomialRing, QQ
-    if d.content() != 1:
+    if abs(d.content()) != 1:
         raise ArithmeticError("element is non-invertible")
     S = PolynomialRing(QQ, R.variable_name(), _internal=True)
     q, r = n.quo_rem(d)
@@ -75,9 +83,9 @@ def _pfd_zz(n, d, R):
         inv = _inverse_mod(S(other) % S(pk), S(pk))
         if any(_F(c).denominator != 1 for c in inv._c):
             raise ArithmeticError("element is non-invertible")
-        a = (r * R(inv)) % pk
+        a = ((r % pk) * R(inv)) % pk
         parts += _by_powers(a, g, e, lambda c, den: FractionFieldElement(c, den))
-    return q, parts
+    return q, parts, all(g.leading_coefficient() == 1 for g, _ in facs)
 
 
 def mfraction_hash(self):
@@ -612,3 +620,123 @@ class FieldIdeal(PrincipalIdeal):
         """
         f = self._R(f)
         return f - f if self._g else f
+
+
+# ------------------------------------------------------------------ powers and inverses modulo a polynomial
+
+def polynomial_power_mod(a, k, m):
+    """a^k modulo m in the common ring of a and m, one of them a polynomial in
+    one variable, for power_mod; None where that ring is another kind.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ); power_mod(x + 1, 5, x^2 + 1), power_mod(x, 0, 2*x)  # indirect doctest
+        (-4*x - 4, 1)
+        sage: u = polygen(AA, 'u'); power_mod(u, -1, QQ['u'].gen()^2 + 1/2)
+        -2*u
+    """
+    import sage_all as sa
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    R = (a + m).parent() if a is not m else a.parent()
+    one = R(1)
+    if type(one).__name__ not in sa._UNIVARIATE:
+        return None
+    trivial = m == 1  # (before it is converted: 7 is 1 over GF(9), and a^0 is 1 there)
+    a, m = R(a), R(m)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if trivial:
+        return R(0)
+    if type(one).__name__ == "Polynomial_ff":
+        pow(one, 1, m)  # (a leading coefficient that is no unit: refused for every exponent)
+    k = int(sa.Integer(k))
+    if k < 0:
+        a, k = a.inverse_mod(m), -k
+    if k > 1:
+        from _sage_nt_more import _admit_power_mod
+        a = a % m
+        _admit_power_mod(a, k, m)  # (the memory the powers can take)
+    if type(one).__name__ != "Polynomial":
+        return pow(a, k, m) if k else one
+    r, a = one, a % m
+    while k:
+        if k & 1:
+            r = r * a % m
+        k >>= 1
+        if k:
+            a = a * a % m
+    return r
+
+
+def polynomial_inverse_mod(self, m):
+    """Polynomial.inverse_mod, over QQ and ZZ."""
+    from math import gcd
+    import sage_all as sa
+    R = self._ring
+    try:
+        # (a list is refused: Sage gives 0 for [1, 0, 1])
+        P = getattr(m, "_ring", R)
+        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or P._name != R._name):
+            raise TypeError
+        m = R(m if P is R else [R._base(c) for c in m.list()])
+    except (TypeError, ValueError):
+        raise TypeError("Could not find a mapping of the passed element to this ring.") from None
+    refusal = ArithmeticError("element is non-invertible")
+    if not _over_zz(R):
+        if self.degree() == 0 and not m:
+            return R(1 / _F(self[0]))
+        g, s, t = self.xgcd(m)
+        if g.degree() != 0:
+            raise refusal
+        return s % m if m.degree() else R(0)
+    if len(self._c) == 1 and abs(self._c[0]) == 1:
+        return self
+    if not self or not m:
+        if len(m._c) == 1 and abs(m._c[0]) == 1:
+            return R(0)
+        raise refusal
+    from _sage_poly import PolynomialRing, QQ
+    name = R.variable_name()
+    if m.degree() == 0:
+        n = abs(m._c[0])
+        if n == 1:
+            return R(0)
+        from _sage_nt_more import _poly_inverse_mod_integer
+        try:
+            return _poly_inverse_mod_integer(self, n)
+        except ZeroDivisionError:
+            raise refusal from None  # (a constant that is no unit)
+    S = PolynomialRing(QQ, name, _internal=True)
+    g, s, t = S(self).xgcd(S(m))
+    if g.degree() != 0:
+        raise refusal
+    s = s % S(m)
+    d = 1
+    for c in s._c:
+        c = _F(c).denominator
+        d = d * c // gcd(d, c)
+    if d == 1 and not (R(s) * self - 1) % m:
+        return R(s)
+    # (modulo a prime p that doesn't divide m's leading coefficient the reduced
+    # inverse is unique: there is none if p divides the denominator of s.  For
+    # the others there is one unless self and m have a factor in common modulo p)
+    lc = abs(m._c[-1])
+    e = gcd(d, lc)
+    while e > 1:
+        d //= e
+        e = gcd(d, lc)
+    if d > 1:
+        raise refusal
+    for p, _ in sa.factor(sa.ZZ(lc)):
+        T = PolynomialRing(sa.GF(p), name)
+        if T(self).gcd(T(m)).degree() != 0:
+            raise refusal
+    if self.degree() == 0:
+        k = abs(self._c[0])
+        if all(c % k == 0 for c in m._c[1:]):
+            # (m is a unit c modulo k: 1 - m/c is a multiple of k)
+            return R([c // self._c[0] for c in (1 - m * pow(m._c[0], -1, k))._c])
+    # (another lift of the inverse over QQ, by a multiple of m, where one is found)
+    from _sage_nt_more import _poly_inverse_mod
+    return _poly_inverse_mod(self, m)

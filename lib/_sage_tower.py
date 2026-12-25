@@ -4,12 +4,12 @@ arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
 import re as _re
 import operator
+from _parents import FactorizationOrder as _FactorizationOrder
 
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
 import _parents
-from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 
@@ -211,11 +211,6 @@ class _TowerPolynomial:
 
     def is_zero(self):
         return not self._c
-
-    def _constant_in(self, K):
-        """Whether self is a constant that is in the ring K, for K's own
-        __contains__."""
-        return _poly._constant_in(self, K)
 
     def is_constant(self):
         return len(self._c) <= 1

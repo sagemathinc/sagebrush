@@ -93,7 +93,8 @@ def report(args):
         drawn.update(original["ops"])
         for kind, paths in original.get("gate", {}).items():
             if paths:
-                gate.append(f"- {key} {kind} " + ", ".join(paths))
+                items = [f"{k} {v}" for k, v in paths.items()] if kind == "noise" else paths
+                gate.append(f"- {key} {kind} " + ", ".join(items))
         if "excluded" in original:
             continue
         raw = gen.load_ast((out / "programs" / f"{key}.ast.json").read_text())

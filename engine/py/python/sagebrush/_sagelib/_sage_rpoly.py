@@ -7,6 +7,7 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
 import sys as _sys
+from _parents import polynomial_member as _member
 from fractions import Fraction as _F
 
 import _parents
@@ -366,6 +367,9 @@ class PolynomialRingInexact:
 
     def __repr__(self):
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
@@ -766,12 +770,6 @@ class PolynomialInexact:
         """
         return bool(self._c) and self._c[-1] == 1
 
-    def _constant_in(self, K):
-        """Whether self is a constant that is in the ring K, for K's own
-        __contains__."""
-        from _sage_poly import _constant_in
-        return _constant_in(self, K)
-
     def is_constant(self):
         """Whether the degree is at most 0.
 
@@ -1112,6 +1110,13 @@ class PolynomialInexact:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
+        if ff is not None and ff.is_generic_polynomial(other):
+            return ff.equals_inexact(other, self)
+        if qq is not None and isinstance(other, qq.AlgebraicNumber):
+            # (by the constant's exact value, as Sage)
+            c = self.list()
+            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
         try:
             p = self._operands(other, False)
         except TypeError:
