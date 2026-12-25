@@ -10580,11 +10580,13 @@ def _held_quadrature(f, x, a, b, exact=False):
         if "rough" in notes:
             # (samples with a bound of the error alone: together they must not matter)
             total = _rough_total(sorted(set(notes["seen"])), notes["rough"], a, b)
+            if abs(v) <= total < 1e-20:
+                return 0.0
             if "skipped" in notes and total > 1e-6 * abs(v) or total > (1e-4 * abs(v) or 1e-20):
                 raise ValueError("numerical integration did not converge")
         return v
     except (TypeError, ValueError) as err:
-        if "skipped" in notes:
+        if "skipped" in notes and not exact:
             return _held_quadrature(f, x, a, b, True)
         # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
         names, values = [x._names()[0]], {}
@@ -10670,24 +10672,33 @@ def _held_sample(f, names, fast, notes):
     def doubtful(c, r, w):
         """Whether the bound doesn't confirm the value w."""
         if c != c or not _m.isfinite(w):
-            return c != c and not w
+            return False
         return r > (_m.log2(abs(w)) if w else -1000) - 20 or abs(c - w) > 2.0 ** r + 1e-9 * abs(w)
+
+    def counted(c, r, most):
+        """Count the values c whose bound 2^r matters: a quadrature that goes for ever finer digits must end."""
+        if r > (_m.log2(abs(c)) if c else -_INF) - 30:
+            notes["skipped"] = notes.get("skipped", 0) + 1
+            if notes["skipped"] > most:
+                raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
 
     def skipped(t, c, r, v):
         """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
-        if r > (_m.log2(abs(c)) if c else -_INF) - 30:
-            notes["skipped"] = notes.get("skipped", 0) + 1
-            if notes["skipped"] > 30000:
-                raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
+        counted(c, r, 30000)
         notes.setdefault("skipped", 0)
         notes.setdefault("rough", {})[t] = 2.0 ** r, abs(c) <= 2.0 ** r
         return v if abs(c - v) <= 2.0 ** r else c
+
+    def tried(t):
+        nonlocal misses
+        exact = _exact_sample(f, names, t) if misses < 12 else _m.nan
+        misses = 0 if exact == exact else misses + 1
+        return exact
 
     def exactly(t, w):
         """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one. Before
         that (unless notes ask for exact values), and where w is NaN too, a value with a bound of its error, which notes
         receive: _held_quadrature adds them up."""
-        nonlocal misses
         c, r = bounded(t)
         rough = notes.setdefault("rough", {})
         if known(c, r):
@@ -10696,17 +10707,23 @@ def _held_sample(f, names, fast, notes):
             return c
         if c == c and r < -20 and not notes["exact"]:
             return skipped(t, c, r, w)
-        exact = _exact_sample(f, names, t) if misses < 12 else _m.nan
-        misses = 0 if exact == exact else misses + 1
+        exact = _m.nan if notes["exact"] else tried(t)
         if exact == exact:
             return exact
-        if w != w and c == c and r < -20:
+        if c == c and r < -20:
+            if notes["exact"]:
+                counted(c, r, 5000)
             rough[t] = 2.0 ** r, abs(c) <= 2.0 ** r
             return c
         return _m.nan if w == w and doubtful(c, r, w) else w
 
     def absorbed(t, v):
         nonlocal wide
+        if notes["exact"]:
+            # (first: it is faster than the bound, and has no noise that a quadrature would subdivide for)
+            w = tried(t)
+            if w == w:
+                return w
         c, r = bounded(t)
         if known(c, r):
             if not c:
@@ -10754,8 +10771,11 @@ def _held_sample(f, names, fast, notes):
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if past or _m.isfinite(w):
-            c, r = bounded(t)
-            if c and known(c, r):
+            e = tried(t) if notes["exact"] else _m.nan
+            c, r = (e, -_INF) if e == e else bounded(t)
+            if e == e:
+                w = e
+            elif c and known(c, r):
                 w = c
             elif w != w or rough or doubtful(c, r, w):
                 w = exactly(t, w)

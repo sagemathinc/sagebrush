@@ -1234,7 +1234,7 @@ class _Ball:
         a, b = self, _ball(o)
         if math.isinf(a.c) or math.isinf(b.c):
             a, b = (a, b) if math.isinf(a.c) else (b, a)
-            low = a.r + (b.r if math.isinf(b.c) else _log2(b.c) - 1 if b.r < _log2(b.c) - 1 else -math.inf)
+            low = a.r + (b.r if math.isinf(b.c) else _log2(b.c) - (b.r > -math.inf or b.d != 0) if b.r < _log2(b.c) - 1 else -math.inf)
             most = a.most + (b.most if math.isinf(b.c) else 0.0 if math.isnan(b.c) else max(_log2(b.c), b.r) + 1)
             if low < 1000 and most < 1000 and not math.isnan(b.c):
                 return _Ball(0.0, most)  # (exp(800) by exp(-exp(800)))
@@ -1331,7 +1331,7 @@ class _Ball:
             back, low = _two_product(z, a.c)
             parts += [*_two_product(n.c, z), n.c * ((((a.d - back) - low) + a.t) / a.c)]
         far = sum(parts)
-        if abs(top) > 1000:
+        if top < -1000 or top > 1010:
             low = _log_sum(off + 1, _log2(far) + 1, _log2(top) - 50)
             if not low < _log2(top) - 1:
                 return _Ball(math.nan)
