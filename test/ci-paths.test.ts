@@ -261,6 +261,17 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   assert.match(r.stdout, /^engine_cpython=true$/m);
 });
 
+// The released agent's recorded package is read by web/workspace/test-agent-release.mjs, in web-runner: a change to only
+// it runs that job, with no browser group; the other fixtures there don't.
+test("the released agent's package selects web-runner and no browser group", () => {
+  for (const f of ["engine/py/fixtures/sagebrush-agent.json", "engine/py/fixtures/sagebrush-agent-0.9.0.tgz"]) {
+    const r = classify([f]);
+    assert.deepEqual([r.full, r.web, r.web_runner, r.web_matrix], ["false", "true", "true", "[]"], f);
+  }
+  const other = classify(["engine/py/fixtures/sage_colors.json"]);
+  assert.deepEqual([other.web, other.web_runner], ["false", "false"]);
+});
+
 // (plan-size-gate-dispatch-range r2): a dispatch or a schedule has no file list, yet its growth gate always
 // runs on the measurement: size_inputs is true, so the gate can never take its docs-only exit there
 test("a dispatch and a schedule always select the growth gate's inputs (size_inputs)", () => {
