@@ -619,7 +619,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the fast kernel's expression for NumPy's maximum loop (the NaN operand itself, else the larger), not a limit"
  },
- "src/runtime/numpy.ts :: part :: if (big < I64MIN || big > I64MAX) return null; #0": {
+ "src/runtime/numpy.ts :: rationalScalar :: if (big < I64MIN || big > I64MAX) return null; #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: the int64 range, past which NumPy takes Sage's integral Rational as an object, not a Sagebrush limit"
