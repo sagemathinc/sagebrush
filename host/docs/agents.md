@@ -48,7 +48,8 @@ read: nothing is allowed because of it.
 - **Codex's sandbox is as the mode's words say**, whatever `~/.codex/config.toml` adds: no network for its commands, and
   no other folder to change files in. If Codex says it runs a thread otherwise, nothing is run.
 - **A mode is the program's it was chosen for.** On another program, a conversation held back gets one that asks, also
-  after an open model in between, till the person chooses.
+  after an open model in between, till the person chooses; back on its own, it has that mode again. A client that makes a
+  new chat on an open model after a mode was chosen for it sets the mode first, on its agent, and then the open model.
 - **A host put back to a version from before modes** leaves such a conversation closed, and its log says to upgrade: its
   `meta.json` is version 2. The others open as ever.
 
