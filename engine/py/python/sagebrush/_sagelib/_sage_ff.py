@@ -3716,7 +3716,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         prefix = None if given is not None else "z"
     else:
         prefix = str(prefix)
-    if modulus is not None and given is None and kwds.get("prefix") is None:
+    if modulus is not None and given is None:
         raise ValueError("no modulus may be specified if variable name not given")
     name = _ff_var_name(given if given is not None else "%s%d" % (prefix, n))
     if modulus is not None:
