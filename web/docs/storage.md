@@ -7,7 +7,7 @@ Sagebrush keeps your notebooks, boards and files in this browser, on this device
 
 By default your notebook code runs in this browser: Sagebrush doesn't upload its code, its outputs or your files to run it. The page does make ordinary requests to the site, for Sagebrush's own program and libraries and for signing in. Beyond that, these send document contents, contact other sites, or count use:
 
-- **Sync**, when you turn it on: your notebooks' code and text, pictures attached to their text cells, and their TimeTravel history, which includes a record of each run (which cells ran, when and for how long, a fingerprint of each output, the values of controls, the interpreter's random seed and clock readings, the names and fingerprints of the files present when it started and of those it wrote or deleted, code typed in its console, and the code of another notebook that ran in the same interpreter); your data files' names, contents, sizes and fingerprints; the names of your notebooks, boards and folders, and their moves, renames and deletions; when each change was made, and the name of the agent that made it, if one did; and this device's id and name. They go to Sagebrush's server, under your account, and from there to your other browsers and devices; today the server can read them (see [Encryption](#encryption)). Cell outputs don't. On another site (one you host yourself, say), they go to that site's server, and notebooks' contents sync only if that server turns notebook sync on for the site, which no sync server Sagebrush ships does yet; otherwise only data files, the names of things and the details above about each change sync. See [Sync](#sync).
+- **Sync**, when you turn it on: your notebooks' code and text, pictures attached to their text cells, and their TimeTravel history, which includes a record of each run (which cells ran, when and for how long, a fingerprint of each output, the values of controls, the interpreter's random seed and clock readings, the names and fingerprints of the files present when it started and of those it wrote or deleted, code typed in its console, and the code of another notebook that ran in the same interpreter); your data files' names, contents, sizes and fingerprints; the names of your notebooks, boards and folders, and their moves, renames and deletions; when each change was made, and the name of the agent that made it, if one did; and this device's id and name. They go to Sagebrush's server, under your account, and from there to your other browsers and devices, encrypted so that only your devices can read them (see [Encryption](#encryption)). Cell outputs don't. On another site (one you host yourself, say), sync works only if that site's server offers it, and then they go to that server. See [Sync](#sync).
 - **Publish a link**, **Share folder…** or **share a talk**, each time you publish: each notebook you publish as a file, with its outputs and metadata (such as when each cell last ran), the data files you chose (for a folder or a talk, every file left ticked, subfolders included), the title, byline and license, and the edit history if you include it go to Sagebrush's server (on a self-hosted site, that site's own server), where anyone with the link can open them. See [Sharing](sharing#publish).
 - **Push to GitHub**, a test feature offered only on dev.sagebrush.space and on a Sagebrush running on this computer, and off unless it's turned on by hand: the folder's notebooks, without their outputs, its boards and its data files, and the files you delete, go through the push proxy the setting names, with your GitHub token, to a `sagebrush/…` branch of the GitHub repository you chose. After that, while a Sagebrush page is open in that browser, changes are pushed again about every 10 minutes; your GitHub token is saved only in that browser, and sent to the proxy with each push.
 - **A computer you connect:** connecting one with `sagebrush remote login` gives Sagebrush's server its name (its hostname unless you choose one) and its public key, which the server keeps, with the kinds of agent it offers. A notebook paired with Python on this same computer sends it the cells you run, and the code before the cursor when you press Tab, over this computer's own loopback address. A terminal on a connected computer goes through Sagebrush's relay: what you type and what it prints are encrypted on the way, but not end to end (see [Encryption](#encryption)). Code running on that computer can make its own network requests, as any program there can.
@@ -57,16 +57,18 @@ The line beside it says when you last exported on this device. When that was mor
 
 ## Sync {#sync}
 
-With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. (On another site, notebooks' contents sync only if its server turns notebook sync on; otherwise only data files and the names of things sync.) It isn't peer-to-peer, and nothing is shared with other people.
+With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. Everything is encrypted before it leaves your browser: the server can't read it (see [Encryption](#encryption)). It isn't peer-to-peer, and nothing is shared with other people.
 
-- **Data files**, such as CSV tables and images, sync with their contents. When you turn sync on, its confirmation says how many data files it will upload, and their total size.
+**Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. Where a site doesn't offer sync yet, the panel says so.
+
+- **Data files**, such as CSV tables and images, sync with their contents. 
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
 - If the same cell is edited on two devices before they sync, the edits are merged. Both are kept.
 - If a data file is changed on two devices before they sync, the version that reaches the server first keeps the name on every device. The other device's version is kept beside it, as a copy with "conflict" in its name.
 - TimeTravel shows every version since the notebook first synced, on every device, including ones added later.
 - Clearing TimeTravel isn't available yet for a synced notebook.
 - If a notebook can't sync (the server refuses its changes, or a change is too large), the Sync line says so, its changes stay in this browser, and the panel lists them.
-- Boards don't sync yet. A board made on another device is listed, but can't be opened until boards sync.
+- Boards' contents don't sync yet. A board made on another device is listed, but can't be opened until boards sync.
 
 **Turn off sync here** stops syncing in this browser. Your files here stay.
 
@@ -74,9 +76,11 @@ When your plan has a storage limit, the Sync panel shows how much of it you've u
 
 ## Encryption {#encryption}
 
-**Today,** what sync keeps on Sagebrush's server is encrypted at rest by Cloudflare, Sagebrush's host, and what goes through the relay to a connected computer is encrypted on the way. In both, Sagebrush's server can read it, and so could someone with access to the server, or a legal demand made to it.
+**Sync is end-to-end encrypted.** There's one kind of sync, with no setting to turn the encryption off.
 
-**Decided, before sync opens to everyone:** sync, the relay to your own computers, and agents' conversation logs kept on the server become end-to-end encrypted. There will be one mode, with no setting to turn it off:
+**Not yet end-to-end encrypted:** what goes through the relay to a connected computer, and agents' conversation logs kept on the server. They're encrypted on the way and at rest, but Sagebrush's server can read them, and so could someone with access to the server, or a legal demand made to it. Making both end-to-end is planned.
+
+What sync's encryption means for you:
 
 - **Only your devices hold the keys.** The server stores what they send, but can't read your files, notebooks or their names. It still sees how much you store, when your devices sync, which device sent what, and whom you share with.
 - **A recovery code,** shown once when you set sync up, is the only way back in without one of your devices. Nobody stores it: not Sagebrush, and not your devices. **If you lose every device and the recovery code, your synced data is gone,** and nobody can recover it, not Sagebrush and not support.
