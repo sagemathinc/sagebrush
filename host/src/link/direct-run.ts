@@ -5,12 +5,12 @@
 // (conn.ts), which decides who may do what.
 // It runs only while there's a connection or an attempt, and ends with the host. The host tells it on its standard input,
 // and it answers on its standard output, in frames (direct-pipe.ts), each about one connection:
-//   offer {side, stun}      → answer (its side) | ended
+//   offer {side, stun, nets?} → answer (its side) | ended   (nets: only over these networks)
 //   data                    both ways (text: what a page sent that isn't the channel's)
 //   close [code, reason]    (said to the page, as {close: [code, reason]}: a data channel closes without a word)
 //                           → ended   (also as it breaks, or as the page closes it)
 import type { RTCDataChannel, RTCPeerConnection } from "werift";
-import { MAX_MESSAGE, sdpOf, sideOf, STUN, type Side } from "./direct-offer.ts";
+import { MAX_MESSAGE, onNet, sdpOf, sideOf, STUN, type Net, type Side } from "./direct-offer.ts";
 import { Frames, frame, KIND, Out } from "./direct-pipe.ts";
 
 /** Waiting to go to a page that doesn't take it: more than two of the largest texts, and it's closed. */
@@ -32,8 +32,8 @@ export async function runDirect() {
   for (const k of ["log", "info", "debug", "warn", "error", "trace"] as const) console[k] = () => {};
   const { parseMessage, RTCPeerConnection, StunProtocol } = await import("werift");
   /** `mine`: what the page was told to show in its checks; `from`: where they came from; `seen`: each
-   *  check's own number, and where it came from */
-  type Held = { pc: RTCPeerConnection; dc?: RTCDataChannel; mine?: { ufrag: string; pwd: Buffer }; from: Set<string>; seen: Map<string, string> };
+   *  check's own number, and where it came from; `nets`: the only networks they may come from */
+  type Held = { pc: RTCPeerConnection; nets?: Net[]; dc?: RTCDataChannel; mine?: { ufrag: string; pwd: Buffer }; from: Set<string>; seen: Map<string, string> };
   const all = new Map<number, Held>();
   // (the library answers a connection check, and checks back, whoever sent it: here only one made with the password of the
   //  answer that the page was given reaches it)
@@ -45,7 +45,7 @@ export async function runDirect() {
     if (b.length >= 2 && (b[0] & 0xc1) === 0 && (b[1] & 0x10) === 0) {
       const name = parseMessage(b)?.getAttributeValue("USERNAME"), ufrag = typeof name === "string" ? name.split(":")[0] : "";
       const p = [...all.values()].find((x) => x.mine?.ufrag === ufrag), at = from.join(" ");
-      if (!p || !parseMessage(b, p.mine!.pwd) || (!p.from.has(at) && p.from.size >= FROM_MAX)) return;
+      if (!p || !parseMessage(b, p.mine!.pwd) || (!p.from.has(at) && p.from.size >= FROM_MAX) || (p.nets && !onNet(from[0], p.nets))) return;
       // (a check goes out again from where it was sent: the same one from elsewhere is a copy)
       const id = b.toString("latin1", 4, 20), was = p.seen.get(id);
       if (was !== undefined && was !== at) return;
@@ -63,10 +63,10 @@ export async function runDirect() {
     tell(KIND.ended, n);
     void Promise.resolve().then(() => p.pc.close()).catch(() => {});
   };
-  async function offer(n: number, side: Side, stun: boolean) {
+  async function offer(n: number, side: Side, stun: boolean, nets?: Net[]) {
     // (without a server it would ask one of its own choosing, unless told not to)
     const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: STUN }] : [], iceUseDefaultStunServer: false, iceStunGatherTimeout: GATHER_MS, maxMessageSize: MAX_MESSAGE });
-    const p: Held = { pc, from: new Set(), seen: new Map() };
+    const p: Held = { pc, nets, from: new Set(), seen: new Map() };
     all.set(n, p);
     pc.connectionStateChange.subscribe((s: string) => { if (s === "failed" || s === "closed") end(n); });
     pc.onDataChannel.subscribe((c) => {
@@ -98,6 +98,7 @@ export async function runDirect() {
     if (pc.iceGatheringState !== "complete") await gathered;
     if (all.get(n) !== p) return;
     const mine = sideOf(pc.localDescription!.sdp);
+    if (nets) mine.candidates = mine.candidates.filter((c) => onNet(c.ip, nets));
     p.mine = { ufrag: mine.ufrag, pwd: Buffer.from(mine.pwd) };
     tell(KIND.answer, n, JSON.stringify(mine));
   }
@@ -122,7 +123,7 @@ export async function runDirect() {
       return;
     }
     const m = JSON.parse(new TextDecoder().decode(body));
-    if (kind === KIND.offer) offer(n, m.side, m.stun).catch(() => { if (!all.has(n)) tell(KIND.ended, n); end(n); });
+    if (kind === KIND.offer) offer(n, m.side, m.stun, m.nets).catch(() => { if (!all.has(n)) tell(KIND.ended, n); end(n); });
     else void close(n, m[0], m[1]);
   });
   process.stdin.on("data", (b: Buffer) => { try { frames.take(b); } catch { process.exit(1); } });

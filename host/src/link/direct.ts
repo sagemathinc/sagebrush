@@ -4,7 +4,8 @@
 // and that key has to be the one that offered. WebRTC's own encryption is there, and nothing rests on it.
 //   - Nothing listens until a paired browser offers, and then only for it: a connection that isn't up in openMs is given
 //     up. The offers are few: so many a minute, so many connections, for a device and in all.
-//   - An offer's addresses are where this host sends its checks: only where direct-offer.ts mayReach says.
+//   - An offer's addresses are where this host sends its checks: only where direct-offer.ts mayReach says. With `local` only
+//     to a network this host is on, and only from there are the page's checks taken (direct-run.ts).
 //   - A device removed: its connections and attempts end at once. An attempt ends with the connection it was made over.
 //   - WebRTC runs in a process of its own (direct-run.ts), started at the first offer and ended when nothing's left. What it
 //     tells is checked as if it came from outside: it reads what anybody sends, so it's believed in nothing. It's read in
@@ -15,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULTS } from "../defaults.ts";
 import { noiseServer, type ConnHandlers } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
-import { mayReach, mayUse, readSide, type DirectMode, type Net, type Side } from "./direct-offer.ts";
+import { mayReach, mayUse, onNet, readSide, type DirectMode, type Net, type Side } from "./direct-offer.ts";
 import { Frames, frame, KIND, Out, type Frame } from "./direct-pipe.ts";
 
 const SCRIPT = fileURLToPath(new URL("./direct-run.ts", import.meta.url));
@@ -51,6 +52,8 @@ const ODD = "said something it never should, and was ended";
 /** Why an offer isn't taken. */
 export class DirectError extends Error { constructor(message: string, public reason: "limit" | "failed") { super(message); } }
 
+/** The networks the process is told of, at most (a device has as many as its containers want). */
+const NETS_MAX = 60;
 const ownNets = (): Net[] => Object.values(networkInterfaces()).flatMap((l) => (l ?? []).filter((x) => !x.internal).map((x) => ({ address: x.address, netmask: x.netmask })));
 
 type Entry = { n: number; key: string; from: string; up: boolean; over: boolean; h: ReturnType<typeof noiseServer>; timer?: ReturnType<typeof setTimeout>; answer?: (s: Side | null) => void; /** it waits for the offer's connection to close no more */ off?: (() => void) | void };
@@ -142,7 +145,7 @@ export function startDirect(o: DirectOptions) {
       if (stopped || its(offers) >= limits.offersPerDevice || offers.length >= limits.offers) throw new DirectError("too many offers: try again in a minute", "limit");
       if (its(all.values()) >= limits.connsPerDevice || all.size >= limits.conns) throw new DirectError("too many direct connections", "limit");
       offers.push({ key: from.key, at: now });
-      const nets = (o.nets ?? ownNets)(), candidates = side.candidates.filter((c) => mayUse(c.port) && mayReach(c.ip, nets));
+      const nets = (o.nets ?? ownNets)(), local = o.mode === "local", candidates = side.candidates.filter((c) => mayUse(c.port) && mayReach(c.ip, nets) && (!local || onNet(c.ip, nets)));
       const r = start(), n = ++seq;
       const e: Entry = {
         n, key: from.key, from: from.id, up: false, over: false,
@@ -155,7 +158,7 @@ export function startDirect(o: DirectOptions) {
       all.set(n, e);
       e.timer = setTimeout(() => close(e, 4408, "it didn't open in time"), limits.openMs);
       e.off = from.onClose(() => { if (!e.up) close(e, 4408, "the offer's connection closed"); });
-      const answer = await new Promise<Side | null>((done) => { e.answer = done; if (e.over) { done(null); return; } r.say(frame(KIND.offer, n, JSON.stringify({ side: { ...side, candidates }, stun: o.mode === "on" }))); });
+      const answer = await new Promise<Side | null>((done) => { e.answer = done; if (e.over) { done(null); return; } r.say(frame(KIND.offer, n, JSON.stringify({ side: { ...side, candidates }, stun: !local, ...(local ? { nets: nets.slice(0, NETS_MAX) } : {}) }))); });
       e.answer = undefined;
       if (!answer || e.over) throw new DirectError("no direct connection could be prepared", "failed");
       return answer;

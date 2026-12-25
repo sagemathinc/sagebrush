@@ -125,8 +125,9 @@ export async function offerDirect(c: Pick<HostClient, "call">, mode: DirectMode)
     const answer = await c.call("link.offer", sideOf(pc.localDescription!.sdp), ANSWER_MS);
     if (!answer.result || linkEpoch() !== epoch) return null;
     const said: Side = readSide(answer.result), all = !asks || (await localNetwork()) === "granted";
-    // (where this browser sends its checks: by the rule the host has for the page's)
-    const side = { ...said, candidates: said.candidates.filter((x) => mayUse(x.port) && mayReach(x.ip, null) && (all || !isPrivate(x.ip))) };
+    // (where this browser sends its checks: by the rule the host has for the page's; "local": only over a network both
+    //  are on, so to private addresses)
+    const side = { ...said, candidates: said.candidates.filter((x) => mayUse(x.port) && mayReach(x.ip, null) && (mode === "on" || isPrivate(x.ip)) && (all || !isPrivate(x.ip))) };
     await pc.setRemoteDescription({ type: "answer", sdp: sdpOf("answer", side) });
     const opened = await within(OPEN_MS, (done) => void open.then(done));
     if (!asks) asks = await heldBack(pc, side.candidates.map((x) => x.ip).filter(isPrivate)).catch(() => false);
@@ -151,8 +152,8 @@ export async function openDirect(r: HostRecord, over: HostClient, mode: DirectMo
   const ask = async (x: HostClient) => { for (let i = 0; i < 3; i++) await x.call("ping", {}, 3000); };
   await Promise.all([ask(client), ask(over)]);
   if (!client.trip || (over.trip && client.trip.ms > over.trip.ms + SLOWER_MS)) return no("no faster");
-  socket.onquiet = () => o.onSilent?.();
   // (closed while it was compared: nobody would be told of that any more)
   if (client.ended) return null;
+  socket.onquiet = () => o.onSilent?.();
   return { client, hello: said };
 }

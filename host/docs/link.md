@@ -46,7 +46,7 @@ its side. Both send a few checked fields and no SDP (`src/link/direct-offer.ts`)
 | value | what |
 |---|---|
 | `on` | the default. Both sides ask Cloudflare's public STUN server (`stun.cloudflare.com:3478`) which address they are seen from, so that they can meet across two home or office networks: both at each try, and Chrome about every 10 seconds for as long as the direct connection lasts. It learns those two addresses and when they asked, nothing else. Neither the page nor the host asks anybody first |
-| `local` | no server is asked: only over a network both are on |
+| `local` | no server is asked: only over a network both are on. The host sends its checks only to addresses on its own networks, takes the page's checks only from there, and gives the page no other address of its own; the page sends its checks only to private addresses. What it leaves out: a host whose address on that network is a public one, and one whose interface names no network but its own address (some VPNs) |
 | `off` | none are taken |
 
 There's no TURN server: where no direct way is found, the relay is the way. A firewall on the host's computer that drops

@@ -6,7 +6,8 @@
 
 /** Where a side asks how it's seen from outside, so that two networks can meet ("on"; "local" never asks). */
 export const STUN = "stun:stun.cloudflare.com:3478";
-/** "on"; "local": only over a network both are on, nobody else asked. */
+/** "on"; "local": only over a network both are on, nobody else asked. (Held to by both: the page sends its checks to private
+ *  addresses only, and the host neither sends any to, nor takes any from, a network it isn't on itself.) */
 export type DirectMode = "on" | "local";
 /** …as hello's answer says it over the relay; null: this host takes none. */
 export const directOf = (hello: { result?: unknown }): DirectMode | null => { const d = (hello.result as { direct?: unknown } | undefined)?.direct; return d === "on" || d === "local" ? d : null; };
@@ -82,6 +83,11 @@ export function isPrivate(ip: string): boolean {
 }
 
 export type Net = { address: string; netmask: string };
+/** Is `ip` on one of these networks? */
+export function onNet(ip: string, nets: readonly Net[]): boolean {
+  const a = ipOf(ip.replace(/^::ffff:(?=\d+\.)/i, ""));
+  return !!a && nets.some((n) => { const own = ipOf(n.address), mask = ipOf(n.netmask); return !!own && !!mask && own.length === a.length && mask.length === a.length && a.every((x, i) => (x & mask[i]) === (own[i] & mask[i])); });
+}
 /** May this host send its connection checks to `ip`? A public address; or a private one on a network this host is on
  *  itself (`nets`: its interfaces). So an offer can't have it knock on the doors of networks behind it, nor on its own:
  *  never loopback, link-local, multicast or broadcast, nor an address that stands for another (6to4, Teredo). The same rule
@@ -91,7 +97,7 @@ export function mayReach(ip: string, nets: readonly Net[] | null): boolean {
   const a = ipOf(ip);
   if (!a) return false;
   const on = (test: (own: number[], mask: number[]) => boolean) => !!nets && nets.some((n) => { const own = ipOf(n.address), mask = ipOf(n.netmask); return !!own && !!mask && own.length === a.length && mask.length === a.length && test(own, mask); });
-  const beside = () => !nets || on((own, mask) => a.every((x, i) => (x & mask[i]) === (own[i] & mask[i])));
+  const beside = () => !nets || onNet(ip, nets);
   if (a.length === 8) {
     if (isPrivate(ip)) return beside();
     return (a[0] & 0xe000) === 0x2000 && a[0] !== 0x2002 && !(a[0] === 0x2001 && (a[1] === 0 || a[1] === 0xdb8));

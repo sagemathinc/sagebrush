@@ -8,9 +8,9 @@ import "../../web/own-home.mjs";
 import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { classes, Message, methods, RTCPeerConnection } from "werift";
-import { ipOf, mayReach, readSide, sdpOf, sideOf } from "../src/link/direct-offer.ts";
+import { ipOf, mayReach, onNet, readSide, sdpOf, sideOf } from "../src/link/direct-offer.ts";
 import { Frames, frame, KIND } from "../src/link/direct-pipe.ts";
 import { startDirect } from "../src/link/direct.ts";
 import { startHost } from "../src/main.ts";
@@ -44,6 +44,7 @@ const ok = watchdog(c0.ok), done = c0.done;
   ok(yes.every((a) => mayReach(a, nets)), "the host may send its checks to public addresses and to its own networks", yes.filter((a) => !mayReach(a, nets)));
   ok(yes.every((a) => mayReach(a, null)) && mayReach("172.17.0.2", null) && ["127.0.0.1", "0.0.0.0", "169.254.169.254", "224.0.0.251", "255.255.255.255", "::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "2002:7f00:1::1", "x.local"].every((a) => !mayReach(a, null)), "…a page, which isn't told its networks: to private addresses too, and to none of the rest");
   ok(never.every((a) => !mayReach(a, nets)), "…and never to another private network, this device, or everybody on a network", never.filter((a) => mayReach(a, nets)));
+  ok(["192.168.1.77", "10.4.200.1", "fd00:1:2:3::55", "::ffff:192.168.1.77"].every((a) => onNet(a, nets)) && ["8.8.8.8", "192.168.2.77", "2607:f8b0::1", "fd00:1:2:4::55", "::ffff:192.168.2.77", "127.0.0.1", "x.local", ""].every((a) => !onNet(a, nets)) && !onNet("10.4.0.9", []), "an address is on one of the host's networks, or on none");
   const opt = (...a) => { try { return runOptions(a).direct; } catch (e) { return e.message; } };
   ok(opt() === "on" && opt("--direct=local") === "local" && opt("--direct=off") === undefined && /on, local or off/.test(opt("--direct=maybe")), "--direct: on, unless it says local or off", [opt(), opt("--direct=maybe")]);
 }
@@ -191,6 +192,46 @@ ok(A.hello.result?.direct === "local", "a host that takes direct connections say
   await sleep(1500);
   ok(there.n > 0 && here.n === 0, "the host sends its checks to an address on its own network, and none to one it never may", [there.n, here.n]);
   here.close(); there.close(); await o.pc.close();
+}
+
+// ---- "local": only over a network this host is on. What the process that holds them is told, what it says of itself, and
+//      whose checks it answers
+{
+  const lan = Object.values(networkInterfaces()).flat().find((x) => x.family === "IPv4" && !x.internal)?.address, here = [{ address: lan, netmask: "255.255.255.255" }];
+  const script = join(home, "says-its-offer.ts"), to = join(home, "its-offer");
+  writeFileSync(script, `import { writeFileSync } from "node:fs"; import { Frames, frame, KIND } from ${JSON.stringify(new URL("../src/link/direct-pipe.ts", import.meta.url).pathname)};
+    const f = new Frames([KIND.offer, KIND.data, KIND.close], (x) => { if (x.kind === KIND.offer) { writeFileSync(${JSON.stringify(to)}, new TextDecoder().decode(x.body)); process.stdout.write(frame(KIND.ended, x.n)); } });
+    process.stdin.on("data", (b) => f.take(b));`);
+  const c = (ip) => ({ ip, port: 5001, priority: 9, type: "host" }), side = { ufrag: "abcd", pwd: "x".repeat(24), fingerprint: Array(32).fill("AB").join(":"), candidates: [c("10.99.0.7"), c("8.8.8.8"), c("10.98.0.7"), c("2607:f8b0::1")] };
+  const told = {};
+  for (const mode of ["local", "on"]) {
+    const D = startDirect({ keys: T.keys, mode, handlers: { open() {}, text() {}, close() {} }, log() {}, limits, nets: () => [{ address: "10.99.0.2", netmask: "255.255.255.0" }], program: [process.execPath, script] });
+    await D.offer({ id: "c", key: "k", onClose() {} }, side).catch(() => {});
+    const x = JSON.parse(readFileSync(to, "utf8"));
+    told[mode] = [x.side.candidates.map((y) => y.ip).join(), x.stun, x.nets?.map((y) => y.address).join()];
+    D.stop();
+  }
+  ok(JSON.stringify(told) === JSON.stringify({ local: ["10.99.0.7", false, "10.99.0.2"], on: ["10.99.0.7,8.8.8.8,2607:f8b0::1", true, null] }), "\"local\": of an offer's addresses only those on a network this host is on, and nobody asked how it's seen from outside", told);
+
+  const p = Bun.spawn([process.execPath, new URL("../src/link/direct-run.ts", import.meta.url).pathname], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env: {} }), answers = new Map();
+  const frames = new Frames([KIND.answer, KIND.ended, KIND.data], (f) => { if (f.kind === KIND.answer) answers.set(f.n, JSON.parse(new TextDecoder().decode(f.body))); });
+  void (async () => { for await (const b of p.stdout) frames.take(b); })();
+  // (a check made with the password the page was given, from an address of this device: whether it's answered)
+  const asks = async (a, from) => {
+    const u = createSocket("udp4"); let back = false;
+    await new Promise((r) => u.bind(0, from, r));
+    u.on("message", (b) => { if ((b[0] & 1) === 1) back = true; });
+    const port = a.candidates.find((x) => x.ip === lan).port;
+    u.send(new Message(methods.BINDING, classes.REQUEST).setAttribute("USERNAME", `${a.ufrag}:x`).setAttribute("PRIORITY", 1).addMessageIntegrity(Buffer.from(a.pwd)).addFingerprint().bytes, port, lan);
+    await sleep(500); u.close();
+    return back;
+  };
+  const of = async (n, nets) => { p.stdin.write(frame(KIND.offer, n, JSON.stringify({ side: { ...side, candidates: [] }, stun: false, ...(nets ? { nets } : {}) }))); p.stdin.flush(); await until(() => answers.has(n), 5000); return answers.get(n); };
+  const any = await of(1), own = await of(2, here), other = await of(3, [{ address: "10.99.0.2", netmask: "255.255.255.0" }]);
+  ok(any.candidates.some((x) => x.ip === lan) && own.candidates.map((x) => x.ip).join() === lan && other.candidates.length === 0, "…of its own addresses it gives only those", [any.candidates, own.candidates, other.candidates]);
+  const got = [await asks(any, lan), await asks(any, "127.0.0.1"), await asks(own, lan), await asks(own, "127.0.0.1")];
+  ok(got.join() === "true,true,true,false", "…and a check from anywhere else isn't answered, though it has the password", got);
+  p.kill();
 }
 
 // ---- what's over isn't kept by the connection it was offered over

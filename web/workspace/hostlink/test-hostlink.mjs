@@ -326,6 +326,12 @@ const rec = hostRecords(storage)[0];
   const l = await openDirect(rec, relay(yes), "local", { device: opts.device });
   ok(!!l && made.at(-1).config.iceServers.length === 0, "…\"local\": nobody else is asked for an address");
   l?.client.close();
+  {
+    const c = (ip) => ({ ip, port: 5001, priority: 9, type: "host" }), all = { result: { ...side, candidates: [c("10.9.9.9"), c("203.0.113.9"), c("fd00::9"), c("2001:470::9")] } };
+    const to = async (mode) => { (await openDirect(rec, relay(all), mode, { device: opts.device }))?.client.close(); return [...made.at(-1).remote.sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+)/gm)].map((m) => m[1]).join(); };
+    const near = await to("local"), any = await to("on");
+    ok(near === "10.9.9.9,fd00::9" && any === "10.9.9.9,203.0.113.9,fd00::9,2001:470::9", "…and this browser goes to no address but a private network's", [near, any]);
+  }
   // (closed by the other side while the relay is still being asked how long it takes)
   {
     const r = relay(yes), { call } = r; let asked = 0;
