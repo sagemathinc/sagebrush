@@ -7242,45 +7242,6 @@ async function sealedStale() {
   await stop(c);
 }
 
-// A change sealed in the first signed form and kept (the page closed before the server decided it): after the update it is
-// sealed again in the second form, accepted once, and another device reads it.
-async function sealedFirstForm() {
-  const id = await account();
-  const f = await sealedFixture(id);
-  const other = await f.device();
-  const w = await fresh();
-  // (the kit as it was: no `after`, and the signature of the first form)
-  const was = { ...f.kit, sealOps: async (keys, gen, dev, ops, prev) => {
-    const out = [];
-    for (const { after, ...s } of await f.kit.sealOps(keys, gen, dev, ops, prev)) {
-      const ctx = { account: keys.account, syncGeneration: gen, chainGeneration: s.chainGen, head: s.head, device: dev, dseq: s.dseq, adds: s.adds, releases: s.releases, signer: s.signer };
-      out.push({ ...s, sig: await f.kit.signIndexOp(keys.device, ctx, Uint8Array.from(atob(s.env), (c) => c.charCodeAt(0))) });
-    }
-    return out;
-  } };
-  const c0 = client(w, { e2e: { keys: f.provider, kit: was } });
-  check(await until(() => settled(w, c0)), "sealed first form: synced");
-  await ctl("log", { reset: true });
-  await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
-  await w.mkdir("/kept");
-  check(await until(async () => sealedSends(await ctl("log")).length === 1), "sealed first form: sent, not decided");
-  await stop(c0);
-  const kept = itemsOf(sealedSends(await ctl("log")));
-  await ctl("set", { set: { fakeOps: [] } });
-  await ctl("log", { reset: true });
-  const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
-  check(await until(() => settled(w, c), 25_000), "sealed first form: settled after the update: " + J(c.status));
-  const sent = itemsOf(sealedSends(await ctl("log")));
-  check(kept.length === 1 && !("after" in kept[0]) && sent.length === 2 && J(sent[0]) === J(kept[0]) && sent[1].after === "" && sent[1].dseq === kept[0].dseq,
-    "sealed first form: the kept bytes went first, then the same change in the second form, once: " + J(sent.map((o) => ({ dseq: o.dseq, after: o.after }))));
-  check((await outbox(w)) === 0 && c.debug().halted === undefined, "sealed first form: decided once, nothing left");
-  const w2 = await fresh();
-  const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
-  check(await until(async () => !!(await w2.stat("/kept")) && settled(w2, c2), 15_000), "sealed first form: another device reads it: " + J(c2.status));
-  await stop(c);
-  await stop(c2);
-}
-
 async function sealedBusy() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -9185,7 +9146,6 @@ const CASES = {
   sealedLostAck,
   sealedRefusal,
   sealedStale,
-  sealedFirstForm,
   sealedBusy,
   sealedLogFull,
   sealedForeign,

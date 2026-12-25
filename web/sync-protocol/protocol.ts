@@ -327,10 +327,10 @@ export const isChainGeneration = (s: unknown): s is string => isChainHead(s) || 
  * 5d): it ends exactly that add, never a reference of another kind (a document's pin, a chunked file's manifest). */
 export interface SealedRelease { address: string; add: number }
 
-/** A sealed op: the envelope it follows (`after`: its hash, "" for its device's first; absent: the first signed form, which
- * is taken for no new op), its device order, the chain head (and that chain's generation) it was sealed under, its envelope, its
+/** A sealed op: the envelope it follows (`after`: its hash, "" for its device's first),
+ * its device order, the chain head (and that chain's generation) it was sealed under, its envelope, its
  * visible blob references, and the E2E device that signed it (web/workspace/e2e/sealed-op.mjs says what is signed). */
-export interface SealedOp { dseq: number; head: string; chainGen: string; env: Uint8Array; adds: string[]; releases: SealedRelease[]; signer: string; sig: string; after?: string }
+export interface SealedOp { dseq: number; head: string; chainGen: string; env: Uint8Array; adds: string[]; releases: SealedRelease[]; signer: string; sig: string; after: string }
 
 /** An envelope's SHA-256 as an ack names it: unpadded base64url, 43 characters (e2e/index-op.ts opHash, encoded). */
 export const isEnvHash = (s: unknown): s is string => isChainHead(s);
@@ -369,8 +369,8 @@ export function checkSealedOp(v: unknown): SealedOp {
   };
   if (typeof o.signer !== "string" || !E2E_ID.test(o.signer)) throw invalid("sealed op: signer is an E2E device's id");
   if (typeof o.sig !== "string" || !SIG.test(o.sig)) throw invalid("sealed op: sig is an Ed25519 signature, 86 base64url characters");
-  if (o.after !== undefined && o.after !== "" && !isEnvHash(o.after)) throw invalid("sealed op: after is an envelope's hash, or empty");
-  return { ...(o.after === undefined ? {} : { after: o.after as string }), dseq: o.dseq, head: o.head, chainGen: o.chain_gen, env, adds: refs(o.adds, "adds"), releases: releases(o.releases), signer: o.signer, sig: o.sig };
+  if (o.after !== "" && !isEnvHash(o.after)) throw invalid("sealed op: after is an envelope's hash, or empty");
+  return { after: o.after, dseq: o.dseq, head: o.head, chainGen: o.chain_gen, env, adds: refs(o.adds, "adds"), releases: releases(o.releases), signer: o.signer, sig: o.sig };
 }
 
 // ---- batches (§4.1, §5.3)

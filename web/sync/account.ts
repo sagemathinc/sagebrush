@@ -12,15 +12,12 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  SyncError, LIMITS, RECHECK_MS, PIN_MS, VERSION, Bucket, checkBatch, checkHead, checkOp, checkSealedOp, isChainHead, isChainGeneration, toB64, clientOf, type SealedOp, fields, has, isDevice, isDocId, isNat,
+  SyncError, LIMITS, RECHECK_MS, PIN_MS, VERSION, Bucket, checkBatch, checkHead, checkOp, clientOf, fields, has, isDevice, isDocId, isNat,
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, TICKET_MS, LIMITS_TTL_MS, isSha, enc, isKeyedAddress, isSealedSlice, type Batch, type DocKind, type Head, type Result,
 } from "../sync-protocol/protocol.ts";
 import { patchRef, unwrap, type BatchOut, type SessionIn } from "./doc.ts";
 import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "./e2e-chain.ts";
-import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
-import { e2eCore } from "../workspace/e2e/core-ready.ts";
-import { sha256b64, unb64, verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./manifest.ts";
 import { Sha256, type ShaState } from "./sha256.ts";
 import { MAX_PUT, sharingUsed, nowSeconds } from "../share/server.ts";
@@ -89,8 +86,6 @@ const MAX_HOLDS = LIMITS.liveBatches;
 /** The limits CoCalc gives an account (design/sync-server.md §6), as this service reads them. */
 /** (one storage_bytes for sharing and sync together, §6.1: sync has no storage limit of its own) */
 /** A held blob's identity: its address, its stored bytes' SHA-256 and its size (e2e PR 3a). */
-/** A sealed op's answer: decided (accepted, with the hash of the envelope the log holds; or refused), or undecided. */
-export type SealedAck = { dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true };
 export type Held = { address: string; ct_sha256: string; size: number };
 export interface Limits { storage_bytes: number; max_file_bytes: number; sync: { enabled: boolean; version_bytes: number; read_bytes_per_day: number; retention_days?: number; verify_bytes_per_day?: number }; issued?: number }
 /** Dev deployments with no CoCalc to ask (SHARE_DEV=1): small, fixed limits. */
@@ -449,8 +444,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       send(ws, { t: "ack", req, ops: acked });
     } else if (t === "sops") {
       fields(m, ["t", "req", "ops"], "sops");
-      const acked = await this.sealedOps(att, dev, m.ops);
-      send(ws, { t: "ack", req, ops: acked });
+      // (the encrypted sync is web/cloud/sync's: this server keeps no sealed log)
+      throw new SyncError("invalid", "this server takes no sealed changes");
     } else if (t === "pull_index") {
       fields(m, ["t", "req", "after"], "pull_index");
       if (!isNat(m.after)) throw new SyncError("invalid", "after");
@@ -574,160 +569,6 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           if (refusedCount() >= LIMITS.refusalsPerDevice) throw new SyncError("invalid", "too many refused ops: rebuild from the server's log");
           this.sql.exec("INSERT INTO refused (device, dseq, code) VALUES (?, ?, ?)", device, dseq, e.code);
           out.push({ dseq, code: e.code });
-        }
-        next++;
-        this.sql.exec("UPDATE devices SET next_dseq = ? WHERE device = ?", next, device);
-      }
-      return out;
-    });
-  }
-
-  /** The sealed log's cap (LIMITS.sealedLog; lowered by a test). */
-  private sealedCap: number = LIMITS.sealedLog;
-  /** Tests only: a hold between a sealed message's checks and its commit (ms). */
-  private sealedHold = 0;
-  /**
-   * Sealed ops from one device (design/e2e-encryption.md §4, §4.1; e2e PR 5b), decided as ops() decides plaintext ones:
-   * in dseq order with no gaps, once each, a refusal kept with its code.  The server reads only each op's form, the key
-   * chain's head it was sealed under, the signature over it, and its blob references.
-   *
-   * Before anything is decided, for the whole message (so none of these spends a dseq):
-   * - the head must be the chain's current one: a device that sealed under an older head re-seals and sends the same
-   *   dseqs again;
-   * - every new op must be signed by a device current in that chain, over its place, envelope and references
-   *   (web/workspace/e2e/sealed-op.mjs): the head is public, so the signature is what keeps a removed device, or a
-   *   session that is no E2E device, from appending or moving a reference;
-   * - the new ops must fit the log's cap (resends don't count).
-   * The signatures are checked before the transaction, and the transaction checks that the head and the device's next
-   * dseq are still the ones they were checked against.  Then each op: every address it adds must be held, and gains a
-   * reference, an index add keyed by this op's seq; every release must end a live index add, the one its `add` names
-   * (an earlier accepted sealed op whose adds named this address, not released yet), and gives back that reference.
-   * Never the blob's shared count alone: a document's pin or a manifest raises that too, and is no index add.
-   *
-   * An accepted op is answered with its seq and its envelope's hash (env_sha256), the first time and on every resend, so
-   * a device whose answer was lost learns which bytes the log holds for that dseq.  The first refusal of an op ends the
-   * message: each new op after it is answered `undecided`, which decides nothing (no dseq spent, no refusal kept, no
-   * reference moved), because its envelope names the refused one as the op before it, and must be sealed again.
-   */
-  private async sealedOps(att: Attachment, device: string, list: unknown): Promise<SealedAck[]> {
-    this.admit(att.account, true);
-    const store = this.e2e(att.account);
-    const head = store.current();
-    if (!head) throw new SyncError("conflict", "this account has no key chain yet", { reason: "no_chain" });
-    if (!Array.isArray(list) || list.length === 0) throw new SyncError("invalid", "ops");
-    if (list.length > LIMITS.opsPerMessage) throw new SyncError("limit", "too many ops", { limit: "ops_per_message", max: LIMITS.opsPerMessage });
-    const wait = this.opsRate.take(list.length);
-    if (wait) throw new SyncError("rate", "too many ops", { retry_after: wait });
-    const next0 = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
-    // (this sync incarnation: "Delete my synced data" ends it while the key chain stays, so it is signed, and the
-    // commit requires it unchanged)
-    const gen = Number(this.get("generation"));
-    const fresh = (raw: unknown, next: number) => {
-      const d = (raw as { dseq?: unknown })?.dseq;
-      return isNat(d) && d >= next;
-    };
-    const stale = (next: number, now: { hash: string; generation: string }) => {
-      for (const raw of list) {
-        const { head: h, chain_gen: g } = (raw ?? {}) as { head?: unknown; chain_gen?: unknown };
-        if (fresh(raw, next) && ((isChainHead(h) && h !== now.hash) || (isChainGeneration(g) && g !== now.generation))) {
-          throw new SyncError("conflict", "sealed under another key chain head: seal again under the current one", { reason: "stale_head", head: now });
-        }
-      }
-    };
-    stale(next0, head);
-    // (each new op's signature, by a device current in the chain at this head: a well-formed op that isn't is refused
-    // for the whole message; a malformed one is left to its own refusal below.  And each one's envelope hash, for its ack,
-    // kept by its place in the message, not its dseq: two ops naming one dseq are two envelopes)
-    const envHash = new Map<number, string>();
-    e2eCore(); // (the fleet core's backend installed, once, before any signature is checked or hash taken)
-    for (const [at, raw] of list.entries()) {
-      if (!fresh(raw, next0)) continue;
-      let op: SealedOp;
-      try {
-        op = checkSealedOp(raw);
-      } catch {
-        continue;
-      }
-      const key = await store.currentSigner(op.signer);
-      const msg = await sealedOpMessage({ account: store.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
-      if (!key || !(await verifyStrict(key, msg, unb64(op.sig, 64)))) {
-        throw new SyncError("forbidden", "a sealed op not signed by a current device of this account's key chain", { dseq: op.dseq, signer: op.signer });
-      }
-      envHash.set(at, await sha256b64(op.env));
-    }
-    // (tests only: held between the checks and the commit, as a slow verification would be)
-    if (testMode(this.env) && this.sealedHold > 0) await new Promise((r) => setTimeout(r, this.sealedHold));
-    return this.ctx.storage.transactionSync(() => {
-      // (what was checked is still so: this account takes writes, in the same sync generation (a deletion, or one that
-      // finished and was followed by turning sync on again, ends what the checks were for), the head (a removal during
-      // the checks would change it), and this device's order)
-      this.admit(att.account, true);
-      // (and the session the checks were for: a sign-out during them refuses the ops, S07)
-      this.sessionHeld(att);
-      if (Number(this.get("generation")) !== gen) throw new SyncError("conflict", "this account's sync changed meanwhile", { reason: "generation" });
-      let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
-      const now = store.current();
-      if (!now || now.hash !== head.hash || now.generation !== head.generation) {
-        throw new SyncError("conflict", "the key chain moved; seal again under its current head", { reason: "stale_head", head: now });
-      }
-      if (next !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
-      // (the log's cap, for the new ops only: a resend at a full log is still answered with its seq)
-      // (counted once per new dseq: a second envelope of a new dseq is answered as its resend, adding no row)
-      const added = new Set(list.filter((raw) => fresh(raw, next)).map((raw) => (raw as { dseq: number }).dseq)).size;
-      const kept = Number(this.get("sealed_ops") ?? 0);
-      if (added > 0 && kept + added > this.sealedCap) throw new SyncError("limit", "this account's sealed log is full", { limit: "sealed_log", max: this.sealedCap });
-      const out: SealedAck[] = [];
-      const refusedCount = () => Number(this.one("SELECT COUNT(*) AS n FROM refused WHERE device = ?", device)!.n);
-      let ended = false;
-      for (const [at, raw] of list.entries()) {
-        const dseq = (raw as { dseq?: unknown })?.dseq;
-        if (!isNat(dseq) || dseq < 1) throw new SyncError("invalid", "op: dseq");
-        if (dseq < next) {
-          const r = this.one("SELECT seq, env_sha256 FROM ops WHERE device = ? AND dseq = ?", device, dseq);
-          const f = r ? undefined : this.one("SELECT code FROM refused WHERE device = ? AND dseq = ?", device, dseq);
-          out.push(r ? { dseq, seq: Number(r.seq), ...(r.env_sha256 === null ? {} : { env_sha256: String(r.env_sha256) }) } : { dseq, code: String(f?.code ?? "invalid") });
-          continue;
-        }
-        // (after this message's first refusal: decides nothing; the device seals it again after the refused one)
-        if (ended) {
-          out.push({ dseq, undecided: true });
-          continue;
-        }
-        if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
-        try {
-          const op = checkSealedOp(raw);
-          for (const a of op.adds) if (!this.held(a)) throw new SyncError("missing", "upload the blob before the op that names it", { address: a });
-          for (const r of op.releases) {
-            if (!this.one("SELECT 1 AS x FROM index_refs WHERE address = ? AND add_seq = ? AND released_seq IS NULL", r.address, r.add)) {
-              throw new SyncError("invalid", "a release of an index reference that isn't live: no accepted op added it there, or it was released", { address: r.address, add: r.add });
-            }
-          }
-          // (its hash was taken with its signature, before the transaction: every op that gets here was checked there)
-          const h = envHash.get(at);
-          if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
-          this.sql.exec(
-            "INSERT INTO ops (device, dseq, recv, size, env, head, adds, releases, chain_gen, signer, sig, env_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            device, dseq, Date.now(), op.env.length, toB64(op.env), op.head, JSON.stringify(op.adds), JSON.stringify(op.releases), op.chainGen, op.signer, op.sig, h,
-          );
-          const seq = Number(this.one("SELECT last_insert_rowid() AS n")!.n);
-          out.push({ dseq, seq, env_sha256: h });
-          this.set("sealed_ops", Number(this.get("sealed_ops") ?? 0) + 1);
-          for (const a of op.adds) {
-            this.sql.exec("UPDATE holdings SET refs = refs + 1 WHERE sha256 = ?", a);
-            this.sql.exec("INSERT INTO index_refs (address, add_seq) VALUES (?, ?)", a, seq);
-          }
-          for (const r of op.releases) {
-            // (the index's ledger only: every blob an op names is held until the account is purged
-            // (design/e2e-encryption.md, version retention), so a release never gives its shared reference back, and
-            // the day-old sweep never takes a blob an index op named, nor a reference a document's pin holds)
-            this.sql.exec("UPDATE index_refs SET released_seq = ? WHERE address = ? AND add_seq = ? AND released_seq IS NULL", seq, r.address, r.add);
-          }
-        } catch (e) {
-          if (!(e instanceof SyncError)) throw e;
-          if (refusedCount() >= LIMITS.refusalsPerDevice) throw new SyncError("invalid", "too many refused ops: rebuild from the server's log");
-          this.sql.exec("INSERT INTO refused (device, dseq, code) VALUES (?, ?, ?)", device, dseq, e.code);
-          out.push({ dseq, code: e.code });
-          ended = true;
         }
         next++;
         this.sql.exec("UPDATE devices SET next_dseq = ? WHERE device = ?", next, device);
@@ -2732,10 +2573,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
-    if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
-    if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
     // (files in the clear as an upload in progress or a registered chunked file leaves them, one row each; and the bare
     // holdings dropped, so a held manifest's own check is what decides)
     if (a.plant === "reservation" && this.exists()) this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, 1, ?, ?, ?)", randomHex(16), "e".repeat(64), "s/planted/" + randomHex(8), Date.now() + 60_000, "e".repeat(64));

@@ -643,7 +643,6 @@ export class ReferenceServer {
       } catch {
         continue;
       }
-      if (op.after === undefined) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head: now });
       const key = chain.signers.get(op.signer);
       const msg = await sealedOpMessage({ after: op.after, account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await core.verifyStrict(key, msg, core.unb64(op.sig, 64)))) {

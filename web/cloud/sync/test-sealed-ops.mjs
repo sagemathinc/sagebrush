@@ -291,7 +291,7 @@ function answered(ops, a) {
 async function signed(W, d, st, sdev, dseq, extra = {}) {
   const env = random(48), adds = extra.adds ?? [], releases = extra.releases ?? [], chainGen = extra.chainGen ?? st.generation;
   const at = W.ctx.account + "|" + sdev, dev = places.get(at) ?? places.set(at, new Map()).get(at);
-  const follows = extra.first ? {} : { after: extra.after ?? after(dev, dseq) }; // (`first`: the first signed form)
+  const follows = { after: extra.after ?? after(dev, dseq) };
   const msg = await sealedOpMessage({ account: W.ctx.account, syncGeneration: extra.gen ?? 1, chainGeneration: chainGen, head: st.head, device: sdev, dseq, env, adds, releases, signer: d.id, ...follows });
   const op = { dseq, head: st.head, chain_gen: chainGen, env: Buffer.from(env).toString("base64"), adds, releases, signer: d.id, sig: b64(await d.sign.sign(msg)), ...follows };
   byEnv.set(op.env, { dev });
@@ -305,15 +305,15 @@ const noSig = (op) => ({ ...op, sig: "A".repeat(86) });
 await section("what a device signs: a fixed vector, written out by hand", async () => {
   // (independent of the encoder: the domain and the canonical body are literal text here, keys in order, and the
   // envelope's hash and the whole message's hash are pinned; only sealedOpMessage itself is under test)
-  const op = { account: "acct-fixture", syncGeneration: 3, chainGeneration: "gen-fixture", head: "A".repeat(43), device: "sync-device-fixture", dseq: 7, env: new Uint8Array([1, 2, 3]), adds: ["a".repeat(64)], releases: [{ address: "b".repeat(64), add: 5 }], signer: "a".repeat(26) };
-  const body = '{"account":"acct-fixture","adds":["' + "a".repeat(64) + '"],"chain_generation":"gen-fixture","device":"sync-device-fixture","dseq":7,"env":"A5BYxvLAy0ksUzsKTRTvd8wPeKvMztUofYShogEc-4E","head":"' + "A".repeat(43) + '","releases":[{"add":5,"address":"' + "b".repeat(64) + '"}],"signer":"' + "a".repeat(26) + '","sync_generation":3}';
-  const want = Buffer.from("sagebrush.e2e.sealed-op.v1\n" + body, "utf8");
+  const op = { account: "acct-fixture", syncGeneration: 3, chainGeneration: "gen-fixture", head: "A".repeat(43), device: "sync-device-fixture", dseq: 7, env: new Uint8Array([1, 2, 3]), adds: ["a".repeat(64)], releases: [{ address: "b".repeat(64), add: 5 }], signer: "a".repeat(26), after: "C".repeat(43) };
+  const body = '{"account":"acct-fixture","adds":["' + "a".repeat(64) + '"],"after":"' + "C".repeat(43) + '","chain_generation":"gen-fixture","device":"sync-device-fixture","dseq":7,"env":"A5BYxvLAy0ksUzsKTRTvd8wPeKvMztUofYShogEc-4E","head":"' + "A".repeat(43) + '","releases":[{"add":5,"address":"' + "b".repeat(64) + '"}],"signer":"' + "a".repeat(26) + '","sync_generation":3}';
+  const want = Buffer.from("sagebrush.e2e.sealed-op.v2\n" + body, "utf8");
   const got = Buffer.from(await sealedOpMessage(op));
   ok(got.equals(want), "the signed bytes are exactly the domain, a newline and the canonical body: " + got.toString("utf8").slice(0, 120));
-  ok(createHash("sha256").update(got).digest("hex") === "d9309aea7d6cef498c7abfb7d949d38b9c9ee5542a929054f322032a5bf77755", "and their SHA-256 is the pinned one");
-  // (the second form: its own domain, and the envelope it follows, "" for a device's first)
-  for (const follows of ["C".repeat(43), ""])
-    ok(Buffer.from(await sealedOpMessage({ ...op, after: follows })).equals(Buffer.from("sagebrush.e2e.sealed-op.v2\n" + body.replace('"chain_generation"', `"after":"${follows}","chain_generation"`), "utf8")), "the second form's bytes: " + (follows ? "after an envelope" : "a device's first"));
+  ok(createHash("sha256").update(got).digest("hex") === "f4cafdafc222a3ac4a3185ba065922a9b78cbdf53de5ce017fd0e2a818cd995c", "and their SHA-256 is the pinned one");
+  ok(Buffer.from(await sealedOpMessage({ ...op, after: "" })).equals(Buffer.from("sagebrush.e2e.sealed-op.v2\n" + body.replace("C".repeat(43), ""), "utf8")), "a device's first: it follows none, and says so");
+  const { after: _, ...none } = op;
+  ok(await sealedOpMessage(none).then(() => false, (e) => e instanceof TypeError), "one that names none has no signed form");
 });
 
 await section("no key chain: sealed ops are refused for the whole message", async () => {
@@ -441,7 +441,7 @@ await section("sealed ops: signed by a current device, under the current head", 
     { head: h, chain_gen: "not a generation", env: "AAAA", signer: d.id, sig: "A".repeat(86) },
   ];
   const codes = [];
-  for (const [i, m] of malformed.entries()) codes.push((await ws.ask({ t: "sops", ops: [{ dseq: n + i, ...m }] }))?.ops?.[0]?.code ?? "ok");
+  for (const [i, m] of malformed.entries()) codes.push((await ws.ask({ t: "sops", ops: [{ dseq: n + i, after: "", ...m }] }))?.ops?.[0]?.code ?? "ok");
   codes.push((await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n + malformed.length, { after: after(places.get(W.ctx.account + "|" + dev), n) })] }))?.ops?.[0]?.seq !== undefined ? "ok" : "refused");
   ok(JSON.stringify(codes) === JSON.stringify(["invalid", "limit", "invalid", "invalid", "invalid", "limit", "invalid", "invalid", "invalid", "ok"]),
     "an empty envelope, one over 64 KiB, an address twice, a malformed head, a plaintext field, 65 references, no signer, no chain generation, a malformed one: each refused; the next accepted: " + JSON.stringify(codes));
@@ -523,7 +523,7 @@ await section("what a device that pulls needs: every signed value served, the en
   // (every signed value is served as it was signed: the signed bytes rebuilt from the served row verify, and no field can change alone)
   const row = (await logOf()).find((o) => o.device === dev && o.dseq === one.dseq);
   const rebuild = (r) => sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: r.chain_gen, head: r.head, device: r.device, dseq: r.dseq,
-    env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, ...(r.after === undefined ? {} : { after: r.after }) });
+    env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, after: r.after });
   const verifies = async (r) => verifyStrict(d.sign.raw, await rebuild(r), unb64(r.sig, 64));
   const signedBytes = await sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: one.chain_gen, head: one.head, device: dev, dseq: one.dseq,
     env: new Uint8Array(Buffer.from(one.env, "base64")), adds: one.adds, releases: one.releases, signer: one.signer, after: one.after });
@@ -603,22 +603,15 @@ await section("each op names the envelope it follows: this device's newest accep
   const moved = await ws.ask({ t: "sops", ops: [{ ...six, after: other }] });
   ok(moved?.code === "forbidden" && (await rows()).length === n0, "the name changed after signing: forbidden, nothing stored");
 
-  // (ops of the first form, from before: one accepted then is answered as it was, served as it was, and followed; a new one
-  // is asked for again, whole, as under a moved head, and spends nothing)
-  await seam(FO, { sealedFirst: true });
-  const old = await signed(W, d, st, dev, 6, { first: true });
-  ok(!("after" in old) && (await send(old)) === "seq", "(an op of the first form, as accepted before)");
-  await seam(FO, { sealedFirst: false });
-  ok((await send(old)) === "seq", "it sent again: its answer, as then");
-  const late = await ws.ask({ t: "sops", ops: [old, await signed(W, d, st, dev, 7, { first: true })] });
-  ok(late?.code === "conflict" && late.detail?.reason === "stale_head" && late.detail.head?.hash === st.head && (await next()) === 7, "a new one of the first form: the whole message asked for again (stale_head), no dseq spent: " + J(late));
-  const after6 = await signed(W, d, st, dev, 7);
-  ok(after6.after === envHash(old.env) && (await send(after6)) === "seq", "the same change in the second form, after the old one: accepted");
-  const log = await rows(), served = log.slice(-2);
-  const good = await Promise.all(log.map(async (r) => verifyStrict(d.sign.raw, await sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: r.chain_gen, head: r.head, device: r.device, dseq: r.dseq, env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, ...(r.after === undefined ? {} : { after: r.after }) }), unb64(r.sig, 64))));
-  ok(!("after" in served[0]) && served[1].after === envHash(old.env) && good.every((x) => x === true), "the log over the border: each row as it was signed, and every signature verifies: " + J(good));
+  // (one that names none is malformed: refused as any such op, nothing stored)
+  const { after: _none, ...bare } = await signed(W, d, st, dev, 6);
+  ok((await send(bare)) === "invalid" && (await rows()).length === n0, "an op that names none: refused, invalid, nothing stored");
+  ok((await send(await signed(W, d, st, dev, 7))) === "seq", "the next one, after the newest accepted: taken");
+  const log = await rows();
+  const good = await Promise.all(log.map(async (r) => verifyStrict(d.sign.raw, await sealedOpMessage({ account: W.ctx.account, syncGeneration: 1, chainGeneration: r.chain_gen, head: r.head, device: r.device, dseq: r.dseq, env: new Uint8Array(Buffer.from(r.env, "base64")), adds: r.adds ?? [], releases: r.releases ?? [], signer: r.signer, after: r.after }), unb64(r.sig, 64))));
+  ok(good.every((x) => x === true), "every row's signature verifies as served: " + J(good));
   const newest = {};
-  ok(log.every((r) => { const ok1 = r.after === undefined || r.after === (newest[r.device] ?? ""); newest[r.device] = envHash(r.env); return ok1; }), "and every one names its device's one before it in the log");
+  ok(log.every((r) => { const ok1 = r.after === (newest[r.device] ?? ""); newest[r.device] = envHash(r.env); return ok1; }), "and every one names its device's one before it in the log");
   ws.ws.close();
   ws2.ws.close();
 });

@@ -74,8 +74,7 @@ ok(shape(first) === "seq,invalid,undecided" && JSON.stringify(same) === JSON.str
 ok(shape(await s.sealedOps(a, device, [await op(11, [x], [], hashOf(n1))])) === "seq", "sealed again after the accepted one: taken");
 const old = await op(12, [], []);
 delete old.after;
-const asked = await s.sealedOps(a, device, [old]).then(() => null, (e) => e);
-ok(asked?.code === "conflict" && asked.detail?.reason === "stale_head" && a.devices.get(device).next_dseq === 12, "one of the first signed form: asked for again, nothing decided");
+ok(shape(await s.sealedOps(a, device, [old])) === "invalid", "one that names none: malformed");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
