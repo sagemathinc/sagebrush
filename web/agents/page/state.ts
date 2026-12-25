@@ -87,6 +87,10 @@ export type HostAgents = {
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
+  /** a chat as this browser has it now (asks nothing of its host) */
+  here(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** every chat on a host, the last changed first */
+  ids(): string[];
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string }[];
   /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
