@@ -1280,7 +1280,9 @@ class _Ball:
         size = p + q
         r = _log_sum(max(p, a.r) + 1 + b.r, max(q, b.r) + 1 + a.r)
         if size < -900:
-            return _Ball(0.0, _log_sum(r, size + 1))
+            if size < -1060:
+                return _Ball(0.0, _log_sum(r, size + 1))
+            return _Ball(a.c * b.c, _log_sum(r, size - 50, -1074))  # (a later factor may be as large)
         if size > 1022:
             return _Ball(math.copysign(math.inf, a.c) * b.c if a.r < p - 2 and b.r < q - 2 else math.nan, size - 2, most=size + 2)
         c, low = _two_product(a.c, b.c)
@@ -1307,7 +1309,7 @@ class _Ball:
         r = a.r - 2 * size + 1
         c = 1 / a.c
         if not math.isfinite(c) or abs(c) < 2.0 ** -1000 or abs(c) > 2.0 ** 1000:
-            return _Ball(c, r if math.isfinite(c) else -size - 1)
+            return _Ball(c, _log_sum(r, -1074) if math.isfinite(c) else -size - 1)
         p, low = _two_product(c, a.c)
         e = (1 - p) - low
         z, low = _two_product(c, c)
