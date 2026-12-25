@@ -317,6 +317,7 @@ try {
         else {
           document.querySelector('#acctslot .sbacct-btn').click();
           [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+          document.querySelector('dialog.sbacct-ask .sbacct-foot button:last-child').click();
         }
         return pending;
       })()`);

@@ -392,7 +392,7 @@ try {
     await B.go(URL_("beta"), REAL); await sleep(1500);
     ok("FP-out-had", /Beta/.test((await record(A)) ?? ""), "(signed in, a record is kept)");
     A.hold = true;
-    await A.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), window.__old = 1, true)`);
+    await A.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(), window.__old = 1, true)`);
     await A.until(`!window.__old && !!document.querySelector("#first-note")`, 15000);
     await sleep(300);
     ok("FP-out", (await record(A)) === null && !/Beta chat|Question/.test(await A.ev("document.body.innerText")), "signed out: none of it is left, as the page comes back", (await record(A))?.slice(0, 200));
