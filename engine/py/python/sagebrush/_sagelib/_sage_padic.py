@@ -8,6 +8,7 @@ coercion and printing, matched to Sage's (used as a black-box oracle)."""
 import operator as _operator
 from fractions import Fraction as _F
 
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, PrecisionError, NotASquare
 
 
@@ -541,11 +542,7 @@ class pAdicGeneric_:
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return not _is_real(x) and _member(self, x)
 
 
 class pAdicRingCappedRelative(pAdicGeneric_):
@@ -1902,7 +1899,7 @@ class PadicMatrix:
         if isinstance(o, PadicMatrix):
             a, m = self._common(o, "*")
             return a._product(m)
-        if type(o).__name__ in ("Vector", "FFVector", "SeriesVector", "Matrix", "FFMatrix"):
+        if getattr(type(o), "_is_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
             raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
