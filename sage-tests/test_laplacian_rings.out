@@ -1,0 +1,82 @@
+('graph', 0) (Integer Ring, [(3, -1, -1, -1), (-1, 2, -1, 0), (-1, -1, 2, 0), (-1, 0, 0, 1)])
+('digraph', 0) (Integer Ring, [(1, -1, -1), (0, 1, -1), (-1, 0, 2)])
+('graph', 1) (Integer Ring, [(8, -1, -3, -4), (-1, 3, -2, 0), (-3, -2, 5, 0), (-4, 0, 0, 4)])
+('digraph', 1) (Integer Ring, [(5, -2, -7), (0, 2, -3), (-5, 0, 10)])
+('graph', 2) (Integer Ring, [(3, 1, 1, 1), (1, 2, 1, 0), (1, 1, 2, 0), (1, 0, 0, 1)])
+('digraph', 2) (Integer Ring, [(1, 1, 1), (0, 1, 1), (1, 0, 2)])
+('graph', 3) (Integer Ring, [(8, 1, 3, 4), (1, 3, 2, 0), (3, 2, 5, 0), (4, 0, 0, 4)])
+('digraph', 3) (Integer Ring, [(5, 2, 7), (0, 2, 3), (5, 0, 10)])
+('graph', 4) (Integer Ring, [(3, -1, -1, -1), (-1, 2, -1, 0), (-1, -1, 2, 0), (-1, 0, 0, 1)])
+('digraph', 4) (Integer Ring, [(2, -1, -1), (0, 1, -1), (-1, 0, 1)])
+('graph', 5) (Integer Ring, [(8, -1, -3, -4), (-1, 3, -2, 0), (-3, -2, 5, 0), (-4, 0, 0, 4)])
+('digraph', 5) (Integer Ring, [(9, -2, -7), (0, 3, -3), (-5, 0, 5)])
+('graph', 6) (Integer Ring, [(3, -1, -1, -1), (-1, 2, -1, 0), (-1, -1, 2, 0), (-1, 0, 0, 1)])
+('digraph', 6) (Integer Ring, [(1, -1, -1), (0, 1, -1), (-1, 0, 2)])
+order ((Integer Ring, [(1, 0, 0, -1), (0, 2, -1, -1), (0, -1, 2, -1), (-1, -1, -1, 3)]), (Integer Ring, [(8, -3, -1, -4), (-3, 5, -2, 0), (-1, -2, 3, 0), (-4, 0, 0, 4)]))
+('vertices', [0, 1, 2]) ValueError
+('vertices', [0, 1, 2, 2]) ValueError
+('vertices', [0, 1, 2, 9]) ValueError
+('vertices', 'abcd') ValueError
+('vertices', 5) TypeError
+loop ((Integer Ring, [(1, -1), (-1, 1)]), (Integer Ring, [(3, 1), (1, 1)]))
+multi (Integer Ring, [(2, -2, 0), (-2, 3, -1), (0, -1, 1)])
+default weight (Integer Ring, [(3, -3, 0), (-3, 8, -5), (0, -5, 5)])
+no weight ValueError
+unknown TypeError
+immutable (True, False)
+('normalized', 0) (Symbolic Ring, [(1, -1/6*sqrt(3)*sqrt(2), -1/6*sqrt(3)*sqrt(2), -1/3*sqrt(3)), (-1/6*sqrt(3)*sqrt(2), 1, -1/2, 0), (-1/6*sqrt(3)*sqrt(2), -1/2, 1, 0), (-1/3*sqrt(3), 0, 0, 1)])
+('normalized', 1) (Symbolic Ring, [(1, -1/3, 0, 0, -1/3, -1/3, 0, 0, 0, 0), (-1/3, 1, -1/3, 0, 0, 0, -1/3, 0, 0, 0), (0, -1/3, 1, -1/3, 0, 0, 0, -1/3, 0, 0), (0, 0, -1/3, 1, -1/3, 0, 0, 0, -1/3, 0), (-1/3, 0, 0, -1/3, 1, 0, 0, 0, 0, -1/3), (-1/3, 0, 0, 0, 0, 1, 0, -1/3, -1/3, 0), (0, -1/3, 0, 0, 0, 0, 1, 0, -1/3, -1/3), (0, 0, -1/3, 0, 0, -1/3, 0, 1, 0, -1/3), (0, 0, 0, -1/3, 0, -1/3, -1/3, 0, 1, 0), (0, 0, 0, 0, -1/3, 0, -1/3, -1/3, 0, 1)])
+('normalized', 2) (Rational Field, [(1, -1/4, -1/4, -1/4, -1/4), (-1/4, 1, -1/4, -1/4, -1/4), (-1/4, -1/4, 1, -1/4, -1/4), (-1/4, -1/4, -1/4, 1, -1/4), (-1/4, -1/4, -1/4, -1/4, 1)])
+('normalized', 3) (Symbolic Ring, [(1, -1/2*sqrt(2), 0, 0), (-1/2*sqrt(2), 1, -1/2, 0), (0, -1/2, 1, -1/2*sqrt(2)), (0, 0, -1/2*sqrt(2), 1)])
+('normalized', 4) (Symbolic Ring, [(1, -1/3*sqrt(3), -1/3*sqrt(3), -1/3*sqrt(3)), (-1/3*sqrt(3), 1, 0, 0), (-1/3*sqrt(3), 0, 1, 0), (-1/3*sqrt(3), 0, 0, 1)])
+('normalized', 5) (Integer Ring, [(0, 0, 0), (0, 0, 0), (0, 0, 0)])
+('normalized', 6) (Rational Field, [(1, -1), (-1, 1)])
+normalized digraph ((Symbolic Ring, [(1, -1, -1/2*sqrt(2)), (0, 1, -1/2*sqrt(2)), (-1/2*sqrt(2), 0, 1)]), (Symbolic Ring, [(1, -1/2*sqrt(2), -1/2*sqrt(2)), (0, 1, -1), (-1/2*sqrt(2), 0, 1)]))
+normalized weights (Symbolic Ring, [(1, -2/3, 0), (-2/3, 1, -1/3*sqrt(5)), (0, -1/3*sqrt(5), 1)])
+('ring', 'Finite Field of size 5', (1, 3)) (Finite Field in sqrt3 of size 5^2, [(1, 2, 0), (2, 1, 2*sqrt3), (0, 2*sqrt3, 1)])
+('ring', 'Finite Field of size 5', (4, 5)) (Finite Field of size 5, [(1, 4, 0), (4, 1, 0), (0, 0, 0)])
+('ring', 'Finite Field of size 5', (1, 1)) (Finite Field in sqrt2 of size 5^2, [(1, 2*sqrt2, 0), (2*sqrt2, 1, 2*sqrt2), (0, 2*sqrt2, 1)])
+('ring', 'Finite Field of size 5', (2, 2)) (Finite Field in sqrt2 of size 5^2, [(1, 2*sqrt2, 0), (2*sqrt2, 1, 2*sqrt2), (0, 2*sqrt2, 1)])
+('ring', 'Finite Field of size 7', (1, 3)) (Finite Field in sqrt3 of size 7^2, [(1, 3, 0), (3, 1, 3*sqrt3), (0, 3*sqrt3, 1)])
+('ring', 'Finite Field of size 7', (4, 5)) (Finite Field in sqrt5 of size 7^2, [(1, 4, 0), (4, 1, 2*sqrt5), (0, 2*sqrt5, 1)])
+('ring', 'Finite Field of size 7', (1, 1)) (Finite Field of size 7, [(1, 2, 0), (2, 1, 2), (0, 2, 1)])
+('ring', 'Finite Field of size 7', (2, 2)) (Finite Field of size 7, [(1, 2, 0), (2, 1, 2), (0, 2, 1)])
+('ring', 'Finite Field of size 11', (1, 3)) (Finite Field of size 11, [(1, 5, 0), (5, 1, 3), (0, 3, 1)])
+('ring', 'Finite Field of size 11', (4, 5)) (Finite Field of size 11, [(1, 3, 0), (3, 1, 6), (0, 6, 1)])
+('ring', 'Finite Field of size 11', (1, 1)) (Finite Field in sqrt2 of size 11^2, [(1, 5*sqrt2, 0), (5*sqrt2, 1, 5*sqrt2), (0, 5*sqrt2, 1)])
+('ring', 'Finite Field of size 11', (2, 2)) (Finite Field in sqrt2 of size 11^2, [(1, 5*sqrt2, 0), (5*sqrt2, 1, 5*sqrt2), (0, 5*sqrt2, 1)])
+('ring', 'Finite Field of size 2', (1, 3)) (Finite Field of size 2, [(1, 1, 0), (1, 0, 1), (0, 1, 1)])
+('ring', 'Finite Field of size 2', (4, 5)) (Finite Field of size 2, [(0, 0, 0), (0, 1, 1), (0, 1, 1)])
+('ring', 'Finite Field of size 2', (1, 1)) (Finite Field of size 2, [(1, 1, 0), (1, 0, 1), (0, 1, 1)])
+('ring', 'Finite Field of size 2', (2, 2)) (Finite Field of size 2, [(0, 0, 0), (0, 0, 0), (0, 0, 0)])
+('ring', 'Rational Field', (1, 3)) (Symbolic Ring, [(1, -1/2, 0), (-1/2, 1, -1/2*sqrt(3)), (0, -1/2*sqrt(3), 1)])
+('ring', 'Rational Field', (4, 5)) (Symbolic Ring, [(1, -2/3, 0), (-2/3, 1, -1/3*sqrt(5)), (0, -1/3*sqrt(5), 1)])
+('ring', 'Rational Field', (1, 1)) (Symbolic Ring, [(1, -1/2*sqrt(2), 0), (-1/2*sqrt(2), 1, -1/2*sqrt(2)), (0, -1/2*sqrt(2), 1)])
+('ring', 'Rational Field', (2, 2)) (Symbolic Ring, [(1, -1/2*sqrt(2), 0), (-1/2*sqrt(2), 1, -1/2*sqrt(2)), (0, -1/2*sqrt(2), 1)])
+field [[1000000000, -414213562, 0], [-414213562, 1000000000, -910179721], [0, -910179721, 1000000000]]
+field, no square (Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?, [(a, -a, 0), (-a, 2*a, -a), (0, -a, a)])
+trace [3, 4, 9]
+subclass (Integer Ring, [(10, -10, 0), (-10, 30, -20), (0, -20, 20)])
+trees [16807, 2000, 100352, 9, 0, 1, 3]
+no vertex 0
+weighted trees 31
+rational trees 13/3
+digraph trees [2, 1, 1, 2]
+digraph root ValueError
+('input', 0) (Graph on 4 vertices, [1, 2, 3, 4], [(1, 2, None), (3, 4, None)], False, False, False)
+('input', 1) (Graph on 2 vertices, [1, 2], [(1, 2, None)], False, False, False)
+('input', 2) (Looped graph on 3 vertices, [0, 1, 2], [(0, 2, None), (1, 1, None)], True, False, False)
+('input', 3) (Digraph on 3 vertices, [0, 1, 2], [(0, 1, None), (0, 2, None), (1, 2, None)], False, False, False)
+('input', 4) (Graph on 2 vertices, [0, 1], [(0, 1, 'x')], False, False, False)
+('input', 5) (Multi-graph on 2 vertices, [0, 1], [(0, 1, None), (0, 1, None)], False, True, False)
+('input', 6) (Multi-graph on 2 vertices, [0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, True, False)
+('input', 7) (Graph on 3 vertices, [0, 1, 2], [(0, 1, None)], False, False, False)
+('input', 8) (Digraph on 2 vertices, [0, 1], [(0, 1, None)], False, False, False)
+('input', 9) ValueError
+('input', 10) ValueError
+('input', 11) ValueError
+('input', 12) TypeError
+('input', 13) (Graph on 3 vertices, [0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
+('input', 14) (Graph on 0 vertices, [], [], False, False, False)
+('input', 15) IndexError
+('input', 16) (Digraph on 2 vertices, [0, 1], [(0, 1, 2), (1, 0, 1)], False, False, True)

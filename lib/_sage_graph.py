@@ -3,6 +3,7 @@ DiGraph({0: {1: 2}}), graphs.CycleGraph(5), ...; vertices, edges with
 labels, degrees, adjacency and Laplacian matrices, distances, connected
 components, printed as Sage prints them."""
 import math
+from fractions import Fraction
 
 
 def _sa():
@@ -69,7 +70,7 @@ def _sq_shape(n):
     _shape(n, n)
 
 
-# (laplacian_matrix's default_weight when the caller gave none, distinct from an explicit None)
+
 _NO_DEFAULT_WEIGHT = object()
 
 
@@ -194,6 +195,853 @@ class _Order:
         return [self.vertex[k] for k in sorted(self.vertex)]
 
 
+# rewritten from public sources: Sage 10.10 reference manual (Graph Theory: Graph, DiGraph, kirchhoff_matrix, number_of_spanning_trees) and its printed answers; F. R. K. Chung, Spectral Graph Theory, ch. 1, sections 1.2 and 1.4; P. De Leenheer, An elementary proof of a matrix tree theorem for directed graphs, arXiv:1904.12221, Theorems 1 and 3
+# Plain functions for graph input, Laplacian matrices and counting spanning
+# trees. A graph is given by its vertices in order and its edges (u, v, w), an
+# undirected edge once. tick, if given, is called at least once every 65536
+# steps and may raise.
+
+_TICK_STEPS = 65536
+_TRIAL_LIMIT = 65536
+
+
+class _Clock:
+    """Calls ``tick`` at least once every 65536 counted steps."""
+
+    __slots__ = ("tick", "left")
+
+    def __init__(self, tick):
+        self.tick = tick
+        self.left = _TICK_STEPS
+
+    def __call__(self, steps=1):
+        self.left -= steps
+        if self.left <= 0:
+            self.left = _TICK_STEPS
+            if self.tick is not None:
+                self.tick()
+
+
+# ---------------------------------------------------------------- input
+
+def _has_iter(x):
+    # looks at the type only: nothing is started, nothing consumed
+    return getattr(type(x), "__iter__", None) is not None
+
+
+def _is_neighbours(x):
+    """Whether x, no list, is taken as the neighbours of a vertex."""
+    return (isinstance(x, (tuple, set, frozenset, range))
+            or hasattr(type(x), "__next__"))
+
+
+def _kind_of(data, directed, is_matrix, is_graph, is_networkx, is_igraph,
+             is_integer=None, is_vector=None, is_rule=callable):
+    """Name of the form in which ``data`` describes a graph.
+
+    The result is a value of ``format=``, or 'empty' for None, or 'graph' for
+    a graph of our own.  Anything unknown raises ValueError.  ``is_integer``
+    recognises integers that are not Python ints, ``is_vector`` lists that
+    are vectors, which are no lists here, and ``is_rule`` what counts as a
+    function.  A dictionary goes by its first value: a dict, or neighbours in
+    a list, tuple, set, frozenset, range or iterator, which stays unread.
+    """
+    if data is None:
+        return "empty"
+    if isinstance(data, str):
+        if directed:
+            return "dig6"
+        if data.startswith((":", ">>sparse6<<")):
+            return "sparse6"
+        return "graph6"
+    if is_matrix(data):
+        square = data.nrows() == data.ncols()
+        if square and (directed or data.is_symmetric()):
+            return "adjacency_matrix"
+        return "incidence_matrix"
+    if is_graph(data):
+        return "graph"
+
+    def is_list(x):
+        return isinstance(x, list) and not (is_vector is not None and is_vector(x))
+    if is_list(data):
+        if len(data) >= 2 and is_rule(data[1]):
+            return "rule"
+        if (len(data) == 2 and is_list(data[0]) and is_list(data[1])
+                and (not data[1] or _has_iter(data[1][0])
+                     and not (is_vector is not None and is_vector(data[1][0])))):
+            return "vertices_and_edges"
+        return "list_of_edges"
+    if isinstance(data, dict):
+        if not data:
+            return "dict_of_lists"
+        first = next(iter(data.values()))
+        if isinstance(first, dict):
+            return "dict_of_dicts"
+        if directed or is_list(first) or _is_neighbours(first):
+            return "dict_of_lists"
+    elif is_networkx(data):
+        return "NX"
+    elif is_igraph(data):
+        return "igraph"
+    elif isinstance(data, int) or (is_integer is not None and is_integer(data)):
+        return "int"
+    raise ValueError("This input cannot be turned into a graph")
+
+
+# ------------------------------------------------------------ Laplacian
+
+def _positions(order):
+    index = {v: i for i, v in enumerate(order)}
+    if len(index) != len(order):
+        raise ValueError(
+            "parameter 'vertices' must be a permutation of the vertices")
+    return index
+
+
+def _position(index, v):
+    try:
+        return index[v]
+    except KeyError:
+        raise ValueError(
+            "parameter 'vertices' must be a permutation of the vertices"
+        ) from None
+
+
+def _laplacian_entries(order, edges, directed, indegree=True, signless=False,
+                       tick=None):
+    """D and D - M, or D + M if ``signless``.
+
+    Returns the list D[0..n-1] and a dict {(i, j): value} without zeros.  A
+    loop counts once in M and once in D.  The weights may lie in any ring;
+    a vertex without edges gets the Python integer 0.
+    """
+    index = _positions(order)
+    clock = _Clock(tick)
+    diagonal = [0] * len(order)
+    adjacency = {}
+
+    def add(i, j, w):
+        adjacency[i, j] = adjacency[i, j] + w if (i, j) in adjacency else w
+        k = j if directed and indegree else i
+        diagonal[k] = diagonal[k] + w
+
+    for u, v, w in edges:
+        clock()
+        i, j = _position(index, u), _position(index, v)
+        add(i, j, w)
+        if not directed and i != j:
+            add(j, i, w)
+
+    entries = {}
+    for i, d in enumerate(diagonal):
+        clock()
+        if (i, i) in adjacency:
+            m = adjacency[i, i]
+            d = d + m if signless else d - m
+        if not d == 0:
+            entries[i, i] = d
+    for (i, j), m in adjacency.items():
+        clock()
+        if i != j and not m == 0:
+            entries[i, j] = m if signless else -m
+    return diagonal, entries
+
+
+def _square_part(n, clock):
+    """(s, r) with n = s^2 r, for n >= 1.
+
+    Primes up to 65536 are divided out; what remains is split only if it is a
+    square itself.  So r is square-free if n has at most one larger prime
+    factor or n < 2^48; n = s^2 r holds always.
+    """
+    s = r = 1
+    p = 2
+    while p <= _TRIAL_LIMIT and p * p <= n:
+        clock()
+        e = 0
+        while n % p == 0:
+            n //= p
+            e += 1
+        if e:
+            s *= p ** (e // 2)
+            if e & 1:
+                r *= p
+        p += 1 if p == 2 else 2
+    t = math.isqrt(n)
+    if t * t == n:
+        return s * t, r
+    return s, r * n
+
+
+def _inverse_root(d, clock):
+    """(c, p) with 1/sqrt(d) = c*sqrt(p), square factors taken out of p."""
+    a, x = _square_part(abs(d.numerator), clock)
+    b, y = _square_part(d.denominator, clock)
+    if d < 0:
+        x = -x
+    return Fraction(a, b) / d, Fraction(x, y)
+
+
+def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
+    """S (D -+ M) S from the result of _laplacian_entries.
+
+    S[i] is 1/sqrt(D[i]), and 1 where D[i] is 0.  All numbers must be exact:
+    ints and Fractions.
+
+    Without ``bits``: returns ({(i, j): (c, p, q)}, rational).  The entry is
+    c*sqrt(p)*sqrt(q) with principal roots, p > q, a radicand 1 last, and
+    p = q = 1 for a rational entry.  ``rational`` says whether every nonzero
+    D[i] is the square of a rational number.
+
+    With ``bits``: returns {(i, j): Fraction}, each the true value rounded
+    once, to nearest with ties to even, to ``bits`` binary digits; the last
+    digit is not below 2^lowest if ``lowest`` is given (-1074 for doubles).
+    """
+    clock = _Clock(tick)
+    diagonal = [Fraction(*_ratio(d)) for d in diagonal]
+    result = {}
+    if bits is not None:
+        for d in diagonal:
+            clock()
+            if d < 0:
+                raise NotImplementedError(
+                    "normalized Laplacian over the reals: a vertex has "
+                    "negative degree")
+        for (i, j), m in entries.items():
+            clock()
+            m = Fraction(*_ratio(m))
+            x, y = diagonal[i] or 1, diagonal[j] or 1
+            value = _round_root(m * m / (x * y), bits, lowest)
+            result[i, j] = -value if m < 0 else value
+        return result
+
+    roots = {}
+    rational = True
+    for d in diagonal:
+        clock()
+        if d not in roots:
+            roots[d] = _inverse_root(d, clock) if d else (Fraction(1),) * 2
+            rational = rational and roots[d][1] == 1
+    for (i, j), m in entries.items():
+        clock()
+        (a, p), (b, q) = roots[diagonal[i]], roots[diagonal[j]]
+        c = a * b * Fraction(*_ratio(m))
+        if p == q:
+            c, p, q = c * p, Fraction(1), Fraction(1)
+        elif p == 1 or (q != 1 and p < q):
+            p, q = q, p
+        result[i, j] = (c, p, q)
+    return result, rational
+
+
+def _round_root(square, bits, lowest):
+    """sqrt(square) >= 0 rounded once to ``bits`` binary digits."""
+    a, b = square.numerator, square.denominator
+    if a == 0:
+        return Fraction(0)
+    # r = floor(2^s sqrt(a/b)) gets at least bits + 2 digits
+    s = bits + 3 - (a.bit_length() - b.bit_length()) // 2
+    if s >= 0:
+        a <<= 2 * s
+    else:
+        b <<= -2 * s
+    r = math.isqrt(a // b)
+    exact = r * r * b == a
+    drop = r.bit_length() - bits
+    if lowest is not None:
+        drop = max(drop, lowest + s)
+    # drop >= 2: the result is k * 2^(drop - s)
+    k, rest = r >> drop, r & ((1 << drop) - 1)
+    half = 1 << (drop - 1)
+    if rest > half or (rest == half and (not exact or k & 1)):
+        k += 1
+    e = drop - s
+    return Fraction(k << e) if e >= 0 else Fraction(k, 1 << -e)
+
+
+def _storage(n, m, directed):
+    """'sparse' or 'dense' for an unweighted matrix; ``m``
+    counts all edges, also loops and parallel ones."""
+    if n > 256 and (20 if directed else 40) * m <= n * (n - 1):
+        return "sparse"
+    return "dense"
+
+
+# -------------------------------------------------------- spanning trees
+
+def _ratio(x):
+    """Numerator and positive denominator of an integer, fraction or float."""
+    if isinstance(x, int):
+        return int(x), 1
+    f = getattr(x, "as_integer_ratio", None)
+    if f is None:
+        raise TypeError("%r is not an integer or a fraction" % (x,))
+    try:
+        a, b = f()
+    except (OverflowError, ValueError):
+        raise ValueError("a weight must be finite, got %r" % (x,)) from None
+    return int(a), int(b)
+
+
+def _product(factors, clock):
+    """Product by halves, so that large numbers meet large numbers."""
+    factors = list(factors) or [1]
+    while len(factors) > 1:
+        clock(len(factors))
+        odd = factors[-1:] if len(factors) & 1 else []
+        factors = [x * y for x, y in zip(factors[::2], factors[1::2])] + odd
+    return factors[0]
+
+
+def _tree_matrix(order, edges, directed, root=None, tick=None):
+    """The matrix whose determinant counts spanning trees.
+
+    Returns None if there is no spanning tree (also for no vertices), else
+    (size, entries, bound, divisor): the number of trees, or the sum of the
+    products of their weights, is det / divisor, where det is the determinant
+    of the size x size integer matrix ``entries``, a dict {(i, j): int}
+    without zeros, and abs(det) <= bound.
+
+    Digraph: out-trees from ``root``, which must be in ``order``.  Graph:
+    ``root`` is not looked at.  Weights are integers, fractions or finite
+    floats, taken exactly.  Sage's absolute value for digraphs is left to the
+    caller.
+
+    Why: with D the in-degrees, L = D - M without the row and column of the
+    root has this determinant (De Leenheer, Theorem 3, stated for positive
+    weights; both sides are polynomials in the weights, so it holds for all).
+    Column v is multiplied by a common denominator of the weights into v.  A
+    tree has exactly one edge into every other vertex, so the product over v
+    of the sums of abs(w) into v bounds the determinant.  An undirected edge
+    is two arcs, and there any root will do.
+    """
+    index = _positions(order)
+    n = len(order)
+    clock = _Clock(tick)
+    into = [{} for _ in range(n)]       # into[v][u]: scaled weight u to v
+    common = [1] * n
+    arcs = []
+    for u, v, w in edges:
+        clock()
+        i, j = _position(index, u), _position(index, v)
+        a, b = _ratio(w)
+        if i == j:
+            continue
+        arcs.append((i, j, a, b))
+        common[j] = math.lcm(common[j], b)
+        if not directed:
+            arcs.append((j, i, a, b))
+            common[i] = math.lcm(common[i], b)
+    if n == 0:
+        return None
+    if directed:
+        try:
+            r = index[root]
+        except (KeyError, TypeError):
+            raise ValueError("vertex (%s) not in the graph" % (root,)) from None
+
+    size = [0] * n                      # sum of abs(w) into v, scaled
+    after = [[] for _ in range(n)]
+    for i, j, a, b in arcs:
+        clock()
+        a *= common[j] // b
+        into[j][i] = into[j].get(i, 0) + a
+        size[j] += abs(a)
+        after[i].append(j)
+    if not directed:
+        # the deleted vertex saves the largest factor of the bound
+        r = max(range(n), key=size.__getitem__)
+
+    seen = [False] * n
+    seen[r] = True
+    reached = 1
+    todo = [r]
+    while todo:
+        for j in after[todo.pop()]:
+            clock()
+            if not seen[j]:
+                seen[j] = True
+                reached += 1
+                todo.append(j)
+        clock()
+    if reached < n:
+        return None
+
+    entries = {}
+    for j in range(n):
+        clock()
+        if j == r:
+            continue
+        column = j - (j > r)
+        total = 0
+        for i, a in into[j].items():
+            clock()
+            total += a
+            if a and i != r:
+                entries[i - (i > r), column] = -a
+        if total:
+            entries[column, column] = total
+    others = [j for j in range(n) if j != r]
+    bound = _product((size[j] for j in others), clock)
+    divisor = _product((common[j] for j in others), clock)
+    return n - 1, entries, bound, divisor
+
+
+def _is_matrix(x):
+    # (a space of matrices has rows and columns too, but no determinant)
+    return all(hasattr(x, name) for name in ("nrows", "ncols", "determinant"))
+
+
+def _is_from(package):
+    """A function: whether x is an object of that package's graph classes."""
+    def test(x):
+        return any(c.__module__.partition(".")[0] == package and c.__name__.endswith("Graph") for c in type(x).__mro__)
+    return test
+
+
+_is_networkx, _is_igraph = _is_from("networkx"), _is_from("igraph")
+
+
+def _real_bits(R):
+    """(binary digits, exponent of the last one possible or None) of the ring
+    R of floating-point real numbers; None for any other ring."""
+    sa = _sa()
+    if R is sa.RDF:
+        return 53, -1074
+    try:
+        bits = int(R.precision())
+        return (bits, None) if R == sa.RealField(bits) else None
+    except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError):
+        return None
+
+
+def _kind(x):
+    """The name of x's class; polynomials have several."""
+    name = type(x).__name__
+    return next((kind for kind in ("Polynomial", "MPolynomial") if name.startswith(kind)), name)
+
+
+def _is_vector(x):
+    return hasattr(x, "dot_product") and hasattr(x, "base_ring")
+
+
+def _is_rule(x):
+    """Whether x counts as a function. In Sage most vectors do, though they
+    can't be called with two vertices; not those over ZZ, QQ, RDF, CDF and
+    the integers modulo a small number."""
+    if not _is_vector(x):
+        return callable(x)
+    sa, R = _sa(), x.base_ring()
+    if any(R is getattr(sa, name, _NO_DEFAULT_WEIGHT) for name in ("ZZ", "QQ", "RDF", "CDF")):
+        return False
+    n = _characteristic(R)
+    return not (0 < n < 2 ** 31 - 1 and R.order() == n)
+
+
+def _characteristic(R):
+    # (a ring that doesn't say has none: symbolic numbers)
+    ask = getattr(R, "characteristic", None)
+    return ask() if ask is not None else 0
+
+
+def _exact(x):
+    """An element of ZZ, QQ or a ring of real numbers as an int or Fraction;
+    a ValueError for NaN and the infinities."""
+    sa = _sa()
+    if isinstance(x, (int, type(sa.Integer(0)))):
+        return int(x)
+    if sa.parent(x) is sa.QQ:
+        return Fraction(int(x.numerator()), int(x.denominator()))
+    exact = getattr(x, "exact_rational", None)
+    if exact is not None and not hasattr(x, "as_integer_ratio"):
+        if x.is_NaN() or x.is_infinity():
+            raise ValueError("a weight must be finite, got %r" % (x,))
+        return _exact(exact())
+    return Fraction(*_ratio(x))
+
+
+def _rational(x):
+    """An int or Fraction as an element of QQ."""
+    return _sa().QQ(x.numerator) / x.denominator
+
+
+def _into_real(R, x, bits):
+    """An int or Fraction rounded once into R, whose _real_bits are given."""
+    size = _round_root(Fraction(x) ** 2, *bits)
+    if R is _sa().RDF:
+        try:
+            size = float(size)
+        except OverflowError:
+            size = math.inf
+        return R(-size if x < 0 else size)
+    # (both exact: at most that many digits, and a power of 2)
+    return R(-size.numerator if x < 0 else size.numerator) / R(size.denominator)
+
+
+def _weighted_edges(graph, order, weighted, base_ring=None, **given):
+    """(ring, number of rows, whether they are arcs, [(i, j, weight)]), i and
+    j being places in order: an undirected edge once, parallel edges together.
+    An unweighted edge counts 1.
+
+    The numbers are those of the graph's own adjacency_matrix() or
+    weighted_adjacency_matrix(), to which the keywords given go. If a
+    subclass has another one, all that its matrix says is taken."""
+    name = "weighted_adjacency_matrix" if weighted else "adjacency_matrix"
+    method = getattr(graph, name)
+    ours = getattr(method, "__func__", None) is getattr(GenericGraph, name)
+    index, weights = {v: i for i, v in enumerate(order)}, None
+    if weighted or not ours:
+        try:
+            weights = method(vertices=order, **given)
+        except TypeError:
+            raise TypeError("the edge labels are not weights with a common parent") from None
+    ring = base_ring if base_ring is not None else _sa().ZZ if weights is None else weights.base_ring()
+    n, arcs = len(order), graph._directed
+    if ours:
+        places = ((i, index[v], labels) for i, u in enumerate(order) for v, labels in graph._adj[u].items())
+        edges = [(i, j, len(labels) if weights is None else weights[i, j]) for i, j, labels in places if arcs or i <= j]
+    else:
+        n, arcs = weights.nrows(), True
+        edges = [(i, j, weights[i, j]) for i in range(n) for j in range(n) if weights[i, j]]
+    if base_ring is not None:
+        edges = [(i, j, base_ring(w)) for i, j, w in edges]
+    return ring, n, arcs, edges
+
+
+def _filled(ring, n, entries):
+    """The n x n matrix over ring with the entries {(i, j): value}."""
+    _sq_shape(n)
+    rows = [[0] * n for _ in range(n)]
+    for (i, j), x in entries.items():
+        rows[i][j] = x
+    return _sa().matrix(ring, rows)
+
+
+def _is_prime(n):
+    # (trial division as far as it is quick)
+    if n < 2 ** 32:
+        return n > 1 and all(n % p for p in range(2, math.isqrt(n) + 1))
+    return bool(_sa().is_prime(n))
+
+
+def _residue_root(d, n):
+    """The least r >= 0 with r^2 = d modulo n, or None: for a prime n by the
+    method of Tonelli and Shanks, else by trying."""
+    d %= n
+    if not _is_prime(n):
+        if n > 10 ** 6:
+            raise NotImplementedError("square roots modulo %d, which is no prime" % n)
+        return next((r for r in range(n // 2 + 1) if (r * r - d) % n == 0), None)
+    if d == 0 or n == 2:
+        return d
+    if pow(d, (n - 1) // 2, n) != 1:
+        return None
+    odd, twos = n - 1, 0
+    while odd % 2 == 0:
+        odd, twos = odd // 2, twos + 1
+    z = next(z for z in range(2, n) if pow(z, (n - 1) // 2, n) != 1) if twos > 1 else n - 1
+    c, r, t = pow(z, odd, n), pow(d, (odd + 1) // 2, n), pow(d, odd, n)
+    # (always r^2 = d t, and the order of t is a power of 2, less each time)
+    while t != 1:
+        k, power = 0, t
+        while power != 1:
+            k, power = k + 1, power * power % n
+        b = pow(c, 1 << (twos - k - 1), n)
+        twos, c = k, b * b % n
+        r, t = r * b % n, t * c % n
+    return min(r, n - r)
+
+
+def _field_root(field, d):
+    """The square root of d in a finite field that is not a prime field: of
+    the two, the one that is a lower power of the generator."""
+    q = int(field.order())
+    if q % 2 == 0:
+        return d ** (q // 2)
+    if not d ** ((q - 1) // 2) == 1:
+        raise ValueError("%s must be a perfect square" % (d,))
+    if q < 65536:
+        a, r = field.gen(), field(1)
+        for _ in range((q - 1) // 2):
+            if r * r == d:
+                return r
+            r = r * a
+    return d.sqrt()
+
+
+def _number_root(field, d):
+    """The square root of d in a number field, or None if there is none. Of
+    the two: in a field embedded in the real numbers the positive one; in a
+    quadratic field the one that is positive (without an embedding: if the
+    generator is the larger root), or has a positive real part; else the one
+    with a positive first coefficient."""
+    values, f = [_exact(x) for x in d.list()], field.defining_polynomial()
+    degree = f.degree()
+    values += [0] * (degree - len(values))
+    if not any(values[1:]):
+        r = _rational_root(values[0])
+        if r is not None:
+            return field(_rational(r))
+        if degree % 2:
+            return None
+    t = field.gen()
+    try:
+        place = float(t) if field.gen_embedding() is not None else None
+    except (TypeError, ValueError):
+        place = None  # (not real)
+    if degree != 2:
+        square, r = d.is_square(root=True)
+        if not square:
+            return None
+        if place is None:
+            less = next(x for x in reversed([_exact(x) for x in r.list()]) if x) < 0
+        else:
+            less = float(r) < 0
+        return -r if less else r
+    # t = s - h, where s^2 = e and h is rational; d = u + v s
+    h = Fraction(_exact(f[1])) / (2 * _exact(f[2]))
+    e = h * h - Fraction(_exact(f[0])) / _exact(f[2])
+    u, v = values[0] - h * values[1], values[1]
+    sign = -1 if e > 0 and place is not None and place < -h else 1
+    # (a + b s)^2 = u + v s: a^2 + e b^2 = u and 2 a b = v, so a^2 is (u + n) / 2 or (u - n) / 2, n^2 = u^2 - e v^2
+    a = 0
+    if not v:
+        b = _rational_root(u / e)
+    else:
+        n = _rational_root(u * u - e * v * v)
+        a = None if n is None else _rational_root(Fraction(u + n) / 2) or _rational_root(Fraction(u - n) / 2)
+        b = Fraction(v) / (2 * a) if a else None
+    if b is None:
+        return None
+    if sign * b < 0 and (not a or e > 0 and e * b * b > a * a):
+        a, b = -a, -b
+    return field(_rational(Fraction(a + b * h))) + field(_rational(b)) * t
+
+
+def _rational_root(x):
+    """The square root of an int or Fraction, if it is one and rational."""
+    if x < 0:
+        return None
+    a, b = math.isqrt(x.numerator), math.isqrt(x.denominator)
+    return Fraction(a, b) if a * a == x.numerator and b * b == x.denominator else None
+
+
+def _polynomial_root(ring, d):
+    """The square root of a polynomial in one variable, from its first
+    coefficient on, whose root is taken in the ring of the coefficients; or
+    None."""
+    c = d.list()
+    base, n = ring.base_ring(), len(c) - 1
+    if n % 2:
+        return None
+    if n and (_real_bits(base) or _complex_bits(base)):
+        raise NotImplementedError("square roots of polynomials over %s" % (base,))
+    first = _ring_root(base, c[n])
+    if first is None:
+        return None
+    if n and _characteristic(ring) == 2:
+        raise NotImplementedError("square roots of polynomials over %s" % (base,))
+    m = n // 2
+    r = [0] * m + [first]
+    for k in range(m - 1, -1, -1):
+        r[k] = (c[m + k] - sum((r[i] * r[m + k - i] for i in range(k + 1, m)), 0)) / (2 * first)
+    for k in range(m):
+        if not c[k] - sum((r[i] * r[k - i] for i in range(k + 1)), 0) == 0:
+            return None
+    return ring(r)
+
+
+def _ring_root(ring, d):
+    """The square root of d in an exact ring that is no field of algebraic
+    numbers (or in its field of fractions), or None if there is none."""
+    sa, kind = _sa(), _kind(d)
+    if ring is sa.ZZ or ring is sa.QQ:
+        r = _rational_root(_exact(d))
+        return None if r is None else _rational(r)
+    if _characteristic(ring) and kind not in ("Polynomial", "MPolynomial"):
+        n = int(_characteristic(ring))
+        if ring.order() != n:
+            return _field_root(ring, d)
+        r = _residue_root(int(d), n)
+        return None if r is None else ring(r)
+    if kind == "NumberFieldElement":
+        return _number_root(ring, d)
+    if kind == "Polynomial":
+        return _polynomial_root(ring, d)
+    if kind == "MPolynomial":
+        if d.degree() <= 0:
+            r = _ring_root(ring.base_ring(), d.constant_coefficient())
+            return None if r is None else ring(r)
+        if d.degree() % 2:
+            return None
+        square, r = d.is_square(root=True)
+        return r if square else None
+    if _is_fraction(d):
+        a, b = d.numerator(), d.denominator()
+        r = _ring_root(a.parent(), a * b)
+        return None if r is None else ring(r) / ring(b)
+    bits = _real_bits(ring)
+    if bits is not None:
+        return None if d < 0 else _into_real(ring, _round_root(Fraction(_exact(d)), *bits), bits)
+    if ring is getattr(sa, "AA", None) and d < 0:
+        return None
+    if ring in (sa.SR, getattr(sa, "AA", None), getattr(sa, "QQbar", None)) or _complex_bits(ring):
+        return d.sqrt()
+    raise NotImplementedError("square roots in %s" % (ring,))
+
+
+def _is_fraction(x):
+    """Whether x is a quotient of polynomials."""
+    try:
+        return _kind(x.denominator()) in ("Polynomial", "MPolynomial")
+    except (AttributeError, TypeError, ValueError, NotImplementedError):
+        return False
+
+
+def _constant(x):
+    """The rational number that x is, if it is one in ZZ, QQ, a number field
+    or among polynomials or their fractions; else None."""
+    kind = _kind(x)
+    if kind == "Expression":
+        return None
+    if kind in ("Polynomial", "MPolynomial"):
+        return None if x.degree() > 0 else _constant(x.constant_coefficient())
+    if kind == "NumberFieldElement":
+        return None if any(x.list()[1:]) else _exact(x.list()[0])
+    if isinstance(x, (int, Fraction, type(_sa().Integer(0)))) or _sa().parent(x) is _sa().QQ:
+        return x if isinstance(x, Fraction) else _exact(x)
+    if _is_fraction(x):
+        a, b = _constant(x.numerator()), _constant(x.denominator())
+        return None if a is None or b is None else Fraction(a) / b
+    return None
+
+
+def _symbolic(diagonal, entries):
+    """The entries of the normalized Laplacian matrix as symbolic numbers."""
+    SR = _sa().SR
+    constants = [_constant(d) for d in diagonal], {at: _constant(x) for at, x in entries.items()}
+    if None not in constants[0] and None not in constants[1].values():
+        out = {}
+        for at, (c, p, q) in _normalized_entries(*constants)[0].items():
+            out[at] = SR(_rational(c))
+            for r in (p, q):
+                if r != 1:
+                    out[at] = out[at] * SR(_rational(r)).sqrt()
+        return out
+    degrees = [None if d == 0 else SR(d) for d in diagonal]
+    roots = [SR(1) if d is None else d.sqrt() for d in degrees]
+    out = {}
+    for (i, j), x in entries.items():
+        x = SR(x)
+        if i != j:
+            x = x / (roots[i] * roots[j])
+        elif degrees[i] is not None:
+            x = x / degrees[i]
+        out[i, j] = x
+    return out
+
+
+def _divided(ring, roots, entries, degrees=None):
+    """The entries over ring, x at (i, j) divided by the roots i and j, or if
+    the degrees are given and these two are the same, by that."""
+    out = {}
+    for (i, j), x in entries.items():
+        same = degrees is not None and degrees[i] == degrees[j] and not degrees[i] == 0
+        out[i, j] = ring(x) / (ring(degrees[i]) if same else ring(roots[i]) * ring(roots[j]))
+    return out
+
+
+def _complex_bits(R):
+    """The binary digits of a field of floating-point complex numbers, else None."""
+    sa = _sa()
+    if R is getattr(sa, "CDF", _NO_DEFAULT_WEIGHT):
+        return 53
+    try:
+        bits = int(R.precision())
+        return bits if R == sa.ComplexField(bits) else None
+    except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError):
+        return None
+
+
+def _normalized_residues(ring, diagonal, entries):
+    """_normalized() over the integers modulo n. One number that is no square
+    has a root in a field with n^2 elements, if n is a prime."""
+    n = int(_characteristic(ring))
+    degrees, roots, others = [int(d) % n for d in diagonal], [], set()
+    for d in degrees:
+        r = _residue_root(d, n) if d else 1
+        if r is None:
+            if math.gcd(d, n) > 1:
+                raise ArithmeticError("%d has no inverse modulo %d" % (d, n))
+            others.add(d)
+        elif math.gcd(r, n) > 1:
+            raise ZeroDivisionError("%d has no inverse modulo %d" % (r, n))
+        roots.append(r)
+    if not others:
+        return ring, _divided(ring, roots, entries)
+    if len(others) > 1:
+        raise TypeError("the square roots of %s modulo %d are in no common ring" % (sorted(others), n))
+    d, = others
+    if not _is_prime(n):
+        raise NotImplementedError("%d has no square root modulo %d" % (d, n))
+    try:
+        x = _sa().PolynomialRing(ring, "x").gen()
+        field = _sa().GF(n * n, "sqrt%d" % d, modulus=x * x - d)
+        entries = {at: int(x) for at, x in entries.items()}
+        return field, _divided(field, [field.gen() if r is None else r for r in roots], entries)
+    except (TypeError, ValueError, AttributeError) as e:
+        raise NotImplementedError("the square root of %d modulo %d: no field for it (%s)" % (d, n, e)) from None
+
+
+def _normalized(ring, bits, diagonal, entries):
+    """(ring, entries) of the normalized Laplacian matrix, from the result of
+    _laplacian_entries; the ring is the one in which the square roots are."""
+    sa = _sa()
+    some = next((d for d in diagonal if not d == 0), None)
+    if bits is not None:
+        entries = _normalized_entries(diagonal, entries, *bits)
+        return ring, {at: _into_real(ring, x, bits) for at, x in entries.items()}
+    if some is None:
+        return ring, entries
+    if ring is sa.ZZ or ring is sa.QQ:
+        out, rational = _normalized_entries(diagonal, entries)
+        if rational:
+            return sa.QQ, {at: _rational(c) for at, (c, _, _) in out.items()}
+        return sa.SR, _symbolic(diagonal, entries)
+    if ring is sa.SR:
+        return ring, _symbolic(diagonal, entries)
+    kind, n = _kind(some), _characteristic(ring)
+    polynomials = kind in ("Polynomial", "MPolynomial")
+    if n and not polynomials and ring.order() == n:
+        return _normalized_residues(ring, diagonal, entries)
+    digits = _complex_bits(ring)
+    if digits is not None:
+        # (with more digits, and rounded at the end)
+        more = sa.ComplexField(2 * digits + 64)
+        degrees = [more(d) for d in diagonal]
+        roots = [more(1) if d == 0 else d.sqrt() for d in degrees]
+        return ring, {at: ring(x) for at, x in _divided(more, roots, entries, degrees).items()}
+    try:
+        if n or polynomials or _is_fraction(some) or kind == "NumberFieldElement":
+            roots = [ring(1) if d == 0 else _ring_root(ring, d) for d in diagonal]
+            if any(r is None for r in roots):
+                if n:
+                    raise TypeError("no symbolic square roots over %s" % (ring,))
+                if kind == "NumberFieldElement" and ring.gen_embedding() is None:
+                    raise ValueError("a vertex has a degree that is not a square in %s" % (ring,))
+                return sa.SR, _symbolic(diagonal, entries)
+            if kind == "Polynomial" or kind == "MPolynomial" and any(r.degree() > 0 for r in roots):
+                ring = ring.fraction_field()
+            return ring, _divided(ring, roots, entries)
+        if ring is sa.AA and any(d < 0 for d in diagonal):
+            ring = sa.QQbar
+        scale = [ring(1) if d == 0 else 1 / ring(d).sqrt() for d in diagonal]
+        return ring, {(i, j): scale[i] * ring(x) * scale[j] for (i, j), x in entries.items()}
+    except AttributeError as e:
+        raise NotImplementedError("the normalized Laplacian matrix over %s (%s)" % (ring, e)) from None
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -271,79 +1119,123 @@ class GenericGraph:
                 u, v = [x[0] if type(x) is list else x for x in (u, v)]
             yield (u, v, label)
 
+    def _format_of(self, data):
+        """The name of the form in which data describes a graph: one of
+        format='s, or 'graph' for a graph. A ValueError for anything else.
+
+        EXAMPLES::
+
+            sage: Graph([[1, 2], [3, 4]]).edges(sort=True, labels=False)
+            [(1, 2), (3, 4)]
+            sage: Graph([[1, 2], [(1, 2)]]).edges(sort=True, labels=False)
+            [(1, 2)]
+            sage: Graph(5.0)
+            Traceback (most recent call last):
+            ...
+            ValueError: This input cannot be turned into a graph
+        """
+        integer = type(_sa().Integer(0))
+        if type(data).__module__.partition(".")[0] == "numpy" and not isinstance(data, (str, list, dict)):
+            raise ValueError("This input cannot be turned into a graph")  # (its integers too, though they may be ints)
+        return _kind_of(data, self._directed, _is_matrix, lambda x: isinstance(x, GenericGraph), _is_networkx, _is_igraph,
+                        lambda x: isinstance(x, integer), _is_vector, _is_rule)
+
     def _fill(self, data, format, loops, multiedges, weighted, name, empty_to_none, immutable=False):
-        """The constructor's data, by its format (found from the data itself when none is given): the format."""
-        if format is not None and (format not in _FORMATS or format in (_GRAPH_ONLY if self._directed else _DIGRAPH_ONLY)):
-            raise ValueError("Unknown input format '%s'" % (format,))
-        given = format is not None
-        in_turn = immutable and not multiedges
-        if not given:
-            if data is None:
-                return
+        """Read data into the new graph, in the form that format names or,
+        if it is None, in the form that data has; the form's name.
+
+        EXAMPLES::
+
+            sage: Graph({0: [1, 1]}).size(), DiGraph([[0, 1, 2], lambda u, v: u > v]).size()
+            (2, 3)
+            sage: Graph(([1, 2], [(1, 2)]), format='vertices_and_edges').edges(sort=True)
+            [(1, 2, None)]
+            sage: Graph(5, format='bogus')
+            Traceback (most recent call last):
+            ...
+            ValueError: Unknown input format 'bogus'
+        """
+        # (any object may be a flag: its truth value counts)
+        loops, multiedges, weighted = [None if flag is None else bool(flag) for flag in (loops, multiedges, weighted)]
+        self._loops, self._weighted = loops, weighted
+        given = format
+        if format is None:
             format = self._format_of(data)
-        if format in ("Graph", "DiGraph"):
+        elif format not in ("NX", "igraph") and (format not in _FORMATS
+                                                 or format in (_GRAPH_ONLY if self._directed else _DIGRAPH_ONLY)):
+            raise ValueError("%s input format '%s'" % ("unknown" if self._directed else "Unknown", format))
+        # (an immutable graph's vertices and edges are added one by one, unless multiedges=True)
+        in_turn = immutable and not multiedges
+
+        def add_edges(edges):
+            self.add_edges(self._in_turn(edges) if in_turn else edges)
+        if format in ("graph", "Graph", "DiGraph"):
             if not isinstance(data, GenericGraph):
-                raise AttributeError("%r object has no attribute 'allows_loops'" % type(data).__name__)
-            if given and data._directed and not self._directed:
-                raise ValueError("cannot obtain an undirected subgraph of a directed graph")
+                raise AttributeError("format '%s' needs a graph, not %r" % (format, type(data).__name__))
+            if format == "Graph" and data._directed:
+                raise ValueError("format 'Graph' needs a graph, not a digraph")
+            if format == "DiGraph" and not data._directed and data._multiedges:
+                # (a loop is one arc here, but two for to_directed() and without a format)
+                D = DiGraph(name=data._name, weighted=data._weighted, multiedges=True, loops=data._loops, pos=data._pos,
+                            hash_labels=data._hash_labels)
+                D.add_vertices(data._vertex_order())
+                D.add_edges(arc for u, v, labels in data._listed() for label in reversed(_label_order(labels))
+                            for arc in ([(u, v, label), (v, u, label)] if u != v else [(u, v, label)]))
+                data = D
             self._from_graph(data, loops, multiedges, weighted, name)
         elif format == "int":
+            if _is_matrix(data):
+                # (compared with 0 by its first entry that isn't 0, and then no integer)
+                first = next((x for x in (data[i, j] for i in range(data.nrows()) for j in range(data.ncols())) if x), 0)
+                if first and not _negative(first):
+                    raise TypeError("a matrix is no integer")
+                data = -1 if first else 0
             self._from_int(data)
-        elif format in ("graph6", "sparse6", "dig6", "string"):
-            if not isinstance(data, str):
-                raise ValueError("if input format is %s, then the data must be a string" % format)
-            self._from_string(data, None if format == "string" else format, loops, multiedges)
+        elif format == "rule":
+            rule, vertices = data[1], data[0]
+            if _is_vector(rule):
+                def rule(*_):
+                    raise TypeError("a vector is no function of two vertices")
+            if hasattr(type(vertices), "__next__"):
+                # (it can be read only once: for the loops, if nothing says whether there are any, and what
+                # that leaves are the vertices; as in Sage there are no edges)
+                if loops is None:
+                    self._loops = any(rule(v, v) for v in vertices)
+                    if immutable and not self._directed:
+                        vertices = ()
+                self.add_vertices(vertices)
+            else:
+                self._from_rule(list(vertices), rule, immutable)
+        elif format == "vertices_and_edges":
+            for vs in ([v] for v in data[0]) if in_turn else [data[0]]:
+                self.add_vertices(vs)
+            add_edges(data[1])
+        elif format == "list_of_edges":
+            add_edges(data)
         elif format in ("dict_of_dicts", "dict_of_lists"):
             self._from_adjacency(data, format, multiedges, empty_to_none)
-        elif format.endswith("_matrix"):
-            if not (hasattr(data, "nrows") and hasattr(data, "ncols")):
-                raise AssertionError("format=%r needs a matrix" % format)
+        elif format in ("graph6", "sparse6", "dig6"):
+            if not isinstance(data, str):
+                kind = "dig6" if self._directed else "graph6"
+                raise ValueError("if input format is %s, then %s_string must be a string" % (kind, "dig6" if self._directed else "g6"))
+            self._from_string(data, given, loops, multiedges)
+        elif format in ("NX", "igraph"):
+            if format == "NX" and not _is_networkx(data):
+                raise ValueError("the second parameter must be a NetworkX (Multi)(Di)Graph")
+            raise NotImplementedError("graphs of the package %s cannot be read" % ("NetworkX" if format == "NX" else format))
+        else:
+            if format == "weighted_adjacency_matrix" and weighted is False:
+                raise ValueError("format 'weighted_adjacency_matrix' with weighted=False")
+            if not _is_matrix(data):
+                raise AssertionError("format '%s' needs a matrix" % format)
             if format == "incidence_matrix":
                 self._from_incidence(data, multiedges)
             elif format == "seidel_adjacency_matrix":
                 self._from_seidel(data)
             else:
+                # (on purpose not as in Sage: a square matrix that isn't symmetric is no Graph's, a ValueError there)
                 self._from_matrix(data, multiedges, format)
-        elif format == "rule":
-            rule = data[1]
-            self._from_rule(list(data[0]), rule, immutable)
-        elif format == "vertices_and_edges":
-            vertices, edges = data[0], data[1]
-            if in_turn:
-                for v in vertices:
-                    self.add_vertices([v])
-            else:
-                self.add_vertices(vertices)
-            self.add_edges(self._in_turn(edges) if in_turn else edges)
-        else:
-            self.add_edges(self._in_turn(data) if in_turn else data)
         return format
-
-    def _format_of(self, data):
-        """The format of data given without one."""
-        if isinstance(data, GenericGraph):
-            return "Graph"
-        if isinstance(data, int):
-            return "int"
-        if isinstance(data, str):
-            return "string"  # (graph6, sparse6 or dig6: _from_string finds which)
-        if isinstance(data, dict):
-            if isinstance(next(iter(data.values()), None), dict):
-                return "dict_of_dicts"
-            if any(isinstance(row, str) or not hasattr(row, "__iter__") for row in data.values()):
-                raise ValueError("This input cannot be turned into a graph")
-            return "dict_of_lists"
-        if hasattr(data, "nrows") and hasattr(data, "ncols"):
-            square = data.nrows() == data.ncols()
-            return "adjacency_matrix" if square and (self._directed or data.is_symmetric()) else "incidence_matrix"
-        if isinstance(data, (list, tuple)) and len(data) == 2 and callable(data[1]):
-            return "rule"
-        if isinstance(data, list):
-            # (two lists, the second one empty or starting with an edge, are vertices and edges)
-            pair = len(data) == 2 and isinstance(data[0], list) and isinstance(data[1], list) \
-                and (not data[1] or isinstance(data[1][0], (list, tuple, str)))
-            return "vertices_and_edges" if pair else "list_of_edges"
-        raise ValueError("This input cannot be turned into a graph")
 
     def _from_int(self, data):
         from operator import index
@@ -1529,101 +2421,158 @@ class GenericGraph:
         return M
 
     def laplacian_matrix(self, weighted=None, vertices=None, **kwds):
-        """D - A, the degrees on the diagonal: weighted by the edge labels for a
-        weighted graph (weighted=None: the graph's own), and for a digraph the
-        in-degrees (indegree=False: the out-degrees), as Sage's; signless=True
-        gives D + A, and normalized=True scales by D^(-1/2) on both sides.
+        """The Laplacian matrix D - M: M counts the edges from one vertex to
+        another (a loop once), and D has its row sums on the diagonal, for a
+        digraph its column sums. The rows are the sorted vertices, or the
+        vertices in the order given.
+
+        With weighted=True an edge counts by its label (None: if the graph is
+        weighted), one without a label by default_weight. Other keywords:
+
+        - indegree=False: D has the row sums of a digraph too;
+        - signless=True: D + M;
+        - normalized=True: each row and column is divided by the square root
+          of its entry in D, if that is not 0;
+        - base_ring: the ring in which M and D are formed;
+        - immutable=True: the matrix can't be changed;
+        - sparse and implementation change nothing: there is one storage.
 
         EXAMPLES::
 
-            sage: graphs.CycleGraph(4).laplacian_matrix()
-            [ 2 -1  0 -1]
+            sage: G = Graph([(0, 1, 1), (1, 2, 2), (0, 2, 3), (0, 3, 4)])
+            sage: G.laplacian_matrix()
+            [ 3 -1 -1 -1]
             [-1  2 -1  0]
-            [ 0 -1  2 -1]
-            [-1  0 -1  2]
-            sage: Graph([(0, 1, 3)], weighted=True).laplacian_matrix()
+            [-1 -1  2  0]
+            [-1  0  0  1]
+            sage: G.laplacian_matrix(weighted=True)
+            [ 8 -1 -3 -4]
+            [-1  3 -2  0]
+            [-3 -2  5  0]
+            [-4  0  0  4]
+            sage: G.laplacian_matrix(normalized=True)
+            [                   1 -1/6*sqrt(3)*sqrt(2) -1/6*sqrt(3)*sqrt(2)         -1/3*sqrt(3)]
+            [-1/6*sqrt(3)*sqrt(2)                    1                 -1/2                    0]
+            [-1/6*sqrt(3)*sqrt(2)                 -1/2                    1                    0]
+            [        -1/3*sqrt(3)                    0                    0                    1]
+            sage: DiGraph([(0, 1), (1, 2)]).laplacian_matrix(normalized=True)
+            [ 0 -1  0]
+            [ 0  1 -1]
+            [ 0  0  1]
+            sage: Graph([(0, 1)]).laplacian_matrix(vertices=(1, 0), signless=True)
+            [1 1]
+            [1 1]
+            sage: Graph([(0, 1)]).laplacian_matrix(weighted=True, default_weight=3)
             [ 3 -3]
             [-3  3]
-            sage: D = DiGraph([(0, 1, 3)], weighted=True)
-            sage: D.laplacian_matrix(), D.laplacian_matrix(indegree=False)
-            (
-            [ 0 -3]  [ 3 -3]
-            [ 0  3], [ 0  0]
-            )
         """
-        # (indegree, normalized and signless as keywords, Sage's, so the
-        # signature is unchanged)
-        indegree = kwds.pop("indegree", True)
-        normalized = kwds.pop("normalized", False)
-        signless = kwds.pop("signless", False)
-        default_weight = kwds.pop("default_weight", _NO_DEFAULT_WEIGHT)
-        if weighted is None:
-            weighted = bool(self._weighted)
-        # (default_weight passed on only when given, None too: a subclass's weighted_adjacency_matrix keeps its
-        # own default, and sees an explicit None as Sage's does)
-        wkw = {} if default_weight is _NO_DEFAULT_WEIGHT else {"default_weight": default_weight}
-        A = self.weighted_adjacency_matrix(vertices=vertices, **wkw) if weighted else self.adjacency_matrix(vertices=vertices)
-        n = A.nrows()
-        if self.is_directed() and indegree:
-            deg = [sum(A[k, i] for k in range(n)) for i in range(n)]
-        else:
-            deg = [sum(A[i, k] for k in range(n)) for i in range(n)]
-        sgn = 1 if signless else -1
-        rows = [[(deg[i] if i == j else 0) + sgn * A[i, j] for j in range(n)] for i in range(n)]
+        indegree, normalized = kwds.pop("indegree", True), kwds.pop("normalized", False)
+        signless, base_ring = kwds.pop("signless", False), kwds.pop("base_ring", None)
+        immutable = kwds.pop("immutable", False)
+        kwds.pop("implementation", None)
+        weighted = bool(self._weighted if weighted is None else weighted)
+        given = {name: kwds.pop(name) for name in ("sparse", "default_weight") if name in kwds and (weighted or name == "sparse")}
+        if kwds:
+            raise TypeError("laplacian_matrix() got an unexpected keyword argument %r" % next(iter(kwds)))
+        if vertices is True:
+            raise NotImplementedError("the Laplacian as an endomorphism (vertices=True)")
+        if vertices is not None:
+            len(vertices)  # (an iterator is a TypeError, as in Sage)
+        order = self._matrix_vertices(vertices)
+        sa = _sa()
+        ring, n, arcs, edges = _weighted_edges(self, order, weighted, base_ring, **given)
+        bits = _real_bits(ring)
+        if bits is not None or normalized and (ring is sa.ZZ or ring is sa.QQ):
+            try:
+                edges = [(i, j, _exact(w)) for i, j, w in edges]
+            except ValueError:
+                if normalized:
+                    raise
+                bits = None  # (an infinity or NaN: summed in the ring)
+        diagonal, entries = _laplacian_entries(range(n), edges, arcs, indegree, signless)
         if normalized:
-            # (Sage's D^(-1/2) (D -+ A) D^(-1/2), a degree 0 scaled by 1)
-            exact = A.base_ring() in (_sa().ZZ, _sa().QQ, _sa().SR)
-            sq = [1 if not d else _sa().QQ(1) / _sa().sqrt(d) if exact else 1 / _sa().sqrt(d) for d in deg]
-            rows = [[sq[i] * rows[i][j] * sq[j] for j in range(n)] for i in range(n)]
-        # (over the weights' ring: a weight 1/2 makes it QQ's, even where it cancels: a loop 1/2's [0] is over QQ)
-        M = _sa().matrix(rows) if normalized else _sa().matrix(A.base_ring(), rows)
-        if normalized and any(deg) and M.base_ring() is _sa().ZZ:
-            # (Sage's D^(-1/2) is over QQ once a degree is nonzero, though
-            # every 1/sqrt(d) is rational)
-            M = M.change_ring(_sa().QQ)
+            ring, entries = _normalized(ring, bits, diagonal, entries)
+        elif bits is not None:
+            entries = {at: _into_real(ring, x, bits) for at, x in entries.items()}
+        M = _filled(ring, n, entries)
+        if immutable:
+            M.set_immutable()
         return M
 
     kirchhoff_matrix = laplacian_matrix
 
     def spanning_trees_count(self, root_vertex=None):
-        """The number of spanning trees (Kirchhoff's theorem): of a weighted
-        graph, weighted by its edges' labels, and of a digraph the spanning
-        out-trees rooted at root_vertex (default: the first vertex), each
-        edge directed away from the root, as Sage's (a digraph had none: it
-        was Graph's only). The empty graph has none.
+        """The number of spanning trees; of a digraph those whose edges all
+        lead away from the root, by default the first vertex of list(G).
+        Parallel edges are different, and loops are in no tree. In a weighted
+        graph every tree counts by the product of its edges' labels (and the
+        sum for a digraph is given by its absolute value).
 
         EXAMPLES::
 
-            sage: graphs.CompleteGraph(5).spanning_trees_count()
-            125
-            sage: Graph([(0, 1, 3), (1, 2, 2), (0, 2, 5)], weighted=True).spanning_trees_count()
-            31
-            sage: D = DiGraph([(0, 1, 3), (1, 2, 2), (2, 0, 5), (0, 2, 1)], weighted=True)
-            sage: [D.spanning_trees_count(r) for r in D]
-            [9, 10, 15]
-            sage: Graph().spanning_trees_count()
-            0
+            sage: graphs.PetersenGraph().spanning_trees_count()
+            2000
+            sage: D = DiGraph(matrix(3, [0, 1, 0, 0, 0, 1, 1, 1, 0]))
+            sage: [D.number_of_spanning_trees(v) for v in [0, 1, 2]]
+            [1, 1, 2]
+            sage: Graph([(0, 1, 1/2), (1, 2, 3)], weighted=True).spanning_trees_count()
+            3/2
+            sage: DiGraph(1).spanning_trees_count(5)
+            Traceback (most recent call last):
+            ...
+            ValueError: vertex (5) not in the graph
         """
-        # (an undirected graph's root_vertex is unused)
-        if not self.order():
-            return 0
-        vertices = list(self)
-        if not self._directed and not self._weighted and not self.is_connected():
-            return _sa().Integer(0)
-        M = self.kirchhoff_matrix(vertices=vertices)
-        n = M.nrows()
-        if not self.is_directed():
-            if n == 1:
-                return M.base_ring()(1)
-            return M.base_ring()(_sa().matrix(M.base_ring(), [[M[i, j] for j in range(1, n)] for i in range(1, n)]).det())
-        if root_vertex is None:
-            index = vertices.index(self._vertex_order()[0])
-        elif root_vertex not in vertices:
-            raise ValueError("vertex (%s) not in the graph" % (root_vertex,))
+        if not self._adj:
+            return 0  # (an int, as in Sage)
+        order = self._vertex_order()
+        root = 0
+        if self._directed and root_vertex is not None:
+            if not self._has(root_vertex):
+                raise ValueError("vertex (%s) not in the graph" % (root_vertex,))
+            root = order.index(root_vertex)
+        sa = _sa()
+        if self._weighted:
+            infinite = (sa.infinity, -sa.infinity)
+            for label in (x for row in self._adj.values() for labels in row.values() for x in labels):
+                if type(label) in map(type, infinite) and label in infinite:
+                    raise ValueError("a weight must be finite, got %r" % (label,))
+        ring, n, arcs, edges = _weighted_edges(self, order, bool(self._weighted))
+        bits = _real_bits(ring)
+        if bits is not None or ring is sa.ZZ or ring is sa.QQ:
+            found = _tree_matrix(range(n), [(i, j, _exact(w)) for i, j, w in edges], arcs, root)
+            total = 0
+            if found is not None:
+                size, entries, _, divisor = found
+                if divisor.bit_length() > 10 ** 7:
+                    raise NotImplementedError("the weights' denominators are too large")
+                total = Fraction(int(_filled(sa.ZZ, size, entries).determinant()) if size else 1, divisor)
+            if self._directed:
+                total = abs(total)
+            if bits is not None:
+                return _into_real(ring, total, bits)
+            return sa.Integer(int(total)) if ring is sa.ZZ else _rational(total)
+        if n == 1:
+            total = ring(1)
         else:
-            index = vertices.index(root_vertex)
-        rows = [[M[i, j] + (1 if i == j == index else 0) for j in range(n)] for i in range(n)]
-        return M.base_ring()(abs(_sa().matrix(M.base_ring(), rows).det()))
+            entries = _laplacian_entries(range(n), [e for e in edges if e[0] != e[1]], arcs)[1]
+            entries = {(i - (i > root), j - (j > root)): x for (i, j), x in entries.items() if i != root and j != root}
+            total = _filled(ring, n - 1, entries).determinant()
+        order = ring.order() if _characteristic(ring) and _kind(total) not in ("Polynomial", "MPolynomial") else 0
+        if n > 1 and order == _characteristic(ring) != 0 and not _is_prime(int(order)):
+            raise TypeError("spanning trees with weights in %s" % (ring,))  # (as in Sage)
+        if not self._directed:
+            return total
+        message = "the trees of a weighted digraph are counted by an absolute value, and %s has none" % (ring,)
+        if _kind(total) in ("Polynomial", "MPolynomial") or _is_fraction(total):
+            raise TypeError(message)
+        if _characteristic(ring):
+            raise (ArithmeticError if order == _characteristic(ring) and _is_prime(int(order)) else TypeError)(message)
+        try:
+            return abs(total)
+        except AttributeError:
+            raise TypeError(message) from None
+
+    number_of_spanning_trees = spanning_trees_count
 
     def to_dictionary(self, edge_labels=False, multiple_edges=False):
         """{vertex: neighbours} (or {vertex: {neighbour: label}}), in the graph's own order.
@@ -1787,19 +2736,7 @@ class GenericGraph:
         return data_structure == "dense" or sparse is not None and not sparse
 
     def copy(self, weighted=None, data_structure=None, sparse=None, immutable=None, hash_labels=None):
-        """A copy: immutable=True for one that cannot be changed (and has a
-        hash), False for one that can; by default, as the graph itself.
-        weighted=True makes the copy's labels its weights. (There is one
-        storage: of data_structure only 'static_sparse', an immutable graph,
-        changes anything.)
-
-        EXAMPLES::
-
-            sage: G = graphs.CycleGraph(4); H = G.copy(); H.add_edge(0, 2); G.size(), H.size()
-            (4, 5)
-            sage: Graph([(0, 1, 3)]).copy(weighted=True).spanning_trees_count()
-            3
-        """
+        """(cut)"""
         # (an immutable graph's weighted or hash_labels as it is already: no change, as in Sage)
         if self._immutable and weighted is not None and bool(weighted) == bool(self._weighted) and not self._weight_open:
             weighted = None
