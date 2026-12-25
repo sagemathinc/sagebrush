@@ -10,6 +10,7 @@ const stub = (names) => `const T = globalThis.__tab; ${names}`;
 const STUBS = {
   "./session": `export const chatStore = T.chatStore, state = T.state, current = () => ({ id: T.state.current });`,
   "./left": `export const over = false;`,
+  "./composer-size": `export const fitComposer = () => {};`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = null; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
   "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
