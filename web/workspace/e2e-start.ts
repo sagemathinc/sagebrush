@@ -5,5 +5,6 @@
 export { DeviceKeys, DeviceKeysError, forgetKeys, resetDevice, startOverEnrollment } from "./e2e/device-keys";
 export { mintDocCek, unwrapDocCek } from "./e2e/doc-cek";
 export { openAll, sealAgain, unfinished, VolumeKeys } from "./e2e/volume-keys";
+export { mintDocCek, unwrapDocCek } from "./e2e/doc-cek";
 export { sealOps, sopsItem, envHashOf, verifyRow, PULL_START, SealedHalt, sealFile, openFile, sealedSize } from "./sync-seal";
 export { openSignOutEverywhere } from "./sign-out-everywhere";

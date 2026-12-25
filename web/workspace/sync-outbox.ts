@@ -920,6 +920,16 @@ export class Outbox {
             // (under one that is gone: not sent.  Nor once the `remove` of a folder in Trash is sent (by an earlier build's
             // drain, before what is in it): nothing may bring it back)
             if (pj && (pj.gone || pj.skipped || (pj.trashed && pj.sent))) {
+              // (but a file still here, out of Trash, though its folder was deleted for good: its text isn't up yet
+              // (sync-view.ts left it for that).  It goes at the root)
+              if (jr.kind === "file" && !(pj.trashed && !pj.gone)) {
+                const e = await (await entriesOf(tx)).byIdent(jr.id);
+                if (e && !within(e.path, TRASH)) {
+                  j.put({ ...jr, parent: "" });
+                  pos.progress = true;
+                  continue;
+                }
+              }
               j.put({ ...jr, sent: true, skipped: true });
               pos.progress = true;
               continue;
@@ -1451,8 +1461,8 @@ export class Outbox {
     });
   }
 
-  /** Drop the sealed forms of every record not yet accepted from `dseq` on (a whole message the server didn't decide:
-   * the key chain moved, or an earlier op of its message was refused): they are sealed again before they go. */
+  /** Drop the sealed forms of every record not yet accepted from dseq `from` on (what the server hasn't decided: the key
+   * chain moved, or an earlier op of the message was refused): they are sealed again before they go. */
   async dropSealed(from = 1): Promise<void> {
     await inTx(this.w.ws, ["outbox", "meta"], "readwrite", async (tx) => {
       await fence(tx.objectStore("meta"), this.lease);
@@ -1548,25 +1558,32 @@ export class Outbox {
       delete st.fromTrash;
       // (refused: its bytes never went up, so what was made from them was made from its own base)
       if (sha !== undefined) {
-        const base = baseOf(st, r.op), u = st.unsent, here = unsent === undefined || (await (await entriesOf(tx)).byIdent(r.id)) !== undefined;
+        // (sealed: the record's own base is set right as each write before it is refused, below)
+        const base = this.sealing ? r.op.base : baseOf(st, r.op), u = st.unsent, here = unsent === undefined || (await (await entriesOf(tx)).byIdent(r.id)) !== undefined;
         // (sealed: a later write waiting in the outbox too: on this one's base it is no conflict with it.  It wasn't placed,
         // and is sealed again)
-        let later = false;
-        if (this.sealing) for (const x of (await req(tx.objectStore("outbox").index("byIdent").getAll([this.ns, r.id]))) as OutboxRecord[]) {
-          if (x.dseq <= r.dseq || x.accepted !== undefined || x.op.sha256 === undefined || isRelease(x) || isDocKey(x)) continue;
-          later = true;
-          if (x.op.base !== sha) continue;
-          const { base: _b, ...op } = x.op, next: OutboxRecord = { ...x, op: { ...op, ...(base !== undefined ? { base } : {}) } };
-          tx.objectStore("outbox").put(next);
-          t!.bytes += recordBytes(next) - recordBytes(x);
-          t!.charged += chargeOf(next) - chargeOf(x);
+        // (in their order, to the next write of the same content: what comes after that one was made from it, not from this)
+        let later = false, same = false;
+        if (this.sealing) for (const x of ((await req(tx.objectStore("outbox").index("byIdent").getAll([this.ns, r.id]))) as OutboxRecord[]).sort((p, q) => p.dseq - q.dseq)) {
+          if (x.dseq <= r.dseq || x.op.sha256 === undefined || isRelease(x) || isDocKey(x)) continue;
+          if (x.accepted === undefined) {
+            later = true;
+            if (!same && x.op.base === sha) {
+              const { base: _b, ...op } = x.op, next: OutboxRecord = { ...x, op: { ...op, ...(base !== undefined ? { base } : {}) } };
+              tx.objectStore("outbox").put(next);
+              t!.bytes += recordBytes(next) - recordBytes(x);
+              t!.charged += chargeOf(next) - chargeOf(x);
+            }
+          }
+          if (x.op.sha256 === sha) same = true;
         }
         if (!here) {
           gone = true;
           delete st.unsent;
           delete st.stays;
-        } else if (u && u.base === sha) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
-        else if (!st.held && !st.successor && !later) {
+        } else if (u && u.base === sha) {
+          if (!same) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
+        } else if (!st.held && !st.successor && !later) {
           st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
           // (its bytes couldn't be sent, and it is the newest here: not tried again as it is)
           if (unsent && mine) st.stays = { sha256: sha, why: unsent };
