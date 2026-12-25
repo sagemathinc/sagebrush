@@ -65,7 +65,11 @@
 //  40. the feed blocked and the tab that syncs hidden: another tab that is visible has others' changes looked for;
 //  41. two versions of a file whose path leaves no room for a copy's name: said, both kept where they are, and the other
 //      files sync; a long ending is shortened instead;
-//  42. a file just pulled, another account signed in at that moment: still this account's once it is back.
+//  42. a file just pulled, another account signed in at that moment: still this account's once it is back;
+//  43. told of something newer while a look is on its way: looked again, with no timed look to rely on;
+//  44. a new file never takes an identity another file has;
+//  45. who is signed in here: an answer to an older question changes nothing; another account's turn counts from the first
+//      page that asked; its turn is forgotten once this account's changes are all in Cloud, not one that ended since.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -1032,6 +1036,57 @@ try {
     await p.ev(`put("/pulled-42.txt", "edited after")`); await trySend(p); await a.ev(`mf.flush()`);
     ok((await p.ev(`window.came === true`)) && held.length === 0 && (await a.ev(`get("/pulled-42.txt")`)) === "edited after", "42: a file just pulled as another account came in: still this account's, and its edits go up", { held, v: await p.ev(`view()`) });
     await closeTab(p);
+  }
+
+  // ---- 43. told of something newer while a look is on its way
+  {
+    const p = await newTab("mf-told", `(Object.assign(m.MY_FILES, { pullMs: 3600000, pullUpMs: 3600000 }), true)`);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-t" }))`);
+    await trySend(p);
+    await quiet(p.until(`mf.feed?.up`, 10000));
+    // (a look that has read where the volume is, and goes on only when told)
+    // (from rest: one asked for while another runs is followed by a second in any case)
+    await p.ev(`(async () => { await sleep(500); while (mf.sync.busy || mf.settle) await sleep(20); const c = mf.client, h0 = c.head; c.head = async function (...x) { c.head = h0; const r = await h0.apply(this, x); window.atHead = true; await new Promise((go) => (window.goOn = go)); return r; }; void mf.sync.sync(); return true; })()`);
+    await p.until(`window.atHead === true`);
+    await a.ev(`put("/told-43.txt", "sent while the other looked")`); await send(a);
+    await quiet(p.until(`!!mf.told`, 10000));
+    const told = await p.ev(`!!mf.told && mf.sync.busy && !mf.sync.again`);
+    await p.ev(`(goOn(), true)`);
+    await quiet(p.until(`get("/told-43.txt")`, 10000));
+    ok(told && (await p.ev(`get("/told-43.txt")`)) === "sent while the other looked", "43: told of something newer while a look is on its way: looked again", { told, v: await p.ev(`view()`) });
+
+    // ---- 44. an identity another file has
+    const taken = await p.ev(`(async () => { await put("/first-44.txt", "the first"); const e = await ws.stat("/first-44.txt"), r = await ws.create("/second-44.txt", { content: enc_("the second"), ident: e.fid }).then(() => "made", (x) => x.code); return { r, second: !!(await ws.stat("/second-44.txt")), first: await get("/first-44.txt") }; })()`.replace("enc_(", "new TextEncoder().encode("));
+    ok(J(taken) === J({ r: "storage", second: false, first: "the first" }), "44: a new file with another file's identity: refused, and the other is as it was", taken);
+    await closeTab(p);
+  }
+
+  // ---- 45. who is signed in here, and since when (signed-in.ts), on a browser of its own
+  {
+    const d = await device();
+    devices.push(d);
+    const p = await d.tab(); await open(p, origins[1].origin + "/");
+    const r = await p.ev(`(async () => {
+      const s = m.signedIn, me = await m.accountHash(${J(A)}), other = await m.accountHash(${J(B)}), out = {};
+      const before = Date.now(); await sleep(5);
+      await s.setSignedInHere(${J(A)}); await sleep(5);
+      await s.setSignedInHere(${J(B)}, before);
+      out.older = s.signedInHere() === me;
+      await sleep(5); s.accountAsked(); await sleep(20);
+      const between = Date.now(); await sleep(20);
+      await s.setSignedInHere(${J(B)}); await sleep(5);
+      out.fromAsked = s.awayFrom(me, between);
+      const during = Date.now(); await sleep(5);
+      await s.setSignedInHere(${J(A)}); await sleep(5);
+      s.forgetAway(me, during);
+      out.keptLater = s.awayFrom(me, during);
+      s.forgetAway(me, Date.now());
+      out.forgotten = !s.awayFrom(me, during);
+      return out;
+    })()`);
+    ok(r.older, "45: an answer to a question older than what is known here: left out", r);
+    ok(r.fromAsked, "45: another account's turn counts from the first page that asked and had no answer yet", r);
+    ok(r.keptLater && r.forgotten, "45: another account's turn: kept while it ended after this account's changes were sent, forgotten once they are", r);
   }
 } catch (e) {
   console.error(e);
