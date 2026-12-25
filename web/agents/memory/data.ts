@@ -112,14 +112,15 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
     if ("ok" in a) Object.assign(m.h, { log: a.ok.entries.reverse(), older: !!a.ok.more, logFailed: undefined }); else m.h.logFailed = a.no;
     o.changed();
   }
-  /** The computers there are now. `whole`: the window opens, which shows every note as it is. */
+  /** The computers there are now. `whole`: the person opens the window, which shows every note as it is; only then is one
+   *  that isn't connected dialed for this. */
   function sync(whole = false) {
     const l = o.hosts() ?? [];
     for (const [id, m] of all) if (!l.some((r) => r.id === id && o.link(r) === m.link)) { all.delete(id); m.off(); }
     for (const r of l) {
       const was = all.get(r.id), link = o.link(r);
       // (one whose notes couldn't be read, or only those changed since, is asked again)
-      if (was) { was.h.name = r.name; if (link.client && whole && was.part) void load(r.id); else if (link.client && was.h.failed) void load(r.id); continue; }
+      if (was) { was.h.name = r.name; if (link.client && whole && was.part) void load(r.id); else if (link.client && was.h.failed) void load(r.id); else if (whole && !link.client) void o.open(r); continue; }
       const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, notes: new Map() }, link, gen: -1, off: () => {}, late: new Map() };
       const state = () => { m.h.on = !!link.client; if (!m.h.on) m.h.failed = link.down; else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; void load(r.id, !o.shown()); if (m.h.log) void log(r.id); } o.changed(); };
       const notify = async (method: string, p: any) => {
@@ -134,7 +135,7 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
       link.state.add(state); link.notify.add(notify);
       m.off = () => { link.state.delete(state); link.notify.delete(notify); };
       all.set(r.id, m);
-      if (link.client) state(); else void o.open(r);
+      if (link.client) state(); else if (whole) void o.open(r);
     }
     o.changed();
   }

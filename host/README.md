@@ -47,6 +47,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/files/agent-path.ts` | a path as an agent writes it, for the tools that keep one |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
+| `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 
 ## P8a, open models
@@ -74,6 +75,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | file | what |
 |---|---|
 | `src/agents/programs.ts`, `pins.json` | which program runs (given, the host's copy, the PATH), and installing the pinned version (sha512, size) |
+| `src/agents/prepare.ts` | a turn whose program isn't here yet: it waits while that's installed, says how far it is, and then runs |
 | `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
 | `src/agents/claude-models.ts` | the Claude models offered (exact IDs, "Opus 5.6"), the newest of each line; a saved alias or older ID read as its line's current one |
 | `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
@@ -81,7 +83,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
 | `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
 | `src/system-text.ts` | what every agent on the host is told as it starts |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |

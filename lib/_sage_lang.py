@@ -102,6 +102,9 @@ def _steps(start, end, step, tolerance):
         n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
         return n, q == n
     if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
+        if kind == "AlgebraicNumber":
+            from _sage_qqbar import AA
+            q = AA(q)  # (ceil is a method of the real ones only)
         n = int(q.ceil())
         return n, bool(q == n)
     if kind.startswith("RealInterval"):
@@ -1922,6 +1925,10 @@ class _RealField(_ParentMethods):
     _instance = None
     _is_generic_field = True
     _numeric = True
+
+    def __pow__(self, n):
+        from sage_all import VectorSpace
+        return VectorSpace(self, n)
 
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].

@@ -14,7 +14,7 @@ import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
-import { oldForm } from "./location-file";
+import { atHost, oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
@@ -250,6 +250,8 @@ export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
   if (!bar) return;
   const b = h?.bar;
+  // (it may name the file)
+  bar.toggleAttribute("data-at-host", !!h?.el.hasAttribute("data-at-host"));
   if (!h || !b) {
     bar.hidden = true;
     bar.innerHTML = "";
@@ -272,6 +274,12 @@ export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
 export async function mayLeaveThread(): Promise<boolean> {
+  leaving++;
+  try { return await mayLeave(); } finally { leaving--; }
+}
+/** Not 0: the thread is being left, or the person asked whether it may be: where that goes isn't known yet. */
+export let leaving = 0;
+async function mayLeave(): Promise<boolean> {
   // (the next UI: Home shown is left first, its files saved, as a chat's are: page/home.ts)
   if (!(await leaveFiles())) return false;
   const from = current().id;
@@ -434,6 +442,7 @@ export function artifactBrowser() {
   for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
+    b.toggleAttribute("data-at-host", atHost(x));
     b.append(
       Object.assign(document.createElement("span"), { className: "ai", textContent: artifactIcon(x) }),
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
@@ -448,7 +457,10 @@ export function artifactBrowser() {
   const menu = document.createElement("menu");
   menu.append(close);
   dlg.append(h, list, menu);
-  dlg.addEventListener("close", () => dlg.remove(), { once: true });
+  // (the hosts forgotten while it's open: their files with them)
+  const forgotten = () => { for (const b of list.querySelectorAll("[data-at-host]")) b.remove(); };
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); dlg.remove(); }, { once: true });
   document.body.append(dlg);
   dlg.showModal();
   (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
@@ -502,7 +514,7 @@ export function renderArtifacts() {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}${x.location?.startsWith("machine:") ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)
