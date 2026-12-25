@@ -3295,6 +3295,9 @@ def _axes_style():
     css("axes.labelcolor", "label_color")
     css("xtick.color", "xtick_color")
     css("ytick.color", "ytick_color")
+    for a in "xy":  # (inherit: xtick.color's)
+        if g(a + "tick.labelcolor") not in (None, "inherit"):
+            css(a + "tick.labelcolor", a + "tick_label_color")
     tc = g("axes.titlecolor")
     if tc is None or tc == "auto":
         css("text.color", "title_color")  # (auto: the text's color)
@@ -6230,6 +6233,38 @@ class Axes:
         t = self._opts.get("_title_texts", {}).get(self._opts.get("_title_drawn"))
         return t is not None and t._bold()
 
+    def _tick_colors_set(self, axes, which, kw):
+        # (tick_params' color= (the marks), labelcolor= and colors= (both), of the major ticks, the minor ones or both:
+        # {(axis, kind, part): color as drawn}, part "mark", "label", or "kept", the label's tick_params gave, which a
+        # reset of the other kind brings back; ("x", "offset"): the offset text's, the last labelcolor's whatever the
+        # kind, as matplotlib's. reset=True: rcParams' again, but the offset text's stays)
+        from matplotlib.text import _tick_css
+        both = {} if "colors" not in kw else {"color": kw["colors"], "labelcolor": kw["colors"]}
+        mark, lab = (_tick_css(d[k]) if k in d else None for k in ("color", "labelcolor") for d in ({**both, **kw},))
+        now = dict(self._opts.get("_tick_colors") or {})
+        for a in axes:
+            for kind in ("major", "minor"):
+                mine = which in (kind, "both")
+                if kw.get("reset"):
+                    for part in ("mark", "label", "kept") if mine else ():
+                        now.pop((a, kind, part), None)
+                    now[a, kind, "label"] = now.get((a, kind, "kept"))
+                if mine and mark is not None:
+                    now[a, kind, "mark"] = mark
+                if mine and lab is not None:
+                    now[a, kind, "label"] = now[a, kind, "kept"] = lab
+            if lab is not None and not kw.get("reset"):
+                now[a, "offset"] = lab
+        self._opts["_tick_colors"] = now
+
+    def _label_color_set(self, a, minor, kw):
+        # (the color= or c= set_xticks, set_xticklabels or pyplot's xticks give the axis's labels)
+        from matplotlib.text import _tick_css
+        for k in ("color", "c"):
+            if k in kw:
+                self._opts["_tick_colors"] = {**(self._opts.get("_tick_colors") or {}),
+                                              (a, "minor" if minor else "major", "label"): _tick_css(kw[k])}
+
     def _set_tick_weight(self, a, minor, weight):
         # (this Axes' own, as matplotlib's tick labels; one weight for the axis's labels, one for its minor ones)
         self._opts["_%s%s_weight" % (a, "minor" if minor else "tick")] = weight
@@ -6272,6 +6307,8 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
+        if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
+            self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
         # (grid_color, grid_alpha, grid_linewidth, grid_linestyle...: the grid lines' style)
         gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
         if gs or kw.get("reset"):
@@ -6691,6 +6728,7 @@ class Axes:
             fmt = ("pos", labels)
         if given:
             self._set_tick_weight(a, minor, weight)
+        self._label_color_set(a, minor, kw)
         if minor:
             for ax in self._group(a):
                 ax._opts["_" + a + "minorfmt"] = fmt
@@ -7484,8 +7522,13 @@ class Axes:
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
+        colors = self._opts.get("_tick_colors")
         self._opts = {k: v for k, v in self._opts.items() if k in (
             "_adjustable", "aspect_ratio", "fit_aspect", "exact", "_xview", "_yview", "_xstale", "_ystale", "_xauto", "_yauto")}
+        if colors:
+            # (tick_params' colors stay, a color set_xticks gave the labels and the offset text's don't, as matplotlib's)
+            colors = {k: v for k, v in colors.items() if k[-1] in ("mark", "kept")}
+            self._opts["_tick_colors"] = {**colors, **{k[:2] + ("label",): v for k, v in colors.items() if k[-1] == "kept"}}
         self.__dict__.pop("use_sticky_edges", None)
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
@@ -7687,6 +7730,9 @@ class Axes:
                 o[a + "minor_weight"] = "bold"
         if self._tick_weight(""):
             o["offset_weight"] = "bold"
+        colors = {k: v for k, v in (self._opts.get("_tick_colors") or {}).items() if v is not None}
+        if colors:
+            o["tick_colors"] = colors
         o.setdefault("tick_format", "matplotlib")
         # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
         if self._opts.get("_xtick_labels_other"):
@@ -10066,6 +10112,7 @@ def _pyplot_ticks(a, ticks, labels, kw):
         given, weight = _weight_arg(None, kw, update=False)
         if given:
             ax._set_tick_weight(a, minor, weight)
+        ax._label_color_set(a, minor, kw)
         if kw.get("rotation") is not None:
             ax._opts["_" + a + "minor_rotation" if minor else a + "tick_rotation"] = _rotation(kw["rotation"])
     elif kw.get("fontdict") is not None:

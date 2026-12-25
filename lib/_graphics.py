@@ -2787,7 +2787,8 @@ class Panel:
     follows a light or dark theme): facecolor (the plot area's background),
     edgecolor and frame_width (the frame), grid_color, grid_dash (an SVG
     dasharray), grid_width, grid_alpha, grid_above (the grid over the
-    data), xtick_color/ytick_color (ticks and their labels), label_color
+    data), xtick_color/ytick_color (ticks and their labels; tick_colors:
+    each part's own), label_color
     (axis labels), title_color.
     """
 
@@ -3794,10 +3795,17 @@ class Panel:
         # (the tick labels' weights: the major ones' their group's; a minor one or an offset text of another weight has
         # its own)
         xw, yw = (o.get(a + "tick_weight") == "bold" for a in "xy")
+        # (tick_colors: the marks' and the labels' colors where given (matplotlib's tick_params), else the axis's; the
+        # major labels' their group's, another's its own)
+        tc = o.get("tick_colors") or {}
+        apart = tc or o.get("xtick_label_color") or o.get("ytick_label_color")
+        color = lambda a, *part: tc.get((a,) + part) or (
+            None if part[-1] == "mark" else o.get(a + "tick_label_color")) or o.get(a + "tick_color")
 
-        def weighted(a, key):
-            bold = o.get(key) == "bold"
-            return "" if bold == (xw if a == "x" else yw) else _BOLD if bold else ' font-weight="normal"'
+        def weighted(a, key, *part):
+            bold, c = o.get(key) == "bold", color(a, *part)
+            return ("" if bold == (xw if a == "x" else yw) else _BOLD if bold else ' font-weight="normal"') + \
+                ("" if c == color(a, "major", "label") else _fill(c or "currentColor"))
         xrot = float(o.get("xtick_rotation") or 0) % 360
         # (turned y labels: _ytick_turned, matplotlib's rotation= and labelrotation; upright ones as before; none at a
         # non-finite angle)
@@ -3867,6 +3875,9 @@ class Panel:
         # (minor ticks set: shorter marks, 2 points to the major ticks' 3.5, as matplotlib's, with their labels; none
         # where a major tick is, within 1e-5 of the view on the scale)
         majors_all = getattr(self, "_majors", {})
+        minors = {"x": tick, "y": ytick}
+        if apart:  # (a path of their own: their color may be another)
+            minors = {"x": [], "y": []}
         for a, majors in (("x", majors_all.get("x") or [v for v, _ in xt]), ("y", majors_all.get("y") or [v for v, _ in yt])):
             if not o.get(a + "minor"):
                 continue
@@ -3874,7 +3885,7 @@ class Panel:
             kept = self._minor_labels(a, majors, lo_, hi_, P.xlog if a == "x" else P.ylog)
             mrot = float(o.get(a + "minor_rotation") or 0)
             mangle = _tick_angle(mrot)  # (None: non-finite, the labels drawn nowhere)
-            mw = weighted(a, a + "minor_weight")
+            mw, mt = weighted(a, a + "minor_weight", "minor", "label"), minors[a]
             heavy = o.get(a + "minor_weight") == "bold"
             for v, lab in kept:
                 p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
@@ -3882,7 +3893,7 @@ class Panel:
                     continue
                 if a == "x":
                     if o.get("xminor_marks") is not False:
-                        tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
+                        mt.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
                     if lab and o.get("xminor_labels_top") and mangle is not None:
                         # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - 0.94 * ts)) if mrot else ""
@@ -3894,14 +3905,14 @@ class Panel:
                         labels.append('<text x="%s" y="%s" text-anchor="middle"%s%s>%s</text>' % (_fmt(p[0]), _fmt(ly), rot, mw, lab))
                 elif right_y:
                     if o.get("yminor_marks") is not False:
-                        ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
+                        mt.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
                         ylabels.append(self._ytick_turned(lab, ys, mangle, P.left + P.w + 6, p[1], True, heavy).replace("<text", "<text" + mw, 1) if mangle else
                                        '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle"%s>%s</text>' % (
                                            _fmt(P.left + P.w + 6), _fmt(p[1]), mw, lab))
                 else:
                     if o.get("yminor_marks") is not False:
-                        ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
+                        mt.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
                         ylabels.append(self._ytick_turned(lab, ys, mangle, lx, p[1], False, heavy).replace("<text", "<text" + mw, 1) if mangle else
@@ -3915,15 +3926,23 @@ class Panel:
             oy = (P.top - ts * 1.9 if o.get("xaxis_side") == "top" else
                   P.top + P.h + ts * (1.06 if o.get("xtick_labels") is False else 2.9))
             labels.append('<text x="%s" y="%s" text-anchor="end"%s>%s</text>' % (
-                _fmt(P.left + P.w), _fmt(oy), weighted("x", "offset_weight"), offs["x"]))
+                _fmt(P.left + P.w), _fmt(oy), weighted("x", "offset_weight", "offset"), offs["x"]))
         # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
         # matplotlib's offset text position 'right')
         if offs.get("y") and o.get("ytick_labels") is not False:
             ylabels.append('<text x="%s" y="%s" text-anchor="%s"%s>%s</text>' % (
                 _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ys * 0.4), "end" if right_y else "start",
-                weighted("y", "offset_weight"), offs["y"]))
-        xc, yc = o.get("xtick_color"), o.get("ytick_color")
-        if xc is None and yc is None and xw == yw and ts == ys:
+                weighted("y", "offset_weight", "offset"), offs["y"]))
+        xc, yc = color("x", "major", "label"), color("y", "major", "label")
+        if apart:
+            for a, tk in (("x", tick), ("y", ytick)):
+                for kind, d in (("major", tk), ("minor", minors[a])):
+                    if d:
+                        out.append('<path d="%s" stroke="%s" stroke-width="0.8"/>' % (
+                            "".join(d), _esc(color(a, kind, "mark") or "currentColor")))
+            for c, w, lb, size in ((xc, xw, labels, ts), (yc, yw, ylabels, ys)):
+                out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if w else "", _fill(c), "".join(lb)))
+        elif xc is None and yc is None and xw == yw and ts == ys:
             # (both the page's text color: one path and one group, as always)
             out.append('<path d="%s" stroke="currentColor" stroke-width="0.8"/>' % "".join(tick + ytick))
             out.append('<g font-size="%s"%s>%s</g>' % (_fmt(ts), _BOLD if xw else "", "".join(labels + ylabels)))
