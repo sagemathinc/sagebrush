@@ -11,7 +11,7 @@ import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
-import { BUSY_FOR_MS, busyWait, isBusy, noMemory, placeFor, type Place } from "../share.ts";
+import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
@@ -175,7 +175,10 @@ export class CodexDriver {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
         me.wait.set(rid, resolve);
-        try { send({ jsonrpc: "2.0", id: rid, method, params }); } catch (e: any) { me.wait.delete(rid); resolve({ error: { message: String(e?.message ?? e) } }); }
+        try { send({ jsonrpc: "2.0", id: rid, method, params }); } catch (e: any) {
+          // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
+          setTimeout(() => { if (me.wait.delete(rid)) resolve({ error: { message: String(e?.message ?? e) } }); }, me.said ? 0 : GONE_MS);
+        }
       }),
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };

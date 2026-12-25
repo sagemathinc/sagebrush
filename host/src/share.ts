@@ -148,4 +148,6 @@ const BUSY = /\b(EAGAIN|ENOMEM|EMFILE|ENFILE|ETXTBSY)\b|resource temporarily una
 export const isBusy = (e: unknown) => BUSY.test(`${(e as NodeJS.ErrnoException)?.code ?? ""} ${(e as Error)?.message ?? e}`);
 /** How long a program that can't start for that is tried again before it's an error, and how long from one try to the next. */
 export const BUSY_FOR_MS = 15 * 60_000;
+/** How long a program that takes no more input may take to be gone, before that alone is what is said of it. */
+export const GONE_MS = 5000;
 export const busyWait = (tries: number) => Math.min(5000, 200 * 2 ** tries);

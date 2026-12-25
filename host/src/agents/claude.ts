@@ -14,7 +14,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
-import { BUSY_FOR_MS, busyWait, isBusy, noMemory, placeFor, type Place } from "../share.ts";
+import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
@@ -445,7 +445,11 @@ export class ClaudeDriver {
       me.owner = t;
       if (me.model) emit({ type: "turn_info", model: me.model });
       me.pending += lines.length;
-      try { if (!handed) { handed = true; handing?.(); } for (const l of lines) self.write(me, l); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
+      try { if (!handed) { handed = true; handing?.(); } for (const l of lines) self.write(me, l); } catch (e: any) {
+        // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
+        const its = me;
+        setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);
+      }
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
