@@ -6768,8 +6768,9 @@ class RealIntervalElement:
         p = self._F_._prec
         need = 3 * math.ceil(abs(q)) + p
         limit = heap_figure() // 4
-        if need > limit and q < 0:
-            # (between 0 and 2^q, or 2^(-2^16): e^q itself has too many digits)
+        if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS):
+            # (e^q has too many digits for the memory, or for an end of an interval at all:
+            # it is between 0 and 2^q, or 2^(-2^16))
             return _F(0) if rnd == "RNDD" else _F(1, 2 ** min(int(-q), 2 ** 16))
         if need > limit:
             raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
