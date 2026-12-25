@@ -398,13 +398,16 @@ try {
 
   // ---- Copy address: the canonical address, to the clipboard
   await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);
+  // (what is said is there for 2.5 s: noted as it's drawn, so that a slow machine doesn't look for it too late)
+  await ev(`(() => { const t = document.querySelector('#toast'); window.__said = []; (window.__saying = new MutationObserver(() => window.__said.push(t.textContent))).observe(t, { childList: true, characterData: true, subtree: true }); return true; })()`);
   await rightClick(row("/notes.md"));
   await until(`!!document.querySelector('.ft-menu')`, 5000);
   const ctx = await menuItems();
   ok("FT-context-menu", ["Open", "New notebook", "Cut", "Copy", "Paste", "Copy address", "Rename", "Delete"].every((t) => ctx.some((x) => x.t === t)), "right-click: Open, the New section, Cut, Copy, Paste, Copy address, Rename, Delete", ctx.map((x) => x.t));
   await pick("Copy address");
-  await until(`window.__copied !== undefined`, 5000);
-  ok("FT-copy-address", (await ev(`window.__copied`)) === "browser:/notes.md" && /Copied browser:\/notes\.md/.test(await toastText()), "Copy address: browser:/notes.md copied, said", await ev(`window.__copied`));
+  const saidCopied = await until(`window.__copied !== undefined && window.__said.some((x) => x.includes("Copied browser:/notes.md"))`, 20000).catch(() => false);
+  ok("FT-copy-address", saidCopied && (await ev(`window.__copied`)) === "browser:/notes.md", "Copy address: browser:/notes.md copied, said", await ev(`[window.__copied ?? null, window.__said]`));
+  await ev(`(window.__saying.disconnect(), true)`);
 
   // ---- hidden files: hidden until shown (the place's menu)
   await make("/.secret.txt", "s");
