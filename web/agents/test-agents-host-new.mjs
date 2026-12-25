@@ -43,6 +43,7 @@ try {
     w.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.id) { wait.get(m.id)?.(m.result ?? {}); wait.delete(m.id); }
+      if (m.method === "Inspector.targetCrashed") T.crashed?.();
       if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
     };
@@ -56,7 +57,8 @@ try {
     T.back = async () => { await T.ev(`(history.back(), true)`); await sleep(400); await T.up(); };
     T.reload = async () => { await send("Page.reload"); await sleep(300); await T.up(); };
     T.close = async () => { tabs.delete(T); await fetch(`${cdp}/json/close/${t.id}`); w.close(); await sleep(300); };
-    T.crash = async () => { void send("Page.crash"); await sleep(400); };
+    // (it takes a moment, longer on a slow machine: a page the tab is sent to before then goes down with it, for good)
+    T.crash = async () => { const down = new Promise((r) => (T.crashed = () => r(true))); void send("Page.crash"); if (!(await Promise.race([down, sleep(30000)]))) throw new Error("the tab never crashed"); await sleep(200); };
     T.list = () => T.ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread).filter((x) => x.startsWith("host-"))`);
     T.has = async (id, ms = 8000) => (await T.seen(`[...document.querySelectorAll("#threads .thread")].filter((b) => b.dataset.thread === ${JSON.stringify(id)}).length === 1`, ms));
     T.shown = () => T.ev(`document.querySelector("#threads .thread.on")?.dataset.thread`);
@@ -85,7 +87,7 @@ try {
       for (let i = 0; i < 100; i++, await sleep(50)) { const n = (await (await fetch(`${cdp}/json`)).json()).find((x) => x.type === "page" && !had.has(x.id)); if (n) { const C = await attach(n); await C.up(); return C; } }
       throw new Error("no copy of the tab");
     };
-    await send("Runtime.enable"); await send("Page.enable");
+    await send("Runtime.enable"); await send("Page.enable"); await send("Inspector.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     tabs.add(T);
     return T;
