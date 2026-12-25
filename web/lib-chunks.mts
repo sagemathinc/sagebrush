@@ -103,6 +103,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
+    // (var, sd, cov, cor and median, each imported at its first call: a group of their own, so rill-more's other users
+    // don't fetch them)
+    if (/^_rill\/(spread|median)\.py$/.test(path)) return "rill-stats";
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;

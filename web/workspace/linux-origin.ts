@@ -1,13 +1,14 @@
 // Which Linux origin this page's in-browser agents use (/linux/frame there: web/cloud/linux on master), or none.
 // A fixed map from the page's own origin, built in, never from anything a page or a link says: DEV's app frames DEV's
-// Linux origin, and PROD has none yet (no relay there). The origin must also be in the Agents page's frame-src
+// Linux origin, PROD's app PROD's (../linux-origins.mts). The origin must also be in the Agents page's frame-src
 // (csp-policy.mts LINUX_FRAME_ORIGINS), and the frame's frame-ancestors must name this page's origin (its APP_ORIGIN).
+// Whether the person is offered it is ./linux-may.ts's.
 // On a loopback page only (a developer's own server, the tests), a loopback Linux origin may be given in localStorage
 // ("lp-linux-origin"): never on a hosted origin, and never anything but http://localhost:<port> or
 // http://127.0.0.1:<port>.
-import { LINUX_FRAME_ORIGINS } from "../csp-policy.mts";
+import { LINUX_ORIGINS } from "../linux-origins.mts";
 
-export const LINUX_FRAME_ORIGIN: Readonly<Record<string, string>> = Object.freeze({ "https://dev.sagebrush.space": LINUX_FRAME_ORIGINS[0] });
+export const LINUX_FRAME_ORIGIN: Readonly<Record<string, string>> = Object.freeze(Object.fromEntries(Object.values(LINUX_ORIGINS).map((o) => [o.app, o.linux])));
 const LOOPBACK = /^(localhost|127\.0\.0\.1)$/;
 const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/;
 
