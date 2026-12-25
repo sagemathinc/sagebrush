@@ -36,7 +36,7 @@ export function renderHeader() {
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
-  who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${!on.state ? ": not connected" : ""}` : "";
+  who.title = on ? `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}` : "";
   if (on) {
     whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : on.state === "wait" ? `on ${on.host}: connecting…` : `on ${on.host}: not connected`);
   } else if (live() && pairing?.link) {
@@ -59,7 +59,7 @@ export function renderHeader() {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
-  const to = `Message ${agentName()}${on ? ` on ${on.host}${!on.state ? " (not connected)" : ""}` : ""}…`;
+  const to = `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = to;
   placeholderTo?.(to);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");

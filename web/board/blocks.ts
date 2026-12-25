@@ -166,6 +166,9 @@ export class BlockEditor {
     this.ta.rows = 1;
     this.ta.spellcheck = true;
     this.box.append(this.pre, this.ta);
+    // (its width changed, as with a pane opened beside it; in the next frame, as this changes the size observed)
+    let wide = 0;
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { const w = this.el.clientWidth; if (w && w !== wide) { wide = w; requestAnimationFrame(() => this.refit()); } }).observe(this.el);
     this.ta.addEventListener("input", () => this.input());
     this.ta.addEventListener("keydown", (e) => this.key(e));
     this.ta.addEventListener("paste", (e) => this.paste(e));
@@ -309,8 +312,10 @@ export class BlockEditor {
     this.o.placeholder = text;
     const one = this.blocks.length <= 1;
     for (const v of this.views) if (v !== this.box && v.dataset.placeholder !== undefined) v.dataset.placeholder = one ? text : "";
-    if (this.blocks.length === 1) this.ta.placeholder = text;
+    if (this.blocks.length === 1 && this.ta.placeholder !== text) { this.ta.placeholder = text; this.refit(); }
   }
+  /** The box being written in as tall as what it shows, which changed without a key (its width, its placeholder). */
+  private refit() { if (this.active >= 0 && this.ta.isConnected) fitHeight(this.ta); }
   private view(b: Block): HTMLElement {
     const v = document.createElement("div");
     v.className = "mb-block mb-" + kindOf(b.src);

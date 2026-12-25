@@ -173,12 +173,24 @@ try {
 
   // ---- the host stopped, and started again
   const hostPort = H.transport.loopbackPort;
+  // (the box, empty and written in, in a narrow chat: as tall as what it says, whatever changes that)
+  const clipped = `(() => { const t = document.querySelector("#editor textarea"); return !t || t.scrollHeight > t.clientHeight + 1; })()`, wideBox = (w) => ev(`(document.querySelector("#editor").style.width = "${w}", true)`);
+  await box(); await wideBox("240px"); await sleep(300);
+  const cut = [await ev(clipped)];
+  // (what the header's tooltip and the box say of the host, each moment it's looked at)
+  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = /connecting…/.test(who.textContent) ? "connecting" : /not connected/.test(who.textContent) ? "not connected" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: not connected$/.test(who.title) ? "not connected" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(not connected)") ? "not connected" : "on"].join("|")); }, 10); return true; })()`);
   H.stop();
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
   ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
+  await sleep(100); cut.push(await ev(clipped));
+  await wideBox("150px"); await sleep(300); cut.push(await ev(clipped));
+  await wideBox("");
+  ok("HC-box-fits", cut.every((x) => !x), "…all of it seen in a narrow chat, also when it changes or the chat gets narrower", cut);
   await say("while away");
   ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
+  const said = await ev(`(clearInterval(window.__saying), [...window.__said])`);
+  ok("HC-box-says", said.some((x) => x.startsWith("connecting|")) && said.every((x) => new Set(x.split("|")).size === 1), "the header, its tooltip and the box say the same of the host, also while it's being reached", said);
   H = startHost({ ...hostOpts, port: hostPort });
   await box(); await enter();
   ok("HC-again", await seen(`${turns(5)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
