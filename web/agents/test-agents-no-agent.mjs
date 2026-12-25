@@ -6,6 +6,7 @@
 // covers nothing. The stand-in is there for tests on this device alone, and on the old page as before.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-no-agent.mjs
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
@@ -16,7 +17,7 @@ let dist;
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
 let errors; // (the page's exceptions, for a run that stops)
-const B = await browser({ args: ["--host-resolver-rules=MAP site.localhost 127.0.0.1"] });
+const B = await browser({ args: ["--host-resolver-rules=MAP *.localhost 127.0.0.1"] });
 try {
   const P = await B.tab();
   errors = async () => P.errors;
@@ -54,6 +55,43 @@ try {
   await P.ev(`(document.querySelector("#threads .thread:not(.on)").click(), true)`);
   await seen(`document.querySelector("#editor").innerText.includes("half a thought") || document.querySelector("#editor textarea")?.value === "half a thought"`);
   ok((await P.composer()) === "half a thought", "…and the words are still in the first", await P.composer());
+
+  // ---- one with somebody chosen for it isn't unused: a new chat's first message never goes to them
+  {
+    let asked = 0;
+    const E = createServer((q, r) => { asked++; q.resume(); r.writeHead(500, { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }).end(); });
+    await new Promise((r) => E.listen(0, "127.0.0.1", r));
+    const openModel = { provider: "endpoint", base: `http://127.0.0.1:${E.address().port}/v1`, model: "tiny", name: "tiny" };
+    const now = () => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => ({ current: r.current, all: r.threads.map((t) => t.id) }))`);
+    // (each a browser's first visit, its one chat as the picker leaves it; each address has a storage of its own)
+    const first = async (name, chat, more = {}, q = "?ui=next") => {
+      const at = `http://${name}.localhost:${port}`;
+      await P.send("Page.navigate", { url: `${at}/agents/build.json` });
+      await seen(`location.origin === ${JSON.stringify(at)} && document.readyState === "complete"`);
+      await P.ev(`(() => { for (const [k, v] of Object.entries(${JSON.stringify({ "sagebrush-agents-preview-v1": JSON.stringify({ current: "c-one", threads: [{ id: "c-one", title: "New chat", artifacts: [], applied_seq: 0, closed: [], entries: [], ...chat }] }), ...more })})) localStorage.setItem(k, v); return true; })()`);
+      await go(q, at);
+    };
+    const NEW = `(document.querySelector("#new").click(), true)`, AGENT = `(document.querySelector('#home [data-home="chat"]').click(), true)`;
+    for (const [name, way, q, what] of [["new-chat", NEW, "?ui=next&chat=c-one", "New chat"], ["new-agent", AGENT, "?ui=next&home", "New agent on Home"], ["new-address", null, "?ui=next&new", "the address of a new chat"]]) {
+      await first(name, { openModel }, {}, q);
+      if (way) await P.ev(way);
+      const made = await seen(`document.querySelectorAll("#threads .thread").length === 2`, 4000), a = await now();
+      await write("for nobody yet");
+      await enter();
+      await new Promise((r) => setTimeout(r, 1200));
+      const box = await P.composer(), who = await text("#who");
+      ok(made && a.all.length === 2 && a.current !== "c-one" && asked === 0 && box === "for nobody yet" && who === "Choose an agent", `${what}, with a model chosen in the first: a chat of its own, and its message goes to nobody`, { made, a, asked, box, who });
+      asked = 0;
+    }
+    await first("new-claude", {}, { "lp-chat-c-one": JSON.stringify({ agent: "claude" }) }, "?ui=next&chat=c-one");
+    await P.ev(NEW);
+    ok(await seen(`document.querySelectorAll("#threads .thread").length === 2`, 4000) && (await now()).current !== "c-one", "…nor with Claude chosen in it", await now());
+    await first("new-plain", {}, {}, "?ui=next&chat=c-one");
+    await P.ev(NEW);
+    await new Promise((r) => setTimeout(r, 500));
+    ok((await now()).all.join() === "c-one", "…and with nobody chosen it's still the one", await now());
+    E.close();
+  }
 
   // ---- a new chat
   await go("?ui=next&new");
@@ -120,7 +158,7 @@ try {
     const bar = (w, h) => P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }).then(() => P.ev(`new Promise((r) => setTimeout(() => {
       const b = document.querySelector(".sbag-bar"), q = b.getBoundingClientRect(), nav = document.querySelector("nav.side");
       const over = [...document.querySelectorAll("button, a, [contenteditable], textarea, .side-acct")].filter((e) => !b.contains(e) && !e.contains(b) && e.checkVisibility({ visibilityProperty: true })).filter((e) => { const x = e.getBoundingClientRect(); return x.width && x.left < q.right && x.right > q.left && x.top < q.bottom && x.bottom > q.top; }).map((e) => e.id || e.textContent.trim().slice(0, 40));
-      r({ docked: b.classList.contains("docked"), at: b.parentElement.closest("#home") ? "Home" : nav.contains(b) ? "side" : b.parentElement.closest("main") ? "chat" : b.parentElement.tagName, seen: q.width > 40 && q.left >= 0 && q.right <= innerWidth, over });
+      r({ docked: b.classList.contains("docked"), at: b.parentElement.closest("#home") ? "Home" : nav.contains(b) ? "side" : b.parentElement.closest("#artifacts") ? "file" : b.parentElement.closest("main") ? "chat" : b.parentElement.tagName, seen: q.width > 40 && q.left >= 0 && q.right <= innerWidth, over });
     }, 400))`));
     await P.ev(`(document.querySelector("#brand").click(), true)`);
     await seen(`document.body.classList.contains("home-empty")`);
@@ -130,6 +168,24 @@ try {
     await seen(`document.body.classList.contains("has-artifact") && !!document.querySelector("#artifacts iframe, #artifacts .cell, #artifacts .tab")`);
     const f = await bar(1400, 900);
     ok(f.docked && f.at === "side" && f.seen && !f.over.length, "…with a file open on its own: in the side panel, over nothing", f);
+    // (a phone: no side panel beside the file)
+    const n = await bar(390, 844);
+    ok(n.docked && n.at === "file" && n.seen && !n.over.length, "…390 wide: in a row at the file's foot, over nothing", n);
+    // (Files longer than the panel, scrolled to its end: Trash is the last thing in it, where the bar was)
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await P.ev(`(document.querySelector("#pane-side").click(), true)`);
+    await P.ev(`(() => { const dataTransfer = new DataTransfer(); for (let i = 0; i < 40; i++) dataTransfer.items.add(new File(["x"], "note-" + i + ".txt", { type: "text/plain" }));
+      const place = [...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser");
+      for (const type of ["dragenter", "dragover", "drop"]) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })); return true; })()`);
+    const many = await seen(`document.querySelectorAll('#side-files-body .ft-row[data-path^="/note-"]').length >= 20`, 20000);
+    await new Promise((r) => setTimeout(r, 400));
+    const t = { many, ...(await P.ev(`(async () => { const b = document.querySelector("#side-files-body");
+      for (let i = 0; i < 5; i++) { for (const e of [b, ...b.querySelectorAll("*")]) if (e.scrollHeight > e.clientHeight) e.scrollTop = e.scrollHeight; await new Promise((r) => setTimeout(r, 100)); }
+      const row = [...b.querySelectorAll(".ft-row")].filter((r) => /Trash/.test(r.textContent)).at(-1), q = row.getBoundingClientRect(), hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+      return { trash: [q.x, q.y, q.width, q.height].map(Math.round), pressed: row.contains(hit), hit: hit?.className, bar: !!hit?.closest(".sbag-bar") }; })()`)) };
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    ok(many && t.pressed && !t.bar && t.trash[2] > 0, "…and with the side panel opened over it, a press on Trash is Trash's", t);
     await P.send("Emulation.clearDeviceMetricsOverride");
   } finally { A.stop?.(); }
 

@@ -833,6 +833,8 @@
   #home .bar-here > .sbag-bar.docked { margin: 18px 0 0; }
   nav.side .bar-side { display: none; } nav.side .bar-side:empty { margin-top: -8px; } nav.side .bar-side > .sbag-bar.docked { margin: 0; max-width: 100%; }
   @media (min-width: 901px) { body.file-main.has-artifact:not(.side-collapsed) nav.side .bar-side { display: block; } }
+  /* (a file open on its own with no side panel beside it, a phone's say: a row at the file's foot, and the panel opens over it) */
+  .bar-pane { display: none; } body.ui-next.file-main.has-artifact .bar-pane { display: block; flex: none; }
   #home-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 18px; color: var(--muted); font-size: 14px; } #home-open[hidden] { display: none; }
   #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: #4a6b49; cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
@@ -1213,7 +1215,7 @@
   <aside id="artifacts" aria-label="Artifacts"></aside>
   <!-- (the next UI's Home with no file open (A7): the files' own place, empty: what Sagebrush is, and where to start) -->
   <section id="board-page" aria-label="Board"></section>
-  <section id="home" aria-label="Home">
+  <section id="home" data-3d aria-label="Home">
     <button id="home-side" class="sb-side-toggle" type="button" aria-controls="chats"></button>
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>

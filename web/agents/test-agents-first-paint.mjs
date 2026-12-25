@@ -258,6 +258,14 @@ try {
     const x = await reload(A, { path: "/agents/?ui=next" });
     await A.send("Fetch.enable", { patterns: kept });
     ok("FP-home-site", x[0].at.start.some((e) => e[0] === "sb-hosts-home") && !v[0].at.start.some((e) => e[0] === "sb-hosts-home"), "…or where the build says the site has a host's installer, and nowhere else", { built, was: x[0].at.start.map((e) => e[0]) });
+    // (a build without the 3D view says so in the page: its buttons never shown before the page's script is there)
+    let had3d = null;
+    A.page = (html) => html.replace(/(<section id="home" data-3d=")([^"]*)"/, (_, a, sites) => { had3d = sites; return `${a}"`; });
+    await seed(A, [], {});
+    await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
+    const y = await reload(A, { path: "/agents/?ui=next" }), ye = y.filter((f) => f.first);
+    await A.send("Fetch.enable", { patterns: kept });
+    ok("FP-home-flat", had3d === "*" && ye.length > 3 && ye.every((f) => f.at.start.length > 2 && !f.at.start.some((e) => /3D/.test(e[0]))), "…and where the build has no 3D view, neither of its buttons while the page starts", { had3d, n: ye.length, was: ye[0]?.at.start.map((e) => e[0]) });
     await A.go(URL_("gamma"), REAL); await sleep(1500);
     await seed(A, CHATS, { ...WIDE, "sb-ui": "next" });
     const n = await reload(A, { path: URL_("gamma"), wait: 2500 }), ne = n.filter((f) => f.first);

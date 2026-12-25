@@ -122,9 +122,11 @@
     // (Board, if a host of theirs had one: page/board.ts)
     if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
     if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
-    // (Home as the page will have it: the 3D view's two buttons but where the page said it has none, and Add a host where
-    //  the site has a host's installer, or this browser a host: page/hosts.ts)
-    if (!S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;
+    // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
+    //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
+    //  page/hosts.ts)
+    const space = ($("#home").dataset["3d"] || "").split(" ");
+    if ((space.includes("*") || space.includes(location.hostname)) && !S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;
     const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
     add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }

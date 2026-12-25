@@ -1141,6 +1141,8 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
       if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
       return `<script>\n${js}</script>`;
     }).replaceAll('"/agents/agents.js"', `"/agents/${agentsNamed}"`)
+      // (the 3D view's buttons on Home, there from the first paint: the sites this build has it on, none in one without it)
+      .replace('id="home" data-3d', `id="home" data-3d="${!SPACE ? "" : SPACE_HOSTS === "*" ? "*" : SPACE_HOSTS.join(" ")}"`)
       // (Home's "Add a host", there from the first paint where this build has an installer: the sites it has one for)
       .replace('id="sb-hosts-home"', `id="sb-hosts-home" data-at="${hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE).map((x) => (x.includes("=") ? x.slice(0, x.indexOf("=")) : "*")).join(" ")}"`));
   }
