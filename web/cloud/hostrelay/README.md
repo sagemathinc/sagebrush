@@ -144,7 +144,8 @@ the id of the token they made. It adds up all the account's days, so a run acros
 
 On DEV, a person dispatches `cloud-dev.yml` with mode `dev-probe` and probe `host-relay`. It signs in as the end-to-end
 check's account for five minutes (`dev-session.mjs`, the only one that has DEV's sign-in token), runs the check with a
-headless Chrome as the person's browser, and signs out:
+headless Chrome as the person's browser, and signs out. A session longer than that, or a sign-out that isn't answered
+with 200, fails the run:
 
     DEV_AUTH_TOKEN=... node web/cloud/hostrelay/dev-session.mjs open FILE
     SMOKE_SESSION=FILE CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs

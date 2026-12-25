@@ -7,11 +7,12 @@
 // Then the check for a deployed site, smoke.mjs, against this one.
 //   node web/cloud/hostrelay/test-hostrelay-site.mjs
 import { createRequire } from "node:module";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { migrations } from "../share/migrations.mjs";
 import { siteBundle } from "../share/signer-harness.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
@@ -38,7 +39,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0,
   workers: [
     { name: "site", modules: true, script: siteBundle(join(here, "test-site-entry.ts")), compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", HOST_RELAY_ACCOUNTS: `${A},${SYNTHETIC}` },
+      bindings: { SESSION_KEY: "session-key", AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", HOST_RELAY_ACCOUNTS: `${A},${SYNTHETIC}` },
       durableObjects: { HOST_RELAY: { className: "HostRelay", useSQLite: true } }, serviceBindings: { ASSETS: "assets" } },
     { name: "assets", modules: true, script: ASSETS, compatibilityDate: "2026-10-01" },
   ],
@@ -106,6 +107,41 @@ ok(o.up2 === true, "a host given the link's relay field itself as its relay URL 
   const opened = await session("open", { DEV_AUTH_TOKEN: "dev-token" });
   const left = (await db.prepare("SELECT MAX(expires) AS e FROM sessions WHERE account_id = ?1").bind(SYNTHETIC).first()).e - Date.now() / 1000;
   ok(opened.code === 0 && (statSync(file).mode & 0o777) === 0o600 && left > 200 && left <= 301, "dev-session.mjs open: a session of five minutes, in a file only its owner reads", { opened, left });
+  {
+    // (a site that answers otherwise: what it was asked, and what dev-session.mjs made of it)
+    const asked = [];
+    let lasts = 300, logout = 200, alive = false;
+    const odd = createServer((q, a) => {
+      asked.push(`${q.method} ${q.url}`);
+      q.resume();
+      if (q.url === "/auth/dev") { alive = true; a.writeHead(200, { "set-cookie": "__Host-sb_session=made-up; Path=/; Secure" }).end(JSON.stringify({ ok: true, ...(lasts === null ? {} : { expires: Math.floor(Date.now() / 1000) + lasts }) })); }
+      else if (q.url === "/auth/logout") { alive = false; a.writeHead(logout).end("{}"); }
+      else a.writeHead(alive ? 200 : 401).end("{}");
+    });
+    await new Promise((r) => odd.listen(0, "127.0.0.1", r));
+    const dir = mkdtempSync(join(tmpdir(), "hr-session-")), at = (n) => join(dir, n);
+    const run = async (op, f) => { asked.length = 0; const r = await script("node", ["dev-session.mjs", op, f], { SMOKE_SITE: `http://127.0.0.1:${odd.address().port}`, ...(op === "open" ? { DEV_AUTH_TOKEN: "dev-token" } : {}) }); return { ...r, asked: [...asked] }; };
+    try {
+      for (const [n, why] of [[3600, /would last 3(600|599|598) seconds/], [null, /doesn't say when/]]) {
+        lasts = n;
+        const r = await run("open", at("long"));
+        ok(r.code === 1 && why.test(r.out) && !alive && r.asked.includes("POST /auth/logout") && !existsSync(at("long")), `dev-session.mjs open, answered a session of ${n ?? "unsaid"} seconds: a failure, and it's ended`, r);
+      }
+      lasts = 300;
+      writeFileSync(at("there"), "mine");
+      const none = await run("open", at("no/such/folder")), there = await run("open", at("there"));
+      ok(none.code === 1 && there.code === 1 && !none.asked.length && !there.asked.length && readFileSync(at("there"), "utf8") === "mine", "…with no file of its own to keep it in: nobody is signed in, and a file that's there is left alone", { none, there });
+      const good = await run("open", at("s"));
+      logout = 500;
+      const failed = await run("close", at("s"));
+      ok(good.code === 0 && failed.code === 1 && /FAIL signed out.*: 500, then 401/.test(failed.out), "dev-session.mjs close: a sign-out that answers 500 is a failure, though the session is dead", { good, failed });
+      logout = 200;
+      mkdirSync(join(dir, "dir")); writeFileSync(at("cut"), '{"site":'); writeFileSync(at("empty"), "");
+      for (const n of ["dir", "cut", "empty"]) { const r = await run("close", at(n)); ok(r.code === 1 && /FAIL the session's file can't be read/.test(r.out) && existsSync(at(n)), `…a file it can't read (${n}) is a failure, and stays`, r); }
+      const gone = await run("close", at("never"));
+      ok(gone.code === 0 && /no session to end/.test(gone.out), "…only a missing one is nothing to end", gone);
+    } finally { odd.closeAllConnections(); odd.close(); }
+  }
   // (three at once: in that session; a person's, with a token of their own; and one whose token is nobody's)
   const [d, s, bad] = await Promise.all([smoke({ SMOKE_SESSION: file, SMOKE_SITE: "https://sagebrush.space" }), smoke({ SB_RELAY_TOKEN: HOST_TOKEN }), smoke({ SB_RELAY_TOKEN: "sbr_" + "x".repeat(43) })]);
   ok(d.code === 0 && /hostrelay-smoke: all \d+ passed/.test(d.out) && /ok +…and its host's registration ends at once/.test(d.out) && /not checked: pairing from the page/.test(d.out), "smoke.mjs, in that session (and only on its site): every check passes, and what it leaves out is said", d);
