@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
-import { HostChats } from "./host-chats.ts";
+import { HostChats, inShort } from "./host-chats.ts";
 
 const { ok, done } = check("host-chats");
 const home = tempHome();
@@ -136,8 +136,8 @@ try {
   await late.refresh();
   const lt = await late.open(tc0.id);
   const first = await late.send(tc0.id, "only once");
-  const second = await late.send(tc0.id, "only once");
-  ok("failed" in first && second.state === "duplicate" && second.id === first.id, "a send that timed out after the host took it, sent again: the same id, and the host says duplicate", [first, second]);
+  const second = await late.sendAgain(tc0.id, first.id) ?? await late.send(tc0.id, "only once", { id: first.id });
+  ok("unsure" in first && second.state === "duplicate" && second.id === first.id, "a send that timed out after the host took it, sent again: the same id, and the host says duplicate", [first, second]);
   ok(await until(() => turns(tt).length === 1 && turns(tt)[0].state === "completed", 10_000) && users(tt).length === 1, "…so it ran once", [turns(tt).length, users(tt).length]);
   void lt;
   // (its answer lost, but its event comes: it's here, and told to the page; the same words again are another message)
@@ -147,10 +147,10 @@ try {
     const K = new HostChats({ call: async (m, p, ms) => { const r = await client.call(m, p, ms); if (m === "chat.send" && lose-- > 0) return { timeout: true }; return r; } }, { landed: (c, words) => landed.push([c, words]) });
     await K.refresh();
     const kt = await K.open(kc.id), one = await K.send(kc.id, "yes");
-    ok("failed" in one && landed.length === 0, "(a message whose answer is lost)", one);
+    ok("unsure" in one && landed.length === 0, "(a message whose answer is lost)", one);
     await until(() => H.chats.list().find((c) => c.id === kc.id)?.running === false, 10_000);
     await K.catchUp(kc.id);
-    ok(landed.join() === `${kc.id},yes` && users(kt).length === 1, "a message whose answer was lost, its event read later: it's in the chat, and the page is told", landed);
+    ok(users(kt).length === 1 && !users(kt)[0].doubt && !landed.length, "a message whose answer was lost, its event read later: it's in the chat, no longer in doubt (it never was in the box)", landed);
     const two = await K.send(kc.id, "yes");
     ok(two.state !== "duplicate" && two.id !== one.id && await until(() => H.chats.get(kc.id).after(0, 1000).filter((e) => e.method === "chat.message").length === 2, 5000), "…the same words sent again are a message of their own", two);
   }
@@ -163,10 +163,10 @@ try {
     await K.refresh(); await K.open(kc.id);
     await Promise.all([K.send(kc.id, "A"), K.send(kc.id, "B")]);
     const kept = K.unansweredAll();
-    ok(kept.map((x) => x.text).join() === "A,B" && kept[0].id !== kept[1].id && K.idFor(kc.id, "A") === kept[0].id && K.idFor(kc.id, "B") === kept[1].id, "two sends without an answer: each text's own id is kept", kept);
+    ok(kept.map((x) => x.text).join() === "A,B" && kept[0].id !== kept[1].id && kept.every((x) => K.inDoubt(kc.id, x.id)) && K.idFor(kc.id, "A") !== kept[0].id, "two sends without an answer: each in doubt with its own id; the same words written again are another message", kept);
     await until(() => H.chats.list().find((c) => c.id === kc.id)?.running === false, 10_000);
     await K.catchUp(kc.id);
-    ok(landed.join() === "A,B" && !K.unansweredAll().length, "…both found in the chat later, and told", landed);
+    ok(!landed.length && !K.unansweredAll().length, "…both found in the chat later", landed);
     // (another page, given the kept ids; its kept copy of the chat already has the first)
     const again = [], L = new HostChats(client, { landed: (_c, words) => again.push(words) });
     for (const x of kept) L.unanswered(kc.id, x.text, x.id);
@@ -295,6 +295,25 @@ try {
   release();
   const tf = await opening;
   ok(users(tf).map((u) => u.text).join() === "a,b", "a notification that comes during a catch-up isn't lost: [1, 2], once each", users(tf).map((u) => u.text));
+
+  // ---- a question in short: plain text, without the signs of its Markdown, and nothing else of it changed
+  const short = [["May I **delete** the folder `old-results`? It has 40 files.\nMore.", "May I delete the folder old-results? It has 40 files."], ["Is 2**3 or x**2 + y**2 meant?", "Is 2**3 or x**2 + y**2 meant?"],
+    ["Run `a**b**c` **with `y`**?", "Run a**b**c with y?"], ["`` a`b `` or ** no ** or *one*", "a`b or ** no ** or *one*"], ["unclosed **bold and `code", "unclosed **bold and `code"],
+    ["Keep **the `x**-1` term**?", "Keep the x**-1 term?"], ["Use (x+y)**2 or **expand**?", "Use (x+y)**2 or expand?"], ["Is (a)**2 + (b)**2 right?", "Is (a)**2 + (b)**2 right?"], ["Keep **open and **closed**?", "Keep **open and closed?"],
+    ["Keep foo`**bar**`?", "Keep foo**bar**?"], ["Keep **literal\\**?", "Keep **literal**?"], ["Use **an **important** file**?", "Use an important file?"], ["Delete __old files__?", "Delete old files?"],
+    ["Edit __init__.py or a__b__c?", "Edit __init__.py or a__b__c?"], ["Apply **fix**es?", "Apply fixes?"], ["C:\\\\dir and `a\\`b", "C:\\\\dir and a\\b"], ["**ééé** 🌲**x**", "ééé 🌲x"],
+    // (powers beside powers: the first mustn't open, nor the second close)
+    ...["Compare $(x+1)**2$ with $2**x$?", "Is (x+1)**2 larger than 2**x?", "Is (x+1)**n larger than n**x?", "Is a[0]**2 or (b)**(n-1) or 2.5**x?", "Is **x**2 + 2**y large?", "Is 2**-n more than n**(1/2)?"].map((x) => [x, x]),
+    ["Is **the 2**x table** the one?", "Is the 2**x table the one?"], ["Pick **2** or **a**?", "Pick 2 or a?"], ["Use **f(x)** or **a[0]**, **Option A**?", "Use f(x) or a[0], Option A?"],
+    // (a formula whole; dollars that aren't one)
+    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Use [__old](a) or [new__](b)?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
+    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See [the __old__ file](a) and [b](c)?"], ["Is **a [b** c] it?", "Is a [b c] it?"]];
+  for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
+  ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
+  ok(inShort({ text: "once**?", title: "**Retry" }) === "**Retry: once**?", "…a sign in the title and one in the question aren't a pair", inShort({ text: "once**?", title: "**Retry" }));
+  ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
+  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
+  ok(took < 4000, "…a very long one without a wait that grows with its square", took);
 } finally {
   clearInterval(pump);
   client.close?.();

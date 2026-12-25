@@ -18,7 +18,7 @@ test("scatter facecolors as matplotlib's (test/mpl_scatter_facecolors_cases.py)"
   assert.equal(got, oracle["mpl_scatter_facecolors_cases.py"]);
 });
 
-test("mapped scatter with a point left out: per-point edges drawn right, then refused after set_offsets (not drawn with shifted colors)", () => {
+test("mapped scatter with a point left out: per-point edges drawn right; after set_offsets it is outlined in its own edge color, without a face, as Matplotlib 3.11.1's get_facecolors and get_edgecolors say", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-scatter-so-"));
   try {
     const f = join(dir, "t.py");
@@ -31,14 +31,14 @@ test("mapped scatter with a point left out: per-point edges drawn right, then re
       "    buf = io.StringIO(); fig.savefig(buf, format='svg'); s = buf.getvalue()",
       "    print(s.count('<circle'), s.count('stroke=\"#ff0000\"'), s.count('stroke=\"#0000ff\"'), s.count('stroke=\"#008000\"'))",
       "    p.set_offsets([[1, 1], [2, 2], [3, 3]])",
-      "    try:",
-      "        fig.savefig(io.StringIO(), format='svg'); print('drawn')",
-      "    except NotImplementedError as e:",
-      "        print('NotImplementedError', str(e)[:40])",
+      "    buf = io.StringIO(); fig.savefig(buf, format='svg'); s = buf.getvalue()",
+      "    print(*(s.count('stroke=\"%s\"' % c) for c in ('#ff0000', '#008000', '#0000ff')), s.count('fill=\"none\" stroke=\"#008000\"'))",
+      "    print([[round(float(v), 2) for v in p.get_facecolors()[i]] for i in (0, 1)], len(p.get_edgecolors()))",
       "    plt.close(fig)",
     ].join("\n"));
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "2 1 1 0\nNotImplementedError scatter(): after set_offsets, a mapped s\n2 0 0 0\nNotImplementedError scatter(): after set_offsets, a mapped s\n");
+    assert.equal(got, ["2 1 1 0", "1 1 1 1", "[[0.27, 0.0, 0.33, 1.0], [0.0, 0.0, 0.0, 0.0]] 3",
+      "2 0 0 0", "0 0 0 0", "[[0.27, 0.0, 0.33, 0.2], [0.0, 0.0, 0.0, 0.0]] 3", ""].join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

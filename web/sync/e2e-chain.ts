@@ -28,11 +28,13 @@
 //
 // Errors are SyncErrors with fixed messages; the E2E core's own code goes in `detail.reason`.
 
-import { SyncError } from "../sync-protocol/protocol.ts";
+import { SyncError, same } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
+import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
+import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -80,6 +82,17 @@ export const E2E = Object.freeze({
   volumeKeyPutsPerMinute: 60,
   /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
   cloudProofsPerMinute: 120,
+  /** a command-line device's tokens in cliUsedMs, per device: counted once its signature is good, so nobody else can use
+   * them up */
+  cliTokens: 20,
+  /** how long a used challenge is kept: its two minutes (cloud-route.ts, CLOUD.challengeMs), and one for clocks that
+   * differ */
+  cliUsedMs: 3 * 60_000,
+  /** one-time codes for a command-line device open at once, per account (used ones that haven't ended count) */
+  cliCodes: 4,
+  /** a joining command-line device's requests a minute, for each code: never drawn from the account's own bucket, so
+   * whoever has a stolen code can't use up the browser's */
+  cliJoinPerMinute: 120,
 });
 
 export const E2E_SCHEMA = [
@@ -97,12 +110,18 @@ export const E2E_SCHEMA = [
   // it and its signature, so a device can check who stored a row (and one not kept now could never be added). The table before this one, e2e_volume_keys, replaced wraps in place; no client used it and nothing reads
   // or makes it now)
   "CREATE TABLE IF NOT EXISTS e2e_volume_wraps (vid TEXT NOT NULL, key_gen INTEGER NOT NULL, recipient_kind TEXT NOT NULL, recipient_id TEXT NOT NULL, alg INTEGER NOT NULL, commitment TEXT NOT NULL, sealed BLOB NOT NULL, signer TEXT NOT NULL, sig TEXT NOT NULL, generation TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (vid, key_gen, recipient_kind, recipient_id))",
+  // (command-line devices' challenges that were used, until they would have lapsed anyway: each gives one token)
+  "CREATE TABLE IF NOT EXISTS e2e_cli_used (challenge TEXT PRIMARY KEY, device TEXT NOT NULL, until INTEGER NOT NULL)",
+  // (one-time codes for a command-line device to join with (cli-join.mjs): the mailbox's id, the SHA-256 of what opens it,
+  // when it lapses, whether it was used or cancelled, and once used the hash of message 1. A row stays a day after it
+  // lapsed, so its id is never opened again. Not kept by a purge: "Delete my synced data" ends every open code)
+  "CREATE TABLE IF NOT EXISTS e2e_cli_joins (session TEXT PRIMARY KEY, access TEXT NOT NULL, until INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'used', 'cancelled')), first TEXT)",
   // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
   "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_volumes_gone"]);
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone"]);
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
  * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
@@ -153,6 +172,13 @@ const unb64 = (s: string): Uint8Array => {
   return Uint8Array.from(t, (c) => c.charCodeAt(0));
 };
 const utf8 = (s: string) => new TextEncoder().encode(s);
+/** A text's SHA-256, in hex. */
+const textHash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** The refusal of a joining device whose code has ended (lapsed, or cancelled in the browser). */
+export const CLI_ENDED = "ended";
+export function ended(): never {
+  throw new SyncError("missing", "this code has ended", { reason: CLI_ENDED });
+}
 /** A core refusal as a SyncError: its code in detail.reason; anything else is not ours to name. */
 function refused(e: unknown, code: "invalid" | "conflict" = "invalid"): never {
   const reason = (e as { code?: unknown })?.code;
@@ -397,13 +423,19 @@ export class E2EStore {
       for (const s of E2E_SCHEMA) this.sql.exec(s);
       // (an expired session's rows stay a day, so its id can't be opened again, then are swept)
       this.sql.exec("DELETE FROM e2e_mailbox WHERE expires <= ?", now - TOMBSTONE_MS);
+      // (a command-line device's: this way the browser posts its own two messages, and opens nothing)
+      const join = this.joinRow(session);
+      if (join) {
+        if (phase === 1) throw new SyncError("exists", "that session was opened already");
+        if (phase !== 2 && phase !== 4) throw new SyncError("forbidden", "that message is the new device's");
+        if (join.state === "cancelled") throw new SyncError("missing", "that session was cancelled");
+      }
       const first = this.sql.exec("SELECT expires FROM e2e_mailbox WHERE session = ? AND phase = 1", session).toArray()[0] as Row | undefined;
       if (first && Number(first.expires) <= now) throw new SyncError("missing", "that session has expired");
       if (this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ? AND phase = ?", session, phase).toArray().length) throw new SyncError("exists", "that phase was posted already");
       let expires: number;
       if (phase === 1) {
-        const live = Number((this.sql.exec("SELECT COUNT(DISTINCT session) AS n FROM e2e_mailbox WHERE expires > ?", now).toArray()[0] as Row).n);
-        if (live >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
+        if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
         expires = now + E2E.sessionMs;
       } else {
         if (!first) throw new SyncError("missing", "no such session");
@@ -422,6 +454,85 @@ export class E2EStore {
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_mailbox'").toArray().length === 0) return null;
     const r = this.sql.exec("SELECT msg, expires FROM e2e_mailbox WHERE session = ? AND phase = ? AND expires > ?", session, phase, now).toArray()[0] as Row | undefined;
     return r ? { msg: r.msg as string, expires: Number(r.expires) } : null;
+  }
+
+  /** The enrollments going on: each session with a message, and each code for a command-line device not used yet. A code
+   * has its place from when it is made, so using it never adds one. */
+  private sessions(now: number): number {
+    return Number((this.sql.exec("SELECT COUNT(*) AS n FROM (SELECT session FROM e2e_mailbox WHERE expires > ? UNION SELECT session FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled')", now, now).toArray()[0] as Row).n);
+  }
+
+  // ---- a command-line device's one-time code (cli-join.mjs): made by a browser, used once, with message 1
+
+  private joinRow(session: string): { access: string; until: number; state: "open" | "used" | "cancelled"; first: string | null } | null {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_cli_joins'").toArray().length === 0) return null;
+    const r = this.sql.exec("SELECT access, until, state, first FROM e2e_cli_joins WHERE session = ?", session).toArray()[0] as Row | undefined;
+    return r ? { access: r.access as string, until: Number(r.until), state: r.state as "open" | "used" | "cancelled", first: r.first as string | null } : null;
+  }
+  /** Open a code: its mailbox id, new to this account, and the hash of what will open it. */
+  cliOpen(session: unknown, access: unknown, now = Date.now()): { expires: number } {
+    if (typeof session !== "string" || !ID.test(session) || typeof access !== "string" || !CLI_ACCESS.test(access)) throw new SyncError("invalid", "send {session, access_hash}");
+    return this.transaction(() => {
+      for (const s of E2E_SCHEMA) this.sql.exec(s);
+      if (this.storedSeq() < 0) throw new SyncError("missing", "this account has no key chain");
+      this.sql.exec("DELETE FROM e2e_cli_joins WHERE until <= ?", now - TOMBSTONE_MS);
+      this.sql.exec("DELETE FROM e2e_mailbox WHERE expires <= ?", now - TOMBSTONE_MS);
+      if (this.joinRow(session) || this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ?", session).toArray().length) throw new SyncError("exists", "that session was opened already");
+      const live = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled'", now).toArray()[0] as Row).n);
+      if (live >= E2E.cliCodes) throw new SyncError("limit", "too many open codes: cancel one, or wait", { max: E2E.cliCodes });
+      if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
+      const expires = now + E2E.sessionMs;
+      this.sql.exec("INSERT INTO e2e_cli_joins (session, access, until, state) VALUES (?, ?, ?, 'open')", session, access, expires);
+      return { expires };
+    });
+  }
+  /** Cancel a code, used or not: from here on it, its token and its messages are nothing. */
+  cliCancel(session: unknown): { cancelled: true } {
+    if (typeof session !== "string" || !ID.test(session)) throw new SyncError("invalid", "not a session id");
+    return this.transaction(() => {
+      if (!this.joinRow(session)) throw new SyncError("missing", "no such code");
+      this.sql.exec("UPDATE e2e_cli_joins SET state = 'cancelled' WHERE session = ?", session);
+      this.sql.exec("DELETE FROM e2e_mailbox WHERE session = ?", session);
+      return { cancelled: true as const };
+    });
+  }
+  /**
+   * Use a code: with `access`, and message 1 in the same step, once. The very same request again is answered as the first
+   * was (its answer may have been lost). Null for any other: no such code, another `access`, lapsed, cancelled or used.
+   */
+  async cliJoin(session: unknown, access: unknown, msg: unknown, now = Date.now()): Promise<{ first: string; until: number } | null> {
+    if (typeof session !== "string" || !ID.test(session) || typeof access !== "string" || !CLI_ACCESS.test(access)) throw new SyncError("invalid", "session and access");
+    if (typeof msg !== "string" || msg.length === 0 || utf8(msg).length > E2E.messageBytes) throw new SyncError("invalid", "a message is text, at most 16 KiB");
+    ready();
+    const hash = await cliAccessHash(access), first = await textHash(msg);
+    return this.transaction(() => {
+      const j = this.joinRow(session);
+      if (!j || !same(j.access, hash) || j.until <= now || j.state === "cancelled") return null;
+      if (j.state === "used") return same(j.first ?? "", first) ? { first, until: j.until } : null;
+      this.sql.exec("UPDATE e2e_cli_joins SET state = 'used', first = ? WHERE session = ?", first, session);
+      this.sql.exec("INSERT INTO e2e_mailbox (session, phase, msg, expires) VALUES (?, 1, ?, ?)", session, msg, j.until);
+      return { first, until: j.until };
+    });
+  }
+  /** Whether a used code is still what a join token was made for: not lapsed, not cancelled, and by that message 1. */
+  cliJoined(session: string, first: string, now = Date.now()): boolean {
+    const j = this.joinRow(session);
+    return !!j && j.state === "used" && j.until > now && same(j.first ?? "", first);
+  }
+  /** A joining device's message: 3 or 5, after the browser's before it. The same again is answered as the first was. */
+  cliPost(session: string, first: string, phase: 3 | 5, msg: unknown, now = Date.now()): { expires: number } {
+    if (typeof msg !== "string" || msg.length === 0 || utf8(msg).length > E2E.messageBytes) throw new SyncError("invalid", "a message is text, at most 16 KiB");
+    return this.transaction(() => {
+      if (!this.cliJoined(session, first, now)) ended();
+      const [there, before] = [phase, phase - 1].map((n) => this.sql.exec("SELECT msg, expires FROM e2e_mailbox WHERE session = ? AND phase = ?", session, n).toArray()[0] as Row | undefined);
+      if (there) {
+        if (there.msg !== msg) throw new SyncError("exists", "that message was sent already, and it was another");
+        return { expires: Number(there.expires) };
+      }
+      if (!before) throw new SyncError("order", "the message before hasn't been sent");
+      this.sql.exec("INSERT INTO e2e_mailbox (session, phase, msg, expires) VALUES (?, ?, ?, ?)", session, phase, msg, Number(before.expires));
+      return { expires: Number(before.expires) };
+    });
   }
 
   /** The stored head, for what is sealed under it (sealed ops, e2e PR 5b): null before the chain's genesis. */
@@ -516,6 +627,44 @@ export class E2EStore {
     ready();
     const key = await this.currentSigner(id);
     return !!key && (await verifyStrict(key, cloudTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s));
+  }
+
+  /** A current device of kind "cli" at the stored head: its key, and what binds a token to that key and the chain's
+   * generation. Null for any other. */
+  private async cli(id: string): Promise<{ key: Uint8Array; bind: string; seq: number } | null> {
+    ready();
+    const st = await this.state();
+    const d = st?.devices.get(id) as { removed: number | null; kind?: unknown; sign?: unknown } | undefined;
+    if (!st || !d || d.removed !== null || d.kind !== "cli" || !(d.sign instanceof Uint8Array)) return null;
+    const h = await crypto.subtle.digest("SHA-256", utf8(["sagebrush.e2e.cli-bind.v1", this.ctx.aud, this.ctx.account, st.generation, id, b64(d.sign)].join("\n")));
+    return { key: d.sign, bind: [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join(""), seq: st.seq };
+  }
+  /** What a command-line device's token must be bound to now, or null if `id` isn't one of this account's. */
+  async cliBind(id: unknown): Promise<string | null> {
+    return typeof id === "string" && ID.test(id) ? ((await this.cli(id))?.bind ?? null) : null;
+  }
+  /**
+   * A command-line device's proof (cli-token.mjs): what its token is bound to, or null if the signature isn't a current
+   * one's or the challenge was used. Whose the challenge is and when it lapses are the caller's to check.
+   */
+  async cliProof(id: unknown, challenge: unknown, sig: unknown, now: number): Promise<string | null> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLI_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    const c = await this.cli(id);
+    if (!c || !(await verifyStrict(c.key, cliTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s))) return null;
+    await this.pause();
+    return this.transaction(() => {
+      for (const q of E2E_SCHEMA) this.sql.exec(q);
+      // (the chain moved during the check: this device may be the one that was removed)
+      if (this.storedSeq() !== c.seq) throw new SyncError("busy", "the key chain moved; try again");
+      this.sql.exec("DELETE FROM e2e_cli_used WHERE until <= ?", now);
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_cli_used WHERE challenge = ?", challenge).toArray().length) return null;
+      const n = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_used WHERE device = ?", id).toArray()[0] as Row).n);
+      if (n >= E2E.cliTokens) throw new SyncError("rate", "too many tokens; wait");
+      this.sql.exec("INSERT INTO e2e_cli_used (challenge, device, until) VALUES (?, ?, ?)", challenge, id, now + E2E.cliUsedMs);
+      return c.bind;
+    });
   }
 
   /** The E2E account id these are made for. */

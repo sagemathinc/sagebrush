@@ -159,8 +159,17 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     Ctor = class extends layout {};
     Object.defineProperty(Ctor.prototype, "$cls", { value: cls, writable: true, configurable: true });
   } else {
-    const proto = Object.create(null);
-    proto.$cls = cls;
+    // (an exception's class: over its base's prototype, which has the accessors of the C fields, types.ts excFields)
+    const up = bases.find((b: any) => b.$excFields === true) as any;
+    const proto = Object.create(up === undefined ? null : up.$ctor.prototype);
+    if (up !== undefined) (cls as any).$excFields = true;
+    // (another base's fields too, class E(ValueError, OSError): one prototype, so its accessors copied)
+    for (const b of bases as any[]) {
+      if (b === up || b.$excFields !== true) continue;
+      for (let q = b.$ctor.prototype; q !== null; q = Object.getPrototypeOf(q))
+        for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(q))) if ((d as any).get !== undefined && !(k in proto)) Object.defineProperty(proto, k, d as any);
+    }
+    Object.defineProperty(proto, "$cls", { value: cls, writable: true, enumerable: true, configurable: true });
     Ctor = function () {} as any;
     Ctor.prototype = proto;
     // V8 keeps a new prototype in slow dictionary mode until a named store
@@ -285,6 +294,25 @@ export function bumpVersion(cls: PyType) {
   for (const s of cls.$subclasses) bumpVersion(s);
 }
 
+// The first name of each class's dict that was added after the class was made: the class's __dict__ view shows its slot
+// for the instances' __dict__ before it, where CPython's type_new puts it (types.ts's ClassMap)
+const firstAdded = new WeakMap<PyType, string>();
+export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
+export function classSet(cls: PyType, name: string, value: any): void {
+  if (!cls.$dict.has(name) && firstAdded.get(cls) === undefined) firstAdded.set(cls, name);
+  cls.$dict.set(name, value);
+}
+export function classDelete(cls: PyType, name: string): boolean {
+  if (firstAdded.get(cls) === name) {
+    // (the one added after it, if any, is now the first)
+    const names = [...cls.$dict.keys()];
+    const next = names[names.indexOf(name) + 1];
+    if (next === undefined) firstAdded.delete(cls);
+    else firstAdded.set(cls, next);
+  }
+  return cls.$dict.delete(name);
+}
+
 export function setTypeAttr(cls: PyType, name: string, value: any) {
   if (cls.$ctor === null && cls.$module === "builtins") raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${cls.$name}'`);
   // a data descriptor of the metaclass takes it (type's __name__,
@@ -300,7 +328,7 @@ export function setTypeAttr(cls: PyType, name: string, value: any) {
     // (a data descriptor with no __set__, a delete-only one: CPython's AttributeError, never the class's dict)
     if (lookupType(typeOf(d), "__delete__") !== undefined) raise(T.AttributeError, "__set__");
   }
-  cls.$dict.set(name, value);
+  classSet(cls, name, value);
   bumpVersion(cls);
 }
 
@@ -322,7 +350,7 @@ export function delTypeAttr(cls: PyType, name: string) {
     }
     if (lookupType(typeOf(d), "__set__") !== undefined) raise(T.AttributeError, "__delete__");
   }
-  if (!cls.$dict.delete(name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
+  if (!classDelete(cls, name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
   bumpVersion(cls);
 }
 
@@ -1448,6 +1476,8 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    // (an exception's is a C descriptor's, which refuses)
+    if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
@@ -2198,6 +2228,7 @@ const instanceDicts = new WeakMap<object, PyDict>();
 function forgetKeyObject(o: any, name: string): void {
   instanceDicts.get(o)?.$orig?.delete(name);
 }
+export const instanceDictMade = (o: any): boolean => instanceDicts.get(o) !== undefined;
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {

@@ -519,7 +519,7 @@
     "kind": "function",
     "signature": "A = count(str, pat)\nA = count(str, pat, 'IgnoreCase', true)",
     "summary": "The number of matches of a pattern in each element of a text array.",
-    "doc": "Matches are taken from the left and don't overlap. With several patterns, all their matches are counted.",
+    "doc": "Matches are taken from the left and don't overlap. With several patterns, all their matches are counted. An empty pattern is found before each character and at the end.",
     "examples": [
       {
         "code": "count(\"paired with red shoes\", \"red\")",
@@ -1004,5 +1004,110 @@
       "Empty character arrays and missing strings are refused."
     ],
     "status": "partial"
+  },
+  {
+    "name": "matches",
+    "kind": "function",
+    "signature": "TF = matches(str, pat)\nTF = matches(str, pat, IgnoreCase=tf)",
+    "summary": "Tests whether each piece of text equals one of the patterns, as a whole.",
+    "doc": "The result has the size of `str`. A missing string matches nothing.",
+    "examples": [
+      {
+        "code": "matches([\"Mercury\" \"Venus\" \"Earth\"], [\"Venus\" \"Earth\"])",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   0   1   1\n\n"
+      },
+      {
+        "code": "matches('abc', 'ABC', IgnoreCase=true)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Pattern objects and categorical arrays are not supported."
+    ],
+    "status": "full",
+    "see_also": [
+      "strcmp",
+      "contains"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "isStringScalar",
+    "kind": "function",
+    "signature": "tf = isStringScalar(A)",
+    "summary": "Tests whether a value is a string array with one element.",
+    "examples": [
+      {
+        "code": "isStringScalar(\"abc\")",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      },
+      {
+        "code": "isStringScalar('abc')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isstring",
+      "ischar"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "convertStringsToChars",
+    "kind": "function",
+    "signature": "B = convertStringsToChars(A)\n[B1, ..., Bn] = convertStringsToChars(A1, ..., An)",
+    "summary": "Converts strings to character vectors and leaves other values as they are.",
+    "doc": "A string array becomes a cell array of character vectors of its size.",
+    "examples": [
+      {
+        "code": "convertStringsToChars([\"a\" \"b\"])",
+        "expected": "\nans =\n\n  1×2 cell array\n\n    {'a'}    {'b'}\n\n"
+      },
+      {
+        "code": "[p, q] = convertStringsToChars(\"abc\", 5)",
+        "expected": "\np =\n\n    'abc'\n\n\nq =\n\n     5\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "convertCharsToStrings",
+      "cellstr"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "convertCharsToStrings",
+    "kind": "function",
+    "signature": "B = convertCharsToStrings(A)\n[B1, ..., Bn] = convertCharsToStrings(A1, ..., An)",
+    "summary": "Converts character arrays and cell arrays of character vectors to strings, and leaves other values as they are.",
+    "doc": "A character matrix becomes one string, its characters column by column; `string` gives one string for each row.",
+    "examples": [
+      {
+        "code": "convertCharsToStrings({'a', 'b'})",
+        "expected": "\nans = \n\n  1×2 string array\n\n    \"a\"    \"b\"\n\n"
+      },
+      {
+        "code": "convertCharsToStrings(['ab'; 'cd'])",
+        "expected": "\nans = \n\n    \"acbd\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "convertStringsToChars",
+      "string"
+    ],
+    "tags": [
+      "strings"
+    ]
   }
 ]
