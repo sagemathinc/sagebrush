@@ -3871,7 +3871,7 @@ class Axes:
             and self._shown("x") == ax._shown("x") and self._shown("y") == ax._shown("y") \
             and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds)
 
-    def _place(self, t):
+    def _placing(self, t):
         """How an artist given the transform t is placed (the option place of _graphics._Placed.of): None, by this Axes'
         data coordinates, or what its x and its y are and, for another Axes', where that one is; a transform Sagebrush
         can't draw by refused by name."""
@@ -3948,7 +3948,7 @@ class Axes:
         matplotlib's)"""
         place, on = None, [0, 1]
         if "transform" in kw:
-            place = self._place(kw["transform"])
+            place = self._placing(kw["transform"])
             on = self._counts(kw["transform"], place, blended)
         self._prims.append(p)
         p._drawn_in = self
@@ -3986,7 +3986,7 @@ class Axes:
     def _moved(self, prims, t):
         """the primitives prims, drawn already, placed by the transform t (an artist's set_transform): the data limits
         stay as they are, as matplotlib's"""
-        place = self._place(t)
+        place = self._placing(t)
         self._lim_prims(True)
         for p in prims:
             p.options["place"] = place
@@ -5232,7 +5232,7 @@ class Axes:
             self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
         n, prims = collection._n, collection._prims
         kw = collection.__dict__.get("_given_transform", {})
-        place = self._place(kw["transform"]) if kw else None
+        place = self._placing(kw["transform"]) if kw else None
         for p in prims[:n]:
             if autolim:
                 self._add(p, kw=kw)
@@ -5866,7 +5866,7 @@ class Axes:
         color, rotation, transform = kw.get("color", kw.get("c")), kw.get("rotation"), kw.get("transform")
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
-        place = self._place(transform) if "transform" in kw else None
+        place = self._placing(transform) if "transform" in kw else None
         coords = "axes fraction" if place == ("axes", "axes", None) else None
         # (the short name wins where both are given, as matplotlib's Text sets it last)
         color = kw["c"] if kw.get("c") is not None else color
@@ -6757,7 +6757,7 @@ class Axes:
             return _png_url(np.array(palette, dtype=np.uint8)[idx])
 
         t = kw.get("transform")  # (None: the data, as matplotlib's contours)
-        placed = None if t is None else self._place(t)
+        placed = None if t is None else self._placing(t)
         x0_, x1_, y0_, y1_ = box = (x0, x1, y0, y1) if t is None else self._contour_box(t, placed, (x0, x1, y0, y1))
         place = (x0, y0, False, False)
         idx = bands(*place)
@@ -7197,7 +7197,7 @@ class Axes:
             # (bbox_to_anchor's own coordinates, the Axes' fractions or a figure's legend's the figure's, drop out)
             own = "axes" if self.__dict__.get("_legend_figure") is None else "figure"
             try:
-                if self._place(kw["bbox_transform"]) == (own, own, None):
+                if self._placing(kw["bbox_transform"]) == (own, own, None):
                     del kw["bbox_transform"]
             except NotImplementedError:
                 pass  # (refused by its name below)
