@@ -1,12 +1,14 @@
 // The Agents page: the memory and the board that all of the person's agents share, on every host and in this page (the next
 // UI only; host/docs/global.md). The code and this browser's copy are a file of their own (/agents/global.js), fetched once
-// it's known whose this browser is. Here: that, its hosts, and what the windows ask it (as one more host,
-// "Every host").
+// it's known whose this browser is. Here: that, and its hosts; what the windows ask it (as one more host,
+// "Every host"); and what the agents in this page are given of it.
 import { knowOwner } from "../../workspace/account";
+import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, HOSTS_FORGOTTEN, ownerSettled } from "../../workspace/hostlink/sign-out";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
 import { uiNext } from "./ui-flag";
 
 let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null = null, failed = "", turn = 0;
@@ -91,3 +93,39 @@ if (typeof window !== "undefined" && uiNext()) {
 
 /** This browser's copy, if it's open. */
 export const globalNow = () => part;
+
+// ---- the agents in this page
+/** Whether a chat's agent has the memory and the board (it does, unless the person turned it off for that chat). */
+export function chatMemory(chat: string): boolean { try { return !(JSON.parse(localStorage.getItem(CHAT_MEMORY_OFF) ?? "[]") as string[]).includes(chat); } catch { return true; } }
+/** Turned on or off for one chat, from its next message on (its tools at once). */
+export function setChatMemory(chat: string, on: boolean): void {
+  try {
+    const l = (JSON.parse(localStorage.getItem(CHAT_MEMORY_OFF) ?? "[]") as string[]).filter((x) => x !== chat);
+    localStorage.setItem(CHAT_MEMORY_OFF, JSON.stringify(on ? l : [...l, chat]));
+  } catch {}
+  part?.tools.forget(chat);
+}
+export const globalTools = (): ToolSchema[] => (uiNext() ? GLOBAL_TOOLS : []);
+export const globalInstruction = () => (uiNext() ? ` ${GLOBAL_INSTRUCTION}` : "");
+export const isGlobalTool = (name: string) => GLOBAL_NAMES.has(name);
+/** An agent's call: the chat is the page's word (the frame host's), whatever its arguments say. */
+export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): Promise<ToolResult> {
+  const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
+  if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
+  const p = await globalPart();
+  if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
+  try { const r = await p.tools.call(c.chat, c.name, c.args); return part === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
+}
+/** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
+export function globalContext(chat: string, message: string): Promise<string> {
+  if (!uiNext() || !chatMemory(chat)) return Promise.resolve("");
+  let late = false;
+  return Promise.race([
+    globalPart().then((p) => (p && !late ? p.tools.forMessage(chat, message) : "")).catch(() => ""),
+    new Promise<string>((r) => setTimeout(() => { late = true; r(""); }, 3000)),
+  ]);
+}
+/** The message reached the agent, or didn't. */
+export const globalGiven = (chat: string, ok: boolean) => part?.tools.started(chat, ok);
+/** The chat's agent starts afresh. */
+export const globalForget = (chat: string) => part?.tools.forget(chat);

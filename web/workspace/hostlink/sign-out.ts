@@ -44,8 +44,9 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
  *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
-/** This browser's copy of what all the person's agents share (agents/global/db.ts). */
-export const GLOBAL_DB = "sagebrush-global-v1";
+/** This browser's copy of what all the person's agents share (agents/global/db.ts), and the chats in which the person
+ *  turned that off (agents/page/global.ts). */
+export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";

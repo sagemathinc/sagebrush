@@ -38,6 +38,11 @@ export type LinuxFrameDeps = {
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
+   *  the chat's agent starts again with nothing */
+  more?(chat: string, message: string): Promise<string>;
+  given?(chat: string, ok: boolean): void;
+  afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
   /** a short notice to the person */
@@ -114,7 +119,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let shownChat: string | null = null;
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
   termBtn.setAttribute("aria-pressed", "false");
@@ -291,7 +296,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
-      const pictures = d.pictures?.(prompt) ?? null;
+      const pictures = d.pictures?.(prompt) ?? null, more = d.more?.(id, prompt);
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -299,14 +304,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble ? undefined : () => {
+      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+        if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
         if (preamble && k.preamble === preamble) delete k.preamble;
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     choose,

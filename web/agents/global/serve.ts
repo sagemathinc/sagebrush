@@ -15,7 +15,7 @@ export function openServe(notes: Notes, board?: Board) {
         return { result: { notes: rest.slice(0, max), more: rest.length > max } };
       }
       case "memory.search": return { result: { notes: String(p.query ?? "").trim() ? notes.search(String(p.query), new Set(["global"]), { limit: Math.min(p.max ?? 20, 100), replaced: false }).filter((x) => x.s > 0).map((x) => x.n) : [] } };
-      case "memory.write": return done(await notes.write(p));
+      case "memory.write": return done(await notes.write(p, "person"));
       case "memory.edit": return done(await notes.edit(p));
       case "memory.change": return done(await notes.change(p));
       case "memory.import": return Array.isArray(p.notes) ? { result: await notes.importNotes(p.notes, { confirmed: p.confirmed === true, ...(typeof p.entry === "string" ? { entry: p.entry } : {}) }) } : { error: { code: -32602, message: "notes is a list" } };

@@ -1,16 +1,17 @@
 // Memory in the page (host/docs/global.md): the notes for every agent on every host, as the page's copy of the records has
 // them (copy.ts), with a host's own rules for who may write what (host/src/memory/store.ts, read.ts). For the person: the
-// memory window's verbs, answered here as a host answers them.
-//   - The person's word is signed here, by what they press in the page.
+// memory window's verbs, answered here as a host answers them. For the agents in this page: tools.ts.
+//   - The person's word is signed here, by what they press in the page; an agent's never is.
 //   - Undo needs no log of its own: the versions of a note are all here, and one is put back as a new version.
 import { fingerprintOf, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, triggersOf, wordsOf } from "../../../host/src/memory/read";
-import { agentOf, currentOf, dataOf, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
+import { agentOf, currentOf, dataOf, isSigned, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
 import { openUpload } from "./upload";
 
 /** (current ones: how many versions there are in all is the copy's limit) */
-export const NOTES_MAX = 6000;
+export const NOTES_MAX = 6000, AGENT_HOUR = 120;
+export type By = "person" | { conversation: string };
 export const SECRET = "it contains what looks like a credential (a key or token); notes never hold secrets";
 export const newId = (t: number) => `${t.toString(36)}-${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
@@ -18,6 +19,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   let seen = -1, notes = new Map<string, Note>();
   const all = () => { if (seen !== copy.rev) { notes = notesOf(copy.all()); seen = copy.rev; } return notes; };
   const reader = openReader({ all: () => [...all().values()], now, fingerprint: (n) => hashOf(fingerprintOf(n)) });
+  const wrote = new Map<string, number[]>();
   const no = (why: string) => ({ ok: false as const, why });
   /** The agent a note is by; nobody when it's the person's, or said to be. */
   const authorOf = (l: Kept[]): Said | undefined => { const a = agentOf(l); return a?.says ? undefined : a; };
@@ -25,8 +27,8 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   const sign = (n: Note) => copy.make("note", n.id, dataOf(n, true, authorOf(copy.of(n.id))), "person");
   const tried = async (run: () => Promise<Kept>): Promise<R<{ note: Note }>> => { try { const k = await run(); return { ok: true, note: all().get(k.rec.of)! }; } catch (e) { return no(`it couldn't be kept: ${(e as Error).message}`); } };
 
-  const write = (input: Record<string, unknown>): Promise<R<{ note: Note; warn?: string }>> => copy.turn(async () => {
-    const w = wordsOf(input);
+  const write = (input: Record<string, unknown>, by: By): Promise<R<{ note: Note; warn?: string }>> => copy.turn(async () => {
+    const w = wordsOf(input), person = by === "person";
     if (w.ok === false) return w;
     const { kind, description, body, triggers } = w;
     if (input.scope !== undefined && input.scope !== "global") return no("from the browser page a note is for every agent on every host (scope global): the page has no host of its own");
@@ -40,8 +42,17 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const dup = cur.find((n) => n.kind === kind && n.id !== replaces && n.description.toLowerCase() === description.toLowerCase());
     if (dup) return no(`that's already kept as ${dup.id}; to change it, write it again with replaces: "${dup.id}"`);
     if (cur.length >= NOTES_MAX) return no(`memory holds ${cur.length} notes, its limit`);
-    const data: NoteData = { kind, description, body, created: now(), ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) };
-    return tried(() => copy.make("note", newId(now()), data, "person"));
+    const t = now();
+    if (!person) {
+      // (all of this page's agents together: one that is told to flood can't by opening chats)
+      const l = [...wrote.values()].flat().filter((x) => t - x < 3_600_000);
+      if (l.length >= AGENT_HOUR) return no(`the agents in this browser wrote ${AGENT_HOUR} notes in the last hour: stop writing notes and tell the person`);
+      wrote.set(by.conversation, [...(wrote.get(by.conversation) ?? []).filter((x) => t - x < 3_600_000), t]);
+    }
+    const data: NoteData = { kind, description, body, created: t, ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), ...(person ? { confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) } : {}) };
+    const r = await tried(() => copy.make("note", newId(t), data, person ? "person" : by));
+    if (r.ok === false) return r;
+    return old && !person && all().get(old.id)?.superseded_by !== r.note.id ? { ...r, warn: `it replaces ${old.id} only once the person confirms it` } : r;
   });
 
   /** (what the person read is what they change) */
@@ -75,6 +86,13 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     if (JSON.stringify(dataOf(next, true)) === JSON.stringify(dataOf(n, true)) && !(p.confirm === true && n.claims)) return no("nothing changed");
     return tried(() => sign(next));
   });
+  /** An agent puts away a note its own conversation wrote. */
+  const archive = (id: string, who: { conversation: string }) => guarded<{ note: Note }>(async () => {
+    const n = noteAt(id, undefined), l = copy.of(n.id), by = currentOf(l)!.rec.by;
+    if (isSigned(by) || by.says) return no("a note the person wrote, confirmed or pinned is theirs to change");
+    if (by.host !== copy.me || by.conversation !== who.conversation) return no(`an agent archives only notes its own conversation wrote; ${n.id} is another conversation's`);
+    return tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false), who));
+  });
 
   type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; by: "person"; undone?: number };
   /** What the person changed in notes' words, from the versions there are, and the files they uploaded: oldest first. */
@@ -104,6 +122,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   const upload = openUpload(copy, { all, noteAt, authorOf }, now);
   return {
     ...reader, all, get: (id: string) => all().get(id), write, edit, change,
+    archive,
     changes, undo,
     importNotes: upload.importNotes, confirmAll: upload.confirmAll, uploadedHere: upload.uploadedHere,
   };

@@ -16,6 +16,8 @@ export type Db = {
   /** the records, and this browser's id (made once) */
   load(): Promise<{ rows: Row[]; id: string }>;
   put(rows: Row[]): Promise<void>;
+  /** what each chat was told of the board (board.ts) */
+  told?(next?: unknown): Promise<unknown>;
 };
 export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
 /** What one host may put here that isn't the person's: in an hour, and in all (of what a copy holds, a sixth). */

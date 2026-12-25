@@ -25,6 +25,12 @@ There's no copy on Sagebrush's servers. Hosts don't talk to each other for this.
 
 A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first. Two browsers of the person's have each other's records through a host both are paired with.
 
+## Agents in the page
+
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+
+A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, for an agent whose context was compacted.
+
 ## Whose word it is
 
 An agent's record is information. It's shown quoted, with who is said to have written it.
@@ -60,6 +66,8 @@ It can't:
 - make another host or the page take its words as the person's;
 - change, replace or withdraw what the person signed;
 - fill the others: a page takes at most 4,000 records (8 MB) that aren't the person's from one host, and 1,000 an hour.
+
+**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts an hour for all the page's agents together (60 posts for one chat), and read what's global. It can't sign, confirm, pin, or say which chat it is.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid.
 

@@ -87,7 +87,7 @@ export interface FrameHost {
    *  frame shows its agent took the prompt (steerable, or its first text, tool call or usage, or completed); never for a
    *  turn that ended before that (its agent failed to start, it was stopped while queued). `pictures`: the message's,
    *  being read; the turn is sent once they are */
-  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null }, emit: (d: Draft) => void, accepted?: () => void): FrameTurn;
+  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null; /** text of the page's to go after the prompt, once it's there and if there's room */ more?: Promise<string> }, emit: (d: Draft) => void, accepted?: (/** whether `more` went with it */ more: boolean) => void): FrameTurn;
   /** the chat's agent forgets (a new session or thread at its next turn) */
   clear(chat: string): void;
   /** boot Linux if needed and show its terminal */
@@ -190,7 +190,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
   //  held: it waits for its pictures, so it isn't in `pending` yet; wake: ends its wait for a frame's ready;
   //  steers: the steers before, while one waits for its own; stopping: the person pressed Stop, so those waiting don't go
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: (more: boolean) => void; more?: boolean; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
   // (whether the frame on this port takes pictures; and the turns with pictures waiting for its ready, which tells)
   let takes = false, readied = false;
   // (whether it says of each steer whether its agent was given it: to one that doesn't, none is sent, for nobody could
@@ -212,7 +212,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
   /** The frame took this turn's prompt: said once. */
-  const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(); };
+  const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(t.more === true); };
   /** A turn still waiting for a port: taken out of the queue (never sent); true if it was there. */
   const unqueue = (t: Running) => { if (t.held) { t.held = false; t.wake?.(); return true; } const i = pending.indexOf(t.msg); if (i < 0) return false; pending.splice(i, 1); return true; };
   /** The words and pictures that go to this frame: its pictures checked, and what the agent is told of those that don't. */
@@ -314,20 +314,22 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         return { interrupt() {}, answer() {}, steer: () => false, done };
       }
       const msg = { turn: { id, chat: t.chat, agent: t.agent, model: okArg(t.model) ? t.model : "", effort: okArg(t.effort) ? t.effort : "", prompt: t.prompt } };
-      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port && !t.pictures ? portGen : 0, msg, ...(t.pictures ? { held: true } : {}), ...(accepted ? { accepted } : {}) };
+      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port && !t.pictures && !t.more ? portGen : 0, msg, ...(t.pictures || t.more ? { held: true } : {}), ...(accepted ? { accepted } : {}) };
       // (one turn per chat here: one still running in the chat is stopped first, as the frame does; one still queued for a
       //  port is taken out, never sent)
       for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) stop(x); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
       turns.set(id, me);
-      if (!t.pictures) send(msg);
-      else void t.pictures.catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
+      if (!t.pictures && !t.more) send(msg);
+      else void (t.pictures ?? Promise.resolve<MessagePictures>({ pictures: [], left: [] })).catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
+        const more = (await t.more?.catch(() => "")) ?? "";
         // (its wait ends with it, so nothing keeps the pictures of a turn that was stopped)
-        if (!readied && turns.get(id) === me && me.held) await new Promise<void>((r) => { const f = () => { atReady.delete(f); me.wake = undefined; r(); }; me.wake = f; atReady.add(f); });
+        if (t.pictures && !readied && turns.get(id) === me && me.held) await new Promise<void>((r) => { const f = () => { atReady.delete(f); me.wake = undefined; r(); }; me.wake = f; atReady.add(f); });
         // (ended meanwhile (Stop, another turn in the chat, the frame gone): never sent)
         if (turns.get(id) !== me || !me.held) return;
         me.held = false;
         const { text, pictures } = withPictures(t.chat, t.prompt, m);
-        Object.assign(msg.turn, { prompt: text }, pictures ? { pictures } : {});
+        me.more = !!more && text.length + more.length <= MAX_PROMPT;
+        Object.assign(msg.turn, { prompt: me.more ? text + more : text }, pictures ? { pictures } : {});
         me.gen = port ? portGen : 0;
         send(msg);
       });

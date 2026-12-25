@@ -28,6 +28,7 @@ export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
       return { id, rows: (await req(s("records").getAll())) as Row[] };
     }),
     put: (rows) => use("readwrite", async (s) => { for (const r of rows) s("records").put(r); }),
+    told: (next) => use(next === undefined ? "readonly" : "readwrite", async (s) => (next === undefined ? req(s("meta").get("told")) : req(s("meta").put(next, "told")))),
     get: (ids) => use("readonly", async (s) => (await Promise.all(ids.map((id) => req(s("records").get(id))))).filter(Boolean) as Row[]),
   };
 }
