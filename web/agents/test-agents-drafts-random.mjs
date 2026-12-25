@@ -4,7 +4,7 @@
 // sends, looks, goes to another chat and loads again, and a plain model says who had which text as it was changed. What
 // was sent, or changed by one who had it, never comes back; what was typed last is in the tab it was typed in, and there
 // after a reload unless the box said it wouldn't be. The clock, the timers and what's random in the page are the
-// sequence's own, so a seed gives the same run on every computer; its steps are seconds apart.
+// sequence's own, so a seed gives the same run on every computer; its steps are seconds apart, and some computers sleep.
 //   bun web/agents/test-agents-drafts-random.mjs [sequences] [first seed]
 const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
@@ -28,14 +28,14 @@ const code = await out.outputs[0].text(), tick = async () => { for (let i = 0; i
 const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", "Date", "Math", "crypto", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
 
 // (sequences that once failed: run each time)
-const PINNED = process.argv[3] ? [] : [9665, 10341, 10629, 14469];
+const PINNED = process.argv[3] ? [] : [9665, 10341, 10629, 14469, 6905, 11161, 11221, 16361, 10189, 15349, 60053, 87329];
 const CHATS = ["a", "b", "c"], tokens = (t) => t.match(/v\d+/g) ?? [], key = (t) => tokens(t).join();
 async function run(seed) {
   const random = (s) => () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   // (what the page draws, and how long things take, apart from which steps there are)
   const rnd = random(seed * 2654435761 >>> 0), chance = random(seed * 40503 + 77 >>> 0);
   let now = Date.UTC(2026, 0, 1);
-  const wait = (ms) => { now += Math.floor(ms * (0.5 + chance())); };
+  const wait = (ms) => { now += Math.floor(ms * (0.5 + chance())); }, naps = seed % 8 === 5, nap = () => { if (naps && chance() < 0.2) now += 600_000; };
   const pick = (l) => l[Math.floor(rnd() * l.length)], log = [], store = new Map(), locks = new Set(), tabs = [];
   let v = 0, clock = 0;
   /** (events for the other tabs, each tab's in order, given to it at once or some steps later) */
@@ -52,8 +52,10 @@ async function run(seed) {
     const nav = { locks: { request: (name, f) => { locks.add(name); own.push(name); return Promise.resolve(f()).finally(() => locks.delete(name)); }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } };
     const doc = { createElement: () => ({ style: {}, setAttribute() {}, set textContent(x) { T.said = x; }, get textContent() { return T.said; } }), querySelector: () => null };
     class Channel { constructor() { T.chan = this; } postMessage(data) { const c = structuredClone(data); tell(T, (o) => o.chan?.onmessage?.({ data: c })); } close() {} }
+    // (a tab may draw the same twice)
+    let drawn = null;
     const date = { now: () => now }, math = Object.create(Math, { random: { value: chance } });
-    const secret = { getRandomValues(a) { for (let i = 0; i < a.length; i++) a[i] = Math.floor(chance() * 256); return a; } };
+    const secret = { getRandomValues(a) { if (drawn && chance() < 0.1) a.set(drawn); else for (let i = 0; i < a.length; i++) a[i] = Math.floor(chance() * 256); if (!drawn || chance() < 0.2) drawn = a.slice(); return a; } };
     T.locks = own;
     T.m = make({ __tab: T }, win, local, { getItem: (k) => T.session.get(k) ?? null, setItem: (k, x) => T.session.set(k, x), removeItem: (k) => T.session.delete(k) }, nav, doc, Channel, setT, clearT, date, math, secret);
     T.m.showDraft(); await tick();
@@ -75,6 +77,8 @@ async function run(seed) {
     if (must && alive[c].has(must) && !must.split(",").every((x) => k.includes(x) || tabs.some((o) => o.open && (tokens(o.m.draftsPending.get(c) ?? "").includes(x) || (at(o) === c && tokens(box(o)).includes(x)))))) fail(`${must}, typed last in ${T.name}, isn't there`, T);
   };
   const show = async (T, c) => { log.push(`${T.name} shows ${c}`); T.left.set(at(T), key(box(T))); T.state.current = c; T.m.showDraft(); await tick(); seen(T, last.get(T.name + c)); };
+  // (words beside another's draft that two tabs' writes left out: still in this tab, which asks before it's closed)
+  const waits = (T, c, k) => key(T.m.draftsPending.get(c) ?? "") === k && T.m.draftsUnkept();
   const change = (T, text) => {
     const c = at(T), had = key(box(T));
     // (two tabs' words joined in this box: each of them was had here)
@@ -124,11 +128,12 @@ async function run(seed) {
       // (…and the first goes on in a third chat, on what the second has stored, before either was told of anything)
       const third = CHATS.find((c) => c !== at(T) && c !== at(U)), first = [at(T), key(box(T)), T.said];
       if (rnd() < 0.5 && !tabs.some((o) => o.m.draftsPending.has(third) || (o !== T && at(o) === third))) {
-        log.push(`${T.name} shows ${third}`); T.state.current = third; T.m.showDraft(); await tick(); await step.type(T); await due(T, false);
+        await show(T, third); await step.type(T); await due(T, false);
       }
+      nap();
       // (a busy tab reads what another wrote before it's told of it, now and then)
       for (let n = 0; tabs.some((o) => o.inbox.length || o.timers.size); n++) { if (n > 60) fail("the tabs write to each other for ever", T); for (const o of tabs) { if (rnd() < 0.5) await hear(o); await due(o, rnd() < 0.5); } }
-      if (at(T) !== first[0] && !first[2] && alive[first[0]].has(first[1]) && !isStored(first[0], first[1])) fail(`${first[1]}, typed in ${T.name} before it went on elsewhere, isn't kept`, T);
+      if (at(T) !== first[0] && !first[2] && alive[first[0]].has(first[1]) && !isStored(first[0], first[1]) && !waits(T, first[0], first[1])) fail(`${first[1]}, typed in ${T.name} before it went on elsewhere, isn't kept`, T);
       for (const o of [T, U]) { const k = key(box(o)); if (!o.said && !isStored(at(o), k)) fail(`${k}, typed in ${o.name} as another tab wrote, isn't kept, and nothing says so`, o); }
     }
     // (a tab reads what another wrote before it's told of it, and sends or empties that: it's gone)
