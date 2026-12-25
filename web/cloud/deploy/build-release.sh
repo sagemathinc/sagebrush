@@ -51,8 +51,9 @@ status_before=$(git status --porcelain --untracked-files=no)
 
 # --- where each site's Agents page has a computer get the host program (web/workspace/hostlink/install-line.ts): a
 # channel of the published releases, only for a site named here, since this one build serves DEV and is then promoted.
-# No entry, no line to copy: a site is named once its channel answers at <folder>/manifest.json
-export SAGEBRUSH_HOST_RELEASE="dev.sagebrush.space=https://get.sagebrush.space/host/dev"
+# DEV has the dev channel, production the stable one, never the other way round. No entry, no line to copy. A build isn't
+# deployed to a site before that site's channel answers at <folder>/manifest.json: the line would fail
+export SAGEBRUSH_HOST_RELEASE="dev.sagebrush.space=https://get.sagebrush.space/host/dev,sagebrush.space=https://get.sagebrush.space/host/stable"
 
 # --- the site build: core's (web/build.ts, its CSP), then the hosted site's copy of what it generated
 bun web/build.ts
@@ -65,8 +66,8 @@ node web/cloud/deploy/refuse-test-build.mjs web/dist web/cloud/site/public || di
 #  stylesheet, as DEV's katex/ and icons/ 404s on Dec 5 showed only after the deploy)
 node web/site-shell.mjs web/dist/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"
 for p in atlas demo; do [ ! -e "web/cloud/site/public/$p" ] || die "the site would serve /$p/ (it serves neither the atlas nor the demos)"; done
-# (and the page has that setting, as it was given)
-grep -rqF --include='*.js' "\"$SAGEBRUSH_HOST_RELEASE\"" web/cloud/site/public/agents || die "the built Agents page lacks the host program's address, $SAGEBRUSH_HOST_RELEASE"
+# (and the page has each entry of that setting, as it was given)
+for e in ${SAGEBRUSH_HOST_RELEASE//,/ }; do grep -rqF --include='*.js' "\"$e\"" web/cloud/site/public/agents || die "the built Agents page lacks the host program's address, $e"; done
 # --- the Worker's served release, appended to the generated build-id.ts (web/build.ts writes it on every build, and
 # cf build consumes it): exactly one BUILD and no RELEASE before; the fixed serialization appended; read back, exactly
 # one RELEASE, equal to the pair (a reviewer's construction, census r3 §5)
