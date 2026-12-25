@@ -39,10 +39,12 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
 });
 
 test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
-  for (const kind of [[], ["--float32"]]) {
-    const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check", ...kind], { encoding: "utf8" });
-    const rows = out.trim().split("\n");
+  // (a slow case is measured again in a new process: how the engine compiled what ran before it can hold it back for the
+  //  whole of one process, whatever the number of rounds there. A different result fails at once)
+  for (const kind of [[], ["--float32"]]) measured(["bench/njit/array_ops.py", "--check", ...kind], out => {
+    const rows = out.trim().split("\n").map(line => line.split(" "));
     assert.equal(rows.length, 180, out);
-    assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), [], kind[0]);
-  }
+    assert.deepEqual(rows.filter(r => r[3] !== "same").map(r => r.join(" ")), [], kind[0]);
+    return rows.filter(r => r[4] !== "fine").map(r => [...kind, ...r.slice(0, 3)].join(" "));
+  });
 });

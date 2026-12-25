@@ -39,6 +39,16 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_qqbar.py :: _AlgebraicField.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "algebraic numbers",
+  "reason": "a value that has no conversion into QQbar yet is not in it; no size decides it"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.polynomial_root :: raise NotImplementedError(\"polynomial_root requires a real isolating interval\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ },
  "lib/_sage_qqbar.py :: _isolate_pair :: if width**2 < threshold: #0": {
   "class": "none",
   "owner": "Sage polynomials",

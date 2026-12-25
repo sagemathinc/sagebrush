@@ -152,6 +152,18 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
   return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged'").bind(hash).first());
 }
 
+/** Sessions signed out: their feeds of the cloud drive end too (feed.ts), whether or not sync is on.  Never a reason to
+ * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
+async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
+  const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  try {
+    await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
+  } catch {
+    console.log(JSON.stringify({ code: "drive_feed_end_failed" }));
+  }
+}
+
 /**
  * Every session of an account revoked at sync, before sharing deletes them all (a sign-out everywhere, a disable): each
  * revocation lasts as long as its session could, its later end.  A session made while the revocations are awaited would
@@ -204,6 +216,7 @@ onSessionsEnded({
   },
   ended: async (shareEnv, account, sessions, before) => {
     const env = shareEnv as unknown as Env;
+    await endFeeds(env, account, await accountHash(account), sessions.map((s) => ({ session: s.session, expires: s.ends * 1000 })));
     const done = before instanceof Set ? (before as Set<string>) : new Set<string>();
     const left = sessions.filter((s) => !done.has(s.session));
     if (left.length === 0 || !env.SYNC_ACCOUNT || !env.SHARE_DB) return;
@@ -259,6 +272,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
           return err(503, "busy", { message: "signing out didn't finish; try again" });
         }
       }
+      if (who) await endFeeds(env, who.id, await accountHash(who.id), [{ session: who.session, expires: who.expires * 1000 }]);
     }
     return null;
   }

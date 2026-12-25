@@ -173,6 +173,8 @@ export function delegateHost({ features = ["delegate.1", "chat.resume"], pageSiz
   });
   /** Answer the held requests now, as if they had just come. */
   H.release = () => { for (const m of H.held.splice(0)) (m.method === "chat.brief" ? brief(m) : task(m)); };
+  /** The first `n` held requests of that method answered now, the others held on. */
+  H.answer = (method, n = 1) => { for (; n > 0; n--) { const i = H.held.findIndex((m) => m.method === method); if (i < 0) return; task(H.held.splice(i, 1)[0]); } };
   H.srv = Bun.serve({
     port: 0, hostname: "127.0.0.1",
     fetch(req, srv) { return srv.upgrade(req) ? undefined : new Response("no", { status: 400 }); },
