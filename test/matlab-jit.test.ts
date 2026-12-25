@@ -78,7 +78,7 @@ test("integers round and saturate as the interpreter's; arrays grow on assignmen
     ["n5(int16(7))", "function r = n5(a) %#jit\nr = [mod(a,4), idivide(a,int16(2)), bitand(a,5), bitshift(a,2), max(a,9.6), intmin('int16'), abs(intmin('int16'))];\nend", "int16 [1 7]: 3 3 5 28 10 -32768 32767"],
     ["n6(4)", "function x = n6(n) %#jit\nx = []; for k = 1:n, x(end+1) = k^2; end, x(7) = 1;\nend", "double [1 7]: 1 4 9 16 0 0 1"],
     ["n7(3)", "function y = n7(n) %#jit\nfor k = 1:n, y(k,2) = k; end\nend", "double [3 2]: 0 0 0 1 2 3"],
-    ["n11(-0)", "function r = n11(a) %#jit\nr = [a^-1, a^-3, a^-2, a^-0.5, a.^-1, (-a)^-1, a^3];\nend", "double [1 7]: -Inf -Inf Inf Inf -Inf Inf 0"],
+    ["n11(-0)", "function r = n11(a) %#jit\nr = [a^-1, a^-3, a^-2, a^-0.5, a.^-1, (-a)^-1, a^3];\nend", "double [1 7]: -Inf -Inf Inf Inf -Inf Inf -0"],
     ["n12(zeros(3,0))", "function x = n12(x) %#jit\nx(3) = 1;\nend", "double [1 3]: 0 0 1"],
     ["n13(zeros(3,0))", "function x = n13(x) %#jit\nx(end+2) = 1; x(end+1) = 4;\nend", "double [1 3]: 0 1 4"],
     ["n14(zeros(3,0))", "function x = n14(x) %#jit\nx(2,1) = 1;\nend", "double [3 1]: 0 1 0"],
