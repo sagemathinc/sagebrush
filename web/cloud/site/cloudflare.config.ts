@@ -96,6 +96,8 @@ export default defineConfig({
               REFRESH_KEYS: bindings.secret(),
               SESSION_KEY: bindings.secret(),
               DEV_AUTH_TOKEN: bindings.secret(),
+              // ("Sign out everywhere…" in the account's menu: offered on DEV only (it also needs SHARE_DEV "1" and WorkOS))
+              SIGN_OUT_EVERYWHERE: bindings.text("1"),
               // sync (web/cloud/design/sync-server.md §2, §3, §9, §11)
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),

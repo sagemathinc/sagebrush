@@ -113,7 +113,8 @@ for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e
 }
 // agents (release n19): on, DEV only.  Their switch, their failed-authentication limit and the grant tag key are named
 // only inside the dev env branch, so production binds none of them and agentOn() stays false there
-for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY"]) {
+// ("Sign out everywhere…" too: offered on DEV only)
+for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY", "SIGN_OUT_EVERYWHERE"]) {
   const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
 }

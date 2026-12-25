@@ -21,6 +21,8 @@ const WHO_MS = 10_000;
 
 export const TITLE = "Sign out everywhere";
 export const INTRO = "This signs you out in every browser, including this one. Files already in a browser stay there.";
+/** (the other browsers' pairings aren't this browser's to end, nor known here) */
+export const PAIRED = "If your other browsers are paired with computers of yours, they stay paired. To end that, forget those computers in each of those browsers.";
 export const CHECKING = "Command-line devices, if you have any, stay signed in. Checking for them…";
 export const STAY = "These command-line devices stay signed in:";
 export const GO_TOO = "These command-line devices will be signed out too:";
@@ -165,7 +167,7 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
 
   const draw = (focus?: "cancel" | "main") => {
     if (closed()) return;
-    const kids: Node[] = [p(INTRO)];
+    const kids: Node[] = [p(INTRO), p(PAIRED)];
     if (devices.kind === "checking") kids.push(p(CHECKING));
     if (devices.kind === "elsewhere") kids.push(p(NOT_HERE));
     if (devices.kind === "unread") {

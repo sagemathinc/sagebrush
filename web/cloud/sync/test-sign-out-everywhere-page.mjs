@@ -97,7 +97,7 @@ const dialog = async (settled = true) => { await menu(); await P.ev(`click(${J(I
 const look = () => P.ev(`look()`);
 const reloaded = async (click) => { await P.ev(`(window.before = true)`); await P.ev(click); await P.until(`window.ready === true && !window.before && !!document.querySelector("a.sbacct-in")`, 20000); };
 /** This browser paired with a host: a record, the device key's database and the site keys'; and what is left of them */
-const pair = () => P.ev(`(async () => { localStorage.setItem("sb-hosts-v1", '[{"id":"h"}]'); for (const n of ["sagebrush-host-device-v1", "sagebrush-site-key-v1"]) await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => { q.result.close(); r(); }; }); return true; })()`);
+const pair = () => P.ev(`(async () => { localStorage.setItem("sb-hosts-v1", '[{"id":"h"}]'); localStorage.setItem("sb-first-paint-v1", "{}"); for (const n of ["sagebrush-host-device-v1", "sagebrush-site-key-v1"]) await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => { q.result.close(); r(); }; }); return true; })()`);
 const paired = () => P.ev(`(async () => { const n = (await indexedDB.databases()).map((d) => d.name); return [localStorage.getItem("sb-hosts-v1") !== null, n.includes("sagebrush-host-device-v1"), n.includes("sagebrush-site-key-v1")]; })()`);
 const both = async (s) => [await signedIn(s.mine), await signedIn(s.second)];
 const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
@@ -118,7 +118,7 @@ try {
     ok(J(items) === J(["Account…", "Sign out", ITEM]), "offered: in the menu, after Sign out", items);
     await P.ev(`(document.querySelector(".sbacct-btn").click(), true)`);
     const v = await dialog().then(look);
-    ok(v.text.includes(W.INTRO) && v.box === null && !/command-line/i.test(v.text) && J(v.buttons) === J(["Cancel", EVERY]) && v.focus === "Cancel", "no encrypted sync: what it does, no devices, and Cancel has the focus", v);
+    ok(v.text.includes(W.INTRO) && v.text.includes(W.PAIRED) && v.box === null && !/command-line/i.test(v.text) && J(v.buttons) === J(["Cancel", EVERY]) && v.focus === "Cancel", "no encrypted sync: what it does, no devices, and Cancel has the focus", v);
     await P.ev(`click("Cancel")`);
     await P.until(`!dlg() && !document.querySelector("dialog")`, 5000);
     ok((await P.ev(`!dlg() && document.activeElement.className === "sbacct-btn"`)) && J(await both(s)) === J([true, true]) && !log.length, "Cancel: nothing signed out");
@@ -146,6 +146,7 @@ try {
     await P.ev(`click(${J(EVERY)})`);
     ok(await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 10000).then(() => true, () => false), "signed out here already: it doesn't claim that the others are");
     ok(J(await paired()) === J([false, false, false]), "and its paired hosts are forgotten", await paired());
+    ok((await P.ev(`localStorage.getItem("sb-first-paint-v1")`)) === null, "and so is what it kept to draw the Agents page at once");
     await pair();
     let go;
     lie.sign = () => new Promise((r) => { go = () => r(null); });
