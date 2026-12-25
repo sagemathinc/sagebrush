@@ -72,6 +72,7 @@ export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it
 export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then choose Remove again.";
 export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever this opens.";
 export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
+export const UNFINISHED_UNREAD = "It couldn't be checked whether removing a device is finished.";
 export const UNFINISHED_UNSEEN = "Removing a device isn't finished yet: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.";
 export const REMOVED_LINE = "This browser was removed from your account's devices, so it can't sync here. Reset this device, then set it up again from another device.";
 /** How often the section asks again while a setup from another device is finishing. */
@@ -503,7 +504,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   /** What a removal has left to do (volume-keys.ts sealAgain): tried now, and `at` says what still isn't done. */
   async function finishRemoval(k: Device, at: HTMLElement, again = false): Promise<void> {
     const m = await deps.chunk();
-    if (!again && !(await m.unfinished(k).catch(() => [])).length) return;
+    const todo = await m.unfinished(k).then((v) => v.length, () => null);
+    if (!again && todo === 0) return;
+    if (disposed) return;
+    if (todo === null) {
+      const check = btn("Check again", () => { check.disabled = true; void finishRemoval(k, at, true).catch(() => { check.disabled = false; }); });
+      at.replaceChildren(line(UNFINISHED_UNREAD, "note warn"), h("p", {}, check));
+      return;
+    }
     const { left, why } = await m.sealAgain(k);
     if (disposed) return;
     if (!left) { at.replaceChildren(...(again ? [line("Removing the device is finished.")] : [])); return; }
