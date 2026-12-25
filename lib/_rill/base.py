@@ -25,7 +25,7 @@ from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
-from .summary import max_, mean, min_, prod, sum_
+from .summary import max_, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
@@ -1745,7 +1745,6 @@ median_ = _lazy("stats", "median")
 quantile_ = _lazy("stats", "quantile")
 var_ = _lazy("stats", "var")
 sd_ = _lazy("stats", "sd")
-fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
@@ -1901,7 +1900,6 @@ FORMALS = {
     "prod": Closure(DOTS, "na.rm"),
     "min": Closure(DOTS, "na.rm"),
     "max": Closure(DOTS, "na.rm"),
-    "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
     "which": Closure("x", "arr.ind", "useNames", required=("x",)),
     "which.max": Closure("x", required=("x",)),
     "which.min": Closure("x", required=("x",)),
@@ -1997,7 +1995,6 @@ FORMALS = {
     "nclass.Sturges": Closure("x", required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
-    "fivenum": Closure("x", "na.rm", required=("x",)),
     "IQR": Closure("x", "na.rm", "type"),
     "mad": Closure("x", "center", "constant", "na.rm", "low", "high"),
     "summary": Closure("object", DOTS, required=("object",)),
@@ -2218,7 +2215,6 @@ BUILTINS[".pretty"] = dot_pretty_
 BUILTINS["nclass.Sturges"] = nclass_sturges_
 BUILTINS["var"] = var_
 BUILTINS["sd"] = sd_
-BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
@@ -2359,7 +2355,6 @@ BUILTINS["sum"] = sum_
 BUILTINS["prod"] = prod
 BUILTINS["min"] = min_
 BUILTINS["max"] = max_
-BUILTINS["mean"] = mean
 def typeof_(sess, call, args):
     x = args[0][1]
     if isinstance(x, RBuiltin) and x.name == "ifelse":
