@@ -15,3 +15,8 @@ The values in `test_quadrature_absorbed.sage` are mpmath's (30 digits, the inter
 - Line 21: 293.59 for 0.2054309.
 - Line 23: numerical_integral gives (0.0, 0.0) for 0.4859392879070151.
 - Line 27: TypeError.
+- Lines 33-40, 42: the same values as here, to 10 digits or more.
+- Line 41: 9.3531393e-14 for 9.3576201e-14.
+- Lines 43, 44, 46: the same values as here, to 12, 7 and 12 digits.
+- Line 45: NaN for 0.7561068.
+- Lines 47, 48, 49: the same values as here, to 10 digits or more.

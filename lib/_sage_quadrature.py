@@ -1148,3 +1148,312 @@ class _WideMath:
     def __getattr__(self, name):
         f = getattr(self._functions, name)
         return self.of(f, name) if callable(f) else f
+
+
+class _Ball:
+    """A real number within 2^r of c + d, plus key when there is one: what is still known of 2^exp(-exp(x)) - 1, the
+    difference of two values whose digits are all equal (0, within about 2^(-e^x)). c and d are doubles, d below the
+    digits of c. c is infinite for a value that is certainly past 2^r, r >= 1000, and NaN when nothing is known. key = (sign, name, t, v) is sign*name(t), whose double is v: log(4 + 4*t) - log(4) is 0 within about t."""
+
+    __slots__ = ("c", "d", "r", "key")
+
+    def __init__(self, c, r=-math.inf, d=0.0, key=None):
+        good = r < 1020 and math.isfinite(d) and math.isfinite(c)
+        if r >= 1020 and math.isfinite(c) and r < _log2(c) - 1:
+            c, r = math.copysign(math.inf, c), _log2(c) - 1
+        if good:
+            self.c, self.d, self.r, self.key = c, d, r, key
+        else:
+            self.c, self.d, self.r, self.key = c if math.isinf(c) else math.nan, 0.0, max(r, 1000.0), None
+
+    def _plain(self):
+        """self without a key: its rounding counts."""
+        if self.key is None:
+            return self
+        sign, _, t, v = self.key
+        # (only a power is kept past the doubles)
+        return _Ball(self.c, self.r, self.d) + _Ball(sign * v, _log2(v) - 51 if math.isfinite(v) else t[1] * math.log2(t[0]) - 2)
+
+    def _point(self):
+        """c and the bound, with d counted in it."""
+        a = self._plain()
+        return a if not a.d else _Ball(a.c, _log_sum(a.r, _log2(a.d)))
+
+    def __neg__(self):
+        return _Ball(-self.c, self.r, -self.d, self.key and (-self.key[0],) + self.key[1:])
+
+    def __abs__(self):
+        a = self._plain()
+        return -a if a.c < 0 else a
+
+    def __add__(self, o):
+        a, b = self, _ball(o)
+        key = a.key or b.key
+        if a.key and b.key:
+            if a.key == (-b.key[0],) + b.key[1:]:
+                key = None
+            else:
+                a, key = a._plain(), b.key
+        c = a.c + b.c
+        if not math.isfinite(c):
+            # (below 2^1024 what is finite may still take away most of it)
+            low = max((t.r for t in (a, b) if math.isinf(t.c)), default=1000.0)
+            finite = [t for t in (a, b) if math.isfinite(t.c)]
+            return _Ball(c if len(finite) != 1 or _log2(finite[0].c) < low - 1 else math.nan, low - 1)
+        c, low = _two_sum(a.c, b.c)
+        d = a.d + b.d + low
+        r = _log_sum(a.r, b.r)
+        if (a.d != 0) + (b.d != 0) + (low != 0) > 1:
+            r = _log_sum(r, _log2(abs(a.d) + abs(b.d) + abs(low)) - 51)
+        return _Ball(*_with(_two_sum(c, d), r), key)
+
+    def __mul__(self, o):
+        o = _ball(o)
+        for a, b in ((self, o), (o, self)):
+            if abs(b.c) == 1 and b.r == -math.inf and b.key is None and not b.d:
+                return a if b.c > 0 else -a
+        a, b = self._plain(), o._plain()
+        if math.isinf(a.c) or math.isinf(b.c):
+            a, b = (a, b) if math.isinf(a.c) else (b, a)
+            low = a.r + (b.r if math.isinf(b.c) else _log2(b.c) - 1 if b.r < _log2(b.c) - 1 else -math.inf)
+            return _Ball(a.c * b.c if low >= 1000 else math.nan, low)
+        size, p, q = _log2(a.c) + _log2(b.c), _log_sum(_log2(a.c), a.r), _log_sum(_log2(b.c), b.r)
+        r = _log_sum(p + b.r, q + a.r)
+        if size < -900:
+            return _Ball(0.0, _log_sum(r, size + 1))
+        if size > 1022:
+            return _Ball(math.copysign(math.inf, a.c) * b.c if a.r < p - 2 and b.r < q - 2 else math.nan, size - 2)
+        c, low = _two_product(a.c, b.c)
+        d, x, y = low, a.c * b.d, b.c * a.d
+        if x or y:
+            d += x + y
+            r = _log_sum(r, _log2(abs(low) + abs(x) + abs(y)) - 50, _log2(a.d) + _log2(b.d))
+        return _Ball(*_with(_two_sum(c, d), r))
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __sub__(self, o):
+        return self + -_ball(o)
+
+    def __rsub__(self, o):
+        return -self + o
+
+    def _inverse(self):
+        a = self._point()
+        if math.isinf(a.c):
+            return _Ball(0.0, -a.r)
+        size = _log2(a.c)
+        if not a.r < size - 1:
+            return _Ball(math.nan)
+        c = 1 / a.c
+        r = a.r - 2 * size + 1
+        return _Ball(c, r if abs(math.frexp(c)[0]) == 0.5 else _log_sum(r, -size - 52))
+
+    def __truediv__(self, o):
+        return self * _ball(o)._inverse()
+
+    def __rtruediv__(self, o):
+        return self._inverse() * o
+
+    def __pow__(self, n):
+        # (a constant exponent such as 1/3 is off by its rounding, but in each power by the same)
+        same = isinstance(n, float)
+        n = _ball(n)
+        if n.key is None and n.r == -math.inf and not n.d and n.c == int(n.c) and abs(n.c) <= 1024 and (
+                same or not (self.c > 0 and self._point().r < _log2(self.c) - 104)):
+            r = _Ball(1.0)
+            for bit in bin(int(abs(n.c)))[2:]:
+                r = r * r
+                if bit == "1":
+                    r = r * self
+            return r._inverse() if n.c < 0 else r
+        a, n = self._point(), n._point()
+        if math.isinf(n.c) and a.r < -4 and (a.c > 1.25 or 0 < a.c < 0.75):
+            low = n.r - 3  # (|log2(a)| > 1/8)
+            return _Ball(math.inf, low) if (n.c > 0) == (a.c > 1) else _Ball(0.0, -2.0 ** min(low, 990.0))
+        if math.isinf(a.c) or math.isinf(n.c):
+            return _Ball(math.nan)
+        if a.c == 0:
+            # (or some tiny number, perhaps negative)
+            return _Ball(0.0 if a.r == -math.inf and n.r < _log2(n.c) - 1 and n.c > 0 else math.nan)
+        size = _log2(a.c)
+        if a.c < 0 or not a.r < size - 1:
+            return _Ball(math.nan)
+        # (the logarithm of the power, and how far it is off)
+        slope = _log2(math.log(a.c))
+
+        def power(c, r):
+            if c * math.log2(a.c) < -1000:
+                top = max(c * math.log2(a.c), -1e299)
+                low = _log_sum(r + slope + 0.6, a.r - size + 2 + _log2(c), _log2(top) - 50)
+                return _Ball(0.0, top + 2.0 ** low) if low < _log2(top) - 1 else _Ball(math.nan)
+            off = _log_sum(r + slope, a.r - size + 1 + _log_sum(_log2(c), r))
+            if off > -1:
+                return _Ball(math.nan)
+            try:
+                v = math.pow(a.c, c)
+            except OverflowError:
+                top = c * math.log2(a.c)
+                if off + top < 900:
+                    return _Ball(0.0, off + top + 2, 0.0, (1, "pow", (a.c, c, same), math.inf))
+                return _Ball(math.inf, top - 2)
+            if c == 0 or a.c == 1:
+                return _Ball(v, off + 1 + _log2(v))
+            return _Ball(0.0, off + 1 + _log2(v), 0.0, (1, "pow", (a.c, c, same), v))
+        return power(n.c, -math.inf) if same else _closest(power, n.c, n.r)
+
+    def __rpow__(self, a):
+        return _ball(a) ** self
+
+
+class _Literal(float):
+    """A constant of the integrand: 3^(1/3) is kept as a function of 3, so that (3 + t)^(1/3) - 3^(1/3) is known."""
+
+    def __add__(self, o):
+        return _ball(self) + o
+
+    def __mul__(self, o):
+        return _ball(self) * o
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __truediv__(self, o):
+        return _ball(self) / o
+
+    def __rtruediv__(self, o):
+        return _ball(o) / self
+
+    def __pow__(self, n):
+        return _ball(self) ** n
+
+    def __rpow__(self, a):
+        return _ball(a) ** self
+
+
+def _ball(v):
+    if isinstance(v, _Ball):
+        return v
+    v = float(v)
+    # (a constant with more binary digits is taken for a rounded one, as 1/3 is)
+    return _Ball(v, -math.inf if (1024 * v).is_integer() else _log2(v) - 53)
+
+
+def _two_sum(a, b):
+    """The sum of two doubles, and what its rounding lost."""
+    c = a + b
+    t = c - a
+    return c, (a - (c - t)) + (b - t)
+
+
+def _two_product(a, b):
+    """The product of two doubles, and what its rounding lost."""
+    c = a * b
+    (m, i), (n, j), (k, l) = math.frexp(a), math.frexp(b), math.frexp(c)
+    low = int(m * 2.0 ** 53) * int(n * 2.0 ** 53) - (int(k * 2.0 ** 53) << 53 + l - i - j)
+    return c, math.ldexp(float(low), i + j - 106)
+
+
+def _with(pair, r):
+    return pair[0], r, pair[1]
+
+
+def _log2(v):
+    return math.log2(abs(v)) if v else -math.inf
+
+
+def _log_sum(*terms):
+    """log2 of a bound of the sum of the 2^t."""
+    top = max(terms)
+    n = sum(t > top - 60 for t in terms)
+    return top if n < 2 or math.isinf(top) else top + math.log2(sum(2.0 ** (t - top) for t in terms)) + 1e-9
+
+
+def _closest(f, c, r):
+    """f(c, r), or f with a tiny c counted in the radius (2^t is 1 within about t), whichever is known better."""
+    v = f(c, r)
+    if c and abs(c) < 2.0 ** -20:
+        w = f(0.0, _log_sum(r, _log2(c)))
+        if v.c != v.c or w.r < v._point().r:
+            return w
+    return v
+
+
+class _BallMath:
+    """math's functions on _Ball."""
+
+    def __init__(self, plain):
+        self._functions = plain
+
+    @staticmethod
+    def of(f, name=None):
+        def g(*args):
+            args = [_ball(t) for t in args]
+            if len(args) > 1 or name is None:
+                if any(t.r > -math.inf or t.d or t.key or math.isinf(t.c) for t in args):
+                    return _Ball(math.nan)
+                v = f(*(t.c for t in args))
+                return _Ball(v, _log2(v) - 40)
+            t = args[0]
+            if name == "sqrt" and t.d and t.key is None and t.c > 0:
+                # (the root of x^2 + t is x + t/(2*x), however small t)
+                root = math.sqrt(t.c)
+                square, low = _two_product(root, root)
+                rest = (t.c - square - low + t.d) / (2 * root)
+                size = _log2(root)
+                if t.r < 2 * size - 2 and size > -400:
+                    return _Ball(*_with(_two_sum(root, rest), _log_sum(t.r - size, _log2(rest) - 50, 2 * _log2(rest) - size)))
+            t = t._point()
+
+            def at(c, r):
+                if math.isinf(c):
+                    if c < 0 and name == "exp" or c > 0 and name == "erfc":
+                        return _Ball(0.0, -2.0 ** min(r, 990.0))
+                    return _Ball(math.inf if c > 0 and name in ("exp", "cosh", "gamma") else math.nan, r)
+                if name in ("exp", "erfc") and (c < -690 if name == "exp" else c > 25) and r < _log2(c) - 1:
+                    # (below the doubles: a bound)
+                    return _Ball(0.0, (c + 2.0 ** r) * 1.4426 if name == "exp" else -min((c - 2.0 ** r) * (c - 2.0 ** r), 1e299) * 1.4426)
+                if name not in _SLOPES:
+                    try:
+                        v = f(c) if r == -math.inf else math.nan
+                    except OverflowError:
+                        v = math.nan
+                    return _Ball(v, _log2(v) - 40) if math.isfinite(v) else _Ball(v)
+                if r > (-8 if name == "gamma" else -4):
+                    return _Ball(math.nan)
+                try:
+                    v = f(c)
+                    if math.isinf(v):
+                        raise OverflowError
+                    if abs(v) > 2.0 ** 1010 and name in ("exp", "sinh", "cosh", "gamma"):
+                        return _Ball(math.copysign(math.inf, v), _log2(v) - 1)
+                    # (the slope near c, twice, and the exact values)
+                    slope = _SLOPES[name](c, v)
+                except OverflowError:
+                    low = (c - 1) * 1.44 if name in ("exp", "cosh") else 1020
+                    return _Ball(math.inf if name in ("exp", "cosh", "gamma") and c > 0 else math.nan, low)
+                except (ValueError, ZeroDivisionError):
+                    return _Ball(0.0 if name == "sqrt" and c == 0 and r == -math.inf else math.nan)
+                if (name in ("log", "sqrt") and r > _log2(c) - 1 or name == "log1p" and r > _log2(1 + c) - 1
+                        or name == "tan" and r + _log2(slope) > -2):  # (a pole may be near)
+                    return _Ball(math.nan)
+                r = 2 * r if c == 0 and name in ("cos", "cosh") else r + _log2(slope)
+                if name == "gamma":
+                    return _Ball(v, _log_sum(r, _log2(v) - 46))
+                exact = c == 0 and name != "acos" or name == "log" and c == 1 or name == "sqrt" and _whole_root(c)
+                return _Ball(v, r) if exact else _Ball(0.0, r, 0.0, (1, name, c, v))
+            return _closest(at, t.c, t.r)
+        return g
+
+    def __getattr__(self, name):
+        f = getattr(self._functions, name)
+        return self.of(f, name) if callable(f) else _ball(f)
+
+
+# twice a bound of |f'| within 1/16 of c, from c and v = f(c)
+_SLOPES = dict.fromkeys(("sin", "cos", "atan", "tanh", "asinh", "erf"), lambda c, v: 2.3) | {
+    "erfc": lambda c, v: 2.3 * math.exp(-(c - 0.0625) ** 2) if c > 0.0625 else 2.3,
+    "exp": lambda c, v: 3 * v, "expm1": lambda c, v: 3 * (v + 1), "log": lambda c, v: 2 / c, "log1p": lambda c, v: 2 / (1 + c),
+    "sqrt": lambda c, v: 2 / v, "sinh": lambda c, v: 3 * math.cosh(c), "cosh": lambda c, v: 3 * v,
+    "gamma": lambda c, v: 3 * v * (math.log(c) + 1 if c > 2 else 1 / (c - 0.004) + 1) if c > 0.05 else math.inf,
+    "tan": lambda c, v: 4 * (1 + v * v), "acosh": lambda c, v: 4 if c > 1.25 else math.inf} | dict.fromkeys(
+    ("asin", "acos", "atanh"), lambda c, v: 3 if abs(c) < 0.5 else 18 if abs(c) < 0.875 else math.inf)

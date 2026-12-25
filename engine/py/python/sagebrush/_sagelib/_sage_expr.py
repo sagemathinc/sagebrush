@@ -10550,9 +10550,11 @@ def _integral_value(f, x, a, b, bits):
     return _held_quadrature(f, x, a, b)
 
 
-def _held_quadrature(f, x, a, b):
+def _held_quadrature(f, x, a, b, exact=False):
+    """N(integral(f, x, a, b, hold=True)). exact: samples that rounding can spoil are computed exactly. This is slow, so
+    it is done only where a bound of their errors isn't enough."""
     from _sage_quadrature import _integrate, _in_parts, _confirmed
-    notes = {}
+    notes = {"exact": exact}
     finite = _m.isfinite(a) and _m.isfinite(b)
     points = [0.0, 0.5 * (a + b)] if finite else [0.0]
     try:
@@ -10575,8 +10577,15 @@ def _held_quadrature(f, x, a, b):
         v = _confirmed(g, a, b, v, _special_points(f, x), ends)
         if overflow and abs(v) < 1e-6:
             raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
+        if "rough" in notes:
+            # (samples with a bound of the error alone: together they must not matter)
+            total = _rough_total(sorted(set(notes["seen"])), notes["rough"], a, b)
+            if "skipped" in notes and total > 1e-6 * abs(v) or total > (1e-4 * abs(v) or 1e-20):
+                raise ValueError("numerical integration did not converge")
         return v
     except (TypeError, ValueError) as err:
+        if "skipped" in notes:
+            return _held_quadrature(f, x, a, b, True)
         # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
         names, values = [x._names()[0]], {}
         fast, hidden = _ieee(f, names, True), _infinite_divisor(f, names, True)
@@ -10611,6 +10620,29 @@ def _held_quadrature(f, x, a, b):
         return CC(*parts)
 
 
+def _rough_total(at, rough, a, b):
+    """A bound of the error of an integral from a to b that was sampled at the sorted points at. rough[t] is a bound of
+    the error of the sample at t, and whether it is as large as the sample. Where that is so from some T to oo, the
+    integrand is hidden by its rounding, and falls further when the integral converges: what is past 4*T doesn't count."""
+    def edge(points):
+        last = _INF
+        for t in points:
+            if not rough.get(t, (0, False))[1]:
+                break
+            last = max(abs(t), 1.0)
+        return 4 * last
+
+    left = edge(at) if _m.isinf(a) else _INF
+    right = edge(reversed(at)) if _m.isinf(b) else _INF
+    total = 0.0
+    for i, t in enumerate(at):
+        if t in rough and -left <= t <= right:
+            low = at[i - 1] if i else a if _m.isfinite(a) else 2 * t
+            high = at[i + 1] if i + 1 < len(at) else b if _m.isfinite(b) else 2 * t
+            total += rough[t][0] * abs(high - low) / 2
+    return total
+
+
 def _held_sample(f, names, fast, notes):
     """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
     exponent that has no bound. notes receives an "overflow", or "hidden" where only a divisor by a special function is
@@ -10622,28 +10654,79 @@ def _held_sample(f, names, fast, notes):
     except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError):
         watch = None
 
-    misses = 0
+    misses, ball, last = 0, None, (None, None)
+
+    def bounded(t):
+        nonlocal ball, last
+        if ball is None:
+            ball = _ball_callable(f, names)
+        if last[0] != t:
+            last = t, ball(t)
+        return last[1]
+
+    def known(c, r):
+        return c == c and (r < -1100 or c != 0 and r < _m.log2(abs(c)) - 40)
+
+    def skipped(t, c, r, v):
+        """The doubles' value v at t, or the value c within 2^r where v isn't: notes receive the bound."""
+        if r > (_m.log2(abs(c)) if c else -_INF) - 30:
+            notes["skipped"] = notes.get("skipped", 0) + 1
+            if notes["skipped"] > 30000:
+                raise ValueError("numerical integration did not converge")  # (_held_quadrature tries exact samples)
+        notes.setdefault("skipped", 0)
+        notes.setdefault("rough", {})[t] = 2.0 ** r, abs(c) <= 2.0 ** r
+        return v if abs(c - v) <= 2.0 ** r else c
 
     def exactly(t, w):
-        """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one."""
+        """The value at t from exact arithmetic, or w: not tried again after 12 points in a row without one. Before
+        that (unless notes ask for exact values), and where w is NaN too, a value with a bound of its error, which notes
+        receive: _held_quadrature adds them up."""
         nonlocal misses
+        c, r = bounded(t)
+        rough = notes.setdefault("rough", {})
+        if known(c, r):
+            if not c:
+                rough[t] = 0.0, True
+            return c
+        if c == c and r < -20 and not notes["exact"]:
+            return skipped(t, c, r, w)
         exact = _exact_sample(f, names, t) if misses < 12 else _m.nan
         misses = 0 if exact == exact else misses + 1
-        return exact if exact == exact else w
+        if exact == exact:
+            return exact
+        if w != w and c == c and r < -20:
+            rough[t] = 2.0 ** r, abs(c) <= 2.0 ** r
+            return c
+        return w
 
     def absorbed(t, v):
         nonlocal wide
+        c, r = bounded(t)
+        if known(c, r):
+            if not c:
+                notes.setdefault("rough", {})[t] = 0.0, True
+            return c
+        if c == c and r < -20 and not notes["exact"]:
+            return skipped(t, c, r, v)
         if wide is None:
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if w != w or rough:
             w = exactly(t, w)
+        elif not w:
+            notes.setdefault("rough", {})[t] = 0.0, True
         if w != w:
             return w  # (no evaluation decides: v may be anything)
-        return w if _m.isfinite(w) and abs(w - v) > 1e-9 * abs(w) else v
+        if not _m.isfinite(w) or abs(w - v) <= 1e-9 * abs(w):
+            return v
+        # (v differs from w by the rounding of its sums alone)
+        return v if c == c and v and r < _m.log2(abs(v)) - 20 and abs(c - v) <= 2.0 ** r else w
+
+    seen = notes.setdefault("seen", []).append if watch is not None else lambda t: None
 
     def sample(t):
         nonlocal wide
+        seen(t)
         past, special = True, False
         try:
             v = fast(_IntegrationPoint(t))
@@ -10657,7 +10740,7 @@ def _held_sample(f, names, fast, notes):
         except OverflowError:
             v = _INF
         except ValueError as err:
-            if "cannot evaluate" in str(err):
+            if "cannot evaluate" in str(err) or "converge" in str(err):
                 raise
             notes.setdefault("domain", []).append(t)
             return _m.nan
@@ -10665,7 +10748,10 @@ def _held_sample(f, names, fast, notes):
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if past:
-            if w != w or rough:
+            c, r = bounded(t)
+            if c and known(c, r):
+                w = c
+            elif w != w or rough:
                 w = exactly(t, w)
             # (the tail of x^4/gamma(x) is no sign of a peak that no sample met)
             notes["hidden" if special else "overflow"] = t
@@ -10785,6 +10871,29 @@ def _wide_callable(f, names):
             # (few digits are known, but it is tiny: Ei(-740))
             return _m.ldexp(v.m, max(v.e, -1100)), False
         return w, v.err > 2e-14 and w != 0
+    return at
+
+
+def _ball_callable(f, names):
+    """f as a function of a double: its value and log2 of a bound of that value's error, NaN when none is found."""
+    from _sage_quadrature import _Ball, _BallMath, _Literal, _ball
+    m = _BallMath(_M)
+
+    def number(re, im=0.0):
+        raise TypeError("must be real number, not complex")
+
+    env = dict(_FAST_GLOBALS, _literal=_Literal, inf=_Ball(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc", "Ei") and len(v) == 1 else None)(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": number})
+    source = _re.sub(r"(?<![\w\]])\((-?[\d.]+(?:e[-+]?\d+)?)\)", r"_literal(\1)", _call("pysrc", f._s)[0])
+    fast = eval("lambda _v_%s: %s" % (names[0], source), env)
+
+    def at(t):
+        try:
+            v = _ball(fast(_Ball(t)))._point()
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return _m.nan, 0.0
+        return (v.c, v.r) if _m.isfinite(v.c) else (_m.nan, 0.0)
     return at
 
 
