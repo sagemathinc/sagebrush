@@ -28,7 +28,8 @@ const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostsi-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 
 const home = mkdtempSync(join(tmpdir(), "sb-agents-sihome-")), bin = join(home, "bin"), own = join(home, "own");
-for (const d of [bin, own]) mkdirSync(d);
+mkdirSync(bin);
+mkdirSync(own);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", STUB_LOG: join(home, "stub.log"), CLAUDE_CONFIG_DIR: own });
 // (a stand-in for Claude Code: signed in where its folder has a file "secret"; its sign-in asks for a code, and takes "good")
