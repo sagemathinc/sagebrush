@@ -77,7 +77,7 @@ import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
@@ -371,7 +371,8 @@ async function newInBrowser() {
   if (!(await leaveFiles())) return;
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
-  session.newThread();
+  // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
+  if (!uiNext() || !shownUnused()) session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();

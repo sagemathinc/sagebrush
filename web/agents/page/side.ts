@@ -139,6 +139,12 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   setOpenArtifact(id);
   renderArtifacts();
 }
+/** The chat shown, a chat of this browser nobody has used yet: nothing said in it, no file, no name of its own, and
+ *  nothing in its box. */
+export function shownUnused(): boolean {
+  const t = state.threads.find((x) => x.id === state.current);
+  return !!t && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+}
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
 //  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)

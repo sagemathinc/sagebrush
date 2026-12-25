@@ -1,7 +1,7 @@
 // ci: web-runner-sync.1 order=64 runner=bun chrome
 // A chat nobody answers yet, on the new Agents page (page/no-agent.ts), in headless Chromium on the built page: no made-up
 // answer; the empty chat says in one line how to start, with a press for each way; a message sent stays in the box, and the
-// ways are shown; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
+// ways are shown; New agent and New chat show the first visit's own chat while it is unused; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
 // it was and gets no more of it; an open model chosen, the line is gone; an agent connected, its bar
 // covers nothing. The stand-in is there for tests on this device alone, and on the old page as before.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-no-agent.mjs
@@ -38,6 +38,22 @@ try {
 
   const PLACE = `document.querySelector("#editor textarea")?.placeholder || document.querySelector("#editor [data-placeholder]")?.dataset.placeholder`;
   const line = `document.querySelector("#empty-start").getClientRects().length > 0`;
+
+  // ---- New agent on Home, New chat: the first visit's own chat while it is unused, never a second empty one
+  const chats = () => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => r.threads.map((t) => t.id))`);
+  const inChat = `document.querySelector("#editor").checkVisibility() && !document.querySelector("#home").checkVisibility()`;
+  await go("?ui=next");
+  await P.ev(`(document.querySelector('#home [data-home="chat"]').click(), true)`);
+  ok(await seen(inChat) && (await chats()).length === 1, "a first visit, New agent on Home: its chat is shown, the only one", await chats());
+  await P.ev(`(document.querySelector("#new").click(), true)`);
+  await new Promise((r) => setTimeout(r, 500));
+  ok((await chats()).length === 1 && (await P.ev(`document.querySelectorAll("#threads .thread").length`)) === 1, "New chat, with that one unused: still the only one", await chats());
+  await write("half a thought");
+  await P.ev(`(document.querySelector("#new").click(), true)`);
+  ok(await seen(`document.querySelectorAll("#threads .thread").length === 2`) && (await P.composer()) === "" && (await chats()).length === 2, "with words in its box: a new one, its box empty", [await chats(), await P.composer()]);
+  await P.ev(`(document.querySelector("#threads .thread:not(.on)").click(), true)`);
+  await seen(`document.querySelector("#editor").innerText.includes("half a thought") || document.querySelector("#editor textarea")?.value === "half a thought"`);
+  ok((await P.composer()) === "half a thought", "…and the words are still in the first", await P.composer());
 
   // ---- a new chat
   await go("?ui=next&new");
