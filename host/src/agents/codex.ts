@@ -8,11 +8,11 @@
 // interrupt); a thread Codex can't resume for any other reason (a busy database, a provider or folder not found) stays
 // the conversation's, and the turn says why; only a thread Codex says it no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -82,6 +82,8 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
+  /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number, runs: boolean) => void;
   /** the conversation's chosen model and thinking level (turn/start's model and effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
 };
@@ -156,7 +158,7 @@ export class CodexDriver {
     const k = this.o.kept?.(chat);
     if (k && existsSync(k.file) && !k.rel.split(/[\\/]/).includes("..")) {
       const to = join(home, k.rel);
-      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyFileSync(k.file, to); }
+      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyRecord(k.file, to); }
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
@@ -184,6 +186,8 @@ export class CodexDriver {
       }),
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
+    this.o.onProcess?.(p.pid, true);
+    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     this.procs.set(chat, me);
     this.all.add(me);
     const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
