@@ -34,7 +34,7 @@ try {
   for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
-  let n = 0, hold = false, mathWait = 0;
+  let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
   const waiting = new Map(), held = [], exceptions = [];
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   cdp.onmessage = async (e) => {
@@ -43,6 +43,8 @@ try {
     else if (m.method === "Fetch.requestPaused") {
       const { requestId, request } = m.params;
       if (/sagebrush-math\.js/.test(request.url)) await sleep(mathWait);
+      // (who is signed in: this site has no accounts, but for the checks that give it one)
+      else if (/api\/share\/me/.test(request.url)) { if (who) { await whoHeld; return void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ account_id: who, name: "Ada", email: "ada@example.org" })) }); } }
       else if (hold) return void held.push(requestId);
       void send("Fetch.continueRequest", { requestId });
     } else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
@@ -55,7 +57,7 @@ try {
   const key = async (k, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk, modifiers }); };
   const click = async (sel) => { const p = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }] });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const go = async (path, ready = REAL) => { await send("Page.navigate", { url: origin + path }); if (!(await until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't come up: " + path); };
@@ -168,6 +170,39 @@ try {
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("then another"); await click('#threads [data-was="alpha"]'); }, wait: 1500 });
     const at = await shown(), e = await drafts(), its = Object.keys(e).filter((k) => e[k] === "then another");
     ok("FT-new-other", at === "alpha" && its.length === 1 && !["alpha", "gamma", "math", "snow"].includes(its[0]) && (await box()) === "" && (await ev(`!!document.querySelector('#threads [data-thread="' + ${JSON.stringify(its[0] ?? "")} + '"]')`)), "New chat, words, another chat clicked: that one is shown, and a new chat has the words", { at, e, b: await box() });
+  }
+
+  // ---- the same with a computer of the person's saved here, while the site hasn't said yet who is signed in: New chat
+  //      asks where, and nothing is made or sent till it's answered
+  {
+    const HOST = { id: "abcdefghijklmnopqrstuvwxyz", name: "lab box", key: "CQ" + "A".repeat(41), port: 9, paired: 1 };
+    const rows = () => ev(`[...document.querySelectorAll(".new-menu button")].map((b) => (b.disabled ? "-" : "") + b.querySelector("b").textContent)`);
+    const users = (t) => ev(`[...document.querySelectorAll("#log .user")].filter((e) => e.textContent.includes(${JSON.stringify(t)})).length`);
+    const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
+    let answer;
+    const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
+    const asked = ["-…", "In this browser", "Add a computer…"], named = ["On lab box", "In this browser", "Add a computer…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
+    for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
+      await start(); const was = await ids(), text = `asked where${id}`;
+      await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });
+      const r = await rows(), n = await users(text), now = await ids();
+      ok(`FT-where${id}`, r.join() === asked.join() && n === 0 && now === was, `New chat, words, ${more ? "a section folded" : "Send"}, whose the computers are not known: it asks where; no chat made, nothing sent`, { r, n, was, now });
+      answer(); ok(`FT-where-named${id}`, await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000) && (await rows()).join() === named.join() && (await users(text)) === 0, "…each by its name once it is", await rows());
+      await ev(pick);
+      if (more) ok(`FT-where-picked${id}`, await until(`document.querySelector("#editor").innerText.includes(${JSON.stringify(text)})`, 5000) && (await shown()) !== "gamma" && (await users(text)) === 0, "…then the words are in the new chat's box", { b: await box(), at: await shown() });
+      else ok(`FT-where-picked${id}`, await until(`[...document.querySelectorAll("#log .user")].filter((e) => e.textContent.includes(${JSON.stringify(text)})).length === 1`, 6000) && (await shown()) !== "gamma", "…then sent once, in the new chat", { n: await users(text), at: await shown() });
+    }
+    await start(); const was = await ids();
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("asked nowhere"); await click('#threads [data-was="alpha"]'); }, wait: 2500 });
+    answer(); await sleep(700);
+    ok("FT-where-other", (await shown()) === "alpha" && !(await rows()).length && (await ids()) === was && (await box()) === "", "New chat, words, another chat clicked: that one is shown, no chat is made", { at: await shown(), r: await rows(), was, now: await ids(), b: await box() });
+    await start(); await reload(); const before = await ids();
+    await click("#new"); await sleep(600);
+    ok("FT-where-click", (await rows()).join() === asked.join() && (await ids()) === before, "New chat clicked just after the page came: it asks where too", { r: await rows(), before, now: await ids() });
+    answer(); await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000);
+    ok("FT-where-focus", await ev(`document.activeElement.closest(".new-menu") !== null && /In this browser/.test(document.activeElement.textContent)`), "…and the choice under the person's hand stays where it was");
+    await key("Escape", 27); who = null; whoHeld = null;
+    await ev(`(localStorage.removeItem("sb-hosts-v1"), localStorage.removeItem("sb-hosts-owner"), true)`);
   }
 
   // ---- the chat shown clicked, and gone on typing
