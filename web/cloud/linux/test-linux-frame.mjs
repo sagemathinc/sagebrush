@@ -394,12 +394,17 @@ try {
     "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
     "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
     // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
-    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }",
+    // (a look: colours alone, each exactly one, under xterm's own names)
+    ...["{ light: 1, colors: C }", "{ light: true }", "{ light: true, colors: C, css: 'x' }", "{ light: true, colors: { ...C, background: 'url(https://x.example/)' } }", "{ light: true, colors: { ...C, foreground: '#fff; }' } }", "{ light: true, colors: { ...C, fontFamily: '#123456' } }", "{ light: true, colors: { background: '#ffffff' } }", "{ light: true, colors: ['#ffffff'] }"]
+      .map((l) => `{ look: ${l.replaceAll("C", "{ background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' }")} }`)]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 25}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 25, "25 malformed messages: 25 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+  const drawn = `(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.color, getComputedStyle(document.getElementById("head")).display].join(" "); })()`;
+  ok((await evalIn(F, drawn)) === "rgb(14, 17, 22) rgb(230, 237, 243) flex" && !(await ev("__h.log.some((m) => m.dressed)")), "  ...nor a look: with none it has its own colours and head", await evalIn(F, drawn));
 
   // ---- a message's pictures: the port's rules again, in the frame
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD";

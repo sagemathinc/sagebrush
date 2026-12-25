@@ -1,8 +1,8 @@
-// A terminal on one of the person's hosts, in the Agents page: a dock at the foot of the page, over the host's term.*
-// verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened from a host chat's header (its shell), a
+// A terminal on one of the person's hosts, in the Agents page: a panel over the page, dragged by its head and resized from
+// its edges, light or dark, over the host's term.* verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened by the >_ beside a host chat's agent (its shell), a
 // host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn).
 //
-// - Hiding the dock ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
+// - Hiding the panel ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
 // - The connection dropping isn't the shell's end. What's typed meanwhile waits (up to 64 KiB) and goes in once, in order;
 //   the output goes on from the byte this page has. A shell that ended meanwhile takes no typing meant for it.
 // - xterm's parser is the trust boundary: its setup is every terminal's here (web/term/xterm-view.ts: no clipboard, links
@@ -14,7 +14,10 @@
 //   it, and leaves alone one that may have begun after it was pressed (another page's, say). What was typed before End and
 //   hadn't gone is let go, and nothing is typed until it's answered: it was for the shell that was to end.
 // - A reload ends nothing either: this browser's own terminals (a folder's shell, a sign-in) are remembered for the tab,
-//   and are back in the dock when it's next opened.
+//   and are back in the panel when it's next opened.
+// - Linux in this tab (the agents in the browser: linux-frame.ts) has its terminal in the same panel, as one more tab. It's
+//   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
+//   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
@@ -31,7 +34,9 @@ const CALL_MAX = 32 << 10, WAIT_MAX = 64 << 10, ACK_EVERY = 64 << 10;
 /** calls of typing on their way at once: a slow link's keys go out as they're typed, not one at a time */
 const AT_ONCE = 8;
 const ANSWER_MS = 15_000, AGAIN_MS = [500, 1000, 2000, 4000, 8000, 15_000];
-const SIZE = "sb-host-term-height";
+const PLACE = "sb-host-term-place", LOOK = "sb-term-theme";
+const MIN_W = 320, MIN_H = 160;
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -39,10 +44,57 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** xterm's colours, from this page's (each drawn at a readable contrast: xterm-view.ts). */
-function theme() {
-  const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
-  return { background: v("--card"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--line"), red: v("--bad"), green: v("--ok"), brightBlack: v("--muted"), white: v("--muted"), brightWhite: v("--ink") };
+/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
+ *  drawn at a readable contrast: xterm-view.ts). */
+const THEMES = {
+  dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
+  light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
+};
+const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+const theme = () => THEMES[look()];
+
+/** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
+export type OwnTerminal = {
+  name: string;
+  /** draw yourself like this: now, and whenever the person changes it */
+  look(l: { light: boolean; colors: Record<string, string> }): void;
+  /** take the keyboard */
+  focus(): void;
+  /** whether it's what the panel shows now */
+  shown?(on: boolean): void;
+  /** the button beside its words was pressed */
+  again?(): void;
+};
+export type OwnTab = {
+  /** `asked`: by the person. One that comes by itself takes neither the keyboard from where they are typing, nor the
+   *  place of a host's shell they are in: its tab is marked instead */
+  show(asked: boolean): void;
+  /** gone from sight: back to the tab it took the place of, or the panel hidden */
+  hide(): void;
+  readonly shown: boolean;
+  /** what the panel says beside its tabs, and a button there */
+  say(words: string, again?: string | null): void;
+};
+class Own {
+  readonly tab = el("button", { type: "button", className: "ht-tab" });
+  readonly box: HTMLElement;
+  readonly name: string;
+  readonly record = null;
+  readonly shell = false;
+  readonly over = false;
+  readonly attached = 1;
+  again: string | null = null;
+  words = "";
+  /** it has been shown: until then its tab isn't there, nor is it gone to when another closes */
+  listed = false;
+  private now: string | null = null;
+  readonly term: { focus(): void };
+  /** the keyboard back to where it was, if a frame in it has it as it goes from sight: the browser itself does that a
+   *  moment later only, and what's typed till then is the frame's */
+  giveBack: (() => void) | null = null;
+  constructor(its: HTMLElement, readonly o: OwnTerminal) { this.name = o.name; this.box = el("div", { className: "ht-own" }, its); this.term = { focus: () => o.focus() }; }
+  fit() { const l = look(); if (this.now !== l) { this.now = l; this.o.look({ light: l === "light", colors: { ...THEMES[l] } }); } }
+  drop() {}
 }
 
 let kit: Promise<Kit> | null = null;
@@ -401,92 +453,145 @@ class Session {
 
 // ---- the dock: the terminals open in this page, one shown
 const CSS = `
-#host-term { flex: none; display: flex; flex-direction: column; position: relative; min-height: 120px; max-height: 85vh; background: var(--card); border-top: 1px solid var(--line); }
+#host-term { --t-bg: #0e1116; --t-head: #1b212b; --t-ink: #e6edf3; --t-muted: #9aa7b4; --t-line: #303a47; position: fixed; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; background: var(--t-bg); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: 0 12px 40px #00000059; overflow: hidden; }
+#host-term.light { --t-bg: #fbfbf8; --t-head: #eceee9; --t-ink: #1f2328; --t-muted: #57606a; --t-line: #cfd4cb; }
 #host-term[hidden] { display: none; }
-#host-term.full { position: fixed; inset: 0; height: auto !important; max-height: none; z-index: 40; }
-#host-term .ht-grip { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; touch-action: none; }
+#host-term.keeps[hidden] { display: flex; visibility: hidden; }
+#host-term.full { left: 8px !important; top: 8px !important; width: calc(100vw - 16px) !important; height: calc(100vh - 16px) !important; }
+#host-term .ht-grip { position: absolute; z-index: 6; touch-action: none; }
+#host-term .ht-n, #host-term .ht-s { left: 10px; right: 10px; height: 6px; cursor: ns-resize; } #host-term .ht-n { top: 0; } #host-term .ht-s { bottom: 0; }
+#host-term .ht-w, #host-term .ht-e { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; } #host-term .ht-w { left: 0; } #host-term .ht-e { right: 0; }
+#host-term .ht-nw, #host-term .ht-ne, #host-term .ht-sw, #host-term .ht-se { width: 14px; height: 14px; }
+#host-term .ht-nw { left: 0; top: 0; cursor: nwse-resize; } #host-term .ht-se { right: 0; bottom: 0; cursor: nwse-resize; }
+#host-term .ht-ne { right: 0; top: 0; cursor: nesw-resize; } #host-term .ht-sw { left: 0; bottom: 0; cursor: nesw-resize; }
 #host-term.full .ht-grip { display: none; }
-#host-term .ht-head { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 13px; color: var(--muted); min-width: 0; }
-#host-term .ht-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
-#host-term button { font: inherit; background: none; border: 0; color: inherit; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-#host-term button:hover, #host-term button:focus-visible { background: var(--line); color: var(--ink); }
-#host-term .ht-tab[aria-selected=true] { color: var(--ink); }
+#host-term .ht-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 8px 5px 10px; font-size: 13px; background: var(--t-head); color: var(--t-muted); min-width: 0; cursor: move; touch-action: none; user-select: none; }
+#host-term.full .ht-head { cursor: default; }
+#host-term .ht-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#host-term button { font: inherit; background: none; border: 0; color: inherit; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+#host-term button:hover, #host-term button:focus-visible { background: var(--t-line); color: var(--t-ink); }
+#host-term .ht-tab[aria-selected=true] { color: var(--t-ink); font-weight: 600; }
 #host-term .ht-say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#host-term .ht-body { flex: 1; min-height: 0; padding: 0 0 4px 10px; }
+#host-term .ht-stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+#host-term .ht-own { position: absolute; inset: 0; } #host-term .ht-own[hidden] { display: block; visibility: hidden; }
+#host-term .ht-tab.asks::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d97757; }
+#host-term .ht-body { flex: 1; min-height: 0; padding: 6px 4px 6px 10px; }
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
-#host-term .ht-menu { position: absolute; right: 8px; top: 32px; z-index: 5; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px #0000002a; }
-#host-term .ht-menu button { text-align: left; }
-.top-tools .ht-open:not([hidden]) { display: inline-flex; align-items: center; }`;
+#host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
+#host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
+#host-term .ht-menu button { text-align: left; }`;
+/** The buttons that open it, there before it is. */
+const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
+body.chat-on-host #lp-term-btn { display: none !important; }`;
 
 let dock: ReturnType<typeof makeDock> | null = null;
 function makeDock() {
   document.head.append(el("style", { textContent: CSS }));
-  const sessions: Session[] = [];
-  let shown: Session | null = null, k: Kit | null = null, hidden = 0;
+  const sessions: (Session | Own)[] = [];
+  let shown: Session | Own | null = null, k: Kit | null = null, hidden = 0;
   const tabs = el("div", { className: "ht-tabs", role: "tablist" }), say = el("span", { className: "ht-say", role: "status" });
   const again = el("button", { type: "button", className: "ht-again", hidden: true }), more = el("button", { type: "button", className: "ht-more", textContent: "⋯", title: "More" }), hide = el("button", { type: "button", className: "ht-hide", textContent: "✕", title: "Hide the terminal (its shell goes on)" });
   more.setAttribute("aria-label", "More for this terminal"); more.setAttribute("aria-haspopup", "menu"); hide.setAttribute("aria-label", "Hide the terminal");
-  const grip = el("div", { className: "ht-grip" });
-  const root = el("section", { id: "host-term", hidden: true }, grip, el("div", { className: "ht-head" }, tabs, say, again, more, hide));
+  const look2 = el("button", { type: "button", className: "ht-look" }), whole = el("button", { type: "button", className: "ht-full" });
+  const grips = ["n", "s", "w", "e", "nw", "ne", "sw", "se"].map((k) => { const g = el("div", { className: `ht-grip ht-${k}` }); g.dataset.edge = k; return g; });
+  const head = el("div", { className: "ht-head", title: "Drag to move" }, tabs, say, again, look2, whole, more, hide);
+  const stage = el("div", { className: "ht-stage" });
+  const root = el("section", { id: "host-term", hidden: true }, head, stage, ...grips);
   root.setAttribute("aria-label", "Terminal");
   document.body.append(root);
-  const height = (px?: number) => { if (px !== undefined) { try { localStorage.setItem(SIZE, String(px)); } catch {} } let h = px ?? 0; if (!h) try { h = Number(localStorage.getItem(SIZE)) || 0; } catch {} root.style.height = `${Math.max(120, Math.min(innerHeight * 0.85, h || innerHeight * 0.38))}px`; };
-  height();
-  grip.onpointerdown = (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId);
-    const bottom = root.getBoundingClientRect().bottom, move = (ev: PointerEvent) => height(Math.round(bottom - ev.clientY));
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("lostpointercapture", () => grip.removeEventListener("pointermove", move), { once: true });
+  // ---- its place and size, kept in this browser; always wholly on the screen, however small the window is now
+  type Box = { x: number; y: number; w: number; h: number };
+  const box = (): Box => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  const first = (): Box => { const w = Math.min(760, innerWidth - 24), h = Math.min(480, innerHeight - 90); return { x: innerWidth - w - 12, y: 60, w, h }; };
+  const place = (b?: Box, save = false) => {
+    if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
+    b ??= first();
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
+    Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
   };
+  place();
+  /** Follow the pointer from `e` until it's let go. */
+  const drag = (on: HTMLElement, e: PointerEvent, to: (dx: number, dy: number, was: Box) => Box) => {
+    if (e.button || root.classList.contains("full")) return;
+    e.preventDefault(); on.setPointerCapture(e.pointerId);
+    const was = box(), x0 = e.clientX, y0 = e.clientY, move = (ev: PointerEvent) => place(to(ev.clientX - x0, ev.clientY - y0, was));
+    on.addEventListener("pointermove", move);
+    on.addEventListener("lostpointercapture", () => { on.removeEventListener("pointermove", move); place(box(), true); shown?.term?.focus(); }, { once: true });
+  };
+  head.onpointerdown = (e) => { if (!(e.target as Element).closest("button")) drag(head, e, (dx, dy, b) => ({ ...b, x: b.x + dx, y: b.y + dy })); };
+  head.ondblclick = (e) => { if (!(e.target as Element).closest("button")) fullOr(); };
+  for (const g of grips) g.onpointerdown = (e) => drag(g, e, (dx, dy, b) => {
+    const k = g.dataset.edge!, n = { ...b };
+    if (k.includes("e")) n.w = Math.max(MIN_W, b.w + dx);
+    if (k.includes("s")) n.h = Math.max(MIN_H, b.h + dy);
+    if (k.includes("w")) { n.w = Math.max(MIN_W, b.w - dx); n.x = b.x + b.w - n.w; }
+    if (k.includes("n")) { n.h = Math.max(MIN_H, b.h - dy); n.y = b.y + b.h - n.h; }
+    return n;
+  });
+  const dress = () => {
+    const l = look() === "light", f = root.classList.contains("full");
+    root.classList.toggle("light", l);
+    look2.textContent = l ? "Dark" : "Light"; look2.title = `Draw the terminal ${l ? "dark" : "light"}`;
+    whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
+    for (const s of sessions) s.fit();
+  };
+  const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
+  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
       const on = s === shown;
       if (s.tab.textContent !== s.name) s.tab.textContent = s.name;
       s.tab.setAttribute("role", "tab"); s.tab.setAttribute("aria-selected", String(on)); s.box.hidden = !on;
+      if (s instanceof Own) { const up = on && !root.hidden; s.tab.hidden = !s.listed; if (!up) s.giveBack?.(); s.box.toggleAttribute("inert", !up); if (up) s.tab.classList.remove("asks"); s.o.shown?.(up); }
     }
-    const held = !!shown?.held && !shown.over;
-    say.textContent = !shown ? "" : shown.over ? shown.words
-      : [held && !shown.outcome ? "" : shown.words, shown.held, shown.skipped ? "Some output was skipped." : ""].filter(Boolean).join(" ") || (shown.attached > 1 ? `Open in ${shown.attached} windows` : ""); say.title = say.textContent;
+    // (nothing to choose for the page's own; its room is kept)
+    more.style.visibility = shown instanceof Own ? "hidden" : "";
+    const held = !!shown && !(shown instanceof Own) && !!shown.held && !shown.over;
+    say.textContent = held ? (shown as Session).held : shown ? shown.words || (shown.attached > 1 && !shown.over ? `Open in ${shown.attached} windows` : "") : ""; say.title = say.textContent;
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
-  const show = (s: Session) => { shown = s; draw(); s.fit(); s.term?.focus(); };
+  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
-    root.hidden = true; root.classList.remove("full"); hidden++;
+    root.hidden = true; root.classList.remove("full"); dress(); hidden++;
     // (one that's over has nothing more to show)
     for (const s of sessions.filter((x) => x.over)) remove(s);
-  };
-  const remove = (s: Session, stop = false) => {
-    s.drop(stop); sessions.splice(sessions.indexOf(s), 1);
-    if (shown === s) { shown = null; if (sessions.length && !root.hidden) show(sessions.at(-1)!); else if (!sessions.length) hideIt(); }
     draw();
   };
-  const put = (s: Session, at = sessions.length, front = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); root.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s); else draw(); };
+  const remove = (s: Session | Own, stop = false) => {
+    if (s instanceof Own) s.drop(); else s.drop(stop);
+    sessions.splice(sessions.indexOf(s), 1);
+    const next = sessions.findLast((x) => !(x instanceof Own) || x.listed);
+    if (shown === s) { shown = null; if (next && !root.hidden) show(next); else if (!next) hideIt(); }
+    draw();
+  };
+  const put = (s: Session, at = sessions.length, front = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s); else draw(); };
   hide.onclick = hideIt;
-  again.onclick = () => { const s = shown; if (!s) return; if (s.held && !s.over) { s.goOn(); s.term?.focus(); return; } const at = sessions.indexOf(s), n = (s.drop(), s.restart()); sessions.splice(at, 1); shown = null; put(n, at); };
+  again.onclick = () => { const s = shown; if (s instanceof Own) { s.o.again?.(); s.term.focus(); return; } if (!s) return; if (s.held && !s.over) { s.goOn(); s.term?.focus(); return; } const at = sessions.indexOf(s), n = s.restart(); s.drop(); sessions.splice(at, 1); shown = null; put(n, at); };
   more.onclick = () => {
     const was = root.querySelector(".ht-menu");
     if (was) { was.remove(); return; }
-    const s = shown, item = (label: string, run: () => void) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "menuitem"); b.onclick = () => { close(); run(); }; return b; };
+    const s = shown instanceof Own ? null : shown, item = (label: string, run: () => void) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "menuitem"); b.onclick = () => { close(); run(); }; return b; };
     const m = el("div", { className: "ht-menu", role: "menu" });
     const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== more) close(); };
     const close = () => { m.remove(); removeEventListener("pointerdown", out, true); };
     m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); } };
-    m.append(item(root.classList.contains("full") ? "Leave full screen" : "Full screen", () => { root.classList.toggle("full"); if (shown) show(shown); }));
     if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s, true); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
     if (s?.over) m.append(item("Close this one", () => remove(s)));
     root.append(m);
     addEventListener("pointerdown", out, true);
-    (m.firstElementChild as HTMLElement).focus();
+    (m.firstElementChild as HTMLElement | null)?.focus();
   };
-  addEventListener("resize", () => height());
-  // (the page's colours changed: the terminals follow)
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { for (const s of sessions) s.fit(); });
+  addEventListener("resize", () => { if (!root.hidden) place(); });
+  dress();
   return {
     async open(record: HostRecord, what: What, name: string, done?: () => void) {
-      root.hidden = false; height();
+      root.hidden = false; place();
       // (the shell, here already: shown; pressed while it's shown: hidden)
       const link = linkOf(record), main = what.folder === undefined && !what.signIn;
-      const had = main ? sessions.find((s) => s.shell && s.record.id === record.id && !s.over) : undefined;
+      const had = main ? sessions.find((s) => s.shell && s.record?.id === record.id && !s.over) : undefined;
       if (had) { show(had); return; }
       say.textContent = "Loading…";
       const at = hidden;
@@ -496,22 +601,61 @@ function makeDock() {
       k.ensureXtermCss();
       if (!document.getElementById("ht-keys-css")) document.head.append(el("style", { id: "ht-keys-css", textContent: k.KEYS_CSS(".ht-keys") }));
       // (opened twice while it loaded)
-      const now = main ? sessions.find((s) => s.shell && s.record.id === record.id) : undefined;
+      const now = main ? sessions.find((s) => s.shell && s.record?.id === record.id) : undefined;
       if (now && !now.over) { show(now); return; }
       if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)
-      const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s.key === x.id)), back = main ? undefined : mine.find((x) => same(x.what, what));
+      const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s instanceof Session && s.key === x.id)), back = main ? undefined : mine.find((x) => same(x.what, what));
       for (const x of mine) if (x !== back) { const s: Session = new Session(record, link, x.what, x.name, draw, undefined, x.id, () => remove(s)); put(s, undefined, false); }
       put(new Session(record, link, what, two && main ? record.name : name, draw, done, back?.id));
     },
-    shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record.id === id,
+    shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,
     // (a host forgotten, or signed out here: what it showed goes from the page)
-    gone: () => { const now = new Set((ourHosts() ?? []).map((r) => r.id)); for (const s of [...sessions]) if (!now.has(s.record.id)) remove(s); },
+    gone: () => { const now = new Set((ourHosts() ?? []).map((r) => r.id)); for (const s of [...sessions]) if (s.record && !now.has(s.record.id)) remove(s); },
+    own(its: HTMLElement, o: OwnTerminal): OwnTab {
+      const s = new Own(its, o);
+      /** what it took the place of, coming by itself: a tab, or a panel that was hidden */
+      let before: Session | Own | null = null;
+      sessions.unshift(s); tabs.prepend(s.tab);
+      s.tab.onclick = () => { before = null; show(s); };
+      root.classList.add("keeps");
+      // (a frame can take the keyboard whenever it likes, also hidden or inert: no browser stops it. Out of sight it's
+      //  given back at once, or what's typed for a host's shell, a password say, would be Linux's)
+      let last: HTMLElement | null = null;
+      const giveBack = s.giveBack = () => {
+        const a = document.activeElement as HTMLElement | null;
+        if (!a || !s.box.contains(a) || (!root.hidden && shown === s)) return;
+        last?.focus({ preventScroll: true });
+        if (document.activeElement === a) a.blur();
+      };
+      addEventListener("focusin", (e) => { if (e.target instanceof HTMLElement && !s.box.contains(e.target)) last = e.target; }, true);
+      // (after the browser has handed it over, not as it does: then the field has the focus and the frame still gets the keys)
+      addEventListener("blur", () => setTimeout(giveBack));
+      stage.append(s.box);
+      s.fit(); draw();
+      return {
+        show(asked) {
+          const a = document.activeElement, up = !root.hidden;
+          if (up && shown === s) { if (asked) { before = null; s.term.focus(); } return; }
+          if (!asked && up && shown && root.contains(a)) { s.listed = true; draw(); s.tab.classList.add("asks"); return; }
+          before = !asked && up ? shown : null;
+          if (!up) { root.hidden = false; place(); }
+          show(s, asked || !a || a === document.body || root.contains(a));
+        },
+        hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
+        get shown() { return !root.hidden && shown === s; },
+        say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+      };
+    },
   };
 }
 const theDock = () => (dock ??= makeDock());
+/** A terminal of the page's own, put in the panel: out of sight until it's shown. */
+export const ownTerminal = (its: HTMLElement, o: OwnTerminal): OwnTab => theDock().own(its, o);
+/** What its button looks like. */
+export { icon as terminalIcon };
 
 /** The host's shell: opened, or joined as it was left. */
 export const openHostShell = (record: HostRecord) => void theDock().open(record, {}, `Terminal on ${record.name}`);
@@ -522,23 +666,26 @@ export function openShellIn(place: string, path: string) {
 }
 
 if (typeof window !== "undefined" && uiNext()) {
+  document.head.append(el("style", { textContent: OPEN_CSS }));
   hooks.hostSignIn = (host, which, done) => {
     // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.host-page-dlg[open]")) d.close();
     void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
   };
   // (in a host chat's header: its host's shell, shown or hidden)
-  hooks.start.push(({ headerTools }) => {
+  hooks.start.push(() => {
     const b = el("button", { type: "button", className: "ghost ht-open", hidden: true }, icon());
     let of: HostRecord | undefined;
     hooks.headerRender.push((t) => {
       const h = hostAgents?.hosts().find((x) => x.chats.some((c) => c.id === t.id));
       of = h && ourHosts()?.find((r) => r.id === h.id);
       b.hidden = !of;
+      // (the in-browser agents' own terminal isn't this chat's)
+      document.body.classList.toggle("chat-on-host", !!of);
       if (of) { b.title = `Terminal on ${of.name}`; b.setAttribute("aria-label", b.title); }
     });
     b.onclick = () => { if (!of) return; if (dock?.shows(of.id)) dock.hide(); else openHostShell(of); };
-    headerTools.append(b);
+    (document.getElementById("who") ?? document.body).after(b);
   });
   // (as the page starts it may not know yet whose the hosts are: nothing is forgotten for that)
   const gone = () => { const now = ourHosts(); if (now) keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone(); };

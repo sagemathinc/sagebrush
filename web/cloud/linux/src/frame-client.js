@@ -28,6 +28,8 @@
 //     clear      { chat }                the chat's agent forgets (a new session or thread at its next turn)
 //     result     { id, content: [{ type: "text", text } | { type: "image", data, mimeType }], isError }   a tool call's answer
 //     terminal   { }                     >_ : boot Linux if needed and show the terminal
+//     look       { light, colors }       how the page's terminals look: this one is drawn so, with no head of its own
+//                                        (colors: xterm's names for them, each #rrggbb)
 //   frame -> page:
 //     takes      { pictures: true }      this frame takes a message's pictures (said before ready; an older page, which
 //                                        doesn't know it, refuses it and sends none)
@@ -44,6 +46,7 @@
 //                                        the turn was running)
 //     catalog    { codex: [{ slug, name, efforts, isDefault, defaultEffort }] }   Codex's models, from Codex itself
 //     call       { id, chat, actor, name, args }   a guest's tool call, only a granted tool, only during that chat's turn
+//     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
 //     refused    { why }
 // The frame never offers the page a file read, an exec or a shell: the page reaches the guest only through turns.
 
@@ -188,7 +191,7 @@ const AGENTS = {
     },
     versionOf: (out) => out.trim().split(" ")[0],
     terminal: "claude; exec bash -l",
-    signIn: "Sign in below: choose a theme, then your Claude account, open the link, and paste the code here.",
+    signIn: "Sign in to Claude: choose a theme, then your account, open the link, and paste the code here.",
     signedInTest: "test -s ~/.claude/.credentials.json",
     firstAnswer: "the first answer takes about 20-30 s while Claude Code starts",
     env: CLAUDE_ENV,
@@ -205,7 +208,7 @@ const AGENTS = {
     },
     versionOf: (out) => (/(\d+\.\d+\.\d+)/.exec(out) ?? [, out.trim()])[1],
     terminal: "codex login status >/dev/null 2>&1 || codex login --device-auth; echo; echo 'Codex: chat in the Agents page, or run codex here.'; exec bash -l",
-    signIn: "Sign in below: open the link, sign in with your ChatGPT account and enter the code shown. (If ChatGPT refuses the code, turn on device code sign-in for Codex in ChatGPT's settings, then run `codex login --device-auth` here.)",
+    signIn: "Sign in to Codex: open the link, sign in with your ChatGPT account and enter the code shown. (If ChatGPT refuses the code, turn on device code sign-in for Codex in ChatGPT's settings, then run `codex login --device-auth` here.)",
     signedInTest: "test -s ~/.codex/auth.json",
     firstAnswer: "a message while Codex works steers it",
     env: CODEX_ENV,
@@ -233,6 +236,7 @@ const isPicture = (p) => keysAre(p, ["name", "mimeType", "data"]) && typeof p.na
   str(p.data, 2 << 20) && p.data.length % 4 === 0 && p.data.startsWith(p.mimeType === "image/png" ? "iVBORw0KGgo" : "/9j/") && /^[A-Za-z0-9+/]+={0,2}$/.test(p.data);
 const picturesOk = (o) => !Object.hasOwn(o, "pictures") || (Array.isArray(o.pictures) && o.pictures.length >= 1 && o.pictures.length <= 8 && o.pictures.every(isPicture) &&
   o.pictures.reduce((n, p) => n + p.data.length, 0) <= 8 << 20 && new Set(o.pictures.map((p) => p.name)).size === o.pictures.length);
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap((c) => [c, `bright${c[0].toUpperCase()}${c.slice(1)}`]);
 /** The rules for what the page sends (see the header). */
 const IN = {
   grant: (g) => keysAre(g, ["tools", "instructions"]) && str(g.instructions, 16384) && Array.isArray(g.tools) && g.tools.length <= 64 &&
@@ -249,6 +253,7 @@ const IN = {
       (keysAre(c, ["type", "text"]) && c.type === "text" && str(c.text, MAX_TEXT)) ||
       (keysAre(c, ["type", "data", "mimeType"]) && c.type === "image" && str(c.data, 2 << 20) && /^[A-Za-z0-9+/]+=*$/.test(c.data) && (c.mimeType === "image/png" || c.mimeType === "image/jpeg"))),
   terminal: (s) => keysAre(s, []),
+  look: (l) => keysAre(l, ["light", "colors"]) && typeof l.light === "boolean" && keysAre(l.colors, ["background", "foreground", "cursor", "selectionBackground"], ANSI) && Object.values(l.colors).every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)),
 };
 const ON = {
   grant: (g) => { grant = { tools: g.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), instructions: g.instructions }; },
@@ -263,7 +268,16 @@ const ON = {
   interrupt: (s) => handles.get(s.turn)?.interrupt(),
   clear: (s) => clearChat(s.chat),
   result: (r) => { const w = calls.get(r.id); if (w) { calls.delete(r.id); w({ content: r.content, ...(r.isError ? { isError: true } : {}) }); } },
-  terminal: () => { void may().then(bootLinux).then(() => show(true), (e) => failed(e)); },
+  // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
+  terminal: () => { void bootLinux().then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  look: (l) => {
+    look = { light: l.light, colors: { ...l.colors } };
+    const st = document.documentElement.style;
+    st.setProperty("--bg", look.colors.background); st.setProperty("--ink", look.colors.foreground); st.colorScheme = look.light ? "light" : "dark";
+    document.body.classList.add("dressed");
+    if (xt) xt.options.theme = look.colors;
+    post({ dressed: {} });
+  },
 };
 function onPort(e) {
   const m = e.data, k = oneKey(m);
@@ -288,16 +302,20 @@ function listen() {
 }
 
 // ---- the panel: status, progress, the relay line, the terminal
-const say = (s) => { $("say").textContent = s; };
-function status(text, frac, short) {
-  say(text);
+/** The page's look, once it gave one; until then, and in a page that has none, the frame's own. */
+let look = null;
+const OWN_COLORS = { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" };
+/** `read`: the person has to read it, so it's here above the terminal also where the page's panel says how it's going. */
+const say = (s, read = false) => { $("say").textContent = s; document.body.classList.toggle("says", read); };
+function status(text, frac, short, read = false) {
+  say(text, read);
   const bar = $("bar");
   bar.parentElement.hidden = frac === null;
   if (frac !== null) bar.style.width = `${Math.round(frac * 100)}%`;
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start"); show(true); }
+function failed(e) { status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -329,7 +347,7 @@ async function askSite() {
   if (over) throw new Error(over);
   $("term").style.visibility = "";
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => { if (!ENDS.has(err.message)) say(err.message); }), 5 * 60 * 1000); }
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => (err.message === OFF ? turnedOff() : say(err.message, true))), 5 * 60 * 1000); }
   return { relay: to.href, token: t.token };
 }
 /** Before anything of the person's goes to a Linux that is somebody's already (a message, a word to a running turn, its
@@ -376,27 +394,11 @@ function answerDials() {
     catch (e) { if (!ENDS.has(e?.message)) net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
   };
 }
-/** The site or the relay says this account may not, or it isn't the one signed in: said, to the page first (what waits
- *  there isn't to come here), and the turns under way end now, not after the agent's retries. What the terminal shows is
- *  the account's: covered while it isn't the one here; and another's page ends that Linux. */
-function turnedOff(why = OFF) {
-  post({ off: { why: why === OTHER ? "other" : why === OFF ? "off" : "out", text: why } });
-  net(why);
-  status(why, null, "turned off");
-  if (why !== OFF) $("term").style.visibility = "hidden";
-  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", why);
-  if (over) endLinux();
-}
-/** The machine, once it runs; ended for good, its disk written first. */
-let machine = null;
-function endLinux() {
-  const vm = machine;
-  machine = null;
-  if (!vm) return;
-  try { pty?.kill?.("SIGKILL"); } catch {}
-  pty = null;
-  $("term").replaceChildren();
-  void Promise.resolve(vm.sync({ timeout: 10000 })).catch(() => {}).then(() => vm.close?.()).catch(() => {});
+/** The site or the relay says this account may not: said, and the turns under way end now, not after the agent's retries. */
+function turnedOff() {
+  net(OFF);
+  status(OFF, null, "turned off", true);
+  for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", OFF);
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -464,7 +466,25 @@ function holdDisk(name) {
 }
 
 // ---- Linux in this tab: booted once, at the first turn that needs an agent (or >_)
-let linux = null, xt = null, pty = null;
+let linux = null, xt = null, pty = null, watch = null;
+// (the page gives this frame the keyboard: it's the terminal's)
+addEventListener("focus", () => { if (document.activeElement === document.body || !document.activeElement) xt?.focus(); });
+/** On a touch screen, the keys its keyboard lacks (as web/term/xterm-view.ts has them). */
+const KEYS = [["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
+function extraKeys() {
+  if ($("keys") || !matchMedia("(pointer: coarse)").matches) return;
+  const row = Object.assign(document.createElement("div"), { id: "keys" });
+  row.setAttribute("role", "toolbar"); row.setAttribute("aria-label", "Extra keys");
+  for (const [label, title, data] of KEYS) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, title });
+    b.setAttribute("aria-label", title);
+    // (never the focus from the terminal, so the phone's keyboard stays up)
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("click", () => { void pty?.write(data); xt?.focus(); });
+    row.append(b);
+  }
+  $("term").after(row);
+}
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 function bootLinux() {
@@ -482,17 +502,25 @@ function bootLinux() {
     const { Terminal } = await import(XTERM);
     // (a link the agent prints (its sign-in link): opened in a new tab from this origin, http and https only)
     const linkHandler = { activate: (_e, uri) => { try { const u = new URL(uri); if (u.protocol === "https:" || u.protocol === "http:") window.open(u.href, "_blank", "noopener,noreferrer"); } catch {} }, allowNonHttpProtocols: false };
-    xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "monospace", scrollback: 5000, theme: { background: "#0e1116" }, linkHandler });
+    // (tried again after a start that failed: that one's screen goes)
+    xt?.dispose(); watch?.disconnect();
+    // (as every terminal of the page's is: web/term/xterm-view.ts. A colour a program draws is shown at a readable contrast)
+    xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler });
     xt.open($("term"));
+    extraKeys();
     try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {}
     // (Ctrl+C with text selected is the browser's copy; Ctrl+V is always the browser's paste)
     xt.attachCustomKeyEventHandler((e) => !(e.type === "keydown" && (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "v" || (e.key.toLowerCase() === "c" && xt.hasSelection()))));
     const fit = () => {
-      const r = $("term").getBoundingClientRect(), cell = xt._core?._renderService?.dimensions?.css?.cell;
+      const r = $("term").getBoundingClientRect(), p = getComputedStyle($("term")), cell = xt._core?._renderService?.dimensions?.css?.cell;
       const w = cell?.width || 7.8, h = cell?.height || 17;
-      xt.resize(Math.max(20, Math.floor((r.width - 8) / w)), Math.max(5, Math.floor((r.height - 8) / h)));
+      // (14: its scrollbar's)
+      xt.resize(Math.max(20, Math.floor((r.width - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight) - 14) / w)), Math.max(5, Math.floor((r.height - parseFloat(p.paddingTop) - parseFloat(p.paddingBottom)) / h)));
     };
     fit();
+    watch = new ResizeObserver(fit);
+    watch.observe($("term"));
+    if (document.hasFocus()) xt.focus();
     xt.onData((d) => void pty?.write(d));
     xt.onResize(({ cols, rows }) => pty?.resize(cols, rows));
     status("Starting Linux…", 0.08, "starting Linux");
@@ -517,18 +545,19 @@ function bootLinux() {
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     addEventListener("pagehide", save);
-    addEventListener("resize", fit);
     void vm.exec("bash", ["-c", "sed -i 's#http://deb.debian.org#https://deb.debian.org#g' /etc/apt/sources.list.d/debian.sources"], { user: "root" }).catch(() => {});
     // (each agent's own MCP command, its stdio served here; its calls go to the page under that agent's actor)
     for (const a of Object.values(AGENTS)) await vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor));
     await terminal(vm, "exec bash -l", {});
-    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running");
+    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running", !mine);
     return vm;
   })().catch((e) => { linux = null; throw e; }));
 }
 /** The terminal's shell: `cmd` in a new pty (the one before ended). */
 async function terminal(vm, cmd, env) {
   try { pty?.kill?.("SIGKILL"); } catch {}
+  // (on a line of its own, not after the last shell's prompt)
+  if (xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows });
   (async () => { const rd = me.output.getReader(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; if (pty === me) xt.write(value); } })();
 }
@@ -561,8 +590,9 @@ function ensureAgent(id, t) {
     mark(id);
     const ver = agent.versionOf(v.stdout);
     const signedIn = async () => (await vm.exec("bash", ["-c", agent.signedInTest]).catch(() => ({ exitCode: 1 }))).exitCode === 0;
+    // (the keyboard is the page's to give, where it draws the window: the person may be typing elsewhere)
     // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
-    const ask = () => { show(true); status(`${agent.product} ${ver} is running (Linux in ${T.boot} s). ${agent.signIn}`, null, `${agent.product}: sign in`); xt.focus(); };
+    const ask = () => { show(true); status(agent.signIn, null, `${agent.product}: sign in`, true); if (!look) xt.focus(); };
     while (!(await signedIn())) {
       if (!w.size) {
         if (ready.get(id) === p) ready.delete(id);

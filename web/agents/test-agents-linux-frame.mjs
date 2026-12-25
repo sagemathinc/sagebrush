@@ -136,13 +136,13 @@ try {
   // ---- a turn: the frame made, the port handed over, the turn sent with the chat's model and thinking level
   await say("hello frame");
   await until(`!!document.querySelector('.lp-panel iframe')`);
-  const attrs = await ev(`(() => { const f = document.querySelector('.lp-panel iframe'); return { src: f.src, allow: f.getAttribute('allow'), sandbox: f.getAttribute('sandbox'), hidden: document.querySelector('.lp-panel').classList.contains('min') }; })()`);
+  const attrs = await ev(`(() => { const f = document.querySelector('.lp-panel iframe'); return { src: f.src, allow: f.getAttribute('allow'), sandbox: f.getAttribute('sandbox'), hidden: getComputedStyle(f).visibility === 'hidden' && !!f.closest('[inert]') }; })()`);
   ok("LF-frame", attrs.src === `${LINUX}/linux/frame` && attrs.allow === "cross-origin-isolated" && attrs.sandbox === "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" && attrs.hidden, "the frame: on the Linux origin's /linux/frame, cross-origin isolated, sandboxed (no top navigation), its panel hidden", attrs);
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
   const first = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
-  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
+  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
   ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
@@ -329,10 +329,10 @@ try {
   // ---- >_ : the panel, and the terminal asked for
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   await sleep(200);
-  ok("LF-terminal", await ev(`!document.querySelector('.lp-panel').classList.contains('min') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
+  ok("LF-terminal", await ev(`!document.querySelector('#host-term').hidden && !document.querySelector('.lp-panel').closest('[inert]') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
   await fe(`(__f.send({ show: { on: false } }), true)`);
   await sleep(200);
-  ok("LF-hide", await ev(`document.querySelector('.lp-panel').classList.contains('min')`), "the frame's Hide hides the panel");
+  ok("LF-hide", await ev(`document.querySelector('#host-term').hidden && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'false'`), "the frame's Hide hides the panel");
 
   // ---- handoff: the chat switched to Codex, given the conversation so far; Codex's menus from its catalog
   await fe(`(__f.send({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }] } }), true)`);
@@ -445,7 +445,7 @@ try {
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
   const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
-  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 3)) === JSON.stringify(["grant", "clear", "turn"]) && afterClear[1].clear.chat === chatB && afterClear[2].turn.chat === chatB, "after two reloads: the grant, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
+  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 4)) === JSON.stringify(["grant", "look", "clear", "turn"]) && afterClear[2].clear.chat === chatB && afterClear[3].turn.chat === chatB, "after two reloads: the grant and the look, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);

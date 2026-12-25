@@ -48,6 +48,10 @@ export type Draft = Record<string, unknown> & { type: string };
 export type FrameTurn = { interrupt(): void; answer(): void; /** false: it can't take one now. Else whether its agent was given it: false once the turn ended or the frame went first */
   steer(text: string, pictures?: Promise<MessagePictures> | null): false | Promise<boolean>; done: Promise<void> };
 
+/** How the page's terminals look now: a frame that knows of it ({ dressed: {} } is its answer) draws its terminal so, with no
+ *  head or colours of its own; an older one refuses it, and looks as it always has. */
+export type FrameLook = { light: boolean; /** xterm's names for them, each #rrggbb */ colors: Record<string, string> };
+
 type PortLike = { postMessage(m: unknown): void; onmessage: ((e: { data: unknown; ports?: readonly unknown[] }) => void) | null; close?(): void };
 type ChannelLike = { port1: PortLike; port2: unknown };
 type WindowLike = { postMessage(m: unknown, targetOrigin: string, transfer?: unknown[]): void };
@@ -60,6 +64,10 @@ export interface FrameHostOptions {
   origin: string;
   /** what the guest may use now: the tools listed to its MCP servers, and the lines its instructions get about them */
   grant(): ToolGrant;
+  /** the look for its terminal, if the page has one for it */
+  look?(): FrameLook | null;
+  /** it draws itself so now */
+  dressed?(): void;
   /** a checked call's answer (never throws for a refusal: an isError result) */
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   ready?(v: { claude: string; codex: string }): void;
@@ -97,6 +105,8 @@ export interface FrameHost {
   release(): void;
   /** send the grant again (it changed) */
   regrant(): void;
+  /** send the look again (it changed) */
+  relook(): void;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
@@ -179,6 +189,7 @@ const IN: Record<string, (v: any) => boolean> = {
     typeof m.isDefault === "boolean" && (m.defaultEffort === null || okArg(m.defaultEffort))),
   call: (c) => keysAre(c, ["id", "chat", "actor", "name", "args"]) && int(c.id) && okChat(c.chat) && typeof c.actor === "string" && ACTORS.has(c.actor) && typeof c.name === "string" && TOOL_NAME.test(c.name) && isObj(c.args) && jsonSize(c.args) <= MAX_TEXT + 65536,
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
+  dressed: (d) => keysAre(d, []),
 };
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
@@ -211,6 +222,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     for (const m of pending.splice(0)) port.postMessage(m);
   }
   const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
+  const relook = () => { const l = o.look?.(); if (port && l) port.postMessage({ look: { light: l.light, colors: { ...l.colors } } }); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
   /** The frame took this turn's prompt: said once. */
   const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(t.more === true); };
@@ -254,6 +266,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     // (turns asked for before any port: sent now, on this one; one waiting for its pictures, when it is sent)
     for (const t of turns.values()) if (!t.gen && !t.held) t.gen = portGen;
     port.postMessage({ grant: o.grant() });
+    // (before what was asked for: it's drawn so from the start)
+    relook();
     release();
   };
   o.win.addEventListener("message", onHello);
@@ -287,6 +301,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
+      case "dressed": return o.dressed?.();
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
       case "call": return void onCall(v, from);
@@ -370,6 +385,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     clear(chat) { if (okChat(chat)) { if (port) port.postMessage({ clear: { chat } }); else send({ clear: { chat } }); } },
     terminal() { send({ terminal: {} }); },
     release,
+    relook,
     regrant() { if (port) port.postMessage({ grant: o.grant() }); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
