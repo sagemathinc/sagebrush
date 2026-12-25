@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=25 runner=bun chrome
+// ci: web-artifacts.1 order=25 runner=bun chrome solo
 // The Agents page's shell (the next UI) at its edges. The chats read as the page's HTML is parsed (chats-early.js): one
 // deleted in another tab before the page's bundle arrived stays deleted, and a database another page holds shut doesn't
 // keep the page from starting. The page's messages (page/dom.ts toast): inside a phone's window beside its open side

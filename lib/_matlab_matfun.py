@@ -770,6 +770,11 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
     return _box(np.array(_real_if(F, cplx, n).T))
 
 
+def _as_input(F, x):
+    """f(A), computed in double, in the class of the input x: single for a single A"""
+    return _m._finish(_m._farr(F), "single") if _m.class_(x) == "single" else F
+
+
 def sqrtm(nargout, x):
     """sqrtm(A) and [X, residual] = sqrtm(A) (lib/_matlab_numeric.sqrtm_, which documents them)"""
     if nargout > 2:
@@ -792,11 +797,12 @@ def sqrtm(nargout, x):
             Z = _zeros_together(T)
         R = _back(Q, _sqrtm_tri(T), Z)
         X = _box(np.array(_finish_real(R, A, not _neg_real(lam)).T))
+    X = _as_input(X, x)
     if singular and nargout < 2:
         _m.warning_("Matrix is singular and may not have a square root.", "MATLAB:sqrtm:SingularMatrix")
     if nargout < 2:
         return X
-    return [X, _sqrtm_residual(A, _mat(X))]
+    return [X, _as_input(_sqrtm_residual(A, _mat(X)), x)]
 
 
 def _sqrtm_residual(A, X):
@@ -941,6 +947,7 @@ def logm(nargout, x):
     if cut:
         _m.warning_("Principal matrix logarithm is not defined for A with nonpositive real eigenvalues. "
                     "A non-principal matrix logarithm is returned.", "MATLAB:logm:nonPosRealEig")
+    L = _as_input(L, x)
     return L if nargout < 2 else [L, 0.0 if ok else 1.0]
 
 
@@ -1041,7 +1048,7 @@ def funm(nargout, x, f, options=None):
                 nonreal[0] = True
             return r.reshape(z.shape)
     if n == 0:
-        F = _unmat(A)
+        F = _as_input(_unmat(A), x)
         return F if nargout < 2 else [F, 0.0]
     ok = True
     route = _route(A)
@@ -1068,4 +1075,5 @@ def funm(nargout, x, f, options=None):
     if not ok and nargout < 2:
         _m.warning_("funm: the result may be inaccurate: a Taylor series did not converge in %d terms, or eigenvalues "
                     "just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help)." % maxterms)
+    F = _as_input(F, x)
     return F if nargout < 2 else [F, 0.0 if ok else 1.0]
