@@ -1,5 +1,6 @@
 {
   "sage_all": 72,
+  "_sage_nt_more": 26,
   "_sage_modular": 199,
   "_sage_dirichlet": 18,
   "_sage_modsym": 29,
@@ -41,7 +42,8 @@
   "sage_plot_fields": 1,
   "stat": 0,
   "sage_plot3d": 50,
-  "_sage_ff": 215,
+  "_sage_ff": 211,
+  "_sage_ff_roots": 4,
   "_sage_ff_inexact": 1,
   "_sage_ffmat": 98,
   "_sage_ffmat_more": 62,

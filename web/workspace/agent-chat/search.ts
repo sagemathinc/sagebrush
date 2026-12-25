@@ -73,7 +73,8 @@ export function* fieldsOf(thread: Thread): Generator<SearchField> {
   const inline = new Set<string>();
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer" && users.has(p.id)) inline.add(p.id);
   for (const e of thread.entries) {
-    if (e.kind === "user") { if (!inline.has(e.id)) yield userField(e); continue; }
+    // (a line that says what woke the agent isn't a message: neither this nor the host's search of its chats has it)
+    if (e.kind === "user") { if (!inline.has(e.id) && e.marker !== "woken") yield userField(e); continue; }
     yield* turnFields(e, users);
   }
 }
@@ -123,6 +124,29 @@ export function matcher(query: string, o: SearchOptions = {}): Matcher | null {
       if (each(a, b) === false) return;
     }
   };
+}
+
+/** The same matches a step at a time, for a caller that can't stay with one long text: each match, and null after every
+ *  `step` characters looked through (at least 3: a letter may be two). */
+export function* matches(text: string, query: string, o: SearchOptions = {}, step = 16_384): Generator<[number, number] | null> {
+  if (!query) return;
+  const re = new RegExp(escapeRe(query), o.matchCase ? "gu" : "giu"), over = 2 * query.length;
+  /** (never between the two halves of one letter) */
+  const whole = (i: number) => (i > 0 && i < text.length && /[\uDC00-\uDFFF]/.test(text[i]) && /[\uD800-\uDBFF]/.test(text[i - 1]) ? i - 1 : i);
+  for (let at = 0; ; ) {
+    const end = whole(Math.min(text.length, at + step + over)), part = text.slice(at, end);
+    let done = at;
+    re.lastIndex = 0;
+    for (let m; (m = re.exec(part)); ) {
+      const a = at + m.index, b = (done = a + m[0].length);
+      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) continue;
+      yield [a, b];
+    }
+    if (end >= text.length) return;
+    yield null;
+    // (a match over the end of this step is found in the next)
+    at = Math.max(done, whole(end - over));
+  }
 }
 
 /** The hits of `query` in the thread, in the order the chat shows them. */

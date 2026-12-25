@@ -581,9 +581,11 @@ class _AlgebraicField(_ParentMethods):
 
             sage: AA['s,t'].gens(), QQbar['u,v'].gens()
             ((s, t), (u, v))
+            sage: AA[['y']]
+            Power Series Ring in y over Algebraic Real Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.
@@ -1510,6 +1512,12 @@ class AlgebraicNumber:
                     o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
                 return NotImplemented if relation else self._order_constant(o)
         if _complex_like(o):
+            if type(o).__name__ in ("ComplexDoubleElement",) + _INEXACT_COMPLEX and o == o:
+                # in the field of o, as when o is on the left: both sides rounded
+                from _sage_real import _complex_compare
+                r = _complex_compare(o, self, operator.gt)
+                if r is not NotImplemented:
+                    return -1 if r else 0 if _complex_compare(o, self, operator.ge) else 1
             # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)
             for a, p in ((self.real, o.real), (self.imag, o.imag)):
                 c = a()._order(p() if callable(p) else p)
@@ -2040,6 +2048,48 @@ class AlgebraicNumber:
         return -((-self).floor())
 
 
+def _isolate_pair(left, right):
+    """Display intervals for two rational roots of a square-free quadratic.
+
+    Near a double root the derivative of the monic quadratic is the
+    separation, so the residual at working precision can cost up to
+    half the bits. Keep the exact rational values for all arithmetic.
+    """
+    a, b = left._q(), right._q()
+    gap = b - a
+    scale = min(abs(a), abs(b))
+    if not scale or gap >= scale:
+        return
+    # Round the scale down to a power of two for dyadic subdivision.
+    exponent = scale.numerator.bit_length() - scale.denominator.bit_length()
+    unit = _F(2)**exponent
+    if unit > scale:
+        unit /= 2
+    width = unit / 2**(PREC // 2)
+    if gap > width:
+        # Scale the residual by the inverse derivative. At a power of
+        # two the spacing immediately below the lower root is halved,
+        # reducing one of the three half-ulp errors for the upper root.
+        ulp = unit * unit / (2**PREC * gap)
+        left._isolation = _Iv._around(a, 3*ulp/2)
+        right._isolation = _Iv._around(b, ulp + (ulp/4 if a == unit else ulp/2))
+        return
+    # Subdivide by two bits at a time. Once more than half the
+    # remaining precision has been spent separating the roots, use
+    # the exact rationals to refine the last few display digits.
+    roundoff = scale / 2**PREC
+    threshold = width * roundoff
+    while width > 2 * gap:
+        width /= 4
+    if width**2 < threshold:
+        radius = min(roundoff, gap/4)
+        left._isolation = _Iv._around(a, radius)
+        right._isolation = _Iv._around(b, radius)
+    else:
+        left._isolation = _Iv._around(a, width/4)
+        right._isolation = _Iv(_rnd(a + width/2, False), _rnd(a + 2*width, True))
+
+
 def _apply(op, a, b, rev):
     """a op b, or b op a when rev."""
     if rev:
@@ -2078,7 +2128,18 @@ class AlgebraicReal(AlgebraicNumber):
         sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
         (True, Algebraic Real Field)
     """
-    __slots__ = ()
+    __slots__ = ("_isolation",)
+
+    def __repr__(self):
+        # Linear square-free parts have a point interval for dyadic
+        # rationals. Roots isolated together display an enclosing
+        # interval even for exact nonzero integers. Keep the exact
+        # value and its arithmetic interval unchanged.
+        if hasattr(self, "_isolation"):
+            return _str_interval(self._isolation.lo, self._isolation.hi)
+        return super().__repr__()
+
+    __str__ = __repr__
 
     def round(self):
         """The nearest integer, a half to the even one.
@@ -2117,6 +2178,9 @@ class AlgebraicReal(AlgebraicNumber):
 
             sage: AA(3).sqrt().parent()
             Algebraic Real Field
+            sage: u = QQ['u'].gen()
+            sage: ((u-1)*(u-1-1/2^20)).roots(AA, multiplicities=False)
+            [1.0000000000000?, 1.0000009536743?]
         """
         return AA
 

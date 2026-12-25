@@ -1,10 +1,10 @@
-// A computer's open models, as a chat there may be given one (host-agents.ts settings; host/src/verbs/models.ts): those
+// A host's open models, as a chat there may be given one (host-agents.ts settings; host/src/verbs/models.ts): those
 // it has, one added from the picker of this browser's own (om/picker.ts), what each may do there, and one removed.
 //
-// - A model's key goes to the computer once, over its encrypted connection, as the model is added. It's kept there, not
+// - A model's key goes to the host once, over its encrypted connection, as the model is added. It's kept there, not
 //   here, and never comes back: its last four characters are what is shown.
 // - A model reaches its chat's folder there and no more. Each thing beyond that is the person's own switch, pressed by
-//   them and not a script, with what the computer says of it while it's on. It's for every chat there with that model,
+//   them and not a script, with what the host says of it while it's on. It's for every chat there with that model,
 //   which is said, and nothing of it is changed until the settings' Save.
 import { pickForHost } from "./open-models";
 
@@ -18,13 +18,13 @@ type Reply = { result?: unknown; error?: { code: number; message: string } };
 export type Call = (method: string, params?: unknown) => Promise<Reply>;
 
 const why = (r: Reply, host: string) => (r.error ? (r.error.code === -32601 ? `${host} runs an older host program, which can't do this. Update it there.` : r.error.message) : `No answer from ${host}: it may have done it, or not.`);
-/** The models a computer has; null: it has no open models at all (an older host program); undefined: no answer. `fresh`:
+/** The models a host has; null: it has no open models at all (an older host program); undefined: no answer. `fresh`:
  *  the one whose key it asks about first (what's left on it). */
 export async function readModels(call: Call, fresh?: string): Promise<OpenModels | null | undefined> {
   const r = await call("models.list", fresh ? { fresh } : {}), v = r.result as Partial<OpenModels> | undefined;
   return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true } : undefined;
 }
-/** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the computer was
+/** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the host was
  *  forgotten meanwhile. */
 export async function addModel(call: Call, host: string, gone: AbortSignal): Promise<{ id: string } | { no: string } | null> {
   const m = await pickForHost(host, gone);
@@ -50,7 +50,7 @@ const MAY: Record<Switch, (host: string) => string> = {
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
-/** What of `may` is another choice than the computer has: what Save changes there. */
+/** What of `may` is another choice than the host has: what Save changes there. */
 const changed = (m: HostModel, may: May) => Object.fromEntries(Object.entries(may).filter(([k, v]) => m[k as Switch] !== v)) as May;
 /** The switches' changes saved, all of them or none: null, or why not. */
 export async function saveMay(o: { call: Call; host: string; open: OpenModels | null | undefined; id: string; may: May }): Promise<{ model?: HostModel; no?: string }> {
@@ -60,7 +60,7 @@ export async function saveMay(o: { call: Call; host: string; open: OpenModels | 
   // (no answer: nobody here knows, so it isn't said to be not saved)
   return model ? { model } : { no: r.error ? `Not saved: ${why(r, o.host)}` : why(r, o.host) };
 }
-/** What came of something changed there: the model as the computer says it is now, one gone, or why not. */
+/** What came of something changed there: the model as the host says it is now, one gone, or why not. */
 export type Done = { at?: string; model?: HostModel; gone?: string; no?: string };
 /** The part of a chat's settings that is of its open model. `may`: what was ticked and
  *  isn't saved yet, `tick`: one more of it (`at`, the box). `done`: the model was removed there, or not; `at`, the button
@@ -74,7 +74,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     o.done({ at, ...(v ? (v.model ? { model: v.model } : { gone: params.id }) : { no: why(r, host) }) });
   };
   const sw = (k: Switch, title: string, words: string) => {
-    // (a computer that allows no open model any of it: off, whatever was chosen for this one before)
+    // (a host that allows no open model any of it: off, whatever was chosen for this one before)
     const off = k !== "web" && open.strict, box = el("input", { type: "checkbox", checked: (o.may[k] ?? m![k]) && !off, disabled: !o.on || off });
     box.dataset.k = k;
     box.onclick = (e) => { if (!e.isTrusted) e.preventDefault(); };

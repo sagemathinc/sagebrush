@@ -10,6 +10,7 @@ import { folded, lineDiff } from "./activity/diff.ts";
 import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
 import { invisibleIn } from "../../host/src/sensors/sensors.ts";
+import { asleep, awaits, resting } from "./activity/data.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -42,6 +43,12 @@ a.items = [item("s1", "c1"), item("w1", "c1", { source: "watch", state: "ended: 
 a.on(); await sleep(20);
 ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending", "connected: its lists are read", a.said);
 ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(act.get("a"), "c2").proposals.length === 1 && !inChat(undefined, "c1").items.length, "a chat's own: what's live, and what waits");
+{
+  const by = { state: "paused: by the person" }, all = { state: "paused" }, gone = { source: "watch", checked: { at: 1, ok: false, error: "the file isn't there (yet)" } };
+  ok(resting({ paused: false }, by) && resting({ paused: true }, by) && resting({ paused: false }, all) && !resting({ paused: true }, all) && !resting({ paused: false }, { state: "active" }), "paused itself, or with all the computer's");
+  ok(asleep({ paused: false }, by) && asleep({ paused: true }, all) && asleep({ paused: true }, { state: "active" }) && !asleep({ paused: false }, { state: "active" }), "either way it wakes no one now");
+  ok(awaits(gone) && !awaits({ ...gone, source: "sensor" }) && !awaits({ ...gone, checked: { at: 1, ok: false, error: "EACCES" } }) && !awaits({ source: "watch", checked: null }), "a watched file that isn't there yet is waited for: nothing failed");
+}
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(); a.tell("board.changed"); await sleep(20);
 ok(a.said.length === 2, "several changes at once: asked for once", a.said);
 a.said.length = 0; void act.load("a"); a.proposals = []; void act.load("a"); void act.load("a"); await sleep(30);

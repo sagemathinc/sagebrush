@@ -12,6 +12,8 @@
 .win .act-kind { flex: none; min-width: 48px; color: var(--muted); font-size: 12.5px; }
 .win .act-when { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .win .bad { color: var(--bad); }
+.win .act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; } .win .act-dot.on { background: #2e7d32; border-color: #2e7d32; }
+.win .act-books .act-run button:last-child { min-width: 6.6em; }
 .win .act-run { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .win .act-open { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 4px -8px; padding: 0 8px; }
 .win .act-open .act-row { margin: 0 -8px; }

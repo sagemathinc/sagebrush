@@ -11,15 +11,15 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { renderAll, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateTasks, delegateUi, hostAgents, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { hasUnsaved, locationArtifactId } from "./location-file";
+import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -116,7 +116,7 @@ function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.di
 export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string, out = false) {
   const keyOf = (a: Artifact) => hostKey(threadId, a.id), left: { a: Artifact; id: string }[] = [];
   if (out) { for (const a of files) if (a.location?.startsWith("machine:")) dropHost(keyOf(a)); files = files.filter((a) => !a.location?.startsWith("machine:")); }
-  await leaveHosts(threadId);
+  await leaveHosts(threadId, true);
   for (const a of files) {
     if (!a.path) continue;
     // (still here: it could neither save nor be kept, so its tab goes to Home as it is; one of another place may have
@@ -139,8 +139,10 @@ export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?:
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
- *  another chat's click leaves it. `file`: this tab (or null: none) instead. */
+ *  another chat's click leaves it. `file`: this tab (or null: none, where to start) instead, a new history entry when
+ *  Home was shown already, so Back shows what was open. */
 export async function goHome(push = true, file?: string | null) {
+  if (push && fileMode && file !== undefined && file !== openArtifact) placePushed = "home:before";
   if (!fileMode) {
     if (delegateUi.showing() !== null) delegateUi.close();
     if (!(await mayLeaveThread())) return;
@@ -165,34 +167,55 @@ export async function openInHome(a: Artifact) {
   if (fileMode) { setOpenArtifact(id); renderArtifacts(); }
 }
 
-// (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.
-//  A new place is a new history entry, so Back goes to the place before; a file within Home replaces it)
+// (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>, with &task=<id> while a task's view
+//  is over that chat; other parameters (a test's) kept. A new place is a new history entry, so Back goes to the place
+//  before; a file within Home replaces it)
 /** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
  *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
 export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
-const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
-export function syncPlaceUrl() {
+/** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
+ *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
+let awaited: { chat: string; task: string } | null = null;
+const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
+const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+let behind = ""; // (the place the board was opened over)
+let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
+let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
+export function syncPlaceUrl(settled = false) {
   // (a document that is over loads afresh where the address says: it no longer moves it)
-  if (!placeReady || over) return;
+  if (!placeReady || over || popping || going) return;
+  if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;
   if (boardPlace.on) boardPlace.moved();
   // (the address is the board's while it's shown; what comes after it is a new entry)
-  if (boardPlace.on) { placePushed = "board"; return; }
+  if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
-  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current);
+  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
   if (url === location.pathname + location.search + location.hash) { placePushed = placeKey(); return; }
   const key = placeKey();
+  // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
+  //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
+  if ((!settled || leaving) && (placePushed === "board" ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
   if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
 }
+let pops = 0; // (which Back or Forward is the last)
 function onPopState() {
   if (over) return;
+  const pop = ++pops;
+  going = false;
+  awaited = null;
   const q = new URLSearchParams(location.search);
   if (boardPlace.pop(q)) return;
+  // (a task's own entry: its view again, over the chat it was opened over)
+  const task = q.get("task"), over1 = q.get("chat");
+  if (task && over1 && session.chat(over1)) { void toTask(over1, task, pop); return; }
+  const leaveTask = () => { popping = true; delegateUi.close(); popping = false; };
   if (q.has("home")) {
+    leaveTask();
     // (the entry's own file; none in it: Home with no file open. A tab closed since: Home as it was left)
     const f = q.get("file");
     void goHome(false, f ? homeTab(f) ?? undefined : null);
@@ -201,6 +224,7 @@ function onPopState() {
   const id = q.get("chat");
   // (a chat deleted since: the place shown stays, and the address says that one)
   if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  leaveTask();
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
@@ -210,7 +234,7 @@ function onPopState() {
 export async function showChat(id: string) {
   // (a task's view shown: back to the chats, this one)
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (id === state.current && !fileMode) return;
+  if (id === state.current && !fileMode) { syncPlaceUrl(true); return; } // (it stays: a step of its own at once)
   // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
   if (!(await leaveFiles())) return;
   if (id !== state.current) {
@@ -225,17 +249,78 @@ export async function showChat(id: string) {
   document.body.classList.remove("nav-open");
 }
 
+/** Back or Forward to a task's entry: its chat shown first, if another place is, then the task over it. */
+async function toTask(id: string, task: string, pop: number) {
+  going = true;
+  if (fileMode || state.current !== id) {
+    if (delegateUi.showing() !== null) delegateUi.close();
+    if (hostAgents?.has(id)) await hostAgents.open(id);
+    else if (id === state.current ? await leaveFiles() : (await mayLeaveThread()) && !!session.chat(id) && pop === pops) {
+      state.current = id;
+      setOpenArtifact(lastOpen(current()));
+      save();
+      renderAll();
+      scrollToEnd(true);
+    }
+    // (gone on to another entry meanwhile)
+    if (pop !== pops) return;
+  }
+  going = false;
+  // (the person stayed where they were: the address says that place)
+  if (fileMode || state.current !== id) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  if (!openTask(task)) { going = true; delegateUi.close(); going = false; awaited = { chat: id, task }; placePushed = placeKey(); renderAll(); taskListed(); }
+}
+/** A task's view over the chat shown, at its own entry; false: it isn't listed now. */
+function openTask(task: string): boolean {
+  if (delegateTasks.state() !== "on" || !delegateTasks.task(task)) return false;
+  awaited = null;
+  placePushed = `chat:${state.current}${TASK}${task}`;
+  delegateUi.show(task);
+  return true;
+}
+/** The agent's tasks changed: the one the address names is shown once it's listed; one it doesn't have (any more) leaves
+ *  the address the chat's. */
+export function taskListed() {
+  if (!awaited || !placeReady || over || going || boardPlace.on || fileMode || awaited.chat !== state.current || delegateUi.showing() !== null) return;
+  if (openTask(awaited.task) || !delegateTasks.listed) return;
+  awaited = null;
+  placePushed = placeKey();
+  syncPlaceUrl();
+}
+
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
 export function placeRender(a: Artifact | undefined) {
   if (!uiNext()) return;
   // (Home with no file open: where to start (#home))
   document.body.classList.toggle("file-main", fileMode);
   document.body.classList.toggle("home-empty", fileMode && !a);
+  if (fileMode && !a) openTabs();
   // (Home's tab as it is now, none if its pane was closed; not before startPlace has chosen the first)
   if (fileMode && placeReady) { homeOpen = a?.id ?? null; saveHome(); }
   // (the chat's files changed with the pane, not only as the chat is drawn: its "☰ Artifacts (n)" follows them)
   artsTop(current());
   syncPlaceUrl();
+}
+
+/** Home with no file shown: the files still open there, one press away. */
+function openTabs() {
+  const p = $("#home-open"), files = FILES.artifacts;
+  p.hidden = !files.length;
+  p.replaceChildren("Open now: ", ...files.map((a) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: a.title, title: a.path ?? "", onclick: () => void goHome(true, a.id) });
+    b.toggleAttribute("data-at-host", atHost(a));
+    return b;
+  }));
+  p.toggleAttribute("data-at-host", files.every(atHost));
+}
+
+/** The hosts were forgotten: what still names their files is out of the page at once. The redraw that leaves them out may
+ *  wait (a press in the chat list holds it), and from here on nothing hides them (index.html, hosts-ask). */
+export function unnameHosts() {
+  for (const e of document.querySelectorAll("#home-open button[data-at-host], #artifacts .tab-wrap[data-at-host]")) e.remove();
+  const open = $("#home-open"), bar = $("#artifacts .pane-bar");
+  if (!open.querySelector("button")) open.hidden = true;
+  if (bar?.hasAttribute("data-at-host")) { bar.hidden = true; bar.replaceChildren(); }
 }
 
 // (a new document from Home: in this browser's files, at their top, under the next free name, opened at once in Home)
@@ -295,7 +380,8 @@ function artsTop(t: Thread) {
  *  Back and Forward, and the header's "☰ Artifacts (n)". */
 export function mountHome() {
   if (!uiNext()) return;
-  $("#brand").onclick = () => void goHome();
+  // (pressed with Home shown already: where to start, the file staying open)
+  $("#brand").onclick = () => void goHome(true, fileMode ? null : undefined);
   // (the chat's own ✕, shown while no pane is open beside the chat: back to Home, as the brand)
   $("#chat-close").onclick = () => void goHome();
   // (A10: what this chat has made or opened, always a click away once it has any, open in its pane or not: in the
@@ -308,6 +394,8 @@ export function mountHome() {
     b.onclick = () => void homeNew(b.dataset.home);
   }
   addEventListener("popstate", onPopState);
+  // (the person writes in the chat: it stays, and the address is its own)
+  $("#editor").addEventListener("input", () => { if (!awaited) return; awaited = null; placePushed = placeKey(); syncPlaceUrl(); });
 }
 
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
@@ -319,4 +407,7 @@ export function startPlace() {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   placeReady = true;
+  // (the address names a task over this chat, and the agent isn't connected yet)
+  const task = startQ.get("task");
+  if (task && !fileMode && startQ.get("chat") === state.current) { awaited = { chat: state.current, task }; placePushed = placeKey(); taskListed(); }
 }

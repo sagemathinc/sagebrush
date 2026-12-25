@@ -20,6 +20,7 @@ class Interrupted extends Error {}
 export function startFakeTurn(prompt: string, emit: (d: Draft) => void, speed = 1): FakeTurn {
   let stopped = false;
   const waiting = new Map<string, (approve: boolean) => void>();
+  const unanswered = new Set<() => void>(); // the open approvals' ends, where the turn is stopped
   const sleep = (ms: number) =>
     new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => (stopped ? reject(new Interrupted()) : resolve()), ms / speed);
@@ -69,11 +70,14 @@ export function startFakeTurn(prompt: string, emit: (d: Draft) => void, speed = 
     new Promise<boolean>((resolve, reject) => {
       step();
       emit({ type: "attention", id, kind: "approval", state: "open", title, summary });
+      // (stopped before an answer: the card says "No answer", as nobody denied it)
+      const stop = () => { waiting.delete(id); reject(new Interrupted()); };
+      unanswered.add(stop);
       waiting.set(id, (approve) => {
         waiting.delete(id);
+        unanswered.delete(stop);
         emit({ type: "attention", id, kind: "approval", state: approve ? "approved" : "denied", title, summary });
-        if (stopped) reject(new Interrupted());
-        else resolve(approve);
+        resolve(approve);
       });
     });
 
@@ -95,7 +99,7 @@ export function startFakeTurn(prompt: string, emit: (d: Draft) => void, speed = 
   return {
     interrupt() {
       stopped = true;
-      for (const resolve of [...waiting.values()]) resolve(false);
+      for (const stop of [...unanswered]) stop();
     },
     answer(id, approve) {
       waiting.get(id)?.(approve);
@@ -292,7 +296,9 @@ async function writeDoc(k: Kit) {
 async function chat(k: Kit) {
   await k.think(`Answer directly: "${k.prompt.slice(0, 120)}". No tools needed.`);
   await k.say(
-    "This preview runs a **scripted** stand-in for Claude, so my answers are canned, but everything you see is the real UI: " +
+    // (where the page offers one: page/hosts.ts)
+    (typeof document !== "undefined" && document.querySelector("#side-files #sb-hosts-btn") ? "To use your own Claude Code or Codex, add a host: **+ Host**, beside Files.\n\n" : "") +
+      "This preview runs a **scripted** stand-in for Claude, so my answers are canned, but everything you see is the real UI: " +
       "streamed text, thinking, tool calls with live output, approvals, and artifacts on the right.\n\n" +
       "Try one of these to see more:\n\n" +
       "- *fix the failing tests*: runs a test suite, asks to edit a file, shows the diff\n" +

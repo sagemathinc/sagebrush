@@ -148,8 +148,8 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
   at.append(box);
 }
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
- *  `to`: one for a computer of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
- *  kept in this browser, and it closes if the computer is forgotten (`gone`).
+ *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
+ *  kept in this browser, and it closes if the host is forgotten (`gone`).
  *  The models IN this browser: only while this tab is open; the key stays here. */
 export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
   const toHost = to?.host;
@@ -563,7 +563,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
   const refresh = () => {
     const okBase = endpointBase(url.value);
-    err.textContent = url.value.trim() && !okBase ? "The URL is the endpoint's base: https://, or http:// only to this computer or a private address (ending in /v1 as a rule)." : "";
+    err.textContent = url.value.trim() && !okBase ? `The URL is the endpoint's base: https://, or http:// only to ${toHost ? `${toHost} itself` : "this computer"} or a private address (ending in /v1 as a rule).` : "";
     if (!okBase || !model.value.trim()) return setPick(null);
     const base = okBase, id = model.value.trim().slice(0, 128);
     setPick(() => {

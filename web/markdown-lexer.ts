@@ -1,9 +1,10 @@
-// Marked's lexer, with two changes.
+// Marked's lexer, with three changes.
 // One: its rules for headings as CommonMark has them, where Marked's differ (`rulesOf`).
 // Two: the rule for a heading underlined with = or - is kept from being tried again on the same text. It reads on, line
 // after line, to the underline or to a line that ends the paragraph. Where text is read line by line (in a list item),
 // Marked tries it at each line, so a long item took time by the square of its lines. Here each run of lines is looked
 // through once: with no underline in it, none of its lines begins such a heading.
+// Three: a "~" before a "/" is a home folder's, and strikes nothing through ("~/a to ~/b", "from lab:~/a").
 // (Nothing here is on the stack while Marked reads what is nested in a quote or an item, so text can be nested as deep as
 // with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
@@ -96,9 +97,67 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
   return read();
 }
 
+/** The "~" and "~~" of a text that can end what is struck through: where each is, and where what begins before it (after
+ * the one before) ends: the place after its "~", or -1. By how many "~" there are. */
+type Ends = { at: number[]; end: number[] }[];
+const RUNS = /([^~])(~+)(?=([^~])?)/gu, SPACE = /\s/, SIGN = /[\p{P}\p{S}]/u;
+/** Those of `masked`, in one pass; Marked looks through the rest of the text at each "~". As Marked pairs them: one with
+ * white space before it, or a sign before and a letter after, begins another; each that ends one is the last begun's. A
+ * home folder's is text, as "\\~" is. */
+function endsOf(masked: string): Ends {
+  const all = [1, 2].map(() => ({ at: [] as number[], step: [] as number[] }));
+  for (const m of masked.matchAll(RUNS)) {
+    const n = m[2]!.length, before = m[1]!, after = m[3] ?? "";
+    if (n > 2 || (n === 1 && after === "/")) continue;
+    const space = SPACE.test(before), out = !after || SPACE.test(after), sign = !out && SIGN.test(after);
+    if (space && out) continue;
+    all[n - 1]!.at.push(m.index + before.length);
+    all[n - 1]!.step.push(space ? (sign || !out ? 1 : 0) : SIGN.test(before) && !out && !sign ? 1 : -1);
+  }
+  return all.map(({ at, step }, k) => {
+    // (from the last to the first: `next`, by how many are begun and not ended after one, the nearest such place)
+    const end = new Array<number>(at.length), next = new Map<number, number>();
+    let open = 0;
+    for (const x of step) open += x;
+    for (let i = at.length - 1; i >= 0; i--) {
+      next.set(open, i);
+      open -= step[i]!;
+      const e = next.get(open - 1);
+      end[i] = e === undefined ? -1 : at[e]! + k + 1;
+    }
+    return { at, end };
+  });
+}
+/** What was read last, by the lexer: of a text, of the one nested in it that is being read, and so on (each is shorter
+ * than the one it's in). */
+const read = new WeakMap<Lexer, { masked: string; ends: Ends }[]>();
+function endsIn(lexer: Lexer, masked: string): Ends {
+  let l = read.get(lexer);
+  if (!l) read.set(lexer, (l = []));
+  while (l.length && l.at(-1)!.masked.length < masked.length) l.pop();
+  const last = l.at(-1);
+  if (last?.masked === masked) { last.masked = masked; return last.ends; } // (the same string from here on: compared at once)
+  if (last?.masked.length === masked.length) l.pop();
+  const ends = endsOf(masked);
+  l.push({ masked, ends });
+  return ends;
+}
+/** Struck through text, as Marked's own method has it, but a home folder's "~" is text. */
+export function del(this: Tokenizer, src: string, masked: string, before = ""): ReturnType<Tokenizer["del"]> {
+  if (src[0] !== "~" || src.startsWith("~/")) return undefined;
+  const { delLDelim, punctuation } = this.rules.inline, begin = delLDelim.exec(src);
+  if (!begin || (begin[1] && before && !punctuation.exec(before))) return undefined;
+  const n = src[1] === "~" ? 2 : 1, from = masked.length - src.length, { at, end } = endsIn(this.lexer, masked)[n - 1]!;
+  let lo = 0, hi = at.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (at[mid]! < from + n) lo = mid + 1; else hi = mid; }
+  if (!(end[lo]! > 0)) return undefined;
+  const raw = src.slice(0, end[lo]! - from), text = raw.slice(n, -n);
+  return { type: "del", raw, text, tokens: this.lexer.inlineTokens(text) };
+}
+
 /** Marked's lexer (`new Lexer(options)`), with the changes above. Options with a tokenizer of their own (a Marked
- * instance's defaults) must have the `lheading` above in it. */
-export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading }) });
+ * instance's defaults) must have the `lheading` and `del` above in it. */
+export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading, del }) });
 
 /** A text for Marked with a mark after the white space of JavaScript's that ends a line and is text in CommonMark (a
  * no-break space, say): Marked trims a list's text with trimEnd(), which takes it, and it was then a paragraph of its own

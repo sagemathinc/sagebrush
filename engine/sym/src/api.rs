@@ -114,6 +114,7 @@ fn enc(e: &Expr, s: &mut String) {
                 Const::Pi => 'p',
                 Const::E => 'e',
                 Const::EulerGamma => 'g',
+                Const::Log2 => 'l',
                 Const::Infinity => '+',
                 Const::MinusInfinity => '-',
                 Const::UnsignedInfinity => 'u',
@@ -282,6 +283,7 @@ impl<'a> Dec<'a> {
                 b'p' => Const::Pi,
                 b'e' => Const::E,
                 b'g' => Const::EulerGamma,
+                b'l' => Const::Log2,
                 b'+' => Const::Infinity,
                 b'-' => Const::MinusInfinity,
                 b'u' => Const::UnsignedInfinity,
@@ -423,6 +425,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             "-oo" | "-Infinity" => constant(Const::MinusInfinity),
             "uinf" => constant(Const::UnsignedInfinity),
             "euler_gamma" => constant(Const::EulerGamma),
+            "log2" => constant(Const::Log2),
             c => crate::err::value_error(format!("unknown constant {}", c)),
         }),
         "parse" => one_(crate::parse::parse(arg(0))),
@@ -542,7 +545,28 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "reduce_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::reduce_trig)),
         "expand_log" => one_(crate::rewrite::expand_log(&d(arg(0)), a.get(1).copied() != Some("powers"))),
         "simplify_log" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_log)),
-        "canonicalize_radical" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::canonicalize_radical)),
+        // the expression, then pairs of a base and what the assumptions give of it ("+", "-", "*" real, "?" nothing);
+        // the result, then the bases met that no pair names
+        "canonicalize_radical" => {
+            use crate::rewrite::Known;
+            let told = a[1..]
+                .chunks(2)
+                .map(|p| {
+                    let known = match p.get(1).copied().unwrap_or("?") {
+                        "+" => Known::Positive,
+                        "-" => Known::Negative,
+                        "*" => Known::Real,
+                        _ => Known::Nothing,
+                    };
+                    (d(p[0]), known)
+                })
+                .collect();
+            let signs = crate::rewrite::Signs { told, ..Default::default() };
+            let r = crate::infarith::kept(&d(arg(0)), |e| crate::rewrite::canonicalize_radical_with(e, &signs));
+            let mut out = one_(r);
+            out.extend(signs.asked.borrow().iter().map(encode));
+            out
+        }
         "simplify_factorial" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_factorial)),
         "partial_fraction" => match crate::rewrite::partial_fraction(&d(arg(0)), arg(1)) {
             Some(r) => one_(r),
@@ -690,6 +714,7 @@ pub fn pysrc(e: &Expr) -> String {
             Const::Pi => "_m.pi".into(),
             Const::E => "_m.e".into(),
             Const::EulerGamma => "0.5772156649015329".into(),
+            Const::Log2 => "_m.log(2)".into(),
             Const::Infinity => "float('inf')".into(),
             Const::MinusInfinity => "float('-inf')".into(),
             _ => "float('nan')".into(),
