@@ -125,7 +125,7 @@ ok(r.state === "failed" && /404/.test(r.error), "not at its address: said", r);
 r.p.install(true);
 ok(r.p.install(false).state === "installing", "…and begun again when the person tries again");
 await until(() => r.p.install(false).state !== "installing", 10_000);
-ok(notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).offer() === null && notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).install(true) === null, "a computer it isn't built for: nothing offered");
+ok(notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).offer() === null && notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).install(true) === null, "a host it isn't built for: nothing offered");
 ok(["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((k) => { const f = PINNED.files[k]; return f && /^[0-9a-f]{64}$/.test(f.sha256) && /^[0-9a-f]{64}$/.test(f.exe.sha256) && f.exe.sha256 !== f.sha256 && f.exe.size > f.size && f.size > 1e7 && f.size < 1e8 && f.name.endsWith(".xz"); }), "the pinned release has Linux and macOS, on both processors");
 
 if (process.env.REAL) {

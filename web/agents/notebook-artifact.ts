@@ -53,8 +53,9 @@ export type NotebookHost = {
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
   download(): DownloadFile | null;
   isRunning(): boolean;
-  /** Its interpreter now: null, none (not started, or ended). */
-  kernel(): { running: boolean; /** the host it runs on; none: this browser */ on?: string; /** it isn't known whether a cell runs */ unsure?: boolean } | null;
+  /** What it runs its cells on now: null, none (not started, or ended). `host`: on one of the person's hosts, by the name
+   *  it has, `id`: the kernel's there; else in this browser. */
+  kernel(): { running: boolean; host?: string; id?: string } | null;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
   stopKernel(): void;
   /** An agent's edit by cell (A12 step 1): checked whole against what's shown, then applied, then saved once; or

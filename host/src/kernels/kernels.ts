@@ -22,6 +22,7 @@ import { StringDecoder } from "node:string_decoder";
 import { agentEnv } from "../agents/turn.ts";
 import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
+import { noMemory, placeFor } from "../share.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { ownCopy } from "./copy.ts";
 import { notebookProgram, type ProgramOptions } from "./program.ts";
@@ -37,7 +38,7 @@ export const LIMITS = {
   /** one message from the interpreter: what fits the channel with its envelope; a larger one is told by its size */
   messageBytes: MAX_TEXT - 4096,
   /** how long the server may take to say where it listens */
-  startMs: 90_000,
+  startMs: 300_000,
   /** how long a kernel no page is with waits for its device: a laptop closed for the night, or over lunch, keeps its work */
   detachedMs: 12 * 3600_000,
   /** ended kernels whose reason is remembered for their device */
@@ -65,8 +66,11 @@ type Kernel = {
   kept: Kept[]; keptBytes: number; n: number;
   /** the last message that's no longer kept (0: none) */
   lostTo: number;
-  /** it was given something to run: it may hold variables; and the runs that haven't ended, by their numbers */
-  used: boolean; runs: Set<number>;
+  /** it was given something to run: it may hold variables */
+  used: boolean;
+  /** when it was started, and the runs it was sent and hasn't ended */
+  at: number;
+  busy: Set<number>;
   /** the number of the last message its page sent (0: none numbered) */
   seq: number;
   timer?: ReturnType<typeof setTimeout>; ended: boolean;
@@ -184,9 +188,9 @@ export function openKernels(o: KernelsOptions) {
       const i = k.kept.findIndex((y) => !y.mark && y.bytes), [old] = k.kept.splice(Math.max(i, 0), 1);
       k.keptBytes -= old.bytes; k.lostTo = Math.max(k.lostTo, old.n);
     }
-    const said1 = kept.m as { ready?: unknown; id?: unknown; done?: unknown; skipped?: unknown } | undefined;
-    if (said1?.ready === true) k.isUp();
-    if (said1?.done === true || said1?.skipped === true) k.runs.delete(said1.id as number);
+    const { ready, done, skipped, id: run } = (kept.m ?? {}) as { ready?: unknown; done?: unknown; skipped?: unknown; id?: unknown };
+    if (ready === true) k.isUp();
+    if ((done || skipped) && typeof run === "number") k.busy.delete(run);
     tell(k, "kernel.msg", said(k, kept));
   }
 
@@ -195,7 +199,8 @@ export function openKernels(o: KernelsOptions) {
     return new Promise<void>((resolve, reject) => {
       // (a port to try first: the server takes the first free one from there)
       const port = 20000 + Math.floor(Math.random() * 40000);
-      const p = spawn(cmd[0], [...cmd.slice(1), "notebook", folder, "--no-browser", "--port", String(port)], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
+      const env = agentEnv() as NodeJS.ProcessEnv, place = placeFor([...cmd, "notebook", folder, "--no-browser", "--port", String(port)], env);
+      const p = spawn(place.argv[0], place.argv.slice(1), { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true, env });
       k.proc = p;
       const started = p.pid ? startedAt(p.pid) : null;
       if (p.pid && started) { servers.set(p.pid, started); save(); }
@@ -212,11 +217,15 @@ export function openKernels(o: KernelsOptions) {
         k.port = Number(m[1]); k.token = m[2];
         resolve();
       });
-      p.on("error", (e) => { clearTimeout(timer); reject(new Error(`${cmd[0]} couldn't be run (${(e as NodeJS.ErrnoException).code ?? "error"})`)); });
+      p.on("error", (e) => { place.over(); clearTimeout(timer); reject(new Error(`${cmd[0]} couldn't be run (${(e as NodeJS.ErrnoException).code ?? "error"})`)); });
       // (a moment after: what it printed last is read by then; not "close", which waits for whatever it started)
       p.on("exit", (code, signal) => setTimeout(() => {
         clearTimeout(timer);
         const s = [saidBy(err), serving ? "" : saidBy(out)].filter(Boolean).join(" | "), how = signal ? `by ${signal}` : `with status ${code}`;
+        // (its programs may be what was ended, and it with them)
+        const full = (signal === "SIGKILL" || code !== 0) && place.outOfMemory();
+        place.over();
+        if (full) { end(k, noMemory("the kernel")); reject(new Error("ended")); return; }
         end(k, serving ? `the kernel's process ended ${how}${s ? `: ${s}` : ""}` : `it didn't start: ${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
         reject(new Error("ended"));
       }, 100));
@@ -305,12 +314,12 @@ export function openKernels(o: KernelsOptions) {
       const bad = cmd || o.command ? null : badOverride();
       if (bad) throw new KernelError(bad, "no_program");
       if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
-      // (at the host's limit: the oldest that no page is with makes room)
-      if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
+      // (at the host's limit: the oldest that no page is with and that runs nothing makes room)
+      if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size && !k.busy.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
       let isUp = () => {};
       const up = new Promise<void>((r) => { isUp = r; });
-      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, runs: new Set(), seq: 0, ended: false };
+      const k: Kernel = { id, path: abs, device: page.device, at: Date.now(), busy: new Set(), pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, seq: 0, ended: false };
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
@@ -327,8 +336,8 @@ export function openKernels(o: KernelsOptions) {
       if (seq !== undefined && seq > k.seq + 1) throw new KernelError(`message ${k.seq + 1} comes first`, "out_of_order");
       post(k, "send", body);
       if (seq !== undefined) k.seq = seq;
-      const { code, id: run } = m as { code?: unknown; id?: unknown };
-      if (code !== undefined) { k.used = true; if (typeof run === "number") k.runs.add(run); }
+      const { id: run, code } = m as { id?: unknown; code?: unknown };
+      if (code !== undefined) { k.used = true; if (typeof run === "number" && k.busy.size < 10_000) k.busy.add(run); }
       return {};
     },
     interrupt(page: Page, id: string, upTo: number) { post(mine(page, id), "interrupt", JSON.stringify({ upTo })); return {}; },
@@ -341,13 +350,16 @@ export function openKernels(o: KernelsOptions) {
       clearTimeout(k.timer);
       k.pages.set(page.id, page);
       for (const x of k.kept) if (x.n > have) page.notify("kernel.msg", said(k, x));
-      return { id, n: k.n, seq: k.seq, runs: [...k.runs], ...(have < k.lostTo ? { lost: true } : {}) };
+      return { id, n: k.n, seq: k.seq, runs: [...k.busy], ...(have < k.lostTo ? { lost: true } : {}) };
     },
+    /** The person's running notebooks, whichever of their browsers started them: what's listed, and stopped from any of
+     *  them (`any`, said by the person). What they ran and wrote stays with the browser that has them. */
+    list(page: Page) { return { kernels: [...kernels.values()].map((k) => ({ id: k.id, path: k.path, running: k.busy.size > 0, started: k.at, mine: k.device === page.device, open: k.pages.size > 0 })) }; },
     /** By any connection of its device: one whose own had dropped is on another by now. */
-    stop(page: Page, id: string) {
+    stop(page: Page, id: string, any = false) {
       const k = kernels.get(id);
-      if (!k || k.device !== page.device) return { stopped: false };
-      end(k, "stopped");
+      if (!k || (k.device !== page.device && !any)) return { stopped: false };
+      end(k, k.device === page.device ? "stopped" : "stopped from another of your browsers");
       return { stopped: true };
     },
     /** A connection closed: its kernels that no other is with wait for the device. */
@@ -360,7 +372,7 @@ export function openKernels(o: KernelsOptions) {
     /** the sagebrush program installed for the person (program.ts): how it goes, begun with `start` */
     install(start: boolean) {
       const r = program.install(start);
-      if (!r) throw new KernelError("there's no sagebrush program for this kind of computer to install", "no_program");
+      if (!r) throw new KernelError("there's no sagebrush program for this kind of host to install", "no_program");
       return r;
     },
     stopAll(why = "the host stopped") { for (const k of [...kernels.values()]) end(k, why); },

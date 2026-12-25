@@ -56,6 +56,10 @@ ok(!lines.some((l) => /abab|echo|host-secret/.test(l)) && lines.some((l) => l.in
 
 // who may
 for (const [m, p] of [["kernel.send", { m: { id: 9, code: "echo B" } }], ["kernel.interrupt", { upTo: 9 }], ["kernel.attach", { have: 0 }]]) ok(reason(await B.call(m, { id: "k1", ...p })) === "not_running", `another device's ${m}: as if it weren't running`);
+{ // (what Activity shows: every notebook server here, whichever browser started it, and whether it runs a cell)
+  const mine = (await A.call("kernel.list", {})).result?.kernels, theirs = (await B.call("kernel.list", {})).result?.kernels, k = mine?.find((x) => x.id === "k1"), o = theirs?.find((x) => x.id === "k1");
+  ok(k?.mine === true && k.open === true && k.running === false && typeof k.started === "number" && k.path.endsWith(".ipynb") && o?.mine === false && o.running === false, "kernel.list: each notebook that runs here, whose, and whether a cell runs", [mine, theirs]);
+}
 ok((await B.call("kernel.stop", { id: "k1" })).result?.stopped === false && (await run(A, "k1", 2, "echo still")) === "still", "another device can't stop it");
 ok(reason(await B.call("kernel.start", { id: "k1", path: nb })) === "exists", "nor start one under its id");
 const cli = await page(newDevice(), "cli");
@@ -89,10 +93,13 @@ ok(big?.dropped > 600_000 && big.dropped < 600_100 && big.m === undefined && (aw
 // which runs haven't ended: what a page that comes back is told
 await A.call("kernel.send", { id: "k1", m: { id: 60, code: "wait 5000" } }); await A.call("kernel.send", { id: "k1", m: { id: 61, code: "echo q" } });
 await until(() => msgs(A, "k1").some((x) => x.m?.id === 60 && x.m.start));
-const going = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
+const goOn = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
 await A.call("kernel.interrupt", { id: "k1", upTo: 60 }); await over(A, "k1", 61);
-const none1 = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
-ok(going?.join() === "60,61" && none1?.length === 0, "kernel.attach says which runs haven't ended: one running, one waiting; none once both have", [going, none1]);
+const noneOn = (await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs;
+ok(goOn?.join() === "60,61" && noneOn?.length === 0, "kernel.attach says which runs haven't ended: one running, one waiting; none once both have", [goOn, noneOn]);
+await A.call("kernel.send", { id: "k1", m: { id: 62, code: "skip" } });
+await until(() => msgs(A, "k1").some((x) => x.m?.id === 62 && x.m.skipped));
+ok((await A.call("kernel.attach", { id: "k1", have: 1e9 })).result?.runs?.length === 0, "…nor one that was interrupted before it began");
 
 // the connection drops: the same device takes it back
 const have = msgs(A, "k1").at(-1).n;
@@ -135,6 +142,13 @@ ok(alive(w.pid) && alive(child), "(its server and a process it started run)");
 ok((await A2.call("kernel.stop", { id: "k1" })).result?.stopped === true && !!(await until(() => !alive(w.pid) && !alive(child), 3000)) && exit(A2, "k1") === "stopped", "kernel.stop ends the server and what it started");
 const after = await A2.call("kernel.attach", { id: "k1", have: 0 }), other1 = await B.call("kernel.attach", { id: "k1", have: 0 });
 ok(reason(await A2.call("kernel.send", { id: "k1", m: {} })) === "not_running" && /more: stopped$/.test(after.error?.message) && /any more$/.test(other1.error?.message), "one that ended: not_running, and why, to its own device only", [after, other1]);
+{ // (stopped from Activity in another of the person's browsers: only when it says so, and the browser that had it is told)
+  await A2.call("kernel.start", { id: "far", path: nb });
+  await run(A2, "far", 1, "echo hi");
+  const r = await cli.call("kernel.list", {}), c = await cli.call("kernel.stop", { id: "far", any: true }), bad = await B.call("kernel.stop", { id: "far", any: 1 });
+  ok(r.error?.code === ERR.NOT_ALLOWED && c.error?.code === ERR.NOT_ALLOWED && !!bad.error && H.kernels.list({ device: "" }).kernels.some((k) => k.id === "far"), "a client that isn't a browser neither lists nor stops them", [r, c, bad]);
+  ok((await B.call("kernel.stop", { id: "far", any: true })).result?.stopped === true && !!(await until(() => exit(A2, "far"), 3000)) && /another of your browsers/.test(exit(A2, "far")) && !(await B.call("kernel.list", {})).result.kernels.some((k) => k.id === "far"), "kernel.stop any: ended from another browser, and the one that had it is told", exit(A2, "far"));
+}
 await A2.call("kernel.start", { id: "k2", path: nb });
 await A2.call("kernel.send", { id: "k2", m: { id: 1, code: "die" } });
 ok(/ended with status 9: Error: out of memory/.test((await until(() => exit(A2, "k2"))) ?? ""), "its server ends: the page is told, with what it said", exit(A2, "k2"));
@@ -169,11 +183,14 @@ ok((await A2.call("kernel.stop", { id: "n0" })).result?.stopped === true && H.ke
 A3.close();
 for (let i = 0; i < 2; i++) await B.call("kernel.start", { id: `b${i}`, path: nb });
 ok(reason(await B.call("kernel.start", { id: "b2", path: nb })) === "limit" && H.kernels.count() === 6, "and at most 6 on this host");
-const mp = JSON.parse(await run(A2, "m0", 1, "where")).pid;
+const mp = JSON.parse(await run(A2, "m0", 1, "where")).pid, m1 = JSON.parse(await run(A2, "m1", 1, "where")).pid;
+// (m0, the oldest, runs something as its page goes)
+await A2.call("kernel.send", { id: "m0", m: { id: 2, code: "wait 60000" } });
 A2.close();
 await until(() => lines.some((l) => /device|close/.test(l)), 200);
 const b2 = await until(async () => { const r = await B.call("kernel.start", { id: "b2", path: nb }); return r.result; }, 600, 20);
 ok(b2?.id === "b2" && H.kernels.count() === 6, "at the limit, one no page is with makes room");
+ok(alive(mp) && !!(await until(() => !alive(m1), 600)), "…the oldest that runs nothing, not one that runs");
 ok(!!(await until(() => H.kernels.count() === 3 && !alive(mp), 3000)), "the rest end when their page doesn't come back", H.kernels.count());
 
 // the host stops; a host that was killed

@@ -13,11 +13,12 @@ import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
-import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopThere, takeBack, type HostPlace, type Taken } from "./page/host-kernel";
+import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const NOT_TEXT = "not a text file"; // (LocationDoc's word for it)
+let asks = 0;
 type Released = { ok: true } | { ok: false; why: string };
 
 export type PlaceNotebook = {
@@ -36,11 +37,13 @@ export type PlaceNotebook = {
   text(): string;
   isRunning(): boolean;
   interrupt(): void;
-  /** Its interpreter now (notebook-artifact.ts NotebookHost). */
-  kernel(): { running: boolean; on?: string; unsure?: boolean } | null;
+  /** What it runs its cells on now (notebook-artifact.ts NotebookHost). */
+  kernel(): { running: boolean; host?: string; id?: string } | null;
   stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
+  /** …and all that isn't is what cells that run on its host write: they go on without this page, so nothing is asked. */
+  onlyRuns(): boolean;
   /** the version of the file its edits came from; null: not known, or the file as it is now can't be shown */
   baseSha(): string | null;
   keepMine(): Promise<void>;
@@ -112,6 +115,8 @@ export function mountPlaceNotebook(o: {
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
   let reloading = false;
   let keptText: string | null = null;
+  // (as it is shown now; its pictures are all in it: a place's notebook keeps none as files of its own)
+  const whole = () => wholeNotebook({ doc: comp.snapshot(), folder: null, read: async () => null, comp });
   // (where it runs: its host, unless the person chose this browser)
   const host = o.host ?? null;
   let onHost = !!host && !runsHere(host, o.path), took: Taken | null = null;
@@ -129,32 +134,61 @@ export function mountPlaceNotebook(o: {
     chrome.status("");
     chrome.moved();
   };
-  /** The sagebrush program put on the host, as the person asked; then a Run starts a kernel there. */
-  async function install() {
-    const going = () => alive && onHost;
-    try {
-      sayKernel(`Installing the sagebrush program on ${host!.label}…`);
-      await installProgram(host!, (part) => { if (going()) sayKernel(`Installing the sagebrush program on ${host!.label}… ${Math.round(part * 100)}%`); }, going);
-      if (!going()) return;
-      kernelSays = ""; if (!warned) chrome.unwarn();
-      chrome.moved();
-      o.toast(`Installed on ${host!.label}: run the cell again.`, 5000);
-    } catch (e) {
-      if (going()) sayKernel(`The sagebrush program wasn't installed on ${host!.label}: ${String((e as Error)?.message ?? e).slice(0, 300)}.`, [{ label: "Try again", run: () => void install() }, { label: "Run in this browser", run: () => runOn(false) }]);
-    }
+  // (what the person saw as they pressed the Runs that go on or wait: one that starts later, in another kernel, runs that
+  //  and nothing written to the file since. Kept from the first press till nothing runs, with each later press's own cells)
+  let pressed: Map<string, unknown> | null = null, pressedBook = "";
+  const pressedNow = (ids: string[] | undefined, seen: Map<string, unknown> = comp.seenNow()) => {
+    pressedBook = "";
+    if (!pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued"))) { pressed = new Map(seen); return; }
+    for (const id of ids ?? seen.keys()) if (seen.has(id)) pressed.set(id, seen.get(id));
+  };
+  /** The cells that wait for a kernel, run in this browser instead. */
+  const runHere = () => {
+    const ids = comp?.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id) ?? [];
+    const seen = pressed;
+    runOn(false);
+    if (ids.length) void comp.runCells(ids, seen ? { seen } : {});
+  };
+  /** Something the person has to say yes to before the cell they ran can run, asked in the middle of the screen while the
+   *  cell waits. `go`: what yes does, told how far it is (0 to 1); true once it's done. */
+  let ask: HTMLDialogElement | null = null;
+  function askFirst(title: string, text: string, yes: string, go: ((far: (part: number) => void, going: () => boolean) => Promise<void>) | null): Promise<boolean> {
+    ask?.close();
+    const d = (ask = el("dialog", "nb-ask")), h = el("h3", "", title), p = el("p", "", text), bar = document.createElement("progress"), row = el("div", "row");
+    h.id = `nb-ask-${++asks}`; d.setAttribute("aria-labelledby", h.id);
+    bar.max = 1; bar.style.visibility = "hidden"; bar.setAttribute("aria-label", title);
+    const button = (label: string, cls: string, run: () => void) => { const b = Object.assign(el("button", cls, label), { type: "button", onclick: run }); row.append(b); return b; };
+    d.append(h, p, ...(go ? [bar] : []), row);
+    document.body.append(d);
+    return new Promise((settle) => {
+      let done = false;
+      const over = (v: boolean) => { if (done) return; done = true; settle(v); d.close(); };
+      d.addEventListener("close", () => { over(false); d.remove(); if (ask === d) ask = null; }, { once: true });
+      button("Cancel", "", () => over(false));
+      const here = button("Run in this browser", "", () => { over(false); runHere(); });
+      const main = go && button(yes, "primary", () => {
+        main!.disabled = here.disabled = true;
+        bar.value = 0; bar.style.visibility = "visible"; p.textContent = "Installing…";
+        go((part) => { bar.value = part; }, () => !done).then(() => over(true), (e) => {
+          if (done) return;
+          bar.style.visibility = "hidden"; p.textContent = `It wasn't installed: ${String((e as Error)?.message ?? e).slice(0, 300)}`;
+          main!.textContent = "Try again"; main!.disabled = here.disabled = false; main!.focus();
+        });
+      });
+      d.showModal();
+      (main ?? here).focus();
+    });
   }
   /** what the host's kernel said last that's still on the warning line */
   let kernelSays = "";
   const sayKernel = (text: string, actions: { label: string; run: () => void }[] = []) => { if (warned || !alive) return; kernelSays = text; chrome.warn(text, actions); };
-  // (as it is shown now; its pictures are all in it: a place's notebook keeps none as files of its own)
-  const whole = () => wholeNotebook({ doc: comp.snapshot(), folder: null, read: async () => null, comp });
   const chrome = notebookChrome({
     art, nbRoot, path: o.path, savedIn: loc.label,
     where: () => (onHost ? `Runs on ${host!.label}` : "Runs in this browser"), runsIn: () => (onHost ? host!.label : "this browser"),
-    whereTitle: () => (onHost ? `Its code runs on ${host!.label}, in its folder there, with that computer's files and as you.` : `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`),
+    whereTitle: () => (onHost ? `Its code runs on ${host!.label}, in its folder there, with that host's files and as you.` : `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`),
     other: host ? () => (onHost
       ? { label: "Run in this browser", title: `Its code runs here from now on, without ${host.label}'s files; its variables there are gone`, run: () => runOn(false) }
-      : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that computer's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
+      : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that host's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
     comp: () => comp, mod: () => mod, kernel: () => kernel, whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
     address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
@@ -168,11 +202,8 @@ export function mountPlaceNotebook(o: {
     } : undefined,
   });
   o.box.replaceChildren(chrome.top, art, chrome.warning);
-  // (nbRoot's class `earlier`: the host's kernel still runs what it was given before this page was loaded; no cell shows
-  //  it, and the notebook counts as running all the same)
-  const before = () => { const w = kernel?.worker; nbRoot.classList.toggle("earlier", w instanceof HostKernelWorker && w.earlier.size > 0); };
   const watch = new MutationObserver(() => {
-    const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length + (nbRoot.classList.contains("earlier") ? 1 : 0);
+    const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
     const was = running;
     running = n;
     if ((n > 0) !== (was > 0)) o.running?.(n > 0);
@@ -276,6 +307,7 @@ export function mountPlaceNotebook(o: {
     }
     // (the kernel: this browser's, started on the first Run, not before; Python's files given to each new interpreter,
     //  and what it writes kept with them)
+    let asleep = false;
     const k: any = (kernel = new mod.WorkerKernel({
       createWorker: () => {
         if (!onHost) return new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-place-notebook" });
@@ -284,8 +316,15 @@ export function mountPlaceNotebook(o: {
         const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, ...(took ? { took } : {}), status: (t) => { if (alive && onHost) chrome.status(t); },
           // (its variables gone with nothing waiting on it: the outputs are stale; with something, restart() says so)
           ended: () => { if (alive && k.worker === w) k.emit("restart"); },
-          before: () => { if (alive && k.worker === w) { before(); o.kernelChanged?.(); } },
-          say: (t) => sayKernel(t), cannot: (t, offer) => sayKernel(t, offer ? [{ label: `Install it (${Math.round(offer.size / 1e6)} MB)`, run: () => void install() }, here] : [here]) });
+          // (another in its place waits for the next run: nothing is started there, or asked, that nobody wants yet)
+          asleep,
+          failing: (tell) => { asleep = true; try { tell(); } finally { asleep = false; } },
+          leftChanged: () => { if (alive && k.worker === w) o.kernelChanged?.(); },
+          say: (t) => sayKernel(t),
+          cannot: async (t) => { if (!running || !o.box.offsetParent) { sayKernel(t, [here]); return false; } await askFirst(`This can't run on ${host!.label}`, t, "", null); return true; },
+          install: async (t, offer) => (o.box.offsetParent ? askFirst(`Set up notebooks on ${host!.label}?`, t, `Install and run (${Math.round(offer.size / 1e6)} MB)`, (far, going) => installProgram(host!, far, going)) : false),
+          answered: (there) => { const l = early; early = null; if (!there && l?.size) void runAnew(l); },
+          cellOf: (id) => cellOf.get(id), about: (id) => about.get(id) });
         took = null;
         return w;
       },
@@ -293,7 +332,11 @@ export function mountPlaceNotebook(o: {
       onMessage: (m: any) => chrome.pyFileMessage(m),
     }));
     k.hostOutputs = true;
-    k.on("status", (t: string) => { chrome.kernelStatus(String(t)); o.kernelChanged?.(); });
+    // (what ended it stays said while the one in its place waits for a run)
+    k.on("status", (t: string) => { if (!asleep || /^error: /.test(String(t))) chrome.kernelStatus(String(t)); o.kernelChanged?.(); });
+    // (which cell each run is of, for the kernel's own record of what it still runs)
+    const cellOf = new Map<number, string>(), about = new Map<number, Pick<Run, "text" | "book">>();
+    const book = (mode: string, seen: Map<string, any>) => textMark(mode, JSON.stringify([...seen].map(([id, c]) => [id, c.code])));
     const saveRan = () => {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
       if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
@@ -302,8 +345,9 @@ export function mountPlaceNotebook(o: {
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
       // (only names to delete, a removed cell's: no interpreter, none to delete, and none is started for it)
-      if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead)) return sink?.done?.(0);
+      if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead || k.worker.asleep)) return sink?.done?.(0);
       if (!k.worker || k.worker.dead) { try { k.start(); } catch (e) { return sink?.stopped?.(`\nNot run: ${String((e as Error)?.message ?? e)}\n`); } }
+      if (k.worker.asleep) { chrome.kernelStatus("loading…"); k.worker.wake(); }
       const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
       if (onHost && cell && sink) {
         const c = comp?.cells().find((x: any) => x.id === cell), mark = ranMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code, code), done = sink.done;
@@ -312,20 +356,19 @@ export function mountPlaceNotebook(o: {
         ran.delete(cell); saveRan();
         sink.done = (ms: number, info: any) => { if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
       }
+      if (onHost && cell && code) {
+        const c = comp.cells().find((x: any) => x.id === cell);
+        cellOf.set(k.nextId, cell);
+        about.set(k.nextId, { text: textMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code), book: pressed ? (pressedBook ||= book(mode ?? "", pressed)) : book(mode ?? "", comp.seenNow()) });
+        for (const kept of [cellOf, about]) if (kept.size > 500) kept.delete(kept.keys().next().value!);
+      }
       return execute(code, opts, sink);
     };
     // (Stop while the host can't be reached: it would end in a restart, and the variables there lost, for nothing)
     const interrupt = k.interrupt.bind(k);
     k.interrupt = (message?: string) => {
-      if (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
-      const w = k.worker;
-      // (only what was running before this page was loaded: the kernel here has no run to interrupt, and would restart)
-      if (w instanceof HostKernelWorker && w.earlier.size && !k.pending.size) {
-        w.interruptEarlier();
-        // (one that doesn't stop, as for a run of this page's)
-        setTimeout(() => { if (alive && k.worker === w && !w.dead && w.earlier.size && w.reachable) k.restart(message); }, 2000);
-        return;
-      }
+      early?.clear();
+      if (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep && !k.worker.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
       return interrupt(message);
     };
     const store = {
@@ -365,7 +408,20 @@ export function mountPlaceNotebook(o: {
       if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
       return !!why;
     };
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", holdRemote: () => onHost, refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    // (what the person runs before the kernel taken back has answered: it runs in another one if that one is gone.
+    //  The cells' ids, or "" for Run all)
+    let early: Set<string> | null = null;
+    const runAnew = async (l: Set<string>) => {
+      const seen = pressed;
+      // (the runs that ended with it first)
+      await new Promise((r) => setTimeout(r));
+      while (alive && comp.reactive?.busy) await new Promise((r) => setTimeout(r, 20));
+      if (!alive || closing || !onHost) return;
+      o.toast(`The kernel on ${host!.label} had ended: this runs in a new one.`, 5000);
+      if (l.has("")) { void comp.runAll({ seen }); return; }
+      for (const c of comp.cells()) if (l.has(c.id)) void comp.run(c, { seen });
+    };
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
@@ -377,7 +433,7 @@ export function mountPlaceNotebook(o: {
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
-    k.on("restart", () => { ran = new Map(); delete k.ranAs; before(); o.kernelChanged?.(); });
+    k.on("restart", () => { ran = new Map(); delete k.ranAs; });
     try { await made.attach(store); } catch (e) { back0?.release(); throw e; }
     if (!alive) { back0?.release(); return; }
     comp = made;
@@ -398,7 +454,19 @@ export function mountPlaceNotebook(o: {
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
     });
-    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; } else back0?.release();
+    // (cells of it that still run there, or wait to: running here again, what they wrote meanwhile shown. Nothing else runs
+    //  for them; what depends on them does after them, unless the notebook changed since Run was pressed)
+    const goOn = (runs: Run[]) => {
+      const cells = new Map<string, any>(comp.cells().map((c: any) => [c.id, c])), mine = runs.filter((r) => cells.has(r.cell)), now = book(comp.mode, comp.seenNow());
+      if (!mine.length) return;
+      // (one whose text isn't what runs there: what it shows is the other text's, so it's stale once it ends)
+      const other = mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
+      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !other.length && mine.every((r) => r.book === now) } }).then(() => {
+        for (const id of other) { ran.delete(id); k.ran?.delete(id); k.reactive?.staleFromElsewhere(id); }
+        if (other.length) saveRan();
+      });
+    };
+    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; goOn(back0.runs ?? []); early = new Set(); } else back0?.release();
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();
@@ -407,6 +475,7 @@ export function mountPlaceNotebook(o: {
   const dispose = async () => {
     if (!alive) return;
     alive = false;
+    ask?.close();
     watch.disconnect();
     chrome.dispose();
     doc.dispose();
@@ -416,6 +485,8 @@ export function mountPlaceNotebook(o: {
     try { made?.destroy?.(); } catch {}
     for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
   };
+  // (runs its host goes on with from before this page, whose cell isn't here)
+  const left = () => (kernel?.worker instanceof HostKernelWorker ? kernel.worker.left.size : 0);
   const me: PlaceNotebook = {
     ready,
     doc,
@@ -456,14 +527,20 @@ export function mountPlaceNotebook(o: {
     },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
-    isRunning: () => running > 0,
-    // (one of its host that has ended stays in `worker` till the next Run)
-    kernel: () => (alive && kernel?.worker && !kernel.worker.dead ? { running: running > 0, ...(onHost ? { on: host!.label } : {}), ...(kernel.worker.unsure ? { unsure: true } : {}) } : null),
-    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); } },
-    interrupt: () => comp?.interrupt(),
+    isRunning: () => running > 0 || !!left(),
+    kernel: () => (alive && kernel?.worker && !kernel.worker.dead && !kernel.worker.asleep ? { running: me.isRunning(), ...(onHost ? { host: host!.label, id: kernel.worker.id as string } : {}) } : null),
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); o.kernelChanged?.(); } },
+    interrupt: () => { if (running || !left()) comp?.interrupt(); else kernel.worker.interrupt(0); },
     baseSha: () => doc.baseSha(),
     // (while it closes too: until the close has written or copied it, the edit is only here)
     unsaved: () => alive && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
+    onlyRuns: () => {
+      if (!alive || closing || !onHost || !comp || !shownText || !(kernel?.worker instanceof HostKernelWorker) || kernel.worker.dead || !["clean", "saving"].includes(doc.state().kind)) return false;
+      const on = new Set(comp.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id));
+      if (!on.size) return false;
+      const but = (t: string) => { const d = JSON.parse(t); for (const c of d.cells ?? []) if (on.has(c.id)) { delete c.outputs; delete c.execution_count; const { ms: _m, hostOutputs: _h, failed: _f, ...sb } = c.metadata?.sagebrush ?? {}; c.metadata = { ...c.metadata, sagebrush: sb }; } return JSON.stringify(d); };
+      try { return but(now()) === but(shownText); } catch { return false; }
+    },
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
     keepMine: async () => {
       owed = true;

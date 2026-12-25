@@ -4,7 +4,7 @@
 // notebook's folder on the host, and what it prints is saved to the host's file. Stop interrupts it and keeps its
 // variables. A connection that drops while a cell runs loses none of its output and runs nothing twice. A reloaded page
 // has its kernel again, with its variables. "Run in this browser" ends the kernel there and runs here, and back again.
-// Its chat left, it goes on there, and Activity lists it with its host. Closing the notebook ends its kernel. A host too old for notebooks, or without the program, is said, and the notebook
+// Closing the notebook ends its kernel. A host too old for notebooks, or without the program, is said, and the notebook
 // runs in this browser if the person says so.
 //   pnpm run build && SAGEBRUSH_AGENTS=1 bun web/build.ts && node scripts/build-cli.mjs   (in that order: the program holds the page)
 //   CHROME=google-chrome bun web/agents/test-agents-host-notebook.mjs      (SB_SAGEBRUSH: another sagebrush command)
@@ -41,7 +41,7 @@ mkdirSync(join(home, "proj"));
 writeFileSync(join(home, "proj", "secret.txt"), "only-on-the-host");
 const CODE = {
   first: `import os\nx = 41\nopen("runs.txt", "a").write("+")\nprint(os.path.basename(os.getcwd()), open("secret.txt").read())`,
-  long: `import time as t1\nfor i1 in range(6000):\n    t1.sleep(0.1)`,
+  long: `import time as t1\nfor i1 in range(600):\n    t1.sleep(0.1)`,
   after: `print("x is", x)`,
   ticks: `import time as t2\nfor i2 in range(30):\n    print("t%d;" % i2, end="", flush=True)\n    t2.sleep(0.1)`,
   where: `import os.path as p3\nprint("sees it:", p3.exists("secret.txt"))`,
@@ -50,14 +50,25 @@ const CODE = {
   z2: `z = 2`,
   bad: `w = 5\nopen("bad.txt", "a").write("b")\nraise ValueError("half done")`,
   dep: `print("w is", w)`,
+  wait: `import os.path as p5, time as t5\nwhile not p5.exists("go" + str(p5.getsize("turn.txt"))): t5.sleep(0.05)`,
+  q1: `q = 1`,
+  q2: `print("q is", q)`,
+  q3: `print("asked")`,
+  q4: `print("untouched")`,
+  r1: `r = 1`,
+  r2: `print("r2 has", r)`,
+  r3: `open("r3.txt", "a").write("r")\nprint("r3 has", r)`,
   h1: `h = 1`,
   h2: `open("h.txt", "a").write("h")\nprint("h is", h)`,
 };
 const file = join(home, "proj", "run.ipynb");
 writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
-// (four more, of one short cell, that run in this browser: the page keeps so many idle interpreters behind a chat)
-const MORE = ["n1", "n2", "n3", "n4"], SHORT = `print("short")`;
-for (const f of MORE) writeFileSync(join(home, "proj", `${f}.ipynb`), JSON.stringify({ cells: [{ cell_type: "code", id: "s", metadata: {}, source: SHORT, execution_count: null, outputs: [] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+// (another: its second cell is prose, whose text is code; and one that another program changes, with one that needs it)
+const KINDS = { wait: `import os.path as p6, time as t6\nwhile not p6.exists("go-kinds"): t6.sleep(0.05)`, prose: `open("kinds.txt", "a").write("m")`, e1: `k1 = 1`, e2: `print("k1 is", k1)`, last: `print("the last")` };
+const E1_THEIRS = `open("kinds.txt", "a").write("e")\nk1 = 2`;
+const kindsFile = join(home, "proj", "kinds.ipynb");
+const kinds = (type) => writeFileSync(kindsFile, JSON.stringify({ cells: Object.entries(type === "code" ? { ...KINDS, e1: E1_THEIRS } : KINDS).map(([id, source]) => id === "prose" && type === "markdown" ? { cell_type: type, id, metadata: {}, source } : { cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] }), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+kinds("markdown");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -157,6 +168,39 @@ try {
   await run("h2");
   ok("HN-elsewhere-run", await seen(`/NameError/.test(${out("h2")}) && ${idle("h2")}`, 20000) && hs() === hs0 + "h", "…till the person runs it", [hs(), await ev(out("h2"))]);
 
+  // ---- Run pressed while another cell runs, and the file changed by another program before its turn: the text nobody
+  //      saw isn't run, nor is what needs it, and that's said; the others waiting run
+  const unseen = join(home, "proj", "unseen.txt"), sneaky = (k) => `open("unseen.txt", "a").write("x")\n${CODE[k]}`;
+  const withText = (t) => `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(t)})`;
+  const wrote = () => { try { return readFileSync(unseen, "utf8"); } catch { return ""; } };
+  writeFileSync(join(home, "proj", "turn.txt"), "1");
+  await run("r2"); // (with r1 before it, and so r3 after it)
+  await until(`${out("r2")}.trim() === "r2 has 1" && ${out("r3")}.trim() === "r3 has 1" && !${nb}.querySelector('.cell.running, .cell.queued')`, 40000);
+  const again = () => readFileSync(join(home, "proj", "r3.txt"), "utf8").length, times = again();
+  await run("wait");
+  await until(`${cell("wait")}.classList.contains("running")`, 20000);
+  await run("r1"); // (and r2 and r3 after it)
+  await run("q3");
+  await run("q2"); // (and q1 before it)
+  await run("q4");
+  await sleep(1000);
+  inFile((l) => l.map((c) => { const k = ["q1", "q3", "r2"].find((x) => isCell(x)(c)); return k ? { ...c, source: sneaky(k) } : c; }));
+  // (shown in place, or asked about first: while a cell runs the page may have something unsaved)
+  const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`, both = `!!${withText(sneaky("q3"))} && !!${withText(sneaky("q1"))} && !!${withText(sneaky("r2"))}`;
+  await until(`!!${reload} || (${both})`, 15000);
+  if (await ev(`!!${reload}`)) await press(reload);
+  await until(both, 15000);
+  writeFileSync(join(home, "proj", "go1"), "");
+  ok("HN-waiting-others", await seen(`${out("q4")}.trim() === "untouched"`, 20000), "a waiting Run whose cell nobody changed runs", await ev(out("q4")));
+  await sleep(1500);
+  const says = (t) => ev(`${withText(t)}?.innerText ?? ""`);
+  ok("HN-waiting", wrote() === "" && !(await ev(out("q2"))), "a cell whose text another program changed while its Run waited isn't run, nor is one that needs it", [wrote(), await ev(out("q2"))]);
+  ok("HN-waiting-after", /not run: changed in the file after you pressed Run/.test(await says(sneaky("r2"))) && (await ev(`${withText(sneaky("r2"))}.classList.contains("stale")`)) && again() === times + 1 && !(await ev(`${cell("r3")}.classList.contains("stale")`)), "…nor one that runs after it as it needs it; another that does, unchanged, is run again", [await says(sneaky("r2")), await ev(`${cell("r3")}.className`), times, again()]);
+  ok("HN-waiting-said", /changed in the file after you pressed Run/.test(await says(sneaky("q3"))) && /a cell it needs changed in the file after you pressed Run/.test(await says(CODE.q2)), "…and that's said", [await says(sneaky("q3")), await says(CODE.q2)]);
+  await shot("waiting");
+  await press(`${withText(sneaky("q3"))}.querySelector('.runb')`);
+  ok("HN-waiting-again", await onHost(() => wrote() === "x"), "…till Run is pressed with that text shown", wrote());
+
   // ---- Stop
   await run("long");
   await until(`${cell("long")}.classList.contains("running")`, 10000);
@@ -241,73 +285,6 @@ try {
   await run("first");
   ok("HN-there-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 20000) && H.kernels.count() === 1, "…which runs its cells", await ev(out("first")));
 
-  // ---- its chat left while a cell runs: it goes on on its host, Activity says where, and it's there again
-  const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `[...document.querySelectorAll(".act-books .act-run")].find((b) => /run\\.ipynb/.test(b.innerText))`, bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
-  const chat = () => ev(`new URLSearchParams(location.search).get("chat")`);
-  const leave = async () => {
-    const was = await chat();
-    await press(`document.querySelector("#new")`);
-    if (await seen(`!!document.querySelector(".new-menu")`, 1500)) await press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
-    await until(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(was)} && !${nb}`, 10000);
-  };
-  await run("ticks");
-  await until(`/t2;/.test(${out("ticks")}) && ${cell("ticks")}.classList.contains("running")`, 20000);
-  await leave();
-  ok("HN-left", H.kernels.count() === 1, "its chat left while a cell runs: its kernel goes on", H.kernels.count());
-  await act();
-  ok("HN-left-listed", await seen(`/run\\.ipynb/.test(${book}?.innerText) && /(Running|Idle) on lab box/.test(${book}.innerText)`, 8000), "Activity lists it, on its host", await ev(`document.querySelector(".win")?.innerText`));
-  await shot("activity");
-  await press(bookButton("Open"));
-  await opened();
-  ok("HN-left-back", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 20000) && H.kernels.count() === 1, "opened from there: all the cell printed meanwhile, once", await ev(out("ticks")));
-  // …loaded again while a cell runs: it's known that one does, though no cell here shows it, so what makes room for
-  //  other notebooks never ends it; and Stop reaches it, its variables kept
-  await run("long");
-  await until(`${cell("long")}.classList.contains("running")`, 20000);
-  await sleep(1200);
-  await send("Page.reload");
-  await sleep(500);
-  await until(loaded);
-  if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
-  const stopShown = `!!document.querySelector('#artifacts [data-nb="stop"]:not([hidden])')?.offsetParent`;
-  ok("HN-earlier", await seen(`/busy/.test(${word("hnb-kstate")}) && ${stopShown}`, 15000) && !(await ev(`!!${nb}.querySelector(".cell.running, .cell.queued")`)), "loaded again while a cell runs: the kernel is said to be busy, and Stop is there", await ev(`[${word("hnb-kstate")}, ${word("hnb-warn")}]`));
-  await shot("earlier");
-  await leave();
-  await ev(`(() => { const k = "sb-host-kernels-v1", v = JSON.parse(localStorage.getItem(k)); for (const f of ${JSON.stringify(MORE)}) v[${JSON.stringify(LOC)} + "\\u0000/proj/" + f + ".ipynb"] = { here: true }; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
-  const short = `[...${nb}.querySelectorAll(".cell")].find((c) => c.querySelector("textarea")?.value === ${JSON.stringify(SHORT)})`;
-  for (const f of MORE) {
-    if (!(await ev(`!!${row(f + ".ipynb")}`))) { await until(`!!${row("proj")}`, 15000); await press(row("proj")); await until(`!!${row(f + ".ipynb")}`, 10000); }
-    await press(row(f + ".ipynb"));
-    await until(`document.querySelector('#artifacts .tab.on')?.textContent.includes(${JSON.stringify(f)}) && !!${nb} && !!${short}`, 20000);
-    await press(`${short}.querySelector(".runb")`);
-    await until(`${short}.querySelector(".out")?.innerText.trim() === "short" && !/running|queued/.test(${short}.className)`, 60000);
-  }
-  await leave();
-  await sleep(1500);
-  await act();
-  ok("HN-earlier-kept", await seen(`/Running on lab box/.test(${book}?.innerText)`, 8000) && H.kernels.count() === 1, "four other notebooks run and left: the running one isn't ended to make room, and Activity says it runs", [H.kernels.count(), await ev(`document.querySelector(".act-books")?.innerText`)]);
-  await press(bookButton("Stop"));
-  ok("HN-earlier-stop", await seen(`/Idle on lab box/.test(${book}?.innerText)`, 10000) && H.kernels.count() === 1, "Stop there stops it, and its kernel goes on", [H.kernels.count(), await ev(`${book}?.innerText`)]);
-  // (the four shut down: nothing of them is in the page any more)
-  const others = `[...document.querySelectorAll(".act-books .act-run")].filter((b) => !/run\\.ipynb/.test(b.innerText))`;
-  for (let i = 0; i < 20 && (await ev(`${others}.length`)); i++) { await ev(`([...(${others}[0]?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Shut down")?.click(), true)`); await sleep(300); }
-  await until(`!${others}.length`, 5000);
-  await press(bookButton("Open"));
-  await opened();
-  await run("after");
-  ok("HN-earlier-vars", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 20000) && H.kernels.count() === 1, "…with its variables", await ev(out("after")));
-  await leave();
-  await act();
-  await until(`!!${bookButton("Shut down")}`, 10000);
-  await press(bookButton("Shut down"));
-  ok("HN-left-end", await onHost(() => H.kernels.count() === 0) && await seen(`!${book}`, 5000), "Shut down there ends its kernel on the host, and it's no longer listed", [H.kernels.count(), await ev(`document.querySelector(".act-books")?.innerText`)]);
-  await press(`document.querySelector('.win [data-key="close"]')`);
-  await show();
-  await run("first");
-  await until(`${idle("first")} && ${out("first")}.trim() === "proj only-on-the-host"`, 60000);
-  await onHost(() => H.kernels.count() === 1, 30000);
-
   // ---- a host too old for notebooks, then one without the program: said, and run here if the person says so
   const restart = async (o, old = false) => {
     const p = H.transport.loopbackPort, reg = VerbTable.prototype.register;
@@ -316,38 +293,72 @@ try {
     try { H = startHost({ ...hostOpts, port: p, ...o }); } finally { VerbTable.prototype.register = reg; }
   };
   // (the program its release address has: a small one that runs the built sagebrush)
-  let there = false;
+  let there = false, other = "";
+  // (a sagebrush there that is another program, or one from before notebooks: it ends at once, and the right one is offered.
+  //  There before the host is back: the page asks about notebooks there as soon as it is)
+  const wrong = join(home, "old-sagebrush");
+  writeFileSync(wrong, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+  other = wrong;
   const pin = release(STUB_VERSION);
-  await restart({ kernels: { command: () => (there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
+  await restart({ kernels: { command: () => (other ? [other] : there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
   ok("HN-ended", await seen(`/ended|isn't running/.test(${word("hnb-kstate")} + ${word("hnb-warn")} + ${pane}.innerText) || /error/.test(${word("hnb-kstate")})`, 30000), "the host restarted: its kernel is gone, and that's shown", await ev(word("hnb-kstate")));
-  await act();
-  ok("HN-ended-listed", await seen(`!${book}`, 15000), "…and Activity no longer lists it", await ev(`${book}?.innerText`));
-  await press(`document.querySelector('.win [data-key="close"]')`);
   await sleep(1000);
+  // (asked in a window in the middle, the cell waiting under it: no error in the cell, nothing moved)
+  const dlg = `document.querySelector("dialog.nb-ask[open]")`, dsays = `(${dlg}?.innerText ?? "")`, dbutton = (t) => `[...(${dlg}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;
+  const top = () => ev(`${cell("first")}.getBoundingClientRect().top`), boxes = () => ev(`[...document.querySelectorAll('#artifacts .hnb-line, #artifacts .hnb-bar, #artifacts .hnb-line > *, #artifacts .sbnb > *')].map((e) => [e.className, Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().height), e.innerText?.slice(0, 40)])`), top0 = await top(), boxes0 = await boxes();
   await run("first");
-  // (the cell's own answer, not one to a start the page made by itself for the cells the restart ended)
-  await until(`/isn.t there yet/.test(${out("first")}) && ${idle("first")}`, 30000);
-  ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
-  const button = (t) => `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;
-  ok("HN-install-offer", await ev(`!!${button("Install it (")} && !!${button("Run in this browser")}`), "…installing it offered, and running here", await ev(word("hnb-warn")));
+  ok("HN-wrong-program", await seen(`/Set up notebooks on lab box/.test(${dsays}) && /can't run notebooks/.test(${dsays}) && !!${dbutton("Install and run (")}`, 20000), "a sagebrush there that can't run notebooks: the right one offered, in a window", await ev(`[${dsays}, ${word("hnb-warn")}, ${out("first")}]`));
+  ok("HN-ask-quiet", !(await ev(`/rror|Not run/.test(${out("first")})`)) && !(await ev(word("hnb-warn"))) && Math.abs((await top()) - top0) < 1 && !(await ev(idle("first"))), "…the cell waits: no error, nothing moved", [await ev(word("hnb-warn")), await ev(`${cell("first")}?.className`), await ev(out("first")), top0, await top(), boxes0, await boxes()]);
+  await press(dbutton("Cancel"));
+  ok("HN-ask-cancel", await seen(`!${dlg} && ${idle("first")} && /Not run\\./.test(${out("first")})`, 10000), "Cancel: the cell isn't run, and says so", await ev(out("first")));
+  // (another chat shown before the host has said so: no window over that one, and the cell says it when its chat is back)
+  writeFileSync(wrong, "#!/bin/sh\nsleep 4\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+  const chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
+  const newChat = async (text) => {
+    const was = await chatNow();
+    await press(`document.querySelector("#new")`);
+    if (await seen(`!!document.querySelector(".new-menu")`, 1500)) await press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
+    await until(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(was)}`, 5000);
+    await ev(`(() => { const t = document.querySelector("#editor textarea"); t.focus(); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    return chatNow();
+  };
+  const mine = await newChat("beside the notebook");
+  await show();
+  await run("first");
+  ok("HN-ask-runs", await seen(`!${idle("first")} && !/Not run/.test(${out("first")})`, 2000), "(a cell that waits for the host)", await ev(`[${cell("first")}?.className, ${out("first")}]`));
+  await newChat("another");
+  const early = await ev(`!!document.querySelector("dialog[open]")`), late = await seen(`!!document.querySelector("dialog[open]")`, 8000);
+  ok("HN-ask-elsewhere", !early && !late, "the program asked for as another chat is shown: no window over that chat", [early, late]);
+  await press(`[...document.querySelectorAll("#threads .thread")].find((b) => b.dataset.thread === ${JSON.stringify(mine)})`);
+  await until(`!!${nb}`);
+  ok("HN-ask-back", await seen(`!${dlg} && ${idle("first")} && /Not run\\./.test(${out("first")})`, 10000), "…and its chat back: the cell wasn't run, and says so", await ev(`[${dsays}, ${out("first")}]`));
+  other = "";
+  await run("first");
+  ok("HN-no-program", await seen(`/needs a small program/.test(${dsays}) && !!${dbutton("Install and run (")} && !!${dbutton("Run in this browser")}`, 20000), "a host without the program: the same window, with Run in this browser", await ev(`[${dsays}, ${out("first")}]`));
   ok("HN-install-asks", H.kernels.install(false).state === "none", "…nothing installed before the person says so");
   await shot("install");
   there = true;
-  await press(button("Install it ("));
-  await onHost(() => H.kernels.install(false).state === "installed", 30000);
-  ok("HN-install", await seen(`!document.querySelector('#artifacts .hnb-warn:not([hidden])')`, 30000) && H.kernels.install(false).state === "installed", "Install it: the program is on the host", await ev(word("hnb-warn")));
-  await run("first");
-  ok("HN-install-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 60000), "…and cells run there", await ev(out("first")));
+  await press(dbutton("Install and run ("));
+  ok("HN-install", await onHost(() => H.kernels.install(false).state === "installed", 30000), "Install and run: the program is on the host", await ev(dsays));
+  ok("HN-install-run", await seen(`!${dlg} && ${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 60000), "…and the cell runs by itself", await ev(`[${dsays}, ${out("first")}]`));
   await restart({}, true);
   await sleep(4000);
-  await run("first");
-  ok("HN-old", await seen(`/older Sagebrush host.*update it/.test(${word("hnb-warn")})`, 30000), "a host too old for notebooks: said", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
-  await shot("old");
-  const offer = `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent === "Run in this browser")`;
-  ok("HN-old-offer", await ev(`!!${offer}`), "…and Run in this browser offered");
-  await press(offer);
   await run("where");
-  ok("HN-old-here", await seen(`${out("where")}.trim() === "sees it: False" && ${idle("where")}`, 60000), "…which runs it here", await ev(out("where")));
+  ok("HN-old", await seen(`/older Sagebrush host.*update it/.test(${dsays}) && !!${dbutton("Run in this browser")}`, 30000), "a host too old for notebooks: said, and Run in this browser offered", await ev(`[${dsays}, ${word("hnb-warn")}, ${out("where")}]`));
+  await shot("old");
+  // (the cell that waits changed by another program meanwhile: not run here either, till Run is pressed on it)
+  const write = (source) => { const j = JSON.parse(readFileSync(file, "utf8")); j.cells.find((c) => c.id === "where").source = source; writeFileSync(file, JSON.stringify(j, null, 1)); };
+  const taken = async (text) => { await until(`!!${reload} || !!${withText(text)}`, 15000); if (await ev(`!!${reload}`)) await press(reload); await until(`!!${withText(text)}`, 15000); };
+  const changed = CODE.where + "  # changed there";
+  write(changed);
+  await taken(changed);
+  await press(dbutton("Run in this browser"));
+  ok("HN-old-changed", await seen(`/not run: changed in the file after you pressed Run/.test(${withText(changed)}?.innerText)`, 20000) && !(await seen(`/sees it: False/.test(${withText(changed)}?.querySelector(".out")?.innerText)`, 3000)), "…a cell changed in the file while it waited isn't run here, and that's said", await ev(`${withText(changed)}?.innerText`));
+  await sleep(1000);
+  write(CODE.where);
+  await taken(CODE.where);
+  await run("where");
+  ok("HN-old-here", await seen(`${out("where")}.trim() === "sees it: False" && ${idle("where")}`, 60000), "…which runs the cell here", await ev(out("where")));
 
   // ---- closing the notebook ends its kernel
   await restart({});
@@ -393,6 +404,30 @@ try {
   await show();
   await sleep(1000);
   ok("HN-close-early-open", readFileSync(file, "utf8") === whole && (await ev(`${nb}.querySelectorAll(".cell").length`)) >= Object.keys(CODE).length - 1, "…and opened again, it's all there");
+
+  // ---- Run all waiting behind a cell, and meanwhile another program changes a cell in the file, and makes prose a code
+  //      cell, its text the same: neither is run, nor is what needs the changed one
+  const kind = (k) => withText(KINDS[k]), kindOut = (k) => `(${kind(k)}?.querySelector('.out')?.innerText ?? "")`;
+  await press(row("kinds.ipynb"));
+  await until(`!!${nb} && !!${kind("last")}`, 20000);
+  ok("HN-kind-prose", await ev(`${kind("prose")}?.classList.contains("markdown")`), "(a cell of prose)", await ev(`${nb}.innerText`));
+  await press(`${kind("wait")}.querySelector('.runb')`);
+  await until(`${kind("wait")}.classList.contains("running")`, 40000);
+  await press(`${nb}.closest('.hnb, #artifacts').querySelector('[data-nb="runall"]')`);
+  await sleep(1000);
+  kinds("code");
+  const codeNow = `!!${kind("prose")} && !${kind("prose")}.classList.contains("markdown") && !!${withText(E1_THEIRS)}`;
+  await until(`!!${reload} || (${codeNow})`, 15000);
+  if (await ev(`!!${reload}`)) await press(reload);
+  await until(codeNow, 15000);
+  writeFileSync(join(home, "proj", "go-kinds"), "");
+  ok("HN-kind-others", await seen(`${kindOut("last")}.trim() === "the last"`, 20000), "Run all runs the cells that were code", await ev(kindOut("last")));
+  await sleep(1500);
+  const wroteKinds = () => { try { return readFileSync(join(home, "proj", "kinds.txt"), "utf8"); } catch { return ""; } };
+  ok("HN-kind", wroteKinds() === "" && /changed in the file after you pressed Run/.test(await ev(`${kind("prose")}.innerText`)), "prose made code in the file while Run all waited isn't run, and that's said", [wroteKinds(), await ev(`${kind("prose")}?.innerText`)]);
+  ok("HN-all-changed", !(await ev(kindOut("e2"))) && /not run: changed in the file after you pressed Run/.test(await says(E1_THEIRS)) && /not run: a cell it needs changed in the file after you pressed Run/.test(await says(KINDS.e2)), "…nor is a cell whose text was changed, nor one that needs it", [await says(E1_THEIRS), await says(KINDS.e2)]);
+  await press(`${kind("prose")}.querySelector('.runb')`);
+  ok("HN-kind-again", await onHost(() => wroteKinds() === "m"), "…till Run is pressed on it as code", wroteKinds());
   ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

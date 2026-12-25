@@ -40,7 +40,7 @@ function fakeHost(on = {}) {
   return { on, calls, place: { id: `machine:h${++hosts}`, label: "box", conn }, called: (m) => calls.filter((c) => c[0] === m).map((c) => c[1]), tell: (m, p) => { for (const f of [...notify]) f(m, p); }, set: (x) => { up = x; for (const f of [...state]) f(); } };
 }
 const said = [];
-const worker = (h, o = {}) => { const w = new HostKernelWorker({ place: h.place, path: PATH, status() {}, say: (t) => said.push(t), ended() {}, cannot: (t) => said.push(t), ...o }), got = []; w.onmessage = (e) => got.push(e.data); w.onerror = (e) => got.push({ failed: e.whole }); return { w, got }; };
+const worker = (h, o = {}) => { const w = new HostKernelWorker({ place: h.place, path: PATH, status() {}, say: (t) => said.push(t), ended() {}, cannot: async (t) => (said.push(t), false), install: async () => false, cellOf: () => undefined, ...o }), got = []; w.onmessage = (e) => got.push(e.data); w.onerror = (e) => got.push({ failed: e.whole }); return { w, got }; };
 const started = (h, n = 1) => until(() => h.called("kernel.start").length >= n, 3000);
 const refused = (message, data, code = -32004) => ({ error: { code, message, data } });
 
@@ -99,6 +99,71 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   d.w.terminate();
 }
 
+// a cell that still runs there as the page is loaded again: what it writes comes to the cell's run here
+{
+  const h = fakeHost(), a = worker(h, { cellOf: (id) => `cell${id}` });
+  await started(h); h.tell("kernel.msg", { id: a.w.id, n: 1, m: { ready: true, version: "1" } });
+  a.w.postMessage({ id: 1, code: "x" }); a.w.postMessage({ id: 2, code: "y" }); await sleep(20);
+  h.tell("kernel.msg", { id: a.w.id, n: 2, m: { id: 1, done: true } });
+  locks.clear(); // (the page reloaded)
+  const t = await takeBack(h.place, PATH);
+  ok(t?.runs?.length === 1 && t.runs[0].cell === "cell2" && t.runs[0].from === 1, "the runs that haven't ended are kept, each with the last message before it", t);
+  const n = h.called("kernel.send").length, b = worker(h, { took: t, cellOf: () => "cell2" });
+  await until(() => b.got.some((m) => m.ready), 2000);
+  b.w.postMessage({ id: 1, code: "y" });
+  await until(() => h.called("kernel.attach").length, 2000);
+  h.tell("kernel.msg", { id: t.id, n: 3, m: { id: 2, out: "still" } }); h.tell("kernel.msg", { id: t.id, n: 4, m: { id: 2, done: true } });
+  ok(h.called("kernel.send").length === n && h.called("kernel.attach")[0].have === 1 && b.got.some((m) => m.id === 1 && m.out === "still") && b.got.some((m) => m.id === 1 && m.done), "a page loaded again: the cell isn't sent a second time, and what it writes comes to it", [h.calls.slice(-3), b.got]);
+  ok(!JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0${PATH}`].kernels[0].runs.length, "…over, it's no longer kept as one that runs");
+  b.w.terminate(); a.w.dead = true;
+}
+
+// (one whose cell isn't in the notebook any more, or that this browser kept nothing of: the host says that it goes on)
+{
+  let changed = 0, h;
+  h = fakeHost({ "kernel.attach": (p) => { h.tell("kernel.msg", { id: "nbl", n: 41, m: { id: 6, done: true } }); return { result: { id: p.id, n: 41, seq: 9, runs: [5, 6, 7] } }; } });
+  const { w, got } = worker(h, { took: { id: "nbl", next: 7, release() {} }, leftChanged: () => changed++ });
+  await until(() => got.some((m) => m.ready), 2000);
+  ok([...w.left].join() === "5,7" && changed === 1, "taken back while runs no cell here is for go on: known, without one that ended as the host answered", [...w.left]);
+  w.interrupt(0); await sleep(10);
+  ok(h.called("kernel.interrupt")[0]?.upTo === 7, "…Stop reaches them", h.called("kernel.interrupt"));
+  h.tell("kernel.msg", { id: "nbl", n: 42, m: { id: 5, done: true } }); h.tell("kernel.msg", { id: "nbl", n: 43, m: { id: 7, skipped: true } });
+  ok(!w.left.size && changed === 2 && !got.some((m) => m.id !== undefined), "…and their end is known", [[...w.left], changed, got]);
+  w.terminate();
+}
+
+// one in the place of a kernel that ended: nothing of it is on the host before the next run
+{
+  const h = fakeHost(), { w } = worker(h, { asleep: true });
+  await sleep(50);
+  ok(w.asleep && !h.calls.length, "after a kernel ended, nothing is started before the next run", h.calls);
+  w.wake();
+  ok(!!(await started(h)) && !w.asleep, "…and then it is");
+  w.terminate();
+}
+
+// no program there: asked, while what was run waits
+{
+  let there = false; const asked = [], no = () => (there ? undefined : refused("no program", { reason: "no_program", offer: { version: "1.2.3", size: 37e6 } }));
+  const h = fakeHost({ "kernel.start": no }), a = worker(h, { install: async (t, offer) => { asked.push([t, offer.version]); there = true; return true; } });
+  a.w.postMessage({ id: 1, code: "x" });
+  ok(!!(await until(() => h.called("kernel.send").length === 1, 2000)) && asked.length === 1 && asked[0][1] === "1.2.3" && !a.got.some((m) => m.failed), "a host without the program: asked once, and after a yes what waited runs", [asked, a.got]);
+  a.w.terminate(); there = false;
+  const h2 = fakeHost({ "kernel.start": no }), b = worker(h2);
+  b.w.postMessage({ id: 1, code: "x" });
+  ok(!!(await until(() => b.got.some((m) => m.failed === "Not run."), 2000)) && !h2.called("kernel.send").length, "…after a no it isn't run, and says so", b.got);
+  b.w.terminate();
+  // (one there that isn't it: it took what was run, and ended without a word)
+  const right = [], h3 = fakeHost({ "kernel.install": () => ({ result: { state: "none", version: "1.2.3", size: 37e6 } }) }), c = worker(h3, { install: async (t) => (right.push(t), true) });
+  c.w.postMessage({ id: 1, code: "x" }); c.w.postMessage({ id: 2, code: "y" });
+  await until(() => h3.called("kernel.send").length === 2, 2000);
+  h3.tell("kernel.exit", { id: h3.called("kernel.start")[0].id, why: "it didn't start: /usr/bin/sagebrush ended with status 2" });
+  await until(() => h3.called("kernel.send").length === 4, 2000);
+  const sent = h3.called("kernel.send").map((x) => x.m?.code);
+  ok(right.length === 1 && /can't run notebooks/.test(right[0]) && sent.join() === "x,y,x,y" && h3.called("kernel.start").length === 2 && !c.got.some((m) => m.failed), "a program there that can't run notebooks: asked once, and after a yes the right one is given what that one was", [right, sent, c.got]);
+  c.w.terminate();
+}
+
 // what a cell ran
 ok(!sameText(ranMark("python", "2^3", "2^3"), "sage", "2^3") && sameText(ranMark("python", "2^3", "2^3"), "python", "2^3"), "a cell's code in another language isn't what it ran");
 ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && !sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(xʹ2)") && !sameSent(undefined, "python", ""), "nor is the same text that would be sent with other names (the cells in another order)");
@@ -110,44 +175,20 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   const { got } = worker(h, { took: { id: "nbx", next: 0, release() {} } });
   await until(() => got.some((m) => m.failed), 2000);
   ok(/older Sagebrush host.*update it/.test(said[0] ?? ""), "taken back from a host that has no notebooks: said as at a first Run, with Run in this browser", [said, got]);
-  let freed = false;
-  const h2 = fakeHost({ "kernel.attach": () => refused("this kernel isn't running on the host any more: stopped", { reason: "not_running" }) }), g = worker(h2, { took: { id: "nby", next: 0, release() { freed = true; } } });
+  let freed = false; const answers = [];
+  const h2 = fakeHost({ "kernel.attach": () => refused("this kernel isn't running on the host any more: stopped", { reason: "not_running" }) }), g = worker(h2, { took: { id: "nby", next: 0, release() { freed = true; } }, answered: (there) => answers.push([there, g.w.dead]) });
   await until(() => g.got.some((m) => m.failed), 2000);
   ok(/ended while this page was away \(stopped\)/.test(g.got.find((m) => m.failed)?.failed ?? "") && freed && !h2.called("kernel.start").length, "one that ended meanwhile: said, and none started", g.got);
-}
-
-// a page loaded again while a run goes on there: it knows, till the run ends, and Stop reaches it
-{
-  const took = () => ({ id: "nbr", next: 7, release() {} });
-  let runs = [6, 7]; const h = fakeHost({ "kernel.attach": (p) => ({ result: { id: p.id, n: 40, seq: 9, runs } }) });
-  let told = 0;
-  const a = worker(h, { took: took(), before: () => told++ });
-  ok(a.w.unsure === false && a.w.earlier.size === 0, "(not begun yet)");
-  await until(() => a.got.some((m) => m.ready), 2000);
-  ok([...a.w.earlier].join() === "6,7" && !a.w.unsure && told === 1, "taken back while two runs go on: known", [...a.w.earlier]);
-  a.w.interruptEarlier(); await sleep(10);
-  ok(h.called("kernel.interrupt")[0]?.upTo === 7, "Stop reaches them", h.called("kernel.interrupt"));
-  h.tell("kernel.msg", { id: "nbr", n: 41, m: { id: 6, done: true, error: true } });
-  ok([...a.w.earlier].join() === "7" && told === 1, "one ended: the other goes on");
-  h.tell("kernel.msg", { id: "nbr", n: 42, m: { id: 7, skipped: true } });
-  ok(a.w.earlier.size === 0 && told === 2 && !a.got.some((m) => m.id !== undefined), "both ended: known, and nothing of them shown here", a.got);
-  // (one that ends as the host answers: its answer is from before)
-  runs = [7]; const h2 = fakeHost({ "kernel.attach": (p) => { h2.tell("kernel.msg", { id: "nbr", n: 41, m: { id: 7, done: true } }); return { result: { id: p.id, n: 40, seq: 9, runs } }; } }), b = worker(h2, { took: took() });
-  await until(() => b.got.some((m) => m.ready), 2000);
-  ok(b.w.earlier.size === 0 && !b.w.unsure, "one that ended meanwhile isn't taken for running");
-  // (an older host doesn't say: not known, till a run of this page's has ended)
-  const h3 = fakeHost(), c = worker(h3, { took: took() });
-  await until(() => c.got.some((m) => m.ready), 2000);
-  ok(c.w.unsure && c.w.earlier.size === 0, "a host that doesn't say: it isn't known");
-  c.w.postMessage({ id: 1, code: "1" }); await sleep(10);
-  h3.tell("kernel.msg", { id: "nbr", n: 1, m: { id: 8, done: true } });
-  ok(!c.w.unsure && c.got.some((m) => m.id === 1 && m.done), "…till a run of this page's ended: those before it had too", c.got);
+  const h3 = fakeHost({ "kernel.attach": () => ({ result: { n: 0, seq: 0 } }) }), back = worker(h3, { took: { id: "nbz", next: 0, release() {} }, answered: (there) => answers.push([there, back.w.dead]) });
+  await until(() => answers.length > 1, 2000); h3.set(false); h3.set(true); await until(() => h3.called("kernel.attach").length > 1, 2000); await sleep(20);
+  ok(JSON.stringify(answers) === "[[false,true],[true,false]]", "whether the kernel taken back is there: told once, one that's gone after it has ended here", answers);
+  back.w.terminate();
 }
 
 // with the notebook's kernel: questions never wait for ever, and never start a kernel
 {
   const h = fakeHost(); let made = 0;
-  const k = new WorkerKernel({ createWorker: () => (made++, new HostKernelWorker({ place: h.place, path: PATH, status() {}, say() {}, ended() {}, cannot() {} })) });
+  const k = new WorkerKernel({ createWorker: () => (made++, new HostKernelWorker({ place: h.place, path: PATH, status() {}, say() {}, ended() {}, cannot: async () => false, install: async () => false, cellOf: () => undefined })) });
   k.start(); await started(h);
   const id = h.called("kernel.start")[0].id;
   h.tell("kernel.msg", { id, n: 1, m: { ready: true, version: "1" } });

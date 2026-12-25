@@ -4,9 +4,11 @@
 //   kernel.send {id, m, seq?}    -> {}                 (a message for the interpreter, queued in the order of the calls;
 //                                                       seq: the page's number for it, so one sent again is taken once)
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)
-//   kernel.attach {id, have}     -> {id, n, seq, runs, lost?} (after a dropped connection: the messages after `have` come first; `runs`: the
-//                                                       runs that haven't ended)
-//   kernel.stop {id}             -> {stopped}          (by any connection of its device)
+//   kernel.attach {id, have}     -> {id, n, seq, runs, lost?} (after a dropped connection: the messages after `have` come first;
+//                                                       runs: the numbers of the runs that haven't ended)
+//   kernel.stop {id, any?}       -> {stopped}          (by any connection of its device; any: true, the person's own word
+//                                                       for one that another of their browsers started)
+//   kernel.list {}               -> {kernels: [{id, path, running, started, mine, open}]} (every one of this host's)
 //   kernel.install {start?}      -> {version, size, got, state, error?} (the sagebrush program, where there is none: begun
 //                                                       with start: true, the person's yes; without, how it goes)
 // To the connections a kernel is with, and no other:
@@ -54,9 +56,8 @@ export function registerKernelVerbs(verbs: VerbTable, kernels: Kernels) {
   reg("kernel.send", (p) => ({ id: idOf(p), m: obj(p.m), seq: p.seq === undefined ? undefined : int(p, "seq", { min: 1 }) }), (page, p) => kernels.send(page, p.id, p.m, p.seq));
   reg("kernel.interrupt", (p) => ({ id: idOf(p), upTo: int(p, "upTo") }), (page, p) => kernels.interrupt(page, p.id, p.upTo));
   reg("kernel.attach", (p) => ({ id: idOf(p), have: int(p, "have") }), (page, p) => kernels.attach(page, p.id, p.have));
-  reg("kernel.stop", (p) => ({ id: idOf(p) }), (page, p) => kernels.stop(page, p.id));
-  reg("kernel.install", (p) => {
-    if (p.start !== undefined && typeof p.start !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "start: true or false");
-    return { start: p.start === true };
-  }, (_page, p) => kernels.install(p.start));
+  const yes = (p: Record<string, unknown>, name: string) => { if (p[name] !== undefined && typeof p[name] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${name}: true or false`); return p[name] === true; };
+  reg("kernel.stop", (p) => ({ id: idOf(p), any: yes(p, "any") }), (page, p) => kernels.stop(page, p.id, p.any));
+  reg("kernel.list", () => ({}), (page) => kernels.list(page));
+  reg("kernel.install", (p) => ({ start: yes(p, "start") }), (_page, p) => kernels.install(p.start));
 }

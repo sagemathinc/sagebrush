@@ -28,7 +28,12 @@ type Kernel = {
   /** the cells it ran to their end without an error, each with what it ran (ranMark): a page that takes it back runs
    *  none of them again to use its variables */
   ran?: Record<string, string>;
+  /** the runs it hasn't ended: each run's number there, its cell, and the last message that had come when it was sent. A
+   *  page that takes it back shows what they wrote meanwhile, and what they write on */
+  runs?: Run[];
 };
+/** `text`: the mark of the cell's text it ran (textMark); `book`: of every cell's as Run was pressed */
+export type Run = { id: number; cell: string; from: number; text?: string; book?: string };
 type Kept = {
   /** (more than one: the notebook open in more than one tab) */
   kernels?: Kernel[];
@@ -37,6 +42,9 @@ type Kept = {
   /** of a place as a whole (path ""): kernels to stop there once it can be reached */
   stop?: string[];
 };
+const runsOf = (k: Kernel): Run[] => (Array.isArray(k.runs) ? k.runs.filter((r) => Number.isSafeInteger(r?.id) && typeof r.cell === "string" && Number.isSafeInteger(r.from)) : []);
+/** how many unfinished runs are kept, and how long their cells are waited for as a kernel is taken back */
+const MAX_RUNS = 100, BACK_MS = 3000;
 const MAX_KEPT = 200, MAX_TABS = 8, MAX_STOP = 50;
 const all = (): Record<string, Kept> => { try { const v = JSON.parse(localStorage.getItem(HOST_KERNELS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const keyOf = (place: string, path: string) => `${place}\u0000${path}`;
@@ -63,9 +71,12 @@ const hash = (s: string) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0
 /** What a cell ran, enough to tell that it would run something else now: its text and the code it was sent as (a name
  *  defined in more than one cell is renamed by the cells' order), each with its language. */
 export const ranMark = (mode: string, text: string, sent: string) => `${hash(`${mode}\n${text}`)} ${hash(`${mode}\n${sent}`)}`;
-export const sameText = (mark: string | undefined, mode: string, text: string) => mark?.split(" ")[0] === hash(`${mode}\n${text}`);
+export const textMark = (mode: string, text: string) => hash(`${mode}\n${text}`);
+export const sameText = (mark: string | undefined, mode: string, text: string) => mark?.split(" ")[0] === textMark(mode, text);
 export const sameSent = (mark: string | undefined, mode: string, sent: string) => mark?.split(" ")[1] === hash(`${mode}\n${sent}`);
 
+/** the host's words when the program it found ended before it served */
+const NOT_IT = /^it didn't start: (.+?) ended with status \d+/;
 export type Offer = { version: string; size: number };
 /** Install the sagebrush program on the host (the person's yes), told how far it is; throws why it couldn't. The host
  *  goes on by itself: a dropped connection only waits. */
@@ -139,14 +150,28 @@ export type HostKernelOptions = {
   took?: Taken;
   /** the connection's word ("" when there's nothing to say) */
   status(text: string): void;
-  /** whether a run from before this page was loaded still goes on there has changed (earlier, unsure) */
-  before?(): void;
   /** something the person should know that ends nothing (output lost, or too large) */
   say(text: string): void;
   /** it ended by itself, or never started */
   ended(): void;
-  /** this host can't run notebooks: why, and what to do; `offer`: the program it can install, once the person says yes */
-  cannot(text: string, offer?: Offer): void;
+  /** as it says so: what `tell` makes the page start in its place is `asleep` */
+  failing?(tell: () => void): void;
+  /** the kernel taken back is there, or it's gone (this has ended then) */
+  answered?(there: boolean): void;
+  /** nothing is started on the host, or asked of the person, before wake(): the next run's */
+  asleep?: boolean;
+  /** this host can't run notebooks: why, and what to do. True: the person was asked in a window, and answered (the cell
+   *  waited; it runs in this browser if they said so) */
+  cannot(text: string): Promise<boolean>;
+  /** notebooks need a program there that the host can install: the person asked, and it's installed if they say yes. True:
+   *  it's there now, and what waits runs */
+  install(text: string, offer: Offer): Promise<boolean>;
+  /** the cell of the run the component numbered so */
+  cellOf(id: number): string | undefined;
+  /** whether runs that no cell here is for go on there (left) has changed */
+  leftChanged?(): void;
+  /** what's kept of run `id`, for a page that takes it back */
+  about?(id: number): Pick<Run, "text" | "book"> | undefined;
 };
 type Out = { seq: number; m: Record<string, unknown>; flying: boolean };
 
@@ -155,15 +180,13 @@ export class HostKernelWorker {
   onerror: ((e: { message: string; whole: string }) => void) | null = null;
   /** ended: nothing more goes to it (place-notebook.ts starts another at the next Run) */
   dead = false;
+  /** made in the place of one that ended, and nothing has been run since: nothing of it is on the host */
+  asleep = false;
   id = "";
-  /** the runs from before this page was loaded that still go on there: no cell shown here says so */
-  readonly earlier = new Set<number>();
-  /** it isn't known yet whether there are any (the host hasn't answered, or it's an older one that doesn't say) */
-  unsure = false;
-  /** (those that ended since: the host's answer may be from before) */
-  private past = new Set<number>();
   private key: string;
   private live = false;
+  /** (the kernel from before has answered) */
+  private taken = false;
   /** (the host started it, or had it from before) */
   private there = false;
   /** (the questions asked of it, a completion say, that aren't answered yet) */
@@ -175,6 +198,19 @@ export class HostKernelWorker {
   private load = crypto.randomUUID().slice(0, 8);
   private have = 0;
   private seq = 0;
+  /** (what was sent before the interpreter said it's ready: sent again to another one, if that wasn't the right program) */
+  private begun: Record<string, unknown>[] = [];
+  private wrong = false;
+  private asking = false;
+  /** (the runs of the page before that go on: by their cell till the component runs that cell again, then by their number
+   *  there, with the component's own) */
+  private back = new Map<string, Run>();
+  /** (…and those the host says go on that no cell of this page is for: it was deleted, say. Stop reaches them; and the
+   *  ones that ended since: its answer may be from before) */
+  readonly left = new Set<number>();
+  private past = new Set<number>();
+  private to = new Map<number, number>();
+  private allBack: (() => void) | null = null;
   private waiting: Record<string, unknown>[] = [];
   private out: Out[] = [];
   private again: ReturnType<typeof setTimeout> | undefined;
@@ -187,21 +223,23 @@ export class HostKernelWorker {
     this.key = keyOf(o.place.id, o.path);
     this.off.push(o.place.conn.onNotify((m, p) => this.told(m, p)), o.place.conn.onState(() => this.changed()));
     // (after the constructor: the kernel sets onmessage and onerror on what it was given)
-    queueMicrotask(() => void this.begin());
+    if (o.asleep) this.asleep = true; else queueMicrotask(() => void this.begin());
   }
+  wake() { if (!this.asleep || this.dead) return; this.asleep = false; void this.begin(); }
 
   // ---- the Worker's side
   postMessage(m: unknown) {
     if (this.dead || !m || typeof m !== "object" || "init" in m) return; // (the host's own limits are its interpreter's)
     const x = m as Record<string, unknown>;
+    // (a cell that still runs there from before: nothing is sent, its output comes to this run)
+    const cell = typeof x.id === "number" && x.code !== undefined ? this.o.cellOf(x.id as number) : undefined, r = cell === undefined ? undefined : this.back.get(cell);
+    if (r) { this.back.delete(cell!); this.to.set(r.id, x.id as number); if (!this.back.size) this.allBack?.(); return; }
     if (typeof x.id === "number" && x.code === undefined && x.interact === undefined) this.asked.add(x.id);
     this.waiting.push(x);
     this.pump();
   }
   /** Stop: the runs up to `upTo`. */
   interrupt(upTo: number) { if (!this.dead && this.live) void this.o.place.conn.call("kernel.interrupt", { id: this.id, upTo: upTo + this.base }); }
-  /** Stop, with none of this page's runs: the earlier ones. */
-  interruptEarlier() { this.interrupt(0); }
   /** Whether a Stop would reach it now. */
   get reachable() { return this.live && this.o.place.conn.online(); }
   terminate() {
@@ -216,7 +254,18 @@ export class HostKernelWorker {
     const k = this.o.took;
     if (!k) { await this.fresh(); return; }
     if (this.dead) { k.release(); return; }
-    this.release = k.release; this.id = k.id; this.base = k.next; this.have = NOTHING_BEFORE; this.there = true; this.unsure = k.next > 0;
+    this.release = k.release; this.id = k.id; this.base = k.next; this.have = NOTHING_BEFORE; this.there = true;
+    const runs = runsOf(k);
+    if (runs.length) {
+      // (the cells first, so nothing of theirs comes before there's a run to show it in; one the notebook no longer has
+      //  is waited for only a moment)
+      for (const r of runs) this.back.set(r.cell, r);
+      this.isReady(k.version ?? "");
+      await Promise.race([new Promise<void>((ok) => { this.allBack = ok; }), new Promise((ok) => setTimeout(ok, BACK_MS))]);
+      this.back.clear();
+      if (this.dead) return;
+      this.have = Math.min(...runs.map((r) => r.from));
+    }
     await this.join();
   }
   private async fresh() {
@@ -226,7 +275,9 @@ export class HostKernelWorker {
     if (this.dead) { this.release?.(); return; }
     await this.start();
   }
+  private isReady(version: string) { if (this.ready) return; this.ready = true; this.onmessage?.({ data: { ready: true, version } }); }
   private async start() {
+    if (this.asking) return;
     const { conn, label } = this.o.place;
     if (!conn.online() && !(await conn.ensure().catch(() => false))) { this.later(() => void this.start()); return; }
     if (this.dead) return;
@@ -247,22 +298,55 @@ export class HostKernelWorker {
       return;
     }
     if (!r.error) { this.later(() => void this.start()); return; }
-    if (r.error.code === UNKNOWN_METHOD) { this.old(); return; }
+    if (r.error.code === UNKNOWN_METHOD) { await this.old(); return; }
     if (reason === "no_program") {
       const f = (r.error.data as { offer?: { version?: unknown; size?: unknown } }).offer, offer = f && typeof f.version === "string" && typeof f.size === "number" ? { version: f.version, size: f.size } : undefined;
-      const t = offer ? `Notebooks need the sagebrush program on ${label}, and it isn't there yet.` : r.error.message;
-      this.o.cannot(t, offer); this.fail(t); return;
+      if (offer) { if (await this.agreed(`Running notebooks on ${label} needs a small program there.`, offer)) await this.start(); return; }
+      await this.refused(r.error.message); return;
     }
     this.fail(r.error.message);
   }
+  /** The sagebrush on the host ended at once: another program of that name, or one from before notebooks. The host can
+   *  install the right one beside it, and uses that from then on. */
+  private async wrongProgram(why: string) {
+    const { conn, label } = this.o.place, r = await conn.call("kernel.install", {});
+    if (this.dead) return;
+    const f = r.result as { version?: unknown; size?: unknown; state?: string } | undefined;
+    const t = `the kernel on ${label} ended: ${why.slice(0, 20_000)}`;
+    if (!f || f.state === "installed" || typeof f.version !== "string" || typeof f.size !== "number") { this.fail(t); return; }
+    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) {
+      // (what the one that ended was sent is for the next)
+      edit(this.key, this.id, () => null);
+      this.release?.(); this.release = null;
+      this.waiting = [...this.begun, ...this.waiting]; this.begun = []; this.out = []; this.seq = this.have = 0; this.there = this.wrong = false;
+      await this.fresh();
+    }
+  }
+  /** The program is missing there: the person asked, and it's installed if they say so (true); else what waited ends. */
+  private async agreed(text: string, offer: Offer): Promise<boolean> {
+    if (this.asking) return false;
+    this.asking = true;
+    const yes = await this.o.install(text, offer).catch(() => false);
+    this.asking = false;
+    if (this.dead) return false;
+    if (!yes) this.fail("", true, false, "Not run.");
+    return yes;
+  }
   /** The host has no notebooks (it's older, or was put back to an older version). */
-  private old() { const t = `${this.o.place.label} runs an older Sagebrush host, which can't run notebooks: update it.`; this.o.cannot(t); this.fail(t); }
+  private old() { return this.refused(`${this.o.place.label} runs an older Sagebrush host, which can't run notebooks: update it.`); }
+  private async refused(why: string) {
+    if (this.asking) return;
+    this.asking = true;
+    const asked = await this.o.cannot(why).catch(() => false);
+    this.asking = false;
+    if (asked) this.fail("", true, false, "Not run."); else this.fail(why);
+  }
   /** Take the kernel back: the messages after the last one had come first, then the answer. */
   private async join() {
     if (this.joining || this.dead) return;
     this.joining = true;
     this.live = false;
-    const { conn, label } = this.o.place, first = this.have === NOTHING_BEFORE;
+    const { conn, label } = this.o.place, first = !!this.o.took && !this.taken;
     try {
       if (!conn.online() && !(await conn.ensure().catch(() => false))) { this.later(() => void this.join()); return; }
       if (this.dead) return;
@@ -270,11 +354,13 @@ export class HostKernelWorker {
       if (this.dead) return;
       const a = r.result as { n: number; seq: number; runs?: unknown; lost?: boolean } | undefined;
       if (a) {
-        if (this.base && Array.isArray(a.runs)) { this.earlier.clear(); for (const x of a.runs) if (x <= this.base && !this.past.has(x)) this.earlier.add(x); this.unsure = false; }
+        if (this.base && Array.isArray(a.runs)) { this.left.clear(); for (const x of a.runs) if (x <= this.base && !this.to.has(x) && !this.past.has(x)) this.left.add(x); }
         if (first) {
-          this.have = a.n; this.seq = a.seq; this.ready = true;
-          this.onmessage?.({ data: { ready: true, version: this.o.took?.version ?? "" } });
-        } else if (a.lost) {
+          this.taken = true;
+          this.have = a.n; this.seq = a.seq;
+          this.isReady(this.o.took?.version ?? "");
+        }
+        if (a.lost && (!first || this.to.size)) {
           this.o.say(`Some of what the kernel on ${label} wrote while the connection was down wasn't kept.`);
           // (where its runs ended is kept; an answer to a question may not be)
           this.unanswered();
@@ -282,15 +368,17 @@ export class HostKernelWorker {
         for (const x of this.out) x.flying = false;
         this.out = this.out.filter((x) => x.seq > a.seq);
         this.joined();
-        this.o.before?.();
+        if (first) this.o.answered?.(true);
+        if (this.left.size) this.o.leftChanged?.();
         return;
       }
       if (!r.error) { this.later(() => void this.join()); return; }
-      if (r.error.code === UNKNOWN_METHOD) { this.old(); return; }
+      if (r.error.code === UNKNOWN_METHOD) { await this.old(); return; }
       if ((r.error.data as { reason?: string } | undefined)?.reason !== "not_running") { this.fail(r.error.message); return; }
       // (it ended while this browser was away)
       const why = /: (.+)$/.exec(r.error.message)?.[1];
       this.fail(`the kernel on ${label} ended while this page was away${why ? ` (${why})` : ""}`, true, true);
+      if (first) this.o.answered?.(false);
     } finally { this.joining = false; }
   }
   private joined() { this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); }
@@ -310,11 +398,15 @@ export class HostKernelWorker {
   private pump() {
     while (this.live && this.out.length < WINDOW && this.waiting.length) {
       const m = this.waiting.shift()!, x: Record<string, unknown> = { ...m };
+      if (!this.ready) this.begun.push(m);
       for (const k of ["id", "runnerInput"]) if (typeof x[k] === "number") x[k] = (x[k] as number) + this.base;
       // (a Run all's name, which the page counts from 1 at each load: one that failed is remembered there)
       if (typeof x.stopGroup === "string") x.stopGroup = `${this.load}.${x.stopGroup}`;
       if (new TextEncoder().encode(JSON.stringify(x)).length > SEND_MAX) { this.refuse(m, "it's larger than the 4 MB a cell may be"); continue; }
-      if (typeof x.id === "number") { const run = x.id; edit(this.key, this.id, (k) => ({ ...k, next: Math.max(k.next, run) })); }
+      if (typeof x.id === "number") {
+        const run = x.id, cell = m.code !== undefined ? this.o.cellOf(m.id as number) : undefined, from = this.have;
+        edit(this.key, this.id, (k) => ({ ...k, next: Math.max(k.next, run), ...(cell ? { runs: [...runsOf(k).filter((r) => r.cell !== cell), { id: run, cell, from, ...this.o.about?.(m.id as number) }].slice(-MAX_RUNS) } : {}) }));
+      }
       this.out.push({ seq: ++this.seq, m: x, flying: false });
     }
     if (!this.live || this.again) return;
@@ -343,18 +435,21 @@ export class HostKernelWorker {
   private told(method: string, params: unknown) {
     const p = params as { id?: unknown; n?: unknown; m?: unknown; dropped?: unknown; why?: unknown } | null;
     if (this.dead || !p || p.id !== this.id) return;
-    if (this.base) this.ended(p.m as Record<string, unknown> | undefined);
-    if (method === "kernel.exit") { this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
+    if (this.wrong) return;
+    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { this.wrong = true; this.live = false; void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
+    const x = p.m as { id?: unknown; done?: unknown; skipped?: unknown } | null | undefined;
+    if (typeof x?.id === "number" && (x.done || x.skipped) && x.id <= this.base) { this.past.add(x.id); if (this.left.delete(x.id) && !this.left.size) this.o.leftChanged?.(); }
     if (method !== "kernel.msg" || typeof p.n !== "number" || p.n <= this.have) return;
     this.have = p.n;
     if (typeof p.dropped === "number") { this.o.say(`An output of ${Math.ceil(p.dropped / 1e6)} MB was too large to show.`); return; }
     const m = p.m as Record<string, unknown> | null;
     if (!m || typeof m !== "object") return;
-    if (m.ready === true) this.ready = true;
+    if (m.ready === true) { this.ready = true; this.begun = []; }
+    if (typeof m.id === "number" && (m.done || m.skipped)) { const over = m.id; edit(this.key, this.id, (k) => (k.runs ? { ...k, runs: runsOf(k).filter((r) => r.id !== over) } : k)); }
     if (m.ready === true && typeof m.version === "string") { const version = m.version; edit(this.key, this.id, (k) => ({ ...k, version })); }
     if (typeof m.id === "number" && this.base) {
       // (a run from before this page's: its cell has what was saved of it)
-      if (m.id <= this.base) return;
+      if (m.id <= this.base) { const to = this.to.get(m.id); if (to === undefined) return; if (m.done || m.skipped) this.to.delete(m.id); this.onmessage?.({ data: { ...m, id: to } }); return; }
       this.asked.delete(m.id - this.base);
       this.onmessage?.({ data: { ...m, id: m.id - this.base } });
       return;
@@ -363,31 +458,23 @@ export class HostKernelWorker {
     this.onmessage?.({ data: m });
   }
 
-  /** One of its runs is over: an earlier one, or one of this page's, which every earlier one came before. */
-  private ended(m: Record<string, unknown> | undefined) {
-    if (typeof m?.id !== "number" || (m.done !== true && m.skipped !== true)) return;
-    const was = this.earlier.size > 0 || this.unsure;
-    if (m.id <= this.base) { this.past.add(m.id); this.earlier.delete(m.id); }
-    else { this.earlier.clear(); this.unsure = false; }
-    if (was && !this.earlier.size && !this.unsure) this.o.before?.();
-  }
-
   // ---- its end, and what's kept of it
   /** The questions no answer will come to, ended. */
   private unanswered() { const ids = [...this.asked]; this.asked.clear(); for (const id of ids) this.onmessage?.({ data: { id, unanswered: true } }); }
   /** What it ran, by cell (ranMark): kept for a page that takes it back. */
   setRan(ran: Map<string, string>) { if (!this.dead) edit(this.key, this.id, (k) => ({ ...k, ran: Object.fromEntries(ran) })); }
   /** `ran`: it was running, so what's told says its variables are gone; else that nothing ran */
-  private fail(message: string, gone = true, ran = false) {
+  private fail(message: string, gone = true, ran = false, whole?: string) {
     if (this.dead) return;
     // (only a run waiting for it is told what happened: a question never makes the page start another)
     this.unanswered();
     this.finish(gone);
-    this.onerror?.({ message, whole: ran ? `${message[0].toUpperCase()}${message.slice(1)}\nIts variables are gone.` : `Not run: ${message}` });
+    const tell = () => this.onerror?.({ message, whole: whole ?? (ran ? `${message[0].toUpperCase()}${message.slice(1)}\nIts variables are gone.` : `Not run: ${message}`) });
+    if (this.o.failing) this.o.failing(tell); else tell();
     this.o.ended();
   }
   private finish(gone = true) {
-    this.dead = true; this.live = false; this.earlier.clear(); this.unsure = false;
+    this.dead = true; this.live = false; this.left.clear();
     clearTimeout(this.again); clearTimeout(this.retry);
     for (const f of this.off) f();
     if (gone) edit(this.key, this.id, () => null);

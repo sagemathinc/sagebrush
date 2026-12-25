@@ -34,8 +34,9 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 | `kernel.start {id, path}` | `{id, path}`; `id` is the page's own name for it, `path` an absolute `.ipynb` path |
 | `kernel.send {id, m, seq?}` | `{}`: a message for the interpreter, at most 4 MiB, taken in the order of the calls. `seq` is the page's number for it, from 1: a page that lost its connection sends again what wasn't answered, and the host takes each once |
 | `kernel.interrupt {id, upTo}` | `{}`: KeyboardInterrupt in the runs up to `upTo` |
-| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, runs, lost?}`: the last message's number, the last `seq` the host had, and the numbers of the runs that haven't ended (so a reloaded page knows that a cell still runs) |
-| `kernel.stop {id}` | `{stopped}`: by any connection of its device, attached or not |
+| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, runs, lost?}`: the last message's number, the last `seq` the host had, and the numbers of the runs that haven't ended |
+| `kernel.stop {id, any?}` | `{stopped}`: by any connection of its device, attached or not; with `any: true`, also one that another of the person's browsers started |
+| `kernel.list {}` | `{kernels: [{id, path, running, started, mine, open}]}`: every notebook that runs on this host, for the Activity window. `mine`: this browser started it; `open`: a page is with it. What they ran and wrote isn't in it |
 | `kernel.install {start?}` | `{version, size, got, state, error?}`: `state` is `none`, `installing`, `installed` or `failed`; `start: true` begins it |
 
 The page is sent `kernel.msg {id, n, m}`, numbered from 1, and `kernel.exit {id, why}`. A message too large for the
@@ -48,7 +49,7 @@ A notebook is saved with `fs.write` and its etag, like any file.
 
 - When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, and keeps the
   latest 8 MiB of its messages. Past that the oldest output goes first, and where each run began and ended is kept.
-- At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open ends to make room, and its
+- At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open that runs nothing ends to make room, and its
   device is told so when it comes back.
 - It ends at once, with what it started, when the notebook is closed and when the host stops, and also when its server
   doesn't take a message, so no run is lost without a word. A host that was killed ends what it left at its next start,
