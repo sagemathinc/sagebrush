@@ -36,7 +36,7 @@ const LATE = "de71ce00-0005-4e2e-8e2e-e2e2e2e2e205";
 // (one whose append fails while another device's genesis lands first)
 const OTHER = "de71ce00-0006-4e2e-8e2e-e2e2e2e2e206";
 // (genesis whose page goes before the person confirms they saved the code)
-const UNSAVED = "de71ce00-0007-4e2e-8e2e-e2e2e2e2e207", RESETFIRST = "de71ce00-0008-4e2e-8e2e-e2e2e2e2e208", ZOK = "de71ce00-0009-4e2e-8e2e-e2e2e2e2e209", ZFAIL = "de71ce00-000a-4e2e-8e2e-e2e2e2e2e20a";
+const UNSAVED = "de71ce00-0007-4e2e-8e2e-e2e2e2e2e207", RESETFIRST = "de71ce00-0008-4e2e-8e2e-e2e2e2e2e208", ZOK = "de71ce00-0009-4e2e-8e2e-e2e2e2e2e209", ZFAIL = "de71ce00-000a-4e2e-8e2e-e2e2e2e2e20a", MADEUP = "de71ce00-000b-4e2e-8e2e-e2e2e2e2e20b";
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -45,7 +45,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
     name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4301"),
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL, MADEUP].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -57,7 +57,7 @@ const db = await mf.getD1Database("SHARE_DB", "on");
 const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
 const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 const sessions = {};
-for (const [k, id] of Object.entries({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL })) {
+for (const [k, id] of Object.entries({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL, MADEUP })) {
   sessions[k] = await signIn(id);
   ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
 }
@@ -90,6 +90,9 @@ window.pinOf = (acct) => idb((d, p) => p.get(acct));
 window.deviceOf = (acct) => idb((d) => d.get(acct));
 // (a transport as the module's own, as another account (the proxy's x-test-as), and with faults: an append's answer
 // lost after it was forwarded, an append refused before it, the chain unreadable, or the chain served as given)
+// (a chain's answer with these entries, its head the last of them, as the server gives it)
+window.triesOf = (acct) => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").count(IDBKeyRange.bound("R:" + acct + ":", "R:" + acct + ":~")); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; });
+window.asServed = (json, entries) => ({ ...json, entries, head: entries.length ? { seq: entries.length - 1, hash: "" } : null });
 window.transport = (as, f = {}) => async (method, path, body) => {
   const isAppend = method === "POST" && path.endsWith("/e2e/chain"), isChain = method === "GET" && path.includes("/e2e/chain");
   if (isAppend) f.posted = true;
@@ -97,14 +100,14 @@ window.transport = (as, f = {}) => async (method, path, body) => {
   if (isChain && f.otherAfter && f.posted) { const r = await window.transport(as)(method, path, body); return { status: 200, json: { ...r.json, entries: [f.otherAfter] } }; }
   if (isChain && f.dark && f.dark()) return { status: 502, json: {} };
   if (isChain && f.before) await f.before();
-  if (isChain && f.serve) { const r = await window.transport(as)(method, path, body); return { status: 200, json: { ...r.json, entries: f.serve(r.json.entries) } }; }
+  if (isChain && f.serve) { const r = await window.transport(as)(method, path, body); return { status: 200, json: asServed(r.json, f.serve(r.json.entries)) }; }
   const r = await fetch(path, { method, headers: { "x-test-as": as, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await r.json().catch(() => ({}));
   if (isAppend && f.lose) return { status: 502, json: {} };
   return { status: r.status, json };
 };
 // (each test account's E2E id, as the page derives it from the account's hash: what load and create are given)
-window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL })}[as]));
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, LOST, REFUSED, DARK, LATE, OTHER, UNSAVED, RESETFIRST, ZOK, ZFAIL, MADEUP })}[as]));
 window.ready = true;</script>`;
 let requests = 0;
 const server = createServer(async (req, res) => {
@@ -424,7 +427,7 @@ try {
       const t = async (method, path, body) => {
         const res = await transport("A")(method, path, body);
         if (method !== "GET" || !path.includes("/e2e/chain")) return res;
-        const older = { ...res, json: { ...res.json, entries: res.json.entries.slice(0, 1) } };
+        const older = { ...res, json: asServed(res.json, res.json.entries.slice(0, 1)) };
         await idb((d, p) => p.put(far, ${acct}));
         return older;
       };
@@ -508,30 +511,60 @@ try {
       const valid = !!(await E.applyChainEntry(null, new TextEncoder().encode(genesis), ctx));
       const tryWith = async (otherAfter) => { try { return { ok: (await K.DeviceKeys.create("laptop", await idOf("OTHER"), transport("OTHER", { refuse: 503, otherAfter }))).recoveryCode }; } catch (e) { return { code: e.code, message: e.message }; } };
       const first = await tryWith(genesis);
-      const left = !!(await deviceOf(acct));
+      const left = !!(await deviceOf(acct)) || (await triesOf(acct)) > 0;
       const out = { valid, first, left, bad: [] };
       // (unverifiable: a bare synthetic one, and the real one with its signature changed)
       const g = JSON.parse(genesis), sig = g.sig ?? null;
       const tampered = sig ? JSON.stringify({ ...g, sig: (sig[0] === "A" ? "B" : "A") + sig.slice(1) }) : genesis.replace("another", "anothex");
       for (const bad of [JSON.stringify({ body: { op: "genesis", from: "another device" } }), tampered]) {
         const r = await tryWith(bad);
-        const kept = await deviceOf(acct);
-        out.bad.push({ r, kept: !!kept, shown: kept?.recoveryShown ?? null });
-        await K.resetDevice(acct);
+        out.bad.push({ r, device: !!(await deviceOf(acct)), kept: await triesOf(acct) });
       }
       return out;
     })()`);
     ok(other.valid && other.first.code === "server" && /try again/.test(other.first.message) && !other.first.ok && other.left === false, "genesis that finds another device's genesis first, one that verifies (its own append failed), forgets this device, returns no recovery code, and says to try again", other);
-    ok(other.bad.length === 2 && other.bad.every((b) => b.r.code === "server" && /reload/.test(b.r.message) && b.kept && b.shown === false),
-      "genesis that finds a first entry that doesn't verify (synthetic, or a real one with its signature changed) keeps this device, unconfirmed: it proves nothing", other.bad);
-    // (a 5xx with no entry, twice: the append may still land, so the device stays, unconfirmed, and isn't forgotten)
+    ok(other.bad.length === 2 && other.bad.every((b, i) => b.r.code === "server" && /try again/.test(b.r.message) && !b.device && b.kept === i + 1),
+      "genesis that finds a first entry that doesn't verify (synthetic, or a real one with its signature changed) keeps its keys: it proves nothing", other.bad);
+    // (a chain made up from the entry this browser sent: its device by the same id and its real X25519 key, under another
+    // signing key, and an epoch begun after it, sealed to it. It isn't this browser's device, whatever its id)
+    const madeUp = await P.ev(`(async () => {
+      const E = e2eCore(), acct = await idOf("MADEUP"), text = (b) => new TextDecoder().decode(b);
+      const signer = async () => { const k = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]), raw = new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey)); return { raw, sign: await asKey(raw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", k.privateKey, m))) }; };
+      let entries = null, wrapper = null, theirs = null;
+      const make = async (sent, ctx) => {
+        const device = JSON.parse(sent).body.device, one = await signer(), two = await signer(), S = E.newEpochSecret();
+        const [rk, rk2, dk] = await Promise.all([1, 2, 3].map(() => E.recoveryKeys(E.newRecoverySeed(), acct, ctx.aud))), pub = (k) => ({ sign: b64(k.sign.raw), kem: b64(k.kem.publicRaw) });
+        const S0 = E.newEpochSecret(), g = await E.sealEntry(E.deviceSigner(device.id, one.sign), E.nextBody(null, ctx, "genesis", { device: { ...device, sign: b64(one.raw) }, recovery: pub(rk), epoch: { n: 0, suite: 1, commit: await E.epochCommit(S0, acct, 0), keyring: null } }), one.sign, { recovery: rk.sign });
+        const at0 = (await E.applyChainEntry(null, g, ctx)).state, id2 = ${J(made.id)};
+        const ring = await E.sealKeyring({ S, account: acct, meta: { epoch: 1, generation: at0.generation, suite: 1, prev: at0.head, prev_ring: "" }, secret: S0 });
+        const e = await E.sealEntry(E.recoverySigner(acct, rk.sign), E.nextBody(at0, ctx, "recover", { device: { id: id2, name: "another", kind: "browser", sign: b64(two.raw), kem: b64(dk.kem.publicRaw) }, recovery: pub(rk2), epoch: { n: 1, suite: 1, commit: await E.epochCommit(S, acct, 1), keyring: { hash: ring.hash } } }), rk.sign, { device: two.sign, recovery: rk2.sign });
+        const at1 = (await E.applyChainEntry(at0, e, ctx)).state;
+        wrapper = text(await E.wrapEpoch({ hpke, state: at1, ctx, sender: { id: id2, sign: two.sign }, recipient: { kind: "device", id: device.id }, n: 1, S }));
+        entries = [text(g), text(e)]; theirs = b64(S);
+      };
+      const real = transport("MADEUP"), t = async (method, path, body) => {
+        if (method === "POST" && path.endsWith("/e2e/chain")) { await make(body.entry, { account: acct, aud: (await real("GET", "/api/sync/v1/e2e/chain?from=0")).json.aud }); return { status: 502, json: {} }; }
+        if (path.includes("/e2e/wrapper")) return { status: 200, json: { wrapper } };
+        const r = await real(method, path, body);
+        return entries && path.includes("/e2e/chain") ? { status: 200, json: asServed(r.json, entries) } : r;
+      };
+      const r = await code(async () => { const { keys } = await K.DeviceKeys.create("laptop", acct, t), v = await keys.chain(true); return { epoch: v.currentEpoch, reads: !!(await keys.epochKeys(v.currentEpoch)) }; });
+      const out = { made: entries?.length, r, device: !!(await deviceOf(acct)), pin: (await pinOf(acct)) ?? null };
+      return { ...out, again: await code(async () => (await K.DeviceKeys.create("laptop", acct, real)).recoveryCode.length) };
+    })()`);
+    ok(madeUp.made === 2 && madeUp.r.code === "server" && !madeUp.device && madeUp.pin === null, "genesis answered with a chain that has this browser's device id under another signing key: that isn't its device, and nothing of that chain is taken", madeUp);
+    ok(madeUp.again.ok === 64, "and tried again, the account's own is begun", madeUp.again);
+    // (a 5xx with no entry, twice: the append may still land, so its keys stay; there is no device yet, and it can be tried
+    // again, which ends the first)
     const late = await P.ev(`(async () => {
       const acct = (await (await fetch("/api/sync/v1/e2e/chain?from=0", { headers: { "x-test-as": "LATE" } })).json()).account;
       const first = await code(async () => K.DeviceKeys.create("tv", await idOf("LATE"), transport("LATE", { refuse: 503 })));
-      const kept = await deviceOf(acct);
-      return { first, kept: !!kept, shown: kept?.recoveryShown ?? null };
+      const kept = await triesOf(acct), between = [await K.DeviceKeys.load(await idOf("LATE"), transport("LATE")), await K.DeviceKeys.standing(await idOf("LATE"), transport("LATE"))];
+      const again = await code(async () => (await K.DeviceKeys.create("tv", await idOf("LATE"), transport("LATE"))).recoveryCode.length);
+      return { first, kept, between, again, left: await triesOf(acct), loads: !!(await K.DeviceKeys.load(await idOf("LATE"), transport("LATE"))) };
     })()`);
-    ok(late.first.code === "server" && late.kept && late.shown === false, "genesis answered 503 with no entry yet (read twice) keeps the device, marked unconfirmed, rather than forgetting it", late);
+    ok(late.first.code === "server" && late.kept === 1 && J(late.between) === J([null, "none"]), "genesis answered 503 with no entry yet (read twice) keeps its keys, as it may still be stored; until then this is an account without a chain", late);
+    ok(late.again.ok === 64 && late.left === 0 && late.loads, "and tried again, it is begun, and the first one's keys go", late);
     // (its answer lost and the chain then unreadable: the device stays, marked as not having shown its recovery code)
     const dark = await P.ev(`(async () => {
       let posted = false;
@@ -539,7 +572,7 @@ try {
       const k = await K.DeviceKeys.load(await idOf("DARK"), transport("DARK"));
       return { first, unconfirmed: k?.recoveryUnconfirmed ?? null };
     })()`);
-    ok(dark.first.code === "server" && dark.unconfirmed === true, "genesis whose answer is lost and whose chain can't then be read keeps the device, which loads saying its recovery code may never have been shown", dark);
+    ok(dark.first.code === "server" && dark.unconfirmed === true, "genesis whose answer is lost and whose chain can't then be read keeps its keys: the device loads, saying its recovery code may never have been shown", dark);
   }
 
   // ---- N3: only the current epoch's raw secret is kept, in a private field

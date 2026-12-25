@@ -702,10 +702,18 @@ try {
       out.done = await wait(() => text().includes("Removing the device is finished.")) && !buttons().includes("Finish now");
       await section({ chunk }).refresh(); await new Promise((r) => setTimeout(r, 200));
       out.after = !text().includes("finished");
+      // (what is left to do can't be read)
+      let down = true; const n = sealed; clis = [{ device: { id: "c2", name: "laptop", kind: "cli" } }]; seal = { left: 0 };
+      const dark = async () => ({ ...(await chunk()), unfinished: async () => { if (down) throw new Error("503"); return volumes; } });
+      await section({ chunk: dark }).refresh(); click("Remove…");
+      out.unread = await wait(() => text().includes(Panel.UNFINISHED_UNREAD) && text().includes("Removed “laptop”") && buttons().includes("Check again")) && sealed === n;
+      down = false; click("Check again");
+      out.read = await wait(() => text().includes("Removing the device is finished.")) && !text().includes(Panel.UNFINISHED_UNREAD) && sealed === n + 1;
       return out; })()`);
     ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
     ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
     ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
+    ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
   }
 
   // ---- the codes differ: "They're different" on the new one, three other codes typed in the approving one, end it; no device, nothing left pending, the words said
