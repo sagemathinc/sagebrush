@@ -220,6 +220,7 @@ try {
     const n = await ev(`[...document.querySelectorAll("#log .user")].filter((e) => /for nobody/.test(e.textContent)).length`), b = await box();
     ok(`FT-not-sent-${id}`, n === 0 && b === `for nobody ${id}`, `?${path}: not sent, the words in the box`, { n, b, at: await shown(), d: await drafts() });
     if (id === "gone") ok("FT-said", await ev(`/That chat isn.t here any more\\. Your message wasn.t sent/.test(document.body.innerText)`), "…and that's said");
+    if (id === "host") { const t = await ev(`document.querySelector("#toast").checkVisibility() ? document.querySelector("#toast").textContent : ""`); ok("FT-said-host", /on a host this browser isn.t paired with/.test(t) && /Your message wasn.t sent: it.s in the box/.test(t), "…and a host's chat: why it isn't here, and that nothing was sent", t); }
   }
 
   // ---- the caret

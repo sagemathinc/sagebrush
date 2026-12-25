@@ -19,6 +19,7 @@ import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
+import { NOT_SENT, unsentShown } from "./first-paint";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { signIns } from "./host-accounts";
@@ -283,7 +284,7 @@ function saySought() {
   if (!sought || !up) return;
   if (session.chat(sought)) {
     // (it came after all: nothing more of that it isn't here)
-    if (soughtSaid && $("#toast").textContent === soughtSaid) $("#toast").hidden = true;
+    if (soughtSaid && !$("#toast").hidden && $("#toast").textContent === soughtSaid) { if (soughtSaid.endsWith(NOT_SENT)) toast("Your message wasn't sent. Its words are kept.", 8000); else $("#toast").hidden = true; }
     sought = soughtSaid = "";
     return;
   }
@@ -294,6 +295,8 @@ function saySought() {
   soughtSaid = !live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
     : away.length ? `The chat this link names isn't here. It may be on a host that isn't connected now: ${away.join(", ")}.`
     : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.";
+  // (a message sent as the page opened, for that chat: that it wasn't is still said)
+  if (unsentShown()) soughtSaid += ` ${NOT_SENT}`;
   toast(soughtSaid, 10_000);
 }
 const seek = (id: string) => { sought = id; soughtSaid = ""; soughtLate = false; setTimeout(() => { if (sought !== id) return; soughtLate = true; saySought(); }, 10_000); };

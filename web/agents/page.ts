@@ -74,7 +74,7 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, unsentShown } from "./page/first-paint";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -545,8 +545,9 @@ renderHeader();
     save();
     renderAll();
   }
-  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it)
-  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && state.current === startedOn) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
+  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
+  //  Said already with a message that wasn't sent for it: that stays)
+  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)

@@ -80,6 +80,10 @@ function takeChat() {
   if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
   ended = !now; scrolled = log.scrollTop;
 }
+export const NOT_SENT = "Your message wasn't sent: it's in the box.";
+let said = "";
+/** Whether the page says now that a message sent as it opened wasn't: nothing said after it may leave that out. */
+export const unsentShown = () => !!said && !$("#toast").hidden && $("#toast").textContent === said;
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
@@ -100,7 +104,7 @@ function takeBox() {
       newDraft(state.current, words);
       if (!id && !current().entries.length) landed = state.current;
       // (at the address of a chat that's gone another is shown: they're in its box, and only the person sends them)
-      else if (F!.send?.chat === id) { F!.send = null; toast(id ? "That chat isn't here any more. Your message wasn't sent: it's in the box." : "Your message wasn't sent: it's in the box.", 8000); }
+      else if (F!.send?.chat === id) { F!.send = null; toast(said = id ? `That chat isn't here any more. ${NOT_SENT}` : NOT_SENT, 8000); }
     }
   }
   ta.remove();
