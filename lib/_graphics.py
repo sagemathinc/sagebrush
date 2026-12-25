@@ -1402,14 +1402,16 @@ class Rects(Primitive):
                 s = styles[i]
                 if s["hidden"] or o.get("bar_level", s["zorder"]) != s["zorder"]:
                     continue
+                # (one cut at the Axes' edges among others that are not)
+                cut = ' clip-path="url(#%s)"' % P.cid if s.get("clip") and o.get("clip") is False and getattr(P, "cid", None) else ""
                 if s["turned"] is not None:
-                    out.append(s["turned"].svg(P))
+                    out.append("<g%s>%s</g>" % (cut, s["turned"].svg(P)) if cut else s["turned"].svg(P))
                     continue
                 e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
                 stroke = e and e != "none" and wd != 0
-                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s/>' % (
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s%s/>' % (
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
-                    _esc(s["fill"]), _alpha_each(al),
+                    _esc(s["fill"]), cut, _alpha_each(al),
                     ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
                     _dash_attrs(s, s["dash"]) if stroke else ""))
                 continue
@@ -2001,14 +2003,24 @@ class Image(Primitive):
         nr, nc = px.shape[0], px.shape[1]
         o = self.options
 
+        (vx0, vx1), (vy0, vy1) = (P.xlo, P.xhi), (P.ylo, P.yhi)
+        if o.get("clip") is False:
+            # (unclipped: what the whole figure shows of it)
+            ends = []
+            for a, b, near, wide, size, log in ((P._x0, P._x1, P.left, P.w, P.fig[0], P.xlog),
+                                                (P._y1, P._y0, P.top, P.h, P.fig[1], P.ylog)):
+                ends += [(10 ** max(-300.0, min(300.0, v)) if log else v)
+                         for v in (a - (b - a) * near / wide, a + (b - a) * (size - near) / wide)]
+            vx0, vx1, vy0, vy1 = ends
+
         def visible(lo, hi, vlo, vhi, log):
             a, b = min(lo, hi), max(lo, hi)
             a, b = max(a, min(vlo, vhi)), min(b, max(vlo, vhi))
             if log and a <= 0:
                 return None
             return (a, b) if a < b else None
-        xs = visible(self.x0, self.x1, P.xlo, P.xhi, P.xlog)
-        ys = visible(self.y0, self.y1, P.ylo, P.yhi, P.ylog)
+        xs = visible(self.x0, self.x1, vx0, vx1, P.xlog)
+        ys = visible(self.y0, self.y1, vy0, vy1, P.ylog)
         if xs is None or ys is None:
             return ""
         p0, p1 = P.map(xs[0], ys[1], clamp=False), P.map(xs[1], ys[0], clamp=False)
@@ -2077,8 +2089,10 @@ class AxLine(Primitive):
                 return ""
             d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
-        return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)),
+        # (an end seen, inside the panel or unclipped: a solid line half its width longer there, matplotlib's projecting cap)
+        cap = "" if dash or o.get("clip") is not False and self.span == (0.0, 1.0) else ' stroke-linecap="square"'
+        return '<path d="%s" stroke="%s" stroke-width="%s"%s%s%s/>' % (
+            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)), cap,
             ' stroke-dasharray="%s"' % dash if dash else "",
             ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
 
@@ -2139,8 +2153,8 @@ class _Placed:
 
     def of(self, p):
         """The placing the primitive p is drawn with: this one, or, with its option place (what its x and its y are:
-        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or a number, the pixels one of
-        its units is, from the figure's lower left corner), and None or, called with this placing, that of the other
+        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or a function, the pixels one of
+        its units is (called for it), from the figure's lower left corner), and None or, called with this placing, that of the other
         Axes whose data and fractions they are), one whose axes read those (matplotlib's transform=)."""
         place = p.options.get("place")
         if place is None:
@@ -2175,7 +2189,7 @@ class _Placed:
             elif c == "axes":
                 lo, hi = (1.0, 0.0) if self.mirror[i] else (0.0, 1.0)
             else:
-                unit = float(size) if c == "figure" else c
+                unit = float(size) if c == "figure" else c()
                 lo, hi = near / unit, (near + wide) / unit
             if i == 0:
                 q.xlo = q._x0 = lo
@@ -3818,7 +3832,7 @@ class Panel:
         if o.get("overlay"):
             # (a figure's legend over its plots (Figure.legend): no data range of its own for a pointer readout)
             out = ['<g class="sb-overlay">']
-        cid = "sbclip%d" % _next_id()
+        cid = P.cid = "sbclip%d" % _next_id()
         # (matplotlib clips to the Axes box itself, clip_exact: a line just
         # past a limit drew in the margin, W51; Sage's figures keep a little
         # room for markers and lines at the edges)

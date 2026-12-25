@@ -2151,7 +2151,7 @@ def _patch_prim(p, face_default, proxy=False):
     opts["log_clip"] = True
     if not proxy and hasattr(p, "_subpaths"):
         opts["subpaths"], opts["data_bbox"] = p._subpaths(), p._box()
-    opts.update({k: v for k, v in p._show_options().items() if v is not ({"clip": True, "hidden": False}.get(k))})
+    opts.update({k: v for k, v in p._show_options().items() if v is not ({"clip": True, "hidden": False, "free": False}.get(k))})
     if edge is not None:
         opts["edgecolor"] = edge
         # (a negative width drawn as its size, as matplotlib's renderers draw it; in points, drawn in pixels)
@@ -2837,6 +2837,10 @@ class _ErrorbarLines(_Artist):
         """each bar's two ends, a 2 x 2 array"""
         import numpy as np
         return [np.array(s, dtype=float).reshape(-1, 2) for s in self._segs]
+
+    def set_transform(self, t):
+        """What the bars' coordinates are: an Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's."""
+        self._prim._drawn_in._moved([self._prim], t)
 
 
 def _scatter_sizes(s):
@@ -3885,20 +3889,21 @@ class Axes:
         if ax is None and place == ("data", "data"):
             return None
         # (a pixel of the figure's, in the drawing's 100 an inch)
-        return tuple(100.0 / self.figure.dpi if c == "pixels" else c for c in place) + (
-            None if ax is None else partial(ax._placed_for, self.figure),)
+        return tuple(self.figure._pixel if c == "pixels" else c for c in place) + (
+            None if ax is None else partial(ax._placed_for, self),)
 
-    def _placed_for(self, figure, P):
-        """This Axes' own placing (its box, limits and scales as they are now) in the drawing of figure, as the pixels its
-        transData gives are; P: the placing an artist of another Axes is drawn in"""
+    def _placed_for(self, other, P):
+        """This Axes' own placing (its box, limits and scales as they are when other is drawn) in the drawing of the Axes
+        other, as the pixels its transData gives are; P: the placing an artist of other is drawn in"""
         from _graphics import _Placed
         w, h = (v * 100 for v in self.figure._size)
         box = self.__dict__.get("_drawn_box")
         if box is None:
             b = self._active_position()
             box = b.x0 * w, h - b.y1 * h, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
-        k = self.figure.dpi / figure.dpi  # (another figure's pixels, from its lower left corner)
-        (x0, x1), (y0, y1) = self._shown("x"), self._shown("y")
+        # (another figure's pixels, from its lower left corner)
+        k = 1.0 if self.figure is other.figure else self.figure.dpi / 100.0 * other.figure._pixel()
+        (x0, x1), (y0, y1) = other.__dict__.get("_views_then", {}).get(id(self)) or (self._shown("x"), self._shown("y"))
         q = _Placed(box[0] * k, P.fig[1] - (h - box[1]) * k, box[2] * k, box[3] * k, x0, x1, y0, y1,
                     self._opts.get("xscale") == "log", self._opts.get("yscale") == "log")
         for a in ("x", "y"):
@@ -3906,29 +3911,53 @@ class Axes:
                 q.warp(a, self._opts[a + "warp"])
         return q
 
-    def _counts(self, place):
-        """the axes (0 the x, 1 the y) on which an artist placed so counts in the data limits: those of this Axes' data, or
-        of another's that is the same transform now (as twins' not yet read: matplotlib compares the two)"""
-        if place[2] is not None and not self._same_data(place[2].func.__self__):
+    def _counts(self, t, place, blended=True):
+        """the axes (0 the x, 1 the y) on which an artist given the transform t, placed so, counts in the data limits: those
+        of this Axes' data, or of another's that is the same transform now (as twins' not yet read: matplotlib compares
+        the two); of two transforms blended none unless blended"""
+        from matplotlib.transforms import _Blended
+        if place is not None and place[2] is not None and not self._same_data(place[2].func.__self__):
             return []
-        return [i for i in (0, 1) if place[i] == "data"]
+        if isinstance(t, _Blended):
+            return list(t._direct) if blended else []
+        return [i for i in (0, 1) if place is None or place[i] == "data"]
+
+    def _contour_box(self, t, place, box):
+        """the data limits a contour of the grid box (x0, x1, y0, y1) adds, given the transform t: where t puts it now, in
+        this Axes' data, if part of t is that (as matplotlib transforms its points then), else the box as it is"""
+        if not self._counts(t, place) or place is None:
+            return box
+        out, b, size = [], self._active_position(), self.figure._size
+        for i, a in enumerate("xy"):
+            c, ends = place[i], box[2 * i:2 * i + 2]
+            if c != "data":
+                near, far = (b.x0, b.x1) if i == 0 else (b.y0, b.y1)
+                if callable(c):
+                    ends = [v * c() / (100.0 * size[i]) for v in ends]
+                if c != "axes":
+                    ends = [(v - near) / (far - near) for v in ends]
+                lo, hi = self._shown(a)
+                ends = [lo * (hi / lo) ** v if self._opts.get(a + "scale") == "log" else lo + v * (hi - lo) for v in ends]
+            out += [min(ends), max(ends)]
+        return tuple(out)
 
     def _add(self, p, scalex=True, scaley=True, request=True, kw={}, blended=True):
         """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that
         isn't the data's; if that is so for one of its x and y only, the other's are, unless blended is False);
         request: autoscaling asked for on the axes scalex and scaley (not for add_patch, texts and tables, as
         matplotlib's)"""
-        place = self._place(kw["transform"]) if "transform" in kw else None
+        place, on = None, [0, 1]
+        if "transform" in kw:
+            place = self._place(kw["transform"])
+            on = self._counts(kw["transform"], place, blended)
         self._prims.append(p)
         p._drawn_in = self
         if place is not None:
             p.options["place"] = place
         if p.kind in ("text", "arrow", "table"):
             return p
-        if place is not None:
-            on = self._counts(place)
-        if place is not None and len(on) < 2:
-            box = p.bbox() if on and blended else None
+        if len(on) < 2:
+            box = p.bbox() if on else None
             if box is not None:
                 # (the values it has on its data axis: its ends, and the positive ones a log axis reads)
                 i = on[0]
@@ -4842,6 +4871,8 @@ class Axes:
                 if name in style:
                     v = style[name]
                     opts[option] = not v if option == "hidden" else bool(v) if option == "clip" else v
+            if "clip" in opts:
+                opts["free"] = not opts["clip"]
             p = None
             prim = Rects(_bars_mod()._bar_drawn(rects), color=css, alpha=alpha, label=label,
                          legend_role="both" if label is not None else "container", **opts)
@@ -5167,8 +5198,9 @@ class Axes:
         from matplotlib.text import Text
         if not isinstance(a, Text):
             raise NotImplementedError("add_artist: Sagebrush's matplotlib adds a Text, not a %s" % type(a).__name__)
+        from matplotlib.text import _DATA
         t = a._transform
-        kw = {"bbox": a._bbox, "clip_on": a._clip_on, "zorder": a._zorder, **({} if t is None else {"transform": t})}
+        kw = {"bbox": a._bbox, "clip_on": a._clip_on, "zorder": a._zorder, **({} if t is _DATA else {"transform": t})}
         art = self.text(a._x, a._y, a.get_text(), fontsize=a._size, color=a._color, ha=a._ha, va=a._va, rotation=a._rotation,
                         weight=a._weight, **kw)
         a._prim, a.axes = art._prim, self
@@ -5892,7 +5924,7 @@ class Axes:
         if which not in ("grid", "tick1", "tick2"):
             raise ValueError("unknown value for which: %r" % (which,))
         from matplotlib.transforms import _Blended
-        return _Blended(place, ax=self)
+        return _Blended(place, ax=self, direct=(place.index("data"),))
 
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
@@ -6724,6 +6756,9 @@ class Axes:
             # (more colors than a palette holds: each sample's color)
             return _png_url(np.array(palette, dtype=np.uint8)[idx])
 
+        t = kw.get("transform")  # (None: the data, as matplotlib's contours)
+        placed = None if t is None else self._place(t)
+        x0_, x1_, y0_, y1_ = box = (x0, x1, y0, y1) if t is None else self._contour_box(t, placed, (x0, x1, y0, y1))
         place = (x0, y0, False, False)
         idx = bands(*place)
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
@@ -6731,14 +6766,16 @@ class Axes:
                          request=False)
         if "clip_on" in kw:
             _clip([prim], kw["clip_on"])
-        place_by = prim.options["place"] = self._place(kw["transform"]) if "transform" in kw else None
+        prim.options["place"], cs._prim = placed, prim
 
         def lower(a, lo, hi):
             # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
-            if self._opts.get(a + "scale") != "log" or hi <= 0 or place_by is not None and place_by[a == "y"] != "data":
+            by = prim.options.get("place") or ("data", "data", None)
+            ax = self if by[2] is None else by[2].func.__self__  # (whose data it is)
+            if ax._opts.get(a + "scale") != "log" or hi <= 0 or by[a == "y"] != "data":
                 return lo, False
             if lo <= 0:
-                lo = min(self._xlim() if a == "x" else self._ylim())
+                lo = min(ax._xlim() if a == "x" else ax._ylim())
             return lo, 0 < lo < hi
 
         def recolored():
@@ -6754,11 +6791,11 @@ class Axes:
                 cs._stale = True
             if cs._stale:
                 prim.href, cs._stale = url(), False
-        prim.bbox = lambda box=prim.bbox(): box
+        prim.bbox = lambda: box
         prim._refresh = prim._on_draw = recolored
         # (the grid's edges sticky, then the view autoscaled at once, as matplotlib's ContourSet does)
-        self._opts.setdefault("_xsticky", []).extend((x0, x1))
-        self._opts.setdefault("_ysticky", []).extend((y0, y1))
+        self._opts.setdefault("_xsticky", []).extend((x0_, x1_))
+        self._opts.setdefault("_ysticky", []).extend((y0_, y1_))
         self.autoscale_view(tight=True)
         self._request("x", "y")  # (and asked for again, as its contourf does)
         cs._ax = self
@@ -8884,6 +8921,11 @@ class Figure:
             ax._apply_aspect()
         for ax in self._drawn_axes():
             ax._unstale()
+            others = [b.func.__self__ for b in ((p.options.get("place") or (None,) * 3)[2] for p in ax._prims) if b is not None]
+            if others and not self.__dict__.get("_views_kept"):
+                # (an artist placed by another Axes' data: by its view as it is now, an autoscale it asked for made only when
+                # that one is drawn, as matplotlib's)
+                ax.__dict__["_views_then"] = {id(o): (o._shown("x"), o._shown("y")) for o in others}
         panels = [self._placed(ax) if d else (Panel([], axes=False, exact=True), (0, 0, 1, 1))
                   for ax, d in zip(self.axes, drawn)]
         if self.__dict__.get("_no_faces"):
@@ -9042,7 +9084,18 @@ class Figure:
         p = self.__dict__.get("_patch_obj")
         return p is None or p.get_visible()
 
+    def _pixel(self):
+        """a pixel of the figure's as it is drawn (at the dpi it is saved with), in the drawing's 100 an inch"""
+        return 100.0 / (self.__dict__.get("_drawn_dpi") or self.dpi)
+
     def _svg(self, background=True, grow=True, raster=False, dpi=None):
+        self.__dict__["_drawn_dpi"] = dpi
+        try:
+            return self._svg_at(background, grow, raster, dpi)
+        finally:
+            self.__dict__.pop("_drawn_dpi", None)
+
+    def _svg_at(self, background, grow, raster, dpi):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
         live = any(ax.__dict__.get("_live_artists") for ax in self._drawn_axes())
@@ -9061,11 +9114,13 @@ class Figure:
             boxes = _re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg)
             for ax, b in zip(self._drawn_axes(), boxes):
                 ax.__dict__["_drawn_box"] = tuple(float(v) for v in b.split())
+            self.__dict__["_views_kept"] = True
             try:
                 if live:
                     self._predraw(dpi=dpi)
                 svg = render()
             finally:
+                self.__dict__.pop("_views_kept", None)
                 for ax in self.axes:
                     ax.__dict__.pop("_drawn_box", None)
         # (a facecolor the program gave, or set in rcParams, colors the

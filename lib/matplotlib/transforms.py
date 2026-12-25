@@ -104,7 +104,12 @@ class _FigureFraction(_Placing):
 
 class _Blended(_Placing):
     """x by one transform and y by another: what Axes.get_xaxis_transform, Axes.get_yaxis_transform and
-    blended_transform_factory return."""
+    blended_transform_factory return; _direct: those of x (0) and y (1) that are an Axes' transData itself, not a blend of
+    it, which alone count in the data limits, as matplotlib's."""
+
+    def __init__(self, place, ax=None, fig=None, direct=()):
+        super().__init__(place, ax, fig)
+        self._direct = direct
 
 
 # (matplotlib's class names; its constructors, which take other arguments, are not here)
@@ -121,7 +126,7 @@ def _parts(t):
         return t._place, t._ax, t._fig
     if getattr(t, "_axes_fraction", False):
         return ("axes", "axes"), getattr(t, "_ax", None), None
-    if isinstance(t, CompositeGenericTransform) and not t._inverse and t._ax is not None:
+    if isinstance(t, CompositeGenericTransform) and not t._inverse and t._frozen is None and t._ax is not None:
         return ("data", "data"), t._ax, None
     return None
 
@@ -153,7 +158,8 @@ def blended_transform_factory(x_transform, y_transform):
     fx, fy = fx if px == "figure" else None, fy if py == "figure" else None
     if ax is not None and ay is not None and ax is not ay or fx is not None and fy is not None and fx is not fy:
         raise NotImplementedError("blended_transform_factory: two different Axes (or figures) are not in Sagebrush yet")
-    return _Blended((px, py), ax if ax is not None else ay, fx if fx is not None else fy)
+    return _Blended((px, py), ax if ax is not None else ay, fx if fx is not None else fy,
+                    tuple(i for i, t in enumerate((x_transform, y_transform)) if isinstance(t, CompositeGenericTransform)))
 
 
 class CompositeGenericTransform:

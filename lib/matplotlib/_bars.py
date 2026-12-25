@@ -177,7 +177,7 @@ def _bar_style(r):
         turned.options["thickness"] = abs(r.get_linewidth()) * PT
     return {"fill": o["color"] if o["fill"] else "none", "edge": o.get("edgecolor"), "width": r.get_linewidth() * PT,
             "alpha": r._alpha, "hidden": not r._visible, "dash": o.get("dash"), "dash_offset": o.get("dash_offset"),
-            "zorder": r.get_zorder(), "turned": turned}
+            "zorder": r.get_zorder(), "turned": turned, "clip": r._clip_on}
 
 
 def _bar_restyled(r):
@@ -189,6 +189,8 @@ def _bar_restyled(r):
         prim.options["bar_styles"] = [_bar_style(q if q is not None else r) for q in prim._bar_artists]
     else:
         styles[i] = _bar_style(r)
+    # (cut at the Axes' edges as one if they all are; else each that is by itself)
+    _clip([prim], all(s["clip"] for s, q in zip(prim.options["bar_styles"], prim._bar_artists) if q is not None))
 
 
 def _bar_moved(r):

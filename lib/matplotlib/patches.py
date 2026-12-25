@@ -263,7 +263,7 @@ class Patch:
 
     def _show_options(self):
         # (whether the shape drawn is shown, clipped to the Axes, and where it is stacked)
-        return {"hidden": not self._visible, "clip": self._clip_on, "zorder": None if self._zorder is None else float(self._zorder)}
+        return {"hidden": not self._visible, "clip": self._clip_on, "free": not self._clip_on, "zorder": None if self._zorder is None else float(self._zorder)}
 
     def _shown(self):
         pr = self._drawn()

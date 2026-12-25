@@ -23,12 +23,26 @@ test("what is given transform= is drawn, and counts in the data limits, by it, a
   });
 });
 
+// (each line's figure; numbers, limits to 4 digits and pixels, as Matplotlib's: limits the same, pixels within 3)
+test("transform= and clip_on= of contours, bars, texts, pixels at the dpi saved, other Axes' data and blends", () => {
+  const got = run(join(TEST, "mpl_transform_rules_cases.py")).split("\n");
+  const want = readFileSync(join(TEST, "mpl_transform_rules_cases.out"), "utf8").trimEnd().split("\n");
+  const drawn = want.findIndex((l) => l.startsWith("contourf, x data"));
+  assert.equal(got.length, want.length);
+  assert.deepEqual(got.slice(drawn), want.slice(drawn));
+  got.slice(0, drawn).forEach((line, i) => {
+    const message = `${line}\nMatplotlib: ${want[i]}`, a = line.split(" "), b = want[i].split(" ");
+    assert.equal(a.length, b.length, message);
+    assert.ok(a.every((v, j) => v === b[j] || Math.abs(Number(v) - Number(b[j])) <= 3), message);
+  });
+});
+
 test("a transform Sagebrush's Matplotlib can't draw by is refused by name, not dropped", () => {
   const out = run("-c", `
 import matplotlib.pyplot as plt
 f, (a, b) = plt.subplots(1, 2)
 g = plt.figure()
-for t in (g.transFigure, a.transData.inverted(), "axes"):
+for t in (g.transFigure, a.transData.inverted(), a.transData.inverted().inverted(), "axes"):
     for draw in (a.plot, a.scatter, a.text):
         try:
             draw([0.1], [0.2], transform=t) if draw != a.text else a.text(0.1, 0.2, "s", transform=t)
@@ -36,7 +50,7 @@ for t in (g.transFigure, a.transData.inverted(), "axes"):
         except NotImplementedError as e:
             print(str(e).split(":")[0])
 print(*a.get_xlim(), *a.get_ylim())`);
-  assert.deepEqual(out.split("\n"), [...Array(9).fill("transform="), "0.0 1.0 0.0 1.0"]);
+  assert.deepEqual(out.split("\n"), [...Array(12).fill("transform="), "0.0 1.0 0.0 1.0"]);
 });
 
 test("a legend's bbox_transform is taken where it says what bbox_to_anchor is by already, another refused by name", () => {
