@@ -237,6 +237,18 @@ the one before is current | (2, 3)
 subplots(num=) | ([4], [''], 4, '')
 subplots(num=, clear=) | (2, ([1], ['a'], 1, 'a'))
 sca and labels | [([1, 2], ['', ''], 1, ''), ['p', 'q'], True]
+== figure(frameon=, label=)
+corner {} | [1.0, 1.0, 1.0, 1.0]
+corner {'frameon': False} | [1.0, 1.0, 1.0, 0.0]
+corner {'frameon': True} | [1.0, 1.0, 1.0, 1.0]
+corner {'frameon': None} | [1.0, 1.0, 1.0, 1.0]
+corner {'frameon': False, 'facecolor': 'red'} | [1.0, 1.0, 1.0, 0.0]
+corner {'frameon': False, 'edgecolor': 'red'} | [1.0, 1.0, 1.0, 0.0]
+label {'label': 'A'} | ('A', ['A'])
+label {'num': 'n', 'label': 'A'} | ('n', ['n'])
+label {'label': None} | (None, [None])
+label {'label': 3} | ('3', ['3'])
+label {'num': 7, 'label': 's'} | ('s', ['s'])
 == drawstyle=
 ds=steps | ('##..............##..##..##......####.......#........', 'steps', [1.0, 2.0, 3.0, 4.0], [2.0, 1.0, 4.0, 3.0], 'None')
 format, drawstyle=steps | ('##..............##..##..##......####.......#........', 'steps', [1.0, 2.0, 3.0, 4.0], [2.0, 1.0, 4.0, 3.0], 'o')

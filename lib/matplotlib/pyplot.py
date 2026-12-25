@@ -4565,8 +4565,6 @@ class Axes:
             edgecolor=None, tick_label=None, alpha=None, **kw):
         """Vertical bars, height high from bottom, at x (numbers or categories).  Returns the
         matplotlib.container.BarContainer of their Rectangles, as matplotlib's."""
-        if kw.pop("log", False):
-            self.set_yscale("log")
         return _bars_mod().bar_draw(self, False, x, height, width, bottom, align, color, label, edgecolor, tick_label,
                                     alpha, kw)
 
@@ -4574,8 +4572,6 @@ class Axes:
         """Horizontal bars, width long from left, at y (numbers or categories).  Returns the
         matplotlib.container.BarContainer of their Rectangles, as matplotlib's."""
         align, tick_label = kw.pop("align", "center"), kw.pop("tick_label", None)
-        if kw.pop("log", False):
-            self.set_xscale("log")
         return _bars_mod().bar_draw(self, True, y, width, height, left, align, color, label, edgecolor, tick_label,
                                     alpha, kw)
 
@@ -8201,6 +8197,8 @@ class Figure:
         # (the facecolor as it is when the figure is made, as matplotlib's;
         # given, it also colors the figure's SVG)
         # (or set in rcParams to other than white: the theme's otherwise)
+        if kw.get("frameon") is not None and not kw["frameon"]:
+            facecolor = "none"  # (no background drawn)
         self._facecolor_given = facecolor is not None or rcParams._given("figure.facecolor") is not None
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
@@ -8220,14 +8218,8 @@ class Figure:
         self._suptitle = self._suptitle_text = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
-        self._label = ""
-
-    @property
-    def number(self):
-        """pyplot's number of the figure"""
-        if self.__dict__.get("_number") is None:
-            raise AttributeError("'Figure' object has no attribute 'number'")
-        return self._number
+        self.number = None  # (pyplot's number of it)
+        self.set_label(kw.get("label", ""))
 
     def get_label(self):
         return self._label
@@ -9636,58 +9628,70 @@ def _bisect(edges, v):
 
 # ---------------------------------------------------------------- the state machine
 
-_figs = []  # (pyplot's figures, the current one last, as matplotlib's Gcf.figs)
-_aside = [False]  # (whether none of them is current: an interact's function called amid a cell, until it makes one so)
-
-
-def _activate(f, num=None):
-    """f made pyplot's current figure; one it hasn't (made elsewhere, or closed) numbered num, or the largest + 1"""
-    if f in _figs:
-        _figs.remove(f)
-    else:
-        f._number = max(get_fignums(), default=0) + 1 if num is None else num
-    _figs.append(f)
-    _aside[0] = False
+_figs = []
+_cur = [None]
 
 
 def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **kw):
-    """A new figure, or with num= the one of that number or label, made current (as matplotlib's); clear=True empties
-    it."""
-    label, given_num = "", num
-    if num is not None:
-        from matplotlib._figures import find
-        num, label, f = find(num, any(v is not None for v in (figsize, dpi, facecolor, kw.get("edgecolor")))
-                             or not kw.get("frameon", True) or bool({*kw} - {"edgecolor", "frameon", "FigureClass"}))
-        if f is not None:
-            _activate(f)
-            if clear and f is not given_num:  # (a Figure given is not cleared, as matplotlib's)
-                f.clear()
-            return f
-    f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
-    f.set_label(kw.get("label", ""))
-    if label:
-        f._label = label
-    _activate(f, num)
+    """A new figure, or the one num names (its number, its label or itself) made current again, as matplotlib's."""
+    import warnings
+    given = any(v is not None for v in (figsize, dpi, facecolor, *kw.values()))
+    f = num if isinstance(num, Figure) else _figure_named(num)
+    if f is None:
+        label = num if isinstance(num, str) else ""
+        if label == "all":
+            warnings.warn("close('all') closes all existing figures.", UserWarning, stacklevel=2)
+        n = max(get_fignums(), default=0) + 1 if num is None or label or num == "" else int(num)
+        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "frameon", "label") if k in kw})
+        f.number = n
+        if label:
+            f.set_label(label)
+    elif given and f in _figs:
+        warnings.warn("Ignoring specified arguments in this call because figure with num: %s already exists"
+                      % (f.number if isinstance(num, Figure) else num), UserWarning, stacklevel=2)
+    elif given:
+        raise ValueError("You cannot pass figure properties when calling figure() with an existing Figure instance")
+    elif f not in _figs:
+        f.number = max(get_fignums(), default=0) + 1
+    # (the current one last, as matplotlib keeps them: the one before it is current once it is closed)
+    if f in _figs:
+        _figs.remove(f)
+    _figs.append(f)
+    _cur[0] = f
+    if clear and not isinstance(num, Figure):  # (a figure given: only made current, as matplotlib's)
+        f.clear()
     return f
 
 
+def _figure_named(num):
+    """the open figure of this number or label, or None"""
+    if num is None:
+        return None
+    if isinstance(num, str):  # (of two with one label, the lower number, as matplotlib's)
+        return next((f for f in sorted(_figs, key=lambda f: f.number) if f.get_label() == num), None)
+    n = int(num)
+    return next((f for f in _figs if f.number == n), None)
+
+
 def get_fignums():
-    """The numbers of pyplot's figures, sorted, as matplotlib's."""
-    return sorted(f._number for f in _figs)
+    """The open figures' numbers, sorted."""
+    return sorted(f.number for f in _figs)
 
 
 def get_figlabels():
-    """The labels of pyplot's figures, by their numbers, as matplotlib's."""
-    return [f.get_label() for f in sorted(_figs, key=lambda f: f._number)]
+    """The open figures' labels, by number."""
+    return [f.get_label() for f in sorted(_figs, key=lambda f: f.number)]
 
 
 def fignum_exists(num):
-    """Whether pyplot has a figure of that number, or label."""
+    """Whether a figure of this number (or label) is open."""
     return num in (get_fignums() if isinstance(num, int) and type(num).__module__ != "numpy" else get_figlabels())
 
 
 def gcf():
-    return _figs[-1] if _figs and not _aside[0] else figure()
+    if _cur[0] is None:
+        figure()
+    return _cur[0]
 
 
 def gca():
@@ -9707,9 +9711,13 @@ def _share_mode(v, name):
 def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, *,
              width_ratios=None, height_ratios=None, subplot_kw=None, gridspec_kw=None, num=None, clear=False, **kw):
     if num is not None and not clear:
-        from matplotlib._figures import refuse_existing
-        refuse_existing(num, "subplots")
-    fig = figure(num, figsize, dpi, facecolor, clear=clear, **kw)
+        if isinstance(num, Figure):
+            raise ValueError("num %r cannot be a FigureBase instance. plt.subplots() is for creating new figures. "
+                             "To add to an existing figure, use fig.subplots() instead." % (num,))
+        if fignum_exists(num):
+            raise ValueError("Figure %r already exists. Use plt.figure(%r) to get it or plt.close(%r) to close it. "
+                             "Alternatively, pass 'clear=True' to subplots()." % (num, num, num))
+    fig = figure(num, figsize=figsize, dpi=dpi, facecolor=facecolor, clear=clear, **kw)
     return fig, fig.subplots(nrows, ncols, sharex=sharex, sharey=sharey, squeeze=squeeze, width_ratios=width_ratios,
                              height_ratios=height_ratios, subplot_kw=subplot_kw, gridspec_kw=gridspec_kw)
 
@@ -9808,7 +9816,7 @@ def axes(arg=None, **kw):
     if isinstance(arg, Axes):
         # (its keywords ignored, as matplotlib's)
         fig = arg.figure
-        _activate(fig)
+        figure(fig)
         return fig._select(arg)
     _projection_class(dict(kw), "plt.axes")  # (an error of its own names plt.axes)
     if arg is None:
@@ -9825,21 +9833,31 @@ def sca(ax):
     fig = ax.figure
     if ax not in fig.axes:
         raise ValueError("Axes has not been added yet")
-    _activate(fig)
+    figure(fig)
     fig._ca = (ax, len(fig.axes))
 
 
 def close(fig=None):
-    """The current figure closed, or fig: a Figure, a number, a label, or 'all' (as matplotlib's); the one current
-    before it is then current."""
-    if fig is None:
-        if not _aside[0]:
-            del _figs[-1:]
-    elif isinstance(fig, Figure):
-        _figs[:] = [f for f in _figs if f is not fig]
-    else:
-        from matplotlib._figures import close as close_
-        close_(fig)
+    if fig is not None and not isinstance(fig, (Figure, int, str)) or type(fig).__module__ == "numpy":
+        # (NumPy's integers aren't ints)
+        name = type(fig).__name__
+        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"
+                        % ("numpy." + name if type(fig).__module__ == "numpy" else name))
+    if fig is not None and not isinstance(fig, Figure) and fig != "all":
+        fig = _figure_named(fig)
+        if fig is None:
+            return
+    if fig is None or fig == "all":
+        if fig == "all":
+            _figs.clear()
+        elif _cur[0] in _figs:
+            _figs.remove(_cur[0])
+        _cur[0] = _figs[-1] if _figs else None
+        return
+    if fig in _figs:
+        _figs.remove(fig)
+    if _cur[0] is fig:
+        _cur[0] = _figs[-1] if _figs else None
 
 
 def clf():
@@ -9854,6 +9872,7 @@ def show(*args, **kw):
     """Show every open figure (and close them)."""
     figs = list(_figs)
     _figs.clear()
+    _cur[0] = None
     for f in figs:
         f.show()
 
@@ -9878,6 +9897,7 @@ def _flush_figures(keep=()):
     """The notebook calls this after a cell: show figures it left open, as Jupyter does (those in keep stay open)."""
     figs = [f for f in _figs if f not in keep and f.axes and not getattr(getattr(f, "_animation", None), "_displayed", False)]
     _figs[:] = [f for f in _figs if f in keep]
+    _cur[0] = _figs[-1] if _figs else None
     for f in figs:
         f.show()
 
