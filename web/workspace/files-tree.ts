@@ -1691,12 +1691,14 @@ export function createFiles(hooks: TreeHooks) {
     };
     window.addEventListener("online", online);
     root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
-    const released = () => { if (!pressed) return; pressed = false; drawSoon(); };
+    // (a press on one row takes the keyboard from another: that blur isn't the window's, and the button is still held)
+    const released = (e: Event) => { if (!pressed || (e.type === "blur" && e.target !== window)) return; pressed = false; drawSoon(); };
     for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);
     root.addEventListener("click", (e) => {
       const re = (e.target as Element).closest<HTMLElement>(".ft-row");
       const r = rowOf(re?.dataset.key);
-      if (!r || r.kind === "note" || r.editing) return;
+      // (a row whose name is being typed: not once that's done, though it's drawn so until the place answers)
+      if (!r || r.kind === "note" || (r.editing && editing)) return;
       if (r.kind === "slot") { focusRow(r.key); return; }
       if (r.kind === "trash") { focusRow(r.key); void showTrash(r); return; }
       if (e.metaKey || e.ctrlKey) {
@@ -1716,7 +1718,7 @@ export function createFiles(hooks: TreeHooks) {
     });
     root.addEventListener("dblclick", (e) => {
       const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
-      if (!r || r.editing || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
+      if (!r || (r.editing && editing) || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
       openFile(r, { pin: true });
     });
     root.addEventListener("contextmenu", (e) => {
