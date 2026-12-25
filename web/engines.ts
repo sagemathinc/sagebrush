@@ -14,7 +14,7 @@ interface Manifest { files: Record<string, { sha256: string; size: number; heade
 const manifests = new Map<string, Manifest>();
 // (an engine's zone data, read from the shared lib/ key: handleEngines)
 const SHARED = /^lib\/tzdata\/(?:index-)?[0-9a-f]{64}\.(?:tzif|json)$/;
-// (the largest such file: the index is 50 kB, a zone file at most 5 kB)
+// (the largest such file: the index is 50 kB, a pack of zones about 16 kB)
 const SHARED_MAX = 1 << 20;
 const sha256Hex = async (bytes: ArrayBuffer) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 // (ids with no manifest, briefly: each would cost an R2 read (HARD-CAC-5),
@@ -106,8 +106,8 @@ export async function handleEngines(req: Request, env: EnginesEnv, ctx: { waitUn
 // only if its bytes have the SHA-256 its name begins (the worker checks the
 // whole hash too), immutable, readable from anywhere.
 const CHUNK = /^\/lib\/([a-z0-9][a-z0-9-]*\.(?:src|pre)\.([0-9a-f]{16})\.json)$/;
-// (and the pinned zone data's files, web/tzdata-chunks.mts: a zone's TZif
-// file and the index, each named by its whole SHA-256)
+// (and the pinned zone data's files, web/tzdata-chunks.mts: a pack of zones'
+// TZif files and the index, each named by its whole SHA-256)
 const TZDATA = /^\/lib\/(tzdata\/(?:index-)?([0-9a-f]{64})\.(tzif|json))$/;
 
 /** The response for a library chunk the site's files don't have, or null if the request is not for one. */

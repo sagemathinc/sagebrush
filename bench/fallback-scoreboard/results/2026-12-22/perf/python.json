@@ -1,0 +1,173 @@
+{
+  "perf": true,
+  "started": "2026-12-22T16:28:11.356Z",
+  "sagebrush": "10aee3cb97c7a4091b271641e740c0aef400c740",
+  "chrome": "Chrome/157.0.8103.78",
+  "oracle": {
+    "generated": "2026-12-17T06:17:29.340Z",
+    "integrity": "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES",
+    "pyodide": "v314.0.8",
+    "browser_python": "3.14.2",
+    "versions": {
+      "numpy": "2.4.6",
+      "pandas": "3.0.2",
+      "matplotlib": "3.10.8",
+      "scipy": "1.18.0",
+      "sympy": "1.14.0"
+    },
+    "corpus_sha256": "7bdf92d6d185d1e3aa911b59d47d186823ed41ea22f5345026b0475f9b6fcad8",
+    "python": "3.14.10",
+    "ipykernel": "7.4.0",
+    "jupyter_client": "8.10.0"
+  },
+  "rows": [
+    {
+      "id": "busy-stop",
+      "category": "interrupt",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "running\n"
+            },
+            {
+              "error": "KeyboardInterrupt",
+              "message": ""
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5.01
+        ],
+        "first_ms": 4620.505,
+        "interrupted": true
+      }
+    },
+    {
+      "id": "huge-array",
+      "category": "memory",
+      "status": "fail",
+      "reason": "expected MemoryError, got ValueError",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "error": "ValueError",
+              "message": "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5251.265,
+          10.665
+        ],
+        "first_ms": 5260.215
+      }
+    },
+    {
+      "id": "perf-cold",
+      "category": "perf",
+      "status": "fail",
+      "reason": "download budget",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4635.575
+        ],
+        "first_ms": 4632.32,
+        "ready_ms": 4621.15,
+        "bytes": 8995854
+      }
+    },
+    {
+      "id": "perf-cached",
+      "category": "perf",
+      "status": "fail",
+      "reason": "download budget",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4562.545
+        ],
+        "first_ms": 4559.875,
+        "ready_ms": 4549.29,
+        "bytes": 8993042
+      }
+    },
+    {
+      "id": "perf-restart",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ],
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4592.655,
+          4629.165
+        ],
+        "first_ms": 4630.23,
+        "ready_ms": 4620.14
+      }
+    },
+    {
+      "id": "perf-refusal",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ],
+          [
+            {
+              "stdout": "refused\n"
+            }
+          ],
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4590.16,
+          10.155,
+          7.77
+        ],
+        "first_ms": 8.075
+      }
+    }
+  ]
+}

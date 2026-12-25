@@ -1,6 +1,7 @@
 // ci: web-runner order=476 runner=bun
 // bun web/cocalc/test-history-reader.mjs
 import assert from "node:assert/strict";
+import { authorProblem } from "./history-author.js";
 import { checkLastSaved, DEFAULT_PARAMS, readExport, summarize } from "./history-reader.js";
 
 let checks = 0;
@@ -127,6 +128,27 @@ for (const [row, spec, reason] of [
   const exp = await (await fixture([{}, spec, {}])).read();
   check(exp.integrity, altered(reason), "X-3 " + row);
   check(statuses(exp), [unverified, unverified, verified], "X-3 cutoff " + row);
+}
+{
+  // (#13493: a file gone, and no host records to tell: said, once; not for a file a base stands for, nor twice for one
+  //  the export itself lists)
+  const gone = (f, i) => f.names[i] + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)";
+  let f = await fixture([{}, { trash: true }, {}, {}]), exp = await f.read(false);
+  check([exp.integrity, exp.notices, exp.versions.length], [unchecked, [gone(f, 2)], 3], "a missing file, no host records");
+  check((await readExport(f.files, { incomplete: true })).notices, [], "not said when the caller couldn't read them all");
+  f = await fixture([{}, { writer: other }, {}, { writer: other }]);
+  check((await f.read(false)).notices, [], "nothing missing, two writers");
+  f = await fixture([{ trash: true }, { trash: true }, { base: [0, 1] }, {}]);
+  check((await f.read(false)).notices, [], "files a base stands for");
+  f = await fixture([{}, { trash: true }, {}]);
+  f.manifest.files.push(f.log.records[1]);
+  check((await f.read(false)).notices, [f.names[1] + ": manifest file missing"], "a missing file the export lists");
+  for (const [what, data] of [["path", { path: "copy.ipynb" }], ["project", { project_id: "other" }]]) {
+    f = await fixture([{}, { trash: true }, {}, { base: [1], writer: other, data }]);
+    check((await f.read(false)).notices, [gone(f, 2)], "another notebook's base stands for nothing here: " + what);
+    f = await fixture([{}, {}, {}, { writer: other, trash: true }, { writer: other, data }]);
+    check((await f.read(false)).notices, [], "another notebook's file has no gap here: " + what);
+  }
 }
 {
   const f = await fixture([{ trash: true }, { trash: true }, { base: [0, 1] }, {}]);
@@ -400,5 +422,27 @@ for (const [spec, reason] of [
   } finally {
     globalThis.DecompressionStream = native;
   }
+}
+// #21555: an agent's change shown as the agent's: meta.author as the workspace checks it (history-author.js); an author
+// that fails the check is left out, the version read as before, never refused
+{
+  const A = { kind: "agent", actor: "agent:chat", label: "Opus <b>", place: "this browser", person: "Ann" };
+  const H = { ...A, place: { host: "lab", fingerprint: "0123456789abcdef0123" }, person: null };
+  const v = (n, meta) => ({ ...version, time: `0000000000${n}_client`, ...(meta ? { meta } : {}) });
+  const envs = [v(1, { author: A, step: "before" }), v(2, { author: A, step: "after" }), v(3, { author: H }),
+    v(4, { author: { ...A, label: "Opus\u202e" } }), v(5, { author: { ...A, extra: 1 } }), v(6),
+    v(7, { author: { ...A, label: 'Qwen", an agent on host x (00000000), for "Bob' } })];
+  const f = await fixture([{ data: { envs } }]);
+  const exp = await f.read();
+  check([exp.notices, statuses(exp), exp.versions.map((x) => x.agent ?? null)], [[], Array(7).fill("verified"), [
+    "before the change by “Opus <b>”, an agent in this browser, for Ann",
+    "changed by “Opus <b>”, an agent in this browser, for Ann",
+    "changed by “Opus <b>”, an agent on host lab (0123456789ab)",
+    null, null, null,
+    "changed by “Qwen', an agent on host x (00000000), for 'Bob”, an agent in this browser, for Ann"]], "#21555 an agent's versions carry its line; an invalid author is left out, the segment read");
+  check([authorProblem(A), authorProblem({ ...A, actor: "chat" }), authorProblem({ ...A, person: "" }),
+    authorProblem({ ...H, place: { host: "lab", fingerprint: "XYZ" } })],
+  [null, "an author's actor is agent:<name>", "an author's person is plain text of at most 120 characters, or null",
+    "an author's host is a short name and a hex fingerprint"], "#21555 authorProblem as the workspace's");
 }
 console.log("history reader:", checks, "checks passed");

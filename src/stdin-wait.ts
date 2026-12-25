@@ -27,5 +27,6 @@ export function waitForLine(buffer: SharedArrayBuffer, intr: Int32Array, sliceMs
   const max = buffer.byteLength - 8;
   const n = Math.min(Math.max(0, Atomics.load(ctl, 1)), max);
   // (copied out of shared memory first: TextDecoder refuses a shared view)
-  return new TextDecoder().decode(new Uint8Array(buffer, 8, n).slice());
+  // (a leading U+FEFF is the line's own, kept, as CPython's input() keeps it)
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(buffer, 8, n).slice());
 }

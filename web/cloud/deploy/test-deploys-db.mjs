@@ -18,7 +18,7 @@ const ok = (c, what) => { checks++; if (!c) { fails.push(what); console.log("FAI
 const throws = async (f, re, what) => { let m = "nothing thrown"; try { await f(); } catch (e) { m = e.message; } ok(re.test(m), `${what}: ${m}`); };
 const sha = (x) => String(x).padStart(40, "0");
 
-const SQL = readFileSync(new URL("../../share/migrations/0023_site_changes.sql", import.meta.url), "utf8");
+const SQL = readFileSync(new URL("../../share/migrations/0024_site_changes.sql", import.meta.url), "utf8");
 function database(migrated = true) {
   const raw = new Database(":memory:");
   if (migrated) raw.exec(SQL);

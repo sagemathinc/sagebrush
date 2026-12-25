@@ -1,5 +1,6 @@
 // Read one notebook's history export. All paths are keys in the supplied map.
 // Hash the files as received, before interpreting their contents.
+import { stepText } from "./history-author.js";
 const MiB = 2 ** 20;
 export const PACKED = 4 * MiB, NOTEBOOK_PACKED = 20 * MiB;
 const UNPACKED = 32 * MiB;
@@ -285,8 +286,9 @@ function verify(manifest, host, records, files, problems) {
 }
 
 /** Read an export relative to its notebook folder. Segments, versions and
- * input records are newest file first, in envelope order within each file. */
-export async function readExport(files) {
+ * input records are newest file first, in envelope order within each file.
+ * incomplete: the caller couldn't read every file, and says so itself. */
+export async function readExport(files, { incomplete = false } = {}) {
   const notices = [], segments = [], versions = [], journal = [];
   const result = { manifest: null, integrity: { state: "not checked" }, segments, versions, journal, notices };
   const header = (name, format) => {
@@ -361,6 +363,23 @@ export async function readExport(files) {
     if (reason !== actual.get(name)?.error) notices.push(name + ": " + reason);
   }
 
+  // (without the host's records nothing above tells of a file that is gone, as after the project is restored from a
+  //  backup: each file names the digest of the one before it, #13493)
+  if (!host && !incomplete) {
+    // (another notebook's file, copied in say, neither stands for one of this notebook's nor has a gap of its own here)
+    const foreign = new Set(newest.filter(({ segment: g }) => g && (g.project_id !== manifest.project_id || g.path !== manifest.path)));
+    const known = new Set([...listed].filter(([name]) => !foreign.has(actual.get(name))).map(([, e]) => e.sha256));
+    const own = newest.filter((file) => !foreign.has(file));
+    for (const { digest, base, segment } of own) {
+      known.add(digest);
+      if (base) for (const d of segment?.replaces ?? []) known.add(d);
+    }
+    for (const { name, open, segment } of own) {
+      if (!open && segment?.prev && !known.has(segment.prev))
+        notices.push(name + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)");
+    }
+  }
+
   for (const { name, open, segment } of newest) {
     if (!segment) continue;
     const status = open ? "pending (not yet sealed)" : !host ? "not checked"
@@ -372,6 +391,11 @@ export async function readExport(files) {
       const version = { ...env, segment: name, status };
       delete version.recordedAs;
       delete version.sealedLate;
+      delete version.agent;
+      // (an agent's change: its line, only from an author that passes the workspace's check; any other meta.author
+      //  is left out, the version read as before, never the segment refused for it, #21555)
+      const agent = stepText(env.meta?.author, env.meta?.step);
+      if (agent !== null) version.agent = agent;
       if (data.sealedLate) version.sealedLate = data.sealedLate;
       const record = !open && records.get(name);
       if (record && record.account_id !== env.author.account_id) version.recordedAs = record.account_id;

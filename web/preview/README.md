@@ -71,7 +71,6 @@ hold; a build failure prevents any upload.
 ```sh
 scripts/preview.sh latex SAGEBRUSH_LATEX_PREVIEW=1
 scripts/preview.sh agents SAGEBRUSH_PREVIEW_MOCKS=agent-feed,journal-active
-scripts/preview.sh kernels SAGEBRUSH_PREVIEW_MOCKS=remote-kernel
 ```
 
 Only the two documented `KEY=value` build flags, and the debugging option
@@ -245,11 +244,11 @@ A lane imports `mockEnabled` from `web/preview/mock.js` and supplies its own fak
 
 ```js
 import { mockEnabled } from '../preview/mock.js';
-const kernel = mockEnabled('remote-kernel') ? makeFakeKernel() : makeRealKernel();
+const feed = mockEnabled('agent-feed') ? makeFakeFeed() : makeRealFeed();
 ```
 
 The pipeline injects build defaults from `SAGEBRUSH_PREVIEW_MOCKS`. For a particular
-page, `?mock=remote-kernel,agent-feed` replaces the defaults, and `?mock=` disables
+page, `?mock=agent-feed,journal-active` replaces the defaults, and `?mock=` disables
 all defaults. The switch only turns on at a validated `*.sagebrush.cloud` hostname;
 query parameters cannot enable mocks on sagebrush.space, dev or arbitrary hosts.
 Unknown names passed to the helper throw. Query entries with unknown names do not
@@ -257,7 +256,6 @@ activate anything. This switch conveys no permission and supplies no fake itself
 
 | Name | Lane-supplied implementation |
 | --- | --- |
-| `remote-kernel` | `web/notebook/remote-fake.js`, behind the normal kernel interface |
 | `agent-feed` | Fake turn-event feed behind the agents panel feed interface |
 | `sync-ref` | In-process reference sync server |
 | `journal-active` | `journalActive()` returns true |

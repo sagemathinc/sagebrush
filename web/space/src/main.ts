@@ -847,6 +847,8 @@ function display(doc, room = directory) {
 // (`opts.room`: a room being entered or left (rooms.js below): Back's history is kept, and `opts.P` gives the places
 //  the space had, so a room left is as it was)
 async function load(name, data = null, again = false, opts: { room?: boolean; edit?: boolean; write?: WriteSpace; P?: Float64Array | null } = {}) {
+  // (why an object wasn't entered stays said when the space is written again)
+  const refused = again && !opts.edit && refusal !== null && ui.status.textContent === refusal;
   ui.status.textContent = "loading " + name + "…";
   let next = checkSpace(data ?? JSON.parse(await readText(sameSite(name, { space: true }))));
   const opening = !opts.edit && !opts.room;
@@ -869,15 +871,18 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
-    ui.status.textContent = "the space was written again: Back out of the rooms to see it";
+    ui.status.textContent = refused ? refusal : "the space was written again: Back out of the rooms to see it";
     return;
   }
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
+  // (on the way somewhere, as after Back: the flight goes on in the new copy)
+  const going = view ? flight : null;
   if (!opts.room) { scopes.length = 0; spaceName = name; }
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
   if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
+  const running = opts.edit && runningNode?.kind === "math" ? runningNode : null;
   layers?.close();
   if (!opts.edit) {
     math?.close();
@@ -891,6 +896,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
+  // (a math object's run goes on through an edit: it is the object drawn anew that is running)
+  if (running && runningNode === running) runningNode = nodes.find((n) => n.id === running.id) ?? running;
   for (const nd of nodes) {
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
@@ -969,6 +976,20 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
     if (deskWalk) land(); // (standing where you were, not falling)
+    if (going?.jumped) {
+      // (walking, the blink's second half: there already, so stand at the new view of everything, and it goes on)
+      if (going.home) {
+        const h = homeView(positions);
+        flight = { ...going, to: h.to, toT: h.toT };
+        camera.position.copy(h.to);
+        controls.target.copy(h.toT);
+        land();
+      }
+    } else if (going) {
+      const ms = Math.max(200, going.ms - (performance.now() - going.t0));
+      if (going.home) flyHome(positions, ms);
+      else flyToView(going.to, going.toT, ms, going.cruise);
+    }
     const nd = view.sel === null ? null : nodes.find((n) => n.id === view.sel);
     if (nd) { selected = nd.id; setGlow(nd, 0.4); edgeColors(); }
   } else {
@@ -984,7 +1005,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   renderTours();
   document.title = (space.title ?? name) + " · 3D view";
   crumbs();
-  ui.status.textContent = `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
+  ui.status.textContent = refused ? refusal : `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
   if (!view || selected === null) closeOverlay();
   else if (!ui.overlay.hidden) showOverlay(nodes.find((n) => n.id === selected));
   chatButton.disabled = false;
@@ -1055,6 +1076,7 @@ function frame(P, remember = false, ms = remember ? 900 : 1) {
   if (scene.fog) { scene.fog.near = r * 1.2; scene.fog.far = r * 6; }
   camera.updateProjectionMatrix();
   flyToView(to, c, ms);
+  flight.home = true;
 }
 
 // ---------------------------------------------------------------- flying, Back and Forward
@@ -1078,6 +1100,13 @@ function flyToView(to, toT, ms = 900, cruise = false) {
   brake();
   flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, t0: performance.now(), ms: reduced.matches ? 1 : ms, cruise };
 }
+// (to the view of everything, which moves if the space is written again on the way; and to where Back leads)
+function flyHome(P, ms = 900) {
+  const h = homeView(P);
+  flyToView(h.to, h.toT, ms);
+  flight.home = true;
+}
+const flyBack = (v) => (v.home ? flyHome(positions) : flyToView(v.pos, v.target));
 // (where to see object i from: in front of its face (the slabs face +z), or a plot from in front and below its middle,
 //  far enough to have it whole)
 function viewOf(i, dist) {
@@ -1115,7 +1144,7 @@ function go(from, to) {
     if (!v) return;
     const i = v.sel === null ? -1 : space.nodes.findIndex((n) => n.id === v.sel);
     if (i >= 0) showOverlay(space.nodes[i]); else closeOverlay();
-    flyToView(v.pos, v.target);
+    flyBack(v);
     return;
   }
   const v = from.pop();
@@ -1331,7 +1360,7 @@ function showOverlay(nd) {
   else if (noRoomWhy(nd)) body += `<div class="hint noroom">${esc(noRoomWhy(nd))}</div>`;
   else if (nd.kind === "import" && space.tree) body += `<div class="hint noroom">It isn't in the repository (the standard library, or a package from elsewhere).</div>`;
   // (what it is for, before what it says)
-  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { remote: false })}</div>`;
+  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { texParens: true, remote: false })}</div>`;
   // (the code the drawer shows: drawn into its <code> as text, by the one highlighter, once the drawer is built)
   let codeShown: string | null = null;
   if (nd.kind === "dir") body += `<div class="label">Inside</div><pre class="code">${esc(nd.text ?? "")}</pre>`;
@@ -1345,7 +1374,7 @@ function showOverlay(nd) {
     body += `<div class="meta">${esc([nd.lang, space.room?.path].filter(Boolean).join(" · "))}</div>` +
       `<pre class="code"><code></code></pre>` +
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
-  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
+  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { texParens: true, remote: false })}</div>`;
   else if (runnable(nd)) {
     const isMath = nd.kind === "math", mode = language(nd);
     body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
@@ -1441,7 +1470,7 @@ function narration(stop) {
   const last = stop.i + 1 === stop.n, seconds = Math.floor(tour.ms / 1000);
   const summary = last ? `<strong class="finish">You explored ${esc(space.title ?? stop.title)}</strong>` +
     `Quest complete · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} elapsed` : "";
-  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { remote: false })}</div>` +
+  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { texParens: true, remote: false })}</div>` +
     `<div class="tourbar"><button data-tour="${last ? "replay" : "seek"}" class="next">${last ? "↻ Replay" : "Find next ◆"}</button>` +
     `<button data-tour="-1"${stop.i === 0 ? " disabled" : ""}>◀︎ Back</button>` +
     `<button data-tour="1" title="Skip ahead (N)">${last ? "Finish" : "Next ▶︎"}</button><button data-tour="end">End tour</button></div></div>`;
@@ -1612,7 +1641,9 @@ addEventListener("resize", viewOffset);
 // room: treeroom.js, pyroom.js), Back past where you entered leaves it, and the title shows the rooms you are in, each
 // a way back out.  `scopes`: the spaces left on the way in, outermost first, with their places.
 const scopes = [];
-let spaceName = "", entering = false, focusNode = null; // (focusNode: what an import named, arrived at)
+let spaceName = "", focusNode = null; // (focusNode: what an import named, arrived at)
+// (the entry under way, and the space written again meanwhile, shown once it is over; another space ends the entry)
+let entry: { refreshed: (() => void) | null } | null = null;
 const MAX_SHOWN = 4000; // (lines of a file the drawer highlights)
 const ENTER_HINT = { dir: "Its folders and files, and what imports what", python: "Its functions and classes, and what calls what",
   import: "Through to the file it imports", js: "Its functions and classes, and what calls what", class: "Its methods, and which calls which",
@@ -1659,6 +1690,10 @@ async function loadResolvers() {
 // (a file's whole text: from its `src` (a file of this site, or of the person's workspace, which the page that opened
 //  this view reads for it), once; the faces drawn again with it)
 const fetched = new Map();
+// (the text each object had before: Back puts it back, or a folder whose files were opened could pass the limits)
+const excerpts = new WeakMap<object, { short: unknown; full: string }>();
+// (and the whole texts by their `src`: searched still, once Back put the short one back, while it is the same)
+const whole = new Map<string, { short: unknown; full: string }>();
 async function fullText(nd) {
   if (!nd.src || nd._full) return String(nd.text ?? "");
   const src = String(nd.src), mine = src.startsWith("workspace:");
@@ -1666,6 +1701,11 @@ async function fullText(nd) {
   if (!fetched.has(key)) fetched.set(key, mine ? askPage(decodeURIComponent(src.slice("workspace:".length))) : readText(readable(src)));
   let text;
   try { text = await fetched.get(key); } catch (e) { fetched.delete(key); throw e; }
+  // (asked for twice, by two clicks say: the first answer put it there)
+  if (nd._full) return String(nd.text ?? "");
+  const both = { short: nd.text, full: text };
+  excerpts.set(nd, both);
+  whole.set(src, both);
   nd.text = text; nd._full = true;
   const o = objects[space.nodes.indexOf(nd)];
   if (o) { for (const t of o.userData.tex) t?.dispose(); o.userData.tex = []; o.userData.level = -1; }
@@ -1730,17 +1770,18 @@ async function roomFor(nd, k) {
   if (space.tree) r.tree = space.tree;
   return r;
 }
+let refusal: string | null = null; // (why an object wasn't entered: said until something else is, load)
 async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
-  if (!k || entering || editing.active || editing.loading || editing.saving) return false;
-  entering = true;
+  if (!k || entry || editing.active || editing.loading || editing.saving) return false;
+  const mine = entry = { refreshed: null };
   editing.busy(true);
   ui.status.textContent = "entering " + shortTitle(nd) + "…";
   const from = space, P = P3 ? Float64Array.from(P3) : null;
   let pushed = false;
   try {
     const room = await roomFor(nd, k);
-    // (the space changed while the file was fetched or parsed (an agent wrote it, another space was picked): not entered)
+    // (another space was picked while the file was fetched or parsed: not entered. The same one written again waits, embed)
     if (space !== from) return false;
     // (where Back will bring you out: here; in a headset, where the camera is isn't a place in the space, so the outer
     //  space's view of everything)
@@ -1758,6 +1799,7 @@ async function enterRoom(nd, direct = false) {
     if (focusNode && !xr.presenting) openOverlay(focusNode);
     return true;
   } catch (e) {
+    if (entry !== mine) return false; // (another space is shown by now)
     if (pushed) {
       // (half in: back out to where you were)
       scopes.pop();
@@ -1765,16 +1807,19 @@ async function enterRoom(nd, direct = false) {
       if (k2 >= 0) history.length = k2;
       try { await load(spaceName, from, false, { room: true, P }); } catch {}
     }
-    ui.status.textContent = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
+    ui.status.textContent = refusal = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
     return false;
   } finally {
-    entering = false;
-    editing.busy(false);
+    // (the same space written again meanwhile: shown now, or, once inside, what Back leads out to)
+    const show = entry === mine ? mine.refreshed : null;
+    if (entry === mine) entry = null;
+    if (!entry) editing.busy(false);
+    show?.();
   }
 }
 // (out of the room you are in, to the space around it, as it was; returns where you were in it when you entered)
 function leaveRoom() {
-  if (entering) return null;
+  if (entry) return null;
   const s = scopes.pop();
   if (!s) return null;
   const k = history.findLastIndex((v) => v.leave);
@@ -1782,23 +1827,28 @@ function leaveRoom() {
   if (k >= 0) history.length = k;
   future.length = 0;
   // (the space you come back to is checked again, as any space is, without what drawing it added: its objects' links
-  //  to each other (_in, _out), which load draws anew. Refused (it was changed meanwhile, past the limits), you stay in
+  //  to each other (_in, _out), which load draws anew, and the whole text of a file opened, fetched again if asked. Refused (it was changed meanwhile, past the limits), you stay in
   //  the room you are in)
-  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") { delete n._in; delete n._out; }
+  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") {
+    delete n._in; delete n._out;
+    const was = excerpts.get(n);
+    // (not one edited since)
+    if (was && n.text === was.full) { delete n._full; if (was.short === undefined) delete n.text; else n.text = was.short; }
+  }
   load(spaceName, s.space, false, { room: true, P: s.P }).catch((e) => { scopes.push(s); fail(e); });
   xr.roomChanged();
   // (frame the folder as it is now, including any update while inside)
   if (v?.home) {
     const h = homeView(positions);
-    return { pos: h.to, target: h.toT, sel: null };
+    return { pos: h.to, target: h.toT, sel: null, home: true };
   }
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
 function leaveTo(k) {
-  if (entering) return;
+  if (entry) return;
   let v = null;
   while (scopes.length > k) v = leaveRoom() ?? v;
-  if (v) flyToView(v.pos, v.target);
+  if (v) flyBack(v);
 }
 function labelOf(s) {
   const r = s.room;
@@ -1879,6 +1929,7 @@ function mountRunner(nd) {
       }
       if (modeChanged) nd.mode = ed.lang = mode.value;
       else nd.code = ed.value;
+      unindexed = true;
       clearOutput(nd);
       math.edited(nd);
     }
@@ -1912,6 +1963,7 @@ function mountRunner(nd) {
     if (!scopes.length && editing.code(i, nd, modeChanged) === false) return false;
     if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
+    unindexed = true;
     layers.cancel(nd, "Earlier output · Run to update");
     if (objects[i]?.userData.plot) setPlot(objects[i], null);
     clearOutput(nd);
@@ -1936,6 +1988,17 @@ function mountRunner(nd) {
 // Running an object's code: its output, figure and 3D plot kept on it, its face drawn again, and the overlay (when it
 // shows this object) following along. The overlay's Run and Run all both come here.
 let runningNode = null, runAbort: AbortController | null = null;
+// Each object's latest run. One that a newer run of the same object replaced (Run, then Run all) leaves the output and
+// the buttons to that one.
+const latestRun = new WeakMap<object, AbortController>();
+const replaced = (nd, abort) => latestRun.get(nd) !== abort;
+// (a math object's own run that goes on while Run all runs another)
+let refining: AbortController | null = null;
+function stopRuns() {
+  runAbort?.abort();
+  refining?.abort();
+  refining = null;
+}
 const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
@@ -1948,11 +2011,18 @@ function runState(nd, text, busy) {
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
-async function runNode(nd) {
+// A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
+async function runNode(nd, all = false) {
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
-  runAbort?.abort();
+  // (a math object its own Run is refining goes on through Run all, which joins it there: its end is the answer
+  //  (compute))
+  if (runningNode !== nd || nd.kind !== "math") {
+    if (!all) stopRuns();
+    else if (runningNode?.kind === "math") refining = runAbort;
+    else runAbort?.abort();
+  }
   runningNode = nd;
   const abort = runAbort = new AbortController();
   if (nd.kind === "math") {
@@ -1961,15 +2031,16 @@ async function runNode(nd) {
     try { return await currentMath.compute(nd); }
     finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
   }
+  latestRun.set(nd, abort);
   current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
-      signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
+      signal: abort.signal, budgetMs: xr.presenting ? undefined : null, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
       update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
-    if (current !== layers) return { ok: false, stopped: true };
+    if (current !== layers || replaced(nd, abort)) return { ok: false, stopped: true };
     if (text !== String(nd.text ?? "") || mode !== language(nd)) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
@@ -1999,6 +2070,7 @@ async function runNode(nd) {
     if (current === layers) keep(nd);
     return { ok: !r.error && !r.stopped, stopped: !!r.stopped };
   } catch (e) {
+    if (replaced(nd, abort)) return { ok: false, stopped: true };
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = `<pre class="out err">${esc("couldn't start Sagebrush's engine: " + (e?.message ?? e))}</pre>`;
     current.cancel(nd, "Failed");
@@ -2013,7 +2085,7 @@ async function runNode(nd) {
 // the button stops it
 let runAll = null;
 ui.runall.onclick = async () => {
-  if (runAll) { runAll.stop = true; runAbort?.abort(); return; }
+  if (runAll) { runAll.stop = true; stopRuns(); return; }
   if (!space) return;
   const todo = space.nodes.filter(runnable);
   if (!todo.length) { ui.status.textContent = "nothing here has code to run"; return; }
@@ -2024,7 +2096,7 @@ ui.runall.onclick = async () => {
     if (runAll.stop) break;
     btn.textContent = `Stop (${i + 1} of ${todo.length})`;
     ui.status.textContent = `running ${i + 1} of ${todo.length}: ${nd.title}`;
-    const r = await runNode(nd);
+    const r = await runNode(nd, true);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
     if ("failed" in r && r.failed) { failed++; break; }
@@ -2605,21 +2677,28 @@ function goToFloor(p) {
 }
 
 // ---------------------------------------------------------------- search: full text, click to fly there
-let docs = [];
+let docs = [], unindexed = true; // (unindexed: a program was edited since)
+// (an object's texts: its own, the whole file's when that was read, a math object's program (its `code`))
+const wholeOf = (n) => { const w = n._full ? null : whole.get(String(n.src ?? "")); return w && w.short === n.text ? w.full : null; };
+const textsOf = (n) => [n.text, wholeOf(n), n.kind === "math" ? n.code : null].filter((t) => t != null).map(String);
 function buildIndex() {
-  docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, n.text, n.output, n.group].join("\n").toLowerCase() }));
+  unindexed = true;
   search();
 }
 function search() {
   const q = ui.q.value.trim().toLowerCase();
   const ul = ui.results;
   if (!q || !space) { ul.innerHTML = ""; return; }
+  if (unindexed) {
+    docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, ...textsOf(n), n.output, n.group].join("\n").toLowerCase() }));
+    unindexed = false;
+  }
   const words = q.split(/\s+/);
   const hits = docs.filter((d) => words.every((w) => d.all.includes(w)))
     .map((d) => ({ ...d, score: words.reduce((s, w) => s + (d.title.includes(w) ? 10 : 0) + (d.all.split(w).length - 1), 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 60);
   ul.innerHTML = hits.map((h) => {
-    const nd = space.nodes[h.i], text = String(nd.text ?? "");
+    const nd = space.nodes[h.i], text = textsOf(nd).find((t) => t.toLowerCase().includes(words[0])) ?? "";
     const k = text.toLowerCase().indexOf(words[0]);
     const snip = k >= 0 ? text.slice(Math.max(0, k - 30), k + 60).replace(/\s+/g, " ") : "";
     return `<li data-i="${h.i}"><b>${esc(nd.title)}</b><span>${esc(snip)}</span></li>`;
@@ -2861,7 +2940,7 @@ function renderChat() {
   part("chatstate").textContent = chat.status;
   chatInput.disabled = chat.state === "offline";
   const log = part("chatlog");
-  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { remote: false, html: false }))).join("");
+  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { texParens: true, remote: false, html: false }))).join("");
   typeset(log);
   log.scrollTop = log.scrollHeight;
   part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {
@@ -2892,35 +2971,34 @@ addEventListener("pagehide", stopAgent);
 
 function embed() {
   root.classList.add("embed");
-  let current = null, opening = null;
+  let current = null;
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
     if (m.sagebrush === "space-file" && Number.isSafeInteger(m.id)) return answered(m);
     if (m.sagebrush !== "space-load" || detached) return;
-    if (editing.dirty) editing.external(() => receive(m));
-    else receive(m);
+    arrive(m);
   });
+  // (never over unsaved edits, also when it has waited for an entry)
+  const arrive = (m) => editing.dirty ? editing.external(() => receive(m)) : receive(m);
   function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
-    // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
-    //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
-    if (again && opening) { opening.refresh = m.space; return; }
-    if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
+    // (written again while an object of it is entered, as a folder is once its files are read: it waits until you are in,
+    //  or refused, so the entry goes on. Only the latest is kept, and another space takes its place at once)
+    if (again && entry) { entry.refreshed = () => arrive(m); return; }
+    if (!again) entry = null;
+    if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
-      if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
+      // (the file's selection, unless the person has selected an object meanwhile: theirs is the later)
+      if (!again && typeof m.selected === "string") setTimeout(() => { if (selected === null) window.space3d.select(m.selected); }, 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
       if (!again && typeof m.enter === "string") {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
-        const pending = opening = { refresh: null };
         await enterRoom(nd, true);
-        if (opening !== pending) return;
-        opening = null;
-        if (pending.refresh) await load(name, pending.refresh, true);
       }
     }).catch(fail);
   }
@@ -2958,7 +3036,7 @@ async function start() {
   // (#sel=ID: that object selected, as an agent or a link left it)
   const wantSel = /#sel=([^&]+)/.exec(location.hash)?.[1];
   await open(own ?? want, !!own);
-  if (wantSel) setTimeout(() => window.space3d.select(decodeURIComponent(wantSel)), 300);
+  if (wantSel) setTimeout(() => { if (selected === null) window.space3d.select(decodeURIComponent(wantSel)); }, 300);
 }
 function fail(e) { ui.status.textContent = "couldn't load: " + (e?.message ?? e); }
 start().catch(fail);
@@ -3149,7 +3227,7 @@ window.space3d = {
   back, forward, frame: () => frame(positions, true), flyTo,
   // (rooms: enter the object with this id; leave the room you are in; where you are)
   enter(id) { const nd = space?.nodes.find((n) => n.id === id); return nd ? enterRoom(nd) : Promise.resolve(false); },
-  leave() { const v = leaveRoom(); if (v) flyToView(v.pos, v.target); return !!v; },
+  leave() { const v = leaveRoom(); if (v) flyBack(v); return !!v; },
   get room() { return scopes.length ? roomPath() : null; },
   get floorY() { return floorY; },
   groundAt: (x, z) => groundAt(x, z),

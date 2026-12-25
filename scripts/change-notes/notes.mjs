@@ -27,7 +27,7 @@ const BANNED = [
   [/\bcarr(?:y|ies|ied)\b(?=\s+(?:from|at|check|over from|for the (?:review|head)))|\bcarry[- ]check\b/i, "a review carry"],
   [/\b(?:size|sec|security|tests|correctness|review|merge|coordinator)\s+lanes?\b|\blanes?\s+(?:check|verdict|review|passed|cleared)\b/i, "a review lane"],
   [/\b(?:SEC|TESTS|HOLD|CLEAR)\b/, "review verdicts"],
-  [/\b(?:Q4L|K9T)(?:-[A-Z0-9]+)?\b/i, "a customer's code name"],
+  [/\b(?:Q[\s._*`~/()-]{0,4}4[\s._*`~/()-]{0,4}L|K[\s._*`~/()-]{0,4}9[\s._*`~/()-]{0,4}T)(?:-[A-Z0-9]+)?\b/i, "a customer's code name"],
   [/\bthis PR\b|\bpull requests?\b|\bPRs?\b/i, "talk of pull requests"],
   [/\bGH-\d+\b|\b(?:issues?|pull|commits?) #?\d{3,}\b/i, "a pull request's or an issue's number"],
   [/\b[0-9a-f]{40}\b|\bcommit [0-9a-f]{7,}\b/i, "a commit"],
@@ -72,10 +72,11 @@ const bare = (text) => plain(plain(text).replace(/<\/?[a-z][^<>]{0,200}>/gi, "")
 const fold = (text) => plain(text).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const letters = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, "");
 const words = (text) => ` ${fold(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
-// (a name whole, never inside a longer word: its words joined, or whatever stands between them; and with four letters or
-// more, a space, a dot or an emphasis mark between any two, so that a name listed as one word is found written as two)
+// (a name whole, never inside a longer word: its words joined, or whatever stands between them, and so where a letter
+// meets a digit, however short the name; and with four letters or more, a space, a dot or an emphasis mark between any
+// two, so that a name listed as one word is found written as two)
 function spelled(name) {
-  const ws = words(name).trim().split(" "), count = ws.join("").length;
+  const ws = words(name).trim().split(/ |(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u), count = ws.join("").length;
   if (count < 2) return null;
   return new RegExp(`(?<![\\p{L}\\p{N}])${ws.map((w) => (count >= 4 ? [...w].join("[ .*_`~-]{0,4}") : w)).join("[^\\p{L}\\p{N}]{0,8}")}(?![\\p{L}\\p{N}])`, "u");
 }

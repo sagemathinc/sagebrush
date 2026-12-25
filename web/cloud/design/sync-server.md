@@ -22,7 +22,9 @@
 | Oct 19 | cdbf420d (rebased: 5c247c5b) | `Op` gains `ref`, `fid`, `base`, and `sha256` and `size` for a data file's create or write. The device's versions stay local. `forget` and `dropVersions` are accepted from a person's session only. (§3) |
 | Oct 19 | d817bede (rebased: cf06bf48) | First draft. |
 
-This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in web/cloud/design/agent-endpoint.md. The client is the board agent's, written against the protocol in §5, which we agree on together.
+This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The client is the board agent's, written against the protocol in §5, which we agree on together.
+
+**Agents' access through the site is gone:** its grants, `/api/agent/`, the access log and the index the server could read. What this document still says of grants (§4.5, §5.4) isn't in use. The tables it filled stay in the accounts that have them until their synced data is deleted; the log's rows still go after 7 days.
 
 **What it reuses from sharing** (web/cloud/design/sharing.md, web/share/server.ts):
 - the sign-in and session: CoCalc OAuth with PKCE, and a `__Host-` cookie stored only as its SHA-256;
@@ -43,7 +45,7 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
 | Part | Name | Holds |
 |---|---|---|
 | **Worker** (the site's, web/cloud/site) | — | The HTTP routes and the socket upgrades. It authenticates the session, then calls exactly one object, naming the account it authenticated. It keeps no state. |
-| **Account object** (`SyncAccount`, SQLite) | `idFromName("acct:" + account_hash)` | The workspace index and its operation log, the devices and their cursors, the blob holdings, the documents the account owns, data files' versions, limits, usage, grants and the access log (web/cloud/design/agent-endpoint.md), and the R2 outbox |
+| **Account object** (`SyncAccount`, SQLite) | `idFromName("acct:" + account_hash)` | The workspace index and its operation log, the devices and their cursors, the blob holdings, the documents the account owns, data files' versions, limits, usage, and the R2 outbox |
 | **Document object** (`SyncDoc`, SQLite) | `idFromName("doc:" + owner_hash + ":" + doc_id)` | One notebook's, board's or chat's patch log (as batches), its snapshots, its access list, and its R2 outbox |
 | **R2** (`sagebrush-share`, the same bucket) | `s/<account hash, 32 hex>/<random>` | Blob bytes, snapshots, archived patch segments, and daily exports |
 | **D1** (`sagebrush-share`, the same database) | — | Only what sharing already has: accounts, sessions, tombstones, purges. The sync service adds one table, `sync_accounts` (§9), written when sync is turned on and when it is purged, never on an edit. |
@@ -68,8 +70,7 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
 **Before any object, at the Worker (LIMIT-D817-1):**
 - **Nothing unauthenticated reaches an object.**
   - A sync request is authenticated by its session cookie and D1, which gives the account.
-  - An agent's request is authenticated by its token's tag (web/cloud/design/agent-endpoint.md §2): an HMAC the server made, checked at the Worker before the token's account hash is used to name anything.
-  - A request that fails either check gets 401 from the Worker, without touching any object.
+  - A request that fails that check gets 401 from the Worker, without touching any object.
 - **Three ingress limits on `/api/sync/`,** Cloudflare's rate-limiting bindings, in this order. Over any of them the answer is 429 with its own `limit` name and `retry_after` 60000 (the limit's minute).
   1. **Raw ingress per IP first** (`SYNC_INGRESS_IP`, `ingress_per_ip`, 1,000,000 a minute where deployed): every request, before anything reads a session, whatever the request claims. It is meant to leave room for ordinary classroom traffic behind one address.
   2. **Failures per IP** (`SYNC_PREAUTH`, `failed_sync_per_ip`, 60 a minute): only a request refused before it is known whose it is counts here: cross-site (403, even with a valid cookie), and no session or one that isn't valid (401). Past it, those get 429. A valid same-site session skips this limit; it still counts against the raw ingress.
@@ -77,7 +78,6 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
   - A session cookie not of the shape the site makes (43 base64url characters) is no session, before any hash or D1 read.
   - **A known limit:** a well-formed but unknown session cookie costs one session lookup (a D1 primary-key read). Failures are charged after that lookup, so the failure limit doesn't bound it; the raw per-IP cap does. Load from many addresses at once is for an edge rate rule on `/api/sync/` (a follow-up), not for a per-IP limit.
   - **The bindings are part of the flag** (LIMIT-321-1): with the objects bound but any of the three missing, sync is off (404), and nothing is read.
-  - `/api/agent/` keeps its own limits: `SYNC_PREAUTH` per IP on every request, and its failures on `SYNC_AGENT_FAIL` (web/cloud/design/agent-endpoint.md).
 - **An object never creates or writes storage for a request it refuses.** A refused request reads at most the rows it needs to refuse, and an account object that doesn't exist yet is created only by "turn on sync" from a session.
 
 **Sessions:**
@@ -101,6 +101,7 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
   - the account object then counts the socket against the account's and the session's limits (§8, LIMIT-D817-4).
     - **The counts are leases,** in `doc_sockets(doc, session_hash, socket_id, expires)`, each 15 minutes long. The document object renews a socket's lease at its 10-minute recheck while the socket is in use, and releases it on close.
     - A lease that isn't renewed (a lost close report, or an evicted object) expires by itself. So capacity is never stranded for more than 15 minutes, and the counts are always the live leases, never a counter that can drift.
+    - A socket that was only quiet for longer than its lease, its session live, is closed at its next message with 4411 (session check due): its client asks for a new ticket and connects again. A revoked session's is closed with `revoked` and 4401.
 
 **A document socket's batches are decided by the account object** (LIMIT-6D6-1, CORR-6D6-2, CORR-6D6-3):
 - the document object hands each one to the account object, which checks the session isn't revoked, applies the account's rates, pins its blobs, has the document decide it, and records the head itself;
@@ -148,7 +149,6 @@ tickets(nonce PRIMARY KEY, session_hash, owner, doc, expires)        used once (
 ticket_docs(session_hash, doc, expires)             where a revoke must fence the session (§2)
 revoked_sessions(session_hash PRIMARY KEY, expires)
 doc_sockets(doc, session_hash, socket_id, expires) leases, counted against §8's limits (§2)
-grants(...), access_log(...)                         (web/cloud/design/agent-endpoint.md)
 ```
 
 **The operation log is the index's history** (§7.2).
@@ -166,7 +166,7 @@ grants(...), access_log(...)                         (web/cloud/design/agent-end
 - The server gives each op it accepts a `seq` of its own. **The server's order is the order of the log:** every device applies the ops in `seq` order, so all of them reach the same index.
 - **One reducer.** The conflict rules of §7.2 (the later rename wins; an edit after a delete brings the file back out of Trash; a second new file at a path becomes `name (2)`) are one pure function, `reduce(entries, op) -> entries'`. It lives in `web/workspace/sync-reduce.ts` and is used by the client and by the server, with one test suite, so they can't disagree.
 - `t` is the device's clock, shown to the person, and never used for order.
-- The server keeps `entries`, the result, because it needs paths: for quota, for an agent's scope (web/cloud/design/agent-endpoint.md), and to answer `list` while every device is closed. §10 says what this means for end-to-end encryption.
+- The server keeps the log, not `entries`, the result.
 - **Checked when applied:** the path (`normPath`'s rules, with the same tests as the client), the kind, the size, and that a referenced blob is held (`refs` + 1 in the same transaction) or a document is the account's. An op that fails a check is refused with its code, and is never in the log. The ops after it still apply, each as the reducer would apply it if the refused op had never been sent (a rename of a path that isn't there changes nothing). The client then takes the server's log as the truth, and rebuilds its index from it.
 
 **Data files' versions (§2.5): the device's own versions stay on the device** in phase 1 (the board agent): they aren't uploaded. **The server keeps versions of its own:**
@@ -176,7 +176,7 @@ grants(...), access_log(...)                         (web/cloud/design/agent-end
 - The client's retention rules apply, in the reducer: the latest 20, none older than 30 days, and all together at most `sync.version_bytes`. Versions count against the quota.
 - If storage is too full to keep the previous version, the `write` is refused with `storage_full`, as on the client (§13).
 - Trash's bytes sync, as the blob of the entry in Trash.
-- `dropVersions` from a person's session drops the server's versions too. A grant can't send it (web/cloud/design/agent-endpoint.md).
+- `dropVersions` from a person's session drops the server's versions too.
 
 **A blob's references:** an entry, a version, and a pin (a patch's blob or a snapshot: §4.3). When a holding reaches `refs = 0`, it goes into the outbox in the same transaction. A holding with no reference at all, a day after its upload, is unused and goes into the outbox too. The account object's alarm empties the outbox: it deletes the R2 object, and only then the row.
 
@@ -246,7 +246,7 @@ A batch is a list of envelopes and a body:
 - A batch may carry `expect_head: {epoch, seq}`.
 - In the transaction that would store it, the document object checks that its head is exactly that. If it isn't, the batch is refused with `conflict` and the current head.
 - **A lost acknowledgement is told apart from a stale base:** a batch whose patches are all resends of accepted ones (§4.2) is acknowledged with their original `seq`, whatever the head is now. Only a batch with new patches is checked against `expect_head`.
-- Devices don't send `expect_head`: their concurrent edits merge, as patchflow's do. The agent endpoint's `write` always sends it (web/cloud/design/agent-endpoint.md §4).
+- Devices don't send `expect_head`: their concurrent edits merge, as patchflow's do.
 
 ### 4.5 Grant writes: admission and fence (CORR-D81-5)
 
@@ -343,7 +343,7 @@ Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case w
   - It is opened only while another device or person also has the document open. The account object says when: it sends `watching`.
   - Batches then go to it at once, not every 30 seconds, and presence rides on it without being stored (§7.9).
 - **HTTP, for when a socket isn't open:** `POST /api/sync/v1/batch`, with the same body as a socket's `batch`.
-  - This is for a page being hidden or closed (`fetch(…, {keepalive: true})`), and for an agent (web/cloud/design/agent-endpoint.md).
+  - This is for a page being hidden or closed (`fetch(…, {keepalive: true})`).
   - A keepalive request's body is at most 64 KiB, so the page sends what fits, and the rest goes when it opens again.
 
 ### 5.2 The account socket's messages
@@ -351,7 +351,7 @@ Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case w
 Client to server:
 
 ```
-{t: "hello", v: 1, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?}   docs: at most 1,000
+{t: "hello", v: 3, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?, marks?: [{seq, digest}]}   docs: at most 1,000; marks: 40
 {t: "ops", req, ops: [{dseq, t, by, op, path, to?, kind, ref?, fid?, sha256?, size?, base?}]}
 {t: "pull_index", req, after: seq}
 {t: "doc_claim", req, owner?, doc, epoch, client}                          r9 §5.8: before any batch of the client
@@ -366,7 +366,7 @@ Client to server:
 Server to client:
 
 ```
-{t: "welcome", v: 1, state, limits, used_bytes, index_head, next_dseq, server_time}
+{t: "welcome", v: 3, state, limits, used_bytes, index_head, next_dseq, server_time, common?, place?}
 {t: "ack", req, ops?: [{dseq, seq} | {dseq, code}], batch?: {seq, new, resent, head},
         claim?: {client, fgen, next_cseq}, fence?: {clients: [{client, fgen, next_cseq} | {client, absent: true}]}}
 {t: "index", req?, ops: [... with seq], more}        at most 1,000 ops and 1 MiB; then pull_index
@@ -381,6 +381,14 @@ Server to client:
 ```
 
 - **The client's binding** (CORR-PR58-1): `hello`'s `account` (the account's hash) and `generation` name the namespace whose outbox the client sends. If either isn't this account object's, hello is refused (`forbidden`, reason `account`; `conflict`, reason `generation`) and nothing is sent on the socket. A socket whose session switched to another account between the page's discovery and the upgrade is refused this way. Blob requests carry the same binding as headers (§5.4). **Both are optional in v1: absent means unbound** (accepted, as before the binding). The step-3 client always sends both. A later version can make them mandatory once no unbound client remains.
+- **The marks: has the server gone back to older data?** A restore from a backup, or a machine's snapshot, leaves a log that is shorter, or that has given the same seqs to other ops. A client can't see that from `index_head` alone.
+  - `hello` may carry `marks`: up to 40 places of the log that the device has read, `{seq, digest}`, the newest first. The digest covers the log from its first entry up to that one, each entry's taking in the one before (web/sync-protocol/marks.ts). `welcome` then has `common`: the seq of the newest one this log has with the same digest, or 0.
+  - `common` is the device's place: this is the log it read. Anything less: it isn't, however the server went back, also when the log is longer again, and also when a device sent a change again and it got its old seq.
+  - `place` in `welcome` is the digest at `index_after`: a device with a place and no marks yet (`marks: []`) starts from it, and computes the later ones from the pages.
+  - The digest covers every field of an entry but a sealed op's envelope, which its signature covers.
+  - The account's object keeps the digest after every 64 entries (`log_digests`), computed when a hello with marks first needs it, so appending costs nothing. One hello adds at most 16,384 entries to it; until the log is caught up, `welcome` has no `common` and no `place`, and nothing follows from that.
+  - All of these fields are optional. A client that sends no marks sees no change. A server from before them refuses a hello that has them, as any unknown field; so `GET /api/sync/v1/status` says `marks`, how many it takes, and a client sends them only then.
+  - The marks say nothing on why. For an encrypted account `common` is only a claim, as everything the server says.
 - **`index_changed`** (plan-sync-index-changed r1): after an `ops` message that added to the index log, the account's other sockets past `hello` are told the log's head, so a device sees another's changes without waiting for its next pull.
   - It carries no ops: a client that wants them pulls (`pull_index`) through its own pacing. It is advisory: a lost notice costs nothing, since the next notice, any pull or the next `hello` carries the log.
   - Each socket's known head is kept in the object's memory: set by its `welcome` and its own accepted ops, and by each notice sent to it. A socket is told only a head it doesn't know (so of two devices committing in one window, each is told the other's), and one with no entry (after a hibernation) is told.
@@ -460,7 +468,7 @@ A client's `blobs/check` and `PUT` carry `x-sync-account` (the account's hash) a
 4. **A reservation that expires** (its upload died) is reaped by the alarm: the row goes, and its key goes to the outbox unless a holding uses it. An R2 write that lands after that is found by the daily inventory (§9).
 
 **Reading, and what it costs** (LIMIT-D817-3). Uploaded bytes are never served from sagebrush.space (sharing.md, "Serving"). A read is a signed URL on the user-content Worker, and **what is metered is the bytes authorized, at the moment a URL is issued**:
-- **Issuing a URL debits the blob's whole size from a daily read budget** in SQLite: the account's (for the person's devices, `sync.read_bytes_per_day`), or the grant's (web/cloud/design/agent-endpoint.md §7). If it doesn't fit, it is refused with `rate`.
+- **Issuing a URL debits the blob's whole size from a daily read budget** in SQLite: the account's (for the person's devices, `sync.read_bytes_per_day`), or the grant's. If it doesn't fit, it is refused with `rate`.
 - **A device's URL** (HMAC, key `SYNC_URL_KEY`) is good for 5 minutes and for ranges, so code that reads part of a large file downloads only that part. Fetching it again within those 5 minutes is deliberately outside the budget. The files Worker bounds it by IP (rate-limiting binding, 600 requests a minute) and by the URL's expiry.
 - **A grant's URL is used once:**
   - it carries a random nonce, which the files Worker redeems from the account object (one call) before serving;
@@ -707,7 +715,6 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
 | `/api/sync/` raw ingress (§2) | 1,000,000 requests a minute per IP, every request, before anything else | 429 `ingress_per_ip`, at the Worker |
 | `/api/sync/` failures (§2) | 60 a minute per IP: requests refused before they authenticate (cross-site, no valid session) | 429 `failed_sync_per_ip`, at the Worker |
 | `/api/sync/` ingress per account (§2) | 3,000 requests a minute per account, every authenticated request | 429 `account_ingress_per_minute`, at the Worker |
-| `/api/agent/` (§2, web/cloud/design/agent-endpoint.md) | 60 a minute per IP (`SYNC_PREAUTH`), every request; failed authentication on `SYNC_AGENT_FAIL` | 429 `too many requests` with `retry_after` (the IP limit); 429 `rate`, `failed_auth_per_ip` (failures) |
 | Account sockets | 20 per account (the oldest is closed) | close 4408 |
 | Document sockets | 50 per document; 64 per account; 16 per session (§2) | `busy` |
 | Tickets unredeemed | 32 per session | `busy` |
@@ -755,13 +762,10 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
   - it never parses them, and nothing in this design needs it to;
   - blob names come from one client function (§1).
 - **Not opaque now: the index.**
-  - Paths, kinds and sizes are visible to the server, because the server needs them for quota, for an agent's scope, and to answer an agent while every device is closed.
+  - Paths, kinds and sizes are visible to the server, because the server needs them for quota.
   - Under (b), the index would be encrypted too. The cost:
-    - quota would count bytes only;
-    - an agent's scope would be checked only in the page;
-    - the agent endpoint (web/cloud/design/agent-endpoint.md) would work only with a key the person gives that agent, or through an open page.
+    - quota would count bytes only.
   - That is the real trade-off of (b), and it isn't hidden by this design.
-- **The agent endpoint's document verbs do parse documents** (web/cloud/design/agent-endpoint.md §4). They do so in their own module, never in the objects above. Under (b), they would need that key.
 
 ## 11. The flag, and what is deployed
 
@@ -848,15 +852,12 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
 
 ## 13. Answers to design/workspace-files.md §8.9
 
-Those about grants and agents are answered in full in web/cloud/design/agent-endpoint.md §9. Here is what this server's side gives each one:
+Those about grants and a remote agent's tokens went with agents' access through the site. The rest:
 
-1. **Tokens:** sessions are sharing's. Agent tokens are web/cloud/design/agent-endpoint.md §2. The server stores only hashes of both.
-2. **An in-page agent** uses the page's own session. The server can't tell it from the person, and web/cloud/design/agent-endpoint.md §9 says why that is acceptable.
-3. **"May run code":** the server has no compute, so no code ever runs here. A remote agent's run is relayed to an open page (web/cloud/design/agent-endpoint.md §6). **Retention:** a write that would replace a data file whose previous version can't be kept is refused (`storage_full`), on the server as on the client (§2.5). So filling the quota on purpose can't make the server drop old bytes.
-4. **Rates and sizes:** §8 for sync. An agent has its own, smaller limits (web/cloud/design/agent-endpoint.md §7). An over-limit agent sees 429, with `retry_after` and which limit it hit.
-5. **The access log** is in the account object (web/cloud/design/agent-endpoint.md §8). It is deleted with the account's data.
-6. **The Inbox** is web/cloud/design/agent-endpoint.md §9.6. On this server, an Inbox item is an entry under `/Inbox/` with a flag that keeps it read-only until a person accepts it.
-7. **A collaborator's grant** never reaches the owner's files: a grant is checked against what its *granting* account may do, by the same access list (web/cloud/design/agent-endpoint.md §9.7).
+1. **Tokens:** sessions are sharing's. The server stores only their hashes.
+2. **An in-page agent** uses the page's own session. The server can't tell it from the person.
+3. **"May run code":** the server has no compute, so no code ever runs here. **Retention:** a write that would replace a data file whose previous version can't be kept is refused (`storage_full`), on the server as on the client (§2.5). So filling the quota on purpose can't make the server drop old bytes.
+4. **Rates and sizes:** §8.
 
 ## 14. Open questions
 

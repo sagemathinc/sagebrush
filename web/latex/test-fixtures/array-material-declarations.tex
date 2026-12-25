@@ -1,0 +1,13 @@
+% Original pdfLaTeX witnesses for common array declarations, #15088.
+\documentclass{article}
+\usepackage{array,colortbl,calc}
+\pagestyle{empty}
+\begin{document}
+\begin{tabular}{>{\centering\arraybackslash}p{3cm}l}CENTER&PLAIN\\NEXT&OTHER\end{tabular}\par
+\begin{tabular}{>{\centering}m{2cm}>{\raggedleft}l>{\raggedright\arraybackslash}p{2cm}}MID&RIGHT&LEFT\end{tabular}\par
+\begin{tabular}{>{\centering\raggedleft\arraybackslash}p{3cm}}LASTRIGHT\end{tabular}\par
+\begin{tabular}{ll}\multicolumn{2}{>{\raggedleft\arraybackslash}p{3cm}}{SPAN}\end{tabular}\par
+\begin{tabular}{>{\columncolor{red}}c>{\columncolor[gray]{0.9}}l}RED&GRAY\\NEXT&ROW\end{tabular}\par
+\begin{tabular}{l!{\vrule width 1pt}l!{\color{red}\vrule}l}A&B&C\end{tabular}\par
+\begin{tabular}{>{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}}PANDOC\end{tabular}
+\end{document}

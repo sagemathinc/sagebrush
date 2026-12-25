@@ -412,7 +412,8 @@ const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images 
 // 20. jsonBytes: JSON.stringify's UTF-8 bytes exactly, without writing them; stopped at its cap and its depth.  sameJson.
 {
   let seed = 7;
-  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const chars = ["a", "\"", "\\", "\n", "\t", "\u0001", "\u001f", "é", "€", "😀", "\ud800", "\udc00", "\u2028", " "];
   const val = (d) => {
     const k = rnd(d > 3 ? 4 : 8);

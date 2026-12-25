@@ -1,0 +1,22 @@
+// undefined elements: loops pass over them, a sequence ends at its last defined one (#2924, #3031, #3439)
+S:=[]; S[2]:=1; T := Remove(S,2); #T; T;
+S:=[]; S[2]:=1; T := Exclude(S,1); #T; T;
+S:=[1]; S[4]:=5; T := Remove(S,4); #T; T;
+S:=[1]; S[4]:=5; Remove(~S,4); #S; S;
+S:=[1]; S[4]:=5; Exclude(~S,5); #S; S;
+S:=[1]; S[4]:=5; T := Remove(S,2); #T; T := Remove(T,3); #T; T;
+S:=[]; S[2]:=1; [x : x in S];
+S:=[1]; S[4]:=5; for x in S do x; end for;
+S:=[1]; S[4]:=5; {x : x in S};
+S:=[1]; S[4]:=5; [x+y : x, y in S];
+S:=[1]; S[4]:=5; exists(t){x : x in S | x gt 2}; t;
+S:=[1]; S[4]:=5; forall{x : x in S | x gt 0};
+S:=[1]; S[4]:=5; Seqset(S); Set(S);
+S:=[1]; S[4]:=5; {* x : x in S *};
+S:=[1]; S[4]:=5; Eltseq(S); SequenceToSet(S);
+S:=[1]; S[4]:=5; &join[{1}];  &+[x : x in S];
+S:=[1]; S[4]:=5; T:=[* 1 *]; [* x : x in S *];
+S:=[1]; S[4]:=5; rep{x : x in S | x gt 1};
+S:=[]; S[2]:=1; &and[x eq 1 : x in S]; #{x : x in S}; S eq [1]; S eq S;
+S:=[[1]]; S[3]:=[2]; [#x : x in S]; [x : x in S];
+S:=[]; S[2]:=1; forall(t){x : x in S | x eq 1}; exists{x : x in S | x eq 1};

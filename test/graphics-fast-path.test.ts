@@ -12,8 +12,10 @@ test("figures of many points: the SVG as before the fast paths (length and SHA-2
 import hashlib
 import matplotlib.pyplot as plt
 import numpy as np
+from _graphics import unshift_text
 def h(fig):
-    s = fig._sagebrush_svg_()
+    # (its texts' dy as the dominant-baseline it stands for, as the pinned renderer wrote it)
+    s = unshift_text(fig._sagebrush_svg_())
     print(len(s), hashlib.sha256(s.encode()).hexdigest()[:16])
     plt.close("all")
 i = np.arange(3000)

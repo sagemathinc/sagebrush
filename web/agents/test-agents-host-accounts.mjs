@@ -1,0 +1,300 @@
+// ci: web-hosts.1 order=64 runner=bun chrome
+// The Sign-ins part of a host's own page (page/host-accounts.ts), in headless Chromium against the assembled host: the
+// list; the menu of each; signing out, removing and adding, what's said when the host refuses; its place kept as the
+// list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The
+// host's answers about sign-ins are given here (`acc`), as host/test/test-accounts.mjs tests what the host does.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-accounts.mjs
+import "../own-home.mjs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostacc-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+// (the host: its home a temp folder, removed at the end unless KEEP=1; its own folder inside that home)
+const home = mkdtempSync(join(tmpdir(), "sb-agents-htacc-"));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+// (the host's calls: `at` one of them: held, or refused, before the host sees it)
+const at = {};
+const call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
+const H = startHost({ ...hostOpts, port: 0 });
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [], onPaused = null;
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused") void onPaused(m.params);
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  // (the terminal's part of the page, which fills hooks.hostSignIn: stood in for as the page's script is read, by
+  //  window.__sbHostSignIn once this test sets it. What the page's own sets there is let go)
+  let filled = 0;
+  onPaused = async (p) => {
+    const got = await send("Fetch.getResponseBody", { requestId: p.requestId }), js = got?.body === undefined ? "" : got.base64Encoded ? Buffer.from(got.body, "base64").toString() : got.body;
+    if (!/hostSignIn: ?null/.test(js)) { await send("Fetch.continueRequest", { requestId: p.requestId }); return; }
+    filled++;
+    const headers = p.responseHeaders.filter((h) => !/^content-(length|encoding)$/i.test(h.name));
+    await send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: p.responseStatusCode, responseHeaders: headers, body: Buffer.from(js.replace(/hostSignIn: ?null/, "get hostSignIn(){return window.__sbHostSignIn??null},set hostSignIn(f){}")).toString("base64") });
+  };
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*.js*", requestStage: "Response" }] });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const go = async (url) => {
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(300);
+  };
+
+  const ID = H.transport.keys.id;
+  const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
+  const who = text("#who");
+  const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
+
+
+  const gone = async () => { await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-host-device-v1"); q.onsuccess = q.onerror = q.onblocked = () => r(true); }))`); };
+  const pairUp = async () => { await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await click("dialog[open] .sb-yes"); await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000); };
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await gone();
+  exceptions = [];
+  const page = "dialog.host-page-dlg[open]", list = text(`${page} .si`);
+  // (the host's own window, and its sign-ins in it)
+  const open = async () => { await click(`#threads .thost[data-key="host:${ID}"] .thost-name`); await ev(`([...document.querySelectorAll("${page} .hp-in button")].find((b) => b.textContent === "Manage…").click(), true)`); };
+  const close = () => ev(`(document.querySelector("${page}").close(), true)`);
+  const rows = () => ev(`[...document.querySelectorAll("${page} .si-row")].map((r) => r.innerText.replace(/\\s*\\n\\s*/g, " | ").trim())`);
+  const items = () => ev(`[...document.querySelectorAll("${page} .tmenu button")].map((b) => b.textContent)`);
+  const menuOf = async (key) => { await click(`${page} .si-more[data-key="${key}"]`); await until(`!!document.querySelector("${page} .tmenu")`, 3000); };
+  const choose = (label) => ev(`([...document.querySelectorAll("${page} .tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`);
+  const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, ArrowDown: 40, Enter: 13 }[k], ...(k === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); await sleep(80); };
+  const notes = `[...document.querySelectorAll("${page} .si-note")].map((x) => x.textContent).join("|")`;
+  // (said where it can be seen: the text is the topmost thing at its own place in the window)
+  const seenNote = () => ev(`(() => { const p = [...document.querySelectorAll("${page} .si-note")].find((x) => x.textContent), r = p?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + 5, r.top + r.height / 2) === p; })()`);
+
+  // ---- the host's sign-ins, as this test has them
+  const own = (who) => ({ id: "default", signedIn: true, who, removable: false, inUse: false });
+  let acc = { claude: [own("person@example.com, max")], codex: [own("ChatGPT")] }, extra = {};
+  const asked = [];
+  const answer = () => { for (const l of Object.values(acc)) for (const s of l) s.key ??= s.id; return ({ result: { agents: [{ agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: acc.claude, ...extra }, { agent: "codex", name: "Codex", installed: true, managed: true, accounts: acc.codex }] } }); };
+  // (as the host has it: signing out and removing name the sign-in's key. One given none here has its id as the key)
+  const keyed = (p) => typeof p.key === "string" && (acc[p.agent].find((x) => x.id === p.id)?.key ?? p.id) === p.key, noKey = { error: { code: -32602, message: "key: a string" } };
+  at["accounts.list"] = () => { asked.push(["list"]); return answer(); };
+  at["accounts.add"] = (p) => { asked.push(["add", p]); acc.claude.push({ id: p.name, signedIn: false, removable: true, inUse: false }); H.transport.notify("accounts.changed", {}); return { result: { id: p.name } }; };
+  at["accounts.signout"] = (p) => { asked.push(["signout", p]); if (!keyed(p)) return noKey; const s = acc[p.agent].find((x) => x.id === p.id); s.signedIn = false; delete s.who; return { result: { signedOut: true } }; };
+  at["accounts.remove"] = (p) => { asked.push(["remove", p]); if (!keyed(p)) return noKey; acc[p.agent] = acc[p.agent].filter((x) => x.id !== p.id); return { result: { removed: true } }; };
+  const changes = () => asked.filter((x) => x[0] !== "list");
+
+  await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await pairUp();
+  ok("HA-hook", filled > 0, "(the terminal's place in the page's script is found)");
+  await open();
+  ok("HA-list", await seen(`/ChatGPT/.test(${list})`) && (await rows()).join(" / ") === "Claude Code | the computer's own · person@example.com, max | ⋯ / Codex | the computer's own · ChatGPT | ⋯", "a host's page lists its sign-ins, and who as", await rows());
+
+  // ---- the menu
+  await menuOf("claude/default");
+  ok("HA-own-menu", (await items()).join() === "Sign out…", "the computer's own can be signed out, not removed", await items());
+  ok("HA-menu-focus", await ev(`document.activeElement.textContent === "Sign out…"`), "the menu has the keyboard");
+  await key("Escape");
+  ok("HA-escape", await ev(`!document.querySelector(".tmenu") && !!document.querySelector("${page}") && document.activeElement.dataset.key === "claude/default"`), "Escape closes the menu, back on its button, the host's page still open", await ev(`document.activeElement.outerHTML.slice(0, 200)`));
+
+  // ---- one added; this page has no terminal of the host's
+  await ev(`(document.querySelector("${page} .si-new").focus(), document.querySelector("${page} .si-new").click(), true)`);
+  ok("HA-add-focus", await ev(`document.activeElement.dataset.key === "add-name"`), "Add a sign-in: the name is ready to be typed");
+  await send("Input.insertText", { text: "wo" });
+  acc.codex[0].inUse = true; H.transport.notify("accounts.changed", {});
+  ok("HA-typing", await seen(`/in use now/.test(${list})`, 5000) && await ev(`document.activeElement.dataset.key === "add-name" && document.activeElement.value === "wo"`), "something changed meanwhile: the list is drawn again, what's being typed stays", await ev(list));
+  await send("Input.insertText", { text: "rk" });
+  await key("Enter");
+  ok("HA-added", await seen(`/work · not signed in/.test(${list}) && !document.querySelector("${page} .si-add")`, 5000) && JSON.stringify(changes()) === '[["add",{"agent":"claude","name":"work"}]]', "Enter adds it: listed, not signed in yet", [await rows(), changes()]);
+  ok("HA-no-term", await seen(`/needs a terminal on lab box/.test(${notes})`, 3000), "with no terminal in this page yet, it says that signing in needs one", await ev(notes));
+  for (const [w, h] of [[1024, 600], [390, 700]]) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ev(`(document.querySelector("${page} .si-note").scrollIntoView({ block: "nearest" }), true)`); ok(`HA-no-term-${w}`, await seenNote(), `…where it can be seen, in a window of ${w} by ${h}`); }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // ---- signing in, with the terminal's part there
+  await ev(`(window.__sbHostSignIn = (h, w, done) => { window.__si = { host: h.name, ...w }; window.__siDone = done; }, true)`);
+  await menuOf("claude/work");
+  ok("HA-new-menu", (await items()).join() === "Sign in…,Remove…", "one not signed in: sign in, or remove", await items());
+  await choose("Sign in…");
+  ok("HA-signin", JSON.stringify(await ev(`window.__si ?? null`)) === '{"host":"lab box","agent":"claude","id":"work"}', "Sign in…: the terminal is asked for by the sign-in's agent and id, nothing else", await ev(`window.__si ?? null`));
+  Object.assign(acc.claude[1], { signedIn: true, who: "lab@example.com, team" });
+  await ev(`(window.__siDone(), true)`);
+  ok("HA-signed-in", await seen(`/work · lab@example\\.com, team/.test(${list})`, 5000), "its terminal closed: shown signed in", await rows());
+
+  // ---- refused, signed out, removed
+  const real = at["accounts.signout"];
+  at["accounts.signout"] = () => ({ error: { code: -32003, message: '"work" is in use: a chat is working on it now' } });
+  await menuOf("claude/work"); await choose("Sign out…");
+  ok("HA-refused", await seen(`/Not signed out: "work" is in use/.test(${notes})`, 5000) && /work · lab@/.test(await ev(list)), "the host refuses: said in its words, the list as it is", await ev(notes));
+  ok("HA-refused-seen", await seenNote(), "…on top of the host's page, not behind it");
+  at["accounts.signout"] = real;
+  await until(`!document.querySelector("${page} .si.busy")`, 5000);
+  await menuOf("claude/work"); await choose("Sign out…");
+  ok("HA-signout", await seen(`/work · not signed in/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["signout",{"agent":"claude","id":"work","key":"work"}]', "signed out", [await rows(), changes().at(-1)]);
+  await menuOf("claude/work"); await choose("Remove…");
+  ok("HA-remove", await seen(`!/work/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["remove",{"agent":"claude","id":"work","key":"work"}]', "removed", [await rows(), changes().at(-1)]);
+
+  // ---- the menu of one that's gone, and another added since under its name
+  acc.claude.push({ id: "work", key: "k1", signedIn: true, removable: true, inUse: false });
+  H.transport.notify("accounts.changed", {}); await until(`/work/.test(${list})`, 5000);
+  await menuOf("claude/work");
+  acc.codex[0].inUse = false; H.transport.notify("accounts.changed", {});
+  await until(`!/in use now/.test(${list})`, 5000);
+  ok("HA-menu-stays", (await items()).join() === "Sign out…,Remove…" && await ev(`document.querySelector('${page} .si-more[data-key="claude/work"]').getAttribute("aria-expanded") === "true"`), "something else changed: an open menu stays", await items());
+  acc.claude[1] = { ...acc.claude[1], key: "k2" }; H.transport.notify("accounts.changed", {});
+  ok("HA-menu-gone", await seen(`!document.querySelector("${page} .tmenu")`, 5000) && await ev(`document.activeElement.dataset.key === "claude/work"`), "another sign-in under its name: the menu closes, the keyboard on the new one's button");
+  await menuOf("claude/work"); await choose("Remove…");
+  ok("HA-key", await seen(`!/work/.test(${list})`, 5000) && changes().at(-1)[1].key === "k2", "removing says which one was chosen", changes().at(-1));
+
+  // ---- in use: as a chat's turn begins and ends, with the page open, and opened in the middle of one
+  {
+    const inUse = `/in use now/.test(${list})`, c = H.chats.create("claude", "busy"), busyNow = () => { acc.claude[0].inUse = H.chats.isRunning(c.id); return answer(); };
+    const plain = at["accounts.list"]; at["accounts.list"] = () => { asked.push(["list"]); return busyNow(); };
+    const n = asked.length;
+    H.chats.send(c.id, { id: "m1", text: "slow work" });
+    ok("HA-use", await seen(inUse, 1400) && await seen(`!${inUse}`, 6000), "a chat begins work: its sign-in is shown in use; it ends: no longer");
+    ok("HA-use-asks", asked.length - n <= 4, "…the host asked only as that changes", asked.length - n);
+    await close(); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
+    ok("HA-use-open", await seen(inUse, 1200) && await seen(`!${inUse}`, 6000), "…and so with the page opened in the middle");
+    at["accounts.list"] = plain; acc.claude[0].inUse = false;
+  }
+
+  // ---- a message that waited runs on another sign-in: the chat at work throughout
+  {
+    const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
+    acc.claude.push({ id: "work", signedIn: true, who: "lab", removable: true, inUse: false, key: "k3" });
+    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
+    H.chats.send(c.id, { id: "q1", text: "slow work" }); H.chats.send(c.id, { id: "q2", text: "slow work" });
+    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`, 3000), "a chat works on the computer's own, a message waiting behind it", await rows());
+    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`, 6000) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
+    at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/lab/.test(${list})`, 5000);
+  }
+
+  // ---- another name typed while the first is being added
+  {
+    const real = at["accounts.add"]; let go; const held = new Promise((r) => (go = r));
+    at["accounts.add"] = async (p) => { await held; return real(p); };
+    const type = (v) => ev(`(document.querySelector("${page} [data-key='add-name']").value = ${JSON.stringify(v)}, true)`), submit = () => ev(`(document.querySelector("${page} .si-add").requestSubmit(), true)`);
+    await click(`${page} .si-new`); await type("first"); await submit(); await type("second"); go();
+    ok("HA-add-again", await seen(`/first · not signed in/.test(${list})`, 5000) && await ev(`document.querySelector("${page} [data-key='add-name']")?.value === "second"`), "the first is listed, and what was typed since is still there", await rows());
+    at["accounts.add"] = real; await ev(`([...document.querySelectorAll("${page} .si-add button")].at(-1).click(), true)`);
+    acc.claude.length = 1; H.transport.notify("accounts.changed", {}); await until(`!/first/.test(${list})`, 5000);
+  }
+
+  // ---- the list can't be asked for again
+  {
+    const plain = at["accounts.list"]; at["accounts.list"] = () => ({ error: { code: -32603, message: "the host couldn't do that" } });
+    await menuOf("codex/default"); await choose("Sign out…");
+    ok("HA-stale", await seen(`/may be out of date: the host couldn't do that/.test(${notes})`, 5000) && await seenNote(), "signed out, but the list couldn't be asked for again: it says that what's shown may be out of date", await ev(notes));
+    at["accounts.list"] = plain; H.transport.notify("accounts.changed", {});
+    ok("HA-fresh", await seen(`!/out of date/.test(${notes}) && /own · not signed in/.test(${list})`, 5000), "…until it is", await ev(notes));
+    Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" });
+  }
+
+  // ---- adding: the keyboard, the programs to choose from, and an answer that comes late
+  await click(`${page} .si-new`);
+  await ev(`(document.querySelector('${page} .si-more[data-key="codex/default"]').focus(), true)`);
+  acc.codex[0].who = "ChatGPT Plus"; H.transport.notify("accounts.changed", {});
+  ok("HA-add-keeps", await seen(`/ChatGPT Plus/.test(${list})`, 5000) && await ev(`document.activeElement.dataset.key === "codex/default" && !!document.querySelector("${page} .si-add")`), "drawn again with the add line open: the keyboard stays on the button it was on", await ev(`document.activeElement.outerHTML.slice(0, 160)`));
+  extra = { managed: false }; H.transport.notify("accounts.changed", {});
+  ok("HA-add-offers", await seen(`[...document.querySelectorAll("${page} .si-add option")].map((x) => x.value).join() === "codex"`, 5000), "a program that can't be changed any more isn't offered");
+  extra = {}; H.transport.notify("accounts.changed", {});
+  await until(`document.querySelectorAll("${page} .si-add option").length === 2`, 5000);
+  {
+    let go; const real = at["accounts.add"], held = new Promise((r) => (go = r));
+    at["accounts.add"] = async (p) => { await held; return real(p); };
+    const submit = `(document.querySelector("${page} .si-add").requestSubmit(), true)`, type = (v) => ev(`(document.querySelector('${page} [data-key="add-name"]').value = ${JSON.stringify(v)}, true)`);
+    await ev(`(window.__si = null, true)`); await type("later"); await ev(submit); await until(`!!document.querySelector("${page} .si.busy")`, 3000);
+    await ev(`([...document.querySelectorAll("${page} .si-add button")].find((b) => b.textContent === "Cancel").click(), true)`);
+    await click(`${page} .si-new`); await type("second"); await ev(submit);
+    ok("HA-busy", /still at the last change/.test(await ev(notes)), "another change while one is under way: said, and not lost", await ev(notes));
+    go();
+    ok("HA-add-late", await seen(`/later · not signed in/.test(${list})`, 5000) && await ev(`document.querySelector('${page} [data-key="add-name"]')?.value === "second" && !window.__si`), "an answer to one that was cancelled: it's listed, the new line keeps its words", await rows());
+    at["accounts.add"] = real; acc.claude = acc.claude.filter((x) => x.id === "default");
+    await ev(`([...document.querySelectorAll("${page} .si-add button")].find((b) => b.textContent === "Cancel").click(), true)`);
+  }
+  // (the default first, and never to be removed, whatever a host says)
+  acc.claude = [{ id: "work", signedIn: true, removable: true }, { ...acc.claude[0], removable: true }]; H.transport.notify("accounts.changed", {});
+  await until(`/work/.test(${list})`, 5000); await menuOf("claude/default");
+  ok("HA-default", (await rows())[0].startsWith("Claude Code | the computer's own") && (await items()).join() === "Sign out…", "the computer's own is first and can't be removed, whatever the host says", [await rows(), await items()]);
+  await key("Escape"); acc.claude = [acc.claude[1]];
+  // (removed, its folder left behind)
+  {
+    acc.claude.push({ id: "work", signedIn: false, removable: true }); H.transport.notify("accounts.changed", {}); await until(`/work/.test(${list})`, 5000);
+    const real = at["accounts.remove"]; at["accounts.remove"] = (p) => ({ result: { ...real(p).result, folderLeft: true } });
+    await menuOf("claude/work"); await choose("Remove…");
+    ok("HA-folder-left", await seen(`/Removed, but its folder on lab box couldn't be deleted/.test(${notes})`, 5000), "removed with its folder left on the host: said", await ev(notes));
+    at["accounts.remove"] = real;
+  }
+
+  // ---- what a host says is only ever text
+  acc.claude[0].who = `<img src=x onerror="window.__bad=1">`; acc.claude.push({ id: `<b id="bad">x</b>`, signedIn: true, removable: true });
+  H.transport.notify("accounts.changed", {});
+  ok("HA-text", await seen(`/<img src=x/.test(${list}) && /<b id=/.test(${list})`, 5000) && await ev(`!document.querySelector("#bad") && !window.__bad`), "names and addresses with markup in them are shown as text", await rows());
+  acc.claude.length = 1; acc.claude[0].who = "person@example.com, max";
+  await close();
+
+  // ---- a program that isn't there, and one given to the host
+  extra = { managed: false };
+  await open(); await until(`/ChatGPT/.test(${list})`, 5000);
+  ok("HA-given", await ev(`!document.querySelector('${page} .si-more[data-key^="claude/"]') && !!document.querySelector('${page} .si-more[data-key^="codex/"]')`), "a program given to the host as it started: shown, with nothing to change", await rows());
+  await close(); extra = { installed: false, accounts: [] };
+  await open();
+  ok("HA-not-installed", await seen(`/not installed yet: the first chat with it installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
+  await close(); extra = {};
+
+  // ---- a host from before these verbs
+  at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
+  await open();
+  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !document.querySelector("${page} .si-new")`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  await close();
+  ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  try { H.stop(); } catch {}
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
+}
+process.exit(code);

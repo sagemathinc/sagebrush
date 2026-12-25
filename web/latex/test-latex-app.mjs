@@ -96,6 +96,33 @@ try {
   const refused = await until(`/PermissionError|Errno 13|isn't allowed/.test(${preview} + (document.querySelector(".tex-status")?.textContent ?? ""))`, 120000);
   const wrote = await evaluate(`(window.__calls ?? []).some((c) => c.c === "disk_write" && /written-by-tex/.test(JSON.stringify(c.a ?? "")))`);
   check(!!refused && wrote === false, `desktop: Run's code can't write a file: refused, nothing written (${JSON.stringify((await evaluate(preview)).replace(/\s+/g, " ").slice(0, 120))})`);
+  // (a board's File ▸ Examples… → a LaTeX example → Open a copy: the copy opens in the editor (/?tex=<fid>), as from the
+  //  notebook; the gallery's catalog, files.json and ZIP stubbed (#18283: the board's check left the desktop app out))
+  {
+    const { createHash } = await import("node:crypto");
+    const sha = (b) => createHash("sha256").update(b).digest("hex");
+    const tex = Buffer.from("\\documentclass{article}\n\\begin{document}\nA copied stub.\n\\end{document}\n"), name = Buffer.from("stub.tex");
+    const fj = JSON.stringify({ id: "latex/stub", main: "stub.tex", files: [{ path: "stub.tex", bytes: tex.length, sha256: sha(tex) }] });
+    const hd = Buffer.alloc(30);
+    hd.writeUInt32LE(0x04034b50, 0); hd.writeUInt16LE(20, 4); hd.writeUInt32LE(tex.length, 18); hd.writeUInt32LE(tex.length, 22); hd.writeUInt16LE(name.length, 26);
+    const zip64 = Buffer.concat([hd, name, tex]).toString("base64");
+    const catalog = JSON.stringify({ examples: [{ id: "latex/stub", kind: "latex", title: "Stub LaTeX", summary: "", main: "stub.tex", files_sha256: sha(fj) }] });
+    await send("Page.navigate", { url: base + "board/?new=python" });
+    const boardUp = await until(`!!window.__TAURI__ && !!document.querySelector('[data-sbb="filemenu"] [data-sbb="examples"]:not([disabled])')`, 60000);
+    await evaluate(`(() => { const f0 = window.fetch, at = { "/examples/index.json": ${JSON.stringify(catalog)}, "/examples/latex/stub/files.json": ${JSON.stringify(fj)} };
+      window.fetch = (u, o) => { const p = new URL(String(u?.url ?? u), location.href).pathname;
+        if (p === "/examples/latex/stub/stub.zip") return Promise.resolve(new Response(Uint8Array.from(atob(${JSON.stringify(zip64)}), (c) => c.charCodeAt(0))));
+        return p in at ? Promise.resolve(new Response(at[p], { headers: { "content-type": "application/json" } })) : f0(u, o); };
+      document.querySelector('[data-sbb="filemenu"] [data-sbb="examples"]').click(); return 1; })()`);
+    await until(`!!document.querySelector("dialog.sb-examples[open] button[data-kind=latex]")`, 20000);
+    await evaluate(`(() => { document.querySelector("dialog.sb-examples button[data-kind=latex]").click(); return 1; })()`);
+    await until(`[...document.querySelectorAll("dialog.sb-examples [role=option]")].some((b) => b.textContent.includes("Stub LaTeX"))`, 10000);
+    await evaluate(`(() => { [...document.querySelectorAll("dialog.sb-examples [role=option]")].find((b) => b.textContent.includes("Stub LaTeX")).click(); return 1; })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    await evaluate(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Open a copy").click(); return 1; })()`);
+    const copied = await until(`/^\\?tex=[0-9a-f]+$/.test(location.search) && /A copied stub/.test(document.querySelector(".tex-preview")?.textContent ?? "")`, 60000);
+    check(!!boardUp && !!copied, `desktop: a board's File ▸ Examples…, a LaTeX example's Open a copy, opens the copy in the editor (${await evaluate("location.pathname + location.search")})`);
+  }
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: desk.result.identifier });
 
   // ---- a phone app: __TAURI__ without the desktop build's flag
@@ -112,7 +139,7 @@ try {
 } finally {
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.log(`test-latex-app: ${fails.length} of ${checks} FAILED`);

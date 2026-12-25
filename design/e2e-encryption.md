@@ -1,6 +1,6 @@
 # End-to-end encryption for private synced data
 
-*Status: draft design r2, with SEC review. William's decisions (Nov 23 2026) are in §10; only the post-quantum question (Q11) is open. Nothing here is built. Sync, sharing and the agent endpoint are DEV-only, and no paying customer has data yet.*
+*Status: draft design r2, with SEC review. William's decisions (Nov 23 2026) are in §10; only the post-quantum question (Q11) is open. Nothing here is built. Sync and sharing are DEV-only, and no paying customer has data yet.*
 
 ## 0. The decision
 
@@ -211,8 +211,6 @@ RFC 9180's base mode doesn't authenticate the sender and doesn't prevent replay.
 | Index ops (path, kind, size, fid, sha256, base, parent) | plaintext; the server rebuilds a derived index after acceptance | sealed under `K_index[e]` and signed by the device; visible: `{dseq, size, refs added, refs released}` |
 | Blob names | plaintext SHA-256 | `wireAddress` (§3.3) |
 | Quota | holding and document sizes | ciphertext bytes, as now (quota already uses sizes only) |
-| Agent scope, `list`/`stat` | the server's derived index | a device acting for the agent (§6) |
-| Grants and the access log | each grant's scope paths, and every agent call's paths, in plaintext (account.ts `grants.scopes`, `access_log.paths`) | scopes sealed to the devices, which enforce them; the server keeps only the grant id, token hash, tag, rates and expiry. The access log is written by the answering device, encrypted (or with paths HMACed under `K_index[e]`) |
 | Version retention, Trash | every file blob an op names is held until the account is purged; version retention is client-side (IndexedDB), and the server enforces no version cap | explicit client ops; the server counts the refs each envelope adds and releases. Each release names the add it ends, `{address, add: seq}`, and the server keeps the index's live adds apart from the blob's shared count (document pins and chunk manifests count there too), so a release must end a live index add, once. Physical GC stays deferred (§3.3), as it effectively is today |
 
 **What changes in the server:**
@@ -225,7 +223,7 @@ RFC 9180's base mode doesn't authenticate the sender and doesn't prevent replay.
   - the commitments to its ciphertext and refs.
 
   A server that skips its own checks can't slip an op past a client.
-- `indexApply` and the derived index (entries.ts) leave the Worker. The index bounds become log caps.
+- The server derives no index. The index bounds become log caps.
 - **Rejection must be deterministic:** a rule every client applies identically, with a fuzz test that two clients reducing the same log always agree, as they already must.
 - **A new device** starts from a client-made, encrypted **index snapshot** at a `seq`, plus the sealed ops after it, so the server can drop older ops.
 - **The server can no longer keep an overwritten blob as a version on its own.** The device that writes, including one writing for an agent, sends the retention op.
@@ -242,6 +240,10 @@ RFC 9180's base mode doesn't authenticate the sender and doesn't prevent replay.
   - Every device stores its latest verified checkpoint.
   - Every index snapshot and document snapshot binds the account, the protocol version, and the checkpoint it was made at.
 - **A signed op's context** binds the account, the protocol, the epoch, the device, its `dseq`, the previous hash, the ciphertext hash and the visible refs.
+- **A sealed op names the envelope it follows** in the clear as well (`after`: the SHA-256 of its device's newest accepted envelope, empty for the device's first), signed with the rest under the domain `sagebrush.e2e.sealed-op.v2\n`.
+  - The server takes a new op only if `after` is this device's newest accepted envelope, or the op before it in the same message. Otherwise the op and what follows it stay undecided and spend no `dseq`, and the device seals them again.
+  - A device that reads the log checks the same, and that `after` equals the hash sealed inside.
+  - An op without `after` has no signed form: the server refuses it as malformed, and a device halts at one.
 - **A device verifies every envelope from its last trusted checkpoint onward:**
   - the signature;
   - the device's authorization at that chain state;
@@ -355,41 +357,7 @@ Assignment files launched from a school's LMS (LTI) aren't end-to-end encrypted.
 - **Scope is about behavior, not confidentiality** (SEC). A device holding `S[e]` can read every object in that epoch.
   - A grant's scope is enforced by the device acting for the agent: it controls what the agent does, not what that device could read.
   - **No per-folder keys** (decided, §10 Q4: "it's already complicated enough"): agents are full trusted devices in v1.
-- **The agent endpoint** (design/agent-endpoint.md), for an agent holding only a grant token:
-  - the grant token, its tag and its rates stay on the server;
-  - **every verb relays to an online device** of the person's (an open tab, the desktop app or an Autonomous VM), which decrypts, checks scope (`inScope`, and the Trash visibility rule for grants, `trashVisible`) and answers, as runs are designed to (agent-endpoint.md §6; not built yet);
-  - the document verbs aren't built yet (only `list` and `stat` answer today, from the derived index), so nothing is lost by making them relay-only from the start;
-  - **the request and the answer travel end to end** between the agent and the answering device, never in plaintext through the server:
-    - **E2E agent grants are made by pairing only** (SEC). The grant dialog's copied token has no way to certify an agent's key, so under E2E it isn't offered;
-    - **at pairing, the agent makes its own X25519 static key and a 128-bit pairing secret `k`**. The agent shows `k` as a QR code or 26 base32 characters, and `k` never goes through the server. The server's short lookup code, if kept, only finds the request; it authenticates nothing;
-    - pairing starts before the agent knows any account, so the pairing authenticator doesn't name one. With labels pinned here:
-      - `session = Trunc128(HMAC-SHA256(k, "sagebrush.agent.pair.session.v1"))`;
-      - `K = HKDF-SHA256(ikm = k, salt = "sagebrush.agent.pair.v1", info = "sagebrush.agent.pair.mac.v1\n" || session, 32)`;
-      - the agent posts its request with `tag = HMAC-SHA256(K, "sagebrush.agent.pair.tag.v1\n" || canon({ protocol: "sagebrush.agent.v1", session, agent name, static key }))`;
-    - the person types or scans `k` into their device. The device derives `session` and `K`, finds the request by `session`, and checks the tag over the full static key before it signs anything. A relay that substitutes the key would need `k`. The account is bound afterwards, by the signed grant;
-    - **the signed grant** is one canonical object, signed by the approving device's chain key at a named chain head. It binds the protocol and version, the account, the grant id and its generation, the agent's name and static key, the scopes, `run_code`, the outward authority and the expiry. The answering device enforces every one of them from the signed grant, never from the server's copy;
-    - **each request runs Noise_IK_25519_AESGCM_SHA256** (§6.2's suite and test vectors) between the agent and an online device, through the relay. The device checks that the agent's static key is the one a current, unexpired, unrevoked grant names. The agent checks that the device's static key is current in the account's chain;
-    - **the Noise prologue binds** "sagebrush.agent.v1", the account, the grant id, the agent's and the device's static keys, the chain head each side verified, and a fresh session id;
-    - **a request is bound to one device:** IK fixes the answering device's static key in the first message, so a request relayed to the person's other device fails at that device's handshake, before anything is read;
-    - **each request is accepted once** (SEC). It carries a request id, chosen by the agent inside the encrypted channel, and an expiry of at most 5 minutes:
-      - the answering device records the id before acting, persistently and through the expiry, so it survives a restart;
-      - a repeat returns the recorded answer without running the request again, or is refused once the record is gone. So a relay that replays a whole old handshake gets no second execution;
-      - an id whose request was interrupted (a crash after recording it, before an answer) stays pending: a repeat is answered "indeterminate" and refused, never run again;
-      - the answer is bound to the request id;
-    - **revocation is in the key chain** (SEC). Revoking a grant, or raising its generation, is a chain entry signed by a current device. An answering device refuses a grant whose revocation is in the chain it has verified, so the server can't undo a revocation;
-    - **the limit, stated plainly:** a server can withhold a revocation entry from a device that hasn't seen it yet. That device keeps answering the revoked agent until it sees the entry, or until the grant's signed expiry, whichever comes first. Checkpoints detect the withholding later (§4.1). Short expiries bound it;
-    - **what the agent trusts:** the grant comes with the chain head its device signed at, and with a MAC under the pairing key, so the agent pins nothing the server could have made (SEC):
-      - the approving device returns `grant_mac = HMAC-SHA256(K, "sagebrush.agent.pair.grant.v1\n" || SHA-256(signed grant) || chain head)`, with `K` the pairing key above, which only the agent and a device that was given `k` hold;
-      - the agent pins the grant and the head only if `grant_mac` verifies under its own `K`; otherwise it refuses the pairing and pins nothing. A server answering the pairing with its own grant and chain (devices it holds) can't make that MAC without `k`;
-      - once pinned, the agent refuses a later chain that rolls back or forks from that head;
-    - **what the relay still sees:** which grant talks to which device, when, and how much. Not the paths, the content or the answers;
-    - **tests (rows):**
-      - a pairing answered with a grant and chain the server made, with no valid `grant_mac`: refused, nothing pinned;
-      - a `grant_mac` over another grant, another head, or under another `k`: refused;
-      - the honest pairing: verifies and pins;
-      - a request's handshake relayed to the person's other device: fails at the handshake;
-      - mutants that skip the `grant_mac` check, or MAC the grant without the head, must each fail a row;
-  - with no device online, the endpoint answers "waiting for one of your devices", and the agent sends the request again when one is. It never decrypts, and it holds no request content.
+- **Agents' access through the site** (a grant token, answered by the server) is gone: it needed an index the server could read.
 
 ### 6.1 Autonomous VM custody (SEC)
 
@@ -439,7 +407,7 @@ An Autonomous VM is a full account device, so whoever controls the VM controls i
   - the relay forwards opaque Noise messages. It never holds a session key. A key change is a chain entry, never a silent server-side update;
   - **the rollback limit:** a server can show either end an older valid chain head, where a removed device is still current. Each end refuses a head older than its last verified checkpoint (§4.1), so this only works against an end that hasn't yet seen the removal; it's §2.1's fork limit.
 - **What the relay still sees:** which page talks to which computer, when, and how much (message sizes and timing). Not the content.
-- **Agents through the relay** (agent endpoint, §6) ride the same Noise session, so the relay never sees their reads and writes either.
+- **Agents through the relay** ride the same Noise session, so the relay never sees their reads and writes either.
 
 ## 7. Migration and the order of PRs
 
@@ -447,13 +415,12 @@ An Autonomous VM is a full account device, so whoever controls the VM controls i
 
 | # | PR | What it changes |
 | --- | --- | --- |
-| 0 | docs and the decision | rewrite workspace-files §7.4 and §7.9, sync-server §10, agent-endpoint §4 and §9, web/docs/storage.md and sharing.md, and PRODUCT.md; remove phase-3 live collaboration (the sync documents' owner offers to draft these) |
+| 0 | docs and the decision | rewrite workspace-files §7.4 and §7.9, sync-server §10, web/docs/storage.md and sharing.md, and PRODUCT.md; remove phase-3 live collaboration (the sync documents' owner offers to draft these) |
 | 1 | crypto core in web | port the fleet core's HPKE, strict Ed25519 and fixtures (shared with the page's fleet verifier); add the chunked AEAD (§3.2), the HKDF labels, an `@hpke/core` interop test, and the browser-floor check |
 | 2 | keys and devices | epochs, device enrollment (QR or short code), the recovery code, the key chain, and the Settings UI. The desktop app gains `keyring`. No sync change |
 | 3 | blobs | `wireAddress`; the pinned codec, then deterministic chunked AEAD with per-chunk keys; every table keyed by address instead of plaintext sha256 (holdings, pins, `files`, doc.ts `releases`, account.ts `reservations` and `finalized`; `ops.sha256` until PR 5 seals it), checking `ct_sha256`; physical GC deferred (§3.3) |
 | 4 | document payloads | patches and the Clear-history root encrypted, and presence `state` sealed (sync carries no outputs). Small: doc.ts never parses a body (moved ahead of sealed ops, as the sync documents' owner recommends) |
-| 5 | sealed ops | sealed, signed op envelopes with visible ref adds and releases. The Worker loses `indexApply` and entries.ts, gains log caps, and keeps a form-only `checkOp`. Ops are **sealed at send time, not when queued**: a device that sees a newer chain head re-seals its unsent records under the current head and epoch, keeping their `dseq`s, so no `dseq` is burned by a refusal. Client-side index snapshots, paged (§11.4), recording each blob's epoch, address and codec (§3.3); retention and Trash as client ops; the two-client agreement fuzz test |
-| 6 | the agent endpoint | relay to an online device; Autonomous VMs, the CLI and the desktop app as devices; grant scopes sealed to devices, and the access log written by devices |
+| 5 | sealed ops | sealed, signed op envelopes with visible ref adds and releases. The Worker gains log caps, and keeps a form-only `checkOp`. Ops are **sealed at send time, not when queued**: a device that sees a newer chain head re-seals its unsent records under the current head and epoch, keeping their `dseq`s, so no `dseq` is burned by a refusal. Client-side index snapshots, paged (§11.4), recording each blob's epoch, address and codec (§3.3); retention and Trash as client ops; the two-client agreement fuzz test |
 | 7 | chunked files | encrypted chunk manifests (with the chunked-files work) |
 | 8 | shares | private shares, link-fragment shares, proposals, the key directory and its warnings; decrypt-and-publish into the existing collections |
 | 9 | support bundles | per-ticket key, with expiry |
@@ -557,6 +524,11 @@ William asked for this review because a mistake found later, with millions of fi
     - A downgrade can't be served, since the policy is in the signed chain that clients pin.
     - Withholding the upgrade entry ("freezing" a client) is bounded like any other withholding (§4.1, §8).
   - **Old clients:** a client that doesn't know the current minimum suite becomes read-only, and says an update is required. It never writes under a lower suite.
+  - **Anything new in the chain, and the clients before it:** an installed client can't be changed afterwards, so each one can already say "update Sagebrush" for a chain a newer client wrote to, instead of calling it damaged.
+    - An entry with an op, a field, a device kind or a suite it doesn't know, in its place and signed by a key the chain names, is refused as `unsupported_op`: update Sagebrush. The entry is never skipped, since any entry may change who holds the keys. The pin doesn't move, and no reset is offered.
+    - **The pin comes first:** if this device's pin isn't on the chain shown, that chain is a fork, a rollback or a reset, and is treated as one, newer entry or not. With no pin yet (a new browser being set up), a server could make up such a chain, so the words there don't rule out interference. Until it's updated, that client can't sync the account at all (stricter than the read-only above, which needs a verified chain).
+    - The check says who signed the entry, not that it is valid: a client can't check the countersignatures or the effect of an op it doesn't know.
+    - **The rule for adding one:** no client writes it until the server, which verifies every entry before storing it, and the oldest client still supported both understand it. `chain.mjs` lists the forms older clients recognize; anything else still reads as damage to them.
   - **Timing, stated plainly:** cross-certification must happen while the old primitive is still sound. Once it's broken, a signature under the old key proves nothing, and the new key can only be enrolled the way a new device is (§2), or through recovery.
 - **Post-quantum, stated as a limit:**
   - X25519 (in HPKE and in device and inbox keys) can be broken by a future quantum computer. Ciphertext stored today, epoch secrets wrapped to X25519 included, could then be opened by whoever kept a copy.
@@ -643,5 +615,5 @@ William asked for this review because a mistake found later, with millions of fi
 - SEC (lead and second), in three rounds: key structure, recovery, HPKE context binding, checkpoints, VM custody, recovery, streaming, sizes, deterministic blobs and safe release, metadata, the integrity and browser limits, agents, shares and migration;
 - the sync client's owner: blob naming, what the Worker reads, sealed ops, storage, the PR order;
 - the sync documents' owner: document opacity, compaction, the metadata the document object sees, sharing's format, the live-collaboration designs that must change, client-side proposal models, and the docs to update;
-- design/sync-server.md §1, §3, §4 and §10; design/workspace-files.md §7.4 and §7.9; design/sharing.md; design/agent-endpoint.md;
+- design/sync-server.md §1, §3, §4 and §10; design/workspace-files.md §7.4 and §7.9; design/sharing.md;
 - sagebrush-agent's lib/fleet/core (HPKE, strict Ed25519, the device chain).

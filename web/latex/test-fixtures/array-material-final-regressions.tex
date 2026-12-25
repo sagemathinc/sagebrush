@@ -1,0 +1,40 @@
+% Original final-review witnesses; compare visible text, grouping and cell geometry with pdfLaTeX.
+\documentclass{article}
+\usepackage{array}
+\begin{document}
+% Witness 1
+\begin{tabular}{ll}\multicolumn{2}{l}{A} B\end{tabular}
+\par\medskip
+% Witness 2
+\begin{tabular}{>{\bfseries$}l<{$}l} &B\end{tabular}
+\par\medskip
+% Witness 3
+\begin{tabular}{l}\textit{\mbox{X\textsuperscript\thesection}}\end{tabular}
+\par\medskip
+% Witness 4
+\newcounter{r}\begin{tabular}{>{\stepcounter{r}$}l<{$}}x\\y\end{tabular}
+\par\medskip
+% Witness 5
+\begin{tabular}{l!{\vrule width \dimexpr 1pt+1pt\relax :}l}A&B\end{tabular}
+\par\medskip
+% Witness 6
+\begin{tabular}{l!{\vrule width 1pt plus 2pt}l}A&B\end{tabular}
+\par\medskip
+% Witness 7
+\begin{tabular}{ll}\multicolumn{2}{>{(}l<{)}}{ X } and Y\end{tabular}
+\par\medskip
+% Witness 8
+\begin{tabular}{ll}\multicolumn{2}{!{[}c!{]}}{A}\\WIDE&WIDE\end{tabular}
+\par\medskip
+% Witness 9
+\begin{tabular}{>{\centering\arraybackslash}p{3cm}}\bgroup\raggedright A\egroup\\A\end{tabular}
+\par\medskip
+% Witness 10
+\begin{tabular}{l!{\bgroup\vrule width 1pt\egroup :}l}A&B\end{tabular}
+\par\medskip
+% Capability parity: these names are drawn by tok(), including active characters and paired delimiters.
+\begin{tabular}{>{~}c}A\end{tabular}\par\medskip
+\begin{tabular}{>{\(}c<{\)}}x\end{tabular}\par\medskip
+\begin{tabular}{>{\par}p{2cm}}A\end{tabular}\par\medskip
+\begin{tabular}{c<{\,}}A\end{tabular}
+\end{document}

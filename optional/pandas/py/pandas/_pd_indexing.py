@@ -12,6 +12,7 @@ key selected one item (so the result drops that axis).
 """
 
 import bisect
+import math
 
 import numpy as np
 
@@ -40,6 +41,8 @@ def _bool_values(key):
         return key._pd_col.tolist()
     if isinstance(key, np.ndarray):
         return key.tolist() if str(key.dtype) == "bool" else None
+    if isinstance(key, Index):
+        return [bool(k) for k in key.tolist()] if str(key.dtype) == "bool" else None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
     return None
@@ -73,9 +76,29 @@ def _is_int(k):
     return isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_))
 
 
-def iloc_positions(key, n, axis=0):
+def _float_positions(key, vals, n, in_tuple):
+    """A list-like .iloc key with a float in it as ints, cast toward 0 as
+    numpy casts it, or pandas' IndexError. In a tuple key pandas checks the
+    bounds before the cast (so [-1.9] is out of bounds on one row, where alone
+    it is row -1) and refuses an object array."""
+    Index, Series = _ns()
+    is_object = isinstance(key, (np.ndarray, Index, Series)) and str(key.dtype) == "object"
+    if any(not _is_int(k) and not isinstance(k, (float, np.floating)) for k in vals) or \
+            is_object and (in_tuple or not all(map(math.isfinite, vals))):
+        raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
+    if in_tuple and not any(k != k for k in vals) and any(k < -n or k >= n for k in vals):
+        raise IndexError("positional indexers are out-of-bounds")
+    if not all(-2.0 ** 63 <= k < 2.0 ** 63 for k in vals):
+        import warnings
+        warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+        raise IndexError("positional indexers are out-of-bounds")
+    return [int(k) for k in vals]
+
+
+def iloc_positions(key, n, axis=0, in_tuple=False):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
-    columns, whose out-of-bounds message is numpy's)."""
+    columns, whose out-of-bounds message is numpy's; in_tuple: key is part of
+    a tuple key)."""
     if isinstance(key, tuple):
         from .errors import IndexingError
         raise IndexingError("Too many indexers")
@@ -101,10 +124,10 @@ def iloc_positions(key, n, axis=0):
     if is_list_like(key):
         Index, Series = _ns()
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+        if not all(map(_is_int, vals)):
+            vals = _float_positions(key, vals, n, in_tuple)
         out = []
         for k in vals:
-            if not _is_int(k):
-                raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
             k = int(k)
             if k < -n or k >= n:
                 raise IndexError("positional indexers are out-of-bounds")
@@ -113,10 +136,29 @@ def iloc_positions(key, n, axis=0):
     raise TypeError("Cannot index by location index with a non-integer key")
 
 
+def check_iloc_set_key(key):
+    """Refuse a list-like .iloc key that isn't of integers for a setting, with
+    numpy's messages: it assigns by the key as it is, never cast."""
+    refuse_categorical_key(key)
+    if not is_list_like(key) or is_bool_key(key):
+        return
+    if isinstance(key, np.ndarray):
+        if key.dtype.kind not in "iu":
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
+        return
+    Index, Series = _ns()
+    vals = key.tolist() if isinstance(key, (Index, Series)) else key
+    if isinstance(key, (Index, Series)) and str(key.dtype) == "object" and len(vals) or \
+            any(not isinstance(k, (int, np.integer, np.bool_, list, tuple, np.ndarray)) for k in vals):
+        raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+
+
 def iloc_set_positions(key, n, axis=0):
     """iloc_positions for a setting, with pandas 3.1's messages for a
     position out of bounds: a scalar past the end can't enlarge, one before
     the start and a list's are numpy's, on axis (1: a frame's columns)."""
+    check_iloc_set_key(key)
     try:
         return iloc_positions(key, n, axis)
     except IndexError:
@@ -135,9 +177,11 @@ def iloc_set_positions(key, n, axis=0):
 
 
 def _label_list(index, labels):
-    from ._pd_index import DatetimeIndex
+    from ._pd_index import DatetimeIndex, bools_apart
     out = []
     missing = []
+    if bools_apart(index, labels) or bools_apart(index, [v for v in labels if not isinstance(v, (bool, np.bool_))]):
+        raise KeyError("%r not in index" % (labels,))
     # (a DatetimeIndex converts a list of labels as pandas 3.1 does: all strings, or all times and dates, else
     # each label as it is)
     hits = index._pd_indexer(labels) if isinstance(index, DatetimeIndex) else None
@@ -218,11 +262,26 @@ def label_slice_positions(index, key):
     return list(range(start, max(start, stop)))
 
 
-def loc_positions(index, key):
-    """Positions for .loc[key] on an axis with this index."""
+def label_position(index, key):
+    """The positions of one label, a DatetimeIndex's by the time itself."""
+    from ._pd_index import DatetimeIndex
+    return index._pd_positions(key) if isinstance(index, DatetimeIndex) else index._pd_scalar_positions(key)
+
+
+def refuse_bool_setter(index, key):
+    # (a bool or object index may hold it, or a 1 equal to it)
+    if isinstance(key, bool) and (index.dtype not in ("bool", "object") or key not in index):
+        raise KeyError("cannot use a single bool to index into setitem")
+
+
+def loc_positions(index, key, loc=False):
+    """Positions for .loc[key] on an axis with this index; loc: for .loc
+    itself, which takes no bool for a label but a bool index's."""
     Index, Series = _ns()
     refuse_categorical_key(key)
     if isinstance(key, slice):
+        if isinstance(key.start, bool) or isinstance(key.stop, bool):
+            raise TypeError("%s: boolean values can not be used in a slice" % (key,))
         return label_slice_positions(index, key), False
     if is_bool_key(key):
         return mask_positions(key, len(index), index, what="loc"), False
@@ -232,8 +291,9 @@ def loc_positions(index, key):
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
     # (one label alone, as pandas' get_loc: a DatetimeIndex reads a None or NaN as NaT here only)
-    from ._pd_index import DatetimeIndex
-    p = index._pd_scalar_positions(key) if isinstance(index, DatetimeIndex) else index._pd_positions(key)
+    if loc and isinstance(key, bool) and index.dtype != "bool":
+        raise KeyError("%s: boolean label can not be used without a boolean index" % key)
+    p = index._pd_scalar_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True

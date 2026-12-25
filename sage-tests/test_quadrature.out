@@ -74,4 +74,4 @@ gamma moment True
 erfc tail True
 oscillatory tail True
 tail cancellation True
-held Gaussian tail 1.9333882383505243e-08
+held Gaussian tail 1.9333882e-08

@@ -25,25 +25,38 @@ export function anchorOf(notebook) {
 // by where it leaves the page: not where this anchor's own last correction
 // left it.  (Not by where the cell is: while the page is still too short to
 // put a late cell back, the anchor's own correction is clamped and leaves the
-// cell short of its place, and that must not let go.  The browser's own
-// scroll anchoring adjusts during layout, before the correction that follows
-// it sets the position, so it doesn't let go either.)
+// cell short of its place, and that must not let go.)  The browser moves the
+// page too, when its height changes (its scroll anchoring, or a page too short
+// now), by at most that change: such a move is corrected, and doesn't let go.
 let unanchor = null;
 export function restoreAnchor(notebook, at) {
-  unanchor?.();
-  if (!at) return;
+  if (!at) return void unanchor?.();
   const cell = () => { const cs = notebook.cells(); return cs.find((x) => x.id === at.id) ?? cs[Math.min(at.index, cs.length - 1)]; };
-  let mine = scrollY;
-  const fix = () => {
-    const c = cell();
-    if (c) scrollBy(0, c.el.getBoundingClientRect().top - at.top);
-    mine = scrollY;
-  };
+  hold(notebook, () => { const c = cell(); if (c) scrollBy(0, c.el.getBoundingClientRect().top - at.top); });
+}
+
+// Scroll to a fraction of the page's height (0 the top, 1 the bottom), and
+// keep to it in the same way while the page settles: cells' errors are written
+// under them after the notebook is shown, and make the page longer.
+export function restoreFraction(notebook, frac) {
+  const f = Math.max(0, Math.min(1, frac));
+  hold(notebook, () => scrollTo(0, f * Math.max(0, document.documentElement.scrollHeight - innerHeight)));
+}
+
+function hold(notebook, place) {
+  unanchor?.();
+  const tall = () => document.documentElement.scrollHeight;
+  let mine, height;
+  const fix = () => { place(); mine = scrollY; height = tall(); };
   fix();
   if (typeof ResizeObserver !== "function") return;
   const ro = new ResizeObserver(fix);
   ro.observe(notebook.root);
-  const moved = () => { if (Math.abs(scrollY - mine) > 1) stop(); };
+  const moved = () => {
+    const by = Math.abs(scrollY - mine), grown = Math.abs(tall() - height);
+    if (by <= 1) return;
+    if (by <= grown + 1) fix(); else stop();
+  };
   const stop = () => { ro.disconnect(); clearTimeout(timer); for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) removeEventListener(e, stop, true); removeEventListener("scroll", moved); if (unanchor === stop) unanchor = null; };
   const timer = setTimeout(stop, 2000);
   for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(e, stop, true);
