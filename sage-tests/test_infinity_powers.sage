@@ -1,0 +1,26 @@
+# Powers of the infinities and to them, and the logarithm of a conjugated negative number (#17476, #18686).
+x = var('x')
+print(1/SR(-oo), 5/SR(-oo), x/SR(-oo), SR(oo)^-2, SR(-oo)^-3, SR(-oo)^(-1/2), SR(-oo)^-1.5)
+print(SR(-oo)^2, SR(-oo)^3, SR(-oo)^2.0, SR(-oo)^3.0, SR(-oo)^RDF(2), SR(-oo)^(2^70), SR(oo)^(1/3), (-2*SR(oo))^3)
+print(2^SR(oo), 2^SR(-oo), (1/2)^SR(oo), (1/2)^SR(-oo), exp(SR(oo)), exp(SR(-oo)))
+print((1/x).subs(x=-oo), (x^2).subs(x=-oo), (x^3).subs(x=-oo), (x^2 + 1/x).subs(x=-oo))
+print(limit(1/x, x=-oo), limit(x^3, x=-oo), limit(exp(x)*x^2, x=-oo), limit(1/x^3, x=-oo))
+f = SR('log(conjugate(x))')
+print(f.subs(x=CC(-2)), f.subs(x=CDF(-2)), f.subs(x=RR(-2)), f.subs(x=ComplexField(100)(-2)))
+print(f.subs(x=CC(2)), f.subs(x=CC(-2, 1)), f.subs(x=CC(0, 1)), SR('log(-conjugate(x))').subs(x=CC(2)), log(SR(CC(-2, -0.0))))
+print(log(CC(-2)), log(CC(-2).conjugate()), log(CDF(-2)), log(ComplexField(100)(-2).conjugate()), log(CC(2)), log(CC(0)), log(CDF(0)))
+print(log(-CC(8), 2), log(CC(-2).conjugate(), 10), log(CDF(-2).conjugate(), 2.0), log(-CC(8), CC(3)), log(CDF(-1.2)))
+print(log(CC(-1).conjugate()), log(CC(-I)^2), log(CC(-I)^2, 10), log(CDF(-1).conjugate()), log(CC(-1)))
+print([[(s.lhs(), s.rhs()) for s in v] for v in (solve(x == oo, x), solve(SR(-oo)^3 == x, x), solve(x == 2^SR(-oo), x))], solve(x == -oo, x, solution_dict=True))
+# a logarithm to a base on the cut: CDF reads the sign of a zero imaginary part, and CC does over a positive base
+b = CC(-2).conjugate(); d = CDF(-2).conjugate(); var('y')
+print(log(b, b).real(), log(CDF(2), d), log(CDF(3), d).imag() > 0, log(d, d), log(d, -2), log(CDF(-2), d), log(d, x), log(d, 1/2))
+print(log(CC(-1).conjugate(), e), log(b, 2), log(b, 2.0), log(b, CC(3)), log(b, x), log(b, pi), log(b, CC(1, 1)), log(b, I))
+print(log(-2.0, b).real(), log(CC(3), b).imag() < 0, log(5, b), log(x, b), log(ComplexField(100)(-2).conjugate(), 2.0))
+print(exp(y*log(x)).subs(x=b, y=I), (x^y).subs(x=b, y=I), (x^I).subs(x=b), log(x).subs(x=b), exp(y*log(x)).subs(x=b, y=1/2), exp(y*log(x)).subs(x=b, y=1 + I))
+# real powers of the infinities, and real numbers to them
+print(SR(-oo)^(-sqrt(2)), SR(oo)^(-pi), SR(oo)^pi, SR(oo)^sqrt(2), SR(oo)^(-log(2)), SR(-oo)^RealField(100)(3), SR(-oo)^RealField(100)(2), SR(-oo)^RealField(100)(-3))
+print((1/2)^SR(oo), (1/2)^SR(-oo), (3/2)^SR(oo), (-1/2)^SR(oo), 0.5^SR(oo), 2^SR(oo), Integer(2)^SR(-oo))
+# x == oo, whatever the options and the assumptions
+print((solve(x == oo, x), solve(x == oo, x, multiplicities=False), solve(x == oo, x, explicit_solutions=True), solve(x == oo, x, multiplicities=True), solve(x == -oo, x, multiplicities=True)))
+assume(y > 0); print((solve(x == oo, x), solve(x == -oo, x))); forget()

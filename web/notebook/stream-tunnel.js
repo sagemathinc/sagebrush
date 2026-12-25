@@ -11,8 +11,7 @@
 // - The hello is {protocol 1, purpose "kernel", jwk, jkt}: no pairing code, no session and no `via` (the gateway
 //   answers with its own).  Its answer must say via "fd", with the token, the nonce and the frame limit; it carries
 //   no version, incarnation or channel list.
-// - There are no relay controls on this leg (no pings, receipts or acks: relay-tunnel.js's RelayLeg is the relay's
-//   own).  The stream's end is its close: 1000 when the gateway is done (or unpaired), any other code an error.
+// - There are no relay controls on this leg (no pings, receipts or acks).  The stream's end is its close: 1000 when the gateway is done (or unpaired), any other code an error.
 //
 // Nothing here is a fallback to anything else: no fetch, no other socket, nothing replayed.
 

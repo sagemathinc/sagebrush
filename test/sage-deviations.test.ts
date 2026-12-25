@@ -480,3 +480,13 @@ test("real and imaginary parts of constants, written out or as good doubles", ()
   assert.deepEqual(out, [...sagebrush, "False False True False", "True False True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
+
+test("ideals of polynomials over a ring of polynomials: membership and equality", () => {
+  const src = [
+    "A.<s> = QQ[]; B.<x,y> = A[]",
+    "print(x in B.ideal(x, y), s*x*y in B.ideal(s*x), x in B.ideal(s*x))",
+    "print(B.ideal(x) == B.ideal(2*x), B.ideal(x) == B.ideal(s*x), 1 in B.ideal(s*x, s*x + s))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "True True False\nTrue False False\n");
+});

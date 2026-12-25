@@ -53,7 +53,6 @@ const ALLOWED = {
   "notebook/remote-kernel.js": [],
   "notebook/remote-gate.js": [],
   "notebook/remote-ui.js": [],
-  "notebook/remote-terminal.js": [],
   "notebook/remote-terminal-view.ts": [],
   "workspace/fleet-channel.ts": [],
   // (the frame itself: its height, a number this page measured; the shell's page, a constant built in)

@@ -75,7 +75,14 @@ ok(shape(await s.sealedOps(a, device, [await op(11, [x], [], hashOf(n1))])) === 
 const old = await op(12, [], []);
 delete old.after;
 const asked = await s.sealedOps(a, device, [old]).then(() => null, (e) => e);
-ok(asked?.code === "conflict" && asked.detail?.reason === "stale_head" && a.devices.get(device).next_dseq === 12, "one of the first signed form: asked for again, nothing decided");
+ok(asked?.code === "conflict" && asked.detail?.reason === "stale_head" && asked.detail.next_dseq === 12 && a.devices.get(device).next_dseq === 12, "one of the first signed form: asked for again, nothing decided");
+
+// at a log with room for one, an op twice in one message is one op: stored once, answered twice
+s.controls.setSealedCap(a.sealed + 1);
+const one = await op(12, [], [], hashOf(a.ops.at(-1))), twice = await s.sealedOps(a, device, [one, one]).catch((e) => e), n0 = a.ops.length;
+ok(Array.isArray(twice) && shape(twice) === "seq,seq" && twice[0].seq === twice[1].seq && n0 === twice[0].seq, "an op twice in one message, the log with room for one: stored once: " + JSON.stringify(twice));
+const over = await s.sealedOps(a, device, [await op(13, [], [], twice[0]?.env_sha256)]).then(() => null, (e) => e);
+ok(over?.code === "limit" && over.detail?.limit === "sealed_log", "the next one: the log is full");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);

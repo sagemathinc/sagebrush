@@ -382,7 +382,21 @@ await section("sealed ops: signed by a current device, under the current head", 
   const mixed = await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n), await signed(W, d, old, dev, n + 1)] });
   ok(mixed?.code === "conflict" && mixed.detail?.reason === "stale_head" && (await logRows()) === rowsMixed, "[current head, stale head]: the whole message refused, stale_head, nothing stored: " + JSON.stringify(mixed));
   const staleAlone = await ws.ask({ t: "sops", ops: [await signed(W, d, old, dev, n)] });
-  ok(staleAlone?.code === "conflict" && staleAlone.detail?.reason === "stale_head" && staleAlone.detail.head?.hash === st.head, "an op under the old head: stale_head, naming the current one");
+  ok(staleAlone?.code === "conflict" && staleAlone.detail?.reason === "stale_head" && staleAlone.detail.head?.hash === st.head && staleAlone.detail.next_dseq === n, "an op under the old head: stale_head, naming the current one, and up to where this device's ops are decided");
+  const lostAck = await ws.ask({ t: "sops", ops: [{ ...good, sig: "" }, await signed(W, d, old, dev, n)] });
+  ok(lostAck?.detail?.reason === "stale_head" && lostAck.detail.next_dseq === n && (await logRows()) === rowsMixed, "an accepted op sent again with one under the old head: stale_head, only the new one to be sealed again: " + JSON.stringify(lostAck));
+  // (and the head moved while a message's checks ran: refused at its commit, the same way)
+  await seam(A, { sealedHold: 1500 });
+  const heldOp = ws.ask({ t: "sops", ops: [good, await signed(W, d, st, dev, n)] });
+  await new Promise((r) => setTimeout(r, 300));
+  const ad2 = await W.add(st, d);
+  ok((await post(s, A, "/api/sync/v1/e2e/chain", ad2.body)).status === 201, "(another device added meanwhile)");
+  const atCommit = await heldOp;
+  await seam(A, { sealedHold: 0 });
+  st = ad2.next;
+  W.devices.push(ad2.nd);
+  ok(atCommit?.code === "conflict" && /moved/.test(atCommit.detail?.message ?? "") && atCommit.detail.reason === "stale_head" && atCommit.detail.head?.hash === st.head && atCommit.detail.next_dseq === n && (await logRows()) === rowsMixed,
+    "the head moved during the checks: refused at the commit, stale_head, from the same dseq on, nothing stored: " + JSON.stringify(atCommit));
   const reused = await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n)] });
   ok(Number.isInteger(reused?.ops?.[0]?.seq), "re-sealed under the current head, the same dseq: accepted");
   n += 1;
@@ -615,7 +629,7 @@ await section("each op names the envelope it follows: this device's newest accep
   await seam(FO, { sealedFirst: false });
   ok((await send(old)) === "seq", "it sent again: its answer, as then");
   const late = await ws.ask({ t: "sops", ops: [old, await signed(W, d, st, dev, 7, { first: true })] });
-  ok(late?.code === "conflict" && late.detail?.reason === "stale_head" && late.detail.head?.hash === st.head && (await next()) === 7, "a new one of the first form: the whole message asked for again (stale_head), no dseq spent: " + J(late));
+  ok(late?.code === "conflict" && late.detail?.reason === "stale_head" && late.detail.head?.hash === st.head && late.detail.next_dseq === 7 && (await next()) === 7, "a new one of the first form: the whole message asked for again (stale_head), no dseq spent: " + J(late));
   const after6 = await signed(W, d, st, dev, 7);
   ok(after6.after === envHash(old.env) && (await send(after6)) === "seq", "the same change in the second form, after the old one: accepted");
   const log = await rows(), served = log.slice(-2);

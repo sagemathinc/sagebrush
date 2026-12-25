@@ -9,6 +9,11 @@
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
+ "lib/_sage_member.py :: _no_map :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "a coercion between two number fields that isn't known counts as none, so a fraction or a zero of one is not in rings over the other; refuses nothing"
+ },
  "lib/_sage_member.py :: _one :: except (AttributeError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "membership",
@@ -18,6 +23,16 @@
   "class": "none",
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: _tower_variables :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "a coercion that isn't known yet leaves the question to the coefficients; refuses nothing"
+ },
+ "lib/_sage_member.py :: _tower_variables :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "a coercion that isn't known yet leaves the question to the coefficients; refuses nothing"
  },
  "lib/_sage_member.py :: fraction_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
