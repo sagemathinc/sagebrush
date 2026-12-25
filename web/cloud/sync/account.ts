@@ -3235,7 +3235,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const res = this.one("SELECT sha256, ct_sha256, bytes, key, expires FROM reservations WHERE id = ?", a.id);
       // (an upload in the clear that was under way when the key chain began: not taken; its reservation ends as any
       // unfinished one does)
-      if (res) this.plainFile(res.sha256);
+      if (res) this.plainFile(res.sha256, true);
       if (!res) {
         // (finalized already: the same answer for the same size, a conflict for another)
         const f = this.one("SELECT sha256, size FROM finalized WHERE id = ?", a.id);
@@ -3513,7 +3513,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
-      this.plainFile(a.sha256);
+      this.plainFile(a.sha256, true);
       const r = this.hasFiles() ? this.one("SELECT reg, mdigest, vinc, size, manifest, keys, state, position, sha_state FROM files WHERE sha256 = ?", a.sha256) : undefined;
       if (!r) throw new SyncError("missing", "register this file's manifest first");
       if (r.state !== "verifying") return { state: String(r.state) };
@@ -3580,7 +3580,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
-      this.plainFile(a.sha256);
+      this.plainFile(a.sha256, true);
       const r = this.hasFiles() ? this.one("SELECT reg, mdigest, vinc, size, manifest, keys, state, position FROM files WHERE sha256 = ?", a.sha256) : undefined;
       const stale = () => new SyncError("conflict", "this file's verification changed meanwhile; verify again");
       if (!r || r.reg !== a.reg || r.mdigest !== a.mdigest || r.vinc !== a.vinc || r.state !== "verifying" || Number(r.position) !== a.from) throw stale();
@@ -4272,7 +4272,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           const ix = new SyncIndex();
           for (const o of this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent FROM ops ORDER BY seq')) reduce(ix, SyncAccount.opOf(o as Row));
           this.sql.exec("CREATE TABLE IF NOT EXISTS plain_docs (doc TEXT PRIMARY KEY, gone INTEGER NOT NULL)");
-          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || (ix.gone.has(String(d.doc)) && !ix.byId.has(String(d.doc))) ? 1 : 0);
+          for (const d of this.sql.exec("SELECT doc, deleted FROM docs").toArray() as Row[]) this.sql.exec("INSERT OR IGNORE INTO plain_docs (doc, gone) VALUES (?, ?)", d.doc, d.deleted != null || ix.gone.has(String(d.doc)) ? 1 : 0);
         },
         work: () => {
           const wait = this.e2eResetWork.take(1, this.e2eNow());
@@ -4504,9 +4504,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (p && Number(p.gone)) throw new SyncError("unknown_doc", "this document was deleted");
     if (p) throw new SyncError("unknown_doc", "this document was synced before the account was end-to-end encrypted: sync it as a new one", { reason: "plain_doc" });
   }
-  /** The same of a file: one at its bare SHA-256. */
-  private plainFile(address: unknown) {
-    if (this.encrypted() && !isKeyedAddress(address)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
+  /** The same of a file: one at its bare SHA-256. `write`: one that isn't whole here yet (sealedHere). */
+  private plainFile(address: unknown, write = false) {
+    if ((write ? this.sealedHere() : this.encrypted()) && !isKeyedAddress(address)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
   }
 
   async alarm(): Promise<void> {
