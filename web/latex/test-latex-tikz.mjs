@@ -28,6 +28,36 @@ const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) conso
 // (a section that throws fails as a row of its own, named, rather than stopping the file: so a broken branch names its row)
 const section = (name, fn) => { try { fn(); } catch (e) { check(name + " (crashed)", false, String(e?.stack ?? e).slice(0, 300)); } };
 const R = () => ({ colors: {}, idn: 0 });
+
+// ---- what a picture paints, in TeX's coordinates, pt: its paths, and each arrow tip's outline where SVG puts it (a marker's
+// shape, its reference point on the path's end, turned the way the path goes there)
+const pathOf = (d) => [...d.matchAll(/([MLC])([^MLCZ]*)/g)].flatMap(([, c, v]) => { const n = v.match(/-?[\d.]+/g).map(Number), w = c === "C" ? 6 : 2, o = []; for (let i = 0; i < n.length; i += w) o.push([c, ...Array.from({ length: w / 2 }, (_, k) => [n[i + 2 * k], n[i + 2 * k + 1]])]); return o; });
+const attr = (t, k) => new RegExp(" " + k + '="([^"]*)"').exec(t)?.[1];
+function paintedOf(h) {
+  const box = attr(h, "data-box").split(" ").map(Number), heads = {}, lines = [], tips = [];
+  for (const m of h.matchAll(/<marker id="([^"]*)" [^>]*refX="([^"]*)"[^>]*>(.*?)<\/marker>/g)) heads[m[1]] = [...m[3].matchAll(/<path [^>]*>/g)].map(([t]) => {
+    const w = +(attr(t, "stroke-width") ?? 0), cap = attr(t, "stroke-linecap") === "square" ? w / 2 : 0, dx = +(/translate\((\S+) 0\)/.exec(t)?.[1] ?? 0) - m[2];
+    return { w, p: pathOf(attr(t, "d")).map(([c, ...q]) => [c, ...q.map(([x, y]) => [x + dx, y + Math.sign(y) * cap])]) };
+  });
+  for (const [t] of h.replace(/<defs>.*?<\/defs>/g, "").matchAll(/<path d="[^>]*>/g)) {
+    const p = pathOf(attr(t, "d")).map(([c, ...q]) => [c, ...q.map(([x, y]) => [x + box[0], box[3] - y])]);
+    if (attr(t, "stroke") !== "none" || attr(t, "fill") !== "none") lines.push({ w: +attr(t, "stroke-width"), p });
+    for (const end of ["start", "end"]) {
+      const id = /#([^)]*)/.exec(attr(t, "marker-" + end) ?? "")?.[1]; if (!id) continue;
+      const q = p.flatMap((s) => s.slice(1)); if (end === "end") q.reverse();
+      const at = q[0], from = q.find((z) => Math.hypot(z[0] - at[0], z[1] - at[1]) > 1e-9) ?? [at[0] - 1, at[1]], l = Math.hypot(at[0] - from[0], at[1] - from[1]), to = [(at[0] - from[0]) / l, (at[1] - from[1]) / l];
+      tips.push({ at, to, heads: heads[id].map((s) => ({ w: s.w, p: s.p.map(([c, ...z]) => [c, ...z.map(([x, y]) => [at[0] + to[0] * x + to[1] * y, at[1] + to[1] * x - to[0] * y])]) })) });
+    }
+  }
+  return { box, lines, tips };
+}
+const tipsOf = (h) => paintedOf(h).tips;
+// (how far apart two outlines are: from any point of either to the other, a curve as 16 lines)
+function apart(a, b, closed) {
+  const line = (p) => { const o = []; let c; for (const [k, ...q] of p) { if (k !== "C") o.push(q[0]); else for (let i = 1; i <= 16; i++) { const t = i / 16, u = 1 - t; o.push([0, 1].map((j) => u * u * u * c[j] + 3 * u * u * t * q[0][j] + 3 * u * t * t * q[1][j] + t * t * t * q[2][j])); } c = q.at(-1); } return closed ? [...o, o[0]] : o; };
+  const far = (p, l) => Math.min(...l.slice(1).map((z, i) => { const s = l[i], x = z[0] - s[0], y = z[1] - s[1], n = x * x + y * y, t = n ? Math.max(0, Math.min(1, ((p[0] - s[0]) * x + (p[1] - s[1]) * y) / n)) : 0; return Math.hypot(p[0] - s[0] - t * x, p[1] - s[1] - t * y); }));
+  const x = line(a), y = line(b); return Math.max(...x.map((p) => far(p, y)), ...y.map((p) => far(p, x)));
+}
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
@@ -1779,9 +1809,8 @@ section("olive", () => {
   ]) { const h = page("", b), got = size(h); check("no-tips-" + n, got === want && !h.includes("<marker"), got); }
   // (a last part that is only a move, as a grid's end is, has both tips there, pointing up; a line after a grid has them)
   {
-    const tips = (b) => [...page("", b).matchAll(/<path d="([^"]*)" fill="none" stroke="none"([^>]*)/g)].map((m) => m[1] + (m[2].match(/marker-\w+/g) || []).join("+")).join(" ");
-    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`].map(tips);
-    check("tips-on-a-bare-end-and-a-grid", got.join() === "M28.65,0.3L28.65,0.2marker-end,M57.11,0.3L57.11,0.2marker-end M57.11,0.3L57.11,0.2marker-end,M0.2,57.11L85.56,57.11marker-end+marker-start", got);
+    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`].map((b) => tipsOf(page("", b)).map((t) => t.at.concat(t.to).map((v) => +v.toFixed(2)).join(" ")).join(";"));
+    check("tips-on-a-bare-end-and-a-grid", got.join() === "28.45 28.45 0 1,56.91 0 0 1;56.91 0 0 1,0 0 -1 0;85.36 0 1 0", got);
   }
   // (opacity sets draw opacity and fill opacity, the last written wins, a style's or a scope's before the path's own; a tip
   //  that is only a line (>, |) has the line's, a filled one the filling's, arrows.meta's with an outline in the line's:
@@ -2116,9 +2145,9 @@ section("olive", () => {
       ["m", "Latex", [[0.2, 3.8, 3.8, 0.41, 1.29], [0.4, 4.6, 4.6, 0.82, 1.45], [1.2, 7.8, 7.8, 2.47, 2.11]]], ["m", "Triangle", [[0.2, 2.92, 2.87, 0.21, 1.56], [0.4, 3.49, 3.39, 0.4, 1.77], [1.2, 5.78, 5.48, 1.2, 2.61]]], ["m", "|", [[0.2, 0.15, 0.1, 0.1, 1.8], [0.4, 0.3, 0.2, 0.2, 2.1], [1.2, 0.9, 0.6, 0.6, 3.3]]],
     ]) for (const [w, ...want] of rows) {
       const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib && "\\usetikzlibrary{arrows.meta}"}\begin{document}\begin{tikzpicture}\draw[${tip && ">=" + tip + ","}->,line width=${w}pt] (0,0)--(100pt,0);\end{tikzpicture}\end{document}`, { cold: true }).chunks.join(""), tag = /<marker[^>]*>(<path [^>]*>)/.exec(h)[1];
-      const [, by, l] = /refX="(\S+)"[^]*<path d="M\S+L(\S+),\S+" fill="none" stroke="rgb/.exec(h).map(Number), e = l - by, q = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [-m[1], +m[2]]), half = Math.max(...q.map((x) => x[1]));
-      const g = [e - l, q.find((x) => x[1] === half)[0], Math.min(...q.map((x) => x[0])), half];
-      check("tip " + [lib, tip, w].join(" "), g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, want]);
+      const [, by, l] = /refX="(\S+)"[^]*<path d="M\S+L(\S+),\S+" fill="none" stroke="rgb/.exec(h).map(Number), e = 100 - l - boxOf(h)[0], q = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [-m[1], +m[2]]), half = Math.max(...q.map((x) => x[1]));
+      const g = [e, q.find((x) => x[1] === half)[0], Math.min(...q.map((x) => x[0])), half];
+      check("tip " + [lib, tip, w].join(" "), Math.abs(e + by) < 0.011 && g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, want]);
     }
     // (opaque turned heads at thin and thick lines, as pdflatex paints them: their wide end, point and half width, as above)
     for (const [tip, w, want] of [["Stealth", 0.2, [0.32, 3.62, 1.24]], ["Stealth", 1.2, [1.94, 6.69, 1.8]], ["Latex", 0.2, [0.1, 3.49, 1.29]], ["stealth", 0.2, [0, 2.72, 1.36]], ["latex", 0.2, [0, 3.4, 1.27]],
@@ -2133,19 +2162,6 @@ section("olive", () => {
       [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 54.73, 2.18]]]) {
       const hc = draw(String.raw`\draw[>=Stealth,${o}] (0,0) .. controls ${c} .. (2,0);`), bx = boxOf(hc), n = /<path d="(M[^"]*)"/.exec(hc.slice(hc.indexOf("</defs>") + 1))[1].match(/-?[\d.]+/g).map(Number).map((v, k) => (k % 2 ? bx[3] - v : v + bx[0]));
       check("reversed-curve " + o + c, n.length === 8 && n.every((v, k) => Math.abs(v - want[k]) < 0.03), n);
-    }
-    // (a line shorter than its end's tip needs turns round, the start's tip with it; rounded corners first, then the tips, one
-    //  on the last piece of the rounded path: the painted line, the picture's box, and the way each tip's line goes, as pdflatex's)
-    for (const [lib, o, b, box, line, marks] of [
-      ["m", ">=Stealth,<->", "(0,0)--(3pt,0)", [-4.8, -1.8, 3.2, 1.8], "-3.08 0 -0.08 0", "0 0 -1 0 0 0 3 0"], ["m", ">=Stealth,>->,line width=1.2pt", "(0,0)--(3pt,0)", [-8.4, -3.15, 3.6, 3.15], "-6.39 0 -2.18 0", "0 0 -1 0 0 0 3 0"],
-      ["m", ">=Stealth,<-<,line width=1.2pt", "(0,0)--(3pt,0)", [-8.4, -3.15, 3.6, 3.15], "-5.18 0 -3.39 0", "0 0 -1 0 0 0 3 0"], ["m", ">=Stealth,<->", "(0,0)--(2pt,1pt)", [-5.1, -3.76, 2.2, 1.2], "-2.75 -1.38 -0.75 -0.38", "0 0 -0.89 -0.45 0 0 2 1"],
-      ["m", ">=Stealth,|->", "(0,0)--(2pt,0)", [-2.8, -2.3, 2.2, 2.3], "-0.3 0 -1.08 0", "0 0 -1 0 0 0 2 0"], ["", ">=stealth,<->", "(0,0)--(0,1.5pt)", [-0.2, -0.2, 0.2, 1.7], "0 -2 0 -0.5", "0 0 0 -1 0 0 0 1.5"],
-      ["", ">=latex,->,rounded corners=5pt", "(0,0)--(20pt,0)--(20pt,4pt)", [-0.2, -0.2, 20.2, 4.2], "0 0 15 0 17.76 0 20 2.24 20 5 20 7.6", "20 5 20 4"], ["", ">=latex,<-,rounded corners=10pt", "(0,8pt)--(0,0)--(30pt,0)", [-0.2, -0.2, 30.2, 8.2], "0 11.6 0 10 0 4.48 4.48 0 10 0 30 0", "0 8 0 10"],
-      ["m", ">=Stealth,->,rounded corners=5pt", "(0,0)--(20pt,0)--(20pt,4pt)", [-0.2, -0.2, 21.8, 8.8], "0 0 15 0 17.76 0 20 2.24 20 5 20 7.08", "20 5 20 4"], ["", ">=latex,->,rounded corners=2pt", "(0,0)--(20pt,0)--(20pt,8pt)", [-0.2, -0.2, 20.2, 8.2], "0 0 18 0 19.1 0 20 0.9 20 2 20 4.4", ""],
-    ]) {
-      const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib && "\\usetikzlibrary{arrows.meta}"}\begin{document}\begin{tikzpicture}\draw[${o}] ${b};\end{tikzpicture}\end{document}`, { cold: true }).chunks.join(""), bx = boxOf(h);
-      const got = [...h.slice(h.lastIndexOf("</marker>")).matchAll(/ d="([^"]*)"/g)].map((m) => m[1].match(/-?[\d.]+/g).map((v, k) => (k % 2 ? bx[3] - v : +v + bx[0])));
-      check("tips-placed " + o + " " + b, [box, line, marks].every((w, k) => ((g, e) => g.length === e.length && g.every((v, q) => Math.abs(v - e[q]) < 0.03))(k ? got[k - 1] ?? [] : bx, Array.isArray(w) ? w : w ? w.split(" ").map(Number) : [])), [bx, got]);
     }
     // (a path that clips with a tip clips where it is written; a plot's tip is on its last piece alone, not the plot again)
     const cl = draw(String.raw`\path[clip,draw,->,>=latex] (0,0)--(20pt,0)--(20pt,20pt);`); check("clip-with-a-tip", /<clipPath[^>]*><path d="M0.2,20.2L20.2,20.2L20.2,0.2"/.test(cl), cl);
@@ -2163,16 +2179,14 @@ section("olive", () => {
       check("curve-end " + o, [from, -from, 0, 0, 0, 0, -to, -to].every((x, i) => Math.abs(x - d[i]) < 0.03), d);
     }
     { const n = ends(">=latex,-<", " (0,0)--(0.15,0);"); check("short-end", Math.abs(n[2] - n[0] - 4.268 + 0.64) < 0.03, n); }
-    const why = [String.raw`\draw[-<] (0,0);`].map(named);
-    check("reversed-named", why.every((w) => /reversed arrow tip/.test(w ?? "")), why);
     const src = String.raw`\draw[->>>] (0,0)--(3,0);`, three = [...(named(src) ? "" : draw(src)).matchAll(/translate\(-([\d.]+) 0\)/g)].map((m) => m[1]);
     check("tripled-gaps", three.join() === "4.96,2.48", three);
   }
   // (the tips' own lines: up at a last segment of no length, down at its start when both ends have one)
   {
-    const tips = (b) => [...page("", b).matchAll(/<path d="M\S+,(\S+)L\S+,(\S+)" fill="none" stroke="none" marker-end/g)].map((m) => (+m[1] > +m[2] ? "up" : "down")).join(" ");
+    const tips = (b) => tipsOf(page("", b)).map((t) => (t.to[0] ? "along" : t.to[1] > 0 ? "up" : "down")).join(" ");
     const got = [String.raw`\draw[<->] (0,0)--(1,0) (2,0)--(2,0);`, String.raw`\draw[<-] (0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(1,0)--(1,0);`, String.raw`\draw[->] (0,0)--(1,0);`].map(tips);
-    check("no-length-tips-direction", got.join() === "up down,up,up up,up,", got);
+    check("no-length-tips-direction", got.join() === "down up,up,up up,along up,along", got);
   }
   // (a node's text is as see-through as a filling, or as text opacity says, whichever is written first; its label only as what
   //  is around the node says)
@@ -2199,7 +2213,7 @@ section("olive", () => {
     const box = (pre) => /data-box="([^"]*)"/.exec(doc(pre, "|-|"))?.[1].split(" ").map((x) => Math.abs(+x).toFixed(1)).slice(1).join(" "), bars = [box(""), box("\\usetikzlibrary" + "{arrows.meta}")];
     check("bar-box-loaded", bars[0]?.startsWith("0.2 ") && bars[0].endsWith(" 0.2") && bars[1] !== undefined && !bars[1].startsWith("0.2 "), bars);
   }
-  { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
+  { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = tipsOf(h).map((t) => t.at.concat(t.to).map((v) => +v.toFixed(2)).join(" ")).join(); check("tips-on-the-last-part", m === "56.91 0 -1 0,85.36 0 1 0", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a
   //  coordinate named on a path)
   for (const [n, b, want] of [
@@ -2214,6 +2228,23 @@ section("olive", () => {
   const foo = S("foo/.style={}"), app = "foo/.append style={xshift=1cm}", sq = String.raw`\draw[foo] (0,0) rectangle (1,1);`, after = String.raw`\draw[foo] (0,0) -- (0,2);`;
   for (const [n, b, want] of [["foreach", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}", "28.86x28.85"], ["foreach-then", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}" + after, "57.31x57.31"], ["scope", String.raw`\begin{scope}[` + app + "]" + sq + String.raw`\end{scope}` + after, "57.31x57.31"], ["path", String.raw`\draw[` + app + ",foo] (0,0) rectangle (1,1);" + after, "57.31x57.31"], ["picture", S(app) + sq + after, "28.86x57.31"]]) { const got = size(page(foo, b)); check("style-ends-with-" + n, got === want, got); }
 }
+
+// ---- arrow tips as pdflatex paints them (tip-vectors.json, read off its PDF): the picture's box, where the line itself starts,
+// turns and ends, and each tip's outline and that outline's width, on thin, thick, short, rounded, clipping and curved paths
+// and ones with no length
+section("tip-vectors", () => {
+  for (const [lib, b, box, [[, width, line], ...tips]] of JSON.parse(readFileSync(new URL("./tip-vectors.json", import.meta.url), "utf8")).rows) {
+    const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib ? "\\usetikzlibrary{arrows.meta}" : ""}\begin{document}\begin{tikzpicture}${b}\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+    const bad = [], got = /class="tikz"/.test(h) ? paintedOf(h) : null, pts = (p) => p.flatMap((s) => s.slice(1)).flat(), near = (x, y, by) => x.length === y.length && x.every((v, k) => Math.abs(v - y[k]) < by);
+    if (!got) { check("tip-vector " + lib + b, false, "not drawn"); continue; }
+    if (!near(got.box, box, 0.02)) bad.push(["box", got.box, box]);
+    if (got.lines.length !== 1 || Math.abs(got.lines[0].w - width) > 0.011 || !near(pts(got.lines[0].p), pts(pathOf(line)), 0.03)) bad.push(["line", got.lines, line]);
+    const left = got.tips.flatMap((t) => t.heads);
+    if (left.length !== tips.length) bad.push(["tips", left.length, tips.length]);
+    for (const [how, w, d] of tips) { const k = left.findIndex((t) => (how === "f" || Math.abs(t.w - w) < 0.02) && apart(t.p, pathOf(d), how !== "") < 0.05); if (k < 0) bad.push(["tip", w, d]); else left.splice(k, 1); }
+    check("tip-vector " + lib + b, !bad.length, bad);
+  }
+});
 
 // ---- where a node's lines start, as align= says: pdflatex's, in pt right of the long line's start (the short one's first)
 section("align", () => {
