@@ -69,6 +69,7 @@ export async function workshop(root) {
     return new VolumeStore({ volume: v.volume, creds: async () => c, pace: new Pace(0), sent: (x) => { n.sent += x; }, got: (x) => { n.got += x; } });
   }
   let states = 0;
+  const repos = new Map();
   /** One save in this process, its own list unless given one. */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
@@ -78,8 +79,10 @@ export async function workshop(root) {
   /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. */
   async function copyOf(v, password = PASS) {
     const s = await volumeStore(v, "ro"), head = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body));
-    const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/");
-    const repo = await core.open(config, (await s.get(`repo/keys/${k}`)).body, password);
+    // (opened once for each volume: making the key out of the password is most of the work)
+    const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/"), as = `${v.volume} ${k} ${password}`;
+    const repo = repos.get(as) ?? (await core.open(config, (await s.get(`repo/keys/${k}`)).body, password));
+    repos.set(as, repo);
     const fetch = async (key) => (await s.get(`repo/${key}`)).body;
     await repo.loadIndex(head.index, fetch);
     const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
