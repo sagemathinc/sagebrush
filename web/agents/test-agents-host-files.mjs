@@ -123,6 +123,8 @@ try {
   ok("HF-conflict-kept", readFileSync(file, "utf8") === "# Notes\n\ntheirs", "nothing is written over the host's change", readFileSync(file, "utf8"));
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
+  // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
+  await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;
