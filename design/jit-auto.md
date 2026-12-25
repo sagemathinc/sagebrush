@@ -86,7 +86,7 @@ A function called once, with a loop that runs for minutes over plain ints, is no
 | **A global changed in between** | Seen at the next call: every number, function and array the code uses from outside is checked at each call. During a call nothing else runs that could change it, because compiled code calls only compiled code. |
 | **Monkeypatching** (`math.sqrt = my_sqrt`, `np.sum`, a helper) | The same check. The function is compiled again, at most 20 times, then stays with the interpreter. |
 | **`is` and `id()` on numbers** | The same. A call whose result may hold an argument's number or tuple, or one object in two places, is undone, and the interpreter runs it (`src/jit/identity.ts`). |
-| **Profilers and `sys.settrace`** | A compiled function shows as one call without lines. While a trace or profile function is set, nothing should be compiled. (Not built yet.) |
+| **Profilers and `sys.settrace`** | A compiled function shows as one call without lines. Nothing can look at them now: Sagebrush has no `sys.settrace`, `sys.setprofile`, `sys.monitoring`, `pdb` or `cProfile`, and `threading.settrace` only keeps its function. Whoever adds one of them must make `Hot.enter` leave every call to the interpreter while it is set. |
 | **Memory** | The generated code: 2 kB for a typical function, 21 kB for the largest of the 58. A call that stores into its arguments keeps the old values until it can no longer fail: first a log of up to 65,536 single stores, and after that a copy of each array it stored into. The log is not given back when the copies are made, so the most is both together. The copies are counted against the memory limit as other work is; the log is bounded by its length. |
 | **Timing** | The first calls are slower than later ones. `%timeit` shows it as an outlier. |
 
@@ -142,10 +142,19 @@ How much it could give in ordinary programs, from a count of these objects: 2.0 
 3. The generated programs run through this path too. *(Done.)*
 4. The benchmark table of this note as a test: nothing slower beyond the noise. *(Done: `bench/njit/auto_speed.py`, run by `test/njit-coverage.test.ts`. The 63 functions and six of ordinary Python, each with the switch off and on, in turn in one process. The result of every call is compared, and a function that should be compiled and has no result from compiled code fails the test. A second test makes every compiled call answer wrongly and wants all 57 functions found out. The times are taken so that a busy machine slows both; what looks more than 15% slower is measured up to six times longer, and four times over, before the test fails.)*
 5. The browser. *(Done: `web/test-jit-auto.mjs` runs the worker in Chromium with the switch off and on, sees that the compiler is not fetched for calls with what compiled code does not take, puts a wrong result into the compiled code, and looks for the report in the browser's storage and in every message and request.)*
-6. Not built: nothing compiled while a trace or profile function is set (section 4); a page that shows the reports kept in the browser; a setting for a person to turn it on or off in a notebook.
+6. A setting for a notebook: `%config Sagebrush.compile_loops = True` or `False`; without a value it is shown. *(Done.)* `True` holds for the functions defined from its line on, in the same cell too. (Where a function that the cell calls makes the setting, it holds from the next cell on.) `False` holds at once, also for functions already compiled and for `@njit` functions that call them. In a program, `SAGEBRUSH_AUTO_JIT=0` or `1` does it.
+   Not built: a page that shows the reports kept in the browser.
 7. The numbers again *(this version of the note)*, and William's decision.
 
 Independent of these: whole floats in local variables (section 6).
+
+### If William says yes: our own use first
+
+Nothing below is switched on yet, and no site or account has a switch of its own: there is only the setting of a session.
+
+- **Who.** Only the CoCalc project where Sagebrush is developed, with the agents that work there: `SAGEBRUSH_AUTO_JIT=1` in that project's environment, so every `sagebrush` command run there has it. In the browser, a person of the team who wants it writes `%config Sagebrush.compile_loops = True` in the first cell of a notebook. No visitor of any site gets it, and the default in the code stays off.
+- **How a difference is found out.** The session prints the line "... is no longer compiled: a check found a result that differs from Python's". On the command line the report is a file in `~/.cache/sagebrush/jit-reports/` (or under `XDG_CACHE_HOME`). The files are on that project's own disk, where the owner of the JIT looks into the folder every working day and before asking for the next step. In a browser the person who sees the line copies the text of `_njit.report()` and gives it to the owner. Nothing is sent by the program.
+- **When for everyone.** After two weeks with no report, and only after a second yes. The numbers to show then: how many calls were compiled and checked. (The program doesn't add them up over sessions yet; that has to be built for the trial.) Each report becomes a test and a repair first, and the two weeks start again.
 
 ## 8. Questions for William
 
