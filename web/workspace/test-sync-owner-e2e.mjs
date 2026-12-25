@@ -199,6 +199,15 @@ try {
     })()`);
     ok(sealed.client && sealed.same && sealed.clientKeys && sealed.dk && sealed.sealed === true,
       "a sealed start (file contents sealed, in this test's bundle): the owner's keys are the started client's own, and a DocSync made then is keyed, sealing every patch", sealed);
+    // (what makes documents' keys comes with the account's keys, whichever way the owner got those)
+    const cek = await P.ev(`(async () => {
+      const keys = o.e2eKeys(), kit = o.client.opts.e2e.kit, docCek = { mint: async () => {}, unwrap: async () => {} }, none = o.docCek() === undefined;
+      await owned({ e2eStart: async () => ({ kind: "sealed", e2e: { keys, kit, docCek }, recoveryUnconfirmed: false }) });
+      const started = o.docCek() === docCek && o.client.opts.e2e.docCek === docCek;
+      await owned({ e2e: { keys, kit, docCek } });
+      return { none, started, given: o.docCek() === docCek && o.e2eKeys() === keys };
+    })()`);
+    ok(cek.none && cek.started && cek.given, "documents' keys are made by the functions that came with the account's keys: from the sealed start, and as given to the owner", cek);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

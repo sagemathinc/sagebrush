@@ -48,7 +48,7 @@ import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./bl
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { FIRST_REV, newIdent } from "./ident";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -4440,7 +4440,7 @@ export class Workspace {
       }
     }
     if (now && e) {
-      const after = await this.afterOf(tx.objectStore("entries"), now, parentHint);
+      const after = await this.afterOf(tx.objectStore("entries"), now, op.op, parentHint);
       if (after) {
         id.after = after;
         // (an op whose result is in a folder is one that put it there: create, adopt, mkdir, write, rename,
@@ -4497,9 +4497,10 @@ export class Workspace {
     await this.log(tx, ops, { ...op, origin: "server" }, now, gone, undefined, false, parent);
   }
 
-  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it, or the folder it is in,
-   * has no identity yet (the migrator gives them). */
-  private async afterOf(st: IDBObjectStore, e: Entry, parentHint?: string | null): Promise<OpAfter | undefined> {
+  /** What an op left of `e` (OpAfter), read in `st`'s transaction; undefined when it has no identity yet, or the folder
+   * it is in has none and the op puts it there (the migrator gives them).  A write always has one: it changes no place, and
+   * what a person saved goes up whether or not its folder can be named. */
+  private async afterOf(st: IDBObjectStore, e: Entry, op: string, parentHint?: string | null): Promise<OpAfter | undefined> {
     const id = identOf(e);
     if (!id) return undefined;
     // (never a data file's op without its hash (the correctness review's CORR-9C2-2): every path to one has it first: create and
@@ -4510,9 +4511,17 @@ export class Workspace {
     let parent: string | null = null;
     if (!e.trashed && folder !== "/" && folder !== TRASH && parentHint !== undefined) parent = parentHint;
     else if (!e.trashed && folder !== "/" && folder !== TRASH) {
-      const f: Entry | undefined = await (await entriesOf(st.transaction)).get(folder);
-      if (!f?.fid) return undefined;
-      parent = f.fid;
+      const ev = await entriesOf(st.transaction), f: Entry | undefined = await ev.get(folder);
+      if (!f?.fid && op !== "write") return undefined;
+      // (its folder gone, moved to Trash by another device while an edit of the file waits here (sync-view.ts leaves the file
+      // at its place): the folder the last change of the file's place put it in, there or here, by its identity, never one
+      // found by the path; and only one still here, in Trash or not.  Else the server goes by the file's own identity, or
+      // its path)
+      if (f) parent = f.fid ?? null;
+      else {
+        const p = await pendingOf(st.transaction, id), last = p.folder !== undefined ? p.folder : p.latest?.after?.parent;
+        parent = last && (await ev.byIdent(last)) ? last : null;
+      }
     }
     return { id, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { ...(e.sha256 ? { sha256: e.sha256 } : {}), ...(e.size !== undefined ? { size: e.size } : {}) } : {}), trashed: !!e.trashed };
   }

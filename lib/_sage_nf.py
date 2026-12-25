@@ -2890,7 +2890,7 @@ def _check_keywords(kwds):
             raise TypeError("NumberField() got an unexpected keyword argument %r" % k)
 
 
-# one field per (defining polynomial, name, embedding), as in Sage: two calls
+# one field per (defining polynomial, its variable, name, embedding), as in Sage: two calls
 # with the same data give the same object, so their ideals, elements and
 # coercions agree (equal but distinct fields refused K(L.gen()): R2-NFD-F3)
 _FIELDS = {}
