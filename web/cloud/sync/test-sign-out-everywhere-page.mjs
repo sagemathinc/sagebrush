@@ -30,9 +30,14 @@ const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "
 
 // (accounts with encrypted sync: each may have four device setups at once, so there are five; one without; a bystander)
 const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+// (and one the site has no sync for)
+const UNLISTED = "c4c4c4c4-0028-4c4c-8c4c-c4c4c4c4c428";
 const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
 const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
 const h = await startCloud({ accounts: [A, A2, A3, A4, A5, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+// (DEV as it is today: this is offered, encrypted sync and the command-line devices aren't on)
+const today = await startCloud({ accounts: [PLAIN], cloud: true, bindings: { AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" } });
+let site = h;
 const { ask, terminal } = startTerminal(h);
 
 const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
@@ -51,7 +56,7 @@ await mountAccount(document.getElementById("slot"), { beforeNavigate: async () =
 window.ready = true;</script>`;
 // (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
 let cookie = null, log = [];
-const honest = { offer: true, sign: null, chainPost: null, chainGet: null };
+const honest = { offer: true, sign: null, chainPost: null, chainGet: null, status: null };
 const lie = { ...honest };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
@@ -61,7 +66,7 @@ const server = createServer(async (req, res) => {
   for await (const c of req) chunks.push(c);
   const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
-  const send = () => h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  const send = () => site.fetchAt(site.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: site.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
   const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
   // (an answer of the server's own, given later)
   if (typeof said === "object" && said) return res.writeHead(said.status, { "content-type": "application/json" }).end(await said.text());
@@ -69,6 +74,7 @@ const server = createServer(async (req, res) => {
   const r = await send();
   let body = await r.text();
   if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
+  if (u.pathname === "/api/sync/v1/status" && lie.status) return res.writeHead(lie.status.code ?? 200, { "content-type": "application/json" }).end(J({ ...JSON.parse(body), ...lie.status.says }));
   res.writeHead(r.status, { "content-type": "application/json" }).end(body);
 });
 await new Promise((r) => server.listen(0, r));
@@ -76,7 +82,7 @@ const port = server.address().port, HOME = `http://127.0.0.1:${port}/`;
 // (the same server by another name: another browser's storage, so no keys)
 const ELSEWHERE = `http://localhost:${port}/`;
 
-const signedIn = async (c) => (await h.fetchAt(h.url, "/api/share/me", { headers: { cookie: c, origin: h.url } })).status === 200;
+const signedIn = async (c, at = site) => (await at.fetchAt(at.url, "/api/share/me", { headers: { cookie: c, origin: at.url } })).status === 200;
 const bystander = await h.signIn(OTHER);
 
 const B = await browser();
@@ -84,8 +90,8 @@ let P = null;
 /** `account` signed in twice, in the page's browser and in another one, and the page loaded; the other's session */
 const open = async (account, url = HOME) => {
   Object.assign(lie, honest);
-  cookie = await h.signIn(account);
-  const second = await h.signIn(account);
+  cookie = await site.signIn(account);
+  const second = await site.signIn(account);
   log = [];
   await P.send("Page.navigate", { url });
   await P.until(`window.ready === true && location.href === ${J(url)}`, 15000);
@@ -125,6 +131,26 @@ try {
     await dialog();
     await reloaded(`click(${J(EVERY)})`);
     ok(J(await both(s)) === J([false, false]) && (await signedIn(bystander)) && J(log) === J(["/auth/logout-everywhere"]), "chosen: this browser and the other are signed out, no other account is, and the page loads again signed out", log);
+  }
+
+  // ---- an account the site has no sync for, and a site without encrypted sync: no word of command-line devices
+  {
+    const plain = (v) => v.text.includes(W.INTRO) && v.text.includes(W.PAIRED) && v.box === null && !/command-line/i.test(v.text) && J(v.buttons) === J(["Cancel", EVERY]);
+    for (const [where, at, account] of [["encrypted sync on, an account without sync", h, UNLISTED], ["DEV's settings today, an account without sync", today, UNLISTED], ["DEV's settings today, an account with it", today, PLAIN]]) {
+      site = at;
+      const s = await open(account), v = await dialog();
+      ok(plain(v), where + ": what it does and what stays paired, and nothing about devices", v);
+      await reloaded(`click(${J(EVERY)})`);
+      ok(J(await both(s)) === J([false, false]), where + ": both browsers are signed out");
+    }
+    // (only on the site's plain word about this very account: anything else, and the dialog says that it doesn't know)
+    site = h;
+    for (const [what, status] of [["the status can't be read", { code: 503, says: {} }], ["it is another account's", { says: { account: hashOf(OTHER) } }], ["it gives another reason", { says: { reason: "no_plan" } }]]) {
+      await open(UNLISTED);
+      lie.status = status;
+      const v = await dialog();
+      ok(v.text.includes(W.UNREAD), "refused, and " + what + ": it says that the devices couldn't be checked", v);
+    }
   }
 
   // ---- what stops it: the page's edits, and a server that can't
@@ -503,7 +529,7 @@ try {
 } finally {
   await B.close?.();
   server.close();
-  await h.stop();
+  await Promise.all([h.stop(), today.stop()]);
 }
 console.log(failures ? `${count - failures}/${count} passed` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
