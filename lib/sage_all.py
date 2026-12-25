@@ -1000,8 +1000,17 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
-        if issubclass(t, float) and _real_kind(b) == "float":
-            return cmp(_q_double(a), b if t is float else float.__float__(b))
+        if issubclass(t, float):
+            kind = _real_kind(b)
+            q = _q_double(a) if kind is not None else 0.0
+            # (in RR, whose exponents are not a double's, by doubles only where the nearest one is the 53-bit value; an
+            # element of RR past the doubles is on the same side as its float)
+            if kind == "float" or kind == "rdf" or kind == "rr" and 1e-300 < abs(q) < 1e300:
+                return cmp(q, b if t is float else float.__float__(b))
+            if kind == "rr":
+                import _sage_real
+                c = _sage_real._to_real(_sage_real._rr53(), b)._cmp_coerced(a)
+                return negate if c == "nan" else cmp(0, c)
         if issubclass(t, complex):
             if t is not complex and cmp not in (_operator.eq, _operator.ne):
                 return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
@@ -1223,6 +1232,15 @@ class Rational(_Fraction):
 
         sage: format(1/40, '.2f'), format(3/40, '.2f')  # sagebrush only
         ('0.02', '0.08')
+
+    Beside a 53-bit number it is compared as one, as Sage does::
+
+        sage: 1/3 == RR(1)/3, RR(1)/3 == 1/3, RDF(1)/3 < 1/3, 1/3 + 1/2^60 > RR(1)/3, 1/3 + 1/2^50 > RR(1)/3
+        (True, True, False, False, True)
+        sage: 1/3 in [RR(1)/3], RR(1)/10 != 1/10, 10^400/3 > RR(1), 1/10^400 == RR(0)
+        (True, False, True, False)
+        sage: q = 1/10^300; RR(q) == q, q == RR(q), q < RR(q), 10^400/3 == RR(10^400/3)
+        (True, True, False, True)
     """
 
     __slots__ = ()

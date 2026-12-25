@@ -1471,7 +1471,8 @@ class _RealBig(RealNumber):
 
     def _cmp(op):
         def g(self, o):
-            m = _rr_operand(o)
+            # (a RealField(p)'s number: in the coarser of the two fields)
+            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") else _rr_operand(o)
             if m is None:
                 if isinstance(o, complex) and op in ("__eq__", "__ne__"):
                     if type(o) is complex:
