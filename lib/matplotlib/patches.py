@@ -122,6 +122,8 @@ class Patch:
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._zorder, self._visible, self._clip_on = zorder, bool(visible), True
+        if "transform" in kw:
+            self._given_transform = {"transform": kw["transform"]}  # (one not the data's: not in the data limits)
         self._face_default = None
         self._rc_face()
         self.axes = None

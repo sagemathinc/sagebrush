@@ -669,7 +669,7 @@ def _real_if(F, cplx, n):
 
 def _eigvals(A):
     """a real A's eigenvalues (exactly real where they are real)"""
-    return np.asarray(np.linalg.eigh(A)[0] if np.array_equal(A, A.T) else np.linalg._eig(A)[0])
+    return np.asarray(np.linalg.eigh(A)[0] if np.array_equal(A, A.T) else np.linalg._eigvals(A))
 
 
 def _neg_real(lam):

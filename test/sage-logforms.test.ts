@@ -66,6 +66,7 @@ for x in near:
 
 test("an error bound that underflows certifies no integer", () => {
   // The rows Sage refuses, or answers and Sagebrush does not: test_integer_symbolic.deviations.md.
+  // The two values are the proved signs of 1/u and of h*10^400, both positive.
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 h = Ei(SR(2)); u = h/10^400; d = 1/10^400
 print([Integer(ceil(u)), Integer(floor(-u)), Integer(sgn(u))])
@@ -77,7 +78,7 @@ for f in [lambda: Integer(floor(5+u)), lambda: Integer(ceil(5+u)), lambda: Integ
     except TypeError: pass
 print(Integer(log((1+2*d)^2)/log(1+2*d)), round(log(1+3*d)/log(1+2*d)), floor(log(1-d)/log(1+d)))
 `], { encoding: "utf8", timeout: 120000 });
-  assert.deepEqual(output.trim().split("\n"), ["[1, -1, 1]", "2 1 -2"]);
+  assert.deepEqual(output.trim().split("\n"), ["[1, -1, 1]", "a value 1", "a value 1", "2 1 -2"]);
 });
 
 test("a sign the double's rounding error can change is not an integer by that double", () => {
@@ -107,7 +108,7 @@ for f, v in [(lambda: sgn(cos(10^20*h)), -1), (lambda: sgn(sin(h^23)), 1), (lamb
              (lambda: 5+sgn(cos(1847007092574568*h)), 6), (lambda: sgn(real_part(exp(I*10^20*h))), -1),
              (lambda: sgn(log(e^(I*h))/I), -1), (lambda: sgn(log_gamma(SR(-15)/2)), None), (lambda: sgn(lambert_w(SR(-7))), None),
              (lambda: sgn(e^(I*40436210554680288414*c)+e^(-I*40436210554680288414*c)), -1),
-             (lambda: sgn(2^(I*8*10^18*c)+2^(-I*8*10^18*c)), -1), (lambda: ZZ(floor(h)), None), (lambda: ZZ(sgn(h)), None), (lambda: sgn(log(d)), -1), (lambda: floor(1/2+Ei(d)/500), 0), (lambda: floor(psi(-10^16*P)), 29)]:
+             (lambda: sgn(2^(I*8*10^18*c)+2^(-I*8*10^18*c)), -1), (lambda: ZZ(floor(h)), None), (lambda: ZZ(sgn(h)), 1), (lambda: sgn(log(d)), -1), (lambda: floor(1/2+Ei(d)/500), 0), (lambda: floor(psi(-10^16*P)), 29)]:
     try: print("ok" if Integer(f()) == v else "wrong")
     except TypeError: print("ok")
 print([Integer(floor(10*sin(100*h))), Integer(ceil(tan(1000*P))), Integer(floor(log(10^15*h))), Integer(floor(h^10))])

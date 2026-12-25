@@ -682,7 +682,7 @@ def _read_whole(f, encoding):
     t = f.read()
     # (a text without \r: a StringIO's lines end at \n whatever its newline setting, which its text went through; a
     # file's do with newline None or "")
-    if "\r" not in t and (kind is io.StringIO or f._nlnone or f._nlempty):
+    if "\r" not in t and (kind is io.StringIO or f._newline in (None, "")):
         return t
     f.seek(at)
     return None
@@ -1231,6 +1231,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     return a.T if unpack else a
 
 
+block = np._keeps_matrix(block, nested=True)  # (blocks of a numpy.matrix give one)
 for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
     _f.__module__ = "numpy"
 del _f
