@@ -10,11 +10,14 @@ and section 1.9(v) (infinite and doubly infinite series).
 The numbers in brackets are the rules of the package's specification
 (written from the same sources).
 """
+import cmath as _cmath
+import math as _math
 import operator as _op
+from fractions import Fraction as _Fraction
 
 import sage_all as _sa
 from _sage_expr import _expr
-from sage_all import QQ, RDF, ZZ, RealField, RealIntervalField
+from sage_all import CDF, QQ, RDF, ZZ, RealField, RealIntervalField
 
 SR = _expr
 oo = _sa.oo
@@ -23,6 +26,8 @@ MAX_POINTS = 10000            # [106]
 CLOSED_POINTS = 1000          # past them a sure closed form is quicker
 MAX_BITS = 10**7              # one number [107]
 MAX_ALL_BITS = 10**8          # all terms together [107]
+MAX_SIZE = 4 * 10**5          # terms that aren't rational: their length in all [107]
+MAX_DEGREE = 1000             # closed forms of higher powers take minutes
 PRECISIONS = (100, 400, 1600, 6400)
 
 _ADD, _MUL, _POW = _op.add, _op.mul, _op.pow
@@ -31,6 +36,14 @@ _NOT_KNOWN = (TypeError, ValueError, ArithmeticError, NotImplementedError)
 
 class _TooBig(Exception):
     pass
+
+
+class _OutOfRange(Exception):
+    """A step left the range of doubles: only an exact sum can tell more."""
+
+
+class _Mixed(Exception):
+    """An expression that isn't simply a double at each point."""
 
 
 # ---------------------------------------------------------------- numbers
@@ -59,7 +72,7 @@ def _no_number(e):
     if not e.operands():
         return str(e) in ("+Infinity", "-Infinity", "Infinity", "NaN", "undefined")
     op = e.operator()
-    if op not in (_ADD, _MUL, _POW) and getattr(op, "name", None) and op.name() == "factorial":
+    if _name(e) == "factorial":
         n = _rational(e.operands()[0])
         if n is not None and n < 0 and n.denominator() == 1:
             return True
@@ -94,6 +107,15 @@ def _interval(e, F):
     return F(e if q is None else q)
 
 
+def _name(e):
+    """The name of the function e is a value of, "" if it is none."""
+    return e._s.partition(":")[2][:int(e._s[1:].partition(":")[0])] if e._s[:1] == "F" else ""
+
+
+def _contains_gamma(e):
+    return _name(e) in ("gamma", "factorial") or any(_contains_gamma(o) for o in e.operands())
+
+
 def _rational(e):
     """e as an exact rational number, or None."""
     p = _number(e)
@@ -120,9 +142,11 @@ def _exact(e):
     if p is not None:
         if not _is_float(p):
             return e, False
-        if e._s[:1] not in "gw":
+        if e._s[:1] not in "gwh":
             return _exact_real(p), True
         re, im = p.real(), p.imag()
+        if e._s[:1] == "h":
+            re, im = float(re), float(im)
         r = _exact_real(re)
         if im != 0:
             r += SR(-1).sqrt() * _exact_real(im)
@@ -138,7 +162,11 @@ def _exact(e):
 
 def _double(q):
     """The double nearest to a rational: one rounding, by MPFR [14]."""
-    return RDF(RealField(53)(q))
+    d = RDF(RealField(53)(q))
+    if q != 0 and (d == 0 or abs(d) == RDF("inf")):
+        raise ValueError("the sum, or a coefficient in it, is too %s for a float; use exact numbers"
+                         % ("small" if d == 0 else "large"))
+    return d
 
 
 def _round_real(e):
@@ -154,30 +182,77 @@ def _round_real(e):
             return None
         lo, hi = R(i[0]), R(i[1])
         if lo == hi:
-            return RDF(lo)
+            return _double(QQ(lo.exact_rational())) if not lo.is_infinity() else _double(QQ(10)**400)
     return None
 
 
-def _to_float(e):
-    """
-    The exact result e with floats: a real constant is rounded once; else each
-    rational coefficient of the sum is rounded once and the rest stays exact.
-    """
-    if not e.variables():
-        d = _round_real(e)
-        if d is not None:
-            return SR(d)
-    parts = []
-    for t in (e.operands() if e.operator() == _ADD else [e]):
-        c, rest = QQ(1), SR(1)
+def _split(t):
+    """t as (c, rest): the rational numbers in a product, and what is left."""
+    c, rest = QQ(1), SR(1)
+    for o in (t.operands() if t.operator() == _MUL else [t]):
+        q = _rational(o)
+        if q is None:
+            rest *= o
+        else:
+            c *= q
+    return c, rest
+
+
+def _terms(e):
+    return e.operands() if e.operator() == _ADD else [e]
+
+
+def _constants(f, v):
+    """The factors of f's terms that are free of v, as text."""
+    r = set()
+    for t in _terms(f):
+        c = SR(1)
         for o in (t.operands() if t.operator() == _MUL else [t]):
-            q = _rational(o)
-            if q is None:
-                rest *= o
-            else:
-                c *= q
-        parts.append(SR(_double(c)) * rest)
+            if not _has(o, v):
+                c *= o
+        r.add(str(_split(c)[1]))
+    return r
+
+
+def _to_float(e, keep=()):
+    """
+    The exact result e with floats: each rational coefficient is rounded once
+    and stays before its variables or its constant in keep (None: any
+    constant), 6.0*pi; the other constants together are one double.
+    """
+    parts, plain = [], []
+    for t in _terms(e):
+        c, rest = _split(t)
+        if rest.variables() or (keep is None or str(rest) in keep) and not rest.is_numeric():
+            parts.append(SR(_double(c)) * _refloat(rest))
+        else:
+            plain.append(t)
+    c = _add(plain, SR(0))
+    d = _round_real(c)
+    if d is None:
+        parts += [SR(_double(q)) * r for q, r in map(_split, plain)]
+    else:
+        parts.append(SR(d))
     return _add(parts, SR(0))
+
+
+def _refloat(e):
+    """e with the rationals that only a float can have been, as floats."""
+    q = _rational(e)
+    if q is not None:
+        n = int(q.denominator())
+        return SR(_double(q)) if n > 2**30 and n & (n - 1) == 0 else e
+    ops = e.operands()
+    return SR(_apply(e.operator(), [_refloat(o) for o in ops])) if ops else e
+
+
+def _doubles(e):
+    """e with each float in it, of any precision, as a double."""
+    p = _number(e)
+    if p is not None:
+        return _symbolic(_python(e)) if _is_float(p) else e
+    ops = e.operands()
+    return SR(_apply(e.operator(), [_doubles(o) for o in ops])) if ops else e
 
 
 # ------------------------------------------------------- length of the range
@@ -195,7 +270,14 @@ def _is_nonreal(d):
 
 
 def _holds(relation):
-    """True if the relation can be shown, with the assumptions [38]."""
+    """
+    True if the relation can be shown, with the assumptions [38].  Beside an
+    assumption on abs(x) nothing but the assumptions themselves is known: bool
+    of any relation doesn't come to an end then.
+    """
+    known = [str(r) for r in _sa.assumptions()]
+    if any("abs(" in r for r in known):
+        return str(relation) in known
     try:
         return bool(relation)
     except _NOT_KNOWN + (RuntimeError,):
@@ -249,7 +331,7 @@ def _floor(d):
             i = _enclose(d, prec)
         except _NOT_KNOWN:
             if near is None:
-                return None
+                return _floor_by_value(d)
             break
         lo, hi = i[0].floor(), i[1].floor()
         if lo == hi:
@@ -266,6 +348,50 @@ def _floor(d):
         if _is_zero(d - near):
             return near
     raise ValueError("can't decide whether the end of the sum is one of its points")
+
+
+def _floor_by_value(d):
+    """
+    floor of a constant without an enclosure, such as erf(1), from its value
+    to 53 bits; None if it has an unknown function in it.
+    """
+    if _is_unknown(d):
+        return None
+    try:
+        x = RealField(53)(d.n())
+    except _NOT_KNOWN + (RuntimeError, AttributeError):
+        raise ValueError("can't find out how many points the sum has: %s has no numeric value here" % d) from None
+    near = (abs(x) + 1) / 2**30
+    if (x - near).floor() != (x + near).floor():
+        raise ValueError("can't decide whether the end of the sum is one of its points")
+    return x.floor()
+
+
+def _is_unknown(e):
+    """Is there a function in e that is only a name, as g in g(1)?"""
+    return _name(e)[:1] == "@" or any(_is_unknown(o) for o in e.operands())
+
+
+def _length(a, b, ax, bx):
+    """
+    How many points a, a+1, ... there are up to b, less one; None if that
+    can't be said, for symbolic ends.  With a float end the distance is that
+    of the two doubles, in double arithmetic, as printed answers of Sage show
+    (1.2 - 0.2 is 1.0, though 1.2 and 0.2 are a little less than 1 apart).
+    From 2^53 on, doubles would miss points, and the exact distance counts.
+    """
+    if a is not ax or b is not bx:
+        p = [_python(e) for e in (a, b)]
+        if None not in p:
+            d = complex(p[1]) - complex(p[0]) if all(abs(z) < 2**53 for z in p) else None
+        else:
+            d = _python((b - a).expand())
+        if isinstance(d, (float, complex)) and abs(d) < 2**53:
+            if d.imag:
+                raise ValueError("the distance between the ends of the sum must be real")
+            return _math.floor(d.real)
+    d = _distance(ax, bx)
+    return None if d.variables() else _floor(d)
 
 
 def _distance(a, b):
@@ -289,7 +415,7 @@ def _bits(q):
     return q.numerator().nbits() + q.denominator().nbits()
 
 
-def _guard(op, args):
+def _guard(op, name, args):
     """Refuse a step that would make a huge number, before doing it [107]."""
     q = [_rational(o) for o in args]
     if any(x is None for x in q):
@@ -297,7 +423,6 @@ def _guard(op, args):
     if op == _POW:
         size = 0 if q[0] in (0, 1, -1) else _bits(q[0]) * abs(q[1])
     else:
-        name = op.name() if hasattr(op, 'name') else ''
         m = abs(q[0])
         if name in ('factorial', 'gamma'):
             size = m * _bits(q[0])
@@ -366,7 +491,10 @@ def _put(e, v, x):
         return x
     op = e.operator()
     args = [_put(o, v, x) for o in ops]
-    _guard(op, args)
+    name = _name(e)
+    _guard(op, name, args)
+    if name == "factorial" and _rational(args[0]) is not None and _rational(args[0]).denominator() != 1:
+        return SR(_sa.gamma(args[0] + 1))          # it has an enclosure
     return SR(_apply(op, args))
 
 
@@ -394,16 +522,26 @@ def _add(terms, zero):
     return terms[0]
 
 
+def _value(f, v, x, grows):
+    try:
+        return _put(f, v, x) if grows else f.subs({v: x})
+    except NotImplementedError:              # a number too long for the engine
+        raise _TooBig from None
+    except (ArithmeticError, ValueError, RuntimeError):
+        raise _no_value(v, x) from None
+
+
 def _add_up(f, v, a, count):
     """f(a) + f(a+1) + ... (count terms), exact f and a [15, 17, 18]."""
     grows, singular = _may_grow(f), _divides(f, v)
-    rationals, others, bits = [], [], 0
+    rationals, others, bits, size = [], [], 0, 0
+    if count > 100:
+        t = _value(f, v, a + count // 2, grows)
+        if _rational(t) is None and len(t._s) * count > MAX_SIZE:
+            raise _TooBig
     for j in range(count):
         x = a + j
-        try:
-            t = _put(f, v, x) if grows else f.subs({v: x})
-        except (ArithmeticError, ValueError, RuntimeError):
-            raise _no_value(v, x) from None
+        t = _value(f, v, x, grows)
         q = _rational(t)
         if q is None:
             if not _has_value(t):
@@ -412,12 +550,302 @@ def _add_up(f, v, a, count):
                 raise ValueError("can't decide whether the summand has a value at %s = %s"
                                  % (v, x))
             others.append(t)
+            size += len(t._s)
+            if size > MAX_SIZE and count > 100:
+                raise _TooBig
         else:
             rationals.append(q)
             bits += _bits(q)
             if bits > MAX_ALL_BITS:
                 raise _TooBig
     return SR(_add(rationals, QQ(0))) + _add(others, SR(0))
+
+
+# ------------------------------------------------- adding up in doubles
+#
+# With a float start, or a float in the summand, the points and values are
+# doubles, added from the first to the last: printed answers of Sage agree
+# with that to the last digit (0.1*k over 1..10 is 5.500000000000001).
+
+def _python(e):
+    """The number e as an int, Fraction, float or complex, else None."""
+    p = _number(e)
+    if p is None:
+        return None
+    if _is_float(p):
+        return complex(p) if e._s[:1] in "gwh" else float(p)
+    if parent(p) not in (ZZ, QQ):
+        return None
+    q = QQ(p)
+    n, d = int(q.numerator()), int(q.denominator())
+    return n if d == 1 else _Fraction(n, d)
+
+
+def _symbolic(z):
+    """The converse of _python."""
+    if isinstance(z, complex):
+        return SR(CDF(z)) if z.imag else SR(RDF(z.real))
+    if isinstance(z, float):
+        return SR(RDF(z))
+    return SR(QQ(z.numerator) / QQ(z.denominator))
+
+
+def _finite(z):
+    if isinstance(z, (float, complex)) and z - z != 0:
+        raise _OutOfRange
+    return z
+
+
+def _gamma(x):
+    """gamma at a double; at an integer from the exact factorial."""
+    if x != _math.floor(x):
+        return _math.gamma(x)
+    if x <= 0:
+        raise ZeroDivisionError
+    if x > 171:
+        raise _OutOfRange
+    return float(_math.factorial(int(x) - 1))
+
+
+def _binomial(n, k):
+    if n == _math.floor(n) and k == _math.floor(k) and 0 <= k <= n < 2**53:
+        return float(_math.comb(int(n), int(k)))
+    if n < 0 and n == _math.floor(n):
+        raise _Mixed
+    if k < 0 and k == _math.floor(k) or n < k and n - k == _math.floor(n - k):
+        return 0.0
+    return _gamma(n + 1) / _gamma(k + 1) / _gamma(n - k + 1)
+
+
+def _log(x):
+    if x == 0:
+        raise ZeroDivisionError
+    return _math.log(x) if x > 0 else _cmath.log(x)
+
+
+_FUNCTIONS = {"sin": _math.sin, "cos": _math.cos, "log": _log, "gamma": _gamma,
+              "factorial": lambda x: _gamma(x + 1), "binomial": _binomial}
+
+
+class _Doubles:
+    """
+    Expressions as Python functions of v, for v a double or an exact number.
+    lost: a product or a power of numbers other than 0 became 0 on the way.
+    """
+
+    def __init__(self, v, exact):
+        self.v, self.exact, self.lost = v, exact, False
+
+    def _nonzero(self, z):
+        self.lost = self.lost or z == 0
+        return _finite(z)
+
+    def exp(self, x):
+        return self._nonzero(_cmath.exp(x) if isinstance(x, complex) else _math.exp(x))
+
+    def times(self, x, y):
+        return self._nonzero(x * y) if x != 0 and y != 0 else x * y
+
+    def power(self, b, n):
+        """b^n; the root of a negative number is the principal one."""
+        if n == 0:
+            return 1
+        if b == 0:
+            if isinstance(n, complex) or n < 0:
+                raise ZeroDivisionError
+            return b
+        if not isinstance(b, (float, complex)) and not isinstance(n, (float, complex)):
+            if not isinstance(n, int):
+                raise _Mixed
+            if abs(n) * _math.log2(abs(b) + 2) > MAX_BITS:
+                raise _OutOfRange
+            return _Fraction(b) ** n
+        if not isinstance(b, complex) and not isinstance(n, complex) and b < 0 and n != _math.floor(n):
+            r, twice = self.power(-b, float(n)), 2 * n
+            if twice == _math.floor(twice):
+                return complex(0, r if twice % 4 == 1 else -r)
+            return _cmath.rect(r, _math.pi * n)
+        return self._nonzero(b ** (float(n) if isinstance(n, _Fraction) else n))
+
+    def function(self, e):
+        """e as a function; _Mixed if a value isn't simply a number, as
+        sin(pi*v), and sin(v) for an exact v."""
+        v, exact = self.v, self.exact
+        if not _has(e, v):
+            c = _python(e)
+            if c is None and not exact and e._s[:1] == "z":
+                c = complex(e.real(), e.imag())
+            if c is None:
+                raise _Mixed
+            if isinstance(c, _Fraction) and not exact:
+                c = float(c)
+            return lambda x: c
+        op, ops = e.operator(), e.operands()
+        if not ops:
+            return lambda x: x
+        if op == _POW:
+            base, n = ops
+            if exact and not (isinstance(_python(base), float) or isinstance(_python(n), int)):
+                raise _Mixed
+            if base._s == "ce":
+                fn = self.function(n)
+                return lambda x: self.exp(fn(x))
+            if _has(base, v) or _python(base) is not None:
+                fb = self.function(base)
+            else:                                            # sqrt(2)^v
+                c = None if base.variables() else _round_real(base)
+                if c is None:
+                    raise _Mixed
+                c = float(c)
+                fb = lambda x: c
+            k = _python(n)
+            if k is not None:
+                return lambda x: self.power(fb(x), k)
+            fn = self.function(n)
+            return lambda x: self.power(fb(x), fn(x))
+        if op == _ADD:
+            return _sum([self.function(o) for o in reversed(ops)])   # highest power first
+        if op == _MUL:                                           # the coefficient last
+            return _product([self.function(o) for o in sorted(ops, key=lambda o: o.is_numeric())],
+                            self.times)
+        if exact or _is_unknown(e):
+            raise _Mixed
+        fs = [self.function(o) for o in ops]
+        known = _FUNCTIONS.get(_name(e))
+
+        def value(x):
+            xs = [g(x) for g in fs]
+            if known and not any(isinstance(y, complex) for y in xs):
+                return _finite(known(*xs))
+            r = _python(SR(op(*[SR(RealField(53)(y)) if isinstance(y, float) else _symbolic(y)
+                                for y in xs])))
+            if r is None:
+                raise _Mixed
+            return _finite(r)
+        return value
+
+
+def _sum(fs):
+    return _product(fs, _op.add)
+
+
+def _product(fs, times):
+    """The functions fs joined from the first to the last."""
+    if not fs:
+        return lambda x: 1
+
+    def joined(x):
+        r = fs[0](x)
+        for g in fs[1:]:
+            r = times(r, g(x))
+        return _finite(r)
+    return joined
+
+
+class _Totals:
+    """Sums of numbers, one for each factor that isn't a number."""
+
+    def __init__(self):
+        self.of = {}
+
+    def add(self, rest, z):
+        old = self.of.get(rest._s)
+        self.of[rest._s] = (rest, z if old is None else _finite(old[1] + z))
+
+    def result(self):
+        r = []
+        for rest, z in self.of.values():
+            if z != 0:
+                if isinstance(z, (float, complex)) and abs(z) < 2.0**-1022:
+                    raise _OutOfRange
+                r.append(rest * _symbolic(z))
+        return _add(r, SR(0))
+
+
+def _add_doubles(f, v, a, count):
+    """
+    f(a) + f(a+1) + ... (count terms) in double arithmetic, for a float, or a
+    symbolic, start a or an exact one and floats in f.  Exact terms stay exact.
+    """
+    f_float = _exact(f)[1]
+    f, a = _doubles(f), _doubles(a)
+    start = _python(a)
+    is_float = isinstance(start, (float, complex))
+    doubles, one = _Doubles(v, not is_float), SR(1)._s
+    totals, groups, mixed = _Totals(), {}, []
+    for t in reversed(_terms(f)):
+        rest, odd, fs = SR(1), SR(1), []
+        for o in sorted(t.operands() if t.operator() == _MUL else [t], key=lambda o: o.is_numeric()):
+            try:
+                if start is None and _has(o, v):
+                    raise _Mixed
+                fs.append(doubles.function(o))
+            except _Mixed:
+                if _has(o, v):
+                    odd *= o
+                else:
+                    rest *= o
+        g = _product(fs, doubles.times)
+        if not odd.is_numeric():
+            mixed.append((rest * odd, _may_grow(odd), _short_polynomial(odd, v), g))
+        elif rest._s in groups or _has(t, v) or _python(t / rest) is None or f_float:
+            groups.setdefault(rest._s, (rest, []))[1].append(g)
+        else:                                    # c alone: exact
+            c = _python(t / rest) * count
+            totals.add(rest, c if rest._s == one else float(c))
+
+    def number(g, j):
+        doubles.lost = False
+        x = 0 if start is None else start + j
+        try:
+            return g(x), doubles.lost
+        except OverflowError:
+            raise _OutOfRange from None
+        except (ArithmeticError, ValueError):
+            if doubles.lost:                     # 1/0, but it isn't really 0
+                raise _OutOfRange from None
+            raise _no_value(v, _symbolic(x)) from None
+
+    out = False                                  # go on, for a pole further on
+    for rest, fs in groups.values():
+        small = found = False
+        g = _sum(fs)
+        for j in range(count):
+            try:
+                z, lost = number(g, j)
+                # (x + k from 1.0 on is 3.0*x + 6.0, but 1/3 + pi*k has the exact 1)
+                totals.add(rest, z * 1.0 if is_float and rest._s != one else z)
+            except _OutOfRange:
+                out = True
+                continue
+            small, found = small or lost, found or z != 0
+        out = out or small and not found
+    for j in range(count if mixed else 0):
+        x = a + j
+        for odd, grows, short, g in mixed:
+            r = _value(odd, v, x, grows)
+            r = _doubles(r.expand() if short else r)
+            if not _has_value(r):
+                raise _no_value(v, x)
+            c, lost = number(g, j)
+            if lost or "infinity" in str(r) or _names(odd, v) - set(r._names()):
+                raise _OutOfRange
+            for o in _terms(r):
+                d, rest = c, SR(1)
+                for p in (o.operands() if o.operator() == _MUL else [o]):
+                    z = _python(p)
+                    if z is None:
+                        rest *= p
+                    else:
+                        d = doubles.times(z, d)
+                totals.add(rest, d)
+    if out:
+        raise _OutOfRange
+    return totals.result()
+
+
+def _names(e, v):
+    return set(e._names()) - {str(v)}
 
 
 # ------------------------------------------------------------- the ends
@@ -432,6 +860,14 @@ def _check_end(e):
     elif _no_number(e):
         raise ValueError("%s can't be an end of a sum" % e)
     return 0
+
+
+def check(v, a, b):
+    """The variable of a sum, and that its ends are free of it."""
+    if not v.is_symbol():
+        raise TypeError("need a summation variable")
+    if _has(a, v) or _has(b, v):
+        raise ValueError("summation limits must not depend on the summation variable")
 
 
 def _sign(c):
@@ -460,6 +896,8 @@ def _sign(c):
 
 def _endless_constant(f):
     """A summand without v at infinitely many points [84]."""
+    if _infinite(f):
+        return f
     c = _exact(f)[0]
     if not c.variables() and _is_nonreal(c):
         raise ValueError("Sum is divergent.")
@@ -480,14 +918,54 @@ def _long_expand(e):
     return any(_long_expand(o) for o in e.operands())
 
 
+def _high_power(e, v):
+    """Is there a power of v in e whose exponent is a number past MAX_DEGREE?"""
+    ops = e.operands()
+    if e.operator() == _POW and _has(ops[0], v):
+        q = _rational(ops[1])
+        if q is not None and q > MAX_DEGREE:
+            return True
+    return any(_high_power(o, v) for o in ops)
+
+
+def _short_polynomial(f, v):
+    """Is f a polynomial in v that is better written out?"""
+    return not _long_expand(f) and f.is_polynomial(v)   # (is_polynomial expands)
+
+
+def _ratio(f, v):
+    """1 if the ratio of f's terms, for v to oo, is shown to be below 1 in
+    size, or has no variables (the closed form decides then); -1 if it is
+    shown to be 1 or more, else 0."""
+    if not _names(f, v):
+        return 1
+    try:
+        q = (f.subs({v: v + 1}) / f).simplify_factorial().simplify_full()
+        if _has(q, v):
+            q = q.limit(**{str(v): SR(oo)})
+    except _NOT_KNOWN + (RuntimeError,):
+        return 0
+    if not q._names():
+        return 1
+    p = 1 / q
+    if (_holds(abs(q) < 1) or _holds(q < 1) and _holds(q > -1)
+            or _holds(abs(p) > 1) or _holds(p > 1) or _holds(p < -1)):
+        return 1
+    if (_holds(q >= 1) or _holds(q <= -1) or _holds(abs(q) >= 1)
+            or _holds(p > 0) and _holds(p < 1) or _holds(p < 0) and _holds(p > -1)):
+        return -1
+    return 0
+
+
 # ------------------------------------------------------------- interface
 
 def sum_range(f, v, a, b, closes=None):
     """
     ("value", r) if the sum of f over v = a, a+1, ..., up to b is known, else
-    ("closed", f, a, b): look for a closed form of this sum.  closes(f)
-    tells that there surely is one: it is preferred to adding many terms, or
-    terms with variables in them, 3*n^2 + 6*n + 5 to n^2 + (n + 1)^2 + (n + 2)^2.
+    ("closed", f, a, b, finish): look for a closed form of this sum, and
+    finish(r) is the answer then, or ("held",): leave the sum as it is.  closes(f) tells that there surely is one:
+    it is preferred to adding many terms, or terms with variables or symbolic
+    constants in them, 3*n^2 + 6*n + 5 to n^2 + (n + 1)^2 + (n + 2)^2.
     """
     f, v, a, b = SR(f), SR(v), SR(a), SR(b)
     ia, ib = _check_end(a), _check_end(b)
@@ -498,68 +976,105 @@ def sum_range(f, v, a, b, closes=None):
     if f.is_trivial_zero():                                     # [82]
         return ("value", SR(0))
     free = not _has(f, v)
-    if free and not _has_value(f):
+    if free and not _infinite(f) and not _has_value(f):
         raise ValueError("the summand %s has no value" % f)
+    fx, f_float = _exact(f) if not _infinite(f) else (f, False)
 
     if ia or ib:
-        for e, inf in ((a, ia), (b, ib)):                       # [21]
-            if not inf and not e.variables() and _is_nonreal(_exact(e)[0]):
-                raise ValueError("the distance between the ends of the sum must be real")
         if free:
             return ("value", _endless_constant(f))
         if ia and not ib:                                       # [79]
-            return ("closed", f.subs({v: -v}), -b, SR(oo))
-        return ("closed", f, a, b)
+            f, fx, a, b = f.subs({v: -v}), fx.subs({v: -v}), -b, SR(oo)
+            if _ratio(fx, v) != 1:
+                raise ValueError("this sum from -Infinity converges only under a condition "
+                                 "on its variables; use assume()")
+        elif _ratio(fx, v) < 0:
+            raise ValueError("Sum is divergent.")
+        ax, a_float = _exact(a)
+        if f_float and _names(f, v):
+            return ("closed", f, ax, b, _doubles)
+        q = _rational(ax)
+        if f_float or q is None or q.denominator() != 1:
+            return ("closed", fx, ax, b, _finish(f_float or a_float, None if f_float else _constants(fx, v)))
+        # (a start like 1.0 only counts for a rational result, as in Sage)
+        return ("closed", fx, ax, b, lambda r: r if _rational(r) is None else _finish(a_float, None)(r))
 
-    fx, f_float = _exact(f)
     ax, a_float = _exact(a)
-    bx = _exact(b)[0]
-    d = _distance(ax, bx)
-    n = None if d.variables() else _floor(d)
+    bx, b_float = _exact(b)
+    n = _length(a if a_float else ax, b if b_float else bx, ax, bx)
 
     if n is None:                                               # symbolic length
+        floats = f_float or a_float or b_float
         if _holds(bx < ax):                                     # [16, 38]
             return ("value", SR(0))
         if not free:
-            return ("closed", f, a, b)
-        r = fx * (d + 1) if f_float else f * (b - a + 1)        # [63]
+            if floats and not f.is_polynomial(v):
+                return ("closed", f, a, b, _doubles)
+            return ("closed", fx, ax, bx, _finish(floats, None))
+        if _infinite(f):
+            raise ValueError("the length of the sum must be known for the summand %s" % f)
+        r = fx * (bx - ax + 1)                                  # [63]
         if not _long_expand(r):
             r = r.expand()
-        return ("value", _to_float(r) if f_float else r)
+        return ("value", _finish(floats, None)(r))
 
     count = n + 1
     if count <= 0:                                              # [16]
         return ("value", SR(0))
-    if free:                                                    # [63]
-        r = fx * count
-        return ("value", _to_float(r) if f_float else r)
-    if (count > CLOSED_POINTS or a.variables()) and not f_float and not a_float and closes and closes(f):
-        return ("closed", f, a, a + n)
-    if count <= MAX_POINTS:
+    if free and not f_float:                                    # [63]
+        return ("value", f if _infinite(f) else f * count)
+    high = _high_power(fx, v)
+    if high:
+        closes = None
+    # A start such as pi or n: a closed form is shorter than the terms
+    symbolic = _python(ax) is None and _python(a) is None
+    floats, exactly = f_float or a_float, True
+    keep = None if symbolic or free else _constants(fx, v)
+    if floats and count <= MAX_POINTS and (free or not (symbolic and closes and closes(fx))):
+        start = _python(a)
+        q = _rational(ax)
+        if (a_float and q is not None and q.denominator() != 1 and count <= CLOSED_POINTS
+                and keep == {"1"} and _contains_gamma(fx)):
+            # Sage's values of gamma are off in the last digit now and then:
+            # its sums can't be met by adding doubles, so round once
+            try:
+                r = _round_real(_add_up(fx, v, ax, count))
+            except _TooBig:
+                r = None
+            if r is not None:
+                return ("value", SR(r))
+        near = start is None or not a_float or abs(start) + count < 2**53
+        if near and (count <= CLOSED_POINTS or not _names(f, v) or not (closes and closes(fx))):
+            try:
+                return ("value", _add_doubles(f, v, a, count))
+            except (_OutOfRange, _Mixed, OverflowError):
+                exactly = count <= CLOSED_POINTS                # a few may be in range together
+    if free:
+        return ("value", _to_float(fx * count, None))
+    finish = _finish(floats, keep)
+    if (count > CLOSED_POINTS or symbolic) and closes and closes(fx):
+        return ("closed", fx, ax, ax + n, finish)
+    if exactly and count <= MAX_POINTS:
         try:
             r = _add_up(fx, v, ax, count)
-            return ("value", _to_float(r) if f_float or a_float else r)
+            return ("value", finish(r.expand() if r.variables() and _short_polynomial(fx, v) else r))
         except _TooBig:
             pass
+    if high:
+        return ("held",)
     # too long to add up: the last point is the end [106]
-    if a_float and not (_exact(a + n)[0] - ax - n).is_trivial_zero():
-        a = ax
-    return ("closed", f, a, a + n)
+    return ("closed", fx, ax, ax + n, finish)
 
 
-def is_float(e):
-    return _is_float(_number(e))
-
-
-def double(e):
-    """The closed form e of a sum with a float start: floats in it [14]."""
-    return _to_float(e)
+def _finish(floats, keep):
+    """What is to be done with an exact result: nothing, or floats [14]."""
+    return (lambda r: _to_float(r, keep)) if floats else (lambda r: r)
 
 
 def finished(r):
     """A float result as a double; a float 0 is the integer 0, as Sage
     prints it for k over -2.0, ..., 2."""
     p = _number(r)
-    if not _is_float(p) or r._s[:1] in "gw":
+    if not _is_float(p) or r._s[:1] in "gwh":
         return r
     return SR(RDF(p)) if p != 0 else SR(0)

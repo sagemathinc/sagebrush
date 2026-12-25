@@ -8283,11 +8283,16 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         ...
         ValueError: the summand has no value at k = 0, which lies in the range
 
-    A float is the number it stands for. The terms are added exactly and
-    the sum is rounded once::
+    With a float as the start, or in the summand, the terms are doubles,
+    added from the first to the last; a float as the end only counts for the
+    number of terms::
 
         sage: symbolic_sum(k, k, 0.5, 2.5), symbolic_sum(k, k, 1, 2.5)
         (4.5, 3)
+        sage: symbolic_sum(k, k, 0.2, 1.2), symbolic_sum(0.1*k, k, 1, 10)
+        (1.4, 5.500000000000001)
+        sage: symbolic_sum(pi*k, k, 1.0, 3)
+        6.0*pi
 
     From 2^61 terms on, a sum with a float end is the closed form in
     floats, as Sage's::
@@ -8295,7 +8300,7 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         sage: symbolic_sum(1, k, 0, 1e20), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
         (1e+20, 100000000000000000)
 
-    A sum from -oo is turned round::
+    A sum from -oo is turned round, if it is known to converge::
 
         sage: symbolic_sum(2^k, k, -oo, 0)  # sagebrush only
         2
@@ -8319,8 +8324,9 @@ def _long_float_range(a, b):
 
 
 def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
-    from _sage_sumrange import double, is_float, sum_range
+    from _sage_sumrange import _doubles, check, sum_range
     f, v, a, b = _expr(f), _expr(v), _expr(a), _expr(b)
+    check(v, a, b)
     if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
         # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
         # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
@@ -8344,13 +8350,13 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     known, *found = sum_range(f, v, a, b, closes)
     if known == "value":
         return found[0]
-    held, start = (f, v, a, b), a
-    f, a, b = found
+    held = _doubles(f), v, _doubles(a), _doubles(b)
+    if known == "held":
+        return function("sum")(*held)
+    f, a, b, finish = found
     r = _sum_closed(f, v, a, b)
-    if r is None:
-        # (a sum from -oo was turned round to look for its closed form)
-        return function("sum")(*(held if held[2] != a and str(held[2]) == "-Infinity" else (f, v, a, b)))
-    return double(r) if is_float(start) and not is_float(a) else r
+    # (what has no closed form stays as it was given)
+    return function("sum")(*held) if r is None else finish(r)
 
 
 def _sum_closed(f, v, a, b):
