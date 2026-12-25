@@ -66,7 +66,13 @@ Both a connection that is closed this way and a new one from an account that is 
 On SIGTERM with `DRAIN_S`, the relay takes no new connections, `/health` answers 503, and the open ones go on until they
 end or the time is up. Then it closes those left with **4503**. A new connection with a good token during that time is
 closed with 4503 at once. No other end uses this code: it means "ask for a new token and dial again". A second signal
-ends the wait.
+ends the wait. Without `DRAIN_S` it is the same, with no wait.
+
+## A client that doesn't read
+
+What waits for it is counted in bytes and in packets. At 1,024 packets or 4 MiB the relay stops reading its streams, and at
+1,024 packets the client too, until it has read. Pings count like any packet. At most 32 name lookups run at once for
+one connection, closed streams' included.
 
 ## What the host list is, and what it is not
 
