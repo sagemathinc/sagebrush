@@ -36,5 +36,7 @@ export function modelsOf(v: unknown): ModelUse[] {
   });
 }
 export const paidOf = (v: unknown): Paid | undefined => (PAID.includes(v) ? (v as Paid) : undefined);
+/** What the turn's program or provider says it cost, when it says so of every model it used. */
+export const reportedCost = (all: readonly ModelUse[]): number | undefined => (all.length && all.every((m) => m.cost_usd !== undefined) ? all.reduce((s, m) => s + m.cost_usd!, 0) : undefined);
 /** Every token of it, once. */
 export const tokensOf = (u: Counts): number => (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);

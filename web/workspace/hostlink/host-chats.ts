@@ -54,8 +54,9 @@ export type ChatSummary = {
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
 };
-export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
-export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; codex: { models: ModelChoice[] } };
+export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean; /** its thinking level when none is chosen */ defaultEffort?: string };
+/** `default`: what Codex runs on there when no model is chosen (an older host doesn't say) */
+export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; codex: { models: ModelChoice[]; default?: { model: string; name: string; effort?: string } } };
 /** A Claude model the host offers by its exact ID (chat.list's claudeModels, the default first): a Claude
  *  conversation's model is always one of their ids */
 export type ClaudeModel = { id: string; label: string; line?: string };

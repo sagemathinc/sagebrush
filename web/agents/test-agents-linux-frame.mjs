@@ -128,8 +128,8 @@ try {
   ok("LF-ways", JSON.stringify(ways) === JSON.stringify(["Claude in your browser", "Claude on your computer"]), "then where it runs: in your browser, or on your computer", ways);
   await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith('Claude in your browser')).click(), true)`);
   await until(`!document.querySelector('.lp-dlg') && !document.getElementById('agent-opts').hidden`);
-  const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => o.value) }; })()`);
-  ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify(["", "low", "medium", "high", "xhigh", "max"]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels", menus);
+  const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => [o.value, o.text]) }; })()`);
+  ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify([["low", "Low"], ["", "Medium (default)"], ["high", "High"], ["xhigh", "Xhigh"], ["max", "Max"]]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels, the default one by name", menus);
   ok("LF-lazy", await ev(`!document.querySelector('.lp-panel')`), "choosing makes no frame");
   await ev(`(() => { const [m, e] = document.querySelectorAll('#agent-opts select'); m.value = 'claude-sonnet-5-6'; m.dispatchEvent(new Event('change')); const e2 = document.querySelectorAll('#agent-opts select')[1]; e2.value = 'high'; e2.dispatchEvent(new Event('change')); return true; })()`);
 
@@ -346,7 +346,7 @@ try {
   await fUntil(`__f.seen.some((m) => m.clear?.chat === ${JSON.stringify(chat)})`);
   ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
-  ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["GPT-5.6 Codex (default)"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Low", "Medium (default)", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));

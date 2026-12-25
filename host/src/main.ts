@@ -170,17 +170,21 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => transport?.notify("accounts.changed", {}) });
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  /** …once it's known, however long the program takes to say its version */
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
-    changed: () => transport?.notify("accounts.changed", {}),
+    changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
+  // (what may be chosen for a chat, and what it runs on when nothing is: the programs say it, asked behind what's known)
+  const signIn = (k: AgentKind) => { const at = accounts.accounts().find((a) => a.agent === k)?.configDir; return { ...agentEnv(), DISABLE_AUTOUPDATER: "1", ...(at ? { [k === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]: at } : {}) }; };
+  const choices = modelChoices({ codexBin: binSoon("codex"), claudeBin: binSoon("claude"), env: signIn, cwd: o.work, file: join(o.dir, "models.json"), changed: (m) => transport?.notify("chat.models", m), log });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
   const hostStrict = () => !!o.openModels?.strict;
@@ -332,7 +336,7 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, modelChoices({ codexBin: binSoon("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log);
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });

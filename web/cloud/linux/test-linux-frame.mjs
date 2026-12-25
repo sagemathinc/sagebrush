@@ -141,8 +141,8 @@ function fakeCodex(chat) {
       reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
     } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      F.codexInputs.push(m.params.input);
       const text = m.params.input.at(-1).text, th = F.threads[m.params.threadId];
+      F.codexInputs.push(m.params.input);
       if (m.params.model) th.model = m.params.model;
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
@@ -617,8 +617,8 @@ try {
   ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
   const i74 = await infoOf(74), i75 = await infoOf(75);
   const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
-  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
-    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === "alpha" && sent75?.effort === "medium" && i75.length === 1 && i75[0].model === "alpha" && i75[0].effort === "medium",
+    "  ...it goes back to what Codex runs by default, as the menu says (alpha, medium), not on what the thread kept (beta, high)", { i74, i75, sent75 });
 
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);

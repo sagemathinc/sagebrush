@@ -55,7 +55,7 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
-    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
+    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {

@@ -48,6 +48,8 @@ export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
  *  turned that off (agents/page/global.ts). */
 export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
+/** What each host's agents run on, as it last said (its models, and what runs when none is chosen). */
+export const HOST_MODELS = "sb-host-models-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -111,7 +113,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
+  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
   const fresh = (v: any) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); };
   edit(HOST_DRAFT, fresh, () => sessionStorage);
   edit(HOST_NEW, fresh);
@@ -314,7 +316,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}

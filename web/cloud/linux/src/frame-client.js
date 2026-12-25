@@ -973,6 +973,13 @@ async function ensureCodex(vm, id, t) {
     me.thread = thread;
     if (okArg(r.result?.model)) me.model = r.result.model;
     if (okArg(r.result?.reasoningEffort)) me.effort = r.result.reasoningEffort;
+    // (which model it runs when none is chosen, and each one's own level: its list says it, whatever its catalog does)
+    void me.req("model/list", { includeHidden: true }).then((x) => {
+      const said = new Map((Array.isArray(x.result?.data) ? x.result.data : []).filter((m) => okArg(m?.model)).map((m) => [m.model, m]));
+      if (!codexModels.some((m) => said.has(m.slug))) return;
+      const next = codexModels.map((m) => { const s = said.get(m.slug); return s ? { ...m, isDefault: s.isDefault === true, defaultEffort: okArg(s.defaultReasoningEffort) ? s.defaultReasoningEffort : m.defaultEffort } : { ...m, isDefault: false }; });
+      if (JSON.stringify(next) !== JSON.stringify(codexModels)) { codexModels = next; post({ catalog: { codex: codexModels } }); }
+    });
     void me.req("account/read", {}).then((x) => { const k = x.result?.account?.type; me.paid = k === "chatgpt" ? "plan" : k === "apiKey" ? "key" : null; });
     if (codexProcs.get(id) === me && !cleared()) { const k = chatOf(id); k.codexThread = thread; putChat(id, k); }
   })();
@@ -1075,13 +1082,16 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (t.ended) return;
     mine = await ensureCodex(vm, id, t);
     if (t.ended) { if (mine.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} } return; }
-    // (what the turn runs with: the overrides given, else the thread's own (kept from its earlier turns), else the
-    //  catalog's defaults; a thinking level the model doesn't offer isn't sent)
-    const im = model || mine.model || codexModels.find((x) => x.isDefault)?.slug || null;
+    // (what the turn runs with: the overrides given, else what Codex runs by default, as the menu says, not what an
+    //  earlier turn chose, which Codex keeps for the thread; a thinking level the model doesn't offer isn't sent)
+    const usual = codexModels.find((x) => x.isDefault)?.slug, had = mine.model;
+    const im = model || usual || had || null;
+    if (!model && im && im !== had) model = im;
     const offered = codexModels.find((x) => x.slug === im)?.efforts;
     effort = okArg(wanted) && (!offered || offered.includes(wanted)) ? wanted : null;
     const kept = mine.effort && (!offered || offered.includes(mine.effort)) ? mine.effort : null;
-    const ie = effort || kept || defaultEffort(im);
+    if (!effort && defaultEffort(im) && kept !== defaultEffort(im)) effort = defaultEffort(im);
+    const ie = effort || kept;
     // (Codex keeps a turn's overrides for the thread's next turns)
     if (im) mine.model = im;
     if (effort || kept) mine.effort = effort || kept;

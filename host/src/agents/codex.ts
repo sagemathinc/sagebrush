@@ -27,6 +27,8 @@ export const NO_THREAD_RE = /\b(thread|rollout|conversation|session)\b[^.\n]{0,4
 const INTERRUPT_MS = 5_000;
 // (what a long turn used so far is logged this often, so a host killed outright loses no more than that of it)
 const USED_MS = 60_000;
+/** How long a turn waits to hear what Codex runs on by default (it says so in milliseconds). */
+const USUAL_MS = 3_000;
 /** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
 export function isLimitError(err: any): boolean {
   if (!err) return false;
@@ -62,6 +64,8 @@ type Proc = {
   /** what it used (meters.mjs); the model and thinking level its thread runs on, as Codex says and as a turn chose since
    *  (no level: the model's own default, `levels`); a model Codex moved this turn to; and how it's paid for */
   meter: CodexMeter; model: string | null; effort: string | null; moved: string | null; levels: Map<string, string>; paid: "plan" | "key" | null;
+  /** what Codex runs on when nothing is chosen, as its configuration and its list have it */
+  usual: { model?: string; effort?: string }; asked: Promise<unknown>;
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -205,7 +209,7 @@ export class CodexDriver {
     const me: Proc = {
       p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, resumes: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
       mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
-      meter: new CodexMeter(), model: null, effort: null, moved: null, levels: new Map(), paid: null,
+      meter: new CodexMeter(), model: null, effort: null, moved: null, levels: new Map(), paid: null, usual: {}, asked: Promise.resolve(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -296,8 +300,14 @@ export class CodexDriver {
       me.thread = thread;
       if (word(r.result.model)) me.model = r.result.model;
       if (word(r.result.reasoningEffort)) me.effort = r.result.reasoningEffort;
-      // (each model's own thinking level, for a thread that names none; and whose sign-in pays: nothing waits for them)
-      void me.req("model/list", { includeHidden: true }).then((x) => { for (const y of Array.isArray(x.result?.data) ? x.result.data : []) if (word(y?.model) && word(y.defaultReasoningEffort)) me.levels.set(y.model, y.defaultReasoningEffort); me.turn?.runsOn(); });
+      // (each model's own thinking level, for a thread that names none; what runs when nothing is chosen; and whose
+      //  sign-in pays. Only a turn that goes back to that default waits for them)
+      const list = me.req("model/list", { includeHidden: true }).then((x) => {
+        for (const y of Array.isArray(x.result?.data) ? x.result.data : []) if (word(y?.model)) { if (word(y.defaultReasoningEffort)) me.levels.set(y.model, y.defaultReasoningEffort); if (y.isDefault === true) me.usual.model ??= y.model; }
+        me.turn?.runsOn();
+      });
+      const set = me.req("config/read", { cwd }).then((x) => { const c = x.result?.config; if (word(c?.model)) me.usual.model = c.model; if (word(c?.model_reasoning_effort)) me.usual.effort = c.model_reasoning_effort; });
+      me.asked = Promise.all([list, set]);
       const provider = r.result.modelProvider;
       void me.req("account/read", {}).then((x) => { const k = x.result?.account?.type; if (provider === undefined || provider === "openai") me.paid = k === "chatgpt" ? "plan" : k === "apiKey" ? "key" : null; });
       const wanted = me.lives.some((f) => f());
@@ -489,11 +499,20 @@ export class CodexDriver {
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = []; prompted = false;
-      const o = this.o.opts?.(chat) ?? {};
-      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
+      codexTurn = null; early = []; asked = t; prompted = false;
+      const o = { ...this.o.opts?.(chat) };
+      // (Codex keeps what a turn chose for the thread's next ones, a thinking level for another model too: with nothing
+      //  chosen now, the thread goes back to what it runs on by default, as the page says it does)
       const me = mine!;
       me.moved = null;
+      if (!o.model || !o.effort) {
+        await Promise.race([me.asked, Bun.sleep(USUAL_MS)]);
+        if (st.ended) return;
+        const now = runs(me), model = o.model ?? me.usual.model, effort = o.effort ?? me.usual.effort ?? (model ? me.levels.get(model) : undefined);
+        if (!o.model && model && model !== now.model) o.model = model;
+        if (!o.effort && effort && effort !== (me.effort ?? me.levels.get(o.model ?? now.model ?? ""))) o.effort = effort;
+      }
+      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
       if (o.model) me.model = o.model;
       if (o.effort) me.effort = o.effort;
       hooks.runsOn();

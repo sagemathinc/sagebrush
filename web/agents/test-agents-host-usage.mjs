@@ -1,7 +1,8 @@
 // ci: web-artifacts.1 order=53 runner=bun chrome
-// What each turn used, as the page shows it (agent-chat/use-box.ts), in headless Chromium against the assembled host
-// (host/src/main.ts) with stand-ins for its agents: the box a click on a message's tokens opens, its cost, on a phone
-// too. PICS=<folder>: pictures of it too.
+// What a chat's agent runs on, and what each turn used, as the page shows them (page/runs-on.ts, agent-chat/use-box.ts),
+// in headless Chromium against the assembled host (host/src/main.ts) with stand-ins for its agents: the model and
+// thinking level by name in the header and the menu though none was chosen, from the first paint; the box a click on a
+// message's tokens opens. PICS=<folder>: pictures of them too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-usage.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -88,13 +89,23 @@ try {
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await click("dialog[open] .sb-yes");
   await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
   const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const header = async () => (await ev(who)).replace(/\s+/g, " ").trim();
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`;
+  const row = (label) => ev(`(() => { const s = [...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); return s && { on: s.selectedOptions[0].textContent, all: [...s.options].map((o) => o.textContent) }; })()`);
   const set = (label, v) => ev(`(() => { const s = [...${dlg}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).querySelector("select"); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Done").click(), true)`);
   const open = async () => { await click("#who"); await until(`!!${dlg}`, 5000); };
-  await until(`/Claude Code/.test(${who})`, 10000);
-  await open(); await set("Agent", "codex"); await done();
-  await until(`/Codex/.test(${who})`, 8000);
+  ok("HU-claude", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(${who})`), "a new chat with nothing chosen: the header says the model and thinking level it will run on", await header());
+  await open();
+  ok("HU-claude-menu", (await row("Thinking"))?.on === "medium (default)" && (await row("Thinking")).all.join() === "low,medium (default),high,xhigh,max", "…and so does the menu: the default level by name, in its place", await row("Thinking"));
+  await set("Agent", "codex");
+  ok("HU-codex-menu", (await row("Model"))?.on === "Stub (default)" && (await row("Model")).all.join() === "Stub (default),Stub Mini" && (await row("Thinking"))?.on === "medium (default)", "Codex: its default model and level by name, never only Default", [await row("Model"), await row("Thinking")]);
+  await shot("menu");
+  await set("Model", "gpt-stub-mini");
+  ok("HU-codex-other", (await row("Thinking"))?.on === "low (default)", "another model: that one's own level", await row("Thinking"));
+  await set("Model", "");
+  await done();
+  ok("HU-codex", await seen(`/Codex · Stub · medium/.test(${who})`), "…and the header after it", await header());
 
   // ---- its turn, and what it used
   await say("hello there");
@@ -123,6 +134,11 @@ try {
   await shot("box-phone");
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
+  // ---- the page opened again with its host away: the names are there still, kept in this browser
+  const url = await ev("location.href");
+  await H.stop();
+  await go(url);
+  ok("HU-kept", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(${who})`), "opened again while its host is away: the names all the same", await header());
   ok("HU-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

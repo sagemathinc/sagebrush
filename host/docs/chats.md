@@ -188,7 +188,9 @@ snippets, at most 2,000. A newer search on the same connection ends the last one
 - `chat.event {event}`, for each new event;
 - `chat.list {chats}`, when the list changes;
 - `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may
-  have more to say now.
+  have more to say now;
+- `chat.models {claude, codex}`, when what `chat.models` answers changed: the programs were asked again (after an hour, or
+  when a program or a sign-in here changed) and said something else.
 
 A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
 them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the

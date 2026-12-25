@@ -10,6 +10,7 @@
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
 import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
@@ -73,6 +74,11 @@ export const claudeModel = (m: unknown) => {
   return CLAUDE_MODELS.find(([v]) => v.includes(line))![0];
 };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+// (its thinking level when none is chosen, till a turn here has said it: what this very version answers for each model
+//  offered; another version's isn't known)
+const CLAUDE_LEVEL: Record<string, string> = { "2.1.354": "medium" };
+const LEVELS = "lp-claude-levels";
+const claudeLevels = (): Record<string, string> => { try { const v = JSON.parse(localStorage.getItem(LEVELS) ?? "{}"); return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => CLAUDE_EFFORTS.includes(x as string))) as Record<string, string> : {}; } catch { return {}; } };
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
@@ -244,6 +250,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
 
   // ---- each chat's model and thinking level: the menus under the composer, for the chat shown
+  /** Claude Code's thinking level for a model when none is chosen: as its latest turn said, else as this version has it. */
+  const claudeLevel = (model: string | undefined): string | null => claudeLevels()[model ?? ""] ?? CLAUDE_LEVEL[version.claude] ?? null;
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
   function drawOptions(id: string) {
     shownChat = id;
@@ -254,17 +262,17 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     const codex = c.agent === "codex";
     const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const dm = defaultCodex();
-    const models: [string, string][] = codex ? [["", dm ? `Default (${dm.name})` : "Default model"], ...codexModels.map((m) => [m.slug, m.name] as [string, string])] : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
+    const models: [string, string][] = codex ? rows(codexModels.map((m) => ({ v: m.slug, t: m.name })), dm ? { v: dm.slug, t: dm.name } : undefined, "Default model").map((x) => [x.v, x.t] as [string, string]) : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
     if (!codex && c.model !== claudeModel(c.model)) { c.model = claudeModel(c.model); putChat(id, c); }
     const efforts = codex ? ((codexModels.find((m) => m.slug === c.model) ?? dm)?.efforts ?? ["low", "medium", "high"]) : CLAUDE_EFFORTS;
     // (a model or thinking level no longer offered goes back to the default, and is saved so: what's shown is what's sent)
     const was = `${c.model ?? ""}/${c.effort ?? ""}`;
-    if (!models.some(([v]) => v === (c.model ?? ""))) c.model = "";
+    if (!models.some(([v]) => v === (c.model ?? "")) && !(codex && dm && c.model === dm.slug)) c.model = "";
     if (c.effort && !efforts.includes(c.effort)) c.effort = "";
     if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
-    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : null;
+    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : claudeLevel(c.model);
     const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
-    const m = sel(models, c.model ?? "", "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], c.effort ?? "", "Thinking level");
+    const m = sel(models, codex ? rowOf(c.model, dm?.slug) : c.model ?? "", "Model"), e = sel(rows(efforts.map((x) => ({ v: x, t: cap(x) })), de ? { v: de, t: cap(de) } : undefined, "Default thinking").map((x) => [x.v, x.t] as [string, string]), rowOf(c.effort, de ?? undefined), "Thinking level");
     m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
@@ -317,10 +325,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
-      const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
-      telling.set(id, mine);
-      void t.done.then(over, over);
+      const told = (e: Record<string, unknown> & { type: string }) => {
+        // (no level chosen: the one it says it runs at is that model's own)
+        if (e.type === "turn_info" && c.agent === "claude" && !c.effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
+          try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
+          if (shownChat) drawOptions(shownChat);
+        }
+        (emit as (d: Record<string, unknown> & { type: string }) => void)(e);
+      };
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, told, accepted);
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     tell(id, text) {

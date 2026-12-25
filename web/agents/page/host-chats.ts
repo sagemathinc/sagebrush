@@ -9,6 +9,7 @@ import { AGENT_NAMES, HostChats, toldWords, type AgentKind, type ChatSummary, ty
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
+import { codexDefault, defaultLevel, rowOf, rows } from "./runs-on";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
@@ -178,12 +179,13 @@ export async function openHostChats(id: string) {
     for (const k of ["model", "effort"] as const) if (pend[k] !== undefined && (pend[k] || undefined) === c[k]) delete pend[k];
     if (pend.model === undefined && pend.effort === undefined) pending.delete(c.id);
     const model = (pend.model ?? c.model) || (named ? models[0].slug : ""), effort = pend.effort ?? c.effort ?? "";
-    const levelsOf = (slug: string) => (c.agent === "claude" ? m?.claude.efforts ?? [] : (slug ? models.find((x) => x.slug === slug) : models.find((x) => x.isDefault))?.efforts ?? []);
+    const one = c.agent === "codex" ? codexDefault(m) : undefined, level = defaultLevel(m, c.agent, model || undefined);
+    const levelsOf = (slug: string) => (c.agent === "claude" ? m?.claude.efforts ?? [] : models.find((x) => x.slug === (slug || one?.model))?.efforts ?? []);
     const efforts = levelsOf(model);
     const opt = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
     head.innerHTML = `<b class="hc-title">${esc(c.title || "New chat")}</b> <span class="muted small">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class="hc-grow"></span>
-      <select class="hc-model" aria-label="Model">${named ? "" : opt("", "Default model", !model)}${models.map((x) => opt(x.slug, x.name, x.slug === model)).join("")}</select>
-      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${opt("", "Default thinking", !effort)}${efforts.map((e) => opt(e, e, e === effort)).join("")}</select>` : ""}
+      <select class="hc-model" aria-label="Model">${(named ? models.map((x) => ({ v: x.slug, t: x.name })) : rows(models.map((x) => ({ v: x.slug, t: x.name })), one && { v: one.model, t: one.name }, "Default model")).map((x) => opt(x.v, x.t, x.v === (named ? model : rowOf(model, one?.model)))).join("")}</select>
+      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${rows(efforts.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default thinking").map((x) => opt(x.v, x.t, x.v === rowOf(effort, level))).join("")}</select>` : ""}
       <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
     const sel = (cls: string, key: "model" | "effort") => {
       const s = head.querySelector(cls) as HTMLSelectElement | null;
