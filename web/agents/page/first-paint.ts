@@ -34,7 +34,7 @@ type First = {
   /** New chat was clicked, maybe before the last click */
   news?: boolean;
   send: { chat: string; text: string } | null;
-  board?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
+  board?: boolean; memory?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
 };
 const F: First | null = typeof window === "undefined" ? null : ((window as unknown as { __sbFirst?: First }).__sbFirst ?? null);
@@ -49,6 +49,8 @@ export const blankAsks = () => (F && is("hosts-ask") && F.hosts.length ? F.askRo
 
 /** Board stays in the side panel as it was, while a board isn't read yet (page/board.ts asks). */
 export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("hosts-ask"));
+/** …and Memory, while it isn't known whose the hosts are (page/memory.ts asks). */
+export const memoryWaits = () => !!F?.memory && is("hosts-ask");
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
@@ -231,7 +233,8 @@ const TAGS = new Set("DIV SPAN P B STRONG I EM CODE PRE UL OL LI BLOCKQUOTE H1 H
 /** What's drawn as a box of its size: pictures and formulas, whatever holds a file's text, a command or a request's
  *  details, and what isn't on first-paint.js's list. */
 const BOXES = "img, svg, canvas, video, iframe, input, select, textarea, progress, .math, .spinner, pre.in, pre.out, .diff, .att-body, .att-detail, .att-summary, .att-reason, details.tool > summary > code, details.told, .turn-error";
-const SKIP = ".copy-msg, .remember-msg, script, style, [hidden]";
+// (a message's own Copy and Remember have a line under it: they're in the record, so its place is there)
+const SKIP = ":not(.user) > .copy-msg, script, style, [hidden]";
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** (sizes as the browser has them: in 64ths) */
 const round = (n: number) => Math.round(n * 64) / 64;
@@ -334,7 +337,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, board: !$("#side-board").hidden, memory: !$("#side-memory").hidden, listTop: Math.round($("#side-agents .sec-b").scrollTop) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
