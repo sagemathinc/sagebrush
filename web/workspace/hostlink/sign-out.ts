@@ -52,6 +52,9 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** What's typed for the computers' notes and not saved, in the tab's storage: "<host>/<note>", or "new <host>" for a new
+ *  one (agents/memory/view.ts). */
+export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
@@ -67,6 +70,8 @@ export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
+/** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
+export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -78,6 +83,7 @@ export const isHostChat = (id: string) => /^[a-z2-7]{16}$/.test(id);
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
   const local = () => localStorage;
+  try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
   const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
     if (tab && s === local) return;
     try {
@@ -96,6 +102,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
+  edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
@@ -270,12 +277,13 @@ function forgetNow(id?: string) {
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    // (this browser's own chats' words in it stay, as their drafts do)
+    // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
+    //  maybe, go)
     let own: unknown[] = [];
-    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
+    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !!x.chat && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
     try { if (own.length) localStorage.setItem(HOST_EARLY, JSON.stringify(own)); else localStorage.removeItem(HOST_EARLY); } catch {}
   }
   dropLinks(false, other ? "other" : "signed out");

@@ -15,6 +15,8 @@ export interface TurnHooks {
   /** a permission prompt's answer: its id, Allow (true), Deny (false) or a web card's "for this turn" ("turn"), the
    *  turn it was shown in, and the page's token for that very card */
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
+  /** whether a turn runs in another tab, so that its permission prompts are answered there */
+  inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
@@ -133,7 +135,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.summary ? `<div class="att-summary">${esc(a.summary)}</div>` : "") +
           (a.reason ? `<div class="att-reason">${esc(a.reason)}</div>` : "") +
           (a.detail ? `<details class="att-detail"${k(`att:${esc(a.id)}`)}${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
-          (open
+          (open && h.inOtherTab?.(turn)
+            ? `<div class="att-state">Answer it in the tab where this runs</div>`
+            : open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
             : `<div class="att-state">${esc(a.state === "approved" ? a.allowed || "Allowed" : a.state === "denied" ? a.denied || "Denied" : "No answer")}</div>`) +
           `</div>`,

@@ -73,14 +73,16 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
+import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
+import { mountPlus } from "./page/plus-menu";
+import { fileMode, goHome, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
@@ -94,7 +96,7 @@ import "./page/search-turns";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -252,8 +254,10 @@ setDictation(dictation);
 setDraftOf("");
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
+mountToEnd();
 const attachments = mountAttach({
   composer: $(".composer"),
+  area: $("main"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append(chat, line) {
@@ -269,12 +273,17 @@ const attachments = mountAttach({
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),
 });
-// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
+// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat. The next UI: its
+//  menu, page/plus-menu.ts, for that and for what the chat's agent may use)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  const attach = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  if (uiNext()) {
+    hooks.chats = () => state.threads.map((t) => t.id);
+    mountPlus($<HTMLButtonElement>("#attach-add"), { chat: () => current().id, attach, here: (id) => !hostAgents?.has(id) && (hasOpenModel(id) || !!linuxOf(id) || !live()), hostUse: (id) => hostAgents?.use(id) ?? null });
+  } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
@@ -367,7 +376,12 @@ async function newInBrowser() {
   document.body.classList.remove("nav-open");
 }
 mountSideToggle();
-if (uiNext()) mountSideAccount(mayLeaveThread);
+if (uiNext()) {
+  // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
+  //  chat on the way, so it is gone back to)
+  let home: string | null | undefined;
+  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+}
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
@@ -412,6 +426,9 @@ try {
   // (no sessionStorage: no record)
 }
 renderHeader();
+// (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
+let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
@@ -436,7 +453,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -549,6 +566,11 @@ setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
 startPlace();
 mountLayout();
-renderAll();
-scrollToEnd(true);
-editor.focus();
+{
+  // (drawn already, and read since: left where it is)
+  const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  renderAll();
+  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+}
+if (!editor.field || document.activeElement !== editor.field) editor.focus();
+void firstDone(offered, () => { renderHeader(); renderComposer(); });

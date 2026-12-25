@@ -26,6 +26,7 @@
 //   question had an id says only the last one's words (`asking`), which the person's next message answers.
 // - Nothing here touches the page: it calls `on.list` and `on.change(conversation)` and the page draws.
 import { writtenOut } from "./hidden";
+import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import type { Reply } from "./host-client";
 import type { Fate } from "./sent-record";
@@ -34,9 +35,18 @@ export type AgentKind = "claude" | "codex" | "open";
 /** An open question as the host's list has it (its text cut), and whole. */
 export type ShortQuestion = { id: string; text: string; title?: string; at: number };
 export type Question = ShortQuestion & { options?: { label: string; description?: string }[]; multiple?: boolean; turn?: string };
+/** What an agent waits for the person to allow (host/src/agents/approvals.ts), as the host's list has it, and whole:
+ *  `what` it wants to do, `text` that, `chat` what allowing it for this chat would cover (absent: it can't be). */
+export type ShortApproval = { id: string; text: string; at: number };
+export type Approval = ShortApproval & { what: string; cwd?: string; why?: string; chat?: string };
+/** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
+ *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
+export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
+  /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
+  mode?: string; folder?: string; approvals?: ShortApproval[];
   running?: boolean; queued?: number; last?: number;
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -99,10 +109,16 @@ const QUESTION_ID_RE = /^q[1-9][0-9]{0,8}$/;
 const ASKED_MAX = 160;
 const isQuestion = (q: any): q is Question => !!q && QUESTION_ID_RE.test(q.id) && typeof q.text === "string" && typeof q.at === "number" && (q.title === undefined || typeof q.title === "string")
   && (q.options === undefined || (Array.isArray(q.options) && q.options.every((o: any) => typeof o?.label === "string" && (o.description === undefined || typeof o.description === "string"))));
+const isShortApproval = (a: any): a is ShortApproval => !!a && typeof a.id === "string" && /^[0-9a-f]{24}$/.test(a.id) && typeof a.text === "string" && typeof a.at === "number";
+const isApproval = (a: any): a is Approval => isShortApproval(a) && typeof (a as any).what === "string" && ["cwd", "why", "chat"].every((k) => (a as any)[k] === undefined || typeof (a as any)[k] === "string");
+const isModes = (m: any): m is Modes => !!m && typeof m.careful === "string" && Array.isArray(m.parts) && m.parts.length > 0
+  && m.parts.every((p: any) => typeof p?.label === "string" && Array.isArray(p.choices) && p.choices.length > 0 && p.choices.every((c: any) => [c?.id, c?.label, c?.about].every((x) => typeof x === "string")));
+/** What a host's list says a chat's agent waits to be allowed. */
+export const approvalsOf = (c: ChatSummary): ShortApproval[] => (Array.isArray(c.approvals) ? c.approvals.filter(isShortApproval) : []);
 /** The open questions a host's list has for a chat. */
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
 /** A question's first line, with its title, in short. */
-export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${q.title}: ` : ""}${q.text.trim().split("\n")[0]}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
+export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${unmarked(q.title)}: ` : ""}${unmarked(q.text.trim().split("\n")[0])}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
 const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
   && !!e.params && typeof e.params === "object" && typeof e.params.conversation === "string" && CHAT_ID_RE.test(e.params.conversation);
 
@@ -113,6 +129,11 @@ export class HostChats {
   chats: ChatSummary[] = [];
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
+  /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
+  modes: Partial<Record<AgentKind, Modes>> = {};
+  /** where a chat on another mode than the default works, unless its own folder says (null: nowhere there will do;
+   *  undefined: a host that doesn't say) */
+  folder: string | null | undefined = undefined;
   /** the host's home folder's path, and the folder its agents work in as a path of the host's files ("/": the home
    *  folder; null: outside it); undefined until the host has said */
   home = "";
@@ -143,7 +164,10 @@ export class HostChats {
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
-    const at = r.result as { home?: unknown; work?: unknown };
+    const ms = (r.result as { modes?: Record<string, unknown> }).modes;
+    this.modes = ms && typeof ms === "object" ? Object.fromEntries(Object.entries(ms).filter(([a, m]) => Object.hasOwn(AGENT_NAMES, a) && isModes(m))) : {};
+    const at = r.result as { home?: unknown; work?: unknown; folder?: unknown };
+    this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
     this.on.list?.();
@@ -201,11 +225,24 @@ export class HostChats {
   /** The person's answer to one question; `id`: the answer's own, the same again to send it again harmlessly. "closed":
    *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. */
   async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
+    const no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no };
     const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
     return state ? { state } : { failed: why(r) };
   }
   /** A question closed without an answer: the agent hears it with its next message. */
   async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+
+  /** What the conversation's agent waits to be allowed, whole, in the order asked. */
+  async approvals(conversation: string): Promise<Approval[] | { failed: string }> {
+    const r = await this.client.call("chat.approvals", { conversation }), l = (r.result as { approvals?: unknown } | undefined)?.approvals;
+    return Array.isArray(l) ? l.filter(isApproval) : { failed: why(r) };
+  }
+  /** The person's answer to one; done: false when it no longer waits, and nothing was allowed. */
+  async decide(conversation: string, approval: string, answer: "once" | "chat" | "no"): Promise<{ done: boolean } | { failed: string }> {
+    const r = await this.client.call("chat.approve", { conversation, approval, answer });
+    return r.result ? { done: (r.result as { done?: unknown }).done === true } : { failed: why(r) };
+  }
 
   /** What the conversation's agent asked, on a host whose questions have no ids: until the person's next message. */
   asking(conversation: string): string | undefined {
@@ -282,6 +319,8 @@ export class HostChats {
    *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. `turn`: the one it's to
    *  be steered into (default: the one running); it goes into no other, and starts none. */
   async send(conversation: string, text: string, o: { steer?: boolean; turn?: string; id?: string } = {}): Promise<SendOutcome> {
+    const no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no, id: o.id ?? this.idFor(conversation, text) };
     const id = o.id ?? this.idFor(conversation, text), had = this.sent.get(id), t = this.convs.get(conversation)?.thread;
     const runs = this.turnIn(conversation), turn = o.steer ? o.turn ?? runs : undefined;
     let p = had;
@@ -506,10 +545,42 @@ export class HostChats {
   async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.client.call("chat.retry", { conversation, turn }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
 
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; agent?: AgentKind }): Promise<string | null> {
+  /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
+   *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
+  changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>) {
+    this.choosing.set(conversation, kept);
+    const over = () => { if (this.choosing.get(conversation) === kept) this.choosing.delete(conversation); };
+    void kept.then((r) => { over(); if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, over);
+  }
+  /** Is such a change on its way? (its end) */
+  changes(conversation: string): Promise<unknown> | undefined { return this.choosing.get(conversation); }
+  /** null once nothing is: else why a message isn't to go now, said once. */
+  async unsettled(conversation: string): Promise<string | null> {
+    let no: string | null = null;
+    for (let p; (p = this.choosing.get(conversation)); ) no = (await p.then((r) => r.no, (e) => String(e?.message ?? e))) ?? no;
+    no ??= this.unkept.get(conversation) ?? null;
+    this.unkept.delete(conversation);
+    return no === null ? null : `what its agent may do couldn't be changed (${no}). See what it is now under +, then send it again`;
+  }
+  private choosing = new Map<string, Promise<{ no: string | null; said: boolean }>>();
+  private unkept = new Map<string, string>();
+
+  /** A folder of the host, "~/proj": its whole path, if an agent on another mode than the default can work there. */
+  async checkFolder(folder: string): Promise<{ folder: string } | { failed: string }> {
+    const r = await this.client.call("chat.folder", { folder }), f = (r.result as { folder?: unknown } | undefined)?.folder;
+    return typeof f === "string" ? { folder: f } : { failed: why(r) };
+  }
+
+  /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. */
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
     const r = await this.client.call("chat.set", { conversation, ...change });
-    if (!r.result) return why(r);
+    if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
+    // (as the host has it now, though the list doesn't come)
+    const now = (r.result as { conversation?: ChatSummary }).conversation;
+    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder } : c));
     await this.refresh();
+    // (a host from before modes takes no notice of one: never taken for done)
+    if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";
     return null;
   }
 

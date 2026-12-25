@@ -1929,7 +1929,8 @@ async function downloadStoreFails() {
     let failed = 0;
     b.ws.transaction = function (stores, ...more) {
       const tx = own.call(this, stores, ...more);
-      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes")) { failed++; tx.abort(); }
+      // (the download's own write: the outbox's scan and the view write there too, with the pins)
+      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes") && !stores.includes("pins")) { failed++; tx.abort(); }
       return tx;
     };
     go(0);
@@ -2647,7 +2648,8 @@ async function noCopyFullOnce(what, setup) {
   // on once there is room)
   const p = "/x." + "e".repeat(240), put = IDBObjectStore.prototype.put;
   const [oa, ob] = await setup(), a = await fresh(), b = await fresh();
-  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0;
+  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0, first = null, looks = 0, looking = null;
+  const said = [], last0 = b.lastSeq;
   try {
     check((await until(() => settled(a, ca))) && (await until(() => settled(b, cb))), `${what}: both synced`);
     await a.create(p, { content: "init" });
@@ -2661,20 +2663,34 @@ async function noCopyFullOnce(what, setup) {
     ca = viewClient(a, oa);
     check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
     IDBObjectStore.prototype.put = function (...x) {
-      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { refused++; throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
+      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { if (!refused++) first = said.length; if (looking) { looks++; looking(); looking = null; } throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
       return put.apply(this, x);
     };
+    // (each page waits for a look at what is left to send that finds nothing left; that look ends as the page is refused)
+    b.lastSeq = async function () {
+      const n = await last0.call(this);
+      if (full && !looking && (await outbox(b)) === 0) await new Promise((ok) => { looking = ok; });
+      return n;
+    };
     cb = viewClient(b, ob);
-    check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
-    // (each new connection may say "synced" for a moment: nothing waits here to be sent, and the page isn't read yet.  Once it
-    // can't be kept, the client says "offline", until the next try)
-    check(await until(() => cb.status.state === "offline", 10_000), `${what}: it doesn't stay at "synced": ` + J(cb.status));
+    const on = cb.opts.onIndex;
+    cb.opts.onIndex = async (x) => { if (full) await until(() => looking, 2000); return on(x); };
+    cb.onStatus((x) => { if (full) said.push(x.state); });
+    check(await until(() => refused >= 2 && looks > 0, 20_000), `${what}: tried, and tried again, a look under way: ` + J([refused, looks]));
+    // (before the first refusal it may say "synced": B's own write is up, and what the server made of it isn't read.  From then
+    // on never, though nothing waits to be sent: "offline" until the next try, and "syncing" while there is a page to keep)
+    check(await until(() => said.filter((x) => x === "offline").length >= 2, 10_000), `${what}: it says "offline" each time: ` + J(said));
     const e = await b.stat(p);
     check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own", `${what}: B's text stays`);
     full = false;
+    looking?.();
+    check(!said.slice(first).includes("synced"), `${what}: and never "synced" from the first refusal on: ` + J([first, said]));
     const last = {};
     check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
   } finally {
+    delete b.lastSeq;
+    full = false;
+    looking?.();
     IDBObjectStore.prototype.put = put;
     await stop(ca);
     await stop(cb);
@@ -8433,6 +8449,326 @@ async function docKeyExact() {
 }
 
 /** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
+async function syncedWhileOn() {
+  // (a look at what is left to send, still under way when its connection ends or sync is stopped, says nothing over "offline" or
+  // "off", with an edit to send or not; nor does a connection's end, over "off")
+  await account();
+  const w = await fresh(), last = w.lastSeq, said = [];
+  let c = null, open = null, n = 0;
+  const connect = async () => {
+    c = viewClient(w);
+    c.onStatus((s) => said.push(s.state));
+    return until(() => settled(w, c), 20_000);
+  };
+  const hold = () => new Promise((ok) => { open = ok; });
+  // (with an edit, the look that counted it; with none, the last one, of what is logged)
+  const held = async (edit) => {
+    let asked = false;
+    const gate = hold(), ob = c.conn.ob, status = ob.status;
+    said.length = 0;
+    if (edit) {
+      ob.status = async function () {
+        const st = await status.call(this);
+        if (st.count > 0) { asked = true; await gate; }
+        return st;
+      };
+      await w.mkdir("/m" + n++);
+    } else {
+      w.lastSeq = async function () { asked = true; await gate; return last.call(this); };
+      c.kick();
+    }
+    return until(() => asked);
+  };
+  const after = async () => { delete w.lastSeq; open(); await sleep(200); };
+  try {
+    check(await connect(), "synced while on: synced");
+    for (const edit of [false, true]) {
+      const tag = `synced while on${edit ? ", with an edit to send" : ""}`;
+      check(await held(edit), `${tag}: (a look is under way)`);
+      await ctl("closeAll");
+      check(await until(() => said.includes("offline")), `${tag}: the connection ended: ` + J(said));
+      await after();
+      const since = said.slice(said.indexOf("offline") + 1);
+      check(!since.length || since[0] === "connecting", `${tag}: "offline" stays until the next connection: ` + J(said));
+      check(await until(() => settled(w, c), 20_000), `${tag}: synced again on the next: ` + J(said));
+      check(await held(edit), `${tag}: (another look is under way)`);
+      const over = c.stop();
+      check(await until(() => c.status.state === "off"), `${tag}: stopped: ` + J(said));
+      await after();
+      check(c.status.state === "off" && said.at(-1) === "off", `${tag}: "off" stays: ` + J(said));
+      await over;
+      check(await connect(), `${tag}: synced again`);
+    }
+    // (the connection's end, its next try being written down as sync is stopped)
+    const fail = c.timerFail, gate = hold();
+    let ending = false;
+    c.timerFail = async function (...x) { ending = true; await gate; return fail.apply(this, x); };
+    await ctl("closeAll");
+    check(await until(() => ending), "synced while on: (a connection is ending)");
+    const over = c.stop();
+    open();
+    await sleep(200);
+    check(c.status.state === "off", "synced while on: \"off\" stays though the connection was just ending: " + J(said));
+    await over;
+  } finally {
+    delete w.lastSeq;
+    open?.();
+    if (c) await stop(c);
+  }
+}
+async function syncedAfterRebuildBetween() {
+  // (a rebuild that starts between two pages of the log and reads the rest itself: said "synced" when it is done, without
+  // waiting for the idle pull)
+  const tag = "synced after a rebuild between two pages";
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b), ns = nsOf(cb);
+  let c = null, open = null, pages = 0;
+  class ByOne extends WebSocket {
+    set onmessage(f) {
+      super.onmessage = (e) => {
+        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+        f(m.t === "index" && m.ops?.length > 1 ? { data: JSON.stringify({ ...m, ops: m.ops.slice(0, 1), more: true }) } : e);
+      };
+    }
+  }
+  try {
+    await stop(cb);
+    for (const d of ["/b1", "/b2", "/b3"]) await a.mkdir(d);
+    await until(() => settled(a, ca));
+    const gate = new Promise((ok) => { open = ok; });
+    c = viewClient(b, { WebSocket: ByOne, onIndex: async (page) => { if (!pages++) await gate; return index(page); } });
+    check(await until(() => pages > 0), `${tag}: (the first page is here, not yet kept)`);
+    await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    c.kick();
+    check(await until(() => c.conn?.rebuilding), `${tag}: (the rebuild is under way)`);
+    open();
+    check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced once it is done: ` + J([c.status, c.debug(), pages]));
+    check(pages === 1 && c.stats.rebuildPasses === 1, `${tag}: (one page read live, the rest by the rebuild): ` + J([pages, c.stats.rebuildPasses]));
+    check((await Promise.all(["/b1", "/b2", "/b3"].map((d) => b.stat(d)))).every(Boolean), `${tag}: with all the other device made`);
+    await a.mkdir("/after");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/after")) && (await until(() => c.status.state === "synced")), `${tag}: and what it makes after`);
+  } finally {
+    open?.();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function rebuildWhilePulling() {
+  // (a live page asked for before a rebuild began, its answer come once the rebuild reads the log; or one still being kept
+  // for a connection that ended, done once the rebuild reads the log on the next)
+  for (const late of ["on its way", "still being kept for the connection before"]) {
+    const tag = `a rebuild with a live page ${late}`, { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), index = W.confirmedIndex(b), way = late === "on its way";
+    let c = null, hold = false, begun = false, held = [], keep = false, keeping = false, open = null;
+    const gate = new Promise((ok) => { open = ok; });
+    class Held extends WebSocket {
+      set onmessage(f) {
+        super.onmessage = (e) => {
+          const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+          if (hold && m.t === "index") held.push(() => f(e)); else f(e);
+        };
+      }
+    }
+    try {
+      for (const d of ["/o1", "/o2", "/o3"]) await a.mkdir(d);
+      await until(() => settled(a, ca));
+      for (const d of ["/o1", "/o2", "/o3"]) await seen(b, cb, d);
+      await stop(cb);
+      c = viewClient(b, { WebSocket: Held, onIndex: async (page) => { if (keep && page.ops.length) { keep = false; keeping = true; await gate; } return index(page); } });
+      check(await until(() => settled(b, c)), `${tag}: (synced)`);
+      if (way) hold = true;
+      else keep = true;
+      await a.mkdir("/new");
+      await until(() => settled(a, ca));
+      const head = (await serverOps(a)).all.at(-1).seq;
+      await ctl("notice", { head });
+      check(await until(() => (way ? held.length > 0 : keeping)), `${tag}: (the page is held)`);
+      W.REBUILD.before = async (phase) => { if (phase === "log") begun = true; };
+      await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+      if (way) c.kick();
+      else {
+        hold = true;
+        c.conn.end("closed");
+      }
+      check(await until(() => begun && held.length > 0, 10_000), `${tag}: (the rebuild is under way)`);
+      // (one more after it, which a reading gone on from there would have, and nothing before)
+      await a.mkdir("/more");
+      await until(() => settled(a, ca));
+      open();
+      await sleep(200);
+      hold = false;
+      for (const f of held.splice(0)) f();
+      check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced: ` + J([c.status, c.debug()]));
+      await seen(b, c, "/more");
+      const gen = W.genPrefix(ns, (await metaGet(b.ws, `sync:${ns}:indexGen`)) ?? 0);
+      const keys = await new Promise((ok) => { const q = b.ws.transaction("syncIndex").objectStore("syncIndex").getAll(); q.onsuccess = () => ok(q.result.filter((r) => r.ns === gen).map((r) => r.key)); });
+      check(["/o1", "/o2", "/o3", "/new", "/more"].every((d) => keys.includes(d)), `${tag}: the new index has all the server has: ` + J(keys));
+      // (what it would have passed over still follows the other device)
+      await a.rename("/o1", "/renamed");
+      await until(() => settled(a, ca));
+      check(!!(await seen(b, c, "/renamed")) && !(await b.stat("/o1")), `${tag}: and a folder of before, renamed there, is renamed here`);
+    } finally {
+      W.REBUILD.before = before;
+      hold = false;
+      open();
+      await stop(ca);
+      if (c) await stop(c);
+      await stop(cb);
+    }
+  }
+}
+async function rebuildBehindLive() {
+  // (a rebuild stopped once it had read the log; the live index then read further, and the rebuild, taken up again, replaces it
+  // with its own: what came in between is read again)
+  const tag = "a rebuild behind the live index", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`;
+  let c = null, at = 0;
+  try {
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => { if (phase === "capture" && !at++) void c.stop(); };
+    c = viewClient(b);
+    check(await until(() => at > 0 && c.status.state === "off", 20_000), `${tag}: (stopped once it had read the log)`);
+    await c.run;
+    // (a page applied by a next connection before it looks at what is to be rebuilt: here a whole connection that doesn't know)
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").delete(key));
+    await a.mkdir("/between");
+    await until(() => settled(a, ca));
+    c = viewClient(b);
+    check(await until(async () => !!(await b.stat("/between")) && (await settled(b, c)), 20_000), `${tag}: (the live index reads on)`);
+    await stop(c);
+    const place = await metaGet(b.ws, `sync:${ns}:cursor`), passed = await metaGet(b.ws, `sync:${ns}:pass:cursor`);
+    check(passed < place, `${tag}: (further than the rebuild had): ` + J([place, passed]));
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(why, key));
+    c = viewClient(b);
+    check(await until(async () => !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 20_000), `${tag}: done: ` + J([c.status, c.debug()]));
+    await a.rename("/between", "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat("/between")), `${tag}: a folder made in between, renamed on the other device, is renamed here`);
+  } finally {
+    W.REBUILD.before = before;
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function rebuildLatePage() {
+  // (as there; and a live page still being kept, for a connection that ended, as the rebuild puts its own index in place: it goes
+  // on from what that one doesn't have, and isn't written into it)
+  const tag = "a rebuild and a late page", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, index = W.confirmedIndex(b);
+  let c = null, at = 0, keeping = false, late = null, open = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => { if (phase === "capture" && !at++) void c.stop(); };
+    c = viewClient(b);
+    check(await until(() => at > 0 && c.status.state === "off", 20_000), `${tag}: (stopped once it had read the log)`);
+    await c.run;
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").delete(key));
+    await a.mkdir("/between");
+    await until(() => settled(a, ca));
+    c = viewClient(b);
+    check(await until(async () => !!(await b.stat("/between")) && (await settled(b, c)), 20_000), `${tag}: (the live index reads on)`);
+    await stop(c);
+    c = viewClient(b, { onIndex: async (page) => {
+      if (keeping || !page.ops.length) return index(page);
+      keeping = true;
+      await gate;
+      return index(page).then(() => (late = "kept"), (e) => { late = String(e); throw e; });
+    } });
+    check(await until(() => settled(b, c)), `${tag}: (synced)`);
+    await a.mkdir("/tail");
+    await until(() => settled(a, ca));
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(() => keeping), `${tag}: (the next page is being kept)`);
+    let put = false;
+    W.REBUILD.before = async (phase) => { if (phase === "view" && !put) { put = true; open(); await until(() => late); } };
+    await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(why, key));
+    c.conn.end("closed");
+    check(await until(async () => put && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 20_000), `${tag}: done: ` + J([put, late, c.status, c.debug()]));
+    await a.rename("/between", "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat("/between")) && !!(await b.stat("/tail")), `${tag}: a folder made in between, renamed on the other device, is renamed here: ` + J(late));
+    const gen = W.genPrefix(ns, (await metaGet(b.ws, `sync:${ns}:indexGen`)) ?? 0);
+    const keys = await new Promise((ok) => { const q = b.ws.transaction("syncIndex").objectStore("syncIndex").getAll(); q.onsuccess = () => ok(q.result.filter((r) => r.ns === gen).map((r) => r.key)); });
+    check(["/moved", "/tail"].every((d) => keys.includes(d)), `${tag}: and the new index has all the server has: ` + J(keys));
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function rebuildOldDriver() {
+  // (the rebuild's driver of a connection that ended, held before a page of the view, comes after the next connection's has
+  // gone on to the phase after it, in a workspace of more than a page: it leaves the pass as it is)
+  const tag = "a rebuild and an ended connection's driver", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, passAt = `sync:${ns}:pass`;
+  const dirs = Array.from({ length: W.REBUILD.page + 30 }, (_, i) => `/d${String(i).padStart(3, "0")}`), n = { view: 0, retire: 0 };
+  let c = null, open = null, held = false, after = null, stored = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    for (const d of dirs) await a.mkdir(d);
+    check(await until(() => settled(a, ca), 60_000), `${tag}: (made)`);
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(async () => !!(await b.stat(dirs.at(-1))) && (await settled(b, cb)), 60_000), `${tag}: (on both devices)`);
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => {
+      if (phase === "view-page" && !n.view++) { held = true; await gate; return; }
+      if (phase !== "retire" || n.retire++) return;
+      const was = await metaGet(b.ws, passAt);
+      open();
+      await sleep(1000);
+      after = await metaGet(b.ws, passAt);
+      // (what a build before this one could leave there: retire goes on from its start, where it went round forever)
+      stored = { ...was, at: { key: "0" } };
+      if (J(after) === J(was)) await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(stored, passAt));
+      else await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(was, passAt));
+      after = J(after) === J(was) ? "same" : J([was, after]);
+    };
+    c = viewClient(b);
+    check(await until(() => held, 20_000), `${tag}: (held in the view)`);
+    c.conn.end("closed");
+    check(await until(async () => !!after && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 30_000), `${tag}: done: ` + J([n, c.status, c.debug()]));
+    check(after === "same", `${tag}: the pass is as the next connection's left it: ` + after);
+    check(n.view > 2, `${tag}: (a view of more than a page: ${n.view})`);
+    check((await Promise.all(dirs.map((d) => b.stat(d)))).every(Boolean), `${tag}: every folder is still here`);
+    const gen = W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)), clean = (await metaGet(b.ws, `sync:${ns}:clean`)) ?? [];
+    check(!clean.includes("i:" + gen), `${tag}: the index in use isn't on the list to clean: ` + J(clean));
+    await a.rename(dirs[0], "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat(dirs[0])), `${tag}: a rename on the other device is made here`);
+    // each step by hand, for a phase that is over or another pass: nothing written, nothing done
+    await stop(c);
+    for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
+      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
+      const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
+      check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
+    }
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    await put({ phase: "announce" });
+    const acked = await W.rebuiltAcked(b, ns, 7, 0);
+    check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
+    await put({ phase: "log" });
+    // (as the connection of now, its driver said to be running, so that none starts)
+    const old = { ns, logMode: 7, rebuildRunning: true }, was = c.conn;
+    c.conn = old;
+    try { await c.logPage(old, [], false); } finally { c.conn = was; }
+    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old.logMode]));
+    await put({ phase: "capture", at: { key: "0" } });
+    let steps = 0;
+    while (steps < 20 && !(await W.captureStep(b, ns, 8))) steps++;
+    check(steps < 20 && (await metaGet(b.ws, passAt)).phase === "done", `${tag}: a capture without a step goes on from its start: ` + steps);
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(passAt); tx.objectStore("meta").delete(key); });
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function syncedWhenRead() {
   const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
   let c = null, said = [];
@@ -8676,6 +9012,12 @@ const CASES = {
   storageFull,
   tooLarge,
   reservation,
+  syncedWhileOn,
+  syncedAfterRebuildBetween,
+  rebuildWhilePulling,
+  rebuildBehindLive,
+  rebuildLatePage,
+  rebuildOldDriver,
   syncedWhenRead,
   syncedAfterRebuild,
   oldSender,

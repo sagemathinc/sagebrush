@@ -174,13 +174,19 @@ async function pass(w, ns, serverNext, log, opts = {}) {
   const echoes = log.filter((o) => o.device === w.device && recs.some((r) => r.dseq === o.dseq && r.op.op === o.op && r.op.path === o.path)).map((o) => ({ dseq: o.dseq, seq: o.seq }));
   await W.stageEchoes(w, ns, p, echoes);
   await W.applyOps(w, ns, log, { prefix: W.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
-  await W.logDone(w, ns);
-  while (!(await W.captureStep(w, ns)));
+  await W.logDone(w, ns, (await W.passOf(w, ns)).gen);
+  while (!(await W.captureStep(w, ns, p.gen)));
   if (opts.beforeDone) await opts.beforeDone(await W.passOf(w, ns));
-  const d = await W.rebuildDone(w, ns);
+  let d = await W.rebuildDone(w, ns, p.gen);
+  if (d === "passed") {
+    while (!(await W.captureStep(w, ns, p.gen)));
+    d = await W.rebuildDone(w, ns, p.gen);
+  }
   if (d !== "committed") return d;
-  while (!(await W.viewStep(w, ns)).done);
-  while (!(await W.retireStep(w, ns)));
+  if (opts.beforeView) await opts.beforeView(await W.passOf(w, ns));
+  while (!(await W.viewStep(w, ns, p.gen)).done);
+  if (opts.beforeRetire) await opts.beforeRetire(await W.passOf(w, ns));
+  while (!(await W.retireStep(w, ns, p.gen)));
   return d;
 }
 const obligateNow = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -213,6 +219,102 @@ async function traceA4() {
   check((await w.stat("/c"))?.fid === Y && !(await w.stat("/b")), "A4: Y at /c here, nothing renamed it back to /b");
   await ob.drainJournal();
   check(!(await all(w.ws, "outbox")).some((r) => r.id === Y), "A4: nothing for Y goes up");
+}
+
+async function strayPosition() {
+  // (what a build before could leave: a late capture's closing wrote its own position and a later W1 into the phase after.
+  // The rebuild runs to its end, and an edit made since the capture isn't taken for one that went up)
+  for (const [phase, at] of [["done", { step: "replay" }], ["view", { step: "replay" }], ["retire", { step: "replay" }], ["retire", { step: "records", dseq: 0 }], ["retire", { key: "0" }]]) {
+    const { w, ns, ob } = await setup(), what = `a stray position in ${phase} ${J(at)}`;
+    const f = await w.create("/f.txt", { content: "one" });
+    await ob.scan();
+    const [r] = await ob.records();
+    await obligateNow(w, ns);
+    let last = 0, scanned = 0;
+    const stray = async (p) => {
+      scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
+      await w.write("/f.txt", "two");
+      last = await w.lastSeq();
+      check(p.phase === phase && last > scanned, `${what}: (an edit after the capture)`);
+      await new Promise((ok) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ...p, W0: scanned, W1: last, at: at.step === "replay" ? { ...at, seq: scanned } : at }, `sync:${ns}:pass`); tx.oncomplete = ok; });
+    };
+    const d = await pass(w, ns, r.dseq + 1, [], { [{ done: "beforeDone", view: "beforeView", retire: "beforeRetire" }[phase]]: stray });
+    const p = await W.passOf(w, ns), pend = (await all(w.ws, "pending")).find((x) => J(x).includes('"cutoff"'));
+    check(d === "committed" && p.phase === "announce" && !(await all(w.ws, "outbox")).some((x) => x.dseq === r.dseq), `${what}: the rebuild ran to its end: ` + J([d, p]));
+    if (phase !== "done") check(pend?.byNs?.[ns]?.cutoff === scanned, `${what}: cut off at what was scanned (${scanned}), not at the edit after it (${last}): ` + J(pend));
+    // (all of it sent, and each record answered: the rebuild's journal first, then what was held behind it)
+    const sent = [];
+    for (let i = 0; i < 5; i++) {
+      await ob.drainJournal();
+      await ob.scan();
+      const recs = await ob.records();
+      sent.push(...recs.filter((x) => x.id === f.fid).map((x) => x.op.sha256));
+      for (const x of recs) await ob.confirmed([x.dseq]);
+    }
+    check(sent.at(-1) === (await w.stat("/f.txt")).sha256, `${what}: the edit goes up: ` + J(sent));
+  }
+}
+
+async function strayPass() {
+  // (what a build before could leave of a pass, as strayPosition: the rest of one already dropped, without a phase; a
+  // later one moved to a phase after its `done` without it; and one said to be at its replay with nothing captured, or only a part)
+  for (const kind of ["rest", "view", "retire", "announce", "replay", "part"]) {
+    const { w, ns, ob } = await setup(), what = `a stray pass (${kind})`, page = W.REBUILD.page, more = [];
+    if (kind === "part") for (let i = 0; i < 5; i++) more.push((await w.mkdir(`/d${i}`)).fid);
+    const f = await w.create("/f.txt", { content: "one" });
+    await ob.scan();
+    const r = (await ob.records()).at(-1), scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
+    await obligateNow(w, ns);
+    const p = await W.stage(w, ns, r.dseq + 1), at = { step: "replay", seq: scanned }, W0 = scanned, W1 = scanned;
+    if (kind === "replay" || kind === "part") await W.logDone(w, ns, p.gen);
+    if (kind === "part") {
+      W.REBUILD.page = 2;
+      try { await W.captureStep(w, ns, p.gen); } finally { W.REBUILD.page = page; }
+      const q = await W.passOf(w, ns);
+      check(q.captured && q.at.step === "records", `${what}: (part of the records captured)`);
+    }
+    const left = { rest: { W0, W1, at }, [kind === "part" ? "part" : "replay"]: { ...(await W.passOf(w, ns)), W0, W1, at } }[kind] ?? { ...p, phase: kind, at: { step: "echoes", key: "" }, through: r.dseq };
+    await new Promise((ok) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(left, `sync:${ns}:pass`); tx.oncomplete = ok; });
+    if (kind !== "replay" && kind !== "part") {
+      check((await W.passOf(w, ns)) === undefined && (await W.retireStep(w, ns, p.gen)) && (await ob.records()).length === 1, `${what}: not taken up, nothing removed`);
+      const again = await W.stage(w, ns, r.dseq + 1);
+      check(again === "clean", `${what}: dropped: ` + J(again));
+      const d = await pass(w, ns, r.dseq + 1, []);
+      check(d === "committed" && (await W.passOf(w, ns))?.gen > p.gen, `${what}: another one runs to its end: ` + J([d, await W.passOf(w, ns)]));
+    } else {
+      while (!(await W.captureStep(w, ns, p.gen)));
+      check((await W.passOf(w, ns)).captured === true, `${what}: captured from the start: ` + J(await W.passOf(w, ns)));
+    }
+    const j = (await all(w.ws, "adoptJournal")).map((x) => x.id), kept = [f.fid, ...more].every((id) => j.includes(id));
+    check(kept, `${what}: all whose records are replaced are in the journal, to go up again`);
+  }
+}
+
+async function lateEchoes() {
+  // (a page of the log kept late, for a connection that ended: its echoes aren't put into the journal of a pass gone on)
+  const { w, ns } = await setup();
+  await obligateNow(w, ns);
+  const p = await W.stage(w, ns, 1), staged = async () => (await all(w.ws, "adoptJournal")).filter((r) => r.id.startsWith("e:")).length;
+  await W.stageEchoes(w, ns, p, [{ dseq: 1, seq: 1 }]);
+  check((await staged()) === 1, "late echoes: (kept while the log is read)");
+  await W.logDone(w, ns, p.gen);
+  await W.stageEchoes(w, ns, p, [{ dseq: 2, seq: 2 }]);
+  check((await staged()) === 1, "late echoes: none once the log is read");
+}
+
+async function resetGenerations() {
+  // (the link reset, the same namespace enabled again and another rebuild begun: it has a generation of its own, so the
+  // answer to the one before, come late, leaves it and what it is for)
+  const { w, ns } = await setup();
+  await obligateNow(w, ns);
+  const p = await W.stage(w, ns, 1);
+  await W.resetSyncHere(w);
+  await W.switchTo(w, ns);
+  await obligateNow(w, ns);
+  const q = await W.stage(w, ns, 1);
+  check(q.phase === "log" && q.gen > p.gen, `a reset between two rebuilds: another generation (${p.gen}, ${q.gen})`);
+  const r = await W.rebuiltAcked(w, ns, p.gen, 0);
+  check(r === "again" && (await W.passOf(w, ns))?.gen === q.gen && !!(await W.obligationOf(w, ns)), "a reset between two rebuilds: the first one's late answer leaves the second: " + r);
 }
 
 async function traceA3() {
@@ -832,7 +934,7 @@ async function rebuildBases() {
   // (interrupted while its journal drains: the next pass's journal keeps the bases of the one it replaces)
   is(await run(write, theirs(Y, X), async (t) => {
     const next = async () => (await t.ob.status()).nextDseq;
-    const a = await W.rebuiltAcked(t.w, t.ns, await next());
+    const a = await W.rebuiltAcked(t.w, t.ns, (await W.passOf(t.w, t.ns)).gen, await next());
     await obligateNow(t.w, t.ns);
     const d = await pass(t.w, t.ns, await next(), t.log.slice());
     check(a === "resumed" && d === "committed", `#22836, a rebuild: the second one runs to its end (${a}, ${d})`);
@@ -858,7 +960,7 @@ async function keptThenMoved() {
     if (at === "its folder gone too") t.op({ op: "forget", path: "/d", kind: "folder", fid: folder.fid });
     else t.op({ op: "forget", path, kind: "file", fid: f.fid });
     await obligateNow(w, ns);
-    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next);
     check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === path, `#22836: a file deleted elsewhere (${at}) is kept by a rebuild (${J([d, a])})`);
     // (what is moved: the file, or the folder it is in)
     const top = inside ? folder.fid : f.fid, from = inside ? "/d" : "/f.txt";
@@ -893,7 +995,7 @@ async function heldThenRebuilt(how, strip) {
     await t.apply([e]);
     if (strip) await rewrite(w.ws, "pending", (p) => { for (const s of Object.values(p.byNs ?? {})) delete s.unsent; return p; });
     await obligateNow(w, ns);
-    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next);
     if (how === "restored") await w.restore((await ident(w, f.fid)).path);
     for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
     for (let i = 0; i < 3; i++) { await ob.scan(); await sent(); }
@@ -1000,7 +1102,7 @@ async function play(seed, pl, stats) {
     const next = gone ? (await ob.status()).nextDseq : srv.taken + 1;
     const d = await pass(w, ns, next, t.log.slice());
     if (d !== "committed") fail("rebuild: " + d);
-    const ra = await W.rebuiltAcked(w, ns, next); if (ra !== "resumed") fail("rebuild ack: " + ra);
+    const ra = await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, next); if (ra !== "resumed") fail("rebuild ack: " + ra);
     srv.taken = Math.max(srv.taken, next - 1); srv.applied = t.log.length; stats.rebuilds = (stats.rebuilds ?? 0) + 1;
     const e = await ident(w, fid.v); if (e && !e.fetch && names[e.sha256]) here = names[e.sha256];
   };
@@ -1072,7 +1174,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;

@@ -284,7 +284,15 @@ def _to_s(v):
     if isinstance(v, complex):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
+    if type(v).__name__ == "FractionFieldElement":
+        R = v._num.parent()
+        if R.characteristic() or R.base_ring() is SR_parent:
+            return None  # (no symbolic form; over SR the ring's variable is not the symbol)
+        return (_expr(v._num) / _expr(v._den))._s
     if _is_poly(v):
+        if (type(v).__name__ == "Polynomial_ff" and v._over_residues()
+                or type(v).__name__ == "_TowerPolynomial" and v.parent().characteristic()):
+            return None  # (positive characteristic has no symbolic form)
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
         for i, c in enumerate(v._c):
             if c != 0:
@@ -1244,8 +1252,9 @@ class Expression:
                 return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:
-            # An element of a number field without an embedding is not in SR.
-            if op in ("==", "!=") and hasattr(other, "_K"):
+            # An element of a number field without an embedding is not in SR, nor a polynomial or a
+            # fraction over it.
+            if op in ("==", "!=") and (hasattr(other, "_K") or _is_poly(other) or type(other).__name__ == "FractionFieldElement"):
                 return op == "!="
             raise
         if o is None:
@@ -3799,6 +3808,13 @@ class _SymbolicRing:
         return sage_all.Integer(0)
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: SR['y'], SR[['y']]
+            (Univariate Polynomial Ring in y over Symbolic Ring, Power Series Ring in y over Symbolic Ring)
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -7315,6 +7331,9 @@ def log(v, b=None, base=None):
         if b is not None:
             raise TypeError("log() got both b and base")
         b = base
+    ff = _sys.modules.get("_sage_ff")
+    if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
+        return v.log() if b is None else v.log(b)
     if b is None:
         return _log1(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
@@ -8413,6 +8432,79 @@ def _sr_poly_terms(e, names):
         for m, v in sub.items():
             out[tuple(sorted(m + (((x, i),) if i else ())))] = v
     return out
+
+
+def _ring_fraction(P, x):
+    """(n, d), the elements of P (a polynomial ring in one variable) whose quotient is the symbolic x: its
+    variables have to be those of P and of its coefficients, by name, for a symbol is not the variable of
+    every ring; d is 1 for a polynomial.  The base's own errors pass (1/5 in GF(5))."""
+    import sage_all as sa
+    tower = type(P).__name__ == "_TowerRing"
+    names = (P._inner.variable_names() if tower else ()) + (P.variable_name(),)
+    for v in x._names():
+        if v not in names:
+            raise TypeError("%s is not a variable of %r" % (v, P))
+    refused = "unable to convert %s to an element of %r" % (x, P)
+    if x.is_relational():
+        raise TypeError(refused)
+    whole = (P._inner if tower else P).base_ring() is sa.ZZ
+
+    def multiplier(cs):
+        # (1/2*t + 1/3 is (3*t + 2)/6 over ZZ)
+        return _m.lcm(*[int(c.denominator) for c in cs]) if whole else 1
+
+    def element(e):
+        """(f, m), e = f/m with m an integer; None if e is not a polynomial."""
+        if tower:
+            terms = _sr_poly_terms(e, names)
+            if terms is None:
+                return None
+            terms = {k: _Fraction(c) for k, c in terms.items()}
+            m = multiplier(terms.values())
+            return P._from_terms({k: c * m for k, c in terms.items()}, names), m
+        try:
+            cs = e.list(names[0])
+        except ValueError:
+            return None
+        # (an exact rational coefficient as the number, which every base takes; another, sqrt(2), is for
+        # the base to convert or refuse)
+        ns = [_py_number(c._s) for c in cs]
+        ns = [None if v is None or _inexact(v) else _Fraction(v) for v in ns]
+        try:
+            if None in ns:
+                return P([P.base_ring()(c) if v is None else v for c, v in zip(cs, ns)]), 1
+            m = multiplier(ns)
+            return P([v * m if v.denominator != 1 else int(v) * m for v in ns]), m
+        except TypeError as err:
+            raise TypeError("%s: %s" % (refused, err)) from err
+    f = element(x)
+    if f is not None:
+        return f[0], P(f[1])
+    if type(P).__name__ == "PolynomialRing_padic_" or P.characteristic() and not P.is_integral_domain():
+        raise TypeError(refused)  # (over Z/nZ and the p-adics nothing cancels, as in Sage)
+    x = x.simplify_rational()  # (t + 1/t^2 over one denominator, (t^2 - 1)/(t - 1) a polynomial)
+    n, d = element(x.numerator()), element(x.denominator())
+    if n is None or d is None:
+        if P.base_ring() in (sa.AA, sa.QQbar):
+            raise ValueError(refused)  # (sin(t) is not algebraic)
+        raise TypeError(refused)
+    if not d[0]:
+        raise ZeroDivisionError("the denominator of %s is zero in %r" % (x, P))
+    return n[0] * d[1], d[0] * n[1]
+
+
+def _ring_element(P, x):
+    """P(x) for a symbolic x (_ring_fraction)."""
+    n, d = _ring_fraction(P, x)
+    if d == 1:
+        return n
+    q = P.fraction_field()(n, d)
+    if q.denominator() != 1:
+        k = P.base_ring()
+        if k.characteristic() > 2 and k.order() == k.characteristic():
+            raise ValueError("fraction must have unit denominator")  # (Sage's error over GF(p))
+        raise TypeError("fraction must have unit denominator")
+    return q.numerator()
 
 
 def _in_ring(e, ring):
@@ -10316,7 +10408,7 @@ def _integral_value(f, x, a, b, bits):
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
         terms = [t for t in factors if t._names()]
-        if len(terms) == 2:
+        if len(terms) == 2 and not any("complex(" in _call("pysrc", c._s)[0] for c in constants):
             scale = 1.0
             for c in constants:
                 scale *= float(c)
@@ -10334,14 +10426,160 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # N returns a machine float even for explicit precision requests.
     # Unlike numerical_integral, it has no error channel for a failed run.
-    from _sage_quadrature import _integrate, _confirmed
-    g = _integrand(f, None)
-    if not callable(g):
-        value = g * (b - a)
-        return _real(value) if value != value else value   # (0 on an unbounded interval is NaN)
-    ends = []
-    value = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
-    return _confirmed(g, a, b, value, _special_points(f, x), ends)
+    return _held_quadrature(f, x, a, b)
+
+
+def _held_quadrature(f, x, a, b):
+    from _sage_quadrature import _integrate, _in_parts, _confirmed
+    notes = {}
+    finite = _m.isfinite(a) and _m.isfinite(b)
+    points = [0.0, 0.5 * (a + b)] if finite else [0.0]
+    try:
+        g = _integrand(f, None, notes)
+        if not callable(g):
+            v = g * (b - a)
+            return _real(v) if v != v else v   # (0 on an unbounded interval is NaN)
+        ends = []
+        try:
+            v = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
+            if "overflow" in notes and finite:
+                # (1/cosh(x) on [0, 10^6] is 0 at every sample: look at each scale)
+                v = _in_parts(g, a, b, points + [t * 8.0 ** k for k in range(20) for t in (-1, 1)])
+        except ValueError as err:
+            if "converge" not in str(err):
+                raise
+            # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
+            v = _in_parts(g, a, b, points)
+        overflow = "overflow" in notes
+        v = _confirmed(g, a, b, v, _special_points(f, x), ends)
+        if overflow and abs(v) < 1e-6:
+            raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
+        return v
+    except (TypeError, ValueError) as err:
+        # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
+        names, values = [x._names()[0]], {}
+        fast, hidden = _ieee(f, names, True), _infinite_divisor(f, names, True)
+
+        def at(t):
+            if t not in values:
+                try:
+                    v = complex(fast(t))
+                    if not (_m.isfinite(v.real) and _m.isfinite(v.imag)) or hidden(t):
+                        try:
+                            v = complex(f.subs({x: _expr(_Fraction(float(t)))}).n())
+                        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                            pass
+                    values[t] = v
+                except (TypeError, NotImplementedError, AttributeError):
+                    values[t] = complex(f.subs({x: _real(t)}))
+            return values[t]
+        try:
+            if isinstance(err, ValueError) and not any(_m.isfinite(at(t).imag) and at(t).imag for t in notes.get("domain", ())):
+                raise err
+            parts = []
+            for g in (lambda t: at(t).real, lambda t: at(t).imag):
+                try:
+                    if not finite and a < 0 < b:
+                        raise ValueError  # (each tail by itself: those of 1/(x + I) cancel, and it diverges)
+                    parts.append(_integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True))
+                except ValueError:
+                    parts.append(_in_parts(g, a, b, points))
+        except (TypeError, NotImplementedError):
+            raise err from None
+        from sage_all import CC
+        return CC(*parts)
+
+
+def _held_sample(f, names, fast, notes):
+    """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
+    exponent that has no bound. notes receives an "overflow" and the points outside the "domain"."""
+    hidden, wide = _infinite_divisor(f, names, False), None
+
+    def sample(t):
+        nonlocal wide
+        past = True
+        try:
+            v = fast(_IntegrationPoint(t))
+            if _m.isfinite(v) and not hidden(t):
+                return v
+        except ZeroDivisionError:
+            past, v = False, _INF
+        except OverflowError:
+            v = _INF
+        except ValueError as err:
+            if "cannot evaluate" in str(err):
+                raise
+            notes.setdefault("domain", []).append(t)
+            return _m.nan
+        if wide is None:
+            wide = _wide_callable(f, names)
+        w = wide(t)
+        if past:
+            notes["overflow"] = t
+            if w != w:
+                w = _exact_sample(f, names, t)
+        return w if past or _m.isfinite(w) else v
+    return sample
+
+
+def _exact_sample(f, names, t):
+    """f at the double t, from its exact value there; NaN when it has none."""
+    try:
+        return float(f.subs({Expression(_sym_s(names[0])): _expr(_Fraction(float(t)))}).n())
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return _m.nan
+
+
+def _infinite_divisor(f, names, principal):
+    """A function of t: whether a divisor in f is infinite at t. A product past the doubles raises no error, and
+    1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
+    body = _call("pysrc", f._s)[0]
+    bases, i = [], body.find(" ** (-")
+    while i >= 0:
+        # the base ends here: a name, or (...) or _m.f(...)
+        j, depth = i, 0
+        while j > 0 and (depth or body[j - 1] not in "( "):
+            j -= 1
+            depth += (body[j] == ")") - (body[j] == "(")
+        if "_m." in body[j:i] or "**" in body[j:i]:
+            bases.append(body[j:i])
+        i = body.find(" ** (-", i + 1)
+    if not bases:
+        return lambda t: False
+    values = _ieee_source("(%s,)" % ", ".join(bases), names, principal)
+
+    def hidden(t):
+        for v in values(t):
+            v = getattr(v, "v", v)
+            if _m.isinf(abs(v)):
+                return True
+        return False
+    return hidden
+
+
+def _wide_callable(f, names):
+    from _sage_quadrature import _wide, _WideMath
+    m = _WideMath(_M)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
+    return lambda t: float(fast(_wide(t)))
+
+
+def _ieee(f, names, principal):
+    """f's value at floats by the rules of C's doubles: past them is infinite, so 1/cosh(1000) is 0; outside the
+    domain is NaN or, with principal, the complex principal value."""
+    fast = _ieee_source(_call("pysrc", f._s)[0], names, principal)
+    return lambda *args: getattr(v := fast(*args), "v", v)
+
+
+def _ieee_source(body, names, principal):
+    from _sage_quadrature import _Double, _DoubleMath
+    m = _DoubleMath(_M, principal)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), body), env)
+    return lambda *args: fast(*(_Double(float(t), principal) for t in args))
 
 
 def _special_points(f, x):
@@ -10472,7 +10710,7 @@ def _compose_fast(expr, names, marker):
     return lambda *args: outer(*args, *(g(*args) for g in functions))
 
 
-def _integrand(f, params):
+def _integrand(f, params, notes=None):
     if _is_symbolic_function(f):
         names = [str(v) for v in f.arguments()]
         f = f.expression()
@@ -10487,12 +10725,17 @@ def _integrand(f, params):
                              "integrated in one dimension. Please fix additional variables with the 'params' argument"
                              % (len(names), ", ".join(names)))
         fast = _compose_fast(f, names, "n-1/2;")
+        if notes is not None:
+            return _held_sample(f, names, fast, notes)
 
         def sample(t):
             try:
                 return fast(_IntegrationPoint(t), *args)
             except ZeroDivisionError:
                 return _INF
+            except OverflowError:
+                # (a part is past the doubles, not always the value: x/(e^x - 1) at x = 1000)
+                return _ieee(f, names, False)(t, *args)
             except ValueError as err:
                 if "cannot evaluate" in str(err):
                     raise

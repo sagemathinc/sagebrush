@@ -13,13 +13,14 @@ import { mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
-import { oldForm } from "./location-file";
+import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
+import { atHost, oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
-import { current, save } from "./session";
+import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
-import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
+import { fullscreen, headKey, hostAgents, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // The pane: a head (tabs and buttons, redrawn when what it shows changes) and one host per artifact, kept while
 // its thread is shown. A host is mounted once: full screen, a new artifact or another tab only hide or show it,
@@ -92,12 +93,110 @@ export function moveHost(h: Host, to: string, id: string) {
   if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
 }
 
+// ---- notebooks that go on when their chat (or Home) is left (the next UI): one with an interpreter started stays as it
+// is, hidden, its cells running on, and is there again with its variables when its place is shown. Only its own tab
+// closed, its kernel stopped (Activity), or its chat deleted ends it. One without an interpreter is closed as any file.
+export const goesOn = (h: Host) => { try { return uiNext() && !going.has(h) && !!h.nb?.kernel?.(); } catch { return false; } };
+/** those being closed behind the chat shown, their last changes on the way to the file */
+const going = new WeakSet<Host>();
+/** when each was left, and how many of those not running a cell stay (each holds an interpreter's memory) */
+const leftAt = new WeakMap<Host, number>();
+const MAX_IDLE = 4;
+let again = 0;
+const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
+// (a chat made on its host since has another id there)
+const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
+/** The file a host is of, as its chat has it now (a file renamed since has its new name). */
+function fileOf(k: string): string | null {
+  const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
+  return a?.path ? `${a.location ?? "browser"}\u0000${a.path}` : null;
+}
+/** The notebook of the file `key` is of, that goes on in another place. */
+function elsewhere(key: string): Host | undefined {
+  const f = uiNext() && !hosts.has(key) ? fileOf(key) : null;
+  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && fileOf(k) === f) return h;
+}
+/** …taken here: one notebook, whichever chat shows it. (Its tab a kept one: the next file clicked doesn't close it.) */
+export function takeOver(key: string): Host | undefined {
+  const h = elsewhere(key);
+  if (!h) return;
+  const to = ownerOf(key), id = key.slice(to.length + 1), t = threadOf(to), a = t?.artifacts.find((x) => x.id === id) as TabArt | undefined;
+  moveHost(h, to, id);
+  if (t && a?.preview) { delete a.preview; if (t === FILES) saveHome(); else save(); }
+  return h;
+}
+/** Whether a cell runs in the notebook of a tab: here, or where it goes on. */
+const runsIn = (key: string) => (hosts.get(key) ?? elsewhere(key))?.running ?? false;
+/** The notebooks with an interpreter started, shown or not: what Activity lists. */
+export function runningNotebooks(): { key: string; thread: string; id: string; title: string; running: boolean; h: Host }[] {
+  return [...hosts].flatMap(([key, h]) => {
+    const n = goesOn(h) ? h.nb!.kernel() : null, id = key.slice(key.indexOf("\u0000") + 1), a = threadOf(ownerOf(key))?.artifacts.find((x) => x.id === id);
+    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, running: n.running, h }] : [];
+  });
+}
+/** A cell of a host's notebook started, or the last one stopped. */
+export function ranOrStopped(h: Host, on: boolean) {
+  h.running = on;
+  setHeadKey("");
+  // (behind another chat it's from now on that it only waits)
+  if (h.key.startsWith(`${paneOf().id}\u0000`)) renderArtifacts(); else { if (!on) leftAt.set(h, Date.now()); trim(); }
+  for (const f of hooks.notebooks) f();
+}
+/** Its interpreter started or ended, whoever did it. */
+export function kernelChanged() { trim(); for (const f of hooks.notebooks) f(); }
+async function letGo(h: Host) {
+  if (going.has(h)) return;
+  going.add(h);
+  const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
+  going.delete(h);
+  if (hosts.get(h.key) !== h) return;
+  const here = ownerOf(h.key) === paneOf().id;
+  // (it could neither save nor keep a copy: it stays, its bar says so where it's shown)
+  if (r.ok) { hosts.delete(h.key); h.el.remove(); } else h.bar = notClosed(ownerOf(h.key), h, r.why);
+  // (its chat shown again meanwhile: the notebook opened anew there)
+  if (here) { setHeadKey(""); renderArtifacts(); }
+  for (const f of hooks.notebooks) f();
+}
+/** Those whose chat is gone, or whose interpreter has ended, are closed, as any file behind another chat is; of those that
+ *  only wait, the ones left longest ago once there are many. (Not in the midst of a chat being left: its own are closed
+ *  or go on by releaseHosts.) */
+function trim() {
+  if (!uiNext()) return;
+  const here = paneOf().id, behind = [...hosts].filter(([k, h]) => h.nb && ownerOf(k) !== here);
+  const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning()).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
+  const close = [...behind.filter(([k, h]) => threadOf(ownerOf(k)) && !goesOn(h) && leftAt.has(h)), ...idle.slice(MAX_IDLE)];
+  for (const [k, h] of behind) if (!threadOf(ownerOf(k))) void letGo(h);
+  for (const [, h] of close) if (!h.unsaved?.()) void letGo(h);
+  // (what its last cell wrote is still being saved: looked at again when it may be)
+  clearTimeout(again);
+  if (close.some(([, h]) => h.unsaved?.())) again = window.setTimeout(trim, 1000);
+}
+/** Signed out: nothing of the hosts' stays, a notebook of one whose chat isn't found any more included (one left as its
+ *  chat was being made there is still under the chat's first id). This browser's own files are closed as ever. */
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => {
+  for (const [k, h] of [...hosts]) if (h.nb && (isHostChat(ownerOf(k)) || isNewHostChat(ownerOf(k)))) {
+    if (!k.slice(k.indexOf("\u0000") + 1).startsWith("machine:")) { void letGo(h); continue; }
+    void h.dispose?.();
+    hosts.delete(k);
+    h.el.remove();
+  }
+});
+/** A chat is about to be deleted: its notebooks' running cells stopped if the person says so, and all of them closed. */
+export async function mayEndThread(threadId: string): Promise<boolean> {
+  if (!(await mayStopRunning([...hosts].filter(([k, h]) => ownerOf(k) === threadId && h.nb?.isRunning())))) return false;
+  if (await releaseHosts(threadId)) return true;
+  // (shown, its bar says so)
+  if (paneOf().id !== threadId) toast("The chat wasn't deleted: a notebook beside it has changes that couldn't be saved. Open the chat to see to them.", 8000);
+  return false;
+}
+
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
- * True when all have gone. */
-export async function releaseHosts(threadId: string | null): Promise<boolean> {
+ * True when all have gone. `left`: the thread is only left: its notebooks go on (goesOn). */
+export async function releaseHosts(threadId: string | null, left = false): Promise<boolean> {
   if (!threadId) return true;
-  const mine = [...hosts].filter(([k]) => k.startsWith(threadId + "\u0000"));
+  const all = [...hosts].filter(([k]) => k.startsWith(threadId + "\u0000")), stay = left ? all.filter(([, h]) => goesOn(h)) : [], mine = all.filter((x) => !stay.includes(x));
+  for (const [, h] of stay) { leftAt.set(h, Date.now()); h.nb!.hidden(true); h.el.hidden = true; h.flush?.().catch(() => {}); }
   let kept: [string, Host] | null = null;
   await Promise.all(
     mine.map(async ([k, h]) => {
@@ -140,7 +239,7 @@ export async function saveDownload(f: DownloadFile | null) {
 /** The pane of a thread closed, once each of its hosts has saved or kept its content. */
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
-  if (!(await releaseHosts(threadId)) || paneOf().id !== threadId) return;
+  if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -151,6 +250,8 @@ export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
   if (!bar) return;
   const b = h?.bar;
+  // (it may name the file)
+  bar.toggleAttribute("data-at-host", !!h?.el.hasAttribute("data-at-host"));
   if (!h || !b) {
     bar.hidden = true;
     bar.innerHTML = "";
@@ -183,16 +284,16 @@ export async function mayLeaveThread(): Promise<boolean> {
 }
 /** The thread (or Home, its files as one) being left while its hosts are let go (leaveHosts), else null. */
 export let leavingThread: string | null = null;
-/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. */
-export async function leaveHosts(id: string): Promise<boolean> {
+/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. `end`: the thread itself is gone. */
+export async function leaveHosts(id: string, end = false): Promise<boolean> {
   leavingThread = id;
-  try { return await releaseHosts(id); } finally { leavingThread = null; }
+  try { return await releaseHosts(id, !end); } finally { leavingThread = null; }
 }
 
 /** Before a pane or thread closes: a running cell is stopped only if the person says so. */
 export async function mayClosePane(threadId: string | null): Promise<boolean> {
   if (!threadId) return true;
-  return mayStopRunning([...hosts].filter(([k, h]) => k.startsWith(threadId + "\u0000") && h.nb?.isRunning()));
+  return mayStopRunning([...hosts].filter(([k, h]) => k.startsWith(threadId + "\u0000") && h.nb?.isRunning() && !goesOn(h)));
 }
 /** These hosts' running cells stopped, if the person says so (one tab closing, a pane or a thread). */
 async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
@@ -335,6 +436,7 @@ export function artifactBrowser() {
   for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
+    b.toggleAttribute("data-at-host", atHost(x));
     b.append(
       Object.assign(document.createElement("span"), { className: "ai", textContent: artifactIcon(x) }),
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
@@ -349,7 +451,10 @@ export function artifactBrowser() {
   const menu = document.createElement("menu");
   menu.append(close);
   dlg.append(h, list, menu);
-  dlg.addEventListener("close", () => dlg.remove(), { once: true });
+  // (the hosts forgotten while it's open: their files with them)
+  const forgotten = () => { for (const b of list.querySelectorAll("[data-at-host]")) b.remove(); };
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); dlg.remove(); }, { once: true });
   document.body.append(dlg);
   dlg.showModal();
   (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
@@ -368,11 +473,12 @@ export function renderArtifacts() {
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
-    void releaseHosts(paneThread);
+    void releaseHosts(paneThread, true);
     paneThread = thread.id;
   }
   const { head, body } = paneShell(pane);
   if (!a) {
+    trim();
     for (const h of hosts.values()) (h.nb ? h.nb.hidden(true) : (h.el.hidden = true));
     setHeadKey("");
     renderBar(undefined);
@@ -382,25 +488,27 @@ export function renderArtifacts() {
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
-  // (the tab shown is seen: its "changed" mark goes)
-  const seenHost = hosts.get(hostKey(thread.id, a.id));
+  // (the tab shown is seen: its "changed" mark goes. A notebook that goes on in another chat is taken here first, so its
+  //  tab says that it runs)
+  const seenHost = hosts.get(hostKey(thread.id, a.id)) ?? takeOver(hostKey(thread.id, a.id));
   if (seenHost) seenHost.changed = false;
+  trim(); // (after that: the one opened here isn't among those left behind)
   // the head: tabs (a running notebook's name says so, and one the agent changed behind another), copy, full screen, close
-  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, hosts.get(hostKey(thread.id, x.id))?.running ?? false, hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
+  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, runsIn(hostKey(thread.id, x.id)), hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
   if (hk !== headKey) {
     setHeadKey(hk);
     // (a tab and its ×, #1792: closed ones aren't shown, the one shown always is)
     const tabs = thread.artifacts
       .filter((x) => x.id === a.id || !closed.has(x.id))
       .map((x) => {
-        const run = hosts.get(hostKey(thread.id, x.id))?.running;
+        const run = runsIn(hostKey(thread.id, x.id));
         const changed = hosts.get(hostKey(thread.id, x.id))?.changed;
         const on = x.id === a.id ? " on" : "";
         // (the next UI: a preview tab (a single click in Files), its title in italics, the next single click there
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}${x.location?.startsWith("machine:") ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)

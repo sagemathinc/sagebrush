@@ -61,6 +61,8 @@ export type HostAgents = {
   running(): { id: string; title: string; agent: string; host: string }[];
   /** a turn whose agent's program couldn't be installed on its host, tried again */
   retry(id: string, turn: string): Promise<void>;
+  /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
+  use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of

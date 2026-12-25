@@ -34,7 +34,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
-  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
+  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string }
   | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
@@ -148,6 +148,8 @@ export interface Artifact {
   seq?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  /** a file of a host's, by its whole path there, till the page has put it in its place (page/host-agents.ts) */
+  file?: string;
   // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
   location?: string;
 }
@@ -486,9 +488,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const existing = thread.artifacts.find((a) => a.id === e.id);
       // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
       //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}) };
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}) };
       // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
       const personOpened = !!existing && !existing.turn_id;
+      // (a host's, written again: said as its host names it, so put in its place anew (page/host-agents.ts))
+      if (existing && e.id.startsWith("host:")) delete existing.location;
       if (existing) Object.assign(existing, value);
       if (personOpened && !turn.parts.some((p) => p.kind === "artifact" && p.id === e.id)) turn.parts.push({ kind: "artifact", id: e.id });
       if (!existing) {

@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=52 runner=bun chrome
+// ci: web-hosts.1 order=57 runner=bun chrome
 // The person's hosts under Agents (page/host-agents.ts), what a second look at them found, in headless Chromium against
 // the assembled host (host/src/main.ts) with stand-ins for its agents: a model the host refuses; the settings opened
 // before the host has said what it offers; the host's own page kept current; the sections' order; a new chat pinned, or

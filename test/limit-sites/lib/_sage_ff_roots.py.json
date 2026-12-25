@@ -1,0 +1,144 @@
+{
+ "lib/_sage_ff_roots.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff_roots.py ::  :: _SQRT_LEAST_MAX = 1 << 12 #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_nth_root :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_sqrt :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _IntegerMod_nth_root :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _IntegerMod_sqrt :: raise NotImplementedError(\"Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_factor :: raise NotImplementedError(\"factorization over %r\" % B) #0": {
+  "class": "coverage",
+  "owner": "finite fields",
+  "reason": "factoring over a base ring this module has no factorization for: an unsupported feature, not a cap (moved unchanged from _sage_ff, where it was in the baseline)"
+ },
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_roots :: raise NotImplementedError(\"roots of a polynomial over %r in %r are not available in sagebrush yet\" % (B, ring)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: exact polynomials with an inexact operand in xgcd, resultant and pseudo_quo_rem; roots of a polynomial over GF(p^k) in a ring of characteristic 0"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: lambda: NotImplementedError(\"nth_root of an exponent of more than %d bits is not supported yet\" % S.ROOT_BITS), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.root_bits"
+   }
+  },
+  "owner": "finite fields",
+  "reason": "an nth_root exponent of more than ff.root_bits bits: unlimited by default, opt-in through lib/_limits.py (moved unchanged from _sage_ff, where it was in the baseline)"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: st, r = S.root(x, abs(k), budget, #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: S.charge(budget, 4 * count * ((n.bit_length() + 29) // 30) ** 2, work) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_mod :: ys = _nth_root_unit(u, p, f, k, all, budget, work) if u else [0] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_unit :: S.charge(budget, cost, work) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _nth_root_unit :: def _nth_root_unit(u, p, f, k, all, budget, work): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage finite rings",
+  "reason": "nth_root modulo n: the multiplications of the p-adic series, of the roots of unity and of the list of roots, charged before they are done; unlimited by default, opt-in through lib/_limits.py"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: if count > _SQRT_ALL_MAX: #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: raise NotImplementedError(\"listing the %d square roots of %s modulo %d is not supported yet (at most %d)\" % (count, a, n, _SQRT_ALL_MAX)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True) lists every square root; a list of more than 2^22 roots (a modulus with a large square factor) is refused as unsupported; is_square() and sqrt() never list roots"
+ }
+}

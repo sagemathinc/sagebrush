@@ -192,6 +192,17 @@ export class SyncAccount extends Account {
     if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
     return super.cliProof(a);
   }
+  async cliJoin(a) {
+    this.cliAsked = (this.cliAsked ?? 0) + 1;
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliJoin(a);
+  }
+  async cliJoinCall(a) {
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliJoinCall(a);
+  }
+  /** (the one-time codes as they are stored) */
+  async testCodes() { return this.ctx.storage.sql.exec("SELECT * FROM e2e_cli_joins ORDER BY until, session").toArray(); }
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
@@ -217,9 +228,28 @@ export class SyncVolume extends Volume {
   async testLosePut(a) { this.losePut = a.suffix; }
   /** (the next volume's row can't be written) */
   async testFailIntent() { this.failIntent = true; }
+  // (the alarm going off now, and when it is next set for)
+  async testAlarm() { await this.ctx.storage.deleteAlarm(); await this.alarm(); return this.ctx.storage.getAlarm(); }
+  async testAlarmAt() { return this.ctx.storage.getAlarm(); }
+  // (a registry from before there were jobs, or rows)
+  async testDropTables(a) { for (const t of a.tables) this.ctx.storage.sql.exec("DROP TABLE IF EXISTS " + t); await this.ctx.storage.deleteAlarm(); }
+  /** (the account's purge of its volumes fails, until told otherwise) */
+  async testFailPurge(a) { this.failPurge = a.on; }
+  async purgeVolumes(a) {
+    if (this.failPurge) throw new Error("the volumes' purge failed");
+    return super.purgeVolumes(a);
+  }
   async volumeIntent(a) {
     if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
     return super.volumeIntent(a);
+  }
+  /** (each head, and each copy's put, takes \`ms\` more; how many ran at once at most, and how many still do) */
+  async testSlow(a) { this.slow = a.ms; this.now = this.most = 0; }
+  async testRan() { return { now: this.now, most: this.most }; }
+  async slowly(f) {
+    if (!this.slow) return f();
+    this.most = Math.max(this.most, ++this.now);
+    try { await new Promise((r) => setTimeout(r, this.slow)); return await f(); } finally { this.now--; }
   }
   async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
@@ -228,7 +258,7 @@ export class SyncVolume extends Volume {
       head: async (...a) => {
         // (a create held at its HEAD check, its first await, when a test holds "create-check")
         if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
-        return b.head(...a);
+        return this.slowly(() => b.head(...a));
       },
       get: async (...a) => {
         if (this.failGet) { this.failGet = false; throw new Error("get failed"); }
@@ -263,7 +293,7 @@ export class SyncVolume extends Volume {
           throw new Error("copy failed");
         }
         if (key.endsWith("/HEAD") && !this.waitingAt.has("create")) await this.gate("create");
-        return b.put(key, value, options);
+        return value instanceof ReadableStream ? this.slowly(() => b.put(key, value, options)) : b.put(key, value, options);
       },
     };
   }

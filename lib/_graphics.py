@@ -1878,9 +1878,10 @@ class Text(Primitive):
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(x), _fmt(y), _fmt(fs), a, base,
-            (_BOLD if bold else "") + (' fill="%s"' % _esc(color) if color else "") + (
-                ' opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "") + "".join(
-                    ' %s="%s"' % (k, _esc(v)) for k, v in o.get("font") or ()),
+            (_BOLD if bold else "") + (' font-style="italic"' if o.get("slant", "normal") != "normal" else "") + (
+                ' fill="%s"' % _esc(color) if color else "") + (
+                ' opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "") + (
+                ' font-family="%s"' % _esc(o["family"]) if o.get("family") else ""),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for x, y, body, base, a in texts)
 
@@ -1936,6 +1937,8 @@ class Image(Primitive):
     contourf's and imshow's large grids, one <image> rather than a rectangle
     per cell."""
     kind = "image"
+    # (a callable run before the image is drawn, or None: matplotlib's image, to make its pixels again after a change)
+    _refresh = None
 
     def __init__(self, href, x0, x1, y0, y1, **options):
         super().__init__(**options)
@@ -1948,6 +1951,8 @@ class Image(Primitive):
         return None
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         # (axes_frac: the extent in the Axes' fractions (transform=ax.transAxes), not data)
         pm = (lambda x, y, clamp=False: P.frac(x, y)) if o.get("axes_frac") else P.map
@@ -3173,7 +3178,7 @@ class Panel:
         if o.get("frame_hidden"):
             # (frameless, its ticks drawn (a pie's): room only for an axis with a tick in view, _axes_room)
             show_axes = self._axes_room("x", self.ranges(max(w - 70, 50), max(h - top - 8, 50)))
-        bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
+        bottom = (ts * 1.75 + (ls * 1.3 + 4 + self._label_far("x") if xlabel else 6)) if show_axes else 8
         right = 14
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
@@ -3216,12 +3221,16 @@ class Panel:
                     minor = []
             top += self._top_labels_room(xt_guess, minor)
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
-        left = (lw + (ls + 6 if o.get("ylabel") and not self._ylabel_lost(yt, guess[2], guess[3], guess[5]) else 0)) \
+        left = (lw + (ls + 6 + self._label_far("y") if o.get("ylabel") and not self._ylabel_lost(yt, guess[2], guess[3], guess[5]) else 0)) \
             if self._axes_room("y", guess) else 8
         right = self._twin_right(w, h, top, bottom)
         if self._axes_room(None, guess):
             left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         return left, max(top, room), right, self._turned_bottom(w, h, max(top, room), bottom, guess, yt)
+
+    def _label_far(self, a):
+        # (the room an axis label placed farther than usual (labelpad=, points) takes beyond the usual one's)
+        return max(0.0, (self.options.get("label_far") or {}).get(a, 0.0))
 
     def _axes_room(self, a, guess):
         # (whether axis a's ticks (either's, a None) take room around the plot area: not when hidden; when frameless
@@ -3513,7 +3522,7 @@ class Panel:
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
         if ylabel and self._ylabel_lost(yt, guess[2], guess[3], guess[5]):
             ylabel = None
-        left = (lw + (yls + 6 if ylabel else 0)) if self._axes_room("y", guess) else 8
+        left = (lw + (yls + 6 + self._label_far("y") if ylabel else 0)) if self._axes_room("y", guess) else 8
         if self._axes_room(None, guess):
             left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         if o.get("exact"):
@@ -3671,15 +3680,18 @@ class Panel:
             # filled regions reach the frame: draw it again on top
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
+        own = o.get("own_texts") or {}
         if show_axes and (xlabel or ylabel):
             if xlabel:
                 has_xt = bool(xt)
                 bx = o.get("xlabel_weight") == "bold"
-                out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
-                    _fmt(P.left + pw / 2), _fmt(P.top - (ts * 1.75 if has_xt else 4) - ls * 0.3 - float(o.get("xlabel_pad", 0))
-                                            if o.get("xaxis_side") == "top" else
-                                            P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0))),
-                    _fmt(ls), _BOLD if bx else "", _fill(o.get("xlabel_color") or o.get("label_color")), _rich(xlabel, True) if bx else rich(xlabel, ls)))
+                by = (P.top - (ts * 1.75 if has_xt else 4) - ls * 0.3 - float(o.get("xlabel_pad", 0))
+                      if o.get("xaxis_side") == "top" else
+                      P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0)))
+                # (own_texts: pyplot's titles and labels with a place, color, turn or box of their own)
+                out.append(own["x"].svg(P, 0, by, o) if own.get("x") else
+                           '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
+                    _fmt(P.left + pw / 2), _fmt(by), _fmt(ls), _BOLD if bx else "", _fill(o.get("label_color")), _rich(xlabel, True) if bx else rich(xlabel, ls)))
             if ylabel:
                 lwr = self._left_room(yt, P.ylo, P.yhi, P.ylog)
                 pad = float(o.get("ylabel_pad", 0))
@@ -3689,8 +3701,8 @@ class Panel:
                 else:
                     cx, rot = P.left - lwr - yls * 0.55 - pad, -90
                 cy, by = P.top + ph / 2, o.get("ylabel_weight") == "bold"
-                out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
-                    _fmt(cx), _fmt(cy), _fmt(yls), rot, _fmt(cx), _fmt(cy), _BOLD if by else "", _fill(o.get("ylabel_color") or o.get("label_color")),
+                out.append(own["y"].svg(P, cx, cy, o) if own.get("y") else '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
+                    _fmt(cx), _fmt(cy), _fmt(yls), rot, _fmt(cx), _fmt(cy), _BOLD if by else "", _fill(o.get("label_color")),
                     _rich(ylabel, True) if by else rich(ylabel, yls)))
         if title:
             ty = P.top - max(8, tts * 0.6 + 4)
@@ -3702,14 +3714,12 @@ class Panel:
             room = self._top_labels_room(xt, minor)
             if room:
                 ty -= room - 0.3 * ts
-            # (matplotlib's titles, up to three: at the left, the center and the right)
-            for loc, text, size, color, weight, al in o.get("titles") or [("center", title, tts, None, o.get("title_weight", "600"), None)]:
-                tx, anchor = {"left": (P.left, "start"), "right": (P.left + pw, "end")}.get(loc, (P.left + pw / 2, "middle"))
-                out.append('<text x="%s" y="%s" text-anchor="%s" font-size="%s"%s%s>%s</text>' % (
-                    _fmt(tx), _fmt(ty - sub_h), anchor, _fmt(size),
-                    ' font-weight="%s"' % _esc(weight) if weight != "normal" else "",
-                    _fill(color or o.get("title_color")) + (' opacity="%s"' % _fmt_alpha(al) if al is not None else ""),
-                    _rich(text, True) if weight == "bold" and not o.get("markup") else rich(text, size)))
+            out.append("".join(t.svg(P, 0, ty, o) for t in own["title"]) if own.get("title") else
+                       '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
+                _fmt(P.left + pw / 2), _fmt(ty - sub_h), _fmt(tts),
+                ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
+                _fill(o.get("title_color")),
+                _rich(title, True) if o.get("title_weight") == "bold" and not o.get("markup") else rich(title, tts)))
             if sub:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(ty), _fmt(tts), ' font-weight="bold"' if sub[1] == "bold" else "", rich(sub[0], tts)))
@@ -4310,7 +4320,7 @@ def suptitle_place(size):
     return y, y + 10
 
 
-def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600"):
+def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600", title_own=None):
     """The SVG body (without the <svg> element) and description of panels laid
     out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure."""
     width, height = float(width), float(height)
@@ -4377,9 +4387,13 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
     # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
     body = [s for _, s in sorted(body, key=lambda b: b[0])]
     if title:
-        body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
-            _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
-            markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
+        # (title_own: pyplot's figure title with a place, color, turn or box of its own; over the plots, as matplotlib's)
+        if title_own:
+            body.append(title_own.svg(width, height, title_y))
+        else:
+            body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
+                _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
+                markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     body = "".join(body)
@@ -4425,11 +4439,11 @@ def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
             '<title>%s</title>') % (_fmt(x0), _fmt(y0), _fmt(width), _fmt(height), _fmt(width), _fmt(height), _esc(desc), cls, extra, _esc(desc))
 
 
-def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600"):
+def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600", title_own=None):
     """SVG for panels laid out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure. With grow, a
     legend placed outside the figure (bbox_to_anchor) widens it to show the legend, as a notebook's inline
     figure (bbox_inches="tight") does; without, it is cut off at the figure's edge, as savefig's."""
-    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight)
+    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight, title_own)
     x0, y0, x1, y1 = 0.0, 0.0, float(width), float(height)
     for panel, _ in panels:
         b = getattr(panel, "_legend_box", None) if grow else None

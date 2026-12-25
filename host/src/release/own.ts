@@ -28,11 +28,15 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   messages: files("agents.json", "rates.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && list(p).every((c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
+  search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
+  programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
   logs: files("host.log"),
+  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
+  drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && list(p).every((c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
 /** The install lock, also before it's put in place, and the claim to remove one left over (service.ts locked): ours says

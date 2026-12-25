@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-hosts.1 order=55 runner=bun chrome
 // A paired host's files in the Agents page's next UI (page/host-files.ts, P4's page side), in headless Chromium
 // against the assembled host (host/src/main.ts): with the hosts preview on, the page pairs over loopback from the
 // host's link, and the host's home folder is a node of the Files tree beside the chat. Its folders open in place; a
@@ -116,6 +116,10 @@ try {
   ok("HF-saved", await savedOnHost("# Notes\n\nfirst plus mine"), "the edit is saved to the host's file", readFileSync(file, "utf8"));
 
   // ---- a change on the host while the person's text isn't saved: the bar, nothing written over it
+  // (once the page has heard that the save is done: words typed before that are saved as soon as it has, and could be in
+  //  the file before the host's change)
+  const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
+  ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
@@ -123,6 +127,8 @@ try {
   ok("HF-conflict-kept", readFileSync(file, "utf8") === "# Notes\n\ntheirs", "nothing is written over the host's change", readFileSync(file, "utf8"));
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
   ok("HF-keep-mine", await savedOnHost("# Notes\n\nfirst plus mine again"), "Keep mine: the person's text written over it, by their choice", readFileSync(file, "utf8"));
+  // (and the page has heard so: a host stopped before that leaves the text in doubt, which HF-offline-saved then meets)
+  await until(`/^Saved/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 10000);
 
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;
@@ -150,7 +156,6 @@ try {
   ok("HF-offline-saved", await savedOnHost("# Notes\n\nfirst plus mine again offline", 20000), "the host back: the text typed while it was away is saved to it", readFileSync(file, "utf8"));
 
   const artText = `(document.querySelector('#artifacts textarea.lf-edit')?.value ?? "") + " " + (document.querySelector('#artifacts')?.textContent ?? "")`;
-  const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   // ---- a permission taken away from the file's folder: said (not "deleted"); given back: the file now shown
   await until(`/Saved/.test(${savedWord})`, 10000);
   const beforeMine = readFileSync(file, "utf8");
@@ -204,8 +209,8 @@ try {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.port === ${H.transport.loopbackPort})`, 15000);
   ok("HF-repair-tab", await seen(`/second/.test(${artText})`, 20000), "paired again on another port: the open tab shows the file as it is now", await ev(artText));
-  if (!(await ev(`!!${row("notes.txt")}`))) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
-  await until(`!!${row("notes.txt")}`, 10000);
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  for (let i = 0; i < 4 && !(await seen(`!!${row("notes.txt")}`, 4000)); i++) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
   await press(row("notes.txt"));
   await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
   if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);

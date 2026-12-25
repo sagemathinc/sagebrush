@@ -198,7 +198,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  Dec 24 2026: 186,429 / 68,181, the preview's last HTML pass lets a sum of lengths through (web/safe-preview.ts))
 // (186,608 / 68,273: Dec 24 2026, the style of a row of beamer columns with a width, in the page's: 186,544 / 68,209 measured by
 //  Node on the shipped build, + 64 each)
-const AGG_RAW = 186608, AGG_GZIP = 68273;
+// (186,796 / 68,356: Dec 24 2026, the boxes' two messages in the agent tools' check, merged with master after beamer's
+//  columns: 186,732 / 68,292 measured by Node on the shipped build of that merge, + 64 each)
+const AGG_RAW = 186796, AGG_GZIP = 68356;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

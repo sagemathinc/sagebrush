@@ -93,7 +93,7 @@ try {
   // ---- what's said, and the presses in it
   mode = {}; await go(); await on(); await watch(settled(SAYS.slow));
   const said = await rows();
-  ok(said.join(" / ") === `connected · 0 chats / Version | 0.1.11, doesn't update itself | Updates…`, "HW-lines: a line each: how it is, and its version with what can be pressed", said);
+  ok(said.join(" / ") === `connected · 0 chats / Version | 0.1.11, doesn't update itself | Updates… / Sign-ins | Manage…`, "HW-lines: a line each: how it is, its version and its sign-ins, with what can be pressed", said);
   ok(await P.ev(`!${D}.querySelector(".hp-details").open && !/${ID}|relay|Paired|Forget/.test(${D}.innerText) && !/computer/i.test(${D}.textContent)`), "HW-few: its id, how it's reached, its pairings and Forget are under Details, closed", await P.ev(`${D}.innerText`));
   await close();
 
