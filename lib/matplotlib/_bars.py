@@ -207,12 +207,10 @@ def _bar_removed(r):
     prim._bar_artists[i] = r._bar = None
     of = prim.__dict__.get("_sticky_of")
     if of is not None and r.axes is not None:
-        # (its base no longer an edge the margins stop at; one again when it is added back)
+        # (its base no longer an edge the margins stop at, from the next autoscaling on, as matplotlib's; one again
+        # when it is added back)
         r._sticky = of[0], of[1][i]
         r.axes.__dict__.setdefault("_unstuck", []).append(r._sticky)
-        a = of[0][1]
-        if r.axes._pending(a):
-            _unstick(r.axes, a)  # (else a view already made stays until the next autoscaling, as matplotlib's)
 
 
 def _unstick(ax, a):
@@ -372,7 +370,7 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     # (each bar's base a sticky value, as matplotlib's bar sets sticky_edges)
     self._opts.setdefault("_xsticky" if flat else "_ysticky", []).extend(float(b) for b in bases)
     prim._sticky_of = "_xsticky" if flat else "_ysticky", [float(b) for b in bases]
-    self._add(prim)
+    self._add(prim, kw=kw)
     c = _bar_container(self, prim, boxes, flat, faces, spec, lws if lws else [_scalar_lw(lwv)], alpha, labels, sizes,
                        "_nolegend_" if several else label, kw, angle)
     if xerr is not None or yerr is not None:

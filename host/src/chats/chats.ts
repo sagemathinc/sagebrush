@@ -35,7 +35,7 @@ import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
-export type SendResult = "started" | "delivered" | "queued" | "duplicate";
+export type SendResult = "started" | "delivered" | "queued" | "duplicate" | "withdrawn";
 export const MAX_MESSAGE = 64_000;
 export const MAX_CHATS = 2000;
 /** how far back a restart reads what became of messages (messageState): longer than anything asks about */
@@ -75,6 +75,9 @@ export type ChatsOptions = {
 type Msg = { id: string; text: string; context?: unknown; command?: boolean };
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own. */
 const nextTurn = (q: Msg[]): [Msg[], Msg[]] => { const i = q.findIndex((x) => x.command), n = i < 0 ? q.length : i || 1; return [q.slice(0, n), q.slice(n)]; };
+
+/** Guidance for a turn that isn't running (any more): not taken, so the person has it back. */
+export class TurnOver extends Error { constructor() { super("the turn it was for has ended"); } }
 
 /** a question's text in the list, at most */
 const LIST_ASK = 300;
@@ -170,7 +173,10 @@ export class Chats {
           const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
           state.set(id, { s: "unsettled", at: e.t, turn, host: e.params.author === "host" });
           if (turn) own.set(turn, id);
-        } else if (e.method === "chat.receipt" && state.has(id)) {
+        } else if (e.method === "chat.receipt") {
+          // (taken back by the person, also one that never came)
+          if (e.params.state === "dropped" && e.params.reason === "withdrawn") this.keepOut(l.meta.id, id);
+          if (!state.has(id)) continue;
           const r = state.get(id)!, st = e.params.state;
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
             : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
@@ -356,13 +362,16 @@ export class Chats {
   /** A message for the conversation: the person's, or (from) another agent's on this host (P6 messaging): logged as
    *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
-   *  answer() below). */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; from?: string; context?: unknown; answers?: Question }): SendResult {
+   *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
+  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; context?: unknown; answers?: Question }): SendResult {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return "duplicate";
+    if (this.withdrawn.has(`${chat}\0${m.id}`)) return "withdrawn";
+    const runs = this.running.get(chat);
+    if (m.turn !== undefined && (runs?.id !== m.turn || runs.ended)) throw new TurnOver();
     const text = m.text.slice(0, MAX_MESSAGE);
     // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
     const owing = this.payOwed(l);
@@ -380,6 +389,33 @@ export class Chats {
     }
     return this.queueOrStart(l, chat, { id: m.id, text: m.answers ? answerText(m.answers, text) : text, ...(m.context !== undefined ? { context: m.context } : {}), ...(command ? { command } : {}) }, { steer: m.steer, turnId });
   }
+
+  /** The person takes a message back: "withdrawn", and it never runs, whether it waits here, was dropped, or hasn't come
+   *  (one held up on its way may still, after this); or "started": it has begun (or was steered into the turn), and
+   *  only Stop ends that. */
+  withdraw(chat: string, id: string): "withdrawn" | "started" {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const q = this.queued.get(chat) ?? [], waits = q.find((m) => m.id === id);
+    if (!waits && this.seenIds(l).has(id)) return "started";
+    // (what's owed goes first, and its own receipt with it: a restart must not find it waiting, nor take it if it comes)
+    const no = () => { const e = this.payOwed(l); if (e) throw new Error(`the message wasn't taken back: the conversation's log can't be written (${e.message})`); };
+    no();
+    if (waits) {
+      const rest = q.filter((m) => m !== waits);
+      if (rest.length) this.queued.set(chat, rest); else this.queued.delete(chat);
+    }
+    const known = this.withdrawn.has(`${chat}\0${id}`);
+    this.keepOut(chat, id);
+    if (waits || !known) this.drop(l, [{ id }], "withdrawn");
+    if (waits) this.o.onList?.();
+    no();
+    return "withdrawn";
+  }
+  /** the messages taken back: one that comes after, however much later, is refused. (Their receipts are in the logs, as the
+   *  messages are: read again at the start, as another page of the person's may still have one to send.) */
+  private withdrawn = new Set<string>();
+  private keepOut(chat: string, id: string) { this.withdrawn.add(`${chat}\0${id}`); }
 
   /** The person's answer to one question: a message that says which one it answers, into the running turn if that takes
    *  it, else like any message. "closed": that question was answered or dismissed already (on another device, say), and
