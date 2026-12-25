@@ -1273,6 +1273,51 @@ the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
 
 Both sections are pinned by `test/sage-deviations.test.ts`.
 
+## Series over fraction fields beside other rings
+
+`FQ = Frac(QQ['a'])`, `F5 = Frac(GF(5)['x'])`, and `P(A)`, `L(A)` are the generators of `A[['x']]` and `A(('x'))`, or of
+`F5[['t']]` in the row that says so. The common ring is the smallest one that holds both operands *by the names of their
+variables*, with fractions or Laurent series where an operand has them (`lib/_sage_common_ring.py`). If the names leave
+several rings open, or none, the operation is refused with Sage's message and the reason after it.
+
+Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `L(QQ) + a*P(FQ)`, `L(QQ) == P(FQ)` | `TypeError`, `False` | `(a + 1)*x`, `True` |
+| `P(FQ) + w`, `w` the `x` of `QQ['a,x']` | `TypeError` | `2*x` |
+| `L(FQ) + P(QQ['a,b'])` | `TypeError` | `2*x`, over `FQ['b']` |
+| `L(QQ['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | `TypeError` | `x - x^2 + x^3 + O(x^4)` |
+| `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
+| `a + i`, `i` in `QuadraticField(-1)` | `TypeError` | `a + i` |
+| 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
+
+Where the answers differ, or Sagebrush refuses:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t/T`, `t` in `F5[['t']]`, `T` the `t` of `Frac(GF(5)['t'])` | `1/x*t` | `1` |
+| 2 in `Zmod(6)['x'][['t']]` `==` 2 in `Zmod(4)` | `False` (but `True` for 0 in `Zmod(4)`) | `True` |
+| `t` in `FQ(('t'))` plus `t` in `QQ['t']['a']` | `t + t`, two variables named `t` | `TypeError` |
+| `x` in `Frac(QQ['x'])[['x']]` minus `x` in `QQ[['x']]` | `-x + x` | `TypeError` |
+| `P(GF(5)['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | an answer (a `TypeError` for `L`) | `TypeError` for both |
+| `P(QQ) + 1/(1 + y)`, `y` in `QQ['x,y']` | `(x*y + 1 + x)/(y + 1)` | `NotImplementedError` |
+
+*Why the answers of the first table are right.* For a domain $A$ and a field $L$, an injective ring map $A \to L$ extends in
+exactly one way to $\operatorname{Frac}(A) \to L$, by $n/d \mapsto i(n)/i(d)$. So $\mathbb{Q}(a)$ maps into every field that
+contains $\mathbb{Q}$ and $a$, and $\mathbb{Q}(x)$ into $\mathbb{Q}((x))$, where a $1/d$ is a Laurent series. Both operands
+therefore have one image each in the common ring, and the values are computed there. All 504 ordered pairs of 25 kinds of
+rings were computed by Sage itself too, with both operands put into that ring first: sums, products and comparisons agree.
+
+*The second table.* $T = t$, so $t/T = 1$. The common ring of $\mathbb{Z}/6$ and $\mathbb{Z}/4$ is $\mathbb{Z}/2$, and there
+2 is 0 on both sides. A ring with two variables of one name can't tell which is meant, so there is none by the names. There is
+no ring map $\mathbb{Q} \to \mathbb{F}_5$; Sage itself refuses that quotient for `L` and for `GF(5)[['x']]`. The last row
+needs a ring with a series variable inside its coefficients, which Sagebrush doesn't have yet. The same holds for sparse
+series beside such fractions.
+
+The rows are pinned by `sage-tests/test_series_common_parent2.sage` and `test/series-foreign-poly.test.ts` where these
+contain them.
+
 ## Radicals and logarithms under assumptions
 
 `canonicalize_radical` takes the principal branch where the assumptions give the signs that every step needs, and
