@@ -256,3 +256,20 @@ for p in (Qp(5, 3)["y"].gen(), Zp(5, 3)["y"].gen()):
     for q in (1/(1 + GF(7)["y"].gen()), 1/(1 + GF(5)["y"].gen())):
         try: print(p/q)
         except TypeError: print("TypeError")
+# Quotients of series over polynomial rings keep polynomial coefficients
+L = LaurentSeriesRing(GF(5)['p'], 't'); t = L.gen(); w = GF(25, 'b')(1); v5 = vector(GF(5), [1, 2])
+print(~(1/t), vector([1, 2])/(1/t), 1/t + w, (1/t)*w, t^2/t^2 == w, (1/t).parent())
+z = ZZ['p'][['t']].gen()
+print(v5/z, (1/z)*v5, (~z)*v5, GF(9, 'a', modulus='random').order(), GF(5, modulus='random').order())
+P = GF(5)['p']; p = P.gen(); q = ZZ['p'].gen()
+print(P(1/P(2)), P(p^2/p), P(q/q^0), [f.parent() is P for f in (P(1/P(2)), P(p^2/p))])
+for f in (lambda: P(1/p), lambda: P(q/2)):
+    try: print(f())
+    except (TypeError, ValueError): print("refused")
+# GF(5)['p'] coerces into GF(25)['p']: its p is a coefficient, never the series variable
+R = GF(25, 'b')['p'][['t']]; s = R.gen()
+print(R(p), p + 1/s, s*(1/p), s + 1/p, (p^2 + 1)*s, s*GF(5)['p'][['t']].gen())
+print(exp(p*GF(5)['p'][['t']].gen() + O(GF(5)['p'][['t']].gen()^3)), GF(3)['p'][['t']](Zmod(6)['p'].gen()))
+# a vector with series for its entries
+y = ZZ[['t']].gen(); g = GF(5)[['t']].gen()
+print(vector([y, 1])*g, g*vector([y, 1]), vector([y, 1])/g, (g*vector([y, 1])).base_ring())

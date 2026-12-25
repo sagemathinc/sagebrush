@@ -246,6 +246,13 @@ class SeriesRing_(_ParentMethods):
         if _tower(self._base) or _series_base(self._base):
             # (1/(1 + x*y - x*y), a unit of ZZ['x']['y']: in the ring, not its fraction field)
             return self._base(a / b)
+        if _poly_base(self._base):
+            # (1/t over GF(5)['p'] has the polynomial 1, not a fraction, for its coefficient)
+            q = a / b
+            try:
+                return self._base(q)
+            except (TypeError, ValueError, ArithmeticError):
+                return q
         return a / b
 
     def __repr__(self):
@@ -753,6 +760,10 @@ def _series_multiple(v, s, left):
     if (F is sa.ZZ or F is sa.QQ or type(F).__name__ == "_SymbolicRing") and any(not isinstance(a, (int, _F)) for a in v):
         # (a Vector of polynomials does not know their ring)
         F = sa.parent(sum(v[1:], v[0]))
+    if isinstance(F, SeriesRing_):
+        P = _vector_ring(R, F)  # (vector([z, 1]) of a series z)
+        c = P(s)
+        return SeriesVector(P, [c * P(a) for a in v])
     B, V = R._base, F
     if _poly_base(F) and not _poly_base(B) and F is not B:
         # (polynomials in the series variable are series; others have no common parent with s)
@@ -775,11 +786,12 @@ def _series_multiple(v, s, left):
         elif getattr(V, "characteristic", lambda: 1)() == 0:
             T = False
     elif _finite(V):
+        P = B.ring() if type(B).__name__ == "_FractionField" else B
         if B is sa.ZZ:
             T = V
-        elif _poly_base(B) and B.base_ring().is_field() and B.base_ring().characteristic() == 0:
+        elif _poly_base(P) and P.base_ring().is_field() and P.base_ring().characteristic() == 0:
             T = False  # (QQ['y'] and GF(5) have no common ring; ZZ['y'] and GF(5) do)
-        elif not _poly_base(B) and getattr(B, "characteristic", lambda: 1)() == 0:
+        elif not _poly_base(P) and getattr(B, "characteristic", lambda: 1)() == 0:
             T = False
     elif B is sa.QQ and V is sa.QQ or B is sa.ZZ and V is sa.QQ:
         T = sa.QQ
@@ -945,8 +957,10 @@ def _number_field(K):
 
 def _coef_coerces(k, K):
     """Whether the coefficient ring k coerces into K: the same ring, ZZ into any, QQ into a
-    number field (QQ['x'] into K['x']). The one rule both _coerces_into and _coef_pushout use."""
-    return _same_ring(k, K) or k is _sa().ZZ or (k is _sa().QQ and _number_field(K))
+    number field (QQ['x'] into K['x']), GF(5) into GF(25). The one rule both _coerces_into and
+    _coef_pushout use."""
+    return (_same_ring(k, K) or k is _sa().ZZ or (k is _sa().QQ and _number_field(K))
+            or _finite(k) and _finite(K) and bool(K.has_coerce_map_from(k)))
 
 
 def _coef_pushout(k, S):

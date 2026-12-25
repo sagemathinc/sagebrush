@@ -102,3 +102,11 @@ TypeError
 TypeError
 TypeError
 TypeError
+t (t, 2*t) t^-1 + 1 t^-1 True Laurent Series Ring in t over Univariate Polynomial Ring in p over Finite Field of size 5
+(t^-1, 2*t^-1) (t^-1, 2*t^-1) (t^-1, 2*t^-1) 9 5
+3 p p [True, True]
+refused
+3*p
+p t^-1 + p 1/p*t 1/p + t (p^2 + 1)*t t^2
+1 + p*t + 3*p^2*t^2 + O(t^3) p
+(t^2, t) (t^2, t) (1, t^-1) Power Series Ring in t over Finite Field of size 5

@@ -30,11 +30,13 @@ def named_modulus(p, n, name):
     """
     if name in ("conway", "primitive"):
         return list(_sff._conway(p, n))
+    if name == "random":
+        import random as _random  # (on use: its import draws entropy)
     if n == 1 and name in ("random", "first_lexicographic"):
-        return [_sff._random.randrange(p) if name == "random" else 0, 1]
+        return [_random.randrange(p) if name == "random" else 0, 1]
     if name == "random":
         while True:
-            f = [_sff._random.randrange(p) for _ in range(n)] + [1]
+            f = [_random.randrange(p) for _ in range(n)] + [1]
             if _sff._is_irreducible_poly(f, p, n):
                 return f
     if name == "first_lexicographic":

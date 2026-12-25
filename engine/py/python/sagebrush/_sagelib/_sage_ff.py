@@ -5078,6 +5078,16 @@ class PolynomialRing_ff_(_ParentMethods):
             if not hasattr(x, "_integer_"):
                 raise TypeError("unable to convert %r to %r" % (x, self))
             return Polynomial_ff(self, [B(x._integer_(_sa().ZZ))])
+        if type(x).__name__ == "FractionFieldElement":
+            # (a quotient of this ring, or of integer polynomials, with a unit for its denominator, as Sage)
+            S = x.parent().ring()
+            if S is self or S.base_ring() is _sa().ZZ and S.variable_names() == (self._name,):
+                n, d = x.numerator(), x.denominator()
+                if d == 1:
+                    return self(n)
+                if S is self and d.degree() == 0:
+                    return self(n) * ~d[0]
+            raise TypeError("unable to convert %r to %r" % (x, self))
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):
