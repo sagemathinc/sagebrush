@@ -1,0 +1,633 @@
+0 PermutationGroupElement("(1,2,3)(4,5)") -> (1,2,3)(4,5)
+1 list((PermutationGroupElement("")).parent().domain()) -> []
+2 (PermutationGroupElement(" ")).parent() -> Symmetric group of order 0! as a permutation group
+3 PermutationGroupElement("(1,2)(2,3)") -> ValueError
+4 (PermutationGroupElement(" ( 1 , 2 ) ( 3 , 4 ) ")).parent() -> Symmetric group of order 4! as a permutation group
+5 PermutationGroupElement("(a,b)") -> NameError
+6 PermutationGroupElement("(+1,2)") -> (1,2)
+7 PermutationGroupElement("(1, 2)") -> (1,2)
+8 PermutationGroupElement("12") -> ValueError
+9 list((PermutationGroupElement((1,))).parent().domain()) -> [1]
+10 (PermutationGroupElement(())).parent() -> Symmetric group of order 1! as a permutation group
+11 (PermutationGroupElement(((1,2),(3,4)))).parent() -> Symmetric group of order 4! as a permutation group
+12 PermutationGroupElement(((),())) -> ()
+13 (PermutationGroupElement([(1,2,3),(4,5)])).parent() -> Symmetric group of order 5! as a permutation group
+14 PermutationGroupElement([(7,)]) -> ()
+15 list((PermutationGroupElement([(),()])).parent().domain()) -> [1]
+16 (PermutationGroupElement([])).parent() -> Symmetric group of order 0! as a permutation group
+17 PermutationGroupElement([[1,2]]) -> TypeError
+18 PermutationGroupElement([""]) -> TypeError
+19 (PermutationGroupElement([1])).parent() -> Symmetric group of order 1! as a permutation group
+20 PermutationGroupElement([0,1]) -> ValueError
+21 list((PermutationGroupElement(Permutation([2,3,1]))).parent().domain()) -> [1, 2, 3]
+22 (PermutationGroupElement(Permutation([1,2]))).parent() -> Symmetric group of order 2! as a permutation group
+23 PermutationGroupElement(2) -> TypeError
+24 PermutationGroupElement((x for x in [(1,2)])) -> ValueError
+25 PermutationGroupElement(matrix([[0,1],[1,0]])) -> TypeError
+26 list((PermutationGroupElement((int(1),int(2)))).parent().domain()) -> [1, 2]
+27 (PermutationGroupElement(CyclicPermutationGroup(4).gen())).parent() -> Cyclic group of order 4 as a permutation group
+28 list((PermutationGroupElement(Permutations(3)([2,1,3]))).parent().domain()) -> [1, 2, 3]
+29 PermutationGroupElement([('a','b'),('c','d')]) -> TypeError
+30 PermutationGroupElement((QQ(1),QQ(2))) -> TypeError
+31 PermutationGroupElement((1.0,2.0)) -> TypeError
+32 PermutationGroupElement([float(2),float(1)]) -> (1,2)
+33 list((PermutationGroupElement((True,2))).parent().domain()) -> [1, 2]
+34 PermutationGroupElement((1,True)) -> ValueError
+35 (PermutationGroupElement([SR(2),SR(1)])).parent() -> Symmetric group of order 2! as a permutation group
+36 PermutationGroupElement([1,'a']) -> TypeError
+37 PermutationGroupElement((1,oo)) -> TypeError
+38 list((PermutationGroupElement((RDF(1),2))).parent().domain()) -> [1, 2]
+39 list((SymmetricGroup(3)('(1,2)')).parent().domain()) -> [1, 2, 3]
+40 SymmetricGroup(3)('(1,2)(4,5)') -> ValueError
+41 list((SymmetricGroup(3)(())).parent().domain()) -> [1, 2, 3]
+42 SymmetricGroup(3)((1,2,1)) -> ValueError
+43 (SymmetricGroup(3)([])).parent() -> Symmetric group of order 3! as a permutation group
+44 list((SymmetricGroup(3)([(1,2),()])).parent().domain()) -> [1, 2, 3]
+45 SymmetricGroup(3)([1]) -> ()
+46 SymmetricGroup(3)([2,3,1]) -> (1,2,3)
+47 SymmetricGroup(3)([1,2,3,3]) -> AssertionError
+48 (SymmetricGroup(3)(Permutation([2,1,3]))).parent() -> Symmetric group of order 3! as a permutation group
+49 (SymmetricGroup(3)(None)).parent() -> Symmetric group of order 3! as a permutation group
+50 list((SymmetricGroup(3)(0)).parent().domain()) -> [1, 2, 3]
+51 SymmetricGroup(3)(1.0) -> ValueError
+52 list((SymmetricGroup(3)([GF(5)(2),GF(5)(1),GF(5)(3)])).parent().domain()) -> [1, 2, 3]
+53 SymmetricGroup(3)((True,2)) -> (1,2)
+54 (SymmetricGroup(3)([True,2,3])).parent() -> Symmetric group of order 3! as a permutation group
+55 SymmetricGroup(3)(['b','c','a']) -> TypeError
+56 SymmetricGroup(3)("('a','z')") -> ValueError
+57 SymmetricGroup(3)([('x',(1,2))]) -> TypeError
+58 SymmetricGroup(3)(range(1,4)) -> ValueError
+59 SymmetricGroup(3)(PermutationGroupElement([2,1,3,4,5,6])) -> (1,2)
+60 list((SymmetricGroup(3)(SymmetricGroup([3,1,2]).gen(0))).parent().domain()) -> [1, 2, 3]
+61 list((SymmetricGroup(5)('(1,2)')).parent().domain()) -> [1, 2, 3, 4, 5]
+62 SymmetricGroup(5)('(1,2)(4,5)') -> (1,2)(4,5)
+63 SymmetricGroup(5)(()) -> ()
+64 (SymmetricGroup(5)((9,))).parent() -> Symmetric group of order 5! as a permutation group
+65 SymmetricGroup(5)([(1,2),(2,3)]) -> ValueError
+66 SymmetricGroup(5)([(1,2),()]) -> (1,2)
+67 (SymmetricGroup(5)([2,1])).parent() -> Symmetric group of order 5! as a permutation group
+68 (SymmetricGroup(5)([2,1,3])).parent() -> Symmetric group of order 5! as a permutation group
+69 list((SymmetricGroup(5)([2,1,3,4,5])).parent().domain()) -> [1, 2, 3, 4, 5]
+70 SymmetricGroup(5)([1,2,3]) -> ()
+71 (SymmetricGroup(5)(Permutation([2,1]))).parent() -> Symmetric group of order 5! as a permutation group
+72 (SymmetricGroup(5)(1)).parent() -> Symmetric group of order 5! as a permutation group
+73 (SymmetricGroup(5)(True)).parent() -> Symmetric group of order 5! as a permutation group
+74 (SymmetricGroup(5)((GF(5)(1),GF(5)(2)))).parent() -> Symmetric group of order 5! as a permutation group
+75 list((SymmetricGroup(5)((QQ(1),2))).parent().domain()) -> [1, 2, 3, 4, 5]
+76 SymmetricGroup(5)([2.0,1.0,3.0]) -> (1,2)
+77 SymmetricGroup(5)([('a','b')]) -> TypeError
+78 SymmetricGroup(5)("('a','b')") -> ValueError
+79 list((SymmetricGroup(5)(((1,2),(3,4)))).parent().domain()) -> [1, 2, 3, 4, 5]
+80 SymmetricGroup(5)((0,1)) -> ValueError
+81 SymmetricGroup(5)(vector([2,1])) -> ValueError
+82 (SymmetricGroup(5)(PermutationGroupElement([2,1,3,4,5,6]))).parent() -> Symmetric group of order 5! as a permutation group
+83 SymmetricGroup(5)(AbelianGroup([2]).0) -> ValueError
+84 list((SymmetricGroup(['a','b','c','d','e'])('')).parent().domain()) -> ['a', 'b', 'c', 'd', 'e']
+85 SymmetricGroup(['a','b','c','d','e'])(()) -> ()
+86 (SymmetricGroup(['a','b','c','d','e'])((9,))).parent() -> Symmetric group of order 5! as a permutation group
+87 (SymmetricGroup(['a','b','c','d','e'])([])).parent() -> Symmetric group of order 5! as a permutation group
+88 SymmetricGroup(['a','b','c','d','e'])([2,1]) -> KeyError
+89 SymmetricGroup(['a','b','c','d','e'])([1,2,3,4,5,6]) -> AssertionError
+90 SymmetricGroup(['a','b','c','d','e'])(Permutation([2,1])) -> KeyError
+91 list((SymmetricGroup(['a','b','c','d','e'])(1)).parent().domain()) -> ['a', 'b', 'c', 'd', 'e']
+92 list((SymmetricGroup(['a','b','c','d','e'])(True)).parent().domain()) -> ['a', 'b', 'c', 'd', 'e']
+93 SymmetricGroup(['a','b','c','d','e'])((QQ(1),2)) -> KeyError
+94 SymmetricGroup(['a','b','c','d','e'])(('a','b')) -> ('a','b')
+95 SymmetricGroup(['a','b','c','d','e'])(['b','a','c','d','e']) -> ('a','b')
+96 (SymmetricGroup(['a','b','c','d','e'])(['b','c','a'])).parent() -> Symmetric group of order 5! as a permutation group
+97 SymmetricGroup(['a','b','c','d','e'])("('a','b')('c','d')") -> ('a','b')('c','d')
+98 SymmetricGroup(['a','b','c','d','e'])("('a','z')") -> KeyError
+99 SymmetricGroup(['a','b','c','d','e'])((0,1)) -> KeyError
+100 SymmetricGroup(['a','b','c','d','e'])(vector([2,1])) -> ValueError
+101 (SymmetricGroup(['a','b','c','d','e'])(SymmetricGroup(['a','b','c','d','e']).gen(0))).parent() -> Symmetric group of order 5! as a permutation group
+102 list((PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])('')).parent().domain()) -> [(1, 2), (3, 4), 'x', 7]
+103 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(()) -> ()
+104 (PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])((9,))).parent() -> Permutation Group with generators [('x',7)]
+105 (PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])([])).parent() -> Permutation Group with generators [('x',7)]
+106 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])([2,1]) -> KeyError
+107 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])([1,2,3,4,5,6]) -> AssertionError
+108 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(Permutation([2,1])) -> KeyError
+109 list((PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(1)).parent().domain()) -> [(1, 2), (3, 4), 'x', 7]
+110 list((PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(True)).parent().domain()) -> [(1, 2), (3, 4), 'x', 7]
+111 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])((QQ(1),2)) -> KeyError
+112 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(('a','b')) -> KeyError
+113 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(['z','a']) -> KeyError
+114 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])([((1,2),(3,4))]) -> ValueError
+115 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(('x',(1,2))) -> ValueError
+116 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(iter([2,1])) -> ValueError
+117 PermutationGroup([[('x',7)]],domain=[(1,2),(3,4),'x',7])(SymmetricGroup(6)('(1,6)')) -> KeyError
+118 SymmetricGroup([0,1,2])('') -> ()
+119 SymmetricGroup([0,1,2])('(6,7)') -> KeyError
+120 SymmetricGroup([0,1,2])((1,)) -> ()
+121 SymmetricGroup([0,1,2])((1,6)) -> KeyError
+122 list((SymmetricGroup([0,1,2])([])).parent().domain()) -> [0, 1, 2]
+123 SymmetricGroup([0,1,2])([(4,),(1,2)]) -> (1,2)
+124 SymmetricGroup([0,1,2])([2,3,1]) -> KeyError
+125 (SymmetricGroup([0,1,2])([0,2,1])).parent() -> Symmetric group of order 3! as a permutation group
+126 SymmetricGroup([0,1,2])(Permutation([2,1])) -> ValueError
+127 list((SymmetricGroup([0,1,2])(1)).parent().domain()) -> [0, 1, 2]
+128 list((SymmetricGroup([0,1,2])(True)).parent().domain()) -> [0, 1, 2]
+129 list((SymmetricGroup([0,1,2])((GF(5)(1),GF(5)(2)))).parent().domain()) -> [0, 1, 2]
+130 (SymmetricGroup([0,1,2])((1.0,2))).parent() -> Symmetric group of order 3! as a permutation group
+131 SymmetricGroup([0,1,2])([True,2,3]) -> KeyError
+132 SymmetricGroup([0,1,2])(('a','z')) -> KeyError
+133 SymmetricGroup([0,1,2])(((1,2),(3,4))) -> KeyError
+134 (SymmetricGroup([0,1,2])((0,1))).parent() -> Symmetric group of order 3! as a permutation group
+135 list((SymmetricGroup([0,1,2])([(0,1)])).parent().domain()) -> [0, 1, 2]
+136 SymmetricGroup([0,1,2])(vector([2,1])) -> ValueError
+137 (SymmetricGroup([0,1,2])(PermutationGroupElement([2,1,3,4,5,6]))).parent() -> Symmetric group of order 3! as a permutation group
+138 SymmetricGroup([3,1,2])('(1,2)') -> (1,2)
+139 (SymmetricGroup([3,1,2])('()')).parent() -> Symmetric group of order 3! as a permutation group
+140 SymmetricGroup([3,1,2])(()) -> ()
+141 (SymmetricGroup([3,1,2])((9,))).parent() -> Symmetric group of order 3! as a permutation group
+142 SymmetricGroup([3,1,2])([(1,2),(2,3)]) -> ValueError
+143 SymmetricGroup([3,1,2])([(1,2),()]) -> (1,2)
+144 SymmetricGroup([3,1,2])([1]) -> ValueError
+145 list((SymmetricGroup([3,1,2])([2,3,1])).parent().domain()) -> [3, 1, 2]
+146 SymmetricGroup([3,1,2])([1,0,2]) -> KeyError
+147 SymmetricGroup([3,1,2])(Permutation([2,1])) -> ValueError
+148 list((SymmetricGroup([3,1,2])(1)).parent().domain()) -> [3, 1, 2]
+149 list((SymmetricGroup([3,1,2])(True)).parent().domain()) -> [3, 1, 2]
+150 list((SymmetricGroup([3,1,2])((GF(5)(1),GF(5)(2)))).parent().domain()) -> [3, 1, 2]
+151 SymmetricGroup([3,1,2])((1/2,1)) -> KeyError
+152 list((SymmetricGroup([3,1,2])((True,2))).parent().domain()) -> [3, 1, 2]
+153 SymmetricGroup([3,1,2])(('a','b')) -> KeyError
+154 SymmetricGroup([3,1,2])(['z','a']) -> KeyError
+155 SymmetricGroup([3,1,2])([((1,2),(3,4))]) -> KeyError
+156 SymmetricGroup([3,1,2])([(0,1)]) -> KeyError
+157 SymmetricGroup([3,1,2])(lambda x:x) -> ValueError
+158 SymmetricGroup([3,1,2])(SymmetricGroup(6)('(1,6)')) -> KeyError
+159 (SymmetricGroup([3,1,2])(CyclicPermutationGroup(3).0)).parent() -> Symmetric group of order 3! as a permutation group
+160 list((PermutationGroupElement((1,2),SymmetricGroup(5),False)).parent().domain()) -> [1, 2, 3, 4, 5]
+161 PermutationGroupElement(('a','b'),SymmetricGroup(['a','b','c','d','e'])) -> ('a','b')
+162 (PermutationGroupElement((1,2),None)).parent() -> Symmetric group of order 2! as a permutation group
+163 list((PermutationGroupElement((1,2),AlternatingGroup(4),False)).parent().domain()) -> [1, 2, 3, 4]
+164 (PermutationGroupElement(SymmetricGroup(5)((1,2)),SymmetricGroup(5))).parent() -> Symmetric group of order 5! as a permutation group
+165 (PermutationGroupElement(SymmetricGroup(5)((1,2)),None)).parent() -> Symmetric group of order 5! as a permutation group
+166 PermutationGroupElement(g=(1,2),parent=SymmetricGroup(5)) -> (1,2)
+167 PermutationGroup([]) -> Permutation Group with generators [()]
+168 (PermutationGroup(())).order() -> 1
+169 (PermutationGroup([()])).gens() -> ((),)
+170 PermutationGroup(['()']) -> Permutation Group with generators [()]
+171 (PermutationGroup([[()]])).order() -> 1
+172 list((PermutationGroup([(),()])).domain()) -> [1]
+173 (PermutationGroup(['(1,2)'])).order() -> 2
+174 list((PermutationGroup(['(1,2)(3,4)'])).domain()) -> [1, 2, 3, 4]
+175 (PermutationGroup(['(1,2)\n(3,4)'])).gens() -> ((1,2)(3,4),)
+176 PermutationGroup(['(1,2)','']) -> Permutation Group with generators [(), (1,2)]
+177 (PermutationGroup(((1,2),(3,4)))).gens() -> ((3,4), (1,2))
+178 PermutationGroup([(1,2)]) -> Permutation Group with generators [(1,2)]
+179 (PermutationGroup([(1,2),(3,4)])).order() -> 4
+180 list((PermutationGroup([[(1,2),(3,4)]])).domain()) -> [1, 2, 3, 4]
+181 (PermutationGroup([[2,1],[1,2,3]])).order() -> 2
+182 (PermutationGroup([[2,1,3]])).gens() -> ((1,2),)
+183 PermutationGroup([[2,1],(3,4)]) -> Permutation Group with generators [(3,4), (1,2)]
+184 (PermutationGroup([[1]])).order() -> 1
+185 PermutationGroup([[1,3]]) -> ValueError
+186 list((PermutationGroup([(1,)])).domain()) -> [1]
+187 (PermutationGroup([(5,),(1,2)])).gens() -> ((), (1,2))
+188 PermutationGroup([(1,1)]) -> Permutation Group with generators [()]
+189 (PermutationGroup([[(1,2),(1,2)]])).gens() -> ((1,2),)
+190 PermutationGroup([(-1,2)]) -> Permutation Group with generators [(-1,2)]
+191 (PermutationGroup([(0,)])).order() -> 1
+192 list((PermutationGroup(['(-1,2)'])).domain()) -> [-1, 0, 1, 2]
+193 PermutationGroup(['(5)']) -> Permutation Group with generators [()]
+194 list((PermutationGroup([Permutation([2,1,3])])).domain()) -> [1, 2, 3]
+195 (PermutationGroup([Permutation([])])).gens() -> ((),)
+196 PermutationGroup([SymmetricGroup(3)((1,2))]) -> Permutation Group with generators [(1,2)]
+197 list((PermutationGroup([SymmetricGroup(5)((1,2))])).domain()) -> [1, 2]
+198 (PermutationGroup([SymmetricGroup(3)((1,2)),SymmetricGroup(5)((4,5))])).gens() -> ((4,5), (1,2))
+199 PermutationGroup(SymmetricGroup(3)) -> TypeError
+200 list((PermutationGroup(list(SymmetricGroup(3)))).domain()) -> [1, 2, 3]
+201 PermutationGroup(CyclicPermutationGroup(4)) -> TypeError
+202 PermutationGroup(0) -> TypeError
+203 PermutationGroup([True]) -> TypeError
+204 PermutationGroup([vector([2,1])]) -> TypeError
+205 PermutationGroup([((1,2),(3,4))]) -> Permutation Group with generators [(1,2)(3,4)]
+206 (PermutationGroup([((1,2),(3,4)),((1,3),)])).order() -> 8
+207 (PermutationGroup([(1,2),(1,2)])).gens() -> ((1,2),)
+208 PermutationGroup([(3,4),(1,2)]) -> Permutation Group with generators [(3,4), (1,2)]
+209 (PermutationGroup([(3,4),(1,2)],canonicalize=True)).order() -> 4
+210 list((PermutationGroup([(1,2,3),(3,4),(1,2)])).domain()) -> [1, 2, 3, 4]
+211 (PermutationGroup([(1,2,3),(3,4),(1,2)],canonicalize=False)).gens() -> ((1,2,3), (3,4), (1,2))
+212 PermutationGroup([(3,4),(1,2),(1,2,3)],canonicalize=True) -> Permutation Group with generators [(3,4), (1,2), (1,2,3)]
+213 (PermutationGroup([(3,4),(1,2),(1,2,3)],canonicalize=False)).order() -> 24
+214 list((PermutationGroup(['(1,2,3)(4,5)','(3,4)'],canonicalize=True)).domain()) -> [1, 2, 3, 4, 5]
+215 (PermutationGroup([(1,2),(),(1,2)])).gens() -> ((), (1,2))
+216 PermutationGroup([(1,2),(),(1,2)],canonicalize=False) -> Permutation Group with generators [(1,2), (), (1,2)]
+217 (PermutationGroup([(),(1,2)])).order() -> 2
+218 list((PermutationGroup([(),(1,2)],canonicalize=False)).domain()) -> [1, 2]
+219 (PermutationGroup([()],canonicalize=False)).gens() -> ((),)
+220 PermutationGroup([(),()],canonicalize=False) -> Permutation Group with generators [(), ()]
+221 (PermutationGroup([(2,3),(1,3),(1,2)])).order() -> 6
+222 list((PermutationGroup([(2,3),(1,3),(1,2)],canonicalize=False)).domain()) -> [1, 2, 3]
+223 (PermutationGroup([(1,2),(2,1)],canonicalize=True)).gens() -> ((1,2),)
+224 PermutationGroup([[2,1],(1,2),(3,4,5),(5,3,4)]) -> Permutation Group with generators [(3,4,5), (1,2)]
+225 (PermutationGroup([[2,1],(1,2),(3,4,5),(5,3,4)],canonicalize=True)).order() -> 6
+226 list((PermutationGroup([(1,10),(1,2),(1,9)])).domain()) -> [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+227 (PermutationGroup([(1,10),(1,2),(1,9)],canonicalize=False)).gens() -> ((1,10), (1,2), (1,9))
+228 PermutationGroup([(4,5),[1,2,3],(1,5)],canonicalize=True) -> Permutation Group with generators [(), (4,5), (1,5)]
+229 (PermutationGroup([(4,5),[1,2,3],(1,5)],canonicalize=False)).order() -> 6
+230 list((PermutationGroup([(1,2),(1,2)],canonicalize=0)).domain()) -> [1, 2]
+231 (PermutationGroup(gens=[(1,2)])).gens() -> ((1,2),)
+232 PermutationGroup([(1,2)],domain=None) -> Permutation Group with generators [(1,2)]
+233 (PermutationGroup([('b','a')])).gens() -> (('a','b'),)
+234 list((PermutationGroup([('a','b'),('d','c')])).domain()) -> ['a', 'b', 'c', 'd']
+235 (PermutationGroup([('a',)])).gens() -> ((),)
+236 PermutationGroup([['a','a']]) -> ValueError
+237 list((PermutationGroup([('b',1)])).domain()) -> [1, 'b']
+238 (PermutationGroup([(10,9,'a')])).gens() -> ((10,9,'a'),)
+239 list((PermutationGroup([('',1)])).domain()) -> ['', 1]
+240 (PermutationGroup([('(',1,'~')])).gens() -> (('(',1,'~'),)
+241 list((PermutationGroup([[((3,4),(1,2))]])).domain()) -> [(1, 2), (3, 4)]
+242 (PermutationGroup([[((1,2),'a')]])).gens() -> (((1,2),'a'),)
+243 list((PermutationGroup([[((),(1,))]])).domain()) -> [(), (1,)]
+244 (PermutationGroup([(None,'a')])).gens() -> ((None,'a'),)
+245 list((PermutationGroup([(True,2)])).domain()) -> [1, 2]
+246 (PermutationGroup([[True]])).gens() -> ((),)
+247 list((PermutationGroup([(GF(5)(4),GF(5)(0))])).domain()) -> [0, 4]
+248 (PermutationGroup([(GF(5)(1),1)])).gens() -> ((),)
+249 list((PermutationGroup([(QQ(1),QQ(4))])).domain()) -> [1, 4]
+250 (PermutationGroup([(3/2,1/2)])).gens() -> ((1/2,3/2),)
+251 list((PermutationGroup([(1/10,1/9)])).domain()) -> [1/10, 1/9]
+252 (PermutationGroup([(2.0,1.0)])).gens() -> ((1,2),)
+253 (PermutationGroup([(int(4),1)])).gens() -> ((1,4),)
+254 list((PermutationGroup([(2,QQ(2),1)])).domain()) -> [1, 2]
+255 (PermutationGroup([(1,2),('1','2')])).gens() -> (('1','2'), (1,2))
+256 (PermutationGroup([(SR(1),SR(2))])).gens() -> ((1,2),)
+257 list((PermutationGroup([(oo,1)])).domain()) -> [1, +Infinity]
+258 (PermutationGroup([(CC(1),CC(I))])).gens() -> ((1.00000000000000*I,1.00000000000000),)
+259 list((PermutationGroup([(Mod(2,3),Mod(1,5))])).domain()) -> [1, 2]
+260 (PermutationGroup([(b'a','a')])).gens() -> (('a',b'a'),)
+261 (PermutationGroup([(Partition([2]),Partition([1,1]))])).gens() -> (([1,1],[2]),)
+262 PermutationGroup([({1:2},1)]) -> TypeError
+263 list((PermutationGroup([(3,4)])).domain()) -> [1, 2, 3, 4]
+264 (PermutationGroup([(-1,-2)])).gens() -> ((-2,-1),)
+265 list((PermutationGroup([(2,'b'),('a',1)])).domain()) -> [1, 2, 'a', 'b']
+266 (PermutationGroup([('x1','x10','x2')])).gens() -> (('x1','x10','x2'),)
+267 list((PermutationGroup([('!',1)])).domain()) -> ['!', 1]
+268 (PermutationGroup([(-1,-2,'a')])).gens() -> ((-1,-2,'a'),)
+269 list((PermutationGroup([(QQ(3),QQ(5))])).domain()) -> [3, 5]
+270 (PermutationGroup([(int(2),int(8))])).gens() -> ((2,8),)
+271 list((PermutationGroup([(QQ(1),QQ(2),QQ(3))])).domain()) -> [1, 2, 3]
+272 list((PermutationGroup([(QQ(11),1)])).domain()) -> [1, 11]
+273 (PermutationGroup([(12,1,QQ(1))])).gens() -> ((1,12),)
+274 list((PermutationGroup([(1,1.0,18)])).domain()) -> [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+275 (PermutationGroup([(8,'8')])).gens() -> ((8,'8'),)
+276 list((PermutationGroup([('q',1),(1,'1')])).domain()) -> [1, '1', 'q']
+277 (PermutationGroup([(Set([2]),Set([1]),Set([3]))])).gens() -> (({1},{3},{2}),)
+278 list((PermutationGroup([(1,2)],domain=[1,2])).domain()) -> [1, 2]
+279 PermutationGroup([(1,2)],domain=Set([1,2,3])) -> Permutation Group with generators [(1,2)]
+280 list((PermutationGroup([(1,2)],domain=srange(1,4))).domain()) -> [1, 2, 3]
+281 PermutationGroup([(1,2)],domain=-1) -> TypeError
+282 PermutationGroup([(1,2)],domain=['1','2']) -> KeyError
+283 list((PermutationGroup([(1,2)],domain=(i for i in [1,2,3]))).domain()) -> [1, 2, 3]
+284 list((PermutationGroup([(1,2)],domain=GF(5))).domain()) -> [0, 1, 2, 3, 4]
+285 PermutationGroup([(1,2)],domain=SymmetricGroup(3)) -> KeyError
+286 PermutationGroup([(1,2)],domain=[GF(5)(1),GF(5)(2),GF(5)(3)]) -> Permutation Group with generators [(1,2)]
+287 PermutationGroup([(1,2)],domain=vector([1,2])) -> Permutation Group with generators [(1,2)]
+288 list((PermutationGroup([(1,2)],domain=[int(1),int(2)])).domain()) -> [1, 2]
+289 list((PermutationGroup([],domain=[1,2,3])).domain()) -> [1, 2, 3]
+290 list((PermutationGroup([()],domain=[])).domain()) -> []
+291 list((PermutationGroup(['(1,2)(3,4)'],domain=[4,3,2,1])).domain()) -> [4, 3, 2, 1]
+292 PermutationGroup([[2,1,3]],domain=[1,2]) -> AssertionError
+293 PermutationGroup([[2,3]],domain=[2,3]) -> Permutation Group with generators [()]
+294 PermutationGroup([('a','b')],domain=['c','b','a']) -> Permutation Group with generators [('b','a')]
+295 list((PermutationGroup([('a','b')],domain='cba')).domain()) -> ['c', 'b', 'a']
+296 PermutationGroup([('a','a')],domain=['a','b']) -> Permutation Group with generators [()]
+297 PermutationGroup(['ab'],domain='ab') -> ValueError
+298 list((PermutationGroup([['b','a']],domain='ab')).domain()) -> ['a', 'b']
+299 PermutationGroup([['b','c','a']],domain='acb') -> Permutation Group with generators [('a','b')]
+300 PermutationGroup([()],domain='ab') -> Permutation Group with generators [()]
+301 PermutationGroup([[((1,2),(3,4))]],domain=[(1,2),(3,4)]) -> Permutation Group with generators [((1,2),(3,4))]
+302 PermutationGroup([((1,2),(3,4))],domain=[(1,2),(3,4),1,2,3,4]) -> Permutation Group with generators [(1,2)(3,4)]
+303 list((PermutationGroup([(1.0,2)],domain=[1,2])).domain()) -> [1, 2]
+304 list((PermutationGroup([(GF(5)(1),GF(5)(6))],domain=[1,2])).domain()) -> [1, 2]
+305 list((PermutationGroup([Permutation([2,1])],domain=[1,2,3])).domain()) -> [1, 2, 3]
+306 PermutationGroup([SymmetricGroup(5)((4,5))],domain=[1,2,3]) -> ValueError
+307 list((PermutationGroup([(0,1)],domain=[0,1])).domain()) -> [0, 1]
+308 PermutationGroup([[1,0]],domain=[0,1]) -> Permutation Group with generators [(0,1)]
+309 PermutationGroup([1],domain=[1,2]) -> ValueError
+310 PermutationGroup([(1,2),(3,4),(1,3),(2,4),(1,2),()],domain=[2,4,1,3],canonicalize=True) -> Permutation Group with generators [(), (1,3), (4,3), (2,4), (2,1)]
+311 AlternatingGroup(4)('(1,2)') -> ValueError
+312 'x' in AlternatingGroup(4) -> False
+313 AlternatingGroup(4)((1,2,3)) -> (1,2,3)
+314 () in AlternatingGroup(4) -> True
+315 AlternatingGroup(4)([(1,2,3)]) -> (1,2,3)
+316 [2,3,1] in AlternatingGroup(4) -> True
+317 AlternatingGroup(4)([2,3,1,4,5,6]) -> AssertionError
+318 Permutation([2,3,1]) in AlternatingGroup(4) -> True
+319 AlternatingGroup(4)(('a','b','c')) -> TypeError
+320 "('a','b','c')" in AlternatingGroup(4) -> False
+321 AlternatingGroup(4)(1) -> ()
+322 1/1 in AlternatingGroup(4) -> False
+323 AlternatingGroup(4)([1]) -> ()
+324 SymmetricGroup(3)((1,2,3)) in AlternatingGroup(4) -> True
+325 AlternatingGroup(4)(SymmetricGroup(5)((4,5))) -> ValueError
+326 PermutationGroup([(1,2,3)]).gen() in AlternatingGroup(4) -> True
+327 AlternatingGroup(4)(PermutationGroup([(0,1,2)]).gen()) -> KeyError
+328 PermutationGroupElement((1,2,3)) in AlternatingGroup(4) -> True
+329 AlternatingGroup(4)(CyclicPermutationGroup(3).gen()) -> (1,2,3)
+330 '(1,2)' in PermutationGroup([(1,2,3)]) -> False
+331 PermutationGroup([(1,2,3)])('()') -> ()
+332 (1,2,3) in PermutationGroup([(1,2,3)]) -> True
+333 PermutationGroup([(1,2,3)])((2,1)) -> ValueError
+334 [(1,2,3)] in PermutationGroup([(1,2,3)]) -> True
+335 PermutationGroup([(1,2,3)])([()]) -> ()
+336 [2,3,1,4,5,6] in PermutationGroup([(1,2,3)]) -> False
+337 PermutationGroup([(1,2,3)])([1,1,1]) -> ValueError
+338 ('a','b','c') in PermutationGroup([(1,2,3)]) -> False
+339 PermutationGroup([(1,2,3)])(['b','c','a','d']) -> AssertionError
+340 1 in PermutationGroup([(1,2,3)]) -> True
+341 PermutationGroup([(1,2,3)])(True) -> ()
+342 [1] in PermutationGroup([(1,2,3)]) -> True
+343 PermutationGroup([(1,2,3)])({1:2}) -> ValueError
+344 SymmetricGroup(5)((4,5)) in PermutationGroup([(1,2,3)]) -> False
+345 PermutationGroup([(1,2,3)])(AlternatingGroup(4)((1,2,3))) -> (1,2,3)
+346 PermutationGroup([(0,1,2)]).gen() in PermutationGroup([(1,2,3)]) -> False
+347 PermutationGroup([(1,2,3)])(SymmetricGroup(['a','b','c'])(('a','b'))) -> KeyError
+348 CyclicPermutationGroup(3).gen() in PermutationGroup([(1,2,3)]) -> True
+349 PermutationGroup([(1,2,3)],domain=[1..5])('(1,2,3)') -> (1,2,3)
+350 '()' in PermutationGroup([(1,2,3)],domain=[1..5]) -> True
+351 PermutationGroup([(1,2,3)],domain=[1..5])('(7,8)') -> ValueError
+352 (2,1) in PermutationGroup([(1,2,3)],domain=[1..5]) -> False
+353 PermutationGroup([(1,2,3)],domain=[1..5])((9,)) -> ()
+354 [()] in PermutationGroup([(1,2,3)],domain=[1..5]) -> True
+355 PermutationGroup([(1,2,3)],domain=[1..5])([2,3,1,4,5]) -> (1,2,3)
+356 [1,1,1] in PermutationGroup([(1,2,3)],domain=[1..5]) -> False
+357 PermutationGroup([(1,2,3)],domain=[1..5])(Permutation([2,1])) -> ValueError
+358 ['b','c','a','d'] in PermutationGroup([(1,2,3)],domain=[1..5]) -> False
+359 PermutationGroup([(1,2,3)],domain=[1..5])(None) -> ()
+360 True in PermutationGroup([(1,2,3)],domain=[1..5]) -> True
+361 PermutationGroup([(1,2,3)],domain=[1..5])(1.0) -> ValueError
+362 {1:2} in PermutationGroup([(1,2,3)],domain=[1..5]) -> False
+363 PermutationGroup([(1,2,3)],domain=[1..5])(SymmetricGroup(5)((1,2))) -> ValueError
+364 AlternatingGroup(4)((1,2,3)) in PermutationGroup([(1,2,3)],domain=[1..5]) -> True
+365 PermutationGroup([(1,2,3)],domain=[1..5])(PermutationGroup([(1,2,3)],domain=[3,2,1]).gen()) -> (1,2,3)
+366 SymmetricGroup(['a','b','c'])(('a','b')) in PermutationGroup([(1,2,3)],domain=[1..5]) -> False
+367 PermutationGroup([(1,2,3)],domain=[1..5])(AbelianGroup([3]).0) -> ValueError
+368 '(1,2,3)' in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> True
+369 PermutationGroup([(1,2,3)],domain=[3,2,1])('') -> ()
+370 '(7,8)' in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+371 PermutationGroup([(1,2,3)],domain=[3,2,1])((1,2)) -> ValueError
+372 (9,) in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> True
+373 PermutationGroup([(1,2,3)],domain=[3,2,1])([]) -> ()
+374 [2,3,1,4,5] in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+375 PermutationGroup([(1,2,3)],domain=[3,2,1])([1,2,3]) -> ValueError
+376 Permutation([2,1]) in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+377 PermutationGroup([(1,2,3)],domain=[3,2,1])(['b','c','a']) -> KeyError
+378 None in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> True
+379 PermutationGroup([(1,2,3)],domain=[3,2,1])(2) -> ValueError
+380 1.0 in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+381 PermutationGroup([(1,2,3)],domain=[3,2,1])(ZZ) -> ValueError
+382 SymmetricGroup(5)((1,2)) in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+383 PermutationGroup([(1,2,3)],domain=[3,2,1])(SymmetricGroup(5).one()) -> ()
+384 PermutationGroup([(1,2,3)],domain=[3,2,1]).gen() in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> True
+385 PermutationGroup([(1,2,3)],domain=[3,2,1])(SymmetricGroup(['a','b','c'])(('a','b','c'))) -> KeyError
+386 AbelianGroup([3]).0 in PermutationGroup([(1,2,3)],domain=[3,2,1]) -> False
+387 PermutationGroup([(1,2,3)],domain=[3,2,1])(PermutationGroup([()]).one()) -> ()
+388 '' in PermutationGroup([('a','b','c')],domain='abcd') -> True
+389 PermutationGroup([('a','b','c')],domain='abcd')('(1,2') -> ValueError
+390 (1,2) in PermutationGroup([('a','b','c')],domain='abcd') -> False
+391 PermutationGroup([('a','b','c')],domain='abcd')((1,)) -> ()
+392 [] in PermutationGroup([('a','b','c')],domain='abcd') -> True
+393 PermutationGroup([('a','b','c')],domain='abcd')([2,3,1,4]) -> KeyError
+394 [1,2,3] in PermutationGroup([('a','b','c')],domain='abcd') -> False
+395 PermutationGroup([('a','b','c')],domain='abcd')(Permutation([2,3,1,4])) -> KeyError
+396 ['b','c','a'] in PermutationGroup([('a','b','c')],domain='abcd') -> True
+397 PermutationGroup([('a','b','c')],domain='abcd')((0,1,2)) -> KeyError
+398 2 in PermutationGroup([('a','b','c')],domain='abcd') -> False
+399 PermutationGroup([('a','b','c')],domain='abcd')('1') -> ValueError
+400 ZZ in PermutationGroup([('a','b','c')],domain='abcd') -> False
+401 PermutationGroup([('a','b','c')],domain='abcd')(SymmetricGroup(5)((1,2,3))) -> KeyError
+402 SymmetricGroup(5).one() in PermutationGroup([('a','b','c')],domain='abcd') -> True
+403 PermutationGroup([('a','b','c')],domain='abcd')(PermutationGroup([(1,2,3)],domain=[1..5]).gen()) -> KeyError
+404 SymmetricGroup(['a','b','c'])(('a','b')) in PermutationGroup([('a','b','c')],domain='abcd') -> False
+405 PermutationGroup([('a','b','c')],domain='abcd')(AbelianGroup([3]).0) -> ValueError
+406 '(1,2,3)' in PermutationGroup([(0,1,2)]) -> False
+407 PermutationGroup([(0,1,2)])('') -> ()
+408 '(7,8)' in PermutationGroup([(0,1,2)]) -> False
+409 PermutationGroup([(0,1,2)])((1,2)) -> ValueError
+410 (9,) in PermutationGroup([(0,1,2)]) -> True
+411 PermutationGroup([(0,1,2)])([]) -> ()
+412 [2,3,1,4,5] in PermutationGroup([(0,1,2)]) -> False
+413 PermutationGroup([(0,1,2)])([1,2,3]) -> KeyError
+414 Permutation([2,1]) in PermutationGroup([(0,1,2)]) -> False
+415 PermutationGroup([(0,1,2)])(['b','c','a']) -> KeyError
+416 None in PermutationGroup([(0,1,2)]) -> True
+417 PermutationGroup([(0,1,2)])(2) -> ValueError
+418 1.0 in PermutationGroup([(0,1,2)]) -> False
+419 PermutationGroup([(0,1,2)])(ZZ) -> ValueError
+420 SymmetricGroup(5)((1,2)) in PermutationGroup([(0,1,2)]) -> False
+421 PermutationGroup([(0,1,2)])(SymmetricGroup(5).one()) -> ()
+422 PermutationGroup([(1,2,3)],domain=[3,2,1]).gen() in PermutationGroup([(0,1,2)]) -> False
+423 PermutationGroup([(0,1,2)])(SymmetricGroup(['a','b','c'])(('a','b','c'))) -> KeyError
+424 AbelianGroup([3]).0 in PermutationGroup([(0,1,2)]) -> False
+425 PermutationGroup([(0,1,2)])(PermutationGroup([()]).one()) -> ()
+426 '' in PermutationGroup([(1,2),(3,4)]) -> True
+427 PermutationGroup([(1,2),(3,4)])('(1,2') -> ValueError
+428 (1,2) in PermutationGroup([(1,2),(3,4)]) -> True
+429 PermutationGroup([(1,2),(3,4)])((1,)) -> ()
+430 [] in PermutationGroup([(1,2),(3,4)]) -> True
+431 PermutationGroup([(1,2),(3,4)])([2,3,1,4]) -> ValueError
+432 [1,2,3] in PermutationGroup([(1,2),(3,4)]) -> True
+433 PermutationGroup([(1,2),(3,4)])(Permutation([2,3,1,4])) -> ValueError
+434 ['b','c','a'] in PermutationGroup([(1,2),(3,4)]) -> False
+435 PermutationGroup([(1,2),(3,4)])((0,1,2)) -> ValueError
+436 2 in PermutationGroup([(1,2),(3,4)]) -> False
+437 PermutationGroup([(1,2),(3,4)])('1') -> ValueError
+438 ZZ in PermutationGroup([(1,2),(3,4)]) -> False
+439 PermutationGroup([(1,2),(3,4)])(SymmetricGroup(5)((1,2,3))) -> ValueError
+440 SymmetricGroup(5).one() in PermutationGroup([(1,2),(3,4)]) -> True
+441 PermutationGroup([(1,2),(3,4)])(PermutationGroup([(1,2,3)],domain=[1..5]).gen()) -> ValueError
+442 SymmetricGroup(['a','b','c'])(('a','b','c')) in PermutationGroup([(1,2),(3,4)]) -> False
+443 PermutationGroup([(1,2),(3,4)])(PermutationGroup([(1,2,3)])) -> ValueError
+444 PermutationGroup([()]).one() in PermutationGroup([(1,2),(3,4)]) -> True
+445 list((PermutationGroup([(1,2,3)])()).parent().domain()) -> [1, 2, 3]
+446 list((PermutationGroup([(1,2,3)])((1,2,3),check=False)).parent().domain()) -> [1, 2, 3]
+447 SymmetricGroup(3)((1,2,3)) == SymmetricGroup(5)((1,2,3)) -> True
+448 SymmetricGroup(3).one() == 1 -> False
+449 SymmetricGroup(5)('(1,2) (3,4)') -> (1,2)(3,4)
+450 PermutationGroup(['(1,2)  (3,4)']) -> Permutation Group with generators [(1,2)(3,4)]
+451 PermutationGroupElement('(1 ,2)') -> (1,2)
+452 SymmetricGroup(['a','b','c'])(' (1,2)') -> KeyError
+453 list((PermutationGroup(['(1,2) '])).domain()) -> [1, 2]
+454 PermutationGroup(['(1,2)\n']) -> Permutation Group with generators [(1,2)]
+455 PermutationGroupElement('(1,\n2)') -> (1,2)
+456 PermutationGroupElement('(1,\t2)') -> (1,2)
+457 PermutationGroupElement('(1,2),(3,4)') -> ValueError
+458 SymmetricGroup(5)('(1,2,)') -> ValueError
+459 SymmetricGroup(5)('(1,2)(3)') -> (1,2)
+460 SymmetricGroup(['a','b','c'])('()()') -> ()
+461 SymmetricGroup(5)('(2,3)(1)') -> (2,3)
+462 SymmetricGroup(5)('   ') -> ()
+463 PermutationGroup(['\n']) -> Permutation Group with generators [()]
+464 SymmetricGroup(5)('(1)(1)') -> ()
+465 PermutationGroup(['(1)(2)']) -> Permutation Group with generators [()]
+466 PermutationGroupElement('(2,1)') -> (1,2)
+467 SymmetricGroup(['a','b','c'])('[1,2]') -> ValueError
+468 SymmetricGroup(5)('{1,2}') -> ValueError
+469 PermutationGroupElement('(1,2)(3,x)') -> NameError
+470 SymmetricGroup(5)('(2**1,1)') -> ValueError
+471 PermutationGroup(['(00,1)']) -> Permutation Group with generators [(0,1)]
+472 PermutationGroupElement('(-1,1)') -> ValueError
+473 SymmetricGroup(5)('(1,2)#') -> ValueError
+474 PermutationGroupElement('(1-2)') -> ValueError
+475 SymmetricGroup(5)('(a, b)') -> ValueError
+476 SymmetricGroup(5)("('a', 'b')") -> ValueError
+477 PermutationGroup(["('a' , 'b')"]) -> Permutation Group with generators [('a','b')]
+478 SymmetricGroup(5)("('a','b')('c')") -> ValueError
+479 PermutationGroup(['(\'a\',"b")']) -> Permutation Group with generators [('a','b')]
+480 PermutationGroupElement("('\\x61','b')") -> TypeError
+481 SymmetricGroup(5)("(chr(97),'b')") -> ValueError
+482 PermutationGroup(['((1,2),(3,4))']) -> Permutation Group with generators [((1,2),(3,4))]
+483 PermutationGroupElement("('(','a')") -> TypeError
+484 PermutationGroupElement('(None,1)') -> TypeError
+485 SymmetricGroup(['a','b','c'])('(True,2)') -> KeyError
+486 SymmetricGroup(5)('(1,2)\x00') -> ValueError
+487 list((PermutationGroup(gap_group='Group((1,2,3)(4,5),(3,4))')).domain()) -> [1, 2, 3, 4, 5]
+488 (PermutationGroup(gap_group='Group((1,2),(1,2))')).gens() -> ((1,2), (1,2))
+489 PermutationGroup(gap_group='Group([(1,2)])') -> Permutation Group with generators [(1,2)]
+490 (PermutationGroup(gap_group='Group([(1,2),(3,4)])')).order() -> 4
+491 list((PermutationGroup(gap_group='Group( [ (1,2), (3,4) ] )')).domain()) -> [1, 2, 3, 4]
+492 list((PermutationGroup(gap_group='Group((1,2),(3,4))',canonicalize=False)).domain()) -> [1, 2, 3, 4]
+493 PermutationGroup(gap_group='(1,2)') -> GAPError
+494 PermutationGroup(gap_group='Group((0,1))') -> GAPError
+495 PermutationGroup(None,gap_group='Group((3,4))') -> Permutation Group with generators [(3,4)]
+496 (PermutationGroup(gap_group='Group((1,2),(3,4))',domain=[1,2,3,4,5])).gens() -> ((1,2), (3,4))
+497 PermutationGroupElement(PermutationGroup([(1,2,3)]).gen(0)).parent() -> Permutation Group with generators [(1,2,3)]
+498 PermutationGroup([SymmetricGroup(['a','b','c'])(('a','b'))]) -> Permutation Group with generators [('a','b')]
+499 (PermutationGroup([SymmetricGroup(['a','b']).gen(0),(1,2)])).order() -> 4
+500 (PermutationGroup([[2,1],('a','b')])).gens() -> (('a','b'), (1,2))
+501 PermutationGroup([PermutationGroup([(0,1)]).gen(0)]) -> Permutation Group with generators [(0,1)]
+502 (PermutationGroup([SymmetricGroup([0,1,2]).one()])).order() -> 1
+503 list((PermutationGroup([(GF(5)(1),GF(5)(6),1)])).domain()) -> [1]
+504 (PermutationGroup([(1,2),(2.5,3)])).gens() -> ((2.50000000000000,3), (1,2))
+505 PermutationGroup([[True,2]]) -> Permutation Group with generators [()]
+506 list((PermutationGroup([[1,2,3],'(1,2,3,4)'])).domain()) -> [1, 2, 3, 4]
+507 PermutationGroup([[1,(2,3)]]) -> ValueError
+508 PermutationGroup(CyclicPermutationGroup(4).gens(),domain=[4,3,2,1]) -> Permutation Group with generators [(4,1,2,3)]
+509 (PermutationGroup([],domain=[])).gens() -> ((),)
+510 (PermutationGroupElement(()).parent()).gens() -> ()
+511 PermutationGroup([(1,2),(1,2,3)]).gens() -> ((1,2), (1,2,3))
+512 (SymmetricGroup(3)(SymmetricGroup(5).one())).parent() -> Symmetric group of order 3! as a permutation group
+513 PermutationGroup((( 1,2),'(3,4)',[2,1])) -> Permutation Group with generators [(3,4), (1,2)]
+514 (PermutationGroup([[2,1],(0,1)])).order() -> 6
+515 list((PermutationGroup([[2,3,4,5,6,7,8,9,10,1],('a','b')])).domain()) -> [1, 10, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 'b']
+516 (PermutationGroup([(1,2,3,4,5,6,7,8,9,10),('a','b')])).gens() -> (('a','b'), (1,2,3,4,5,6,7,8,9,10))
+517 PermutationGroup([SymmetricGroup(10)((1,10)),('a',2)]) -> Permutation Group with generators [(2,'a'), (1,10)]
+518 (SymmetricGroup(3)(Sequence([2,1,3]))).parent() -> Symmetric group of order 3! as a permutation group
+519 list((PermutationGroup(Sequence([(1,2)]))).domain()) -> [1, 2]
+520 SymmetricGroup(3)('(+1,2)') -> (1,2)
+521 SymmetricGroup(3)([(1,2),'a']) -> (1,2)
+522 SymmetricGroup(3)(vector([])) -> ()
+523 (SymmetricGroup(3)(set())).parent() -> Symmetric group of order 3! as a permutation group
+524 list((SymmetricGroup(3)(b'')).parent().domain()) -> [1, 2, 3]
+525 SymmetricGroup(3)(int(1)) -> ()
+526 (SymmetricGroup(range(4))((0,1))).parent() -> Symmetric group of order 4! as a permutation group
+527 (SymmetricGroup([])).gens() -> ()
+528 SymmetricGroup(1) -> Symmetric group of order 1! as a permutation group
+529 list((SymmetricGroup(3)([(9,)])).parent().domain()) -> [1, 2, 3]
+530 (SymmetricGroup(3)(('a',))).parent() -> Symmetric group of order 3! as a permutation group
+531 SymmetricGroup(['a','b','c','d'])("('a','b')('z')") -> KeyError
+532 SymmetricGroup(['a','b','c','d'])(['z']) -> KeyError
+533 PermutationGroup(['(1)(2)'],domain=[1]) -> ValueError
+534 list((PermutationGroup([[(2,)]],domain=[1])).domain()) -> [1]
+535 (PermutationGroup([(2,)],domain=['a'])).order() -> 1
+536 list((SymmetricGroup(3)((1,2,1,2))).parent().domain()) -> [1, 2, 3]
+537 SymmetricGroup(3)([(1,2,3),(1,2)]) -> ValueError
+538 SymmetricGroup(3)((1,1)) -> ()
+539 SymmetricGroup(3)('(1,2,2)') -> (1,2)
+540 SymmetricGroup(['a','b','c','d'])([('a','b'),('b','a')]) -> ('a','b')
+541 (PermutationGroup([[(1,2),(2,1)]])).order() -> 2
+542 list((PermutationGroup([[(1,2),(3,4),(1,3),(2,4)]])).domain()) -> [1, 2, 3, 4]
+543 PermutationGroup([(1,1)],domain=[1,2]) -> Permutation Group with generators [()]
+544 (PermutationGroup([(1,2,2)],domain=[1,2])).order() -> 2
+545 SymmetricGroup(3)((5,'a')) -> ValueError
+546 SymmetricGroup(3)((oo,1)) -> TypeError
+547 SymmetricGroup(3)((CC(1),2)) -> TypeError
+548 SymmetricGroup(3)((frozenset([1]),1)) -> TypeError
+549 SymmetricGroup(3)((SR(1),2)) -> (1,2)
+550 SymmetricGroup(['a','b','c','d'])(['c']) -> ValueError
+551 PermutationGroup([(1,2,3)],domain=[1,2,3])((1,9)) -> ValueError
+552 PermutationGroup([(1,2)],domain=range(1,3))((1,9)) -> ValueError
+553 PermutationGroup([[2,1]],domain=[1,3]) -> KeyError
+554 SymmetricGroup(3)(SymmetricGroup(9)((1,9))) -> ValueError
+555 SymmetricGroup([1,1,2])([2,2,1]) -> ValueError
+556 (PermutationGroupElement({})).parent() -> Symmetric group of order 1! as a permutation group
+557 (PermutationGroupElement(vector([]))).parent() -> Symmetric group of order 1! as a permutation group
+558 list((PermutationGroupElement(Tableau([]))).parent().domain()) -> [1]
+559 PermutationGroupElement(Partition([])) -> ()
+560 PermutationGroupElement(SymmetricGroup(3)) -> TypeError
+561 (PermutationGroup([{}])).gens() -> ((),)
+562 PermutationGroup([Tableau([[1,2],[3]])]) -> ValueError
+563 PermutationGroup([0.5]) -> TypeError
+564 PermutationGroup([0],domain=[1,2]) -> Permutation Group with generators [()]
+565 PermutationGroup([x],domain=[1,2]) -> ValueError
+566 PermutationGroupElement((RDF(1),)) -> ()
+567 PermutationGroupElement([1.5,1]) -> ValueError
+568 list((PermutationGroupElement((2,QQ(1)))).parent().domain()) -> [1, 2]
+569 (PermutationGroupElement((GF(5)(1),2))).parent() -> Symmetric group of order 2! as a permutation group
+570 (PermutationGroupElement((1.0,))).parent() -> Symmetric group of order 1! as a permutation group
+571 list((PermutationGroupElement((True,))).parent().domain()) -> [1]
+572 PermutationGroupElement((SR(2),1)) -> TypeError
+573 PermutationGroup([[SR(2),1]]) -> Permutation Group with generators [(1,2)]
+574 PermutationGroup([[1.5,1]]) -> ValueError
+575 list((PermutationGroup([[2,GF(5)(1)]])).domain()) -> [1, 2]
+576 (PermutationGroup([[2.0,1.0]],domain=[1,2])).order() -> 2
+577 list((PermutationGroup([(1,2,3)])((1,2),0)).parent().domain()) -> [1, 2, 3]
+578 PermutationGroup([(1,2,3)])((1,2),1,False) -> TypeError
+579 PermutationGroup([(1,2,3)])((1,2),foo=3) -> TypeError
+580 PermutationGroup([(1,2,3)])(x=(1,2,3)) -> (1,2,3)
+581 SymmetricGroup(5)((1,2),(3,4),(5,6)) -> TypeError
+582 PermutationGroup([(1,2)],action=None) -> Permutation Group with generators [(1,2)]
+583 SymmetricGroup(5)([(1,2),[3,4]]) -> (1,2)(3,4)
+584 (SymmetricGroup(5)([(1,2),{3}])).parent() -> Symmetric group of order 5! as a permutation group
+585 list((SymmetricGroup(5)([(1,2),''])).parent().domain()) -> [1, 2, 3, 4, 5]
+586 list((SymmetricGroup(5)([(1,2),vector([3,4])])).parent().domain()) -> [1, 2, 3, 4, 5]
+587 SymmetricGroup(5)([(1,2),range(3,4)]) -> (1,2)
+588 (SymmetricGroup(5)([(1,2),{3:4}])).parent() -> Symmetric group of order 5! as a permutation group
+589 SymmetricGroup(5)([(1,2),[1,3]]) -> ValueError
+590 SymmetricGroup(['a','b','c','d'])([('a','b'),'cd']) -> ('a','b')('c','d')
+591 (SymmetricGroup(['a','b','c','d'])([('a','b'),'c'])).parent() -> Symmetric group of order 4! as a permutation group
+592 PermutationGroup([[(1,2),[3]]]) -> Permutation Group with generators [(1,2)]
+593 (PermutationGroup([[(1,2),'ab']])).order() -> 2
+594 list((PermutationGroup([[(1,2),'']])).domain()) -> [1, 2]
+595 list((PermutationGroup([[(1,2),{3}]])).domain()) -> [1, 2, 3]
+596 (PermutationGroup([((1,2),[3,4])])).gens() -> ((1,2)(3,4),)
+597 (PermutationGroup([[(1,2),[3,4]]],domain=[1,2,3,4])).order() -> 2
+598 PermutationGroupElement([(1,2),'a']) -> TypeError
+599 PermutationGroup(['1'],domain=[1,2]) -> ValueError
+600 PermutationGroup([(1,None)]) -> Permutation Group with generators [(None,1)]
+601 (PermutationGroup([(None,1,5)])).order() -> 3
+602 list((PermutationGroup([(None,-1)])).domain()) -> [None, -1]
+603 (PermutationGroup([(None,2,1.5)])).gens() -> ((None,2,1.50000000000000),)
+604 (PermutationGroup([(None,'a',1)])).order() -> 3
+605 PermutationGroup([(1,QQ(2),GF(5)(3))]) -> Permutation Group with generators [(1,2,3)]
+606 (PermutationGroup([(I,-I)])).order() -> 2
+607 PermutationGroup([(x,x+1,2)]) -> Permutation Group with generators [(2,x,x + 1)]
+608 (PermutationGroup([(CC(2,1),CC(1,2))])).gens() -> ((1.00000000000000 + 2.00000000000000*I,2.00000000000000 + 1.00000000000000*I),)
+609 PermutationGroup([(Mod(1,3),Mod(2,5))]) -> Permutation Group with generators [(1,2)]
+610 (PermutationGroup([(frozenset([1]),frozenset([1,2]))])).gens() -> ((frozenset({1}),frozenset({1,2})),)
+611 list((PermutationGroup([(frozenset([1,2,3]),frozenset([1]),frozenset([1,2]))])).domain()) -> [frozenset({1}), frozenset({1, 2}), frozenset({1, 2, 3})]
+612 (PermutationGroup([(polygen(QQ),polygen(QQ)^2,3)])).order() -> 3
+613 PermutationGroup(['(1,2)(2)']) -> Permutation Group with generators [(1,2)]
+614 (PermutationGroup(['(1,2)(1)'])).order() -> 2
+615 list((PermutationGroup(['(3)(1,2,3)'])).domain()) -> [1, 2, 3]
+616 (PermutationGroup([[(1,2),(2,)]])).gens() -> ((1,2),)
+617 PermutationGroup(['1 ']) -> Permutation Group with generators [()]
+618 (PermutationGroup([' 1'])).order() -> 1
+619 SymmetricGroup(3)('(1)(1,2)') -> (1,2)
+620 (PermutationGroupElement(0,SymmetricGroup(3))).parent() -> Symmetric group of order 3! as a permutation group
+621 (PermutationGroupElement([],SymmetricGroup(3))).parent() -> Symmetric group of order 3! as a permutation group
+622 list((PermutationGroupElement(False,SymmetricGroup(3))).parent().domain()) -> [1, 2, 3]
+623 (PermutationGroup([{}],domain=[1,2])).gens() -> ((),)
+624 PermutationGroup([(1,2,3)])(SymmetricGroup(5)((1,2)),False) -> (1,2)
+625 (PermutationGroup([(1,2,3)])('(1,2)',False)).parent() -> Permutation Group with generators [(1,2,3)]
+626 (PermutationGroupElement((1,2),PermutationGroup([(1,2,3)]),0)).parent() -> Permutation Group with generators [(1,2,3)]
+627 list((SymmetricGroup(3)([(1,2),[[1]]])).parent().domain()) -> [1, 2, 3]
+628 PermutationGroup([([1],)]) -> TypeError
+629 list((SymmetricGroup(3)([(),(1,2)])).parent().domain()) -> [1, 2, 3]
+630 '(9)' in SymmetricGroup(3) -> False
+631 ('z',) in SymmetricGroup(['a','b','c','d']) -> True
+632 iter([]) in SymmetricGroup(3) -> False
