@@ -4,8 +4,9 @@
 // list changes from elsewhere; a host from before these verbs; the terminal's part of the page there and not. The
 // host's answers about sign-ins are given here (`acc`), as host/test/test-accounts.mjs tests what the host does.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-accounts.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,9 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-htacc-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+// (a turn whose message has these words in it goes on until they're others, or none: the page sees it however long that takes)
+process.env.STUB_HOLD = join(home, "hold");
+const hold = (words) => (words ? writeFileSync(process.env.STUB_HOLD, words) : rmSync(process.env.STUB_HOLD, { force: true }));
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {};
@@ -184,11 +188,13 @@ try {
     const inUse = `/in use now/.test(${list})`, c = H.chats.create("claude", "busy"), busyNow = () => { acc.claude[0].inUse = H.chats.isRunning(c.id); return answer(); };
     const plain = at["accounts.list"]; at["accounts.list"] = () => { asked.push(["list"]); return busyNow(); };
     const n = asked.length;
-    H.chats.send(c.id, { id: "m1", text: "slow work" });
-    ok("HA-use", await seen(inUse, 1400) && await seen(`!${inUse}`, 6000), "a chat begins work: its sign-in is shown in use; it ends: no longer");
+    hold("slow work"); H.chats.send(c.id, { id: "m1", text: "slow work" });
+    const on = await seen(inUse); hold();
+    ok("HA-use", on && await seen(`!${inUse}`), "a chat begins work: its sign-in is shown in use; it ends: no longer");
     ok("HA-use-asks", asked.length - n <= 4, "…the host asked only as that changes", asked.length - n);
-    await close(); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
-    ok("HA-use-open", await seen(inUse, 1200) && await seen(`!${inUse}`, 6000), "…and so with the page opened in the middle");
+    await close(); hold("slow work"); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
+    const midway = await seen(inUse); hold();
+    ok("HA-use-open", midway && await seen(`!${inUse}`), "…and so with the page opened in the middle");
     at["accounts.list"] = plain; acc.claude[0].inUse = false;
   }
 
@@ -197,9 +203,11 @@ try {
     const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
     acc.claude.push({ id: "work", signedIn: true, who: "lab", removable: true, inUse: false, key: "k3" });
     at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
-    H.chats.send(c.id, { id: "q1", text: "slow work" }); H.chats.send(c.id, { id: "q2", text: "slow work" });
-    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`, 3000), "a chat works on the computer's own, a message waiting behind it", await rows());
-    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`, 6000) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    hold("slow work one"); H.chats.send(c.id, { id: "q1", text: "slow work one" }); H.chats.send(c.id, { id: "q2", text: "slow work two" });
+    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`), "a chat works on the computer's own, a message waiting behind it", await rows());
+    hold("slow work two");
+    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    hold();
     ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
     at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/lab/.test(${list})`, 5000);
   }
@@ -254,7 +262,8 @@ try {
   await key("Escape"); acc.claude = [acc.claude[1]];
   // (removed, its folder left behind)
   {
-    acc.claude.push({ id: "work", signedIn: false, removable: true }); H.transport.notify("accounts.changed", {}); await until(`/work/.test(${list})`, 5000);
+    // (another one was listed under that name until now, whose menu would go with it)
+    acc.claude.push({ id: "work", signedIn: false, removable: true }); H.transport.notify("accounts.changed", {}); await until(`/work · not signed in/.test(${list})`, 5000);
     const real = at["accounts.remove"]; at["accounts.remove"] = (p) => ({ result: { ...real(p).result, folderLeft: true } });
     await menuOf("claude/work"); await choose("Remove…");
     ok("HA-folder-left", await seen(`/Removed, but its folder on lab box couldn't be deleted/.test(${notes})`, 5000), "removed with its folder left on the host: said", await ev(notes));

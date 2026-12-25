@@ -36,7 +36,12 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const sp = (k) => { while (tok(k) === " ") k++; return k; };
     const word = (k, w) => { k = sp(k); for (const c of w) if ((tok(k++) ?? "").toLowerCase() !== c) return -1; return k; };
     const signs = (k) => { let g = 1; for (k = sp(k); tok(k) === "-" || tok(k) === "+"; k = sp(k + 1)) if (tok(k) === "-") g = -g; return [k, g]; };
-    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
+    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(2147483647, parseFloat(s) || 0)]; };
+    // ([the index after it, its sign, the number or null]: digits, or a \numexpr, its value worked out by the machine, "-5\relax")
+    const number = (k0) => {
+      let [k, g] = signs(k0), n; const x = tok(k) === "\\numexpr"; if (x) { const [j, s] = signs(k + 1); k = j; g *= s; }
+      [k, n] = digits(k); return [x && tok(k) === "\\relax" ? k + 1 : k, g, n];
+    };
     const value = (nm) => {
       if (nm === "\\textheight") return { page: 1 };
       const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.paperLen?.(nm) ?? R.lenOf(nm, ctx);
@@ -44,7 +49,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     };
     // (each: [the index after it, its value], or null where there is none)
     const amount = (k0, fil, d) => {
-      let [k, g] = signs(k0), n; [k, n] = digits(k); k = n === null ? k : sp(k); g *= n ?? 1;
+      let [k, g, n] = number(k0); k = n === null ? k : sp(k); g *= n ?? 1;
       const c = tok(k) ?? "";
       if (c === "\\dimexpr" || c === "\\glueexpr") {
         const e = expr(k + 1, c === "\\glueexpr", d + 1); if (!e) return null;
@@ -68,7 +73,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     // (a whole number, calc's \real{0.5}, or a decimal as calc allows)
     const num = (k) => {
       k = sp(k); const real = tok(k) === "\\real"; if (real) { k = sp(k + 1); if (tok(k) !== "{") return null; k++; }
-      const [j, g] = signs(k), [e, n] = digits(j); if (n === null) return null;
+      const [e, g, n] = number(k); if (n === null) return null;
       if (real && tok(sp(e)) !== "}") return null;
       return [real ? sp(e) + 1 : e, g * n];
     };

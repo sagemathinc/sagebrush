@@ -2,11 +2,14 @@
 // signed by its separate signing job (sign.sh, with OpenSSL; no Bun or npm code runs next to the key):
 //   bun host/release/manifest.ts --version 0.1.N --channel dev|stable [--valid-days 45] --published URL --out DIR
 //        PLATFORM=FILE...
+// (The workflow builds for dev alone; stable's manifest is made by promote.mjs, from the release dev has.)
 // --published is the channel's release folder: the version published there must be older than this one. Only "nothing
 // published yet" (404) counts as none: any other answer that doesn't say which version is published (an HTTP error,
 // a manifest that isn't one, another channel's) refuses, so a release is never made over one it can't see.
-// {format, channel, version, created, valid_until, files: {platform: {name, sha256, size}}}; each FILE is published
-// under its own name. A manifest is valid for --valid-days (default 45, at most 400): releases are re-signed before
+// {format, channel, version, created, valid_until, channel_by_install, install_sh, files: {platform: {name, sha256,
+// size}}}; each FILE is published under its own name. channel_by_install: these programs follow the channel their install
+// names (a release without it can't go to stable: its programs know dev alone). install_sh: the sha256 of the release's
+// install.sh, DIR/install.sh, so that which install.sh belongs to a release is signed too. A manifest is valid for --valid-days (default 45, at most 400): releases are re-signed before
 // then (sign.sh --renew), so a host notices a replayed or frozen one when it expires.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -36,7 +39,7 @@ export async function checkNewer(version: string, url: string, channel: string, 
 }
 
 export const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-export function unsignedManifest(o: { version: string; channel: string; validDays: number; files: Record<string, string>; now?: number }): Manifest {
+export function unsignedManifest(o: { version: string; channel: string; validDays: number; files: Record<string, string>; script?: Uint8Array; now?: number }): Manifest {
   if (!VERSION_RE.test(o.version) || o.version.includes("-")) throw new Error(`not a release version: ${o.version}`);
   if (!(CHANNELS as readonly string[]).includes(o.channel)) throw new Error(`--channel: ${CHANNELS.join(" or ")}`);
   if (!Number.isInteger(o.validDays) || o.validDays < 1 || o.validDays > 400) throw new Error("--valid-days: 1 to 400");
@@ -48,7 +51,7 @@ export function unsignedManifest(o: { version: string; channel: string; validDay
     files[plat] = { name: basename(file), sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
   }
   if (!Object.keys(files).length) throw new Error("no PLATFORM=FILE given");
-  return { format: FORMAT, channel: o.channel as Manifest["channel"], version: o.version, created: isoSeconds(now), valid_until: isoSeconds(now + o.validDays * 86_400_000), files };
+  return { format: FORMAT, channel: o.channel as Manifest["channel"], version: o.version, created: isoSeconds(now), valid_until: isoSeconds(now + o.validDays * 86_400_000), channel_by_install: true, ...(o.script ? { install_sh: createHash("sha256").update(o.script).digest("hex") } : {}), files };
 }
 
 if (import.meta.main) {
@@ -60,8 +63,9 @@ if (import.meta.main) {
   const files = Object.fromEntries(argv.filter((a, i) => a.includes("=") && !a.startsWith("--") && !["--version", "--out", "--channel", "--valid-days", "--published"].includes(argv[i - 1])).map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
   try { const have = await checkNewer(arg("--version") ?? "", published, arg("--channel") ?? ""); console.log(have ? `published: ${have}` : "nothing published yet in this channel"); }
   catch (e: any) { die(e.message); }
+  if (!existsSync(join(out, "install.sh"))) die(`no ${join(out, "install.sh")} (release/install-sh.ts makes it)`);
   let m: Manifest;
-  try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files }); }
+  try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files, script: readFileSync(join(out, "install.sh")) }); }
   catch (e: any) { die(e.message); throw e; }
   writeFileSync(join(out, "manifest.json.tmp"), JSON.stringify(m, null, 1) + "\n");
   renameSync(join(out, "manifest.json.tmp"), join(out, "manifest.json"));

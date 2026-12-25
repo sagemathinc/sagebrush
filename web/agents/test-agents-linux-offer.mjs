@@ -569,6 +569,41 @@ try {
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   for (let i = 0; i < 60 && !site.asked.includes("https://linux-dev.sagebrush.space/linux/frame"); i++) await sleep(50);
   ok("LO-dev", site.asked.includes("https://linux-dev.sagebrush.space/linux/frame") && !site.asked.some((a) => a.includes("//linux.sagebrush.space")), "DEV: its own Linux origin, never production's", site.asked);
+  // ---- looked at again, or a sign-out in another tab, while the page's modules still load: nothing is called that isn't there yet
+  {
+    // (the page waits for the chats there when they weren't read before it: as it goes to read them, the events come)
+    const early = (events) => `(() => { window.__early = 0; const go = () => { window.__early++; ${events} };
+      Object.defineProperty(window, "__sbChatsEarlyValue", { get: () => undefined, set() {} });
+      Object.defineProperty(window, "__sbChatsEarly", { get() { queueMicrotask(go); return undefined; }, set() {} }); })()`;
+    const before = async (source) => (await send("Page.addScriptToEvaluateOnNewDocument", { source })).identifier, not = (identifier) => send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    const LOOKED = `document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("online"));`, OVER = `window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-leaving", newValue: null }));`;
+    site.may = () => ({ may: true });
+    let from = exceptions.length, id = await before(early(LOOKED + OVER));
+    const told = () => { const l = exceptions.splice(from); return { errors: l.length, first: l[0] }; };
+    await open(PROD); await not(id);
+    const a = told();
+    ok("LO-early", (await ev(`window.__early`)) === 1 && !a.errors && (await until(BUTTON, 5000)), "events while the page's modules still load: no error, and offered as ever", a);
+    // (signed out there, and in again: the yes from before counts no more, and the site is asked)
+    for (const detail of ["out", "other"]) {
+      site.may = () => ({ may: true }); await ev(`(localStorage.setItem("sb-linux-may", "a"), true)`);
+      id = await before(early(`window.dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "${detail}" })); ${OVER}`));
+      site.hold = new Promise((r) => (release = r)); from = exceptions.length;
+      await load(`ui=next&chat=${one}`); await not(id);
+      await say("not yet"); const w = await chat(), n = await ev(`window.__early`);
+      release(); site.hold = null;
+      const back = await until(BUTTON, 5000) && await until(`document.getElementById("send-hint").hidden`, 5000), b = told();
+      ok("LO-early-out", n === 1 && !b.errors && w.box.includes("not yet") && !w.demo && back, `a sign-out in another tab in that moment ("${detail}"): no error, nothing is sent till the site has said yes again, and then it's offered`, { n, b, w, back });
+    }
+    // (the network back once the chats are there, the browser's files still held by another tab: who is signed in is asked again)
+    site.down = true; await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
+    id = await before(`(() => { const r = LockManager.prototype.request, held = new Promise((done) => { window.__let = done; }); window.__waits = 0;
+      LockManager.prototype.request = function (name, ...a) { if (name !== "sagebrush-workspace") return r.call(this, name, ...a); window.__waits++; return held.then(() => r.call(this, name, ...a)); }; })()`);
+    from = exceptions.length; await load(`ui=next&chat=${one}`); await not(id);
+    const waits = await ev(`window.__waits`), no = await chat();
+    site.down = false; await ev(`(window.dispatchEvent(new Event("online")), true)`); await sleep(500); await ev(`(window.__let(), true)`);
+    const there = await until(BUTTON, 6000) && await until(`document.getElementById("send-hint").hidden`, 5000), c = told();
+    ok("LO-early-online", waits > 0 && !c.errors && there, "the network back while the page still opens its files: offered, with no Try again", { waits, c, no, now: await chat() });
+  }
   // ---- the classic page
   await open(PROD); await until(BUTTON, 5000);
   await open(PROD, { ui: "classic" });

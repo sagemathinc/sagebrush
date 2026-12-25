@@ -5,6 +5,7 @@
 // at a sign-out, one left as its chat was being made on its host.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-behind-more.mjs
+import "../own-home.mjs";
 import { CODE, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
 await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell, out, run, idle, opened, show, chats, toChat, newChat, current, act, shut, exceptions }) => {
