@@ -803,6 +803,13 @@ class MPolynomialRing_(_ParentMethods):
         return MPolynomial(self, {(0,) * self._n: c})
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: QQ['a,b'][['y']]
+            Power Series Ring in y over Multivariate Polynomial Ring in a, b over Rational Field
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -5555,6 +5562,13 @@ class _FractionField:
         return hash(("Frac", self._R))
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['a,b'])[['y']]
+            Power Series Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
