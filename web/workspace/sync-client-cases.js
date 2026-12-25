@@ -4655,6 +4655,7 @@ async function s5Section() {
   const w = await fresh();
   const shapes = [
     [{ available: false, reason: "not_allowlisted", state: "off" }, (el) => el.textContent === "", "not_allowlisted: hidden"],
+    [{ available: false, reason: "not_on_this_site", state: "off", message: "Files stay in this browser." }, (el) => /Files stay in this browser\./.test(text(el)) && buttons(el).length === 0, "not_on_this_site: the server's sentence, and nothing to turn on"],
     [{ available: false, reason: "plan_has_no_sync", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /Your plan doesn't include sync/.test(text(el)) && !/plan_has_no_sync/.test(text(el)), "plan_has_no_sync: disabled, in plain words (never the code)"],
     [{ available: false, reason: "cocalc_unreachable", state: "off", message: "The plan service says no" }, (el) => /The plan service says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
     [{ available: false, reason: "plan_unavailable", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /plan can't be checked right now/.test(text(el)) && !/plan_unavailable|CoCalc/.test(text(el)), "plan_unavailable: disabled, in plain words (never the code, never CoCalc)"],
@@ -4681,7 +4682,7 @@ async function s5Section() {
 async function s5Reasons() {
   // (the server's reason codes in plain words, one table for the foot and the panel; the code only in the foot's tooltip;
   // the server's own sentence first; a browser that synced before told why sync stopped, and as whom)
-  const codes = ["not_allowlisted", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
+  const codes = ["not_allowlisted", "not_on_this_site", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
   const lines = codes.map((c) => W.sidebarLine({ state: "off", reason: c }));
   check(codes.every((c) => W.REASON_WORDS[c] && W.reasonWords(c).code === c) && lines.every((l, i) => l === "Sync off: " + W.REASON_WORDS[codes[i]] && !l.includes("_")), "reasons: every server code has words, and the foot never shows a code: " + J(lines));
   const unknown = W.reasonWords("email_not_listed"), phrase = W.reasonWords("sign in first");
@@ -4713,6 +4714,59 @@ async function s5Reasons() {
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
+  //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
+  //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
+  const NOT_HERE = { available: false, reason: "not_on_this_site", state: "off" }, ended = () => new Response("{}", { status: 401 });
+  for (const [what, status, off, me = () => Response.json({ account_id: "acct-reasons" })] of [
+    ["the site syncs nobody's files", NOT_HERE, true],
+    ["the site syncs nobody's files, the session having ended", NOT_HERE, true, ended],
+    ["the site syncs nobody's files, somebody else being signed in", NOT_HERE, true, () => Response.json({ account_id: "acct-other" })],
+    ["the session ended, and the status says so", 401, false, ended],
+    ["the session ended, and the status can't be read", null, false, ended],
+    ["the session ended, and the site does sync", { available: true, state: "off" }, false, ended],
+    ["the plan can't be checked", { available: false, reason: "plan_unavailable", state: "off" }, false],
+    ["the account isn't on the list", { available: false, reason: "not_allowlisted", state: "off" }, false],
+    ["the status can't be read", null, false],
+  ]) {
+    const u = await fresh(), hash = await hashOf("acct-reasons");
+    await u.create("/kept.csv", { content: new Uint8Array(70_000).fill(65) });
+    await W.switchToIf(u, `${hash}:1:${u.device}`);
+    // (deleted for good while sync was on: kept for its upload)
+    await u.create("/gone.bin", { content: new Uint8Array(70_000).fill(66) });
+    await u.remove("/gone.bin");
+    await u.emptyTrash();
+    const pins = () => new Promise((ok, no) => { const r = u.ws.transaction("pins").objectStore("pins").count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), pinned = await pins();
+    // (every record of the workspace that holds the deleted file's bytes, wherever it is kept)
+    const bytes = async () => {
+      const has = (v) => v instanceof Uint8Array ? v.length === 70_000 && v[0] === 66 : v instanceof ArrayBuffer ? has(new Uint8Array(v)) : !!v && typeof v === "object" && Object.values(v).some(has);
+      let n = 0;
+      for (const s of u.ws.objectStoreNames) n += (await all(u.ws, s)).filter(has).length;
+      return n;
+    }, held = await bytes();
+    let asked = 0;
+    const o = W.SyncOwner.of(u, { origin: location.origin, clock: fakeClock(), fetch: async (url) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path === "/api/share/me") return me();
+      if (path !== "/api/sync/v1/status") return new Response("{}", { status: 403 });
+      asked++;
+      return status === 401 ? ended() : status ? Response.json(status) : new Response("busy", { status: 503 });
+    } });
+    const was = await W.readLife(u);
+    o.start();
+    await until(async () => asked > 0 && !o.reconciling, 5000);
+    // (asked beside the start's reconcile: turned off by an answer of its own, or left on)
+    if (off) await until(async () => (await W.readLife(u)).off, 5000);
+    await sleep(50);
+    while (o.reconciling) await o.reconciling;
+    const now = await W.readLife(u), v = o.view().s;
+    check(was.off === false && now.off === off && (now.epoch > was.epoch) === off && o.client === null, `reasons: sync was on here, and ${what}: ${off ? "turned off here" : "it stays on"}: ` + J({ was, now, asked, v }));
+    if (off) check(v.used === true && W.sidebarLine(v) === "Sync off: " + W.REASON_WORDS.not_on_this_site && !o.retry, "reasons: …the foot says why, and nothing is tried again: " + J(W.sidebarLine(v)));
+    if (off) check(pinned > 0 && held > 0 && await until(async () => (await pins()) === 0 && (await bytes()) === 0, 5000), "reasons: …a file deleted for good is no longer kept for its upload, nor its bytes: " + J([pinned, await pins(), held, await bytes()]));
+    else check((await pins()) === pinned && pinned > 0 && held > 0 && (await bytes()) === held, "reasons: …and what waits for its upload is kept: " + J([pinned, await pins(), held, await bytes()]));
+    check((await u.read("/kept.csv")).content.length === 70_000, "reasons: …this browser's files stay");
+    o.destroy();
+  }
 }
 
 async function s5Delete() {
@@ -8699,6 +8753,76 @@ async function rebuildLatePage() {
     if (c) await stop(c);
   }
 }
+async function rebuildOldDriver() {
+  // (the rebuild's driver of a connection that ended, held before a page of the view, comes after the next connection's has
+  // gone on to the phase after it, in a workspace of more than a page: it leaves the pass as it is)
+  const tag = "a rebuild and an ended connection's driver", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, passAt = `sync:${ns}:pass`;
+  const dirs = Array.from({ length: W.REBUILD.page + 30 }, (_, i) => `/d${String(i).padStart(3, "0")}`), n = { view: 0, retire: 0 };
+  let c = null, open = null, held = false, after = null, stored = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    for (const d of dirs) await a.mkdir(d);
+    check(await until(() => settled(a, ca), 60_000), `${tag}: (made)`);
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(async () => !!(await b.stat(dirs.at(-1))) && (await settled(b, cb)), 60_000), `${tag}: (on both devices)`);
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => {
+      if (phase === "view-page" && !n.view++) { held = true; await gate; return; }
+      if (phase !== "retire" || n.retire++) return;
+      const was = await metaGet(b.ws, passAt);
+      open();
+      await sleep(1000);
+      after = await metaGet(b.ws, passAt);
+      // (what a build before this one could leave there: retire goes on from its start, where it went round forever)
+      stored = { ...was, at: { key: "0" } };
+      if (J(after) === J(was)) await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(stored, passAt));
+      else await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(was, passAt));
+      after = J(after) === J(was) ? "same" : J([was, after]);
+    };
+    c = viewClient(b);
+    check(await until(() => held, 20_000), `${tag}: (held in the view)`);
+    c.conn.end("closed");
+    check(await until(async () => !!after && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 30_000), `${tag}: done: ` + J([n, c.status, c.debug()]));
+    check(after === "same", `${tag}: the pass is as the next connection's left it: ` + after);
+    check(n.view > 2, `${tag}: (a view of more than a page: ${n.view})`);
+    check((await Promise.all(dirs.map((d) => b.stat(d)))).every(Boolean), `${tag}: every folder is still here`);
+    const gen = W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)), clean = (await metaGet(b.ws, `sync:${ns}:clean`)) ?? [];
+    check(!clean.includes("i:" + gen), `${tag}: the index in use isn't on the list to clean: ` + J(clean));
+    await a.rename(dirs[0], "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat(dirs[0])), `${tag}: a rename on the other device is made here`);
+    // each step by hand, for a phase that is over or another pass: nothing written, nothing done
+    await stop(c);
+    for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
+      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
+      const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
+      check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
+    }
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    await put({ phase: "announce" });
+    const acked = await W.rebuiltAcked(b, ns, 7, 0);
+    check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
+    await put({ phase: "log" });
+    // (as the connection of now, its driver said to be running, so that none starts)
+    const old = { ns, logMode: 7, rebuildRunning: true }, was = c.conn;
+    c.conn = old;
+    try { await c.logPage(old, [], false); } finally { c.conn = was; }
+    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old.logMode]));
+    await put({ phase: "capture", at: { key: "0" } });
+    let steps = 0;
+    while (steps < 20 && !(await W.captureStep(b, ns, 8))) steps++;
+    check(steps < 20 && (await metaGet(b.ws, passAt)).phase === "done", `${tag}: a capture without a step goes on from its start: ` + steps);
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(passAt); tx.objectStore("meta").delete(key); });
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function syncedWhenRead() {
   const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
   let c = null, said = [];
@@ -8947,6 +9071,7 @@ const CASES = {
   rebuildWhilePulling,
   rebuildBehindLive,
   rebuildLatePage,
+  rebuildOldDriver,
   syncedWhenRead,
   syncedAfterRebuild,
   oldSender,

@@ -30,6 +30,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { keptPort, portFile, portHelp, portTaken, portWhy } from "../link/port.ts";
 import { originOf, runOptions, siteNotAllowed } from "../options.ts";
+import { OWN_FOLDER } from "../agents/folder.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { DELEGATED_ENV } from "../share.ts";
 import { SERVICE_ENV } from "./admin.ts";
@@ -654,6 +655,8 @@ export function leftText(dir: string, home = homedir()): string {
     if (!others.length) rm.push(priv);
   }
   if (existsSync(open)) out.push(`- ${open}: files open models worked on. Look through it: they may be yours to keep`);
+  const held = join(home, OWN_FOLDER);
+  if (existsSync(held)) out.push(`- ${held}: files agents made in chats where you limited what they may do. Look through it: they may be yours to keep`);
   if (out.length === 1) return "No files of the host's are left.";
   return [...out, ...(rm.length ? [`To delete the host's own for good:${lines(`rm -rf ${rm.map(shellWord).join(" ")}`)}`] : [])].join("\n");
 }
@@ -725,8 +728,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const waitsFor = (s: HostStatus) => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
 const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
-const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
-const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
+export const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
+export const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
 
 /** How long `pair` waits for a host that's just being started. */
 const PAIR_WAIT_MS = 60_000;

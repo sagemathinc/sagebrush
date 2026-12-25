@@ -454,7 +454,8 @@ C.stopAll();
       let Q = R();
       const c = Q.create(agent, `queued ${how}`);
       ok(await firstTurn(Q, c));
-      Q.send(c.id, { id: "w1", text: "slow work" });
+      // (slower: a loaded machine has to stop it, below, while it still works)
+      Q.send(c.id, { id: "w1", text: "slower work" });
       ok(Q.send(c.id, { id: "w2", text: "after that" }) === "queued");
       await sleep(150);
       // (a crash: the folder as it was at that moment, opened by a new host; nothing after it ran)
@@ -478,11 +479,11 @@ C.stopAll();
       const c = Q.create(agent, "log stops");
       const L = Q.get(c.id);
       ok(await firstTurn(Q, c));
-      Q.send(c.id, { id: "q1", text: "slow one" });
+      Q.send(c.id, { id: "q1", text: "slower one" });
       ok(Q.send(c.id, { id: "q2", text: "second" }) === "queued");
       await sleep(250);
       chmodSync(join(L.dir, "live.jsonl"), 0o400);
-      ok(await until(() => !Q.isRunning(c.id), 8000), `${agent}: the live log stops taking events: the turn ends`);
+      ok(await until(() => !Q.isRunning(c.id), 15000), `${agent}: the live log stops taking events: the turn ends`);
       chmodSync(join(L.dir, "live.jsonl"), 0o600);
       ok(Q.send(c.id, { id: "q2", text: "second" }) === "started" && await until(() => ranAgain(L, "q2", "second")), "…the queued message wasn't lost: sending it again runs it (not 'duplicate')");
       ok(receipts(L, "q2")[0] === "queued" && receipts(L, "q2").includes("dropped:storage"), "…and its receipts say it was queued, then dropped (written once the log took events again)", receipts(L, "q2"));

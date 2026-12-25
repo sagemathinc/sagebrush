@@ -107,7 +107,8 @@ except MemoryError as e:
   ["signed modular parents", `
 p, m = Zmod(3), Zmod(-3)
 print(p is m, (p(1)+m(2)).parent() is p, (m(2)+p(1)).parent() is m)
-`, "False True True"],
+print((m(2)*Zmod(9)(4)).parent() is m, (Zmod(9)(4)-m(2)).parent() is m)
+`, "False True True\nTrue True"],
   // (written before values of quadratic characters had their own field)
   ["an older pickle of characters and groups", `
 import base64, pickle

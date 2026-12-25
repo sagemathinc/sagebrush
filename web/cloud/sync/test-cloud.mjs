@@ -7,6 +7,7 @@
 //
 //   node web/cloud/sync/test-cloud.mjs
 import { createHash, createHmac } from "node:crypto";
+import { request } from "node:http";
 import { startCloud } from "./test-harness.mjs";
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
@@ -218,13 +219,22 @@ try {
   const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
   ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
   // (a body longer or shorter than its declared length can't be sent by this client at all; the Worker's own count is
-  // FixedLengthStream's.  The bound itself, with real bodies: 64 MiB is taken, one byte more is 413)
+  // FixedLengthStream's.  The bound itself: 64 MiB is taken, with a real body)
   {
-    const at = Buffer.alloc(64 << 20, 0x41), over = Buffer.alloc((64 << 20) + 1, 0x41);
+    const at = Buffer.alloc(64 << 20, 0x41);
     const own = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).json()).push_id; // (its own: the commit below names all of its push)
     ok((await put(A1, at, undefined, own)).status === 200, "a PUT of exactly 64 MiB: 200");
-    const r413 = await put(A1, over);
-    ok(r413.status === 413, "a PUT of 64 MiB and one byte: 413: " + r413.status);
+    // (one byte more is refused by its declared length, before any of its body: only the headers are sent.  With the body,
+    //  the Worker closed the connection while it was still being written, and the answer could be lost: ECONNRESET)
+    const r413 = await new Promise((done) => {
+      const q = request(`${h.url}/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${"a".repeat(64)}`, {
+        method: "PUT", agent: false, headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1, "content-length": String((64 << 20) + 1) } });
+      const end = (what) => (clearTimeout(timer), q.destroy(), done(what));
+      const timer = setTimeout(() => end("no answer in 20 s"), 20_000);
+      q.on("response", (r) => (r.resume(), end(r.statusCode))).on("error", (e) => end(e.message));
+      q.flushHeaders();
+    });
+    ok(r413 === 413, "a PUT of 64 MiB and one byte: 413: " + r413);
   }
   const chunked = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
     method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1 }, body: new ReadableStream({ start(c) { c.enqueue(pack); c.close(); } }), duplex: "half" });
@@ -432,24 +442,40 @@ try {
   // ---- the account's own volume (My files): none at first; claimed once, by the first claim, which stays; only a
   // volume of the account's own; each account its own; the token required, as on every route
   {
+    // (each claim says which account it is for, as the page does)
+    const hash = (id) => sha("sagebrush-account\n" + id), forA = { "x-sagebrush-account": hash(A) }, forB = { "x-sagebrush-account": hash(B) };
     const mk = async (c) => (await (await c("POST", "volumes", { json: { sealed_meta: "own", config: b64("own config"), key_commitment: "kc" } })).json()).vid;
     const own = async (c) => { const r = await c("GET", "own"); return { status: r.status, ...(await r.json()) }; };
-    ok(JSON.stringify(await own(A1)) === JSON.stringify({ status: 200, vid: null }), "own: none at first (200, vid null)");
+    ok(JSON.stringify(await own(A1)) === JSON.stringify({ status: 200, vid: null, account: hash(A) }), "own: none at first (200, vid null), and whose it is");
     ok((await call(cA1, null, "GET", "own")).status === 401 && (await call(cA1, null, "POST", "own", { json: { vid: "a".repeat(26) } })).status === 401, "own: the token required (401 without)");
     const [v1, v2, vB] = [await mk(A1), await mk(A2), await mk(Bc)];
+    // (a page left open for one account while the session is another's: refused on every route, and nothing is made or
+    //  claimed; a claim that doesn't say its account is refused too)
+    const stale = [
+      await Bc("GET", "own", { headers: forA }),
+      await Bc("POST", "own", { headers: forA, json: { vid: vB } }),
+      await Bc("POST", "volumes", { headers: forA, json: { sealed_meta: "own", config: b64("own config"), key_commitment: "kc" } }),
+      await Bc("GET", `volumes/${vB}/head`, { headers: forA }),
+      await Bc("POST", `volumes/${vB}/pushes`, { headers: forA, json: { base_generation: 0 } }),
+    ];
+    const said = await Promise.all(stale.map(async (r) => [r.status, (await r.json()).error?.code]));
+    ok(said.every(([st, code]) => st === 403 && code === "account"), "own: a request for another account than the session's: refused on every route (403): " + JSON.stringify(said));
+    const unsaid = await Bc("POST", "own", { json: { vid: vB } });
+    ok(unsaid.status === 400 && (await own(Bc)).vid === null, "own: a claim that doesn't say its account: 400, nothing claimed");
+    ok((await Bc("GET", `volumes/${vB}/head`, { headers: forB })).status === 200, "own: a request for the session's own account: served");
     // (two of the account's sessions claim at once: one wins, both are told the winner)
-    const [r1, r2] = await Promise.all([A1("POST", "own", { json: { vid: v1 } }), A2("POST", "own", { json: { vid: v2 } })]);
+    const [r1, r2] = await Promise.all([A1("POST", "own", { headers: forA, json: { vid: v1 } }), A2("POST", "own", { headers: forA, json: { vid: v2 } })]);
     const [j1, j2] = [await r1.json(), await r2.json()];
     ok(r1.status === 200 && r2.status === 200 && j1.vid === j2.vid && [v1, v2].includes(j1.vid), "own: two sessions claiming at once agree on one, the first claim's: " + JSON.stringify({ j1, j2 }));
     const won = j1.vid;
     ok((await own(A2)).vid === won && (await own(A1)).vid === won, "own: then read as that volume from every session of the account");
-    const again = await A1("POST", "own", { json: { vid: won === v1 ? v2 : v1 } });
+    const again = await A1("POST", "own", { headers: forA, json: { vid: won === v1 ? v2 : v1 } });
     ok(again.status === 200 && (await again.json()).vid === won, "own: a later claim of another volume leaves it as it was");
-    ok((await A1("POST", "own", { json: { vid: vB } })).status === 403 && (await own(A1)).vid === won, "own: another account's volume can't be claimed (403), and nothing changes");
-    ok((await A1("POST", "own", { json: { vid: "z".repeat(26) } })).status === 404, "own: a volume that doesn't exist can't be claimed (404)");
-    ok((await A1("POST", "own", { json: { vid: "not a vid" } })).status === 400, "own: not a volume id: 400");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: vB } })).status === 403 && (await own(A1)).vid === won, "own: another account's volume can't be claimed (403), and nothing changes");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: "z".repeat(26) } })).status === 404, "own: a volume that doesn't exist can't be claimed (404)");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: "not a vid" } })).status === 400, "own: not a volume id: 400");
     ok((await own(Bc)).vid === null, "own: another account has its own (none yet), never this one's");
-    const rb = await Bc("POST", "own", { json: { vid: vB } });
+    const rb = await Bc("POST", "own", { headers: forB, json: { vid: vB } });
     ok(rb.status === 200 && (await rb.json()).vid === vB && (await own(A1)).vid === won, "own: that account claims its own; this one's unchanged");
     ok((await A1("DELETE", "own")).status === 405, "own: no route moves or drops it (DELETE 405)");
     const cross = await call(cA1, tA1, "GET", "own", { headers: { origin: "https://elsewhere.example" } });

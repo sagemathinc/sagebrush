@@ -1182,6 +1182,20 @@ test("REMOTE_ACCOUNTS: the DEV config's list, dev-output.expected.json's and the
   assert.ok(ids.length >= 1 && new Set(ids).size === ids.length && ids.every((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)), bound[0]);
 });
 
+test("HOST_RELAY_ACCOUNTS: the DEV config's list, dev-output.expected.json's and the fixture's are the same, and exactly REMOTE_ACCOUNTS'", () => {
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
+  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  const bound = [...cfg.matchAll(/HOST_RELAY_ACCOUNTS: bindings\.text\("([^"]*)"\)/g)].filter((m) => m.index > envDev && m.index < envEnd).map((m) => m[1]);
+  assert.equal(bound.length, 1);
+  const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
+  for (const env of [expected.worker.env, fixture.env]) {
+    assert.deepEqual(env.HOST_RELAY_ACCOUNTS, { type: "text", value: bound[0] });
+    assert.deepEqual(env.HOST_RELAY_ACCOUNTS, env.REMOTE_ACCOUNTS);
+  }
+});
+
 test("RELAY_EMAIL_DOMAIN: the DEV config's domain, dev-output.expected.json's and the fixture's are the same, exactly sagemath.com, DEV only", () => {
   const root = fileURLToPath(new URL("../../..", import.meta.url));
   const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
