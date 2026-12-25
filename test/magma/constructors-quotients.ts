@@ -45,7 +45,7 @@ test("the quotient maps kill relations and preserve products and sums", () => {
     "P<x> := PolynomialRing(Rationals()); K,b := quo<P|x^2-2>; print b(x^3) eq 2*K.1, b(x^2) eq 2;",
     "A := AbelianGroup([4,6]); H,j := sub<A|2*A.1>; B,g := quo<A|H>;",
     "print #H, #B, g(j(H.1)) eq B!0, Order(g(A.2));",
-    "print H.1 in A, 2*A.1 in H, A.1 in H, j(H!(2*A.1)) eq 2*A.1, g(H.1) eq 0;",
+    "print H.1 in A, 2*A.1 in H, A.1 in H, j(H!(2*A.1)) eq 2*A.1, g(H.1) eq B!0;",
     "C,k := quo<A|A.1+A.2>; print #C, k(A.1+A.2) eq C!0;",
     "V := VectorSpace(GF(5),3); u := V.2+2*V.3; W,i := sub<V|u,2*u>; Q,h := quo<V|W>;",
     "print Dimension(W), i(W.1) eq u, h(u) eq Zero(Q), h(V.1+V.3) eq h(V.1)+h(V.3);",
@@ -55,7 +55,7 @@ test("the quotient maps kill relations and preserve products and sums", () => {
 
 test("generator images, field embeddings and nonsymmetric element coordinates", () => {
   assert.equal(session([
-    "S := Sym(3); p := hom<S->S|(1,3,2),(1,2)>; print p(S.1*S.2) eq p(S.1)*p(S.2), elt<S|2,3,1> eq S.1;",
+    "S := Sym(3); p := hom<S->S|S!(1,3,2),S!(1,2)>; print p(S.1*S.2) eq p(S.1)*p(S.2), elt<S|2,3,1> eq S.1;",
     "P<x> := PolynomialRing(Rationals()); psi := hom<P->P|[x+1]>; psi(x^2-1);",
     "A := AbelianGroup([6,4]); d := hom<A->A|[2*A.1,3*A.2]>; print Order(A.1), d(A.1+A.2) eq 2*A.1+3*A.2;",
     "V := VectorSpace(GF(5),3); L := hom<V->V|[V.2,V.1,V.3]>; L(elt<V|2,1,4>);",
@@ -79,14 +79,15 @@ test("unmodelled quotients and images are refused in words", () => {
 const abelian = "A := AbelianGroup([8]); H,j := sub<A|2*A.1>; T,k := sub<H|2*H.1>;";
 const quotient = "P<x> := PolynomialRing(Rationals()); K<a> := quo<P|x^2-2>;";
 
-test("IsZero rejects GrpAbElt while equality with zero remains defined", () => {
+test("IsZero and equality with 0 reject GrpAbElt (Magma 2.18-5)", () => {
   assert.equal(session([
     abelian,
     "print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);",
     "Type(A.1) eq GrpAbElt;",
     "print Zero(A) eq 0, A.1 eq 0;",
   ]), "\n>> print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);\n               ^\n" +
-    "Runtime error in 'IsZero': Bad argument types\nArgument types given: GrpAbElt\n\ntrue\ntrue false\n");
+    "Runtime error in 'IsZero': Bad argument types\nArgument types given: GrpAbElt\n\ntrue\n" +
+    "\n>> print Zero(A) eq 0, A.1 eq 0;\n                 ^\nRuntime error in 'eq': Bad argument types\nArgument types given: GrpAbElt, RngIntElt\n\n");
 });
 
 test("abelian membership and equality follow inclusions through a common ambient group", () => {
@@ -333,4 +334,134 @@ Mapping from: GrpPerm: $, Degree 4 to Integer Ring given by a rule [no inverse]
 Mapping from: GrpPerm: $, Degree 4, Order 1 to Integer Ring given by a rule [no 
 inverse]
 `);
+});
+
+test("abelian groups print their invariants, and subgroups their generators in the supergroup (Magma 2.18-5)", () => {
+  assert.equal(session([
+    "A := AbelianGroup([6,4]); A; AbelianGroup([2,3]);",
+    "H := sub<A | 2*A.1>; H; sub<A | A.2, A.1>; quo<A | A.1>;",
+    "h := hom<A -> A | [2*A.1, 3*A.2]>; h;",
+  ]), `Abelian Group isomorphic to Z/2 + Z/12
+Defined on 2 generators
+Relations:
+    6*A.1 = 0
+    4*A.2 = 0
+Abelian Group isomorphic to Z/6
+Defined on 2 generators
+Relations:
+    2*$.1 = 0
+    3*$.2 = 0
+Abelian Group isomorphic to Z/3
+Defined on 1 generator in supergroup A:
+    H.1 = 2*A.1
+Relations:
+    3*H.1 = 0
+Abelian Group isomorphic to Z/2 + Z/12
+Defined on 2 generators
+Relations:
+    6*A.1 = 0
+    4*A.2 = 0
+Mapping from: GrpAb: A to GrpAb: A
+Abelian Group isomorphic to Z/4
+Defined on 1 generator
+Relations:
+    4*$.1 = 0
+Mapping from: GrpAb: A to Abelian Group isomorphic to Z/4
+Defined on 1 generator
+Relations:
+    4*$.1 = 0
+Mapping from: GrpAb: A to GrpAb: A
+`);
+});
+
+test("abelian groups made apart have no covering module, and integers go into cyclic ones only (Magma 2.18-5)", () => {
+  assert.equal(session([
+    "A := AbelianGroup([8]); B := AbelianGroup([8]);",
+    "A eq B;", "A.1 ne B.1;", "A.1 in [B.1];", "A in {B}, #{A,B}; A!9; A!-3; 9 in {A.1};",
+    "C := AbelianGroup([6,4]); 0 in {C.1};", "1 in [C.1];", "H := sub<A | 2*A.1>; H!A.1;", "H!B.1;", "[H|A.1];", "B.1 in A;",
+  ]), "\n>> A eq B;\n     ^\nRuntime error in 'eq': Could not find a covering module\n\n" +
+    "\n>> A.1 ne B.1;\n       ^\nRuntime error in 'ne': Arguments are not compatible\nArgument types given: GrpAbElt, GrpAbElt\n\n" +
+    "\n>> A.1 in [B.1];\n       ^\nRuntime error in 'in': No valid universe containing all elements\n\n" +
+    "false 2\nA.1\n5*A.1\ntrue\nfalse\n" +
+    "\n>> 1 in [C.1];\n     ^\nRuntime error in 'in': No valid universe containing all elements\n\n" +
+    "\n>> H := sub<A | 2*A.1>; H!A.1;\n                         ^\nRuntime error in '!': Result is not in the given structure\n\n" +
+    "\n>> H!B.1;\n    ^\nRuntime error in '!': Could not find a covering module\n\n" +
+    "\n>> [H|A.1];\n   ^\nRuntime error in [ ... ]: Coerce failed for sequence element\n\n" +
+    "\n>> B.1 in A;\n       ^\nRuntime error in 'in': Could not find a covering group\n\n");
+});
+
+test("ideals of the integers and of Q[t] print as Magma's (Magma 2.18-5)", () => {
+  assert.equal(session([
+    "Z := Integers(); ideal<Z | 4, 6>; I, f := ideal<Z | 6>; f; f(12); Type(I); ideal<Z | I, 4>; ideal<Z | 1>; ideal<Z | >;",
+    "Q<t> := PolynomialRing(Rationals()); J := ideal<Q | 3*t^2-3, t-1>; J; Type(J); ideal<Q | 5>; ideal<Q | [t, t^2]>;",
+    "R := quo<Z | 6>; quo<Z | 6>; quo<Q | t^2-2>; F := GF(16); sub<F | 2>;",
+    "ideal<Z | 6 : Foo := 1>;",
+  ]), `Ideal of Integer Ring generated by 2
+Mapping from: Ideal of Integer Ring generated by 2 to RngInt: Z
+Mapping from: RngInt: I to RngInt: Z
+12
+RngInt
+Ideal of Integer Ring generated by 2
+Mapping from: Ideal of Integer Ring generated by 2 to RngInt: Z
+Integer Ring
+Mapping from: RngInt: Z to RngInt: Z
+Ideal of Integer Ring generated by 0
+Mapping from: Ideal of Integer Ring generated by 0 to RngInt: Z
+Ideal of Univariate Polynomial Ring in t over Rational Field generated by t - 1
+RngUPol
+Univariate Polynomial Ring in t over Rational Field
+Ideal of Univariate Polynomial Ring in t over Rational Field generated by t
+Residue class ring of integers modulo 6
+Mapping from: RngInt: Z to IntegerRing(6)
+Univariate Quotient Polynomial Algebra in $.1 over Rational Field
+with modulus $.1^2 - 2
+Mapping from: RngUPol: Q to Univariate Quotient Polynomial Algebra in $.1 over 
+Rational Field
+with modulus $.1^2 - 2
+Finite field of size 2^2
+Mapping from: GF(2^2) to FldFin: F
+
+>> ideal<Z | 6 : Foo := 1>;
+        ^
+Runtime error: No parameters are possible
+
+`);
+});
+
+test("homs of permutation groups print their images (Magma 2.18-5)", () => {
+  assert.equal(session([
+    "S := Sym(3); H := Sym(4); h := hom<S -> H | H!(1,2,3), H!(1,2)>; h;",
+    "K := sub<H | (1,2,3)>; g := hom<K -> H | K.1^2>; g; e := hom<S -> S | S.1, S.2>; e;",
+    "x := hom<S -> H | (1,2,3), (1,2)>;",
+  ]), `Homomorphism of GrpPerm: S, Degree 3, Order 2 * 3 into GrpPerm: H, Degree 4, 
+Order 2^3 * 3 induced by
+    (1, 2, 3) |--> (1, 2, 3)
+    (1, 2) |--> (1, 2)
+Homomorphism of GrpPerm: K, Degree 4 into GrpPerm: H, Degree 4, Order 2^3 * 3 
+induced by
+    (1, 2, 3) |--> (1, 3, 2)
+Endomorphism of GrpPerm: S, Degree 3, Order 2 * 3 induced by
+    (1, 2, 3) |--> (1, 2, 3)
+    (1, 2) |--> (1, 2)
+
+>> x := hom<S -> H | (1,2,3), (1,2)>;
+                     ^
+Runtime error in elt< ... >: No permutation group context in which to create 
+cycle
+
+`);
+});
+
+// Magma 2.18-5 lets this quotient act on 3 points, ours acts on 6: what shows the points is refused.
+test("a permutation group's quotient keeps orders, products and its map, and refuses to show its points", () => {
+  assert.equal(session([
+    "G := Sym(4); Q, f := quo<G | (1,2)(3,4), (1,3)(2,4)>; f;",
+    "print #Q, Ngens(Q), Order(f(G.1)), f(G.1*G.2) eq f(G.1)*f(G.2), IsAbelian(Q), IsSolvable(Q), #DerivedSubgroup(Q), #sub<Q | Q.1>;",
+  ]), "Mapping from: GrpPerm: G to GrpPerm: Q\n6 2 2 true false true 3 2\n");
+  const shows = ["Q;", "Degree(Q);", "Q.1;", "[f(G.1)];", "Eltseq(Q.1);", "1^Q.1;", "Orbits(Q);", "Orbit(Q,1);", "IsTransitive(Q);", "Stabilizer(Q,1);",
+    "Q eq Sym(6);", "Q.1 eq Sym(6).1;", "Q.1*Sym(6).1;", "Q!(1,2);", "sub<Q | Q.1>;", "Degree(DerivedSubgroup(Q));", "Sym(6)!Q.1;", "quo<G | G.1^2>;",
+    "sub<Q | Q.1>.1*sub<Q | Q.2>.1;", "Q.1 in Sym(6);", "Q subset Sym(6);"];
+  const out = session(["G := Sym(4); Q, f := quo<G | (1,2)(3,4), (1,3)(2,4)>;", ...shows]);
+  assert.equal(out.match(/Runtime error/g)?.length, shows.length, out);
+  assert.doesNotMatch(out, /TypeError|AttributeError|^\(|^true|^false/m);
 });

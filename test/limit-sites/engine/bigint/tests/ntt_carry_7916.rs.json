@@ -1,0 +1,7 @@
+{
+ "engine/bigint/tests/ntt_carry_7916.rs :: issue_words :: (0..n).map(|i| if (m..2 * m).contains(&i) || i >= 3 * m { if i % 3 == 0 { 1 } else { Word::MAX } } else { 0 }).collect() #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's operands: words of 1, Word::MAX and 0, the pattern that made the NTT product drop a carry (#7916); refuses nothing"
+ }
+}

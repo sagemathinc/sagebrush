@@ -26,6 +26,7 @@ mod counted;
 pub mod crt;
 pub mod nmod_poly;
 pub mod nmod_mat;
+pub mod gf2_mat;
 pub mod spelim;
 mod series_primes;
 pub mod wire_decode;

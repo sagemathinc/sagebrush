@@ -1,0 +1,11 @@
+[
+  {"id": "dict-frame", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf"], "compare": "exact-text"},
+  {"id": "read-csv", "code": ["import pandas as pd\npd.read_csv('data.csv').to_dict('list')"], "compare": "exact-text", "files": {"data.csv": "city,n\nA,3\nB,5\n"}},
+  {"id": "groupby", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf.groupby('key')['n'].sum().to_dict()"], "compare": "exact-text"},
+  {"id": "describe", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf['n'].describe().tolist()"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "filter", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf.loc[df.n > 2, 'n'].tolist()"], "compare": "exact-text"},
+  {"id": "merge", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf.merge(pd.DataFrame({'key': ['a'], 'v': [9]})).values.tolist()"], "compare": "exact-text"},
+  {"id": "nullable", "code": ["import pandas as pd\npd.Series([1, None, 3], dtype='Int64').fillna(-1).tolist()"], "compare": "exact-text"},
+  {"id": "dates", "code": ["import pandas as pd\npd.date_range('2024-02-28', periods=3).strftime('%F').tolist()"], "compare": "exact-text"},
+  {"id": "write-csv", "code": ["import pandas as pd\ndf = pd.DataFrame({'key': ['b', 'a', 'b'], 'n': [3, 2, 5]})\ndf.to_csv('out.csv', index=False)", "print(open('out.csv').read(), end='')"], "compare": "exact-text", "writes": ["out.csv"]}
+]

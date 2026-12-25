@@ -1,0 +1,27 @@
+{
+ "lib/_scipy_rv.py :: FitDataError.__init__ :: super().__init__(\"Invalid values in `data`.  Maximum likelihood \" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's domain error for maximum likelihood fitting outside the support."
+ },
+ "lib/_scipy_rv.py :: discrete_sum :: def discrete_sum(dist, term, args, lo, hi, maxcount=1000, tolerance=1e-10, chunksize=32): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
+ },
+ "lib/_scipy_rv.py :: discrete_sum :: if count > maxcount: #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
+ },
+ "lib/_scipy_rv.py :: fit.objective :: penalty = (x.size - finite.size) * math.log(np.finfo(float).max) * 100 #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
+ },
+ "lib/_scipy_rv.py :: fit.objective :: return np.sum(((target - moments) / np.maximum(np.abs(target), 1e-8))**2) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
+ }
+}

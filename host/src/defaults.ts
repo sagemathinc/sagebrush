@@ -23,7 +23,7 @@ export const DEFAULTS = {
 
   // ---- each connection to the host (transport.ts)
   /** time from a connection's channel to its hello */
-  helloMs: 10_000,
+  helloMs: 30_000,
   /** the largest message taken before hello (a hello is small) */
   helloBytes: 8192,
   /** a connection that sends nothing this long is closed (the client reconnects) */

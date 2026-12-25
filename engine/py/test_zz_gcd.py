@@ -112,15 +112,14 @@ def routes():
 
 def types_and_subclasses():
     # the engine route returns what the Python route returns: an Integer
-    # inverse for Integer operands (Integer.__pow__ wraps), an int for ints;
-    # and an int subclass's own __abs__ or __int__ is never called by the
+    # inverse, for ints too, as Sage; and an int subclass's own __abs__ or __int__ is never called by the
     # routing (the Python route's math.gcd reads the values themselves)
     a, m = S.Integer(2) ** 600 + 1, S.Integer(2) ** 601 + 1
     for f in (S.inverse_mod,):
         want, got = python_route(f, a, m), engine_route(f, a, m)
         assert type(got) is type(want) and got == want, (type(got), type(want))
     assert S.inverse_mod(a, m).nbits() == python_route(S.inverse_mod, a, m).nbits()
-    assert type(S.inverse_mod(int(a), int(m))) is int
+    assert type(S.inverse_mod(int(a), int(m))) is S.Integer
 
     class Odd(int):
         def __abs__(self):

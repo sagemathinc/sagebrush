@@ -41,6 +41,8 @@ mod dashu_impl;
 mod short;
 #[cfg(not(feature = "num-backend"))]
 pub mod hgcd;
+#[cfg(not(feature = "num-backend"))]
+pub mod newton;
 
 /// Long loops in this crate check for Ctrl-C (engine/interrupt).
 #[allow(dead_code)]

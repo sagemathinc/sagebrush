@@ -65,3 +65,23 @@ test("a value: its text on stdout marked result; a rich value's display marked r
   const none = await run("x = 3");
   assert.ok(!none.some((m) => m.result || m.exception), "no value, no error: nothing marked");
 });
+
+test("SystemExit and stream bounds never cut a Unicode character in half", async () => {
+  const run = await session();
+  const [long] = await run("raise SystemExit('a'*4095 + '🚫🚫!')");
+  const value = "a".repeat(4095) + "🚫… (2 more characters)";
+  assert.equal(long.exception.evalue, value);
+  assert.equal(long.text, "SystemExit: " + value + "\n");
+  const [notes] = await run("e=SystemExit('bad'); e.add_note('a'*4091+'🚫x'); e.add_note('later'); raise e");
+  assert.equal(notes.text, "SystemExit: bad\n" + "a".repeat(4091) + "🚫…\n");
+
+  // The capture limit is measured in UTF-16 units, even on tagged stderr.
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true, limit: { item: 14, run: 100, displays: 1 } });
+  await s.ready;
+  await s.handle({ id: 1, code: "print('a'*13+'🚫')" });
+  await s.handle({ id: 2, code: "raise SystemExit('a🚫')" });
+  assert.deepEqual(msgs.filter((m) => m.stream).map((m) => m.text), ["a".repeat(13), "SystemExit: a"]);
+  assert.deepEqual(msgs.filter((m) => m.cut).map((m) => m.cut), ["item", "item"]);
+});

@@ -15,9 +15,10 @@
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DiskPoisoned, gate, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, openDatabase } from "./disk-gate";
+import { writeAll } from "./write-all";
 import {
   PortableR2Object,
   PortableR2ObjectBody,
@@ -58,30 +59,37 @@ function onDisk<T>(op: string, mutation: boolean, f: () => T): T {
   }
 }
 
-/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it */
+/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it.  Only the read
+ * itself: handing its bytes on can fail for the reader's reasons (it left), and those are never the disk's */
 export function guardedBody(key: string, s: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   const g = gate();
   if (!g) return s;
   const r = s.getReader();
+  let left = false;
   return new ReadableStream<Uint8Array>({
     async pull(c) {
+      let x: Awaited<ReturnType<typeof r.read>>;
       try {
         if (g.poisoned) throw new DiskPoisoned(g.reason);
         g.hooks.fault?.("bucket", `read ${key}`);
-        const x = await r.read();
+        x = await r.read();
         // (again after the read: another read may have stopped the site while this one waited on the disk, and its
         // bytes are then not served)
         if (g.poisoned) throw new DiskPoisoned(g.reason);
-        if (x.done) c.close();
-        else c.enqueue(x.value);
       } catch (e) {
         // (the index names this file: failing to read it is the disk's, whatever the error)
         const err = e instanceof DiskPoisoned ? e : g.poison(`a bucket read (${key}) failed: ${(e as Error).message}`, e);
         r.cancel().catch(() => {});
         c.error(err);
+        return;
       }
+      // (the reader left while this read was on its way: the stream is closed, and takes nothing more)
+      if (left) return;
+      if (x.done) c.close();
+      else c.enqueue(x.value);
     },
     cancel(reason) {
+      left = true;
       return r.cancel(reason);
     },
   });
@@ -119,10 +127,12 @@ export class PortableDiskBucket implements PortableR2Bucket {
     this.db = openDatabase(join(dir, "index.sqlite"));
     this.db.run("PRAGMA journal_mode=WAL");
     this.db.run("PRAGMA synchronous=FULL");
+    // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
+    this.db.run("PRAGMA secure_delete=ON");
     {
       // (read back: a setting SQLite didn't take is refused, never assumed)
-      const r = this.db.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous()").get() as { journal_mode: string; synchronous: number };
-      if (r.journal_mode !== "wal" || Number(r.synchronous) !== 2) throw new Error(`${dir}/index.sqlite: pragmas not in effect: ${JSON.stringify(r)}`);
+      const r = this.db.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous(), pragma_secure_delete()").get() as { journal_mode: string; synchronous: number; secure_delete: number };
+      if (r.journal_mode !== "wal" || Number(r.synchronous) !== 2 || Number(r.secure_delete) !== 1) throw new Error(`${dir}/index.sqlite: pragmas not in effect: ${JSON.stringify(r)}`);
     }
     this.db.run("CREATE TABLE IF NOT EXISTS objects (key BLOB PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL, etag TEXT NOT NULL, uploaded INTEGER NOT NULL, http TEXT NOT NULL, custom TEXT NOT NULL)");
   }
@@ -168,7 +178,7 @@ export class PortableDiskBucket implements PortableR2Bucket {
     onDisk(`write ${key}`, true, () => {
       const fd = openSync(tmp, "w");
       try {
-        writeSync(fd, bytes);
+        writeAll(fd, bytes);
         fsyncSync(fd);
       } finally {
         closeSync(fd);
@@ -255,17 +265,28 @@ export class PortableDiskBucket implements PortableR2Bucket {
     return { objects, truncated, ...(truncated && last !== undefined ? { cursor: last } : {}), delimitedPrefixes: [...delimited] };
   }
 
-  /** Remove data files no row names (left by a crash between a data file and its row); returns how many. */
+  /** The index's log emptied (disk-gate.ts emptyLog); false: not now */
+  emptyLog(): boolean {
+    return emptyLog(this.db);
+  }
+
+  /** Remove data files no row names (left by a crash between a data file and its row, or between a deleted row and its
+   * file), durably; returns how many.  A put's file and row are made in one go, so none under way is taken for one.
+   * Only files named as this bucket names them: anything else there (a disk's lost+found, a copy made by hand) isn't
+   * its own, and is left. */
   sweep(): number {
     const live = new Set((this.db.query("SELECT id FROM objects").all() as { id: string }[]).map((r) => r.id));
     let n = 0;
-    for (const f of onDisk("sweep-readdir", false, () => readdirSync(this.data))) {
+    for (const e of onDisk("sweep-readdir", false, () => readdirSync(this.data, { withFileTypes: true }))) {
+      const f = e.name;
+      if (!e.isFile() || !/^[0-9a-f]{32}(\.tmp)?$/.test(f)) continue;
       const id = f.replace(/\.tmp$/, "");
       if (!live.has(id) || f.endsWith(".tmp")) {
         onDisk(`sweep-rm ${f}`, true, () => rmSync(join(this.data, f), { force: true }));
         n++;
       }
     }
+    onDisk("sweep-sync", true, () => fsyncDir(this.data));
     return n;
   }
 

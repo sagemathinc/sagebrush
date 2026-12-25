@@ -76,3 +76,16 @@ export function cleanup() {
 process.on("exit", cleanup);
 process.on("SIGINT", () => { cleanup(); process.exit(130); });
 process.on("SIGTERM", () => { cleanup(); process.exit(143); });
+
+/** What's wrong with the commands in `text` as something to copy: each is on a line of its own, indented by two spaces,
+ *  and each block of them is shell. (a link, or a log's line after a |, is indented too) [] when nothing is. */
+export function badCommands(text) {
+  const bad = [], blocks = [[]];
+  for (const l of text.split("\n")) {
+    if (/^  \S/.test(l) && !/^  (\||https?:)/.test(l)) blocks.at(-1).push(l); else if (blocks.at(-1).length) blocks.push([]);
+    // (a command named in a sentence)
+    if (!/^  \S/.test(l) && /(\/bin\/current|sagebrush-host) (pair|install|upgrade|uninstall|rollback)\b|\bloginctl enable|journalctl --|launchctl boot|ssh -L|rm -rf|docker exec|systemctl --user (enable|daemon-reload)(?! failed)/.test(l)) bad.push(l);
+  }
+  for (const b of blocks.filter((x) => x.length)) if (Bun.spawnSync(["sh", "-n", "-c", b.join("\n")]).exitCode !== 0 || b.some((l) => /\s{2,}\(|\s#\s/.test(l.trim()))) bad.push(b.join("\n"));
+  return bad;
+}

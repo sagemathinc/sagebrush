@@ -2,7 +2,7 @@
 sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
-from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
+from sage_all import (GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction, _Polynomial, _QQ, _Expr, _c_long, _integral_real, _math, _poly_like, _q, _real_kind, _symbolic, binomial, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x, xgcd)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -89,6 +89,61 @@ def radical(n, *args, **kwds):
         result *= p
     return result
 
+def _crt_pair(a, b, m, n):
+    # x with x = a mod m and x = b mod n, and lcm(m, n).
+    if all(isinstance(v, int) for v in (a, b, m, n)):
+        A, B = abs(int(m)), abs(int(n))
+        g = _math.gcd(A, B)
+        if g == 0:
+            raise ZeroDivisionError("Integer division by zero")
+        delta = int(b) - int(a)
+        if delta % g:
+            raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
+        if A == 0 or B == 0:
+            raise ZeroDivisionError("Integer modulo by zero")
+        L = A // g * B
+        s = int(xgcd(A, B)[1])
+        return Integer((int(a) + A * (delta // g * s % (B // g))) % L), Integer(L)
+    from _sage_ff import Polynomial_ff
+    finite_polys = [v for v in (m, n) if isinstance(v, Polynomial_ff)]
+    if finite_polys:
+        coerce = finite_polys[0]._coerce
+        a, b, m, n = (coerce(v) for v in (a, b, m, n))
+        if any(v is None for v in (a, b, m, n)):
+            raise TypeError("crt requires compatible polynomial congruences")
+    polynomials = [v for v in (a, b, m, n) if isinstance(v, _Polynomial)]
+    if polynomials and (any(_poly_like(v) or isinstance(v, _Fraction) for v in (m, n))
+                        or any(v.parent().base_ring() is QQ for v in polynomials)):
+        R = polynomials[0].parent()
+        if any(v.variable_name() != R.variable_name() for v in polynomials):
+            raise TypeError("crt requires polynomials in the same variable")
+        if any(isinstance(v, _Fraction) for v in (a, b, m, n)) or any(
+                v.parent().base_ring() is QQ for v in polynomials):
+            R = polynomials[0]._qq_ring()
+        a, b, m, n = R(a), R(b), R(m), R(n)
+    g, s, _ = xgcd(m, n)
+    delta = b - a
+    if isinstance(delta, _Fraction):
+        delta = QQ(delta)
+    if isinstance(delta, _Polynomial) and isinstance(g, int):
+        q, r = delta // g, delta % g
+    elif isinstance(delta, Polynomial_ff):
+        q, r = delta.quo_rem(g)
+    else:
+        if not g and isinstance(g, int):
+            raise ZeroDivisionError("Integer division by zero")
+        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, (_Expr, _Fraction)) else (
+            divmod(delta, g) if _real_kind(delta) is not None else (delta // g, delta % g))
+    if r:
+        raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
+    modulus = lcm(m, n)
+    if isinstance(modulus, int) and not modulus:
+        raise ZeroDivisionError("Integer modulo by zero")
+    result = (a + q * s * m) % modulus
+    if isinstance(result, int):
+        result = Integer(result)
+    return result, modulus
+
 def CRT_list(values, moduli=None):
     """Simultaneous congruences, given residues and moduli or modular elements.
 
@@ -97,17 +152,604 @@ def CRT_list(values, moduli=None):
         sage: CRT_list([1, 3], [4, 6]), CRT_list([Mod(1, 4), Mod(3, 6)])
         (9, 9)
     """
+    from _sage_ff import IntegerMod, Mod
     if not isinstance(values, list) or (moduli is not None and not isinstance(moduli, list)):
         raise ValueError("arguments to CRT_list should be lists")
-    if moduli is not None:
-        return crt(values, moduli)
-    from _sage_ff import IntegerMod, Mod
-    if not all(isinstance(v, IntegerMod) for v in values):
-        raise TypeError("expected a list of modular integers")
-    if len(values) == 1:
-        return values[0]
-    moduli = [v.modulus() for v in values]
-    return Mod(crt([v.lift() for v in values], moduli), lcm(moduli) if moduli else 1)
+    residue_result = moduli is None
+    if residue_result:
+        if not all(isinstance(v, IntegerMod) for v in values):
+            raise TypeError("if one argument is given, it should be a list of IntegerMod")
+        if not values:
+            return Mod(0, 1)
+        if len(values) == 1:
+            return values[0]
+        pairs = [(v.lift(), v.modulus()) for v in values]
+    else:
+        if len(values) != len(moduli):
+            raise ValueError("arguments to CRT_list should be lists of the same length")
+        if not values:
+            return Integer(0)
+        if len(values) == 1:
+            return parent(moduli[0])(values[0])
+        pairs = list(zip(values, moduli))
+    # Combine adjacent pairs before moving to the next level of the tree.
+    while len(pairs) > 1:
+        merged = []
+        for i in range(0, len(pairs) - 1, 2):
+            a, m = pairs[i]
+            b, n = pairs[i + 1]
+            merged.append(_crt_pair(a, b, m, n))
+        if len(pairs) % 2:
+            merged.append(pairs[-1])
+        pairs = merged
+    a, m = pairs[0]
+    return Mod(a, m) if residue_result else a
+
+_COMPLEX = ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement")
+
+
+def _is_poly(f):
+    # A univariate polynomial over ZZ or QQ, a finite ring or a number field.
+    from _sage_ff import Polynomial_ff
+    from _sage_nfpoly import Polynomial_nf
+    return isinstance(f, (_Polynomial, Polynomial_ff, Polynomial_nf))
+
+def _no_parent(a, m):
+    raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (parent(a), parent(m)))
+
+def _check_modulus(a, m):
+    # A polynomial a takes a polynomial modulus in its own variable, or an
+    # exact number. (Reduction into another ring can give 0: a wrong value.)
+    from _sage_ff import Polynomial_ff
+    if _is_poly(m):
+        if m.variable_name() != a.variable_name():
+            _no_parent(a, m)
+    elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
+        _no_parent(a, m)
+
+def _proved_integer(x):
+    # (a symbolic number by proof only, as ZZ takes it: Integer also takes the
+    # floor of a double, and pow() had a TypeError for each of them)
+    return Integer(x._integer_() if isinstance(x, _Expr) else x)
+
+
+def _is_modulus_one(m):
+    # (Sage compares the modulus, of any type but str and bool, with 1 first)
+    if isinstance(m, _Expr):
+        return m._s == SR(1)._s
+    if type(m).__name__ == "_ContinuedFraction":
+        return len(m) == 1 and m[0] == 1
+    return type(m) is not complex and not (m is None or m is True or isinstance(m, str)) and bool(m == 1)
+
+
+def _constant_modulus(m):
+    # The integer a constant of another ring is (QQ['q'](7), CC(7), RIF(7)),
+    # as Sage reduces a residue modulo it, or m itself. (The lift, for a
+    # constant of characteristic p.)
+    from _sage_ff import FiniteFieldElement, Polynomial_ff
+    if m is None or isinstance(m, (int, _Fraction, float, str, bytes, list, tuple)):
+        return m
+    if isinstance(m, Polynomial_ff):
+        if m.degree() > 0:
+            return m
+        m = m.constant_coefficient()
+    if isinstance(m, FiniteFieldElement):
+        c = m.polynomial().list()
+        return m if len(c) > 1 else Integer(int(c[0]) if c else 0)
+    for part in (lambda: m.constant_coefficient(), lambda: m.numerator().constant_coefficient(), lambda: m[0],
+                 lambda: m.lower(), lambda: complex(m).real, lambda: complex(m.constant_coefficient()).real):
+        try:
+            c = Integer(part())
+            if c and bool(m == c):
+                return c
+        except (TypeError, ValueError, ArithmeticError, AttributeError, LookupError, NotImplementedError):
+            pass
+    return m
+
+
+def _refused_modulus(m):
+    # the moduli Sage refuses for a residue (I is not one; it is symbolic here)
+    from _sage_ff import IntegerMod
+    if isinstance(m, _Expr):
+        # (1.0*I is a number of CC in Sage)
+        return m._op()[0] not in ("rational", "complex") and not (m._op()[0] == "float" and complex(m).imag)
+    if type(m).__name__ == "_ContinuedFraction":
+        return False
+    if isinstance(m, (IntegerMod, list, tuple, set, frozenset, dict, range)) or type(m) is complex:
+        return True
+    return _real_kind(m) is not None or __import__("_sage_real")._is_algebraic(m) or type(m).__name__.endswith("Infinity")
+
+
+def _is_padic(a):
+    return type(a).__name__.startswith("pAdic")
+
+
+def _padic_power_mod(a, k, m):
+    # The digits of a^k below the valuation of m, a rational or p-adic number.
+    if k == -1 and isinstance(m, _Fraction) and m != 1:
+        return ~a
+    if isinstance(m, _Fraction):
+        a = a.parent().fraction_field()(a)
+    m = m if _is_padic(m) else a.parent()(m)
+    if m == 1:
+        return a.parent()(0)
+    if k < 0:
+        raise TypeError("power_mod: a negative exponent for %s modulo %s" % (a, m))
+    b = a % m
+    r = b.parent()(1)
+    while k:
+        if k & 1:
+            r = r * b % m
+        k >>= 1
+        if k:
+            b = b * b % m
+    return r
+
+
+def _own_pow(a):
+    # numbers whose own pow(a, k, m) answers: p-adic, algebraic and complex ones, and RDF
+    return (type(a).__name__ in _COMPLEX or _real_kind(a) == "rdf" or __import__("_sage_real")._is_algebraic(a) or _is_padic(a))
+
+
+def _inverse_mod_general(a, m):
+    # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if _own_pow(a):
+        if _is_modulus_one(m):
+            return a.parent()(1)
+        if type(a).__name__ not in _COMPLEX and not _is_padic(a) and a and m and (
+                isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"
+                or isinstance(m, _Expr) and m._op()[0] == "complex"):
+            return a.parent()(1) / a
+        if isinstance(m, int) or _is_padic(a) and _is_padic(m):
+            _no_parent(a, m)
+        return pow(a, -1, m)
+    if isinstance(a, _Expr):
+        return pow(a, -1, m)   # (as before, a TypeError)
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    residue = isinstance(a, (IntegerMod, FiniteFieldElement))
+    if residue and (type(m) in (str, bytes, float) or isinstance(m, float) and type(m).__name__ == "float64"):
+        m = int(Integer(m))
+        return inverse_mod(a, m if m != 1 else True)   # (0 modulo such a 1, as Sage)
+    if (residue or isinstance(a, Rational)) and _is_modulus_one(m):
+        return a.parent()(1)
+    if residue:
+        if isinstance(m, int):
+            # The lift is inverted. (A plain int and an Integer can be the
+            # same type here; Sage refuses the Integer.)
+            if isinstance(a, IntegerMod):
+                return inverse_mod(Integer(a.lift()), m)
+            c = a.polynomial().list()
+            if len(c) > 1:
+                raise TypeError("not in prime subfield")
+            return inverse_mod(Integer(int(c[0]) if c else 0), m)
+        if isinstance(m, _Fraction) or _is_poly(m) and m:
+            # A unit of the ring of constants is invertible modulo any ideal.
+            if not a.is_unit():
+                if not a.parent().is_field():
+                    raise NotImplementedError("inverse_mod: a nonunit of %s modulo %s" % (a.parent(), m))
+                raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
+            return ~a
+        if m is None:
+            if a == 1 and a:
+                return Integer(1)
+            raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
+        if type(m).__name__ == "_ContinuedFraction" and a in list(m):
+            # (Sage looks for a among the partial quotients, as among the elements of an ideal)
+            raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
+        if _refused_modulus(m):
+            raise TypeError("inverse_mod: unsupported modulus %s for an element of %s" % (m, a.parent()))
+        # (Sage has a unit modulo the ideal of m, in the ring of constants, for
+        # each other m: I, a matrix, an element of GF(9) or of CC)
+        return ~a
+    if isinstance(a, _Fraction) and not isinstance(m, (int, _Fraction)) and m is not None:
+        raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
+    if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
+        return a.inverse_mod(m)
+    a, m = Integer(a), _proved_integer(m)
+    if m != 0:
+        return inverse_mod(a, m)
+    if abs(a) == 1:
+        return a
+    raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
+
+def power_mod(a, k, m):
+    """a^k modulo m.
+
+    EXAMPLES::
+
+        sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
+        (1, 5)
+
+        sage: R.<x> = ZZ[]; F.<p> = GF(7)[]
+        sage: power_mod(p + 1, 2^40, p^2 + 1), power_mod(x + 1, 2^12, 7).degree(), power_mod(x + 2, 2^12, x^2 + 1).degree()
+        (4, 4096, 1)
+        sage: def refused(f):  # sagebrush only
+        ....:     try:
+        ....:         f()
+        ....:     except MemoryError as e:
+        ....:         return str(e).splitlines()[1].split(" needs")[0]
+        sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
+        ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
+        sage: def with_allowance(f, size):  # sagebrush only
+        ....:     import _capacity
+        ....:     saved = _capacity.effective_guard_bytes
+        ....:     try:
+        ....:         _capacity.effective_guard_bytes = lambda record: size
+        ....:         return f()
+        ....:     finally:
+        ....:         _capacity.effective_guard_bytes = saved
+        sage: m = x^20 + 1023*x^19 - 1023*x + 1
+        sage: power_mod(x + 2, 4, m).degree(), power_mod(x + 2, 64, m).degree()
+        (4, 19)
+        sage: with_allowance(lambda: power_mod(x + 2, 4, m).degree(), 10000)  # sagebrush only
+        4
+        sage: refused(lambda: with_allowance(lambda: power_mod(x + 2, 64, m), 10000))  # sagebrush only
+        'power_mod with exponent 64'
+        sage: refused(lambda: with_allowance(lambda: power_mod(x, 512, 2*x), 2048))  # sagebrush only
+        'power_mod with exponent 512'
+        sage: q = QQ['q'].gen()
+        sage: b = sum(q^i/p for i,p in enumerate([1009,1013,1019,1021,1031,1033,1039,1049,1051,1061,1063,1069]))
+        sage: refused(lambda: with_allowance(lambda: power_mod(b, 24, q^12 - 1), 2048))  # sagebrush only
+        'power_mod with exponent 24'
+    """
+    from _sage_ff import FiniteFieldElement, IntegerMod, Polynomial_ff
+    if isinstance(a, (str, bytes)):
+        raise TypeError("power_mod: unsupported base of type %s" % type(a).__name__)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if _is_padic(a) and (isinstance(m, (int, _Fraction)) or _is_padic(m)):
+        return _padic_power_mod(a, k, m)
+    if isinstance(a, int) and _is_padic(m):
+        return _padic_power_mod(m.parent()(a), k, m)
+    if _own_pow(a) and type(a).__name__ not in _COMPLEX and _real_kind(a) != "rdf" or _is_padic(m) and isinstance(a, _Fraction):
+        return pow(a, k, m)
+    k = _proved_integer(k)
+    if isinstance(m, IntegerMod) and isinstance(a, int):
+        a = m.parent()(a)
+    if isinstance(a, IntegerMod):
+        if isinstance(m, Polynomial_ff) and m.base_ring() is a.parent() and m.degree() > 0:
+            return a ** k
+        if k < 0 and isinstance(m, IntegerMod):
+            raise TypeError("power_mod: a negative exponent modulo a residue")
+        c = _constant_modulus(m)
+        b = a._reduce_mod(c)
+        if k >= 0 or c is not m or m == 1:
+            return b ** k
+        a = inverse_mod(b, m)
+        return a if k == -1 else power_mod(a, -k, abs(m) if isinstance(m, int) else m)
+    if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
+        m = int(_proved_integer(m))
+        if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
+            return Integer(m != 1)
+        a = (QQ(a) if isinstance(a, _Fraction) else a) % m
+        if k == 0:
+            return Integer(1)
+        if k < 0:
+            a = inverse_mod(a, m)
+            if k == -1:
+                return a
+            k = -k
+        return Integer(pow(int(a), int(k), m))
+    if isinstance(a, FiniteFieldElement) and a.parent().degree() == 1:
+        m = _constant_modulus(m)
+    if isinstance(a, int) and type(m) is float:
+        raise TypeError("power_mod: an integer modulo a float")
+    if _real_kind(a) in ("rr", "rdf") or type(a).__name__ in _COMPLEX:
+        # An inexact number: a unit of a polynomial ring over its field, or 0.
+        if not isinstance(m, Polynomial_ff) and type(m).__name__.startswith("Polynomial") or isinstance(m, _Polynomial):
+            one = parent(a)(1) * m.parent()(1)
+            if m == 1:
+                return one * 0
+            if m.degree() > 0:
+                if k < 0 and not a:
+                    raise ValueError("the base is not invertible")
+                return one * a ** k
+            if k < 0:
+                raise ArithmeticError("the base is not invertible modulo a constant polynomial")
+            return one if k == 0 else one * 0
+        if type(m).__name__ == "MPolynomial" and m.degree() > 0 and not a and k >= 0:
+            return m.parent()(1) * a ** k
+        if _real_kind(a) == "rdf":
+            _no_parent(a, m)
+        if _real_kind(a) == "rr" and (__import__("_sage_real")._is_algebraic(m) or type(m).__name__ == "NumberFieldElement"):
+            if m != 1 and (k == 0 or not a and k > 0):
+                return a ** k
+            if k < -1 or type(m).__name__ == "AlgebraicNumber":
+                raise TypeError("power_mod: an integer modulo %s" % m)
+            try:
+                m = parent(a)(m)
+            except TypeError:
+                m = RR(m)
+    # (before the modulus is reduced into the base's ring)
+    trivial = m == 1
+    if trivial and _real_kind(a) is not None:
+        return parent(a)(0) * m if _real_kind(m) == "rr" else parent(a)(0)
+    if _is_poly(m):
+        if isinstance(a, FiniteFieldElement):
+            # (the modulus read over the base's field)
+            R = a.parent()[m.variable_name()]
+            if m.parent() is not R:
+                if m.base_ring() is not ZZ:
+                    _no_parent(a, m)
+                m = R([int(c) for c in m.list()])
+            a = R(a)
+        elif _real_kind(a) is not None and m.degree() > 0 and not isinstance(m, Polynomial_ff):
+            return a ** k
+    if _is_poly(a):
+        _check_modulus(a, m)
+        if isinstance(a, Polynomial_ff):
+            a, m = a._power_modulus(m, False)
+        elif isinstance(a, _Polynomial) and isinstance(m, _Fraction):
+            a = a.change_ring(QQ)
+        elif k < 0 and _real_kind(m) is not None and not isinstance(a, _Polynomial):
+            _no_parent(a, m)
+    b = a % m
+    if k == 0:
+        return parent(b)(0 if trivial else 1)
+    if k < 0:
+        b = inverse_mod(b, m)
+        if k == -1:
+            return b
+        k = -k
+        if isinstance(b, int):
+            return power_mod(b, k, m)
+    if k >= 2 and _real_kind(b) is None:
+        _admit_power_mod(b, k, m)
+        if isinstance(b, Polynomial_ff) and m.degree() > 0:
+            # (one engine call over a prime field)
+            return b._nonnegative_power(int(k), m)
+    r = None
+    while k:
+        if k & 1:
+            r = b if r is None else (r * b) % m
+        k >>= 1
+        if k:
+            b = (b * b) % m
+    return r
+
+def _power_mod_height(coefficients):
+    # Logarithmic bound on the l1 norm after clearing denominators.
+    denominators = set()
+    count = bits = 0
+    for c in coefficients:
+        q = _Fraction(c)
+        if q:
+            count += 1
+            bits = max(bits, abs(q.numerator).bit_length())
+            denominators.add(q.denominator)
+    return bits + max(count - 1, 0).bit_length() + sum(
+        (d - 1).bit_length() for d in denominators
+    )
+
+def _admit_power_mod(b, k, m, what=None):
+    """Bound dense products and remainders before square-and-multiply."""
+    from _sage_ff import Polynomial_ff
+    from _sage_nfpoly import Polynomial_nf
+    if not isinstance(b, (_Polynomial, Polynomial_ff, Polynomial_nf)):
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+
+    what = what or "power_mod with exponent %d" % k
+    B = b.base_ring()
+    d = max(int(b.degree()), 0)
+    modulus = b._coerce(m)
+    if modulus is None:
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+    m = modulus
+    n = int(m.degree())
+    if isinstance(b, Polynomial_ff):
+        # Over finite coefficients the modulus bounds all residues when
+        # polynomial division succeeds.
+        if n == 0:
+            _guard_modular_memory(what, (d * k + 1) * 24)
+        return
+
+    if B is ZZ and n == 0:
+        # A scalar modulus bounds coefficients but leaves the degrees intact.
+        bits = 2 * abs(int(m[0])).bit_length() + (d + 1).bit_length() + k.bit_length()
+        _guard_modular_memory(what, 4 * (d * k + 1) * (24 + (bits + 7) // 8))
+        return
+
+    number_field = isinstance(b, Polynomial_nf)
+    field_degree = B.degree() if number_field else 1
+    field_growth = ((field_degree - 1) * _power_mod_height(B._f)
+                    if number_field else 0)
+
+    def height(p):
+        coefficients = (t for c in p._c for t in c._c) if number_field else p._c
+        return _power_mod_height(coefficients)
+
+    # ZZ division by a nonunit leader can leave high-degree terms. Its
+    # trial division over QQ can also create denominators in the workspace.
+    bounded_degree = B is not ZZ or abs(m.leading_coefficient()) == 1
+    degree = min(d * k, 2 * max(n - 1, 0)) if bounded_degree else d * k
+    bits = k * (height(b) + field_growth)
+    if d * k >= n and n > 0:
+        # Over a field each substitution decreases the polynomial degree
+        # and introduces at most one modulus coefficient times the inverse
+        # of the leader. Along a term in b^k there are at most d*k such
+        # substitutions, including those in intermediate products.
+        lead = m.leading_coefficient()
+        if number_field:
+            if lead != 1 and lead != -1:
+                input_bits = height(m) + field_growth
+                # A field inverse solves a linear system of this dimension.
+                # Bound the rational Euclidean workspace by the minor sizes.
+                inverse_bits = 2 * field_degree * (input_bits + int(field_degree).bit_length())
+                _guard_modular_memory(what, 8 * field_degree * (96 + (inverse_bits + 7) // 8))
+                inv_height = _power_mod_height((~lead)._c)
+            else:
+                inv_height = 0
+        else:
+            inv_height = (abs(_Fraction(lead).numerator) - 1).bit_length()
+        bits += d * k * (height(m) + inv_height + 2 * field_growth)
+    # Include the product, quotient and remainder arrays and both limbs of
+    # each rational coefficient, even when the final answer is integral.
+    width = 96 + 2 * ((bits + 7) // 8)
+    _guard_modular_memory(what, 4 * (max(degree, n) + 1) * field_degree * width)
+
+def _guard_modular_memory(what, need, snapshot=None):
+    from _memguard import memory_guard
+    from _capacity import capacity, effective_guard_bytes
+    if snapshot is None:
+        record = capacity()
+        snapshot = effective_guard_bytes(record), record
+    budget, record = snapshot
+    if budget is None or need > budget:
+        raise memory_guard(what, need, budget, "this computation", record=record,
+                           unmeasured="no memory figure" if budget is None else None)
+    return snapshot
+
+def cyclotomic_polynomial(n, var='x'):
+    """The n-th cyclotomic polynomial over ZZ in the given variable.
+
+    EXAMPLES::
+
+        sage: cyclotomic_polynomial(12), cyclotomic_polynomial(3, 'w')
+        (x^4 - x^2 + 1, w^2 + w + 1)
+    """
+    if not isinstance(var, str):
+        if _poly_like(var) or (isinstance(var, _Expr) and var.is_symbol()):
+            var = str(var)
+        else:
+            raise TypeError("cyclotomic_polynomial: expected a variable name or generator")
+    if not var:
+        raise ValueError("variable name must be nonempty")
+    return ZZ[var].cyclotomic_polynomial(n)
+
+def _cyclotomic_coeffs(n):
+    """Return the integer coefficients of the cyclotomic polynomial."""
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    if n is None or isinstance(n, (str, bytes, _Expr, IntegerMod, FiniteFieldElement)):
+        raise TypeError("the order of a cyclotomic polynomial must be a number, not %s" % type(n).__name__)
+    if n <= 0:
+        raise ArithmeticError("n=%s must be positive" % n)
+    if isinstance(n, _Fraction) and n.denominator != 1:
+        return [1]
+    if _real_kind(n) is not None and n != 1:
+        degree = int(n)
+        if not degree:
+            return [0]
+        _guard_modular_memory("A cyclotomic polynomial of degree %s" % degree, 96 * (degree + 1))
+        return [1] + [0] * (degree - 1) + [-1]
+    n = int(_proved_integer(n))
+    if n == 1:
+        return [-1, 1]
+    if n.bit_length() > 40:
+        # (before factoring n: the degree, phi(n), is more than n/log2(n))
+        _guard_modular_memory("A cyclotomic polynomial of degree more than %s" % (n // n.bit_length()), 96 * (n // n.bit_length()))
+    factors = [int(p) for p, _ in factor(n)]
+    radical = 1
+    degree = 1
+    for p in factors:
+        radical *= p
+        degree *= p - 1
+    stride = n // radical
+    # Möbius product in Z[[x]] modulo x^(degree + 1). A factor 1-x^d
+    # above the truncation cannot affect the answer. Then Phi_n(x) =
+    # Phi_radical(x^stride).
+    bits = (1 << len(factors)) * (degree + 1).bit_length()
+    _guard_modular_memory("A cyclotomic polynomial of degree %s" % (degree * stride),
+                            (degree + 1) * (64 + (bits + 7) // 8) + 96 * (degree * stride + 1)
+                            + (1 << len(factors)) * (96 + (n.bit_length() + 7) // 8))
+    divisors = [(1, (-1) ** len(factors))]
+    for p in factors:
+        divisors += [(d * p, -sign) for d, sign in divisors if d * p <= degree]
+    coeffs = [1] + [0] * degree
+    for d, sign in divisors:
+        if sign == 1:
+            for i in range(degree, d - 1, -1):
+                coeffs[i] -= coeffs[i - d]
+        else:
+            for i in range(d, degree + 1):
+                coeffs[i] += coeffs[i - d]
+    if stride == 1:
+        return coeffs
+    result = [0] * (degree * stride + 1)
+    for i, c in enumerate(coeffs):
+        result[i * stride] = c
+    return result
+
+def _poly_inverse_mod_integer(self, modulus):
+    from functools import reduce
+    from itertools import islice
+    from math import gcd
+    R = self._ring
+    modulus = abs(int(modulus))
+    if self.degree() == 0 and abs(self[0]) == 1:
+        return self
+    if modulus == 1:
+        return R(0)
+    if modulus == 0 and self.degree() > 0:
+        raise ArithmeticError("element is non-invertible")
+    if self.degree() <= 0:
+        c = int(inverse_mod(self[0], modulus))
+        return R(c - modulus if 2 * c > modulus else c)
+    # Over ZZ/m a unit has an invertible constant coefficient and all
+    # other coefficients nilpotent. Test the latter without factoring m.
+    common = reduce(gcd, islice(self._c, 1, None), modulus)
+    if gcd(self[0], modulus) != 1 or pow(common, modulus.bit_length(), modulus):
+        raise ArithmeticError("element is non-invertible")
+
+    def centered(c):
+        r = abs(c) % modulus
+        v = r - modulus if 2 * r > modulus else r
+        return -v if c < 0 else v
+
+    def reduce_coefficients(f):
+        return R([centered(c) for c in f._c])
+
+    what = "inverse_mod over ZZ"
+    _admit_power_mod(self, 2, modulus, what)
+    inverse = R(centered(inverse_mod(self[0], modulus)))
+    error = reduce_coefficients(1 - inverse * reduce_coefficients(self))
+    while error:
+        # (1-e)^-1 = (1+e)(1-e^2)^-1 and e is nilpotent.
+        _admit_power_mod(max((error, inverse), key=_Polynomial.degree), 2, modulus, what)
+        inverse = reduce_coefficients(inverse + inverse * error)
+        error = reduce_coefficients(error * error)
+    return inverse
+
+def _poly_inverse_mod(self, modulus):
+    # Polynomial.inverse_mod over ZZ and QQ.
+    _check_modulus(self, modulus)
+    if isinstance(modulus, _Fraction):
+        modulus = Integer(modulus) if self._ring._base is ZZ else self._qq_ring()(modulus)
+    m = self._coerce(modulus)
+    if m is None:
+        raise TypeError("inverse_mod requires a polynomial modulus")
+    over_zz = self._ring._base is ZZ and m._ring._base is ZZ
+    if over_zz and m.degree() <= 0:
+        return _poly_inverse_mod_integer(self, m[0])
+    R = self._qq_ring()
+    g, s, _ = R(self).xgcd(R(m))
+    if g.degree() != 0:
+        raise ArithmeticError("element is non-invertible")
+    s = s % R(m) if m else s
+    if over_zz:
+        R = self._ring
+        denominator, coefficients = s._integral()
+        if denominator != 1:
+            if abs(m.leading_coefficient()) == 1:
+                raise ArithmeticError("element is non-invertible")
+            # An integral lift may differ from the field representative
+            # by a rational multiple of m. Resolve the denominator when
+            # m is a unit modulo it.
+            from math import gcd
+            if coefficients[0] % gcd(m[0], denominator):
+                raise ArithmeticError("element is non-invertible")
+            try:
+                inverse = _poly_inverse_mod_integer(m, denominator)
+            except (ArithmeticError, TypeError):
+                raise NotImplementedError("inverse_mod over ZZ: cannot lift the rational inverse") from None
+            shift = (-R(coefficients) * inverse) % denominator
+            s = (R(coefficients) + shift * m) // denominator
+        else:
+            s = R(coefficients)
+        # Compare using exact divisibility over ZZ, since a nonmonic
+        # modulus may leave a remainder of degree at least its own.
+        if (self * s - 1) % m:
+            raise ArithmeticError("element is non-invertible")
+    return s
 
 def quadratic_residues(n):
     """Sorted squares modulo the absolute value of n, including zero.
@@ -117,24 +759,44 @@ def quadratic_residues(n):
         sage: quadratic_residues(-12)
         [0, 1, 4, 9]
     """
+    from _sage_ff import _check_residue_list
     n = abs(int(n))
+    if not n:
+        # (in Sage's words: Python's own for a % 0 differ by version)
+        raise ZeroDivisionError("division by zero")
+    _check_residue_list(n, n//2 + 1, "The list of quadratic residues")
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 
-def _mod_polynomial(f, variables, modulus):
+def _real_coefficient(c):
+    # The floating-point number a symbolic coefficient is, else None.
+    from _sage_expr import _py_number
+    try:
+        value = _py_number(c._s) if isinstance(c, _Expr) else c
+    except (TypeError, ValueError):
+        return None
+    return value if _real_kind(value) is not None else None
+
+def _mod_polynomial(f, variables, p, modulus):
     # Expand once into integer monomials, so candidate testing does not
     # need symbolic substitutions or construction of a new polynomial ring.
     terms = [(f, ())]
     for v in variables:
-        terms = [(c, powers + (k,)) for g, powers in terms for c, k in g.coefficients(v)]
+        try:
+            terms = [(c, powers + (k,)) for g, powers in terms for c, k in g.coefficients(v)]
+        except ValueError:
+            raise TypeError("self must be a numeric expression") from None
     result = []
     for c, powers in terms:
-        value = QQ(c)
+        number = _real_coefficient(c)
+        value = QQ(c) if number is None else QQ(_integral_real(number))
         if value.denominator != 1:
+            if value.denominator % p == 0:
+                raise ZeroDivisionError("inverse of Mod(0, %s) does not exist" % p)
             value = value.numerator * inverse_mod(value.denominator, modulus)
         result.append((ZZ(value) % modulus, powers))
     return result
 
-def _mod_roots(polys, dim, p, e):
+def _mod_roots(polys, dim, p, e, admit):
     from itertools import product
     if dim == 1 and e == 1 and p > 2:
         # One nonconstant equation of degree at most two suffices to
@@ -164,6 +826,7 @@ def _mod_roots(polys, dim, p, e):
                 point = tuple(a + q*d for a, d in zip(root, digits))
                 if all(_mod_zero(f, point, modulus) for f in polys):
                     lifted.append(point)
+                    admit(len(lifted) + len(roots))
         roots, q = lifted, modulus
         if not roots:
             break
@@ -207,20 +870,30 @@ def solve_mod(eqns, modulus, solution_dict=False):
     for f in eqns:
         if f.is_relational():
             if f.operator() != operator.eq:
-                raise ValueError("expected an equality")
+                raise ValueError("Unable to represent as a polynomial")
             f = f.lhs() - f.rhs()
         equations.append(f)
+    what = "Solutions of a polynomial congruence modulo %s" % modulus
+    slot = 384 + len(variables) * (96 + (int(modulus).bit_length() + 7) // 8)
+    snapshot = _guard_modular_memory(what, slot)
+
+    def admit(count):
+        # (the running count against the allowance read once at the start)
+        if slot * count > snapshot[0]:
+            _guard_modular_memory(what, slot * count, snapshot)
+
     parts, weights = [], []
     for p, e in factor(modulus):
         # An impossible component ends the search before any denominator
         # needs to be inverted in the remaining components.
-        polys = [_mod_polynomial(f, variables, p**e) for f in equations]
-        roots = _mod_roots(polys, len(variables), p, e)
+        polys = [_mod_polynomial(f, variables, p, p**e) for f in equations]
+        roots = _mod_roots(polys, len(variables), p, e, admit)
         if not roots:
             return []
         parts.append(roots)
         m = modulus // p**e
         weights.append(m * inverse_mod(m, p**e))
+    admit(2 * _math.prod(len(roots) for roots in parts))
     result = []
     for roots in product(*parts):
         coords = tuple(ring(sum(w*r[i] for w, r in zip(weights, roots))) for i in range(len(variables)))
@@ -238,7 +911,8 @@ def rational_reconstruction(a, m, algorithm='fast'):
     """
     if algorithm != 'fast':
         raise ValueError("unknown algorithm %r" % algorithm)
-    a, m = ZZ(a), abs(ZZ(m))
+    a, modulus = ZZ(a), ZZ(m)
+    m = abs(modulus)
     if not m:
         raise ZeroDivisionError("rational reconstruction with zero modulus")
     # Each Euclidean remainder is congruent to a times its cofactor.
@@ -248,7 +922,7 @@ def rational_reconstruction(a, m, algorithm='fast'):
         q, t = divmod(r, s)
         r, s, u, v = s, t, v, u - q*v
     if abs(v) > bound or _math.gcd(s, v) != 1:
-        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % m, m))
+        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % modulus, modulus))
     return _QQ(s, v)
 
 def hilbert_symbol(a, b, p, algorithm='pari'):
@@ -490,6 +1164,14 @@ def lucas_number2(n, P, Q):
     """
     return _lucas(n, P, Q, True)
 
+def _rational_part(v):
+    """A rational element of a number field as a rational number (an integer where it is one), anything
+    else as given."""
+    if type(v).__name__ == "NumberFieldElement" and v._is_rational():
+        q = v._rational_()
+        return Integer(q.numerator) if q.denominator == 1 else _QQ(q)
+    return v
+
 def _step_factorial(x, a, step):
     if isinstance(a, int) and a >= 0:
         if a == 0:
@@ -518,6 +1200,10 @@ def _step_factorial(x, a, step):
         if a >= 0:
             return _QQ(prod(x + step*i for i in range(a)))
         return _QQ(1) / prod(x - step*i for i in range(1, 1-a))
+    # (with a rational element of a number field the quotient was a float, falling_factorial(2, K(-1)) 0.333)
+    num, den = _rational_part(num), _rational_part(den)
+    if isinstance(num, int) and isinstance(den, int) and num > 0:
+        return _QQ(gamma(num)) / _QQ(gamma(den)) if den > 0 else _QQ(0)
     return gamma(num) / gamma(den)
 
 def falling_factorial(x, a):
@@ -719,3 +1405,30 @@ class QuadraticForm:
                     raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
         v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
+
+
+def _sigma_reciprocal(m, k):
+    """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
+    The fraction is reduced by m's primes alone (a gcd of two numbers of a
+    million digits is slow), and its size is admitted first."""
+    import _capacity
+    bits = 2 * k * m.bit_length()
+    # (a small share: 16 MB of 4 GB is some seconds of arithmetic)
+    limit = _capacity.heap_figure() // 256
+    if bits // 8 > limit:
+        import _memguard
+        raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
+    num, dens = 1, []
+    for p, e in factor(m):
+        q = int(p) ** k
+        t = q ** e
+        num *= t + (t - 1) // (q - 1) if q > 1 else e + 1
+        dens.append((int(p), k * e))
+    den = 1
+    for p, e in dens:
+        v = 0
+        while v < e and num % p == 0:
+            num //= p
+            v += 1
+        den *= p ** (e - v)
+    return Rational._from_coprime_ints(num, den)

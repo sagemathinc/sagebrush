@@ -32,6 +32,7 @@ import { parse as pyparse } from "../pyparse/src/index";
 import { TokState } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { Py_None } from "../pyparse/src/helpers";
+import { PyScanner } from "./py-scan";
 import { preparse } from "./sagepre";
 
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
@@ -131,83 +132,30 @@ const lit = (s: string) => JSON.stringify(s);
 
 // ------------------------------------------------------------------ the lexer
 
-type Ctx =
-  | { k: "code"; depth: number }
-  | { k: "str"; q: string; raw: boolean; f: boolean }   // q: the closing quote(s)
-  | { k: "fexpr"; depth: number }                        // an f-string's {...}
-  | { k: "fspec" };                                      // its :format spec
-const STRING_PREFIX = /^(?:[rRuUbBfFtT]|[bB][rR]|[rR][bB]|[fF][rR]|[rR][fF]|[tT][rR]|[rR][tT])$/;
-const IDENT = /[\p{L}\p{N}_]/u;
-
-class Lexer {
-  stack: Ctx[] = [{ k: "code", depth: 0 }];
-  continued = false;
+/** The scanner of src/py-scan.ts, a line at a time: a magic's line, whose argument may hold an unbalanced quote, is not
+ *  given to it. */
+export class LineScanner {
+  private scan = new PyScanner();
+  private continued = false;
 
   /** Whether the next line starts a statement. */
   atStatement(): boolean {
-    const base = this.stack[0] as { depth: number };
-    return this.stack.length === 1 && base.depth === 0 && !this.continued;
+    const base = this.scan.stack[0] as { depth: number };
+    return !this.inString() && base.depth === 0 && !this.continued;
+  }
+
+  /** Whether the next line starts in a string, or in an f-string's replacement field. */
+  inString(): boolean {
+    return this.scan.stack.length > 1;
   }
 
   line(s: string) {
-    this.continued = false;
-    let strContinued = false;   // (a string's text continued with \ at the line's end)
-    let i = 0;
-    while (i < s.length) {
-      const top = this.stack[this.stack.length - 1];
-      const c = s[i];
-      if (top.k === "str") {
-        if (c === "\\") {
-          // (an escaped character, or a continued line at the end; in an
-          // f-string, \{ still opens a field)
-          if (i === s.length - 1) strContinued = true;
-          i += top.f && (s[i + 1] === "{" || s[i + 1] === "}") ? 1 : 2;
-          continue;
-        }
-        if (top.f && c === "{") {
-          if (s[i + 1] === "{") i += 2;
-          else { this.stack.push({ k: "fexpr", depth: 0 }); i++; }
-          continue;
-        }
-        if (top.f && c === "}") { i += s[i + 1] === "}" ? 2 : 1; continue; }
-        if (s.startsWith(top.q, i)) { this.stack.pop(); i += top.q.length; continue; }
-        i++;
-        continue;
-      }
-      if (top.k === "fspec") {
-        if (c === "{") this.stack.push({ k: "fexpr", depth: 0 });
-        else if (c === "}") { this.stack.pop(); this.stack.pop(); }
-        i++;
-        continue;
-      }
-      // code, or an f-string's replacement field
-      if (c === "#") break;
-      if (c === "'" || c === '"') {
-        let p = i;
-        while (p > 0 && /[A-Za-z]/.test(s[p - 1])) p--;
-        const prefix = s.slice(p, i);
-        const ok = prefix === "" || (STRING_PREFIX.test(prefix) && !(p > 0 && IDENT.test(s[p - 1])));
-        const pre = ok ? prefix.toLowerCase() : "";
-        const triple = s.startsWith(c.repeat(3), i);
-        const q = triple ? c.repeat(3) : c;
-        this.stack.push({ k: "str", q, raw: pre.includes("r"), f: pre.includes("f") || pre.includes("t") });
-        i += q.length;
-        continue;
-      }
-      if (c === "(" || c === "[" || c === "{") top.depth++;
-      else if (c === ")" || c === "]" || c === "}") {
-        if (top.k === "fexpr" && top.depth === 0 && c === "}") { this.stack.pop(); i++; continue; }
-        top.depth = Math.max(0, top.depth - 1);
-      } else if (top.k === "fexpr" && top.depth === 0 && c === ":") this.stack.push({ k: "fspec" });
-      else if (c === "\\" && i === s.length - 1) this.continued = true;
-      i++;
-    }
-    // A line's end inside a one-line string's text ends it, unless the line
-    // is continued with \ (an unterminated string is the compiler's error to
-    // report).  An f-string's replacement field may go on to the next line
-    // (Python 3.12+), and so may a triple-quoted string.
-    const top = this.stack[this.stack.length - 1];
-    if (top.k === "str" && top.q.length === 1 && !strContinued) this.stack.pop();
+    // (with its line end, where a one-quote string ends unless a backslash continues it)
+    s += "\n";
+    let from = 0;
+    for (let i = 0; i < s.length;) i = this.scan.step(s, from = i);
+    // (a backslash is a token with the line end after it)
+    this.continued = this.scan.token === "code" && s[from] === "\\";
   }
 }
 
@@ -227,6 +175,23 @@ export function splitTimeit(args: string): [string, string] {
   return [opts.join(" "), words.slice(i).join(" ")];
 }
 
+// A magic's arguments, as IPython reads them: str.rstrip() at the end (JS's trimEnd() also takes U+FEFF, and not
+// U+001C-U+001F or U+0085); at the start every character is theirs but the blanks after the name (IPython takes one
+// space there and keeps further ones)
+const PY_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const magicArgs = (s: string): string => {
+  let i = 0, j = s.length;
+  while (j > 0 && PY_SPACE.test(s[j - 1])) j--;
+  while (i < j && "\t\v\f ".includes(s[i])) i++;
+  return s.slice(i, j);
+};
+// (Python's own blanks around an assignment's target: any other character stays in it, for Python to refuse)
+const blanksOff = (s: string): [string, string] => {
+  let i = 0, j = s.length;
+  while (i < j && "\t\f ".includes(s[i])) i++;
+  while (j > i && "\t\f ".includes(s[j - 1])) j--;
+  return [s.slice(0, i), s.slice(i, j)];
+};
 const bodyIsCode = (name: string, args: string) => CODE_MAGICS.has(name) && !(name === "time" && args !== "");
 
 /** A %%time or %%timeit cell, whose body stays code on its own lines (magicSyntax): the number of the cell's lines
@@ -235,7 +200,7 @@ export function cellMagicBodyStart(src: string): number | null {
   const lines = src.split("\n");
   const first = lines.findIndex((l) => l.trim() !== "");
   const m = first >= 0 ? CELL_MAGIC.exec(lines[first]) : null;
-  if (!m || !bodyIsCode(m[1], m[2].trim())) return null;
+  if (!m || !bodyIsCode(m[1], magicArgs(m[2]))) return null;
   let n = first + 1;
   while (n < lines.length && lines[n].trim() === "") n++;
   return n;
@@ -263,7 +228,7 @@ function magicSyntaxMarked(src: string, sage: boolean, marks?: Set<number>): str
   if (first >= 0) {
     const m = CELL_MAGIC.exec(lines[first]);
     if (m) {
-      const name = m[1], args = m[2].trim();
+      const name = m[1], args = magicArgs(m[2]);
       // %%time takes nothing on its line (IPython refuses a statement there);
       // %%timeit's line is its options and setup.  Their bodies stay code,
       // on their own lines (expandMagics); other cell magics' bodies are text.
@@ -285,7 +250,7 @@ function assignMagic(line: string): [string, string, string, string] | null {
   if (eq < 0) return null;
   const m = ASSIGN_REST.exec(line.slice(eq + 1));
   if (!m) return null;
-  const lhs = line.slice(0, eq), target = lhs.trim();
+  const lhs = line.slice(0, eq), [indent, target] = blanksOff(lhs);
   if (!target || /['"#%]/.test(lhs) || /[-+*/@&|^<>!:~.=]$/.test(target)) return null;
   let depth = 0;
   for (const c of target) {
@@ -293,7 +258,7 @@ function assignMagic(line: string): [string, string, string, string] | null {
     else if ((c === ")" || c === "]" || c === "}") && --depth < 0) return null;
   }
   if (depth) return null;
-  return [lhs.slice(0, lhs.length - lhs.trimStart().length), target, m[1] ?? "system", m[2]];
+  return [indent, target, m[1] ?? "system", m[2]];
 }
 
 /** A magic line's statement, as Python's: [the call, the cell lines it takes, whether it is an assignment], else null.
@@ -303,20 +268,20 @@ function magicLine(lines: string[], i: number, sage: boolean): [string, number, 
   while (lines[i + n - 1].endsWith("\\") && i + n < lines.length) n++;
   const line = n === 1 ? lines[i] : lines.slice(i, i + n).map((l, k) => k < n - 1 ? l.slice(0, -1) : l).join(" ");
   let m = LINE_MAGIC.exec(line);
-  if (m) return [`${m[1]}__pyjs_magic__(${lit(m[2])}, ${lit(m[3].trim())})`, n];
+  if (m) return [`${m[1]}__pyjs_magic__(${lit(m[2])}, ${lit(magicArgs(m[3]))})`, n];
   m = sage ? SAGE_TIME.exec(line) : null;
-  if (m) return [`${m[1]}__pyjs_magic__("time", ${lit(m[2].trim())})`, n];
+  if (m) return [`${m[1]}__pyjs_magic__("time", ${lit(magicArgs(m[2]))})`, n];
   m = SHELL.exec(line);
-  if (m && !m[2].startsWith("=")) return [`${m[1]}__pyjs_magic__("system", ${lit(m[2].trim())})`, n];
+  if (m && !m[2].startsWith("=")) return [`${m[1]}__pyjs_magic__("system", ${lit(magicArgs(m[2]))})`, n];
   m = PIP.exec(line);
-  if (m) return [`${m[1]}__pyjs_magic__("pip", ${lit(m[3].trim())})`, n];
+  if (m) return [`${m[1]}__pyjs_magic__("pip", ${lit(magicArgs(m[3]))})`, n];
   const a = assignMagic(line);
-  if (a) return [`${a[0]}${a[1]} = __pyjs_magic__(${lit(a[2])}, ${lit(a[3].trim())})`, n, true];
+  if (a) return [`${a[0]}${a[1]} = __pyjs_magic__(${lit(a[2])}, ${lit(magicArgs(a[3]))})`, n, true];
   return null;
 }
 
 function lineMagics(lines: string[], sage = false, marks?: Set<number>, offset = 0): string[] {
-  const lex = new Lexer();
+  const lex = new LineScanner();
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

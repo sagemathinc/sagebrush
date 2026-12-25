@@ -11,6 +11,11 @@
   "class": "none",
   "owner": "engine web + finite-field matrices"
  },
+ "engine/web/tests/nmod_ops.rs :: caps_and_refusals :: for (f, cap) in [(\"nmod_poly_mul\", MUL_MAX_LEN), (\"nmod_poly_divrem\", DIV_MAX_LEN), (\"nmod_poly_gcd\", GCD_MAX_LEN), (\"nmod_poly_resultant\", GCD_MAX_LEN)] { #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Exercise the existing request and allocation bounds for finite-field resultants."
+ },
  "engine/web/tests/nmod_ops.rs :: echelon_envelope_constants :: assert_eq!(ECH_MAX_REQUEST, 20_975_616); #0": {
   "class": "none",
   "owner": "engine web + finite-field matrices"

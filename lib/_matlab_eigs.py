@@ -62,9 +62,22 @@ class _Matrix:
             self.n = self.A.shape[1]
             self.cplx = self.A.dtype.kind == "c"
 
+    def scaled(self, e):
+        """A times 2^e"""
+        r = _Matrix.__new__(_Matrix)
+        r.sparse, r.n, r.cplx = self.sparse, self.n, self.cplx
+        if self.sparse:
+            r.cols, r.vals = self.cols, _m._scale2(self.vals, e)
+            r.S = _sp.binop("times", 2.0 ** (e - e // 2), _sp.binop("times", 2.0 ** (e // 2), self.S))
+        else:
+            r.A = _m._scale2(self.A, e)
+        return r
+
     def times(self, x):
         if not self.sparse:
             return self.A @ x
+        if x.ndim == 2:
+            return np.array([self.times(x[:, j]) for j in range(x.shape[1])]).T
         prod = self.vals * x[self.cols]
         if prod.dtype.kind == "c":
             return (np.bincount(self.S.ir, weights=prod.real, minlength=self.S.m)
@@ -201,20 +214,21 @@ def _start_vector(n, given, cplx):
     return v.astype(complex) if cplx else v
 
 
-def _arnoldi(op, V, H, j0, m, hermitian, inner):
+def _arnoldi(op, V, H, j0, m, hermitian, inner, off=lambda w: w):
     """extend an Arnoldi factorization A V_j = V_j H_j + f e_j' from length
     j0 to m (the paper's Algorithm 2.1), with one step of
     reorthogonalization at each step, as section 2 says some form of it is
     needed (classical Gram-Schmidt applied twice, Sagebrush's choice); a
     breakdown (an invariant subspace) continues with a new direction
-    orthogonal to V, with a zero subdiagonal"""
+    orthogonal to V, with a zero subdiagonal. off keeps a new vector orthogonal
+    to a space that is left out"""
     n = V.shape[0]
     for j in range(j0, m):
         w = op(V[:, j])
         h = inner(V[:, :j + 1], w)
         w = w - V[:, :j + 1] @ h
         h2 = inner(V[:, :j + 1], w)
-        w = w - V[:, :j + 1] @ h2
+        w = off(w - V[:, :j + 1] @ h2)
         h = h + h2
         beta = _math.sqrt(max(float(np.real(inner(w.reshape((-1, 1)), w)[0])), 0.0))
         H[:j + 1, j] = h
@@ -222,9 +236,9 @@ def _arnoldi(op, V, H, j0, m, hermitian, inner):
             # (an invariant subspace: a new direction, the subdiagonal 0)
             rng = np.random.default_rng(1000 + j)
             for _ in range(3):
-                w = rng.standard_normal(n).astype(V.dtype)
+                w = off(rng.standard_normal(n).astype(V.dtype))
                 w = w - V[:, :j + 1] @ inner(V[:, :j + 1], w)
-                w = w - V[:, :j + 1] @ inner(V[:, :j + 1], w)
+                w = off(w - V[:, :j + 1] @ inner(V[:, :j + 1], w))
                 nw = _math.sqrt(max(float(np.real(inner(w.reshape((-1, 1)), w)[0])), 0.0))
                 if nw > 0:
                     break
@@ -348,7 +362,7 @@ def eigs_(nargout, *args):
             raise _err("eigs: a function Afun needs the size n as the second input.")
         afun = _m._fn_arg(args[0])
         nv = args[1]
-        if not _m._isnumlike(nv) or _m._numel(nv) != 1 or not _m._scalar(nv) >= 1 or _m._scalar(nv) != _math.floor(_m._scalar(nv)):
+        if not _m._isnumlike(nv) or _m._numel(nv) != 1 or np.iscomplexobj(_m._arr(nv)) or not _m._scalar(nv) >= 1 or _m._scalar(nv) != _math.floor(_m._scalar(nv)):
             raise _err("eigs: n must be a positive integer.")
         n = int(_m._scalar(nv))
         A = None
@@ -360,18 +374,21 @@ def eigs_(nargout, *args):
         d = _m._dims(Av)
         if len(d) != 2 or d[0] != d[1]:
             raise _err("eigs: A must be a square matrix.")
+        _check_class(Av, "A")
         A = _Matrix(Av)
         n = A.n
         afun = None
     single = A is not None and _m.class_(Av) == "single"
     # (B: a matrix in the next place, before k; [] for none)
     B = None
-    if args and _is_matrix(args[0]) and (_m._numel(args[0]) != 1 or type(args[0]) is _m.Sparse):
+    # (for a scalar A too, where eigs(A, [], k) is how k is told from B, as the page says)
+    if args and _is_matrix(args[0]) and (_m._numel(args[0]) != 1 or type(args[0]) is _m.Sparse or A is not None and n == 1):
         # (a matrix before k is B; [] is no B, as the page says for a scalar A)
         Bv = args.pop(0)
         if _m._numel(Bv) != 0:
             if _m._dims(Bv) != (n, n):
                 raise _err("eigs: B must be a square matrix the size of A.")
+            _check_class(Bv, "B")
             B = _Matrix(Bv)
             single = single or _m.class_(Bv) == "single"
     k = 6
@@ -438,6 +455,11 @@ def eigs_(nargout, *args):
     # or for Afun the class of its result, checked by one call)
     if "StartVector" in opts and _m.class_(opts["StartVector"]) == "single":
         single = True
+    if A is None and single:
+        # (a single B or StartVector: the page has Afun's output single too)
+        probe = _m._call(afun, [_m._B["single"].f(1, _m._unmat(_start_vector(n, opts.get("StartVector"), False).reshape((-1, 1))))])
+        if _m.class_(probe) != "single":
+            raise _err("eigs: with a single B or StartVector, Afun must return single values.")
     if A is None and not single:
         probe = _m._call(afun, [_m._unmat(_start_vector(n, opts.get("StartVector"), False).reshape((-1, 1)))])
         single = _m.class_(probe) == "single"
@@ -475,6 +497,17 @@ def eigs_(nargout, *args):
     if (A is not None and A.cplx) or (B is not None and B.cplx) or isinstance(sigma, complex) \
             or ("StartVector" in opts and np.iscomplexobj(_m._arr(opts["StartVector"]))):
         raise _err("eigs: complex matrices, shifts and start vectors are not supported in Sagebrush.")
+    # (matrices far from 1 in size are worked on scaled by powers of 2, so that no product or norm overflows or
+    # underflows; the eigenvalues are scaled back, and with an even power for B the vectors with V'*B*V = I)
+    ea = _scale_of(A) if A is not None else 0
+    eb = _scale_of(B) if A is not None and B is not None else 0
+    eb -= eb % 2
+    if ea:
+        A = A.scaled(ea)
+    if eb:
+        B = B.scaled(eb)
+    if ea != eb and sigma is not None:
+        sigma = max(-_BIG, min(_BIG, _m._ldexp(sigma, ea - eb)))
     # (the operator and the inner product)
     a_herm = flag_opt("IsFunctionSymmetric") if A is None else A.hermitian()
     cplx = (A.cplx if A is not None else False) or (B is not None and B.cplx) or isinstance(sigma, complex)
@@ -524,10 +557,11 @@ def eigs_(nargout, *args):
         raise _err("eigs: SubspaceDimension must be at least k+1 (k+2 when the problem is not Hermitian).")
     m = min(m, n)
     dt = complex if cplx else float
+    exact = None  # (the eigenvalues themselves, when they need no reconstruction from the operator's)
     if m >= n or n <= 2:
-        theta, X, flag = _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma)
+        theta, X, flag, exact = _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma)
         conv = np.ones(len(theta), dtype=bool)
-        sel = _wanted(theta, k, kind, shift_invert)
+        sel = _wanted(theta, k, kind, shift_invert) if exact is None or not shift_invert else _nearest(exact, sigma, k)
     else:
         v0 = _start_vector(n, opts.get("StartVector"), cplx)
         V = np.zeros((n, m + 1), dtype=dt)
@@ -571,9 +605,21 @@ def eigs_(nargout, *args):
         conv = conv_all
         X = V[:, :m] @ Y
         flag = 0 if np.all(conv[sel]) else 1
+        if flag == 0:
+            more = _repeated(op, inner, V[:, :m] @ _restart_basis(theta, Y, list(sel), hermitian, not cplx),
+                             theta[sel], k, kind, shift_invert, hermitian, tol, maxit, m, dt)
+            if more is not None:
+                theta, X = more
+                conv = np.ones(len(theta), dtype=bool)
+                sel = _wanted(theta, k, kind, shift_invert)
     lam = theta[sel]
     conv_sel = conv[sel]
-    lam = lam if not shift_invert else sigma + 1.0 / lam
+    if exact is not None:
+        lam = exact[sel]
+    elif shift_invert:
+        lam = sigma + 1.0 / lam
+    if ea != eb:
+        lam = _m._scale2(lam.real, eb - ea) + 1j * _m._scale2(lam.imag, eb - ea)
     vecs = X[:, sel]
     if not (cplx or isinstance(sigma, complex)) and hermitian:
         lam = lam.real.astype(complex)
@@ -584,7 +630,7 @@ def eigs_(nargout, *args):
         vecs = vecs / np.where(np.linalg.norm(vecs, axis=0) == 0, 1.0, np.linalg.norm(vecs, axis=0))
     else:
         bn = np.sqrt(np.abs(np.array([np.vdot(vecs[:, j], B.times(vecs[:, j])) for j in range(vecs.shape[1])])))
-        vecs = vecs / np.where(bn == 0, 1.0, bn)
+        vecs = _m._scale2(vecs / np.where(bn == 0, 1.0, bn), eb // 2)
     if fail == "replacenan":
         lam = np.where(conv_sel, lam, np.nan)
     elif fail == "drop":
@@ -607,6 +653,114 @@ def eigs_(nargout, *args):
     if nargout == 3:
         res.append(float(flag))
     return res
+
+
+def _check_class(v, what):
+    """A and B are double or single (or logical, read as 0 and 1)"""
+    if _m.class_(v) not in ("double", "single", "logical"):
+        raise _err("eigs: %s must be of class double or single, not %s." % (what, _m.class_(v)))
+
+
+def _scale_of(A):
+    """e such that A times 2^e has its largest entry near 1, 0 when it is of an ordinary size already. Where that would
+    round A's smallest values, LAPACK's own scaling for eig: to 2^459, and only from above it"""
+    v = np.abs(A.vals if A.sparse else A.A)
+    v = v[v > 0]
+    m = float(np.max(v)) if v.size else 0.0
+    if m == 0 or not _math.isfinite(m) or 1e-60 < m < 1e60:
+        return 0
+    e = -_math.frexp(m)[1]
+    if e < 0 and _math.frexp(float(np.min(v)))[1] + e < -960:
+        return min(0, 459 + e)
+    return e
+
+
+_BIG = 2.0 ** 1000
+
+
+def _nearest(lam, sigma, k):
+    """the indices of the k eigenvalues nearest the real sigma, by exact distances: beside a large sigma, rounded ones
+    are equal"""
+    from fractions import Fraction
+    s = Fraction(float(sigma))
+
+    def dist(z):
+        if not (_math.isfinite(z.real) and _math.isfinite(z.imag)):
+            return (1, 0)
+        return (0, (Fraction(float(z.real)) - s) ** 2 + Fraction(float(z.imag)) ** 2)
+    return sorted(range(len(lam)), key=lambda i: dist(complex(lam[i])))[:k]
+
+
+def _repeated(op, inner, Q, found, k, kind, shift_invert, hermitian, tol, maxit, m, dt):
+    """The iteration's space grows from one vector, so it holds one eigenvector of an eigenvalue however many there are:
+    d = eigs(diag([1:19 20 20]), 2) is [20; 20].  With Q the orthonormal basis of the k found ones' space, the same
+    iteration for the operator deflated by Q (its results, and its start, orthogonal to Q) finds the best of the
+    others; one better than the worst found joins Q, until none is.  Returns all the Ritz values and vectors of the
+    enlarged space, or None when nothing was missed"""
+    n = Q.shape[0]
+    whole = None
+    rng = np.random.default_rng(40009)
+    two = 1 if hermitian and not kind.startswith("bothends") else 2
+
+    def off(w):
+        w = w - Q @ inner(Q, w)
+        return w - Q @ inner(Q, w)
+    for _ in range(k + 2):
+        room = n - Q.shape[1]
+        if room < 1:
+            break
+        m2 = min(m, room)
+        V = np.zeros((n, m2 + 1), dtype=dt)
+        H = np.zeros((m2 + 1, m2), dtype=dt)
+        v = off(rng.standard_normal(n).astype(dt))
+        V[:, 0] = v / _math.sqrt(max(float(np.real(inner(v.reshape((-1, 1)), v)[0])), 1e-300))
+        op2 = lambda x: off(op(x))  # noqa: E731
+        w2 = min(two, m2)
+        _arnoldi(op2, V, H, 0, m2, hermitian, inner, off)
+        best = None
+        for it in range(maxit):
+            th, Y = _ritz(H[:m2, :m2], hermitian)
+            sel = _wanted(th, w2, kind, shift_invert)
+            est = np.abs(abs(H[m2, m2 - 1]) * Y[m2 - 1, :]) if m2 < room else np.zeros(len(th))
+            hn = float(np.linalg.norm(H[:m2, :m2]))
+            size = max(float(np.max(np.abs(found))), _EPS * hn)
+            # (a better one than some found, past rounding, or none possible)
+            slack = 1e-13 * size
+            news = [i for i in sel if _joins(found, th[i], k, kind, shift_invert, slack)]
+            if all(est[i] <= max(tol * abs(th[i]), 100 * _EPS * hn) for i in (news or sel)):
+                best = news
+                break
+            # (an eigenvalue is within the estimate of th[i], for a symmetric problem: could that one join?)
+            if not news and all(est[i] <= 1e-6 * size and (not hermitian or not any(
+                    _joins(found, th[i] + d, k, kind, shift_invert, slack) for d in (est[i], -est[i]))) for i in sel):
+                break
+            W = _restart_basis(th, Y, list(sel), hermitian, dt is not complex)
+            if W.shape[1] >= m2:
+                break
+            _arnoldi(op2, V, H, _restart(V, H, m2, W), m2, hermitian, inner, off)
+        if not best:
+            break
+        Q = np.concatenate([Q, V[:, :m2] @ _restart_basis(th, Y, best, hermitian, dt is not complex)], axis=1)
+        T = inner(Q, np.array([op(Q[:, j]) for j in range(Q.shape[1])]).T)
+        theta, Z = _ritz(T, hermitian)
+        found = theta[_wanted(theta, k, kind, shift_invert)]
+        whole = (theta, Q @ Z)
+    return whole
+
+
+def _joins(found, value, k, kind, shift_invert, slack):
+    """whether value belongs among the k wanted of found and itself, better by more than slack than the one it replaces"""
+    both = np.concatenate([found, [value]])
+    chosen = _wanted(both, k, kind, shift_invert)
+    if len(both) - 1 not in chosen:
+        return False
+    out = [i for i in range(len(found)) if i not in chosen]
+    if not out:
+        return True
+    a, b = value, found[out[0]]
+    if shift_invert or kind == "largestabs":
+        return abs(a) - abs(b) > slack
+    return abs(a - b) > slack
 
 
 def _real_result(r):
@@ -640,7 +794,9 @@ def _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma):
     (Sagebrush's own choice): a symmetric A with a symmetric positive
     definite B by the Cholesky-reduced symmetric problem L^-1 A L^-T (B =
     L L'), so that V is B-orthonormal; a symmetric A alone by the symmetric
-    solver; otherwise from the operator's full matrix"""
+    solver; otherwise from the operator's full matrix.  Also returns the
+    eigenvalues themselves when A's own are found (None: from theta, which
+    loses them beside a large sigma)"""
     L = None
     if A is not None and hermitian and B is not None and b_spd:
         Bd = B.A if not B.sparse else np.array(_m._mat(_sp.full(B.S)))
@@ -652,7 +808,6 @@ def _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma):
             L = None
     if A is not None and hermitian and (B is None or L is not None):
         Ad = A.A if not A.sparse else np.array(_m._mat(_sp.full(A.S)))
-        Ad = (Ad + np.conj(Ad.T)) / 2
         if L is not None:
             Li = np.linalg.inv(L)
             C = Li @ Ad @ np.conj(Li.T)
@@ -666,7 +821,12 @@ def _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma):
                 theta = 1.0 / (lam - sigma)
         else:
             theta = lam
-        return theta, X, 0
+        return theta, X, 0, lam
+    if A is not None and B is None and not hermitian and sigma is not None:
+        lam, X = np.linalg._eig(A.A if not A.sparse else np.array(_m._mat(_sp.full(A.S))))
+        lam = lam.astype(complex)
+        with np.errstate(divide="ignore"):
+            return 1.0 / (lam - sigma), X, 0, lam
     M = np.zeros((n, n), dtype=dt)
     for j in range(n):
         e = np.zeros(n, dtype=dt)
@@ -680,7 +840,7 @@ def _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma):
         theta = theta.astype(complex)
         if hermitian:
             theta = theta.real.astype(complex)
-    return theta, X, 0
+    return theta, X, 0, None
 
 
 def _output_order(lam, kind, k):

@@ -14,11 +14,6 @@
   "owner": "Magma compatibility",
   "reason": "The quotient or subgroup needs generators from the given abelian group."
  },
- "lib/_magma_constructors.py :: _abelian_constructor :: return _m._unsupported(kind, pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "The quotient or subgroup needs generators from the given abelian group."
- },
  "lib/_magma_constructors.py :: _abelian_hom :: if len(images) * len(B.invs) > _m._COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {

@@ -83,8 +83,10 @@ try {
   const poly = run(["--magma", "-c", "R<y> := PolynomialRing(Integers()); b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b; Polynomial([1,2]);"]);
   check(poly.stdout === "true\ntrue\n1\n2*y + 1\n" && poly.seen.coeffpoly === 1,
     `Polynomial: both signatures decode the module once (${JSON.stringify(poly.stdout)}, ${poly.seen.coeffpoly})`);
-  check(JSON.stringify(poly.seen.coeffpolyNames) === JSON.stringify(["_magma_coeffpoly.py", "_magma_constructors.py"]),
-    `magma-more contains the Polynomial and constructor modules (${JSON.stringify(poly.seen.coeffpolyNames)})`);
+  // (the family is exactly LAZY_FAMILIES["magma-more"]: the Polynomial module and the other Magma modules loaded on use)
+  check(JSON.stringify([...poly.seen.coeffpolyNames].sort()) === JSON.stringify([...LAZY_FAMILIES["magma-more"]].sort())
+      && poly.seen.coeffpolyNames.includes("_magma_coeffpoly.py"),
+    `magma-more contains exactly its family's modules (${JSON.stringify(poly.seen.coeffpolyNames)})`);
   const groups = run(["--magma", "-c", "A := AbelianGroup([4,6]); B,g := quo<A|2*A.1>; print #B, Order(g(A.1)), Order(g(A.2));"]);
   check(groups.stdout === "12 2 6\n" && groups.seen.coeffpoly === 1,
     `AbelianGroup and quo decode magma-more once (${JSON.stringify(groups.stdout)}, ${groups.seen.coeffpoly})`);
@@ -116,7 +118,7 @@ try {
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);

@@ -24,6 +24,16 @@ def _weights(w):
     return w
 
 
+def _difference(u, v):
+    """u - v, or its absolute value for uint64. Narrow and unsigned types would wrap around."""
+    dtype = np.result_type(u, v)
+    if dtype == np.uint64:
+        return np.maximum(u, v).astype(dtype) - np.minimum(u, v).astype(dtype)
+    if dtype.kind in "iu":
+        u, v = u.astype(np.int64), v.astype(np.int64)
+    return u - v
+
+
 def _weighted(values, w):
     return values if w is None else _weights(w) * values
 
@@ -32,7 +42,7 @@ def minkowski(u, v, p=2, w=None):
     """Weighted p-norm of the difference along the last axis."""
     if p <= 0:
         raise ValueError("p must be greater than 0")
-    diff = np.asarray(u) - np.asarray(v)
+    diff = _difference(np.asarray(u), np.asarray(v))
     if w is not None:
         w = _weights(w)
         if p == np.inf:
@@ -42,6 +52,9 @@ def minkowski(u, v, p=2, w=None):
         elif p != 1:
             w = np.power(w, 1 / p)
         diff = w * diff
+    # scipy.linalg.norm checks its argument, numpy.linalg.norm does not.
+    if not np.all(np.isfinite(diff)):
+        raise ValueError("array must not contain infs or NaNs")
     return np.linalg.norm(diff, ord=p, axis=-1)
 
 
@@ -52,7 +65,14 @@ def euclidean(u, v, w=None):
 
 def sqeuclidean(u, v, w=None):
     """Squared Euclidean distance, optionally weighted."""
-    u, v = np.asarray(u), np.asarray(v)
+    # (an array of complex numbers stays one; all but arrays of floats become float64)
+    u, v = [np.asarray(x, dtype=None if getattr(getattr(x, "dtype", None), "kind", "O") in "fc" else float) for x in (u, v)]
+    if "c" in (u.dtype.kind, v.dtype.kind):
+        d = u - v
+        other = _weighted(d, w)
+        if d.ndim == 0 or d.shape[-1] != other.shape[-1]:
+            raise ValueError("vecdot: Input operand %d has a mismatch in its core dimension 0" % (d.ndim != 0))
+        return np.sum(np.conj(d) * other, axis=-1)
     if u.dtype != np.float32 or v.dtype != np.float32:
         u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
     d = u - v
@@ -64,13 +84,20 @@ def sqeuclidean(u, v, w=None):
 
 def cityblock(u, v, w=None):
     """Sum of absolute differences."""
-    return _weighted(abs(_vector(u) - _vector(v)), w).sum()
+    u, v = _vector(u), _vector(v)
+    total = _weighted(abs(_difference(u, v)), w).sum()
+    return np.uint64(total) if w is None and np.result_type(u, v).kind == "u" else total
 
 
 def chebyshev(u, v, w=None):
     """Largest absolute difference over coordinates with positive weight."""
-    d = abs(_vector(u) - _vector(v))
-    return max(d if w is None else (_weights(w) > 0) * d)
+    u, v = _vector(u), _vector(v)
+    d = abs(_difference(u, v))
+    largest = max(d if w is None else (_weights(w) > 0) * d)
+    dtype = np.result_type(u, v)
+    if dtype.kind in "iu" and largest <= np.iinfo(dtype).max:
+        return dtype.type(largest)
+    return largest
 
 
 def seuclidean(u, v, V):
@@ -83,7 +110,10 @@ def seuclidean(u, v, V):
 
 def mahalanobis(u, v, VI):
     """Mahalanobis distance with inverse covariance VI."""
-    d = _vector(u) - _vector(v)
+    u, v = _vector(u), _vector(v)
+    d = _difference(u, v)
+    if d.dtype == np.uint64:
+        d = np.where(u < v, -1., 1.) * d
     return np.sqrt(_inner(np.dot(d, np.atleast_2d(VI)), d))
 
 
@@ -94,10 +124,15 @@ def braycurtis(u, v, w=None):
 
 
 def canberra(u, v, w=None):
-    """Sum of absolute differences relative to the magnitudes of each pair."""
+    """Sum of absolute differences relative to the magnitudes of each pair.
+
+    Undefined terms (0/0, or a missing value) are left out of the sum.
+    """
     u, v = _vector(u), _vector(v, float)
-    den = abs(u) + abs(v)
-    return _weighted(abs(u - v) / (den + (den == 0)), w).sum()
+    if u.dtype.kind in "biu":
+        u = u.astype(float)
+    with np.errstate(invalid="ignore"):
+        return np.nansum(_weighted(abs(u - v) / (abs(u) + abs(v)), w))
 
 
 def correlation(u, v, w=None, centered=True):
@@ -111,12 +146,20 @@ def correlation(u, v, w=None, centered=True):
     if centered:
         u = u - (u.mean() if w is None else np.float64(_inner(u, w)))
         v = v - (v.mean() if w is None else np.float64(_inner(v, w)))
+    dtype = np.float32 if w is None and np.result_type(u, v) == np.float32 else np.float64
+    # Products of narrow integers would wrap around, and those of booleans are booleans.
+    whole = w is None and u.dtype.kind in "biu" and v.dtype.kind in "biu"
+    u, v = [x.astype(float) if x.dtype.kind in "biu" else x for x in (u, v)]
     uw, vw = (u, v) if w is None else (u * w, v * w)
-    dtype = np.float32 if uw.dtype == vw.dtype == np.float32 else np.float64
-    den = math.sqrt(_inner(u, uw) * _inner(v, vw))
+    # Sums of integers below 2**53 are exact in any order.
+    whole = whole and len(u) == len(v) > 0 and len(u) * max(abs(u).max(), abs(v).max())**2 < 2**53
+    inner = np.dot if whole else _inner
+    den = math.sqrt(inner(u, uw) * inner(v, vw))
     if not den:
         return dtype(np.nan)
-    return dtype(min(2., max(0., 1.0 - _inner(u, vw) / den)))
+    dist = 1.0 - inner(u, vw) / den
+    # min and max would turn NaN into 0, the distance of equal vectors.
+    return dtype(dist if math.isnan(dist) else min(2., max(0., dist)))
 
 
 def cosine(u, v, w=None):
@@ -232,17 +275,21 @@ def directed_hausdorff(u, v, *args, rng=_DEFAULT, seed=_DEFAULT):
     gen.shuffle(ii)
     gen.shuffle(jj)
     a, b = a.tolist(), b.tolist()
-    best, left, right = 0., 0, 0
-    for i in ii.tolist():
+    # (no point in v, or every squared distance past the doubles: inf, and the first points visited, as SciPy's)
+    ii, jj = ii.tolist(), jj.tolist()
+    best, left, right = 0., (ii or [0])[0], (jj or [0])[0]
+    d, index = math.inf, right
+    for i in ii:
         closest = math.inf
-        for j in jj.tolist():
+        for j in jj:
             d = _squared(a[i], b[j])
             if d < best:
                 break
             if d < closest:
                 closest, index = d, j
         else:
-            best, left, right = closest, i, index
+            if d >= best:  # (not a NaN)
+                best, left, right = closest, i, index
     return math.sqrt(best), left, right
 
 
@@ -270,6 +317,9 @@ def _fused(a, b, total):
     ah, bh = ca - (ca - a), cb - (cb - b)
     al, bl = a - ah, b - bh
     error = (ah * bh - ab) + ah * bl + al * bh + al * bl
+    # The splitting has no residual for infinities, NaN or values near overflow.
+    if not math.isfinite(error) or not math.isfinite(total + ab):
+        return total + ab
     return math.fsum((total, ab, error))
 
 
@@ -318,7 +368,8 @@ def _inner(x, y):
         total = v[0] + v[2] + (v[1] + v[3])
     for i in range(end, n):
         total = _fused(a[i], b[i], total)
-    return total
+    # Not a Python float, whose product with a float32 result is rounded to float32.
+    return np.float64(total)
 
 
 def _two_lanes(values):
@@ -341,7 +392,7 @@ def _dot(x, y):
 
 def _js(x, y):
     sx, sy = _serial_sum(x), _serial_sum(y)
-    if not sx or not sy or min(x) < 0 or min(y) < 0:
+    if not sx or not sy or any(t < 0 for t in x) or any(t < 0 for t in y):
         return math.inf
     total = 0.
     sx, sy = 1 / sx, 1 / sy
@@ -355,6 +406,18 @@ def _js(x, y):
     # Reciprocal normalization can round proportional rows to a slightly
     # negative divergence. The pairwise kernel's square root then yields NaN.
     return math.sqrt(total / 2) if total >= 0 else math.nan
+
+
+def _divide(a, b):
+    # C's division: a zero divisor gives an infinity or NaN.
+    if b:
+        return a / b
+    return math.nan if not a or math.isnan(a) else math.copysign(math.inf, a) * math.copysign(1., b)
+
+
+def _root(x):
+    # C's sqrt: NaN below zero.
+    return math.nan if x < 0 else math.sqrt(x)
 
 
 def _binary(name, x, y, weights, weighted):
@@ -379,16 +442,16 @@ def _binary(name, x, y, weights, weighted):
         if unequal:
             diff += w
     if name == "hamming":
-        return diff / n
+        return _divide(diff, n)
     if name == "jaccard":
         return diff / union if union else 0.
     if name == "dice":
         den = 2 * tt + diff
         return diff / den if den else (math.copysign(math.inf, diff) if diff else math.nan)
     if name == "rogerstanimoto":
-        return 2 * diff / (n + diff)
+        return _divide(2 * diff, n + diff)
     if name == "russellrao":
-        return (n - tt) / n
+        return _divide(n - tt, n)
     if name == "sokalsneath":
         return 2 * diff / (2 * diff + tt) if union else math.nan
     return 2 * (tf * ft) / (tt * ff + tf * ft) if tf * ft else 0.
@@ -409,7 +472,15 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
     if name == "cityblock":
         return lambda x, y: _serial_sum(t * abs(a-b) for a, b, t in zip(x, y, weights))
     if name == "chebyshev":
-        return lambda x, y: max(abs(a-b) if t else 0. for a, b, t in zip(x, y, weights))
+        def cheb(x, y):
+            # std::max keeps the running value when the other one is NaN.
+            largest = 0.
+            for a, b, t in zip(x, y, weights):
+                d = abs(a - b)
+                if t > 0 and d > largest:
+                    largest = d
+            return largest
+        return cheb
     if name == "minkowski":
         return lambda x, y: _serial_sum(t * abs(a-b)**p for a, b, t in zip(x, y, weights)) ** (1/p if p else math.inf)
     if name == "braycurtis":
@@ -423,21 +494,22 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
                                          for a, b, t in zip(x, y, weights) if a or b)
     if name == "seuclidean":
         variances = V.tolist()
-        return lambda x, y: math.sqrt(_two_lanes((a-b) * (a-b) / v if v else math.nan
-                                                   for a, b, v in zip(x, y, variances)))
+        return lambda x, y: _root(_two_lanes(_divide((a-b) * (a-b), v)
+                                             for a, b, v in zip(x, y, variances)))
     if name == "mahalanobis":
         inverse = VI.tolist()
 
         def mahal(x, y):
             z = [a - b for a, b in zip(x, y)]
-            return math.sqrt(_dot(z, [_dot(z, row) for row in inverse]))
+            return _root(_dot(z, [_dot(z, row) for row in inverse]))
         return mahal
     if name == "jensenshannon":
         return _js
     if name in ("cosine", "correlation"):
         def angular(x, y):
             den = math.sqrt(_dot(x, x)) * math.sqrt(_dot(y, y))
-            return 1 - max(-1., min(1., _dot(x, y) / den)) if den else math.nan
+            cosine = _dot(x, y) / den if den else math.nan
+            return 1 - (math.copysign(1., cosine) if abs(cosine) > 1 else cosine)
         return angular
     return lambda x, y: _binary(name, x, y, weights, w is not None)
 
@@ -529,6 +601,12 @@ def _pairwise(a, b, metric, out, kw):
 
     wrapped = ("cosine", "correlation", "mahalanobis", "seuclidean", "jensenshannon")
     native = named and name not in wrapped
+    if named:
+        for x in (a, b, kw.get("w")):
+            if native and x is not None and np.asarray(x).dtype.kind == "c":
+                raise ValueError("Unsupported dtype complex128")
+        a = np.asarray(a, dtype=float)
+        b = None if b is None else np.asarray(b, dtype=float)
     m, n = a.shape
     shape = (m * (m - 1) // 2,) if b is None else (m, len(b))
     if out is None:
@@ -601,7 +679,7 @@ def _pairwise(a, b, metric, out, kw):
 
 def pdist(X, metric="euclidean", *, out=None, **kwargs):
     """Distances between rows in condensed upper triangle order."""
-    a = np.asarray(X, dtype=float if isinstance(metric, str) else None)
+    a = np.asarray(X)
     if a.ndim != 2:
         raise ValueError(f"A 2-dimensional array must be passed. (Shape was {a.shape}).")
     return _pairwise(a, None, metric, out, kwargs)
@@ -609,8 +687,7 @@ def pdist(X, metric="euclidean", *, out=None, **kwargs):
 
 def cdist(XA, XB, metric="euclidean", *, out=None, **kwargs):
     """Distances between all pairs of rows of two matrices."""
-    dtype = float if isinstance(metric, str) else None
-    a, b = np.asarray(XA, dtype=dtype), np.asarray(XB, dtype=dtype)
+    a, b = np.asarray(XA), np.asarray(XB)
     if a.ndim != 2:
         raise ValueError("XA must be a 2-dimensional array.")
     if b.ndim != 2:

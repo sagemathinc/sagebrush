@@ -144,6 +144,13 @@ try {
   const always401 = new CloudClient(h.url, { fetch: async (u, i) => (u.endsWith("/token") ? bA.f(u, i) : new Response("{}", { status: 401 })) });
   ok((await refused(always401.head(vid)))?.status === 401, "a 401 after the fresh token: CloudError 401, no loop");
 
+  // (an error whose body isn't the route's: a proxy's page, or JSON that is no object: its status alone, #13440)
+  for (const body of ["<html>down</html>", "null", '"down"', "[]", "7", ""]) {
+    const down = new CloudClient(h.url, { fetch: async (u, i) => (u.endsWith("/token") ? bA.f(u, i) : new Response(body, { status: 503 })) });
+    const e = await refused(down.head(vid));
+    ok(e instanceof CloudError && e.status === 503 && e.code === "http" && e.message === "HTTP 503", "a 503 with the body " + (body || "(none)") + ": CloudError 503: " + e);
+  }
+
   // ---- refused before any request: a bad volume id, object name, range
   const m = bA.sent.length;
   ok((await refused(a.head("../x")))?.code === "invalid", "a bad volume id: refused");
