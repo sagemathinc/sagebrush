@@ -122,6 +122,7 @@ expand(log(cos(2)*exp(x)))
 expand(log(-8*x))
 expand(log(x*log(1/(p + 1))))
 exp(3*tan(r)).subs(exp(2*tan(r)), y)
+exp(3*tan(r)).subs(exp(2*tan(r)), 4).subs(r, 0)
 expand(log(exp(x + y + 2)))
 expand(log(p*exp(x + 1)))
 expand(log(log(exp(x + 1))))
@@ -143,6 +144,19 @@ sqrt((p + 1 - 1/(p + 1))**2)
 (1 - 1/(p + 1)).is_positive
 (1/(r**2 + 1) - 1).is_positive
 (1/(p + 1)**8 - 1).is_positive
+sqrt(-(-p - 1)**3)
+((-p - 1)**3).is_positive
+sqrt(-(-p - 1)**5)
+((-p - 1)**5).is_positive
+((-p - 1)**-3).is_positive
+sqrt(-(-p*q - 1)**3)
+sqrt(-x*(-p - q)**3)
+((-p - 1)**3*(-q - 1)**5).is_positive
+((-p - 1)**3 + (-q - 1)**5).is_positive
+(((-p - 1)**3 - 1)**5).is_positive
+sqrt(-log(1/(p + 1))**3)
+log(-(-p - 1)**3)
+expand(log(-x*(-p - 1)**3))
 sqrt(exp(x))
 sqrt(exp(r))
 sqrt(exp(2*x))

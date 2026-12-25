@@ -3048,6 +3048,10 @@ def _negative(e, kinds):
     if _is_fn(e, "log"):
         u = e.operands()[0]
         return _positive(u, kinds) and _negative(u - 1, kinds)
+    if _kind(e) == "pow":
+        # (an odd power has its base's sign; -e has e as a factor, which would ask for this again)
+        b, n = e.operands()[0], _frac(e.operands()[1])
+        return n is not None and n.denominator == 1 and n.numerator % 2 == 1 and _negative(b, kinds)
     return _positive(_sum([-t for t in e.operands()]) if _kind(e) == "add" else -e, kinds)
 
 
