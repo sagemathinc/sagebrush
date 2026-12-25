@@ -11,7 +11,7 @@
 // A program that was ended because the memory was full can be told from one that stopped by itself (Place.outOfMemory).
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const read = (f: string) => { try { return readFileSync(f, "utf8").trim(); } catch { return null; } };
 /** Written if it may be; whether it was. */
@@ -21,7 +21,8 @@ const number = (f: string) => { const s = read(f); return s !== null && /^-?\d+$
 /** How much nicer than the host its programs are; how much sooner than any other of the person's they're ended when the memory is full. */
 const NICE = 5, OOM_FIRST = 500;
 const HOST_WEIGHT = 10_000, PROGRAMS_WEIGHT = 100;
-/** Memory the programs together may not take: a twentieth of what there is, but at least and at most this much. */
+/** Memory the programs together may not take: a twentieth of what there is, but at least and at most this much. With
+ *  less than twice the least there's no such limit: what was left would run no agent. */
 const RESERVE_MIN = 256 << 20, RESERVE_MAX = 2 ** 31;
 /** Processes and threads kept for the host, where there's a limit. */
 const PIDS_KEPT = 256;
@@ -55,7 +56,7 @@ export function divide(at: string, o: { root?: string; pid?: number; total?: num
   for (let d = at; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) max = Math.min(max, number(join(d, "memory.max")) ?? max);
   const reserve = Math.min(RESERVE_MAX, Math.max(RESERVE_MIN, Math.floor(max / 20)));
   let memoryMax: number | null = null;
-  if (max > 2 * reserve && put(join(programs, "memory.max"), max - reserve)) memoryMax = max - reserve;
+  if (max >= 2 * reserve && put(join(programs, "memory.max"), max - reserve)) memoryMax = max - reserve;
   // (the host's own memory isn't taken back to make room for theirs)
   put(join(host, "memory.low"), reserve);
   const pids = number(join(at, "pids.max"));
@@ -80,6 +81,9 @@ export function protectHost(log: (s: string) => void = () => {}) {
 
 /** How many processes were ended for memory: in a program's own cgroup, or on the whole machine. */
 const oomIn = (cg: string | null) => Number(/^oom_kill (\d+)$/m.exec(read(cg ? join(cg, "memory.events") : "/proc/vmstat") ?? "")?.[1] ?? NaN);
+/** How many processes and threads were refused for a limit on them: a kernel counts one in the cgroup that asked, or in
+ *  the one whose limit it was. */
+const refusedIn = (cg: string | null) => (cg ? [join(cg, "pids.events"), join(cg, "..", "pids.events")].reduce((n, f) => n + (Number(/^max (\d+)$/m.exec(read(f) ?? "")?.[1]) || 0), 0) : 0);
 // (the whole machine's count says nothing of whose it was: only a rise of the last few seconds is taken as this one's)
 const RECENT_MS = 5000;
 let samples: { at: number; n: number }[] = [], sampling: ReturnType<typeof setInterval> | undefined, places = 0;
@@ -91,15 +95,20 @@ export type Place = {
   /** Was something in it ended for memory since this was last asked (once it's over: before its end)? Asked only when a
    *  program or a command was killed (SIGKILL, 137), which alone doesn't say why. */
   outOfMemory(): boolean;
+  /** whether what outOfMemory() counts is this program's own (its cgroup's), not the whole machine's */
+  own: boolean;
+  /** Was it refused another process or thread, since it started, for a limit on how many there may be? */
+  noRoom(): boolean;
   /** its program is over */
   over(): void;
 };
 
-/** A place for a program about to start. `env`: the program's (its PATH is where the program is looked for). A program
+/** A place for a program about to start. `env`: the program's (its PATH is where the program is looked for); `cwd`: the
+ *  folder it starts in (a path that isn't whole is from there). A program
  *  that isn't there is given back as it is, so that starting it fails as it always did. */
-export function placeFor(argv: string[], env: Record<string, string | undefined> = process.env): Place {
-  const plain: Place = { argv, outOfMemory: () => false, over() {} };
-  if (!sh || !nice || process.platform === "win32" || !(argv[0].includes("/") ? existsSync(argv[0]) : Bun.which(argv[0], { PATH: env.PATH ?? "" }))) return plain;
+export function placeFor(argv: string[], env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): Place {
+  const plain: Place = { argv, outOfMemory: () => false, own: false, noRoom: () => false, over() {} };
+  if (!sh || !nice || process.platform === "win32" || !(argv[0].includes("/") ? existsSync(resolve(cwd, argv[0])) : Bun.which(argv[0], { PATH: env.PATH ?? "", cwd }))) return plain;
   let cg: string | null = null;
   if (division) {
     for (const d of ended) try { rmdirSync(d); ended.delete(d); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") ended.delete(d); }
@@ -108,15 +117,18 @@ export function placeFor(argv: string[], env: Record<string, string | undefined>
   }
   const wrapped = [sh, "-c", '{ [ -z "$1" ] || echo $$ >"$1/cgroup.procs"; [ -z "$2" ] || echo "$2" >/proc/self/oom_score_adj; } 2>/dev/null; n=$3; shift 3; exec "$n" -n ' + NICE + ' "$@"', "sh", cg ?? "", linux ? String(oomScore()) : "", nice, ...argv];
   if (!linux) return { ...plain, argv: wrapped };
-  let seen = oomIn(cg), over = false, atEnd = false;
+  let seen = oomIn(cg), over = false, atEnd = false, noRoomAtEnd = false;
+  const refused0 = refusedIn(cg), noRoom = () => refusedIn(cg) > refused0;
   if (!cg && ++places === 1) { sample(); sampling = setInterval(sample, RECENT_MS); sampling.unref?.(); }
   const rose = () => { const n = oomIn(cg), up = n > (cg ? seen : (samples[0]?.n ?? n)); seen = n; return up; };
   return {
     argv: wrapped,
     outOfMemory: () => (over ? atEnd : rose()),
+    own: !!cg,
+    noRoom: () => (over ? noRoomAtEnd : noRoom()),
     over() {
       if (over) return;
-      atEnd = rose(); over = true;
+      atEnd = rose(); noRoomAtEnd = noRoom(); over = true;
       // (what it left running keeps it there: it's removed once that has ended too)
       if (cg) { try { rmdirSync(cg); } catch { ended.add(cg); } }
       else if (--places === 0) { clearInterval(sampling); samples = []; }

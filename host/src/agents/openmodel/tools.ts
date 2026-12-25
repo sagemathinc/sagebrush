@@ -14,7 +14,7 @@
 //     dotfiles), and there's no run. Strict mode (or separate users, later) is the boundary.
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
@@ -256,8 +256,10 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     // (the first HEAD_OUT characters and the last TAIL_OUT, however long it runs: a long output keeps its end)
     let head = "", tail = "", total = 0, settled = false;
     let out = "";
-    const place = placeFor(["bash", "-c", command], env);
-    const p = spawn(place.argv[0], place.argv.slice(1), { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const place = placeFor(["bash", "-c", command], env, o.cwd);
+    let p: ChildProcess, why: string | undefined;
+    try { p = spawn(place.argv[0], place.argv.slice(1), { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true }); }
+    catch (e) { place.over(); return done({ text: errText(e), isError: true }); }
     const add = (b: Buffer) => {
       const t = b.toString();
       total += t.length;
@@ -277,9 +279,9 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     p.on("exit", (code, sig) => setTimeout(() => {
       try { p.stdout?.destroy(); p.stderr?.destroy(); } catch {}
       const cut = total - head.length - tail.length;
-      if (!out && (sig === "SIGKILL" || code === 137 || wasKilled(tail || head)) && place.outOfMemory()) out = `\n[${noMemory("it")}]`;
+      if (!out && (sig === "SIGKILL" || code === 137 || wasKilled(tail || head)) && place.outOfMemory()) { why = noMemory("it"); out = `\n[${why}]`; }
       const text = head + (cut > 0 ? `\n[... ${cut} characters cut ...]\n` : "") + tail + out;
-      finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}) });
+      finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}), ...(why ? { why } : {}) });
     }, 200));
   });
 }

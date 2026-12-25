@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { BUSY_FOR_MS, busyWait, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
-import { toolOutcome, toolWords, wasKilled } from "./tools.ts";
+import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -37,6 +37,8 @@ type Proc = {
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** it has answered anything yet; it stopped before that, for want of room for its processes */
+  said: boolean; noRoom: boolean;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
@@ -123,14 +125,22 @@ export class CodexDriver {
 
   /** The conversation's process for `account`. `live`: whether the turn asking still wants it (a turn that ended while
    *  the process started doesn't, so a dropped process starting for it never records a thread). */
-  private async ensure(chat: string, account: Account, live: () => boolean = () => true): Promise<Proc> {
+  private async ensure(chat: string, account: Account, live: () => boolean = () => true, tries = 0, since = Date.now()): Promise<Proc> {
+    // (a machine with no room for another process just now has some later: the turn starts late)
+    const later = async (e: unknown) => {
+      const wanted = () => live() && !this.stopped;
+      if (!wanted() || Date.now() - since > BUSY_FOR_MS) throw e;
+      await Bun.sleep(busyWait(tries));
+      if (!wanted()) throw e;
+      return this.ensure(chat, account, live, tries + 1, since);
+    };
     const have = this.procs.get(chat);
     if (have && !have.dead && have.account.id === account.id) {
       have.claims++;
       // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
       //  dropped meanwhile, as long as some turn that asked for it still runs)
       if (have.thread === null) have.lives.push(live);
-      try { await have.ready; } catch (e) { have.claims--; throw e; }
+      try { await have.ready; } catch (e) { have.claims--; if (have.noRoom) return later(e); throw e; }
       return have;
     }
     if (have) this.drop(chat);
@@ -152,26 +162,15 @@ export class CodexDriver {
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
-    // (a machine with no room for another process just now has some later: the turn starts late)
-    let p!: Proc["p"], place!: Place | undefined;
-    for (let tries = 0, since = Date.now(); ; tries++) {
-      place = undefined;
-      try { place = placeFor([this.o.bin(), ...overrides, "app-server"], env); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); break; }
-      catch (e) {
-        place?.over();
-        if (!isBusy(e) || Date.now() - since > BUSY_FOR_MS || !live() || this.stopped) throw e;
-        await Bun.sleep(busyWait(tries));
-        if (this.stopped || !live()) throw e;
-        // (another turn started one meanwhile)
-        if (this.procs.get(chat)) return this.ensure(chat, account, live);
-      }
-    }
+    let p!: Proc["p"], place: Place | undefined;
+    try { place = placeFor([this.o.bin(), ...overrides, "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
+    catch (e) { place?.over(); if (isBusy(e)) return later(e); throw e; }
     const its = place;
     void p.exited.then(() => its.over());
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -182,7 +181,7 @@ export class CodexDriver {
     };
     this.procs.set(chat, me);
     this.all.add(me);
-    (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
+    const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
       let buf = "";
@@ -192,6 +191,7 @@ export class CodexDriver {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           let m: Msg; try { m = JSON.parse(line); } catch { continue; }
+          me.said = true;
           if (m.id !== undefined && !m.method && me.wait.has(m.id as number)) { me.wait.get(m.id as number)!(m); me.wait.delete(m.id as number); continue; }
           // (a request from Codex (an approval): none is expected with approvals off; answered no, so nothing waits)
           if (m.id !== undefined && m.method) { try { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported here" } }); } catch {} continue; }
@@ -204,10 +204,18 @@ export class CodexDriver {
       me.dead = true;
       this.all.delete(me);
       if (this.procs.get(chat) === me) this.procs.delete(chat);
-      for (const r of me.wait.values()) r({ error: { message: "Codex stopped." } });
-      me.wait.clear();
       const h = me.turn; me.turn = null;
-      if (!killed && h) h.end("error", await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined && p.signalCode === "SIGKILL" && its.outOfMemory() ? noMemory("Codex") : tailOf(me.errTail, "Codex stopped."));
+      // (why, for what waits for its answers too: it may be ended as it starts)
+      let why = "";
+      if (!killed) {
+        const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
+        await Promise.race([errDone, Bun.sleep(500)]);
+        if (over && p.signalCode === "SIGKILL" && its.outOfMemory()) why = noMemory("Codex");
+        else me.noRoom = !me.said && (isBusy(me.errTail) || its.noRoom());
+      }
+      for (const r of me.wait.values()) r({ error: { message: why || "Codex stopped." } });
+      me.wait.clear();
+      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
@@ -235,7 +243,7 @@ export class CodexDriver {
       if (this.procs.get(chat) === me || (wanted && this.o.thread(chat) === atSpawn)) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
     })();
     try { await me.ready; }
-    catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); throw e; }
+    catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); if (me.noRoom) return later(e); throw e; }
     return me;
   }
 
@@ -297,8 +305,8 @@ export class CodexDriver {
     const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = [c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
-      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line.slice(0, 200), ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+      const line = callRow(c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
+      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
     const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);

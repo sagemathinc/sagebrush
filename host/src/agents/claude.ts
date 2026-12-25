@@ -16,7 +16,7 @@ import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
 import { BUSY_FOR_MS, busyWait, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
-import { HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
+import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
@@ -86,7 +86,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -94,6 +94,8 @@ type Proc = {
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
   /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
   switched: boolean;
+  /** it has said anything yet: before that, nothing of the turn has been done */
+  said: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -222,15 +224,15 @@ export class ClaudeDriver {
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
-    const place = placeFor([this.o.bin(), ...args], env);
+    const place = placeFor([this.o.bin(), ...args], env, cwd);
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
+    const me: Proc = { p, place, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
-    (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
+    const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
       let buf = "";
@@ -240,6 +242,7 @@ export class ClaudeDriver {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           let m: any; try { m = JSON.parse(line); } catch { continue; }
+          me.said = true;
           // (one line's handling never stops the reading: a throw is logged as the turn's, and the next line is read)
           try { if (!me.dead) this.line(chat, me, m); }
           catch (e: any) {
@@ -253,7 +256,13 @@ export class ClaudeDriver {
       this.all.delete(me);
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       const t = me.owner; me.owner = null;
-      if (!me.dead && t && !t.ended) t.end("error", await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined && p.signalCode === "SIGKILL" && place.outOfMemory() ? noMemory("Claude Code") : tailOf(errTail, "Claude Code stopped."));
+      if (me.dead || !t || t.ended) return;
+      const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
+      await Promise.race([errDone, Bun.sleep(500)]);
+      if (over && p.signalCode === "SIGKILL" && place.outOfMemory()) return t.end("error", noMemory("Claude Code"));
+      // (the machine had no room for its processes as it started, or for its file, being written: it has some later)
+      if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
+      t.end("error", tailOf(errTail, "Claude Code stopped."));
     })().catch(() => {});
     return me;
   }
@@ -352,8 +361,8 @@ export class ClaudeDriver {
   private toolFinished(me: Proc, t: TurnState, id: string, ok: boolean, output: string) {
     const c = t.calls.get(id);
     if (!c) return;
-    const line = [c.on, wasKilled(output) && me.place.outOfMemory() ? noMemory("it") : toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
-    t.emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line.slice(0, 200), ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+    const line = callRow(c.on, wasKilled(output) && me.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
+    t.emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
     if (ok && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.tool)) this.artifact(t, c.input);
   }
 
@@ -410,23 +419,33 @@ export class ClaudeDriver {
       self.waiting.delete(t);
       if (self.stopped) return t.end("interrupted");
       began = true;
+      since = Date.now();
       emit({ type: "turn_started" });
-      run(0, Date.now());
+      run();
     };
     // (a machine with no room for another process just now has some later: the turn starts late)
-    const run = (tries: number, since: number) => {
+    let tries = 0, since = 0, handed = false;
+    /** what was sent to it, till it says something: sent again to the next one if this one couldn't start */
+    let lines = [prompt];
+    t.again = () => {
+      if (t.ended || self.stopped || Date.now() - since > BUSY_FOR_MS) return false;
+      me = null;
+      self.waiting.add(t);
+      setTimeout(run, busyWait(tries++));
+      return true;
+    };
+    const run = () => {
       self.waiting.delete(t);
       if (t.ended) return;
       try { me = self.ensure(chat, account); }
       catch (e: any) {
-        if (!isBusy(e) || Date.now() - since > BUSY_FOR_MS) return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
-        self.waiting.add(t);
-        return void setTimeout(() => run(tries + 1, since), busyWait(tries));
+        if (isBusy(e) && t.again!()) return;
+        return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
       }
       me.owner = t;
       if (me.model) emit({ type: "turn_info", model: me.model });
-      me.pending++;
-      try { handing?.(); self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
+      me.pending += lines.length;
+      try { if (!handed) { handed = true; handing?.(); } for (const l of lines) self.write(me, l); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
@@ -443,6 +462,7 @@ export class ClaudeDriver {
         p.pending++;
         clearTimeout(p.idle);
         try { self.write(p, text); } catch { p.pending--; return false; }
+        if (!p.said) lines.push(text);
         t.reads.add(read);
         return true;
       },

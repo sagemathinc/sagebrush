@@ -6,15 +6,16 @@
 //   bun host/test/test-load.mjs
 // ci: checks.1 order=90 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { CodexDriver } from "../src/agents/codex.ts";
+import { openTools } from "../src/agents/openmodel/tools.ts";
 import { modelChoices } from "../src/agents/models.ts";
-import { toolOutcome, wasKilled } from "../src/agents/tools.ts";
+import { callRow, toolOutcome, wasKilled } from "../src/agents/tools.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { systemdUnit } from "../src/release/service.ts";
-import { DELEGATED_ENV, divide, isBusy, placeFor } from "../src/share.ts";
+import { DELEGATED_ENV, divide, isBusy, noMemory, placeFor } from "../src/share.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 
@@ -38,6 +39,9 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   make({ "memory.max": `${300 * 2 ** 20}\n` });
   d = divide(at, { root, pid: 77, total: 64 * G });
   ok(d && d.memoryMax === null, "…and no such limit where there's too little to divide", d);
+  make({ "memory.max": `${512 * 2 ** 20}\n` });
+  d = divide(at, { root, pid: 77, total: 64 * G });
+  ok(d?.memoryMax === 256 * 2 ** 20 && read(join(at, "programs", "memory.max")) === String(256 * 2 ** 20), "…with 512 MB, half of it is the programs'", d);
   make({ "cgroup.procs": "77\n78\n" });
   ok(divide(at, { root, pid: 77 }) === null && !existsSync(join(at, "programs")), "another process in it: nothing is touched");
   const unit = systemdUnit({ exec: "/x", args: [], env: {}, dir: "/d", name: "sagebrush-host" });
@@ -56,7 +60,24 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   ok(!p.outOfMemory(), "…nothing was ended for memory"); p.over();
   const none = ["/no/such/program", "x"];
   ok(placeFor(none).argv === none && placeFor(["no-such-program"], { PATH: "/usr/bin" }).argv.length === 1, "one that isn't there is left as it is: starting it fails as it did");
+  // (a path that isn't whole is from the folder it starts in, not the host's)
+  mkdirSync(join(home, "sub", "tools"), { recursive: true }); writeFileSync(join(home, "sub", "tools", "mine"), "#!/bin/sh\nnice\n"); chmodSync(join(home, "sub", "tools", "mine"), 0o755);
+  const rel = placeFor(["./tools/mine"], process.env, join(home, "sub")), at = spawnSync(rel.argv[0], rel.argv.slice(1), { cwd: join(home, "sub"), encoding: "utf8" });
+  ok(rel.argv.length > 1 && Number(at.stdout) > Number(nice) && placeFor(["./tools/mine"]).argv.length === 1, "…one named by a path from its own folder has its place too", [at.stdout, at.stderr]);
+  // (an output that's one long line of JSON: looked at once)
+  const long = JSON.stringify(Array.from({ length: 20_000 }, (_, i) => ({ x: i, y: i / 7, s: "a killed b" })), null, 1).replaceAll("\n", " ").replaceAll("a killed b", "a kill b"), t0 = performance.now();
+  const no = wasKilled(long), ms = performance.now() - t0;
+  ok(!no && ms < 1000 && !wasKilled("sh: the killedfile is there"), "a long line of JSON isn't one, and is looked at once", [no, ms]);
+  const row = callRow(`python3 ${"x".repeat(400)}`, noMemory("it"), "", false);
+  ok(row.length <= 200 && row.endsWith("This host ran out of memory, so it was stopped.") && callRow("ls", null, "a.txt", true) === "ls → a.txt" && callRow("", null, "", true) === "done", "a long command's row has why it ended, whole", row);
   ok(wasKilled("Exit code 137\nKilled") && wasKilled("bash: line 1: 4242 Killed   ./big") && !wasKilled("Exit code 1\nthe Killed list is empty") && toolOutcome("Bash", "Exit code 137", false) === "Exit code 137", "a command that was killed is known by its output");
+}
+
+// ================= an open model's command that can't be started
+{
+  const T = openTools("c", { cwd: home, strict: () => false, secrets: () => [] });
+  const no = await T.call("run", { command: "echo a\0b" }, new AbortController().signal).catch((e) => `threw: ${e.message}`), yes = await T.call("run", { command: "echo ok" }, new AbortController().signal);
+  ok(no?.isError === true && /^ok\n/.test(yes.text), "a command that can't be started: said, its place let go of", [no, yes]);
 }
 
 // ================= a machine with no room for another process just now: the turn starts late
@@ -80,6 +101,23 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
     events.length = 0;
     const F = make(() => { throw new Error("isn't here"); });
     ok((await F.turn("c1", "t4", "hello", emit).done) === "error" && events.some((e) => /isn't here/.test(e.message ?? "")), "…any other failure is said at once");
+  }
+  // (no room once it's there: it stops before it says anything, as for want of threads, or as its file is being written)
+  const late = (name) => { const n = join(home, `tries-${name}`); writeFileSync(n, ""); return script(`late-${name}`, `echo x >> ${n}; [ $(wc -l < ${n}) -gt 2 ] || { echo "thread 'main' panicked: Resource temporarily unavailable (os error 11)" >&2; exit 1; }; exec ${process.execPath} ${join(STUBS, name)} "$@"`); };
+  for (const [name, make] of [["claude", claude], ["codex", codex]]) {
+    events.length = 0;
+    const bin = late(name), D = make(() => bin), t = D.turn("c5", "t5", "hello", emit, { id: "default", configDir: join(home, `${name}-late`) });
+    ok(await t.done === "completed" && !events.some((e) => e.type === "turn_error") && events.filter((e) => e.type === "text_delta").length > 0, `${name}: no room for its threads at first: started again, and completes`, events.filter((e) => e.type === "turn_error"));
+    D.stopAll();
+    events.length = 0;
+    const text = script(`text-${name}`, `exec ${process.execPath} ${join(STUBS, name)} "$@"`), fd = openSync(text, "r+");
+    setTimeout(() => closeSync(fd), 400);
+    const E = make(() => text), u = E.turn("c6", "t6", "hello", emit, { id: "default", configDir: join(home, `${name}-text`) });
+    ok(await u.done === "completed" && !events.some((e) => e.type === "turn_error"), "…its file still being written: once it's there", events.filter((e) => e.type === "turn_error"));
+    E.stopAll();
+    // (one that stops for another reason isn't started again)
+    events.length = 0; const n = join(home, `once-${name}`), bad = script(`bad-${name}`, `echo x >> ${n}; echo "no such option" >&2; exit 2`), F = make(() => bad);
+    ok(await F.turn("c7", "t7", "hello", emit, { id: "default", configDir: join(home, `${name}-bad`) }).done === "error" && read(n) === "x", "…any other end is an error at once", read(n));
   }
   ok(isBusy(new Error("EMFILE: too many open files")) && !isBusy(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" })), "what counts as no room");
 }
@@ -111,7 +149,7 @@ const manager = linux && spawnSync("systemctl", ["--user", "show", "-p", "Versio
 if (!manager || manager.status !== 0 || !existsSync("/sys/fs/cgroup/cgroup.controllers")) ok(true, "the host in a service of its own: skipped (needs a systemd user manager)");
 else {
   const unit = `sb-test-load-${process.pid}`, dir = join(home, "state"), port = await freePort();
-  const env = { SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", [DELEGATED_ENV]: "1", PATH: process.env.PATH, HOME: home };
+  const env = { SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), STUB_EAT_AT: join(home, "eat-at"), SB_HOST_SERVICE: "1", [DELEGATED_ENV]: "1", PATH: process.env.PATH, HOME: home };
   const ctl = (...a) => spawnSync("systemctl", ["--user", ...a], { encoding: "utf8" }).stdout.trim();
   process.on("exit", () => { ctl("stop", unit); ctl("reset-failed", unit); });
   const run = spawnSync("systemd-run", ["--user", "-q", `--unit=${unit}`, ...["Delegate=yes", "OOMPolicy=continue", "Restart=always", "RestartSec=1", "MemoryMax=1G", "MemorySwapMax=0", "RuntimeMaxSec=120"].flatMap((p) => ["-p", p]), ...Object.entries(env).map(([k, v]) => `--setenv=${k}=${v}`),
@@ -139,6 +177,16 @@ else {
     await ends(2);
     const err = events().findLast((e) => e.type === "turn_error");
     ok(err?.message === "This host ran out of memory, so Claude Code was stopped." && !c.closeInfo && pid() === first.pid, "the agent itself ended for memory: its turn says so", err);
+    // (…and as it starts, whatever it was being asked)
+    for (const at of ["initialize", "thread/start", "turn/start"]) {
+      writeFileSync(join(home, "eat-at"), at);
+      const id = (await c.call("chat.create", { agent: "codex" })).result.conversation.id;
+      const its = () => c.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === id).map((n) => n.params.event.params.event).filter(Boolean);
+      await c.call("chat.send", { conversation: id, id: `eat-${at.replace("/", "-")}`, text: "hello" });
+      await until(() => its().some((e) => e.type === "turn_finished"), 30_000);
+      const why = its().findLast((e) => e.type === "turn_error");
+      ok(/This host ran out of memory, so Codex was stopped\./.test(why?.message ?? "") && pid() === first.pid, `Codex ended for memory at ${at}: its turn says so`, [why, its().map((e) => e.type), pid() === first.pid]);
+    }
     c.close();
   }
   ctl("stop", unit);

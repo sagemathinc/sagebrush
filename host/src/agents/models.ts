@@ -2,6 +2,8 @@
 // offers, each by its exact version (claude-models.ts), and Claude Code's --effort levels, and Codex's own catalog on this host (`codex debug models`), read once, when first asked. A value
 // chosen still goes through log.ts's OPT_RE (a letter or digit first), so the catalog can't put a flag on an argv.
 import { validOption } from "../chats/log.ts";
+import type { Subprocess } from "bun";
+import { placeFor } from "../share.ts";
 import { claudeModelList } from "./claude-models.ts";
 
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -11,8 +13,9 @@ export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; cod
 export const CLAUDE_CHOICES: ModelChoice[] = claudeModelList().map((m, i) => ({ slug: m.id, name: m.label, ...(i ? {} : { isDefault: true }) }));
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const MAX_CODEX_MODELS = 40;
-/** how long Codex may take to list its models, and how long a menu waits for that (it has them the next time it asks) */
-const CATALOG_MS = 180_000, MENU_MS = 15_000;
+/** how long Codex may take to list its models, and how long a menu waits for that: less than a
+ *  page waits for its answer (it has them the next time it asks) */
+const CATALOG_MS = 180_000, MENU_MS = 10_000;
 const CATALOG_BYTES = 1 << 20;
 
 /** Codex's catalog from its own output (`codex debug models`): the listed models, by its priority, each with its
@@ -41,7 +44,10 @@ export function modelChoices(o: { codexBin: () => string | Promise<string>; env?
   let codex: Promise<ModelChoice[]> | null = null;
   const read = async (): Promise<ModelChoice[]> => {
     try {
-      const p = Bun.spawn([await o.codexBin(), "debug", "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", env: o.env?.() });
+      const env = o.env?.(), place = placeFor([await o.codexBin(), "debug", "models"], env);
+      let p: Subprocess<"ignore", "pipe", "ignore">;
+      try { p = Bun.spawn(place.argv, { stdout: "pipe", stderr: "ignore", stdin: "ignore", env }); } catch (e) { place.over(); throw e; }
+      void p.exited.then(() => place.over());
       const timer = setTimeout(() => p.kill(9), CATALOG_MS);
       const out = await new Response(p.stdout).text().finally(() => clearTimeout(timer));
       return out.length > CATALOG_BYTES ? [] : codexCatalog(out);

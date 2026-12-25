@@ -48,7 +48,7 @@ function catchUp(L: Live, link: HostLink): Promise<void> {
   if (L.catching) return L.catching;
   if (!link.client || L.gen === link.gen) return Promise.resolve();
   L.gen = link.gen;
-  L.catching = (async () => { await L.chats.resume(); L.models ??= await L.chats.models(); })().finally(() => {
+  L.catching = (async () => { await L.chats.resume(); if (!L.models?.codex.models.length) L.models = (await L.chats.models()) ?? L.models; })().finally(() => {
     L.catching = null;
     // (opened again while this one ran: caught up again)
     if (link.client && L.gen !== link.gen) void catchUp(L, link);
@@ -225,6 +225,8 @@ export async function openHostChats(id: string) {
     if (!(await ensure())) return;
     await l!.chats.open(id);
     draw();
+    // (its Codex was slow to say its models: asked again)
+    if (summary()?.agent === "codex" && !l!.models?.codex.models.length) void l!.chats.models().then((m) => { if (m && l) { l.models = m; draw(); } }, () => {});
   }
   /** An artifact of the conversation, opened from its card: a document's text, a file's code, or where a notebook is. */
   function openArtifact(t: Thread, aid: string) {

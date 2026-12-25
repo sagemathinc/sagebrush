@@ -41,7 +41,21 @@ export function toolWords(name: string, input: unknown): [string, string] {
 }
 
 /** Whether a tool's output says that a command in it was killed (memory running out does that: share.ts says if it was). */
-export const wasKilled = (text: string) => /\bexit(?:ed with)? (?:code|status) 137\b|^(?:.*: .*\b)?Killed\b|\bSIGKILL\b/im.test(text);
+export const wasKilled = (text: string) => /\bexit(?:ed with)? (?:code|status) 137\b|\bSIGKILL\b/i.test(text) || (/\bkilled\b/i.test(text) && text.split("\n").some(killedLine));
+// (a shell's line: "Killed", or "bash: line 1: 4242 Killed  ./big". Each looked at once, however long: an output's one
+//  line may be all of it)
+function killedLine(l: string): boolean {
+  if (/^killed\b/i.test(l)) return true;
+  const word = /\bkilled\b/gi, from = l.indexOf(": ");
+  word.lastIndex = from + 2;
+  return from >= 0 && word.test(l);
+}
+/** A call's row: what it was on, and what came of it. `why` (that it was ended for memory) is always there in full, the
+ *  command before it cut. */
+export const callRow = (on: string, why: string | null, outcome: string, ok: boolean) => {
+  const room = 200 - (why?.length ?? 0) - 3;
+  return ([why && on.length > room ? `${on.slice(0, room - 1)}…` : on, why ?? outcome].filter(Boolean).join(" → ") || (ok ? "done" : "failed")).slice(0, 200);
+};
 
 /** A tool's result in a few words: a failure's first line; for a success, its first informative line of output, or
  *  nothing (the row then says what was done, to what); never JSON. */

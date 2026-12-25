@@ -36,7 +36,7 @@ import { SERVICE_ENV } from "./admin.ts";
 import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
-import { compareVersions, defaultDir, exeOf, isInstalled, layout, linkVersion, switchTo, writePending } from "./upgrade.ts";
+import { compareVersions, defaultDir, DOWNLOAD_MS, exeOf, isInstalled, layout, linkVersion, switchTo, writePending } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
 export const DEFAULT_NAME = "sagebrush-host";
@@ -841,7 +841,7 @@ export async function upgradeCli(argv: string[], rollback = false) {
   }
   if (got["--status"]) { say(showStatus(s0)); return; }
   if (got["--check"]) {
-    const s = await adminCall(dir, "check", {}, 30 * 60_000);
+    const s = await adminCall(dir, "check", {}, DOWNLOAD_MS + 600_000);
     say(s ? showStatus(s) : "the check failed");
     if (!s || /^error\b/.test(s.status)) process.exitCode = 1;
     return;

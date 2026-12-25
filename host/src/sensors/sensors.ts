@@ -306,7 +306,9 @@ export function openSensors(o: SensorsOptions) {
     // (node must be able to pin what a script loads, for import as for require: an older node is refused like a
     //  missing one)
     const hooked = interp && lang.bin === "node" ? await nodeHooks(interp) : true;
-    if ((s.state as string) === "ended" || stopped) return;
+    // (that may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken off
+    //  what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
+    if (stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) return;
     const why0 = hooked === null ? "this host was too busy to start node" : !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : !hooked ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
     if (why0) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: why0, ...(by ? { by } : {}) }); failed(s, why0, title); return; }
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
@@ -332,7 +334,7 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
-    const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env);
+    const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env, home);
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
       const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -359,7 +361,8 @@ export function openSensors(o: SensorsOptions) {
       p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
       p.on("close", (code) => finish(code));
     });
-    const full = !r.timedOut && r.code !== 0 && place.outOfMemory();
+    // (the whole machine's count says nothing of a script that ended by itself)
+    const full = !r.timedOut && r.code !== 0 && (place.own || r.code === null || r.code === 137) && place.outOfMemory();
     place.over();
     try { rmSync(home, { recursive: true, force: true }); } catch {}
     const ms = now() - t0;
