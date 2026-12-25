@@ -62,6 +62,37 @@ try {
   await P.key("Enter");
   ok(await seen(P, `${LEFT} < 5 && !${SHOWN} && !${NEW} && !!document.activeElement.closest('#editor')`), "pressed by the keyboard: the end, and the keyboard in the message box", await P.ev(`document.activeElement.outerHTML.slice(0, 80)`));
 
+  // ---- a key held down: the box gets none of its repeats; a long draft there: the end is still in view
+  await P.draft(Array(15).fill("one").join("\n"));
+  await P.ev(`(document.querySelector('#log').scrollTop = 0, true)`);
+  await P.until(SHOWN);
+  await P.ev(`(document.activeElement.blur(), ${BTN}.focus(), true)`);
+  const users = await P.users(), hold = (type, more = {}) => P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8, ...(type === "keyDown" ? { text: "\r" } : {}), ...more });
+  await hold("keyDown"); await sleep(200); await hold("keyDown", { autoRepeat: true }); await hold("keyDown", { autoRepeat: true }); await hold("keyUp");
+  await sleep(500);
+  ok((await P.users()) === users && (await P.composer()).startsWith("one"), "Shift+Enter held on it: nothing is sent", [users, await P.users(), await P.composer()]);
+  ok((await P.ev(LEFT)) < 5, "…and the end is in view under the draft", await P.ev(LEFT));
+  await P.ev(`(document.querySelector('#editor textarea').select(), true)`); await P.send("Input.insertText", { text: "" });
+
+  // ---- almost at the end isn't there yet
+  await P.ev(`(() => { const l = document.querySelector('#log'); l.scrollTop = l.scrollHeight - l.clientHeight - 100; return true; })()`);
+  ok(await seen(P, SHOWN, 2000), "100 pixels short of the end: the button is there");
+  await P.ev(`(document.querySelector('#log').scrollTop = 1e6, true)`);
+  await P.until(`!${SHOWN}`);
+
+  // ---- a part of the last message opened: the end moves without a scroll
+  const grew = await P.ev(`(() => { const d = document.createElement('details'); d.innerHTML = '<summary>More</summary><div style="height: 300px"></div>'; document.querySelector('#log').append(d); document.querySelector('#log').scrollTop = 1e6; return true; })()`);
+  await P.until(`!${SHOWN}`);
+  await P.ev(`(document.querySelector('#log > details').open = true)`);
+  ok(grew && await seen(P, SHOWN, 2000), "a part opened at the end: the button comes, without a scroll");
+  await P.ev(`(document.querySelector('#log > details').remove(), true)`);
+
+  // ---- the button lies over the conversation, never over what is between it and the message box
+  await P.ev(`(document.querySelector('#log').scrollTop = 0, true)`);
+  await P.until(SHOWN);
+  const lies = await P.ev(`(() => { const d = document.createElement('div'); d.style.cssText = 'flex: none; height: 120px'; document.querySelector('.composer-wrap').before(d); const b = ${BTN}.getBoundingClientRect(), l = document.querySelector('#log').getBoundingClientRect(), o = d.getBoundingClientRect(); d.remove(); return { b: b.bottom, l: l.bottom, o: o.top }; })()`);
+  ok(lies.b <= lies.l && lies.b <= lies.o, "with something between the chat and the message box, as an agent's questions, it stays over the chat", lies);
+
   // ---- another chat: nothing of this one's
   await P.ev(`(document.querySelector('#log').scrollTop = 0, true)`);
   await P.until(SHOWN);

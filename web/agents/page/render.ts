@@ -95,7 +95,6 @@ export function renderThread() {
   $("#all-arts-chat").hidden = !thread.artifacts.length;
   const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const seen = new Set<string>();
-  let came = false;
   let prev: HTMLElement | null = null;
   // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
   const inline = new Map<string, UserEntry>();
@@ -113,7 +112,7 @@ export function renderThread() {
     const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
-      made = came = true;
+      made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       for (const f of hooks.entryNode) f(node, thread, entry);
       if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
@@ -135,8 +134,10 @@ export function renderThread() {
   // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
   else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   if (nearEnd) scrollToEnd(false);
-  toEnd(came && endOf === thread.id);
-  endOf = thread.id;
+  // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
+  const now = furthest(thread);
+  toEnd(endOf === thread.id && now !== endAt);
+  endOf = thread.id; endAt = now;
   for (const f of hooks.threadRender) f(thread);
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
 }
@@ -162,9 +163,10 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
 
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
-let endOf = "";
+let endOf = "", endAt = "";
+const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 200;
+  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -174,9 +176,22 @@ export function mountToEnd() {
   const log = $("#log"), b = $("#to-end");
   log.addEventListener("scroll", () => toEnd(), { passive: true });
   new ResizeObserver(() => toEnd()).observe(log);
+  // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
+  for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
   b.addEventListener("mousedown", (e) => e.preventDefault());
-  b.onclick = () => { const had = document.activeElement === b; scrollToEnd(true); toEnd(); if (had) editor.focus(); };
+  b.onclick = () => {
+    const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
+    // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,
+    //  unless the person has scrolled meanwhile)
+    if (document.activeElement === b) {
+      untilLetGo(); editor.focus();
+      let at = go();
+      const again = () => { if (log.scrollTop >= at) at = go(); };
+      requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+    }
+    go();
+  };
 }
 
 export function scrollToEnd(force: boolean) {
