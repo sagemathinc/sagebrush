@@ -232,7 +232,9 @@ class Session {
   private away() {
     this.gone();
     clearTimeout(this.retry);
-    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
+    // (the first at once, for the person's sake; the rest are the page's own: nothing the browser would ask about)
+    const own = this.tries > 0;
+    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, own).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
     this.tries++;
   }
   private gone() { const waits = this.queue.length > 0; this.say(this.endLost ? `reconnecting… the shell may still be running${waits ? ", and what you typed goes to it then" : ""}` : waits ? "reconnecting… what you typed goes when it's back" : "reconnecting…", this.endLost); }
@@ -674,7 +676,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.hostSignIn = (host, which, done) => {
     // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.host-page-dlg[open]")) d.close();
-    void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
+    void theDock().open(host, { signIn: which }, `Sign in to ${which.agent === "claude" ? "Claude Code" : "Codex"}${which.id === "default" ? "" : `: ${which.id}`}`, done);
   };
   // (in a host chat's header: its host's shell, shown or hidden)
   hooks.start.push(() => {

@@ -118,7 +118,7 @@ try {
   ok("HS-chat-offers", await ev(`!!${inLog("Sign in")} && !!${inLog("Try again")}`), "…with Sign in, and Try again", await ev(log));
   await real(inLog("Sign in"));
   ok("HS-opens", await has(/Paste the code:/, 15000) && await reached(), "Sign in… opens the program's own sign-in in a terminal, in front of all else", await ev(text));
-  ok("HS-tab", await ev(`${D}.querySelector('.ht-tab').textContent === "Sign in: default" && document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "its tab says which, and it has the keyboard");
+  ok("HS-tab", await ev(`${D}.querySelector('.ht-tab').textContent === "Sign in to Claude Code" && document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "its tab says which, and it has the keyboard");
   await line("good");
   ok("HS-done", await seen(`/^Signed in\\./.test(${said})`), "the code pasted: it says so", await ev(said));
   ok("HS-chat-goes-on", await seen(`/stub reply to: words that wait/.test(${log})`) && await ev(`!${inLog("Sign in")} && !${log}.includes("waits until")`), "…and the chat's message runs by itself", await ev(log));
@@ -130,7 +130,7 @@ try {
   await until(`!!${P}.querySelector('[data-key="add-name"]')`);
   await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
   await line("work");
-  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: work"`);
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: work"`);
   await has(/Paste the code:/, 15000);
   await line("bad");
   ok("HS-wrong", await seen(`/ended without signing in \\(1\\)/.test(${said})`), "a wrong code: it ended without signing in", await ev(said));
@@ -153,7 +153,7 @@ try {
   await until(`!!${P}.querySelector('[data-key="add-name"]')`);
   await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
   await line("third");
-  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
   await has(/Paste the code:/, 15000);
   await more("Stop the sign-in");
   for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
@@ -178,7 +178,7 @@ try {
     let asked = 0, given = 0;
     H.terms.o.signIn = async (...a) => { asked++; await sleep(1200); const r = await give(...a); given++; return r; };
     await signIn("claude/third");
-    await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
     for (let i = 0; i < 100 && !asked; i++) await sleep(20);
     await more("Stop the sign-in");
     const early = given === 0;
@@ -200,7 +200,7 @@ try {
     // (answered as ever, but the page is told late: as on a slow link)
     H.terms.attach = function (...a) { joined++; const r = attach.apply(this, a); return new Promise((y) => setTimeout(() => y(r), 1500)); };
     await signIn("claude/third");
-    await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
     for (let i = 0; i < 100 && !joined; i++) await sleep(20);
     await more("Stop the sign-in");
     await sleep(2200);
