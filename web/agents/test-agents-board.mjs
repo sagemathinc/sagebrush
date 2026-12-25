@@ -124,11 +124,12 @@ try {
   const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
   const P = "#board-page ", LIST = P + ".threads", MAIN = P + ".b-main";
   const click = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e?.click(); return !!e; })()`);
-  /** press the button that says this (within `q`) */
-  const press = (label, q = MAIN) => ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(q + " button")})].find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(label)})); b?.click(); return !!b; })()`);
+  /** press the button that says this (within `q`), once it's there: a thread's heading is drawn before its posts come */
+  const pressNow = (label, q = MAIN) => ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(q + " button")})].find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(label)})); b?.click(); return !!b; })()`);
+  const press = async (label, q = MAIN) => { for (const t = Date.now(); !(await pressNow(label, q)); await sleep(50)) if (Date.now() - t > 5000) return false; return true; };
   const row = (id, h = ID) => `${LIST} [data-key="${h}/${id}"]`;
   const has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
-  const type = async (q, t) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.focus(); e.select?.(); return true; })()`); await send("Input.insertText", { text: t }); };
+  const type = async (q, t) => { await until(`!!document.querySelector(${JSON.stringify(q)})`, 5000); await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.focus(); e.select?.(); return true; })()`); await send("Input.insertText", { text: t }); };
   const read = async (id, c = c1) => (await verb(c, "board.thread", { thread: id })).posts;
 
   await go(`${origin}/agents/?speed=20&setup=1`);
@@ -302,8 +303,7 @@ try {
     const box = await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`), bs = await ev(`[...document.querySelectorAll(${JSON.stringify(mine + " button")})].length`); go1(); delete before["board.edit"];
     ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
   // (changed in another browser while its editor is open here: said, both texts shown, nothing saved until one is chosen;
-  //  the same with a host that doesn't know `seen` yet. "Not saved" comes first, the other text and the choice once the
-  //  thread has been read again)
+  //  the same with a host that doesn't know `seen` yet)
   for (const old of [false, true]) {
     const id = old ? "B-edit-both-older" : "B-edit-both", post = (await read(rank))[0].id, theirs = `Theirs${old ? " again" : ""}: leave the archive folder alone.`, own = `Mine${old ? " again" : ""}: @builder has the empty matrix.`, T = mine + " textarea";
     if (old) before["board.edit"] = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
@@ -349,6 +349,27 @@ try {
     delete before["board.edit"];
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
   }
+  // (the choices come with the sentence, not once the thread has been read again, which takes long on a slow line)
+  { const theirs = "Theirs, on a slow line.", own = "Mine, on a slow line.", post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
+    await press("Edit", mine); await type(T1, own); await unheard(theirs);
+    before["board.thread"] = () => (n++ ? slow : undefined);
+    await press("Save", mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000) && await has(mine, /Keep mine/, 5000), t = await text(mine), late = n; go(); delete before["board.thread"];
+    ok("B-edit-at-once", said && late > 1 && t.includes(theirs) && (await val(T1)) === own, "a refused Save shows the other text and the choices at once, the thread still being read again", [said, late, t]);
+    await sleep(700); await press("Keep mine", mine);
+    ok("B-edit-at-once-kept", await closed() && (await first()).text === own, "...and Keep mine keeps the person's words", (await first()).text);
+    // (its date had passed elsewhere: it holds again)
+    await verb(c1, "board.edit", { post, until: null }); await has(mine, /Edit/, 5000); }
+  // (…and chosen before it has been read again: theirs is shown; mine is saved, and nothing says it wasn't)
+  for (const choice of ["Keep theirs", "Keep mine"]) { const theirs = `Theirs, then ${choice}.`, own = `Mine, then ${choice}.`, post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
+    await verb(c1, "board.edit", { post, until: null }); await seen(`!/ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
+    await press("Edit", mine); await type(T1, own); await unheard(theirs);
+    before["board.thread"] = () => (n++ === 1 ? slow : undefined);
+    await ev(`(window.__toasts = [], new MutationObserver(() => window.__toasts.push(document.querySelector("#toast")?.textContent ?? "")).observe(document.querySelector("#toast"), { childList: true, characterData: true, subtree: true }), true)`);
+    await press("Save", mine); await has(mine, /Keep theirs/, 5000); await sleep(710); await press(choice, mine); const shut = await closed(), t = await text(mine), want = choice === "Keep theirs" ? theirs : own;
+    go(); await sleep(600); delete before["board.thread"]; const said = await ev(`window.__toasts.filter((x) => /Not saved/.test(x))`), end = await text(mine);
+    ok("B-edit-at-once-chosen", n > 1 && shut && t.includes(want) && end.includes(want) && !said.length && (await first()).text === want, `${choice}, before the thread has been read again: that is what's shown and kept, and nothing else is said`, { n, shut, t, end, said, now: (await first()).text }); }
+  await verb(c1, "board.edit", { post: (await first()).id, until: null }); await has(mine, /Edit/, 5000);
   // (what it says now can't be read: said, and nothing is written)
   for (const old of [false, true]) {
     const was = await first(), own = `Mine, unchecked${old ? " there" : ""}.`;

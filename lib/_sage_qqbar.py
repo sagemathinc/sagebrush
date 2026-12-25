@@ -1048,6 +1048,12 @@ class AlgebraicNumber:
                         exact[i] = self._unity_part(i)
                         ok = ok and exact[i] is not None
                         continue
+                    # For a purely imaginary generator, odd powers contribute
+                    # nothing to the real part. Avoid a compositum just to
+                    # recover the constant coefficient at a rounding boundary.
+                    if i == 0 and not real and not any(self._c[2::2]) and _is_pure_imaginary(self._gen.g, self._gen):
+                        exact[0] = self._c[0]
+                        continue
                     w = self.real() if i == 0 else self.imag()
                     m = w._minpoly_coeffs()
                     if len(m) == 2:

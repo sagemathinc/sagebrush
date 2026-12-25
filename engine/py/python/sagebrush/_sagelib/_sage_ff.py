@@ -4556,7 +4556,7 @@ class FiniteFieldHomset:
 
 
 def Hom(X, Y, category=None):
-    """The set of homomorphisms from X to Y (finite fields or number fields).
+    """The set of homomorphisms from X to Y (finite fields, number fields or combinatorial free modules).
 
     EXAMPLES::
 
@@ -4570,6 +4570,9 @@ def Hom(X, Y, category=None):
     fields = (NumberField_absolute, _TowerField)
     if isinstance(X, fields) and isinstance(Y, fields):
         return _NumberFieldHomset(X, Y)
+    from _sage_free_module import CombinatorialFreeModule
+    if isinstance(X, CombinatorialFreeModule):
+        return X._hom(Y, category)
     raise NotImplementedError("Hom of %r and %r is not supported yet" % (X, Y))
 
 

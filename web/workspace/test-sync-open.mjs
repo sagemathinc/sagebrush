@@ -173,7 +173,7 @@ const haltOf = async (P, rows, k, change) => {
     "another dseq": [2, (r) => ({ ...r, dseq: r.dseq + 1 }), /signature/],
     "another sync device": [2, (r) => ({ ...r, device: "sync-dev-z" }), /signature/],
     "the envelope it follows changed": [2, (r) => ({ ...r, after: flip(r.after) }), /signature/],
-    "the envelope it follows left out": [2, (r) => ({ ...r, after: undefined }), /signature/],
+    "the envelope it follows left out": [2, (r) => ({ ...r, after: undefined }), /no after/],
     "the envelope it follows not one": [2, (r) => ({ ...r, after: "x" }), /to follow that isn't one/],
     "no signature": [2, (r) => ({ ...r, sig: undefined }), /no sig/],
     "an add named twice": [2, (r) => ({ ...r, adds: [...r.adds, ...r.adds, "1".repeat(64), "1".repeat(64)] }), /twice/],
@@ -269,10 +269,10 @@ const haltOf = async (P, rows, k, change) => {
   const ctx = { account: C.account, syncGeneration: SYNC_GEN, chainGeneration: C.generation, head: rows[1].head, device: "sync-dev-a", dseq: 3, adds: [], releases: [], signer: a.id };
   const rx = await read(P, [rows[0], { ...rows[1], env: Buffer.from(envX).toString("base64"), sig: await signIndexOp(a, { ...ctx, after: rows[1].after }, envX) }]);
   ok(rx.verdict === "halt" && rx.seq === 2 && /doesn't open/.test(rx.why), "V5: one that names the right envelope in the clear and seals another: halted, it doesn't open", rx.why);
-  // (rows of the first signed form, from before: they verify, and one of the second form follows them)
-  const row1 = { ...rows[0], after: undefined, sig: await signIndexOp(a, { ...ctx, dseq: 1, head: rows[0].head, adds: rows[0].adds, releases: rows[0].releases }, new Uint8Array(Buffer.from(rows[0].env, "base64"))) };
-  const rb = await read(P, [row1, rows[1]]);
-  ok(rb.verdict === "ok" && rb.opened.length === 2, "V5: a row of the first signed form, and one of the second after it: both verify", rb.why);
+  for (const none of [undefined, null, 7]) {
+    const rb = await read(P, [{ ...rows[0], after: none }, rows[1]]);
+    ok(rb.verdict === "halt" && rb.seq === 1 && /no after/.test(rb.why), `V5: a row that names no envelope (${none}): halted`, rb.why);
+  }
 }
 
 // ---- V6: the epoch: sealed under another epoch than its head's; and visible references that aren't the op's

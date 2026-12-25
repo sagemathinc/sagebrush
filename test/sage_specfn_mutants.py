@@ -3,7 +3,7 @@ from sage_numerics_mutants import check, fault
 
 
 if __name__ == "__main__":
-    space = "import _sage_matrix_poly as m\nm._FractionFieldSpace."
+    space = "import _sage_free_module as m\nm._FractionFieldSpace."
     check("specfn_constructors", [
         ("false result", fault("sympy._BooleanAtom.__bool__", "return self is true", "return True")),
         ("degree doubling", fault("expr._chebyshev_value", "2 * a * a - 1", "2 * a * a + 1")),
@@ -53,12 +53,12 @@ if __name__ == "__main__":
         ("assigned", fault("matrix.Vector._converted", "[_mp()._converted(P, 0 if x is None else x) for x in xs]", "[_mp()._converted(P, 1) for x in xs]")),
         ("assigned", fault("matrix._FixedLength.__setitem__", "zip(at, self._converted(x))", "zip(at, x)")),
         ("assigned", fault("matrix._FixedLength.__setitem__", "if len(x) != len(at):", "if False:")),
-        ("spaces", fault("matrix._AmbientOther.__eq__", "self._n == other._n and self._R == other._R", "False")),
-        ("spaces", fault("matrix._AmbientOther.__eq__", "self._n == other._n and ", "")),
-        ("spaces", fault("matrix._AmbientOther.__eq__", " and self._R == other._R", "")),
-        ("spaces", fault("matrix._AmbientOther.__hash__", "hash((self._R, self._n))", "id(self)")),
-        ("equal spaces", fault("matrix._AmbientOther.__eq__", " and self._R == other._R", "")),
-        ("equal spaces", fault("matrix._AmbientOther.__eq__", "self is other or isinstance", "self is other or False and isinstance")),
+        ("spaces", fault("free_module._AmbientOther.__eq__", "self._n == other._n and self._R == other._R", "False")),
+        ("spaces", fault("free_module._AmbientOther.__eq__", "self._n == other._n and ", "")),
+        ("spaces", fault("free_module._AmbientOther.__eq__", " and self._R == other._R", "")),
+        ("spaces", fault("free_module._AmbientOther.__hash__", "hash((self._R, self._n))", "id(self)")),
+        ("equal spaces", fault("free_module._AmbientOther.__eq__", " and self._R == other._R", "")),
+        ("equal spaces", fault("free_module._AmbientOther.__eq__", "self is other or isinstance", "self is other or False and isinstance")),
         ("equal spaces", fault("matrix.Vector.base_ring", "_mp()._series_ring(self) or sa.SR", "sa.SR")),
         ("explicit field", fault("matrix.vector", "v = Vector([ring(x) for x in entries])", "v = Vector(entries)")),
         ("symbolic number", fault("frac.FractionFieldElement._coerce", "isinstance(o, _sa()._Expr)", "isinstance(o, _sa()._Expr) and (o := 1) is None")),
