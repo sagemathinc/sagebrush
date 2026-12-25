@@ -36,15 +36,15 @@ test("legend(fontsize=...) sizes the entries as matplotlib's: points or a named 
     "ax [7.0]\n");
 });
 
-test("legend(fontsize=...) scales the drawn entries: their text, swatches and rows grow with the size; the default legend is drawn as before (11 at 10 points)", () => {
+test("legend(fontsize=...) scales the drawn entries: their text, swatches and rows grow with the size; the default legend's text is 13.89 pixels, 10 points at 100 dpi", () => {
   const out = run("import matplotlib.pyplot as plt, io, re\nfor k in ({}, {'fontsize': 8}, {'fontsize': 'xx-large'}, {'prop': {'size': 20}}):\n    plt.plot([1, 2], label='alpha'); plt.plot([2, 1], label='b')\n    plt.legend(**k); buf = io.StringIO(); plt.savefig(buf, format='svg'); plt.close('all')\n    g = re.search(r'<g class=\"sb-legend\">(.*?)</g>', buf.getvalue()).group(1)\n    print(sorted(k.items()), re.findall(r'font-size=\"([0-9.]+)\"', g), re.findall(r'<path d=\"M[0-9.]+ [0-9.]+h([0-9.]+)\"', g))");
   const rows = out.trim().split("\n");
   assert.equal(rows.length, 4);
-  // (the default: font-size 11, swatches 22 wide, as before this change)
-  assert.match(rows[0], /^\[\] \['11', '11'\] \['22', '22'\]$/);
-  assert.match(rows[1], /\['8\.8', '8\.8'\] \['17\.6', '17\.6'\]$/);
-  assert.match(rows[2], /\['19\.01', '19\.01'\] \['38\.02', '38\.02'\]$/);
-  assert.match(rows[3], /\['22', '22'\] \['44', '44'\]$/);
+  // (a point is 100/72 pixels, a line's sample 2 font sizes long, as matplotlib's)
+  assert.match(rows[0], /^\[\] \['13\.89', '13\.89'\] \['27\.78', '27\.78'\]$/);
+  assert.match(rows[1], /\['11\.11', '11\.11'\] \['22\.22', '22\.22'\]$/);
+  assert.match(rows[2], /\['24', '24'\] \['48', '48'\]$/);
+  assert.match(rows[3], /\['27\.78', '27\.78'\] \['55\.56', '55\.56'\]$/);
 });
 
 test("rcParams['legend.fontsize'] as matplotlib's validator keeps it (any case, a bad name refused at assignment), drawn by style.use without a warning; the inset grows with the size; a size that isn't finite draws no legend", () => {
@@ -76,8 +76,8 @@ test("a legend title's size, as matplotlib's (#3965): set_title(prop={'size': ..
   const out = run("import io, re\nimport matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 1], label='a')\nleg = ax.legend(title='T')\nprint(leg.get_title().get_fontsize())\nleg.set_title('New', prop={'size': 15})\nprint(leg.get_title().get_text(), leg.get_title().get_fontsize())\nleg.set_title('N2'); print(leg.get_title().get_fontsize())\nleg.set_title('N3', prop={}); print(leg.get_title().get_fontsize())\nleg.get_title().set_fontsize('large'); print(leg.get_title().get_fontsize())\nb = io.StringIO(); fig.savefig(b, format='svg')\nprint(re.findall(r'font-size=\"([0-9.]+)\"', re.search(r'<g class=\"sb-legend\">.*?</g>', b.getvalue()).group(0)))\nfor k in ({}, {'title_fontsize': 14}, {'title_fontsize': 'small'}, {'title_fontproperties': {'size': 20}}, {'title_fontproperties': {}}):\n    print(sorted(k.items()), ax.legend(title='T', **k).get_title().get_fontsize())\nfor k in ({'title_fontsize': 14, 'title_fontproperties': {'size': 3}}, {'title_fontproperties': {'style': 'italic'}}):\n    try: ax.legend(title='T', **k)\n    except Exception as e: print(type(e).__name__, e)\ntry: leg.set_title('x', prop={'style': 'italic'})\nexcept Exception as e: print(type(e).__name__, e)\nprint(leg.get_title().get_text())\nplt.rcParams['legend.title_fontsize'] = 16\nprint(ax.legend(title='T').get_title().get_fontsize(), ax.legend(title='T', title_fontproperties={'size': 7}).get_title().get_fontsize())");
   assert.equal(out,
     "10.0\nNew 15.0\n15.0\n10.0\n12.0\n" +
-    // (the title drawn at its 12 points, 13.2 as 10 draws at 11; the entry as before)
-    "['13.2', '11']\n" +
+    // (the title drawn at its 12 points, 16.67 pixels at 100 dpi; the entry at its 10)
+    "['16.67', '13.89']\n" +
     "[] 10.0\n[('title_fontsize', 14)] 14.0\n[('title_fontsize', 'small')] 8.33\n" +
     "[('title_fontproperties', {'size': 20})] 20.0\n[('title_fontproperties', {})] 10.0\n" +
     "ValueError title_fontsize and title_fontproperties can't be specified at the same time. Only use one of them. \n" +

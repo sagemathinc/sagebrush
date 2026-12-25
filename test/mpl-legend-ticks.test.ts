@@ -27,7 +27,7 @@ plt.legend(loc="best")
 print(plt.gcf()._svg())
 `]);
   const legend = svg.slice(svg.indexOf('<g class="sb-legend">'));
-  assert.match(legend, /<path d="M[\d.]+ [\d.]+h22" stroke="gray" stroke-width="[\d.]+" stroke-dasharray="6,4"\/><text [^>]*>Hospital Capacity<\/text>/);
+  assert.match(legend, /<path d="M[\d.]+ [\d.]+h27\.78" stroke="gray" stroke-width="[\d.]+" stroke-dasharray="6,4"\/><text [^>]*>Hospital Capacity<\/text>/);
   assert.match(legend, /stroke="#1f77b4"[^>]*\/><text [^>]*>S<\/text>/);
   // x ticks every 25 from 0 to 200 (matplotlib's), not every 50
   const labels = [...svg.matchAll(/<text [^>]*text-anchor="middle"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
@@ -52,7 +52,7 @@ print(b.getvalue())
   const texts = [...legend.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
   assert.deepEqual(texts, ["From left", "Hidden entry", "No stroke", "_explicit"]);
   // (a swatch for the line from the left axes and the visible axhline only)
-  assert.equal([...legend.matchAll(/<path d="M[\d.]+ [\d.]+h22"/g)].length, 2);
+  assert.equal([...legend.matchAll(/<path d="M[\d.]+ [\d.]+h27\.78"/g)].length, 2);
 });
 
 // Matplotlib 3.11.1 (Agg), NumPy 2.5.1, CPython 3.14.10. Read SVG presentation attributes and

@@ -131,7 +131,7 @@ def arrows():
 def swatch():
     plt.gca().legend(); plt.gcf().savefig(f)
     svg = open(f).read()
-    return re.search(r'<rect x="[^"]*" y="[^"]*" width="22" height="10" fill="([^"]*)"', svg[svg.index("sb-legend"):]).group(1)
+    return re.search(r'<rect x="[^"]*" y="[^"]*" width="27.78" height="9.72" fill="([^"]*)"', svg[svg.index("sb-legend"):]).group(1)
 def err(fn):
     try:
         fn()
@@ -375,7 +375,7 @@ test("quiver's legend swatch: its colors when legend() is called, the first mapp
   const out = py(setup + cm + `
 plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red", label="L"); arrows(); print(swatch())
 plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red", label="L"); plt.legend(); arrows()
-plt.gcf().savefig(f); print(re.search(r'width="22" height="10" fill="([^"]*)"', open(f).read()).group(1))
+plt.gcf().savefig(f); print(re.search(r'width="27.78" height="9.72" fill="([^"]*)"', open(f).read()).group(1))
 n = Normalize(0, 2); plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [1, 0], norm=n, label="L"); arrows()
 n.vmax = 1; print(swatch())
 for kw in (dict(alpha=.5), dict(cmap=cm), dict(cmap=cm, alpha=.5)):
@@ -409,7 +409,7 @@ test("quiver: each legend its own swatch; alpha keeps a bad value transparent; h
   const out = py(setup + `
 from matplotlib.colors import ListedColormap
 def legs():
-    plt.gcf().savefig(f); return re.findall(r'width="22" height="10" fill="([^"]*)"', open(f).read())
+    plt.gcf().savefig(f); return re.findall(r'width="27.78" height="9.72" fill="([^"]*)"', open(f).read())
 fig, (a1, a2) = plt.subplots(1, 2); q = a1.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red")
 a1.legend([q], ["first"]); print(legs()); a2.legend([q], ["second"]); print(legs())
 plt.close("all"); plt.figure()

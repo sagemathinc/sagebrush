@@ -63,7 +63,7 @@ l, = ax.plot([0, 1], color="blue", label="a")
 ax.legend()
 l.set_color("red")
 s = fig._svg()
-print(re.findall(r'<path d="[^"]*h22" stroke="([^"]+)"', s[s.index('class="sb-legend"'):]))`]);
+print(re.findall(r'<path d="[^"]*h27.78" stroke="([^"]+)"', s[s.index('class="sb-legend"'):]))`]);
   assert.equal(out, "['blue']\n");
 });
 
@@ -92,7 +92,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 def swatch(fig):
     g = fig._svg().split('class="sb-legend"')[1]
-    return re.search(r'width="22" height="10" fill="([^"]+)"[^>]*? stroke="([^"]+)"', g).groups()
+    return re.search(r'width="27.78" height="9.72" fill="([^"]+)"[^>]*? stroke="([^"]+)"', g).groups()
 fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, facecolor="blue", edgecolor="red", label="R")); ax.legend(); print(swatch(fig))
 fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", edgecolor="red", label="R")); p.set_facecolor("cyan"); ax.legend(); p.set_facecolor("green"); print(swatch(fig))`]);
   assert.equal(out, "('none', 'red')\n('cyan', 'red')\n");
@@ -121,7 +121,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 def swatch(fig):
     g = fig._svg().split('class="sb-legend"')[1]
-    return dict(re.findall(r'([a-z-]+)="([^"]+)"', re.search(r'width="22" height="10"([^>]*)/>', g).group(1)))
+    return dict(re.findall(r'([a-z-]+)="([^"]+)"', re.search(r'width="27.78" height="9.72"([^>]*)/>', g).group(1)))
 def corner(fig):
     s = fig._svg()
     x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
@@ -141,7 +141,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 def swatch(fig):
     g = fig._svg().split('class="sb-legend"')[1]
-    return re.search(r'<rect [^>]*width="22" height="10"([^>]*)/>', g).group(1)
+    return re.search(r'<rect [^>]*width="27.78" height="9.72"([^>]*)/>', g).group(1)
 fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="red", label="R")); p.set_facecolor(None); ax.legend(); print(swatch(fig))
 fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, label="R")); p.set_fill(True); ax.legend(); print(swatch(fig))
 fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red", linewidth=4, label="R")); p.set_linewidth(None); ax.legend(); print(swatch(fig))
@@ -161,7 +161,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 for c in ("#f008", (1, 0, 0, .5)):
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75)
-    print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))`]);
+    print(re.search(r'width="27.78" height="9.72"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))`]);
   assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1.39" stroke-opacity="0.25"\n' +
     ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1.39" stroke-opacity="0.25"\n');
 });
@@ -237,7 +237,7 @@ from matplotlib.patches import Rectangle
 with mpl.rc_context({"patch.facecolor": "red"}):
     p = Rectangle((0, 0), 1, 1, label="R"); print(p.get_facecolor())
 fig, ax = plt.subplots(); ax.add_patch(p); ax.legend(); print(p.get_facecolor())
-print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))
+print(re.search(r'width="27.78" height="9.72"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))
 print(Rectangle((0, 0), 1, 1).get_facecolor())`]);
   assert.equal(out, "(1.0, 0.0, 0.0, 1.0)\n(1.0, 0.0, 0.0, 1.0)\n" + ' fill="#ff0000"\n' +
     "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)\n");
@@ -252,7 +252,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 def swatch(fig):
-    return re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
+    return re.search(r'width="27.78" height="9.72"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
 with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=[(1, 0, 0, .25)])}):
     fig, ax = plt.subplots(); print(ax.add_patch(Rectangle((0, 0), 1, 1)).get_facecolor())
 for v in ("1, 0, 0", "xkcd:sky blue"):
@@ -331,7 +331,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 def swatch(fig):
-    return re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
+    return re.search(r'width="27.78" height="9.72"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
 with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["none"])}):
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((.25, .25), .5, .5, alpha=.5, label="R")); ax.legend()
 print(p.get_facecolor(), p._prim.options["color"], swatch(fig))

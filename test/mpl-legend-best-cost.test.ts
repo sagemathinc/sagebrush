@@ -100,5 +100,5 @@ with np.errstate(over="raise", invalid="raise"), warnings.catch_warnings():
     print(both(overflow))
 print(both(short)[0])
 `);
-  assert.equal(out, "(True, ('566.88', '20'))\n(True, ('566.88', '20'))\nTrue\n");
+  assert.equal(out, "(True, ('556.06', '18.94'))\n(True, ('556.06', '18.94'))\nTrue\n");
 });

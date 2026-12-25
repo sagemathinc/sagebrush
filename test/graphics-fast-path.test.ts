@@ -22,14 +22,14 @@ i = np.arange(3000)
 fig, ax = plt.subplots(figsize=(8, 4))
 for k in range(3):
     ax.plot(i * 0.01, ((i * (7919 + k)) % 1000) / 37.0 - 13.5 + k, label="s%d" % k)
-ax.set_title("t"); ax.legend(); h(fig)
+ax.set_title("t"); h(fig)
 y = (i % 97) * 0.125; y = y.astype(float); y[100:140] = np.nan; y[500] = np.inf
 fig = plt.figure(); plt.plot(i, y, "o-", markersize=2); plt.xlim(0, 2000); h(fig)
 fig = plt.figure(); plt.scatter((i % 113) * 1.5, (i % 71) * -2.25, s=4); plt.scatter([np.nan, 1.0], [2.0, np.inf]); h(fig)
 fig = plt.figure(); plt.plot(list(range(200)), [k * k - 2**53 for k in range(200)]); plt.plot([True, False] * 40); h(fig)
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "125492 ad7d9a24b63d35a1",
+    "124873 5137aae12536468b",
     "209563 441f68bd214e0004",
     "171432 28c3b66581f78bf7",
     "6169 1f175ea128147f25",

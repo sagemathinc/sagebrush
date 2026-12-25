@@ -139,8 +139,8 @@ for (spec, shape), kw, edge in ((W, {"loc": (.1, .1)}, "lower left"), (W, {"loc"
   // box's left side); bbox_to_anchor's box made positive again, as matplotlib's TransformedBbox (216, 300); the
   // point (0.1, 0.9)'s upper right corner inside borderaxespad (297.1, 150.9); "center" at the middle; "upper right"
   // beyond the box's visual left side, as matplotlib's padded box of negative width puts it (its right side at 153.1
-  // there, borderaxespad's 6.94 from 160; Sagebrush's own pad without bbox_to_anchor is 8); with hspace (192, 12))
-  assert.deepEqual(out.trim().split("\n"), ["304.0 336.0", "216.0 300.0", "297.1 150.9", "240.0 240.0", "152.0 128.0", "192.0 12.0"]);
+  // there, borderaxespad's 6.94 from 160); with hspace (192, 12))
+  assert.deepEqual(out.trim().split("\n"), ["304.0 336.0", "216.0 300.0", "297.1 150.9", "240.0 240.0", "153.1 126.9", "192.0 12.0"]);
 });
 
 test("negative spacing: a quiver's shaft widths are the box's signed width, as matplotlib's: an xy arrow is a dot, a uv one is mirrored through its point (wspace=-3)", () => {
