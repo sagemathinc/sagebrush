@@ -302,7 +302,7 @@ await w.start();
   const clock = performance.now.bind(performance); let held = 0, last = clock(); const beat = setInterval(() => { const t = clock(); held = Math.max(held, t - last); last = t; }, 1);
   // (the search's clock runs ten times as fast, so that its time is over before it is through on any machine)
   const t = clock(); performance.now = () => t + (clock() - t) * 10;
-  let r; try { r = await x.find("a", { wholeWord: true }); } finally { delete performance.now; }
+  let r; try { r = await x.find("a", { wholeWord: true }); } finally { performance.now = clock; }
   const took = clock() - t;
   ok(took < 2000 && held < 500 && r.more && !r.hits.length, "one that finds nothing in very long texts ends on time, says it isn't all, and lets the host do its other work", { took, held, more: r.more });
   clearInterval(beat); x.I.stop();
