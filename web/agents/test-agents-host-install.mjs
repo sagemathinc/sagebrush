@@ -94,7 +94,7 @@ try {
   const w = await P.ev(`({ sizes: [...window.__cards], said: [...window.__said] })`);
   ok(w.sizes.length === 1 && w.said.some((x) => x === "Unpacking Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
   await front(Q);
-  ok(await seenIn(Q, `/stub reply to: hi/.test(${log})`), "HI-other-runs: …and in the other page");
+  ok(await seenIn(Q, `/stub reply to: hi/.test(${log}) && !/Working/.test(${log})`), "HI-other-runs: …and in the other page");
   ok(await noError(), "HI-end: no error said anywhere", await P.ev(log));
   await shot(Q, "install-phone-2-answered"); await front(P); await shot(P, "install-wide-2-answered");
 
@@ -134,7 +134,7 @@ try {
   // (Send now stops the turn that runs: never one that only waits, whose message would be lost)
   await say("and also this", true); await until(() => H.chats.list().find((x) => x.id === d).queued === 1);
   R.limit = Infinity;
-  ok(await seen(`/stub reply to: survive this[^]*stub reply to: and also this/.test(${log})`, 60_000) && await P.ev(`document.querySelectorAll("#log .turn").length === 2`) && times("and also this") === 1 && times("survive this") === 1 && await noError(), "HI-restart-runs: …and the message runs, once, then one sent meanwhile with Send now", await P.ev(log));
+  ok(await seen(`/stub reply to: survive this[^]*stub reply to: and also this/.test(${log}) && !/Working/.test(${log})`, 60_000) && await P.ev(`document.querySelectorAll("#log .turn").length === 2`) && times("and also this") === 1 && times("survive this") === 1 && await noError(), "HI-restart-runs: …and the message runs, once, then one sent meanwhile with Send now", await P.ev(log));
 
   // ---- taken back while it's installed, and once that failed: its card says so, and offers nothing
   const BACK = "Taken back: Claude Code didn't get it", cardOnly = `!document.querySelector("#log .retry") && !/Working|Interrupted/.test(${log})`;
@@ -148,7 +148,7 @@ try {
   const g = H.chats.create("claude", "taken back late").id; await open(g);
   await say("nor this"); await seen(`!!document.querySelector("#log .retry")`);
   ok(H.chats.withdraw(g, theirs(g)) === "withdrawn" && await seen(`${card} === ${JSON.stringify(BACK)} && ${cardOnly}`), "HI-back-failed: …and once the install failed: no Try again", await P.ev(log));
-  await open(g); await seen(`${card} === ${JSON.stringify(BACK)}`);
+  await open(g); await seen(`${card} === ${JSON.stringify(BACK)} && ${cardOnly}`);
   ok(await P.ev(cardOnly) && await noError() && times("not this") === 0 && times("nor this") === 0, "HI-back-again: the page opened again shows the same", await P.ev(log));
   R.status = 200;
 
