@@ -151,6 +151,23 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
 
+test("scipy.linalg.ordqz and qz where SciPy 1.18.1 underflows or its iteration cycles", () => {
+  const code = [
+    "import warnings, numpy as np",
+    "from scipy.linalg import ordqz, qz",
+    "warnings.simplefilter('error')",
+    "print(ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort='lhp')[2].real)",
+    "print(ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort='iuc', output='complex')[3].real.min() == 1e-309)",
+    "print(ordqz(np.diag([1., -1e-309]), np.diag([1e160, 1e-309]))[3].tolist())",
+    "alpha, beta = ordqz([[1e308, -1e308], [1e308, 1e308]], 1e308*np.eye(2))[2:4]",
+    "print(np.round(alpha / beta, 14).tolist())",
+    "a = np.array([[1, 1, 0], [0, 1, 1], [1, 0, 1]])",
+    "s, t, q, z = qz(a, np.eye(3))",
+    "print(abs(q @ s @ z.T - a).max() < 1e-14, abs(q @ t @ z.T - np.eye(3)).max() < 1e-14)",
+  ].join("\n");
+  assert.equal(run(code), "[-3.e-200  1.e-200]\nTrue\n[1e-309, 1e+160]\n[(1+1j), (1-1j)]\nTrue True");
+});
+
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
   const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
   // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)

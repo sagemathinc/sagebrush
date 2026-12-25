@@ -1022,6 +1022,8 @@ class Line2D:
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
             p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
                                                        [_step_vertex(v) for v in _flat(p._ygiven)])
+        elif where is None and getattr(p, "_markevery", None) is not None:
+            p.marker_xs, p.marker_ys = _markevery_pick(p, p.xs, p.ys)
 
     def get_visible(self):
         return not self._prim.options.get("hidden", False)
@@ -1040,6 +1042,17 @@ class Line2D:
     def set_linewidth(self, w):
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
+
+    def get_drawstyle(self):
+        """'default', or 'steps-pre', 'steps-mid' or 'steps-post' ('steps' as given), as matplotlib's"""
+        where = getattr(self._prim, "_step_where", None)
+        return "default" if where is None else self._spec().get("drawstyle", "steps-" + where)
+
+    def set_drawstyle(self, drawstyle):
+        from matplotlib._steps import set_drawstyle
+        set_drawstyle(self, drawstyle)
+
+    get_ds, set_ds = get_drawstyle, set_drawstyle
 
     def __repr__(self):
         return "<matplotlib.lines.Line2D object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -1245,6 +1258,7 @@ class _LineCollection:
 
 # (matplotlib's class name, which pyplot itself does not export)
 _LineCollection.__name__ = _LineCollection.__qualname__ = "LineCollection"
+_LS_NAMES = {"-", "--", "-.", ":", "None", "none", " ", "", "solid", "dashed", "dashdot", "dotted"}
 _LS_LONG = {"--": "dashed", ":": "dotted", "-.": "dashdot"}
 # LineCollection's properties (matplotlib's Collection.set): those that change nothing drawn here, and the rest, which
 # are not supported unless a setter above takes them
@@ -2346,40 +2360,30 @@ def _text_font_size(size):
 
 def _text_size_arg(fontdict, kw):
     """(given, size): the font size a title or label setter was given, as matplotlib's Text takes it: fontdict's
-    then fontsize= or size=; None given is rcParams['font.size'], as matplotlib's. (A number passed second, where
-    matplotlib takes fontdict, is the size, as before.)"""
+    then fontsize= or size=, else the one of font= or fontproperties=; None given is rcParams['font.size'], as
+    matplotlib's. (A number passed second, where matplotlib takes fontdict, is the size, as before.)"""
+    from matplotlib.text import _FONT_KEYS, _font_props
     given, size = False, None
     if isinstance(fontdict, dict):
+        for k in fontdict:
+            if k in _FONT_KEYS:
+                given, size = True, _font_props(fontdict[k], "size")
         for k in ("fontsize", "size"):
             if k in fontdict:
                 given, size = True, fontdict[k]
     elif fontdict is not None:
         given, size = True, fontdict
+    for k in kw:
+        if k in _FONT_KEYS:
+            given, size = True, _font_props(kw[k], "size")
     for k in ("fontsize", "size"):
         if k in kw:
             given, size = True, kw[k]
     return given, size
 
 
-def _text_color_arg(fontdict, kw):
-    """the color a title's or label's setter was given (fontdict's, then color= or c=), or None"""
-    color = None
-    for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
-        for k in ("color", "c"):
-            color = d.get(k, color)
-    return color
-
-
-def _text_props(t, kw):
-    """a title's or label's Text given x=, y= and its alignments, as matplotlib's Text.update"""
-    from matplotlib.text import _check, _HA, _VA
-    for k in ("x", "y"):
-        if kw.get(k) is not None:
-            setattr(t, "_" + k, kw[k])
-    for keys, attr, ok in ((("horizontalalignment", "ha"), "_ha", _HA), (("verticalalignment", "va"), "_va", _VA)):
-        for k in keys:
-            if k in kw:
-                setattr(t, attr, _check(kw[k], ok, "align"))
+# (what a title's or a label's Text keeps and is drawn with itself: matplotlib._titles)
+_OWN_TEXT = ("fontsize", "color", "visible", "position", "horizontalalignment", "verticalalignment", "rotation", "fontstyle", "bbox")
 
 
 class _Artist:
@@ -2409,6 +2413,10 @@ class _Artist:
             # (what get_offsets reads back, as matplotlib's: each point's first two values)
             import numpy as np
             self._offsets = np.array([p[:2] for p in pts], dtype=float).reshape(-1, 2)
+
+    def get_visible(self):
+        o = self._prim.options
+        return not o.get("hidden") or bool(o.get("_hidden_blank"))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -2526,7 +2534,12 @@ def _arc_points(eta1, eta2, per=8):
 
 def _rc_margins(opts):
     """an Axes' margins as rcParams' axes.xmargin and axes.ymargin give them when it is made or cleared (as
-    matplotlib's Axes.clear reads them), recorded only where they differ from the default 0.05"""
+    matplotlib's Axes.clear reads them), recorded only where they differ from the default 0.05; its labels' distance
+    likewise, axes.labelpad"""
+    pad = rcParams._given("axes.labelpad")
+    if pad is not None:
+        for a in ("x", "y"):
+            opts["_%slabelpad" % a], opts[a + "label_pad"] = float(pad), (float(pad) - 4) * PT
     for a in ("x", "y"):
         m = rcParams.get("axes.%smargin" % a, 0.05)
         if m is not None and float(m) != 0.05:
@@ -2586,122 +2599,29 @@ def _text_multialignment(kw):
     return None, (UnboundLocalError, "cannot access local variable 'offset_layout' where it is not associated with a value")
 
 
-def _text_draw_errors(prim, rotation, ma_error):
-    """what matplotlib raises drawing the text: an unknown multialignment (any format), a NaN rotation (a PNG)"""
-    if ma_error is not None and prim.options.get("later") is None:
-        prim.options["later"] = ma_error
-    if rotation != rotation:
-        prim.options["raster_error"] = (ValueError, "cannot convert float NaN to integer")
-    return prim
-
-
-def _text_look(kw):
-    """the options that change how a text is drawn, of text()'s and annotate()'s keywords: visible=, alpha=, the font's
-    style and family, parse_math="""
-    o = {}
-    if not kw.get("visible", True):
-        o["hidden"] = True
-    if kw.get("alpha") is not None:
-        _patches_mod()._check_alpha(kw["alpha"])
-        o["alpha"] = float(kw["alpha"])
-    if not kw.get("parse_math", rcParams.get("text.parse_math", True)):
-        o["parse_math"] = False
-    font = []
-    for css, keys in (("font-style", ("fontstyle", "style")),
-                      ("font-family", ("fontfamily", "fontname", "name", "family"))):
-        v = next((kw[k] for k in keys if kw.get(k) is not None), None)
-        if v is not None and v not in ("normal", "regular"):
-            font.append((css, ", ".join(v) if isinstance(v, (list, tuple)) else str(v)))
-    if font:
-        o["font"] = font
-    return o
-
-
-def _text_weight(kw):
-    """ax.text's or ax.annotate's font weight, as matplotlib's Text takes it (rcParams['font.weight'] by default)"""
-    from matplotlib.text import _font_weight, _weight_arg
-    given, weight = _weight_arg(None, kw)
-    return weight if given else _font_weight(None)
+def _label_loc(a, kw):
+    """the place and alignment set_xlabel's or set_ylabel's (a 'x' or 'y') loc gives the label, rcParams' without one; None
+    when kw places it itself"""
+    pos = (a, "horizontalalignment", "ha")
+    loc = kw.get("loc")
+    if any(k in kw for k in pos):
+        if loc is not None:
+            raise TypeError("Specifying 'loc' is disallowed when any of its corresponding low level keyword arguments "
+                            "(%r) are also supplied" % list(pos))
+        return None
+    if loc is None:
+        loc = rcParams[a + "axis.labellocation"]
+    places = ({"left": (0, "left"), "center": (0.5, "center"), "right": (1, "right")} if a == "x" else
+              {"bottom": (0, "left"), "center": (0.5, "center"), "top": (1, "right")})
+    if loc not in places:
+        raise ValueError("%r is not a valid value for loc. Supported values are %s" % (loc, ", ".join(map(repr, places))))
+    return places[loc]
 
 
 def _weight_opt(weight):
     # (the drawing's weight option: None regular)
     from matplotlib.text import _is_bold
     return "bold" if _is_bold(weight) else None
-
-
-class _TextArtist(_Artist):
-    """What ax.text returns: its string, place, size, rotation, color, alpha and font weight, read and set."""
-
-    def set_text(self, s):
-        _Artist.set_text(self, "" if s is None else s)
-
-    def get_position(self):
-        return (self._prim.x, self._prim.y)
-
-    def get_rotation(self):
-        return self._prim.options.get("rotation", 0.0)
-
-    def set_rotation(self, s):
-        self._prim.options["rotation"] = _text_rotation(s)
-
-    def get_fontsize(self):
-        return round(self._prim.options["fontsize"] / PT, 12)
-
-    def set_fontsize(self, size):
-        self._prim.options["fontsize"] = _text_font_size(size) * PT
-
-    get_size, set_size = get_fontsize, set_fontsize
-
-    def set_color(self, c):
-        self._prim.options["color"] = to_color(c)
-
-    def get_alpha(self):
-        return self._prim.options.get("alpha")
-
-    def set_alpha(self, a):
-        _patches_mod()._check_alpha(a)
-        self._prim.options["alpha"] = None if a is None else float(a)
-
-    def get_visible(self):
-        return not self._prim.options.get("hidden")
-
-    def _weighted(self, weight):
-        self._weight = weight
-        return self
-
-    def get_fontweight(self):
-        return self._weight
-
-    def set_fontweight(self, weight):
-        from matplotlib.text import _font_weight
-        self._weight = _font_weight(weight)
-        self._prim.options["weight"] = _weight_opt(self._weight)
-
-    get_weight, set_weight = get_fontweight, set_fontweight
-
-
-class _Annotation(_TextArtist):
-    """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
-
-    @property
-    def xy(self):
-        return self._prim.options["_xy"][0]
-
-    @xy.setter
-    def xy(self, v):
-        from matplotlib._annotations import set_xy
-        set_xy(self._prim, v)
-
-    def set_position(self, xy):
-        from matplotlib._annotations import set_text_position
-        set_text_position(self._prim, xy)
-
-    def get_position(self):
-        # (in textcoords' units, as given)
-        o = self._prim.options
-        x, y = o.get("offset") or (self._prim.x, self._prim.y)
-        return (x / o.get("_tk", 1), y / o.get("_tk", 1))
 
 
 class _FillBetween(_Artist):
@@ -3659,6 +3579,7 @@ class Axes:
         self._axisbelow = rcParams["axes.axisbelow"]  # (as the Axes is made, whatever rcParams becomes)
         # (the labels' font size, rcParams['axes.labelsize'] when the Axes is made, as matplotlib's Axis label)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
+        self._label_c, self._label_st = rcParams["axes.labelcolor"], rcParams["font.style"]
         # (get_facecolor's default, read as the Axes is made: a 'C<n>' from the cycle then, a list not followed)
         from matplotlib.colors import to_rgba as _to_rgba_
         self.__dict__["_facecolor0"] = _to_rgba_(rcParams["axes.facecolor"])
@@ -4028,12 +3949,22 @@ class Axes:
         # (an alias given with its name is matplotlib's TypeError, before anything is made)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        style = None
+        if "drawstyle" in kw or "ds" in kw:
+            from matplotlib._steps import drawstyle
+            style = drawstyle(kw)
         groups, none_x = _plot_groups(args)
         self._check_plot_groups(groups, none_x, kw)
+        for k in ("linestyle", "ls"):
+            if groups and isinstance(kw.get(k), str) and kw[k] not in _LS_NAMES:
+                raise ValueError("%r is not a valid value for ls." % kw[k])
         if any(isinstance(v, bytes) for x, y, _ in groups for v in (x, y)):
             # (one category to matplotlib, b"34" itself; refused, never read as its byte values)
             raise NotImplementedError("plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's "
                                       "matplotlib")
+        if style is not None:
+            from matplotlib._steps import plot
+            return plot(self, groups, style, kw)
         # (scalex/scaley False: that axis not asked to autoscale for these lines, its view kept until something asks; one
         # still to autoscale takes these in too, as matplotlib's)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -4069,7 +4000,9 @@ class Axes:
                 from matplotlib.patches import _check_alpha
                 _check_alpha(kw["alpha"])
                 color = _opaque(color)
-            ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
+            ls = kw.get("linestyle", kw.get("ls", fl))
+            if ls is None:
+                ls = rcParams["lines.linestyle"]
             marker = kw.get("marker", _fmt_marker(fmt))
             if marker is None:
                 # (rcParams' marker the default, as matplotlib's)
@@ -5564,6 +5497,10 @@ class Axes:
         # passes them all to plot; more groups each stepped, an x not given the indices)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        # (where is the draw style, one given ignored, as matplotlib's)
+        if "ds" in kw:
+            raise TypeError("Got both 'ds' and 'drawstyle', which are aliases of one another")
+        kw.pop("drawstyle", None)
         # (step's x and y are always data, a string y too; its format and any more groups follow)
         has_fmt = bool(args) and isinstance(args[0], str)
         fmt0 = args[0] if has_fmt else None
@@ -5767,7 +5704,7 @@ class Axes:
         # size, is that)
         if fontdict is not None:
             kw = {**(fontdict if isinstance(fontdict, dict) else {"fontsize": fontdict}), **kw}
-        from matplotlib.text import _both_weights, _FONT_KEYS, _font_props
+        from matplotlib.text import _both_weights, _check_color, _FONT_KEYS, _font_props
         for names in (("fontsize", "size"), ("color", "c"), ("ha", "horizontalalignment"), ("va", "verticalalignment")):
             _both_weights(kw, names)
         fp = [kw[k] for k in kw if k in _FONT_KEYS]
@@ -5784,6 +5721,8 @@ class Axes:
         color = kw["c"] if kw.get("c") is not None else color
         if color is None:
             color = rcParams._given("text.color")  # (None: the page's text color)
+        else:
+            _check_color(color)
         box = later = None
         if kw.get("bbox") is not None:
             from matplotlib._annotations import text_box, _Later
@@ -5791,10 +5730,11 @@ class Axes:
                 box = text_box(kw["bbox"], size)
             except _Later as e:  # (matplotlib's error when it is drawn)
                 later = e.args
+        from matplotlib._text_artist import _TextArtist, _text_draw_errors, _text_look, _text_more, _text_weight
         weight = _text_weight(kw)
         rot = _text_rotation(0 if rotation is None else rotation)
         ma, ma_error = _text_multialignment(kw)
-        return _TextArtist(_text_draw_errors(self._add(Text("" if s is None else s, x, y, fontsize=size * PT, color=to_color(color),
+        return _text_more(_TextArtist(_text_draw_errors(self._add(Text("" if s is None else s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=next((kw[k] for k in ("horizontalalignment", "ha") if kw.get(k) is not None), "left"),
                        vertical_alignment=next((kw[k] for k in ("verticalalignment", "va") if kw.get(k) is not None), "baseline"),
                        rotation=rot, no_bbox=True,
@@ -5802,7 +5742,7 @@ class Axes:
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later, **_text_look(kw),
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
-                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight)
+                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
 
     @property
     def transAxes(self):
@@ -5813,19 +5753,23 @@ class Axes:
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
         from matplotlib._annotations import annotation
-        if "size" in kw and "fontsize" in kw:
-            raise TypeError("Got both %r and %r, which are aliases of one another" % tuple(k for k in kw if k in ("size", "fontsize")))
+        from matplotlib.text import _both_weights, _check_color
+        for names in (("fontsize", "size"), ("color", "c"), ("ha", "horizontalalignment"), ("va", "verticalalignment")):
+            _both_weights(kw, names)
+        if kw.get("color", kw.get("c")) is not None:
+            _check_color(kw.get("color", kw.get("c")))
         size_pt = _text_font_size(kw.get("size", kw.get("fontsize")))
+        from matplotlib._text_artist import _Annotation, _text_draw_errors, _text_look, _text_more, _text_weight
         weight = _text_weight(kw)
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
-        return _Annotation(_text_draw_errors(self._add(annotation(
+        return _text_more(_Annotation(_text_draw_errors(self._add(annotation(
             "" if text is None else text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt,
             fontsize=size_pt * PT, color=to_color(kw.get("color", kw.get("c", rcParams._given("text.color")))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma, weight=_weight_opt(weight),
-            rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight)
+            rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
 
     def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
             labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
@@ -6144,6 +6088,8 @@ class Axes:
         # (a dict given as fontsize= its fontdict, as base Sagebrush took it)
         if fontdict is None and isinstance(kw.get("fontsize"), dict):
             fontdict = kw.pop("fontsize")
+        if "size" in kw and "fontsize" in kw:
+            kw.pop([k for k in kw if k in ("size", "fontsize")][0])  # (the last one counts, as matplotlib's set_title)
         given, size = _text_size_arg(fontdict, kw)
         # (its size the rcParams default again when none is given, as matplotlib's set_title; checked before anything
         # changes)
@@ -6158,8 +6104,13 @@ class Axes:
             raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         self._opts["title_size"] = pt * PT if given else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
-        if kw.get("pad") is not None:
-            self._opts["_title_pad"] = float(kw["pad"])
+        # (every title's, rcParams['axes.titlepad'] again when none is given, as matplotlib's)
+        from matplotlib.text import _font_style, _font_weight, _set_props, _weight_arg
+        pad = rcParams._given("axes.titlepad") if kw.get("pad") is None else kw["pad"]
+        if pad is None:
+            opts.pop("_title_pad", None)
+        else:
+            opts["_title_pad"] = float(pad)
         # (the title's Text, as matplotlib's, one per location: get_text/set_text read and change the title at loc.
         # It belongs to these options: once the Axes is cleared it keeps its text, and changing it doesn't change the
         # Axes, whose next set_title makes a new one, as matplotlib's cla makes new titles)
@@ -6170,30 +6121,29 @@ class Axes:
                 opts["_titles"][loc] = t
                 if opts.get("_title_drawn") == loc:
                     opts["title"] = t
-            texts[loc] = Text_._bound(lambda: opts["_titles"][loc], put)
+            texts[loc] = Text_._bound(lambda: opts["_titles"][loc], put, own=_OWN_TEXT)
             texts[loc]._x = {"left": 0.0, "center": 0.5, "right": 1.0}[loc]
         t = texts[loc]
         # (y: rcParams['axes.titley'] by default, 1.0 when that is None; the alignments loc and 'baseline', each
         # call, unless given)
         y = kw.get("y")
         y = rcParams.get("axes.titley") if y is None else y
-        t._y = 1.0 if y is None else y
-        color = _text_color_arg(fontdict, kw)
-        if color is not None:
-            opts.setdefault("_title_colors", {})[loc] = to_color(color)
-        for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
-            if "alpha" in d:
-                _patches_mod()._check_alpha(d["alpha"])
-                t._alpha = d["alpha"]
-            t._visible = bool(d.get("visible", t._visible))
+        # (none ever given on this Axes: every title above the tick labels over the plot, whatever y it has then, as
+        # matplotlib's)
+        if y is not None:
+            opts["_title_auto"] = False
         # (its weight rcParams['axes.titleweight'] again when none is given, as matplotlib's)
-        from matplotlib.text import _font_weight, _weight_arg
         heavy, weight = _weight_arg(fontdict, kw, update=False)
         weight = weight if heavy else _font_weight(rcParams["axes.titleweight"])
         t._ha, t._va, t._size, t._weight = loc, "baseline", pt, weight
+        tc = rcParams._given("axes.titlecolor")
+        if tc not in (None, "auto"):
+            # (each time, as matplotlib's; the panel's own when the Axes was made with it)
+            t._color, t._page_color = tc, to_color(tc) == self._style.get("title_color")
         if isinstance(fontdict, dict):
-            _text_props(t, fontdict)
-        _text_props(t, kw)
+            _set_props(t, fontdict, "'Text' object has no property %r")
+        _set_props(t, {k: v for k, v in kw.items() if k not in ("pad", "y")}, "Text.set() got an unexpected keyword argument %r", title=True)
+        t._y = 1.0 if y is None else y
         return t
 
     def _label_text(self, a, s, fontdict, labelpad, kw):
@@ -6203,54 +6153,42 @@ class Axes:
         (rcParams['xaxis.labellocation'] / ['yaxis.labellocation']) its place and alignment"""
         given, size = _text_size_arg(fontdict, kw)
         pt = _text_font_size(size) if given else None
-        pos = ("x", "horizontalalignment", "ha") if a == "x" else ("y", "horizontalalignment", "ha")
-        places = ({"left": (0, "left"), "center": (0.5, "center"), "right": (1, "right")} if a == "x" else
-                  {"bottom": (0, "left"), "center": (0.5, "center"), "top": (1, "right")})
-        loc = kw.get("loc")
-        if loc is not None and any(k in kw for k in pos):
-            raise TypeError("Specifying 'loc' is disallowed when any of its corresponding low level keyword arguments "
-                            "(%r) are also supplied" % list(pos))
-        if loc is None and not any(k in kw for k in pos):
-            loc = rcParams[a + "axis.labellocation"]
-        if loc is not None and loc not in places:
-            raise ValueError("%r is not a valid value for loc; supported values are %s"
-                             % (loc, ", ".join(map(repr, places))))
+        place = _label_loc(a, kw)
         self._opts[a + "label"] = "" if s is None else str(s)
         if "s" in kw:
             # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
             raise AttributeError("'Text' object has no property 's'")
         if given:
             self._opts[a + "label_size"] = pt * PT
-        color = _text_color_arg(fontdict, kw)
-        if color is not None:
-            self._opts[a + "label_color"] = to_color(color)
-        if labelpad is not None and a == "y":
-            self._opts["ylabel_pad"] = float(labelpad) * PT
+        if labelpad is not None:
+            # (beyond matplotlib's default 4 points, which the labels' place already holds; tight_layout's whole)
+            self._opts["_%slabelpad" % a] = float(labelpad)
+            self._opts[a + "label_pad"] = (float(labelpad) - 4) * PT
         t = self._label_texts()[a]
+        if not t._va_given:
+            t._va = self._label_va(a)
         if pt is not None:
             t._size = pt
-        from matplotlib.text import _font_weight, _weight_arg
+        from matplotlib.text import _font_weight, _set_props, _weight_arg
         heavy, weight = _weight_arg(fontdict, kw)
         if heavy:
             t._weight = weight
         else:
             _font_weight(t._weight)  # (a light one's warning, as it is drawn)
-        # (fontdict's properties, then loc's place and alignment, then the keywords, as matplotlib's)
+        # (fontdict's properties, then the keywords, loc's place and alignment last, as matplotlib's)
         if isinstance(fontdict, dict):
-            _text_props(t, fontdict)
-        if loc is not None:
-            xy = places[loc][0]
-            if a == "x":
-                t._x = xy
-            else:
-                t._y = xy
-            t._ha = places[loc][1]
-        _text_props(t, kw)
-        if "visible" in kw:
-            t._visible = bool(kw["visible"])
-        if "alpha" in kw:
-            t._alpha = None if kw["alpha"] is None else float(kw["alpha"])
+            _set_props(t, fontdict, "'Text' object has no property %r")
+        _set_props(t, {k: v for k, v in kw.items() if k != "loc"}, "'Text' object has no property %r")
+        if place is not None:
+            setattr(t, "_" + a, place[0])
+            t._ha = place[1]
         return t
+
+    def _label_va(self, a):
+        # (a label's vertical alignment, its side's, as matplotlib's Axis.set_label_position)
+        if a == "x":
+            return "baseline" if self._opts.get("xaxis_side") == "top" else "top"
+        return "top" if self._opts.get("yaxis_side") == "right" or self.__dict__.get("_twin_host") is not None else "bottom"
 
     def _label_texts(self):
         """the x and y labels' Texts, as made with the Axes (their font size rcParams['axes.labelsize'] then)"""
@@ -6260,7 +6198,8 @@ class Axes:
             texts = self._texts = {}
             for a in ("x", "y"):
                 texts[a] = Text_._bound((lambda a: lambda: self._opts.get(a + "label", ""))(a),
-                                        (lambda a: lambda t: self._opts.update({a + "label": t}))(a))
+                                        (lambda a: lambda t: self._opts.update({a + "label": t}))(a), own=_OWN_TEXT)
+            texts["y"]._rotation = 90.0
             self._reset_label_texts()
         return texts
 
@@ -6271,10 +6210,15 @@ class Axes:
         if texts is None:
             return
         size = _text_font_size(self.__dict__.get("_label_fs", _label_font_now()))
-        for a, xy, va in (("x", (0.5, 0), "top"), ("y", (0, 0.5), "bottom")):
+        from matplotlib.text import _font_style
+        for a, xy in (("x", (0.5, 0)), ("y", (0, 0.5))):
             t = texts[a]
-            (t._x, t._y), t._ha, t._va, t._size = xy, "center", va, size
+            (t._x, t._y), t._ha, t._va, t._size = xy, "center", self._label_va(a), size
+            t._bbox = t._box_patch = None
             t._weight = self.__dict__.get("_label_fw", rcParams["axes.labelweight"])
+            t._color, t._page_color = self.__dict__.get("_label_c", "black"), True
+            t._va_given = False
+            t._rotation, t._mode, t._slant = 90.0 if a == "y" else 0.0, None, self.__dict__.get("_label_st") or _font_style(None)
 
     def _label_bold(self, a):
         # (the label's weight: its Text's, else rcParams['axes.labelweight'] when the Axes was made or cleared)
@@ -6304,20 +6248,11 @@ class Axes:
         return self._label_text("x", xlabel, fontdict, labelpad, kw)
 
     def _label_drawn(self, a):
-        # (a label not visible, or fully transparent, isn't drawn: its Text's visible and alpha, kept as matplotlib's
+        # (a label not visible, or fully transparent with no box, isn't drawn: its Text's visible and alpha, kept as matplotlib's
         # (set_xlabel's visible=/alpha=, the Text's set_visible/set_alpha, kept when the Axes is cleared); its text is
         # still the label's, get_xlabel's)
         t = (self.__dict__.get("_texts") or {}).get(a)
-        return bool(self._opts.get(a + "label")) and (t is None or (t._visible and t._alpha != 0))
-
-    def _titles_drawn(self):
-        """[(loc, text, size in pixels, color or None, weight, alpha or None)]: the titles there are to draw"""
-        from matplotlib.text import _is_bold
-        o = self._opts
-        texts, colors = o.get("_title_texts", {}), o.get("_title_colors", {})
-        return [(loc, s, texts[loc]._size * PT, colors.get(loc), "bold" if _is_bold(texts[loc]._weight) else "normal", texts[loc]._alpha)
-                for loc, s in o.get("_titles", {}).items()
-                if s and texts[loc]._visible and texts[loc]._alpha != 0]
+        return bool(self._opts.get(a + "label")) and (t is None or (t._visible and (t._alpha != 0 or t._bbox is not None)))
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -6472,6 +6407,8 @@ class Axes:
                 levels = args[1]
         Zin = np.asarray(Z)
         Z = np.asarray(Z, dtype=float)
+        from matplotlib._live import contour_grid
+        X, Y = contour_grid(X, Y, Z.shape, kw.pop("origin", None), kw.pop("extent", None))
         ny, nx = Z.shape
         norm, locator = kw.pop("norm", None), kw.pop("locator", None)
         from matplotlib.colors import LogNorm, Normalize
@@ -6514,22 +6451,24 @@ class Axes:
         corner_mask = kw.pop("corner_mask", None)
         if corner_mask is None:
             corner_mask = rcParams.get("contour.corner_mask", True)
-        Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask))
-        if Zs is None:
-            # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
-            sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
-            Zs = Z[::sy, ::sx]
-        # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
-        # the first band)
-        idx = np.digitize(Zs, np.array(L), right=True)
         valid_z = Z[~np.isnan(Z)]  # (the data left after masking: its minimum at the first level is in the first band)
-        if valid_z.size and float(valid_z.min()) == L[0]:
-            idx[Zs == L[0]] = 1
-        # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
-        idx[np.isnan(Zs)] = len(cs._lut)
-        if logscale:
-            idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
-        idx = (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
+
+        def bands(x0, y0, xlog, ylog):
+            Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask), xlog=xlog, ylog=ylog)
+            if Zs is None:
+                # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
+                sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
+                Zs = Z[::sy, ::sx]
+            # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level,
+            # in the first band)
+            idx = np.digitize(Zs, np.array(L), right=True)
+            if valid_z.size and float(valid_z.min()) == L[0]:
+                idx[Zs == L[0]] = 1
+            # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
+            idx[np.isnan(Zs)] = len(cs._lut)
+            if logscale:
+                idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
+            return (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
 
         def url():
             palette = cs._lut + [(0, 0, 0, 0)]
@@ -6539,13 +6478,34 @@ class Axes:
             # (more colors than a palette holds: each sample's color)
             return _png_url(np.array(palette, dtype=np.uint8)[idx])
 
+        place = (x0, y0, False, False)
+        idx = bands(*place)
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
                          request=False)
 
+        def lower(a, lo, hi):
+            # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
+            if self._opts.get(a + "scale") != "log" or hi <= 0:
+                return lo, False
+            if lo <= 0:
+                lo = min(self._xlim() if a == "x" else self._ylim())
+            return lo, 0 < lo < hi
+
         def recolored():
+            nonlocal place, idx
+            (xs, xlog), (ys, ylog) = lower("x", x0, x1), lower("y", y0, y1)
+            now = (xs, ys, xlog, ylog)
+            if now != place:
+                # (a log axis: the bands found where its pixels are, as matplotlib's outlines go through its scale)
+                if not (xlog and ylog):
+                    now = (xs if xlog else x0, ys if ylog else y0, xlog, ylog)
+                place, idx = now, bands(*now)
+                prim.x0, prim.y0 = prim.options["first_col_x"], _ = now[:2]
+                cs._stale = True
             if cs._stale:
                 prim.href, cs._stale = url(), False
+        prim.bbox = lambda box=prim.bbox(): box
         prim._refresh = prim._on_draw = recolored
         # (the grid's edges sticky, then the view autoscaled at once, as matplotlib's ContourSet does)
         self._opts.setdefault("_xsticky", []).extend((x0, x1))
@@ -7021,7 +6981,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds", "_spec", "_spec_box", "_subplot_at"):
+        for a in ("_grid", "_bounds", "_grid_cell", "_spec", "_spec_box", "_subplot_at"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -7529,6 +7489,7 @@ class Axes:
         self.__dict__.pop("use_sticky_edges", None)
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
+        self._label_c, self._label_st = rcParams["axes.labelcolor"], rcParams["font.style"]
         self._style["_tick_weight"] = _rc_weights()
         self._reset_label_texts()
         self.__dict__.pop("_legend_obj", None)
@@ -7705,17 +7666,18 @@ class Axes:
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():
             o.setdefault(k, v)
+        if o.get("title") is not None or any(o.get(a + "label") for a in "xy") and self.__dict__.get("_texts"):
+            # (the titles and labels with a place, color, turn or box of their own, and the labels' room when farther off)
+            if not self._opts.get("_colorbar"):
+                o["label_far"] = {a: (float(self._opts.get("_%slabelpad" % a, 4)) - 4) * PT for a in "xy"}
+            from matplotlib import _titles
+            own = {a: _titles.label(self, a, o) for a in "xy" if o.get(a + "label")}
+            own["title"] = _titles.titles(self, o)
+            if any(own.values()):
+                o["own_texts"] = own
         if self._title_bold():
             o["title_weight"] = "bold"
         o.setdefault("title_weight", "normal")
-        titles = self._titles_drawn()
-        if titles:
-            # (each title at its place; the panel's title, which its room and description go by, the last one set)
-            last = self._opts.get("_title_drawn")
-            o["title"], o["titles"] = next((t[1] for t in titles if t[0] == last), titles[0][1]), titles
-            o["title_size"] = max(t[2] for t in titles)
-        else:
-            o.pop("title", None)
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
@@ -8239,6 +8201,9 @@ class Figure:
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
+        if not isinstance(self._facecolor, str):
+            from matplotlib.colors import to_rgba
+            self._facecolor = to_rgba(self._facecolor)  # (numbers read now, as floats)
         # (the edge color as the figure is made: edgecolor= or rcParams' figure.edgecolor, Figure.patch's)
         from matplotlib.colors import to_rgba as _to_rgba_
         # (read now: an invalid one matplotlib's ValueError, a list changed later not followed)
@@ -8254,13 +8219,16 @@ class Figure:
         self._suptitle = self._suptitle_text = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
-        self.number, self._label = None, ""  # (pyplot's number of it, and its label)
+        self.number = None  # (pyplot's number of it)
+        self.set_label(kw.get("label", ""))
+        if kw.get("frameon") is not None and not kw["frameon"]:
+            self.patch.set_visible(False)  # (no background drawn, its color kept)
 
     def get_label(self):
         return self._label
 
     def set_label(self, s):
-        self._label = "" if s is None else str(s)
+        self._label = None if s is None else str(s)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -8312,6 +8280,7 @@ class Figure:
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
+        kw.pop("figure", None)  # (this one, as matplotlib's)
         return GridSpec(nrows, ncols, figure=self, **kw)
 
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
@@ -8381,6 +8350,8 @@ class Figure:
                 if k in spec:
                     raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
                 spec[k] = v
+        if "figure" in spec:
+            raise TypeError("matplotlib.figure.FigureBase.add_gridspec() got multiple values for keyword argument 'figure'")
         from matplotlib.gridspec import _even_grid
         gs = self.add_gridspec(nrows, ncols, **spec) if spec else _even_grid(self, nrows, ncols)
         return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)
@@ -8403,8 +8374,12 @@ class Figure:
                 ax = rows[r][c]
                 if sharex in ("all", "col") and r < nrows - 1:
                     ax._opts["xtick_labels"] = False
+                    if ax.get_xlabel():
+                        ax.set_xlabel("")  # (the axis labels too)
                 if sharey in ("all", "row") and c > 0:
                     ax._opts["ytick_labels"] = False
+                    if ax.get_ylabel():
+                        ax.set_ylabel("")
         if squeeze and nrows == 1 and ncols == 1:
             return rows[0][0]
         return _AxesArray(rows, bool(squeeze and (nrows == 1 or ncols == 1)))
@@ -8451,19 +8426,31 @@ class Figure:
         size = kw.get("fontsize", kw.get("size", _font_props(fp[-1], "size") if fp else _rc_font("figure.titlesize")))
         size = _font_size(size)
         weight = weight if given else _font_weight(rcParams["figure.titleweight"])
-        if self._suptitle_text is None:
-            self._suptitle_text = Text_._bound(lambda: self._suptitle, lambda t: setattr(self, "_suptitle", t), own=("fontsize",))
-            self._suptitle_text._x, self._suptitle_text._y = 0.5, 0.98
+        new = self._suptitle_text is None
+        if new:
+            self._suptitle_text = Text_._bound(lambda: self._suptitle, lambda t: setattr(self, "_suptitle", t), own=_OWN_TEXT)
         self._suptitle = "" if s is None else str(s)
         t = self._suptitle_text
+        # (its place, alignment and turn the usual ones again unless given, as matplotlib's)
+        t._x, t._y, t._rotation = 0.5, 0.98, 0.0
         t._ha, t._va, t._size, t._weight = "center", "top", size, weight
+        from matplotlib.text import _set_props
+        _set_props(t, kw, "'Text' object has no property %r", new=new)
         return t
 
     def _suptitle_style(self):
         # (render_svg's title_size and title_weight)
         t = self._suptitle_text
         return {} if t is None or getattr(self, "_markup", None) else {
-            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal"}
+            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", **self._suptitle_own(t)}
+
+    def _suptitle_own(self, t):
+        # (one with a place, color, turn or box of its own: matplotlib._titles)
+        if t._page_color and (t._x, t._y, t._ha, t._va) == (0.5, 0.98, "center", "top") and t._visible and not t._rotation \
+                and t._alpha is None and t._bbox is None and t._slant == "normal":
+            return {}
+        from matplotlib._titles import figure_title
+        return {"title_own": figure_title(t, self._suptitle)}
 
     def tight_layout(self, **kw):
         """Subplot parameters that leave room for each subplot's tick labels, axis labels and title, as matplotlib's
@@ -8498,7 +8485,7 @@ class Figure:
         # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
         # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
         # parameters and positions as they were)
-        from matplotlib._axes_geometry import position, _uses_grid
+        from matplotlib._axes_geometry import moved, position, _uses_grid
         old = self._subplotpars
         kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
         self._subplotpars = pars
@@ -8506,9 +8493,8 @@ class Figure:
             for ax in self.axes:
                 # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
                 # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
-                for g in getattr(ax, "_cbs", None) or []:
-                    if g.get("frozen") is not None:
-                        g["released"] = True
+                if getattr(ax, "_spec", None) is None:
+                    moved(ax)
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -9661,7 +9647,7 @@ def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **k
         if label == "all":
             warnings.warn("close('all') closes all existing figures.", UserWarning, stacklevel=2)
         n = max(get_fignums(), default=0) + 1 if num is None or label or num == "" else int(num)
-        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "frameon", "label") if k in kw})
         f.number = n
         if label:
             f.set_label(label)
@@ -9704,7 +9690,7 @@ def get_figlabels():
 
 def fignum_exists(num):
     """Whether a figure of this number (or label) is open."""
-    return num in get_fignums() if isinstance(num, int) else num in get_figlabels()
+    return num in (get_fignums() if isinstance(num, int) and type(num).__module__ != "numpy" else get_figlabels())
 
 
 def gcf():
@@ -9794,6 +9780,10 @@ def _axes_options(ax, kw):
         if any(v is not None for v in view):
             ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
             ax.view_init()
+        ax.computed_zorder = rest.pop("computed_zorder", ax.computed_zorder)
+        for k in ("focal_length", "shareview"):
+            if rest.pop(k, None) is not None:
+                raise NotImplementedError("%s= of a 3-D Axes is not in Sagebrush's matplotlib yet" % k)
     ax.set(**rest)
 
 
@@ -9853,8 +9843,12 @@ def sca(ax):
 
 
 def close(fig=None):
-    if fig is not None and not isinstance(fig, (Figure, int, str)):
-        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s" % type(fig).__name__)
+    if fig is not None and not isinstance(fig, (Figure, str)) and (
+            not isinstance(fig, int) or type(fig).__module__ == "numpy"):
+        # (NumPy's integers aren't ints)
+        name = type(fig).__name__
+        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"
+                        % ("numpy." + name if type(fig).__module__ == "numpy" else name))
     if fig is not None and not isinstance(fig, Figure) and fig != "all":
         fig = _figure_named(fig)
         if fig is None:
@@ -10129,10 +10123,11 @@ def _short(v):
     return ("%.4g" % v).replace("-", "\u2212")
 
 
-def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
+def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True, xlog=False, ylog=False):
     """Z on a fine W x H raster of [x0, x1] x [y0, y1] (rows from y0 up), interpolated
     bilinearly within the grid's cells, as matplotlib's filled contours follow the
-    levels' linear crossings; None when the grid is not rectangular"""
+    levels' linear crossings (xlog, ylog: a raster even in the logarithm of x or y); None when the grid is not
+    rectangular"""
     import numpy as np
     ny, nx = Z.shape
     if ny < 2 or nx < 2:
@@ -10160,8 +10155,10 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
     if not (bool(np.all(np.diff(xs) > 0)) and bool(np.all(np.diff(ys) > 0))):
         return None
     W, H = max(W, nx), max(H, ny)
-    fx = np.interp(np.linspace(x0, x1, W), xs, np.arange(float(nx)))
-    fy = np.interp(np.linspace(y0, y1, H), ys, np.arange(float(ny)))
+    def even(lo, hi, n, log):
+        return np.exp(np.linspace(math.log(lo), math.log(hi), n)) if log else np.linspace(lo, hi, n)
+    fx = np.interp(even(x0, x1, W, xlog), xs, np.arange(float(nx)))
+    fy = np.interp(even(y0, y1, H, ylog), ys, np.arange(float(ny)))
     j0 = np.clip(np.floor(fx), 0, nx - 2).astype(int)
     i0 = np.clip(np.floor(fy), 0, ny - 2).astype(int)
     tx = (fx - j0).reshape((1, W))

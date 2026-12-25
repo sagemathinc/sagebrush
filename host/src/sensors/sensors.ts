@@ -38,7 +38,7 @@ import { INVISIBLE, quote } from "../checks/checks.ts";
 import { isBusy, placeFor } from "../share.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
-import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun, type Schedule } from "./schedule.ts";
+import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
 
 const LINES = /\r\n|[\n\r\u0085\u2028\u2029]/;
 export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50, proposalsPerDay: 100, keepEnded: 200, graceMs: 500 };
@@ -161,6 +161,8 @@ export type SensorsOptions = {
   now?: () => number;
   log?: (s: string) => void;
   changed?: () => void;
+  /** a script's process started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the scheduler's tick (tests); default 15 s */
   tickMs?: number;
 };
@@ -283,7 +285,7 @@ export function openSensors(o: SensorsOptions) {
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
       //  sent again. If it can't be saved, it stays owed and is tried again next tick)
       const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
-      const held = wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
+      const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
       if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
       if (!by) s.due = false;
       s.fails = 0;
@@ -340,6 +342,7 @@ export function openSensors(o: SensorsOptions) {
       const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
+      o.onProcess?.(pid, true);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
       // (the run ends when its process exits (what it printed is read for a moment more), or at its timeout: never
       //  later, whatever else still holds its output open)
@@ -347,6 +350,7 @@ export function openSensors(o: SensorsOptions) {
         if (done) return;
         done = true; clearTimeout(timer); if (grace) clearTimeout(grace);
         kill(); if (pid) groups.delete(pid);
+        o.onProcess?.(pid, false);
         try { p.stdout?.destroy(); } catch {}
         try { p.stderr?.destroy(); } catch {}
         resolve({ code: timedOut ? null : code, out, err, timedOut });
@@ -413,12 +417,9 @@ export function openSensors(o: SensorsOptions) {
       void runOne(s, by, sha).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
     }
   }
-  /** The run after `slot` (the one just due), at least a kind's minimum after it (a schedule's slots on either side
-   *  of a clock change or a day's end can fall closer than that). */
-  const nextAfter = (s: Sensor, slot: number, t: number) => nextRun(s.approved!.schedule, Math.max(t, slot + (s.approved!.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1));
   /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
    *  as any other. */
-  const nextFrom = (s: Sensor) => (Number.isFinite(s.slot) ? nextAfter(s, s.slot!, now()) : nextRun(s.approved!.schedule, now()));
+  const nextFrom = (s: Sensor) => nextAllowed(s.approved!, s.slot, now());
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
@@ -428,7 +429,7 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      const slot = s.next, next = nextAfter(s, slot, t);
+      const slot = s.next, next = nextAllowed(s.approved, slot, t);
       try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
@@ -554,8 +555,9 @@ export function openSensors(o: SensorsOptions) {
       enqueue(s, "person");
       return queue.some((q) => q.s.id === id) ? "queued" : "started";
     },
-    /** Proposals waiting for the person, with everything they approve: the whole spec and its sha. */
-    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },
+    /** Proposals waiting for the person, with everything they approve: the whole spec and its sha; and the last time of
+     *  the one it replaces, which its first run keeps its distance from. */
+    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt), ...(Number.isFinite(s.slot) ? { slot: s.slot } : {}) }; }); },
     list(chat: string) { return st.sensors.filter((s) => s.chat === chat); },
     get(id: string) { return st.sensors.find((s) => s.id === id) ?? null; },
     describe,

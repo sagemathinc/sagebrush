@@ -9,6 +9,21 @@
   "owner": "number fields",
   "reason": "SR of an element of a field embedded otherwise than as a quadratic or cyclotomic field; not available yet"
  },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c) #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
+ },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs() # sagebrush only #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
+ },
+ "lib/_sage_nf_more.py :: ElementMethods.abs :: sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r) #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "a doctest: maximal_order() is a name, not a limit"
+ },
  "lib/_sage_nf_more.py :: RationalValueMethods.conjugate :: raise NotImplementedError(\"the complex conjugate of %r in %r is not available in sagebrush yet\" % (self, K)) #0": {
   "class": "coverage",
   "owner": "number fields",

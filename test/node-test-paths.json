@@ -47,6 +47,20 @@
    ]
   },
   {
+   "why": "#24140: the suites a pull request changes are run by the pull request; their list's own test sat in a shard its fast run didn't have",
+   "paths": [
+    "^scripts/changed-suites\\.mjs$",
+    "^scripts/web-tests\\.mjs$"
+   ],
+   "tests": [
+    "dist/test/changed-suites.test.js"
+   ],
+   "examples": [
+    "scripts/changed-suites.mjs",
+    "scripts/web-tests.mjs"
+   ]
+  },
+  {
    "why": "#18511 (Codex HOLD): the scoped census parity check reads a pull request's changed files, but sits in a shard other than 1, so an ordinary fast PR changing a census file never ran it",
    "paths": [
     "^(?:src|web|pyparse)/.*\\.(?:[cm]?[jt]sx?)$",
