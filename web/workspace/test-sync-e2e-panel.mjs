@@ -926,6 +926,12 @@ try {
     ok(typing.was === "dropped" && typing.text.includes("isn't in use, and won't be") && !typing.text.includes("Your new recovery code is in use") && (await look(half.code)) === "looked", "…and given up while the dialog to finish is open: the same", typing);
     const did = await P.ev(`(async () => { click("Replace recovery code…"); const code = await codeOf(), left = await ${tab}.finish(code); saveAndClose(); await wait(() => idle() && text().includes(Panel.REPLACE_DONE)); return { code, left, text: text() }; })()`);
     ok(J(did.left) === "[]" && did.text.includes("Your new recovery code is in use") && (await look(did.code)) === "looked" && (await look(half.code)) === "recovery_failed", "finished with this code in another tab: it says that it's in use, as it is", did);
+    // (closed without the tick, after another tab finished with it, or gave it up: what is said is so then too)
+    const shut = await P.ev(`(async () => { click("Replace recovery code…"); const code = await codeOf(); await ${tab}.finish(code); escapeCode(); await wait(() => idle() && text().includes("recovery code")); return { code, text: text() }; })()`);
+    ok(shut.text.includes("Your new recovery code is in use") && !shut.text.includes("still works") && (await look(shut.code)) === "looked" && (await look(did.code)) === "recovery_failed", "finished in another tab, then closed here without the tick: it doesn't say that the old one still works", shut);
+    const ended = await P.ev(`(async () => { click("Replace recovery code…"); const code = await codeOf(); await ${tab}.drop(); escapeCode(); await wait(() => idle() && text().includes(Panel.REPLACE_ENDED)); return { code, text: text() }; })()`);
+    ok(ended.text.includes("isn't being replaced here any more") && (await look(shut.code)) === "looked" && (await look(ended.code)) === "recovery_failed", "given up in another tab, then closed here without the tick: it says that nothing is being replaced any more", ended);
+    did.code = shut.code;
     // (the request that puts it in use is lost, and comes to the server late: "Keep the old one" says what came of it)
     const late = await P.ev(`(async () => { const real = window.fetch; window.lateReq = null;
       window.fetch = (u, o) => { if (o?.method === "POST" && String(u?.url ?? u).includes("/e2e/")) { window.lateReq = () => real(u, o); return Promise.reject(new TypeError("Failed to fetch")); } return real(u, o); };
