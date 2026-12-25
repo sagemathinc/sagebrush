@@ -394,7 +394,7 @@ def _layout_input(ax, dpi):
         xticks=xticks, yticks=yticks,
         xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
-        xtick_marks=True, ytick_marks=True,
+        xtick_marks=o.get("xtick_marks", True) is not False, ytick_marks=o.get("ytick_marks", True) is not False,
         xminor=xminor, yminor=yminor,
         # (minor tick marks turned off (tick_params(which='minor', bottom=False)) reach out by nothing)
         xminor_marks=o.get("xminor_marks", True) is not False, yminor_marks=o.get("yminor_marks", True) is not False,

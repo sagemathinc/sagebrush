@@ -178,6 +178,8 @@ class Colorbar:
                    Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what))
         self.vmin, self.vmax = lo, hi
         ends = (hi, lo) if turned else (lo, hi)
+        # (its ticks and their labels shown on its own side, whatever tick_params hid before, as matplotlib's)
+        cax._ticks_shown(a)
         if first:
             for v in "xy":
                 cax._opts.pop(v + "warp", None)
@@ -189,10 +191,6 @@ class Colorbar:
                 cax._opts.update({"margins": 0, "yticks": [], "_colorbar": True,
                                   "xlabel_pad": self._label_shift + (float(cax._opts.get("_xlabelpad", 4)) - 4) * PT})
             else:
-                # (its ticks and their labels shown on its own side, whatever an explicit cax hid before, as matplotlib's)
-                for v in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
-                    cax._opts.pop("y" + v, None)
-                    cax._opts.pop("_y" + v + "_other", None)
                 cax._hold(x=(0.0, 1.0), y=(lo, hi))
                 cax._opts.update({"margins": 0, "xticks": [], "yaxis_side": "right", "_colorbar": True})
         else:

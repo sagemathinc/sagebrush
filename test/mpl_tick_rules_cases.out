@@ -1,0 +1,78 @@
+no ticks, {'length': 15} | g 306 333 318 327 | m 140 150 178 205
+no ticks, {'length': 0} | g 306 333 318 327 | m 140 150 178 205
+no ticks, {'pad': 10} | g 306 333 318 327 | m 140 150 178 205
+no ticks, {'direction': 'in'} | g 306 333 318 327 | m 140 150 178 205
+no ticks, {'width': 3} | g 306 333 318 327 | m 140 150 178 205
+no major ticks, minor ones | g 306 333 353 363 | m 95 105 178 205
+no major ticks, minor ones without labels | g 306 333 339 349 | m 119 129 178 205
+no major ticks, a minor one out of view | g 306 333 353 363 | m 95 105 178 205
+hidden | g 306 333 318 327 | m 140 150 178 205
+hidden, a minor tick at the major one | g 306 333 318 327 | m 140 150 178 205
+marks only | g 306 333 339 348 | m 119 129 178 205
+labels only | g 306 333 357 367 | m 92 103 178 205
+hidden, then reset | b 129 328 187 331
+{'direction': None} | g 306 333 341 351 | b 129 328 187 331 | m 108 119 178 205
+{'width': None} | g 306 333 341 351 | b 129 328 187 331 | m 108 119 178 205
+{'width': '2'} | g 306 333 341 351 | b 129 328 187 331 | m 108 119 178 205
+{'length': -5} | g 306 333 330 339 | b 141 328 187 319 | m 120 130 178 205
+{'length': nan} | g none | b none | m none
+{'pad': inf} | g none | b none | m none
+{'length': None} | TypeError
+{'pad': None} | TypeError
+{'pad': '2'} | TypeError
+{'length': '3'} | TypeError
+{'direction': 'up'} | ValueError
+{'color': None} | ValueError
+turned labels | g 306 333 415 425 | b 121 322 68 407 | m 100 111 178 205
+tight_layout, no ticks | g 147 452 284 290
+tight_layout, no ticks, by rcParams | g 147 452 274 281
+tight_layout, hidden | 0.055 0.073 0.922 0.896
+tight_layout, hidden marks | 0.140 0.170 0.837 0.799
+tight_layout, hidden labels | 0.098 0.131 0.879 0.838
+axisbelow True, bar at 1 | r 161 187 188 195 | g 318 321 73 311 | b 240 399 73 311
+axisbelow True, bar at 2.2 | r 161 187 188 195 | g none | b 240 399 73 311
+axisbelow True, bar at 3 | r 161 187 188 195 | g none | b 240 399 72 311
+axisbelow line, bar at 1 | r 161 323 188 311 | g 318 321 73 311 | b 240 399 73 311
+axisbelow line, bar at 2.2 | r 161 187 188 195 | g none | b 240 399 73 311
+axisbelow line, bar at 3 | r 161 187 188 195 | g none | b 240 399 72 311
+axisbelow False, bar at 1 | r 160 323 188 311 | g 318 321 73 283 | b 240 399 73 311
+axisbelow False, bar at 2.2 | r 160 323 188 311 | g none | b 240 399 73 311
+axisbelow False, bar at 3 | r 160 187 188 195 | g none | b 240 399 72 311
+rcParams set later, reset | r 318 321 313 336 | g none | b 312 327 343 351
+rcParams set later, clear | r 318 321 313 336 | g none | b 312 327 343 351
+rcParams set later | r none | g none | b none
+xtick.labelcolor = 'ff0000' | '#ff0000' | r 312 327 322 331 | g none | b none
+xtick.labelcolor = (0, 0, 1) | (0, 0, 1) | r none | g none | b 312 327 322 331
+xtick.labelcolor = 'inherit' | 'inherit' | r none | g none | b none
+xtick.labelcolor = 'nope' | ValueError
+xtick.direction = 'in' | 'in' | r none | g none | b none
+xtick.direction = 'up' | ValueError
+ytick.direction = 'IN' | ValueError
+xtick.major.size = '9' | 9.0 | r none | g none | b none
+xtick.major.size = 'x' | ValueError
+ytick.minor.pad = None | ValueError
+set_xticks, {'c': 'blue', 'color': 'red'} | r 312 327 322 331 | g none | b none
+set_xticks, {'color': 'red', 'c': 'blue'} | r none | g none | b 312 327 322 331
+set_xticks, {'fontdict': {'color': 'blue'}, 'c': 'red'} | r none | g none | b 312 327 322 331
+set_xticks, {'fontdict': {'c': 'blue'}, 'color': 'red'} | r none | g none | b 312 327 322 331
+set_xticks, {'color': 'nope'} | ValueError
+plt.xticks(color=) | r 310 328 322 331 | b none
+plt.xticks(color=), labels hidden | r none | b none
+plt.xticks(color=), then hidden and shown | r 310 328 322 331 | b none
+plt.xticks(minor=True, color=), none yet | r none | b none
+plt.xticks(minor=True, color=) | r none | b 232 247 320 329
+colorbar right | r 276 279 237 242 | g 313 322 226 253 | b 286 304 235 244
+colorbar right, length=20 | r 276 302 237 242 | g 336 345 226 253 | b 309 327 235 244
+colorbar right, hidden, set_clim | r 276 279 221 226 | g 313 322 226 253 | b 286 304 219 228
+colorbar right, hidden, update_normal | r 276 279 237 242 | g 313 322 226 253 | b 286 304 235 244
+colorbar bottom | r 317 322 361 364 | g 306 333 389 399 | b 310 328 370 379
+colorbar bottom, length=20 | r 317 322 361 387 | g 306 333 412 422 | b 310 328 393 402
+colorbar bottom, hidden, set_clim | r 338 343 361 364 | g 306 333 389 399 | b 331 350 370 379
+colorbar bottom, hidden, update_normal | r 317 322 361 364 | g 306 333 389 399 | b 310 328 370 379
+colorbar top | r 317 322 331 335 | g 306 333 296 306 | b 310 329 313 322
+colorbar top, length=20 | r 317 322 308 335 | g 306 333 273 283 | b 310 329 290 299
+colorbar top, hidden, set_clim | r 338 343 331 335 | g 306 333 296 306 | b 331 350 313 322
+colorbar top, hidden, update_normal | r 317 322 331 335 | g 306 333 296 306 | b 310 329 313 322
+colorbar right, hidden | r none | g 281 291 226 253 | b none
+colorbar right, hidden, length=20 | r none | g 281 291 226 253 | b none
+colorbar left, a wide label | g 129 138 226 253 | b 149 244 235 244
