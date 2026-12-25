@@ -324,10 +324,13 @@ try {
     // (anything asked, in the page or by the browser)
     let askedFor = 0;
     leaves.length = 0;
+    // (a cell's result that isn't in the file yet is asked about, as it should be: the next cell is run once it is there)
+    const inFile = () => until(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; })()`);
     const free = async (at) => { if (await ev(asked)) askedFor++; sizes.push(`${at} ${await size()}`); };
     await click(`${cell("first")}.querySelector(".runb")`);
     await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000);
     await free("ran");
+    await inFile();
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")}) && ${runs}`, 20000);
     await free("runs");
@@ -350,6 +353,7 @@ try {
     await until(`!${runs}`, 5000);
     await free("done");
     // (what's typed meanwhile isn't: asked)
+    await inFile();
     await click(`${cell("walk")}.querySelector(".runb")`);
     await until(`/w5;/.test(${out("walk")})`, 20000);
     const typedAsks = await ev(`(async () => {
