@@ -162,6 +162,8 @@ try {
     rmSync(dir(2), { recursive: true }); await until(() => n[2] === 1, 3000); mkdirSync(join(home, "f", String(2))); write(2, "two");
     ok(await until(() => n[2] === 2, 8000), "…or left open meanwhile: found again after a few seconds");
     n[2] = 0; await new Promise((r) => setTimeout(r, 300)); write(2, "three"); ok(await until(() => n[2] === 1, 2000), "…and followed from then on");
+    rmSync(dir(3), { recursive: true }); await until(() => n[3] === 1, 3000); mkdirSync(dir(3)); write(3, "two"); await new Promise((r) => setTimeout(r, 300)); await L.list("/many/2");
+    ok(await until(() => n[3] === 2, 2000), "…and at once when a folder is listed meanwhile, which asks for it again");
     for (let i = WATCH_MAX + 5; i < n.length; i++) await follow(i);
     write(n.length - 1, "two"); ok(await until(() => n[n.length - 1] === 1, 9000), "one more than can be watched: seen after a few seconds");
     // (closed: its folder, never listed, is let go)

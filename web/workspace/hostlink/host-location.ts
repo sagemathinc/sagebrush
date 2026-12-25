@@ -78,6 +78,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
   //  connection now, or just asked for)
   const listed: string[] = [], open = new Map<string, Set<() => void>>(), watched = new Set<string>();
+  // (…and the open files' folders that couldn't be watched when last asked for)
+  const missing = new Set<string>(), tellOf = (dir: string) => { for (const f of [...(open.get(dir) ?? [])]) { try { f(); } catch {} } };
   let opened = 0; // (which connection this is)
 
   // (while it can't be reached and something shows it: tried again now and then (5 s, doubling to a minute), so a host
@@ -130,10 +132,15 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   async function ask(dir: string) {
     const mine = opened;
     watched.add(dir);
-    try { await call("fs.watch", { path: await abs(dir) }); } catch (e) {
+    try {
+      await call("fs.watch", { path: await abs(dir) });
+      // (there again: what's open in it is looked at, whoever asked)
+      if (mine === opened && missing.delete(dir)) tellOf(dir);
+    } catch (e) {
       // (another connection meanwhile: asked for on that one)
       if (mine !== opened) return;
       watched.delete(dir);
+      if (open.has(dir)) missing.add(dir);
       // (one the host refuses is let go; no answer is no refusal)
       const k = (e as HostFileError).reason === "offline" ? -1 : listed.indexOf(dir);
       if (k >= 0) listed.splice(k, 1);
@@ -159,7 +166,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       if (closed || !conn.online()) return;
       wait = Math.min(wait * 2, RETRY_MAX_MS);
       const w = wanted();
-      await Promise.all(unwatched().map(async (d) => { if (w.has(d)) await ask(d); for (const f of [...(open.get(d) ?? [])]) { try { f(); } catch {} } }));
+      await Promise.all(unwatched().map(async (d) => { if (w.has(d)) await ask(d); if (!watched.has(d)) tellOf(d); }));
       askLater();
     }, wait);
   }
@@ -232,7 +239,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         listeners.delete(f);
         const its = dir === null ? undefined : open.get(dir);
         if (!its?.delete(f) || its.size) return;
-        open.delete(dir!);
+        open.delete(dir!); missing.delete(dir!);
         settle();
       };
     },
