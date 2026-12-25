@@ -7,6 +7,8 @@ def t(label, f):
     except Exception as e:
         print(label, '->', type(e).__name__)
 
+R7, R5 = Zmod(7), Zmod(5)
+R7.is_field(), R5.is_field()  # (some of Sage's answers depend on whether it knows this already)
 P.<u> = GF(7)[]
 Z.<x> = ZZ[]
 Q.<q> = QQ[]
@@ -43,6 +45,11 @@ for R in (Z, Q):
         for e in (-1/2, -3/2, -1/3, 2/3):
             t('%s(%s)^(%s)' % (R.base_ring(), c, e), lambda: (R(c)^e, (R(c)^e).parent() is R))
 t('(x^2)^(-1/2)', lambda: (x^2)^(-1/2))
+t('(x^30000)^(1/3)', lambda: (x^30000)^(1/3))
+t('(4*q^20000 + 8*q^20001 + 4*q^20002)^(1/2)', lambda: (4*q^20000 + 8*q^20001 + 4*q^20002)^(1/2))
+t('Weyl group 0.318*pi', lambda: w^(SR(RR('0.3183098861838'))*pi))
+t('GF(7)(3)^(0.318*pi)', lambda: GF(7)(3)^(SR(RR('0.3183098861838'))*pi))
+t('sandpile 0x2', lambda: sandpiles.Diamond().max_stable()^'0x2')
 
 # conversions
 for c in (F7(3), F7(0), F7(3)/F7(2), A['x'].fraction_field()(3), GF(7)['s,t'].fraction_field()(3), Zmod(5)['x'].fraction_field()(3)):
@@ -52,6 +59,22 @@ for c in (F2(1/2), F2(3)/2, F2(2), F2.gen(0)/F2.gen(0), F2.gen(0)):
     for R in (ZZ, QQ, Z, Q):
         t('%s(%s)' % (R, c), lambda: R(c))
 t('QQ[x](GF(49)(3))', lambda: Q(A(3)))
+for c in (A(3), A['y'](5), GF(7)(3), Mod(3, 10)):
+    for v in ([1, c], (1, c), {0: 1, 1: c}):
+        t('QQ[x](%s)' % (v,), lambda: Q(v))
+        t('ZZ[x](%s)' % (v,), lambda: Z(v))
+t('QQ[x](GF(49)(u, v)(3))', lambda: Q(A['u,v'].fraction_field()(3)))
+B = QuadraticField(2)
+for S in (GF(7)['x'], GF(7)['s,t'], A['x'], QQ['x'], QQ['s,t'], ZZ['x'], B['x'], RR['x']):
+    for c in (0, 1, 2, 3, 4, 6, -1):
+        t('is_square %s %s' % (S, c), lambda: is_square(S(c)))
+        if S is not RR['x']:
+            t('is_square Frac %s' % c, lambda: is_square(S.fraction_field()(c)))
+for S in (GF(7)['x'], GF(7)['s,t'], A['x'], QQ['x'], QQ['s,t']):
+    for K in (S, S.fraction_field()):
+        for c in (0, 2, 3, 4):
+            v = is_square(K(c), root=True)
+            print(K, c, v[0], v[1] is None or v[1]^2 == c)
 for K in (CyclotomicField(3), CyclotomicField(8), QuadraticField(-1), NumberField(q^3 - 2, 'c', embedding=1.26)):
     for c in (RR(1.5), RR('1.125'), RR(0.1), RR(2)):
         t('%s(%s)' % (K, c), lambda: K(SR(c)))
@@ -71,3 +94,6 @@ t('euler_phi(GF(7)(0))', lambda: euler_phi(GF(7)(0)))
 t('lcm(Mod(3, 7), u + 1)', lambda: lcm(Mod(3, 7), u + 1))
 t('lcm(Mod(3, 7), None)', lambda: lcm(Mod(3, 7), None))
 t('xgcd(Mod(2, 6), x + 1)', lambda: xgcd(Mod(2, 6), x + 1))
+for a in (u^2 + 2*u + 1, x + 1, q + 1, Mod(3, 7), P.fraction_field()(3)):
+    t('xgcd(%s, None)' % a, lambda: xgcd(a, None))
+t('valuation(Mod(3, 7), None)', lambda: valuation(Mod(3, 7), None))

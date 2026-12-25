@@ -654,23 +654,25 @@ def _polynomial_root(f, q):
         root = a.nth_root(q)
     except ValueError:
         raise _not_a_power(q) from None
-    g = f.parent().change_ring(QQ)(1)
-    if f.degree() > 0:
-        for p, e in f.change_ring(QQ).squarefree_decomposition():
+    P = f.parent().change_ring(QQ)
+    g = P(1)
+    if len(c) - 1 > low:
+        # (x^low apart: the decomposition of a high power of x is slow)
+        for p, e in P(c[low:]).squarefree_decomposition():
             if e % q:
                 raise _not_a_power(q)
             g *= p ** (e // q)
     # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
     # the root of f's, the positive one of two, as Sage; its q-th power has
     # f's lowest coefficient, so it is f)
-    return f.parent()(g * (root / g[low // q]))
+    return f.parent()([0] * (low // q) + (g * (root / g[0])).list())
 
 
 def _constant_value(R, x, lift=False):
     """What ZZ(x) or QQ(x) converts in place of x, an element of one of
     _RING_ELEMENTS: the value of a constant polynomial or fraction, the lift
     of a residue into ZZ (into QQ only when lift is true, for a coefficient:
-    QQ(GF(5)(4)) is refused by ruling);
+    QQ(GF(5)(4)) is refused by ruling), an element of GF(q) into ZZ only;
     Sage's TypeError where there is none."""
     name = type(x).__name__
     if name.startswith("IntegerMod"):
@@ -678,7 +680,7 @@ def _constant_value(R, x, lift=False):
             raise TypeError("unable to convert %s to a rational" % (x,))
         return int(x._v)
     if name == "FiniteFieldElement":
-        if R._field and not lift:
+        if R._field:
             raise TypeError("unable to convert %s to a rational" % (x,))
         c = list(x._c)
         if any(c[1:]):

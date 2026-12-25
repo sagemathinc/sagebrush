@@ -1164,8 +1164,6 @@ class PolynomialRing_(_ParentMethods):
                 import _memguard
                 raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
                                              (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
-            if self._base is QQ and any(type(c).__name__ == "FiniteFieldElement" for c in cs.values()):
-                raise TypeError("unable to convert %s to a polynomial over the rationals" % (x,))
             return Polynomial(self, [_ring_coefficient(self._base, cs.get(i, 0)) for i in range(max(cs) + 1)] if cs else [])
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
@@ -1194,6 +1192,8 @@ class PolynomialRing_(_ParentMethods):
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
+        if self._base is QQ and type(x).__name__ == "FiniteFieldElement":
+            x = ZZ(x)  # (alone, as Sage; in a list, a dictionary or a polynomial it is refused)
         return Polynomial(self, [_ring_coefficient(self._base, x)])
 
     def is_field(self):

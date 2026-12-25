@@ -4174,8 +4174,13 @@ def is_square(n, root=False):
     if not isinstance(n, int) and hasattr(n, "is_square"):
         ok = n.is_square()
         return (ok, n.sqrt() if ok else None) if root else ok
-    if type(n).__name__ == "PolynomialInexact":
-        raise TypeError("whether %s is a square in %s is not available in sagebrush" % (n, n.parent()))
+    if _other_ring(n):
+        # (a constant of k[x] or k(x) is a square there when it is one in k: 2 = 3^2 in GF(7), no square in ZZ)
+        c = _own_constant(n)
+        if not root:
+            return is_square(c)
+        ok, r = is_square(c, True)
+        return ok, n.parent()(r) if ok else None
     n = ZZ(n)
     r = _math.isqrt(n) if n >= 0 else None
     ok = r is not None and r*r == n
@@ -4225,6 +4230,8 @@ def valuation(n, p):
         TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
     if _residue(n):
+        if p is None:
+            raise ValueError("valuation takes an element and a prime, not None")
         return _residues().residue_valuation(n, p)
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
@@ -4341,6 +4348,16 @@ def _other_ring(a):
     t = type(a)
     return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction")
             or t.__module__ in ("_sage_padic", "_sage_padic_ext"))
+
+
+def _own_constant(a):
+    # the constant that a is, a polynomial or a fraction of polynomials, in its own coefficients' ring or field
+    if hasattr(a, "_num"):
+        n, d = _own_constant(a._num), _own_constant(a._den)
+        return QQ(n) / QQ(d) if isinstance(n, (int, _Fraction)) else n / d
+    if a.is_constant() if hasattr(a, "is_constant") else a.degree() <= 0:
+        return a.constant_coefficient() if hasattr(a, "constant_coefficient") else a[0]
+    raise TypeError("%s is not a constant" % (a,))
 
 
 def _no_other_ring(args):
@@ -4604,6 +4621,8 @@ def xgcd(a, b=None):
         (1953125, 556519018, 105071947)
     """
     if b is None:
+        if _poly_like(a) or _other_ring(a):
+            raise TypeError("xgcd takes a list or two elements, not only %s" % (a,))  # (its coefficients aren't a list)
         v = list(a)
         if not v:
             raise ValueError("xgcd of an empty list")

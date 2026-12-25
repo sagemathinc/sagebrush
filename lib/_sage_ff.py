@@ -53,10 +53,17 @@ def _is_proved(x):
         return False
 
 
+def _has_decimal(e):
+    """Whether a decimal is in the constant e of SR."""
+    if e._s.startswith("f"):
+        return True
+    return any(_has_decimal(type(e)(a)) for a in e._op()[1:] if isinstance(a, str)) if e._op()[0] in ("add", "mul", "pow") else False
+
+
 def _whole(n):
-    """Integer(n), and as int() reads it a symbolic constant with a float in
-    it, or an integer by its form (a floor), if its double is whole: Integer
-    refuses SR(5.0) and what a rounding error may have changed."""
+    """Integer(n), and of a symbolic constant the integer that its decimal is
+    (SR(5.0)) or that it is by its form (a floor), by its double: Integer
+    refuses these."""
     try:
         return _Integer(n)
     except TypeError:
@@ -67,6 +74,8 @@ def _whole(n):
                 v = None
             if _inexact(v):
                 return _Integer(v)  # (a decimal by its exact value: SR(2.0000000000001) is no integer)
+            if _has_decimal(n):
+                raise  # (0.3183098861838*pi is near 1)
             from _sage_constants import _from_double
             k = _from_double(n)
             if k is not None and abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
