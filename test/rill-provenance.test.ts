@@ -1,5 +1,6 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -226,4 +227,129 @@ test("the controls' corpus copies are removed when they finish", () => {
   assert.ok(copies.length > 0, "the controls made their copies");
   removeCopies();
   assert.deepEqual(copies.filter((d) => existsSync(d)), []);
+});
+
+// An error or warning header can show a line of one of R's own functions: --regen records the message alone, unless the
+// call is the program's own; a printed function or condition is refused, by the case's name.  (The calls are made up.)
+test("control: --regen takes a call that isn't the program's out of a header", () => {
+  const src = `
+import importlib.util, json, os, sys
+base = sys.argv[1]
+spec = importlib.util.spec_from_file_location("run", os.path.join(base, "rill-tests", "run.py"))
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+f = "rill-tests/arith/test_990.R"
+p = os.path.join(base, f)
+open(p, "w").write("#-- a\\nfoo('x', 1 + 2i)  # inner(zz)\\n?foo\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
+prov = run.load_prov()
+record = json.dumps(prov["oracle"]["record"])
+for out, err, *second in json.loads(sys.argv[2]):
+    if os.path.exists(run.out_path(p)):
+        os.remove(run.out_path(p))
+    results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": 1, "provenance": record}
+               for i, o, e in (("a", out, err), ("b", "".join(second), "Error in g(2) : 2\\n"))]
+    try:
+        run.record_results(prov, [p], [0, 0], results, False)
+        a, b = json.load(open(run.out_path(p)))["cases"]
+        print(json.dumps([a["stderr"] or a["stdout"], b["stderr"]]))
+    except SystemExit as e:
+        print(json.dumps(["refused: %s" % e, os.path.exists(run.out_path(p))]))
+`;
+  const own = 'Error in foo("x", 1 + (0+2i)) : bad\nIn addition: Warning message:\nIn foo.character("x", 1 + (0+2i)) : bad\n';
+  const cases: [string, string, string][] = [
+    ["", "Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "Error: bad\nExecution halted\n"],
+    ["", "Error in if (zz) y : \n  bad\n", "Error: bad\n"],
+    ["", "Error in foo(zz) : bad\n", "Error: bad\n"],
+    ["", "Warning message:\nIn inner(zz) : bad\n", "Warning message:\nbad \n"],
+    ["", 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: In zz <- inner(1) :\n  bad\n  more\n', 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: bad\n  more \n'],
+    ["", "Error: bad\n", "Error: bad\n"], ["", own, own], ["", "Error in `foo()`:\n! bad\n", "Error in `foo()`:\n! bad\n"],
+    // (try()'s text for an error without a call; " : " in a string of the call; a message's own "Calls: " line)
+    ["", 'Error in inner("p : q") : bad\nError in inner(zz) : \n  worse\nCalls: none\nmore\nCalls: foo -> inner\n', "Error : bad\nError: worse\nCalls: none\nmore\n"],
+    ["", 'Error in inner("x : y", 1) : bad : worse\n', "Error: bad : worse\n"],
+    // (a bare error at the end: the one before it is try()'s; a header after an unfinished line; a warning of two lines)
+    ["", "Error in inner(zz) : bad\nError: worse\n", "Error : bad\nError: worse\n"],
+    ["", "checking Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "checking Error: bad\nExecution halted\n"],
+    ["", "Warning message:\nIn inner(zz) : one\ntwo\n", "Warning message:\none\ntwo \n"],
+    // (the program's names in another call; R's assignment to a copy, where the program assigns nothing)
+    ["", 'Error in foo("x", 1 + 3) : bad\n', "Error: bad\n"],
+    ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
+    ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
+    // (a warning at once; more than ten warnings, which R only counts; a report after an unfinished line and one after an error)
+    ["", "Warning in inner(zz) : bad\nWarning in inner(zz) :\n  worse\n", "Warning: bad\nWarning: worse\n"],
+    ["", "There were 12 warnings (use warnings() to see them)\n", "There were 12 warnings (use warnings() to see them)\n"],
+    ["", "checking Warning message:\nIn inner(zz) : bad\n", "checking Warning message:\nbad \n"],
+    ["", "Error in inner(zz) : bad\nIn addition: Warning messages:\n1: In inner(zz) : one\n2: In inner(zz) : two\n", "Error: bad\nIn addition: Warning messages:\n1: one \n2: two \n"],
+    ["In data : missing\n", "", "In data : missing\n"],
+    // (a help page: its topic and package)
+    ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
+    ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
+  ];
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
+    // (warnings' headers that no masking reached: a report or an immediate header in printed output, or one after an unfinished line)
+    ["Warning message:\nIn inner(zz) : bad\n", ""], ["Warning messages:\n1: In foo(\"x\", 1 + (0+2i)) : fine\n2: In inner(zz) :\n  bad\n", ""], ["", "checking Warning in inner(zz) : bad\n"]];
+  // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)
+  const page = "solve     package:base     R Documentation\n\n[1] 42\n";
+  const b = copyCorpus();
+  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused, ["", "", page]])], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n").filter((l) => l.startsWith("[")).map((l) => JSON.parse(l));
+  const no = ["refused: nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: rill-tests/arith/test_990.R#a", false];
+  assert.deepEqual(lines, [...cases.map((c) => [c[2], "Error in g(2) : 2\n"]), ...refused.map(() => no), [no[0].toString().replace(/#a$/, "#b"), false]]);
+});
+
+// Programs with headers of their own: comments, strings, rightward assignments, warnings printed at once, and help pages.
+// (The inner calls are made up.  t(program, stderr, recorded stderr, failed, refused); the script prints what differs.)
+test("control: --regen tells a program's own headers, messages and help searches from R's", () => {
+  const src = `
+import os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "rill-tests"))
+import run
+H=run.plain_headers; bad=0
+def t(code,a,b,f=True,src=False):
+    global bad
+    x=H(code,a,f); y=run.shows_r_source(code,"",x)
+    if x!=b or y!=src: bad+=1; print('BAD',repr(code),repr(x),y)
+t('foo("bad") # Error in date','Error in inner(zz) : m\\nCalls: foo -> inner\\nExecution halted\\n','Error: m\\nExecution halted\\n')
+t('foo()','Warning in inner(zz) : m\\n','Warning: m\\n',False); t('foo()','Warning in inner("a : b") :\\n  m\\nWarning in foo() : n\\n','Warning: m\\nWarning in foo() : n\\n',False)
+t('x <- 1; numeric(0) -> x[1]','Error in x[1] <- numeric(0) : m\\n','Error in x[1] <- numeric(0) : m\\n')
+t('"z" -> x$a[1]','Warning message:\\nIn \`[<-.factor\`(\`*tmp*\`, 1, value = "z") : m\\n','Warning message:\\nIn \`[<-.factor\`(\`*tmp*\`, 1, value = "z") : m\\n',False)
+t('3 ->> y[[1]]; z','Error in y[[1]] <<- 3 : m\\n','Error in y[[1]] <<- 3 : m\\n')
+t('3 -> y','Error in q[1] <- 3 : m\\n','Error: m\\n')
+for m in ('Backtrace:\\n  step','Warning messages:\\nnone','Error in inner(zz) : own','Warning in inner(zz) : own','Warning message:\\nIn inner(zz) : own'):
+    t('message("%s")'%m.replace('\\n','\\\\n'),m+'\\n',m+'\\n',False)
+t('d()','Error in \`d()\`:\\n! bad\\nBacktrace:\\n    x\\n 1. inner(zz)\\nExecution halted\\n','Error in \`d()\`:\\n! bad\\nExecution halted\\n')
+t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False,True)
+t('t2(d, z = 1)','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n',False,True)
+t('d <- foo(g = 1:2); t2(d, z = 1:3)','Error in foo(list(g = 1:2), z = 1:3) : m\\n','Error: m\\n')
+t('d <- foo(g = 1:2); do.call(foo, list(d, 3))','Error in foo(list(g = 1:2), 3) : m\\n','Error in foo(list(g = 1:2), 3) : m\\n')
+t('foo(1, t = "\\\\u2003")','Error in foo(1, t = " ") : m\\n','Error in foo(1, t = " ") : m\\n')
+t('message("Backtrace"); d()','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n',src=True)
+t('cat("Error in", "u : "); foo()','Error in inner(zz) : m\\n','Error in inner(zz) : m\\n',src=True)
+t('message("Warning message:"); foo()','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n',False,True)
+t('message("a"); try(warning("one\\\\ntwo"))','a\\nWarning message:\\nIn inner(zz) : one\\ntwo\\n','a\\nWarning message:\\none\\ntwo \\n',False)
+t('g(); message("after")','Warning message:\\nIn inner(zz) : one\\nafter\\n','Warning message:\\none \\nafter\\n',False)
+P = run.plain_pages
+for c,o,w,l in (('??"a b"','Help files with alias or title matching \\u2018a\\nb\\u2019 using fuzzy\\nx\\n','[help search: a b]\\n',True),
+  ('??plot','Vignettes with name or title matching \\u2018plot\\u2019 u\\nq\\nDemos with name matching \\u2018plot\\u2019\\nz\\nHelp files with t matching \\u2018plot\\u2019\\n','[help search: plot]\\n',True),
+  ('?solve; 42','solve   package:base   R Documentation\\n\\nx\\n[1] 42\\n','[help page: solve, package base]\\n',False),('x <- 1\\nhelp(solve)\\n# end\\n','solve   package:base   R Documentation\\n','[help page: solve, package base]\\n',True)):
+    if P(o)!=w or run._help_last(c)!=l: bad+=1; print('BAD',c,repr(P(o)),run._help_last(c))
+if not run.shows_page('\\t\\tInformation on package \\u2018u\\u2019\\n'): bad+=1; print('BAD info')
+# (calls R writes from the program's: a pipe's, a method's beside a call of the method, and values in another spelling)
+t('x |> foo()','Warning message:\\nIn foo(x) : m\\n','Warning message:\\nIn foo(x) : m\\n',False)
+t('print.u(1); print(y)','Warning message:\\nIn print.u(y) : m\\n','Warning message:\\nIn print.u(y) : m\\n',False)
+t('foo("x"); label <- "do.call"','Warning message:\\nIn foo(1) : m\\n','Warning message:\\nm \\n',False)
+t('do.call(foo, list(1)); foo(2)','Warning message:\\nIn foo(1) : m\\n','Warning message:\\nIn foo(1) : m\\n',False)
+for w,h in (('"\\\\u0061}"','"a}"'),('"\\\\U00002003"','"\\u2003"'),('"\\\\x61"','"a"'),('"\\\\141"','"a"'),('"\\\\u{61}"','"a"'),('"\\\\u000a"','"\\\\n"'),('0x1p-1','0.5'),('0x1.8p1','3'),('0x10L','16L'),('1e400','Inf')):
+    t('foo(%s)'%w,'Warning message:\\nIn foo(%s) : m\\n'%h,'Warning message:\\nIn foo(%s) : m\\n'%h,False)
+# (what the last check finds: a header past a message's line that looks like a report's end, one after an unfinished
+# word, one in printed output, a backtrace there, and last.warning's calls)
+for c,o,e in (('message("Warning message:"); foo()','','Warning message:\\nWarning messages:\\n1: oops\\nError occurred \\n2: In inner(zz) : m\\n'),
+  ('foo()','','checkingWarning in inner(zz) : m\\n'),('foo(1); w <- warnings; print(w())','Warning message:\\nIn foo(numeric(0), a = FALSE) : m\\n',''),
+  ('cat("Back", "trace:")','Backtrace:\\n  step\\n',''),('foo(1); print(last.warning[[1]])','foo(numeric(0), a = FALSE)\\n','')):
+    if not run.shows_r_source(c,o,e): bad+=1; print('BAD accepted',c)
+print('bad',bad)
+`;
+  const r = spawnSync("python3", ["-I", "-B", "-c", src, root], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "bad 0\n");
 });
