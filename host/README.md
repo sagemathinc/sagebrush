@@ -130,8 +130,9 @@ local (on a shared computer every agent and every user is local).
 - **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
-- **Removing** (`device.remove`) ends that key's connections at once, and the key is refused from then on (that
-  device makes a new key to come back).
+- **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
+  once, with the notebooks only it uses, and the key is refused from then on (that device makes a new key to come back).
+  The others are told (`device.removed`); agents' work goes on.
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
 - **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):
