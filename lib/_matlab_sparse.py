@@ -300,20 +300,27 @@ def blocks(S):
     K = 5 if max(int(np.max(rows)), int(np.max(cols))) < 1000 else 11
     vals = S.pr
     body = []
-    if vals.dtype.kind == "b":
+    # (under format longG and the others but short and long, each value by itself, as a column of them shows it)
+    M = vals.reshape((-1, 1))
+    alt = _m._alt_blocks(M, M, class_(S), nz == 1, nz, 1) if vals.dtype.kind in "fc" else None
+    if alt is not None:
+        shown = [x for b in alt for x in b.split("\n")]
+        w = max(len(x) for x in shown)
+        texts = [x.strip() for x in shown]
+    elif vals.dtype.kind == "b":
         texts, w = ["1"] * nz, 4
     elif vals.dtype.kind == "c":
-        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1)
+        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1, vals.dtype == np.complex64)
         parts = [(f(z.real + 0.0), "-" if z.imag < 0 else "+", f(abs(z.imag)) if z.imag == z.imag else "NaN")
                  for z in (complex(x) for x in vals)]
-        wr = max(9 if _m._format["num"] != "long" else 19, max(len(p[0]) for p in parts) + 2)
-        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + 1)
+        wr = max(9 if _m._format["num"] != "long" else 11 if vals.dtype == np.complex64 else 19, max(len(p[0]) for p in parts) + 2)
+        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + ("e" not in f(1.0)))
         texts = ["%s %s%si" % (p[0].rjust(wr), p[1], p[2].rjust(wi)) for p in parts]
         w = wr + wi + 3 - (_m._format["num"] == "long")
         if scale:
             body.append(("%s *" % scale).rjust(12))
     else:
-        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long")
+        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long", vals.dtype == np.float32)
         texts = [nf.fmt(float(x)) for x in vals]
         w = nf.width
         longest = max(len(t) for t in texts)
@@ -550,7 +557,15 @@ def cat(vals, dim):
     parts = [v for v in vals if _m._numel(v) != 0]
     if not parts:
         v = next(v for v in vals if type(v) is Sparse)
-        return v
+        dims = [_m._dims(x) for x in vals if tuple(_m._dims(x)) != (0, 0)]
+        if not dims:
+            return v
+        # (their sizes joined; of sizes that do not fit, 0-by-0)
+        m, n = (0, 0) if not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
+            (dims[0][0], sum(d[1] for d in dims))
+        none = np.zeros(0, dtype=np.int64)
+        r = make(m, n, none, none, np.zeros(0, dtype=bool if cls == "logical" else np.float64))
+        return _cast(r, cls) if cls != "logical" else r
     mats = [_as_sparse(v) for v in parts]
     for A in mats[1:]:
         if (dim == 2 and A.m != mats[0].m) or (dim == 1 and A.n != mats[0].n):
@@ -668,6 +683,39 @@ def _union(A, B):
     if kb.size:
         vb[np.searchsorted(keys, kb)] = _fvals(B)
     return keys, va, vb
+
+
+def _spread(s, like):
+    """a sparse scalar at every element of a matrix of like's size"""
+    if not s.pr.size:
+        return zeros(like.m, like.n, s)
+    with _m._made((like.m, like.n), 16):
+        return from_full(np.full((like.n, like.m), s.pr[0]))
+
+
+def complex_parts(A, B=None):
+    """complex(A) and complex(A, B) of sparse matrices: sparse, and stored complex even with no imaginary part"""
+    if B is None:
+        S = make(A.m, A.n, A.ir, np.repeat(np.arange(A.n, dtype=np.int64), np.diff(A.jc)), _fvals(A).astype(np.complex128))
+        single = class_(A) == "single"
+    else:
+        # (asked of the parts as given: complex storage counts, whatever the imaginary parts are)
+        if A.pr.dtype.kind == "c" or B.pr.dtype.kind == "c":
+            raise _m._err("complex: the real and imaginary parts must both be real when two are given.")
+        if A.m * A.n == 1 and B.m * B.n != 1:
+            A = _spread(A, B)
+        elif B.m * B.n == 1 and A.m * A.n != 1:
+            B = _spread(B, A)
+        if (A.m, A.n) != (B.m, B.n):
+            raise _m._err("complex: sparse real and imaginary parts must have the same size.", "MATLAB:sizeDimensionsMustMatch")
+        keys, re_, im = _union(A, B)
+        S = make(A.m, A.n, keys % A.m if A.m else keys, keys // A.m if A.m else keys, _m._cplx(re_, im))
+        single = "single" in (class_(A), class_(B))
+    if S.pr.dtype.kind != "c":
+        S.pr = S.pr.astype(np.complex128)
+    if single:
+        S.pr = S.pr.astype(np.complex64)
+    return S
 
 
 def _from_keys(m, n, keys, vals, cls):
@@ -1129,6 +1177,9 @@ def _anyall_b(is_all):
                     if islogical(x):
                         return x
                     return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
+                if not args and x.m == x.n == 0:
+                    # (any's and all's pages: a scalar for a 0-by-0 matrix)
+                    d = "all"
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g
@@ -1209,8 +1260,11 @@ _SPARSE_OUT = {
     "var": (0,), "dot": (0,), "circshift": (0,), "rot90": (0,), "permute": (0,), "squeeze": (0,),
     "blkdiag": (0,), "sort": (0,), "unique": (0,), "sum": (0,), "any": (0,), "all": (0,), "mean": (0,),
     "diag": (0,), "tril": (0,), "triu": (0,), "repmat": (0,), "reshape": (0,),
+    "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
+# (those whose later arguments are counts, a dimension or columns)
+_DATA_ONLY = {"sortrows", "repelem", "fftshift", "ifftshift", "bounds"}
 _SPARSE_OUT_FN = {}
 
 
@@ -1256,6 +1310,8 @@ def _sparse_out(name):
             keep = (1,)  # ([C, R] = qr(S, B): C = Q'*B is full for a full B)
         multi = type(r) is list
         outs = r if multi else [r]
+        if name in _DATA_ONLY and type(args[0]) is not Sparse:
+            keep = ()  # (a sparse count, dimension or column beside full data)
         outs = [from_full(o) if k in keep and _m._isnumlike(o) and _m.class_(o) in ("double", "single", "logical")
                 and len(_m._dims(o)) == 2 else o for k, o in enumerate(outs)]
         return outs if multi else outs[0]
@@ -2506,6 +2562,9 @@ def _skew_arg(args, name):
 def _issymmetric_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2517,6 +2576,9 @@ def _issymmetric_b(nargout, x, *args):
 def _ishermitian_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2525,29 +2587,54 @@ def _ishermitian_b(nargout, x, *args):
     return nnz(binop("ne", S, unop("uminus", T) if skew else T)) == 0
 
 
+def _banded(x):
+    """the bandwidths of a sparse matrix, or of a full one of any numeric class; None for an array of more dimensions,
+    which is neither triangular nor banded"""
+    if type(x) is Sparse:
+        return bandwidths(x)
+    if not _m._isnumlike(x) or type(x) is _m.Char:
+        raise _err("The matrix must be numeric or logical, not %s." % _m.class_(x))
+    a = _m._arr(x)
+    if a.ndim > 2:
+        return None
+    # (stored transposed: the first index is the column)
+    c, r = np.nonzero(a)
+    d = r - c
+    return (max(int(d.max()), 0), max(int(-d.min()), 0)) if d.size else (0, 0)
+
+
 def _bandwidth_b(nargout, x, which=None):
-    kl, ku = bandwidths(_as_sparse(x))
-    if which is not None:
-        w = _m._text(which).lower()
+    if len(_m._dims(x)) > 2:
+        raise _err("bandwidth: the matrix must have two dimensions.")
+    w = None if which is None else _m._text(which).lower()
+    if w not in (None, "lower", "upper"):
+        raise _err("bandwidth: the type must be 'lower' or 'upper'.")
+    kl, ku = _banded(x)
+    if w is not None:
         return float(kl if w == "lower" else ku)
     return [float(kl), float(ku)] if nargout > 1 else float(kl)
 
 
 def _isbanded_b(nargout, x, lower, upper):
-    kl, ku = bandwidths(_as_sparse(x))
-    return kl <= _m._scalar(lower) and ku <= _m._scalar(upper)
+    kl, ku = _m._int_arg(lower, "lower bandwidth"), _m._int_arg(upper, "upper bandwidth")
+    if kl < 0 or ku < 0:
+        raise _err("isbanded: the bandwidths must be nonnegative integers.")
+    b = _banded(x)
+    return b is not None and b[0] <= kl and b[1] <= ku
 
 
 def _istril_b(nargout, x):
-    return bandwidths(_as_sparse(x))[1] == 0
+    b = _banded(x)
+    return b is not None and b[1] == 0
 
 
 def _istriu_b(nargout, x):
-    return bandwidths(_as_sparse(x))[0] == 0
+    b = _banded(x)
+    return b is not None and b[0] == 0
 
 
 def _isdiag_b(nargout, x):
-    return bandwidths(_as_sparse(x)) == (0, 0)
+    return _banded(x) == (0, 0)
 
 
 # ------------------------------------------------------------------ built-in functions
@@ -2739,6 +2826,8 @@ def find_(nargout, x, k=None, direction=None):
     sel = np.arange(key.size, dtype=_I)
     if k is not None:
         kk = _int(_scalar_arg(k, "Second argument"), "Second argument")
+        if kk < 1:
+            raise _err("Second argument must be a positive integer.", "MATLAB:find:InvalidN")
         d = "first" if direction is None else _m._text(direction, "direction").lower()
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
@@ -2805,13 +2894,16 @@ _NATIVE = {
 # built-ins that take a sparse matrix as it is: they ask only its size and
 # class, or pass it on
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
-isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr isobject is_function_handle
-disp display feval struct cell deal isfield whos exist clear jsonencode anynan typecast
+isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
+disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
+height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
+# (complex of sparse parts is sparse; the two validators ask whether the value is)
+_PASS |= {"complex", "mustBeNonsparse", "mustBeSparse"}
 
 
 def _has_sparse(args):

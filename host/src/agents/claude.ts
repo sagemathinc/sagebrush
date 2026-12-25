@@ -155,6 +155,8 @@ export class ClaudeDriver {
     this.procs.delete(chat);
     if (me.owner) me.stale = true; else this.kill(me);
   }
+  /** Every conversation's process on this sign-in ends, as drop() does. */
+  dropAccount(id: string) { for (const [chat, me] of [...this.procs]) if (me.account.id === id) this.drop(chat); }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
   stopAll() {
@@ -374,7 +376,7 @@ export class ClaudeDriver {
 
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: () => void): Turn {
     let finish!: (o: string) => void;
     const done = new Promise<string>((r) => (finish = r));
     let me: Proc | null = null, began = false;
@@ -405,7 +407,7 @@ export class ClaudeDriver {
       me.owner = t;
       if (me.model) emit({ type: "turn_info", model: me.model });
       me.pending++;
-      try { self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
+      try { handing?.(); self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });

@@ -37,6 +37,12 @@ docker run -d --name sagebrush --restart unless-stopped \
 The first start sets up a new site in the volume `sagebrush`, with one admin account, `admin@example.com`. Everything
 the site stores is in that volume.
 
+Keep the `-v` line, or put a folder of the computer in its place (`-v /srv/sagebrush:/var/lib/sagebrush`; its owner must
+be user 10001). Without it Docker makes a new unnamed volume for each `docker run`, and the next container sets up
+a new, empty site. Never keep the data in the container's own layer: it goes when the container is removed. On images
+with the disk-state record (n34 doesn't have it; see "Stop, start, logs"), there is a second reason: a server killed
+outright while its record is armed can't check that layer against the disk, and starts again only after a reboot.
+
 ## 2. Sign in
 
 1. Get the admin's one-time password:

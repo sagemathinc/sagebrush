@@ -74,7 +74,7 @@ const run = async (answers) => {
   try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server.close();
   server.closeAllConnections?.();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   return { report: reports.length > n ? JSON.parse(reports.at(-1)) : null, seen };
 };
 

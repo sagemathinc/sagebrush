@@ -32,8 +32,7 @@ test("ComplexField(p) numbers in symbolic expressions: parity with ComplexNumber
 // among them, are values now: sage-tests/test_sym_complexfield.sage.)
 test("RealField(p) numbers in symbolic expressions: complex, infinite and undefined values refused", () => {
   const cases = [
-    "arcsin(SR(R(2)))", "arccos(SR(R(-3)))", "arccosh(SR(R(0.5)))", "arctanh(SR(R(2)))", "arctanh(SR(R(1)))",
-    "arccosh(SR(R('inf')))", "tanh(SR(R('inf')))", "exp(SR(R('-inf')))", "gamma(SR(R(0)))", "factorial(SR(R(-2)))",
+    "arcsin(SR(R(2)))", "arccos(SR(R(-3)))", "tanh(SR(R('inf')))", "exp(SR(R('-inf')))", "gamma(SR(R(0)))", "factorial(SR(R(-2)))",
     "exp(SR(R(10)**40))", "exp(SR(-R(2)**70))", "gamma(SR(ComplexField(100)(1, 2)))", "arcsin(SR(ComplexField(100)(1, 2)))",
     "SR(ComplexField(100)(1, 2))**(10**6)", "exp(SR(ComplexField(100)(10**40, 1)))",
     // (a ComplexField(p) number meeting a 53-bit one in CC, a result beyond the doubles: Sage's CC holds it, sagebrush's
@@ -50,6 +49,19 @@ test("RealField(p) numbers in symbolic expressions: complex, infinite and undefi
   assert.equal(lines.length, cases.length + 1, out);
   cases.forEach((c, i) => assert.ok(lines[i].startsWith(c + " refused: ") && / is not available in sagebrush yet( \(CC holds doubles\))?$/.test(lines[i]), lines[i]));
   assert.equal(lines[cases.length], "arcsin(NaN)");
+});
+
+// The inverse hyperbolic functions off their real domain, at a pole and at an infinity: Sage 10.10's values.
+test("RealField(p) numbers in symbolic expressions: arccosh and arctanh off the real domain", () => {
+  const want: [string, string][] = [
+    ["arccosh(SR(R(0.5)))", "1.0471975511965977461542144611*I"],
+    ["arctanh(SR(R(2)))", "0.54930614433405484569762261846 - 1.5707963267948966192313216916*I"],
+    ["arctanh(SR(R(1)))", "NaN + NaN*I"],
+    ["arccosh(SR(R('inf')))", "NaN + NaN*I"],
+  ];
+  const src = "R = RealField(100)\nfor s in " + JSON.stringify(want.map(([s]) => s)) + ":\n    print(eval(s))";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(out.trim().split("\n"), want.map(([, v]) => v));
 });
 
 // A ComplexField(p) number meeting a 53-bit one in CC with a part past the doubles' normal range (rounded to 53 bits:

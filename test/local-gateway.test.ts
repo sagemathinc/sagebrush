@@ -1933,7 +1933,7 @@ const tsapi = require("typescript-api");
  * version and its reviewed importers.  A TRUSTED boundary: the census does not walk into them, and a listed package
  * could itself import files of this tree, so the list is what the census checks, not proof of all Bun bundles. */
 const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }> = {
-  "marked": { version: "18.0.14", importers: ["web/board/svg.ts"] },
+  "marked": { version: "18.0.14", importers: ["web/board/svg.ts", "web/markdown-lexer.ts"] },
   "mathjax-full": { version: "3.2.2", importers: ["src/board-math.ts"] },
   // (`sagebrush latex`'s math: src/latex-cli.ts, in its own lazily loaded file, LAZY_REVIEWED below)
   "katex": { version: "0.19.0", importers: ["src/latex-cli.ts"] },

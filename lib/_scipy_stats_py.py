@@ -351,6 +351,8 @@ def _demean(a, mean, axis, precision_warning=True):
 
 def _moment(a, order, center):
     """SciPy's _moment along the last axis, about center (keepdims): mean((a - center)**order)"""
+    if a.dtype.kind == "b":
+        a = a.astype(float)  # (as the numbers 0 and 1; SciPy casts the order to bool, so that it is 1)
     a_zero_mean = _demean(a, center, -1)
     # (a square by a product: pow's number, sooner)
     power = a_zero_mean * a_zero_mean if order == 2 else a_zero_mean ** np.asarray(order, dtype=a.dtype)
@@ -2255,7 +2257,8 @@ def _chisquare(obs, exp=None, axis=-1, ddof=0, sum_check=True):
                 raise ValueError("The observed and expected frequencies must have matching sums.")
     stat = np.sum((obs - exp)**2 / exp, axis=axis)
     df = obs.shape[axis] - 1 - np.asarray(ddof, dtype=dtype)
-    p = np.asarray(chi2.sf(stat, df), dtype=dtype)
+    # (no degrees of freedom left: all the mass at 0, where the public chi2.sf has no distribution)
+    p = np.where((df == 0) & (stat > 0), 0., chi2.sf(stat, df)).astype(dtype)
     return _scalar_or(np.asarray(stat)), _scalar_or(p)
 
 

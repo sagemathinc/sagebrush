@@ -86,15 +86,114 @@ def block(arrays):
     return out
 
 
-def einsum(subscripts, *operands, optimize=False):
-    ops = [np.asarray(o) for o in operands]
-    subscripts = subscripts.replace(" ", "")
-    if "->" in subscripts:
-        ins, out = subscripts.split("->")
-    else:
-        ins = subscripts
-        letters = "".join(ins.split(","))
+def _einsum_plain(subscripts, ops):
+    # (NumPy's C reader, PyArray_EinsteinSum: the operands' subscripts one after the other, for each the operand count,
+    # then its characters in order against its dimensions; then the output's. The string ends at a NUL, as a C string)
+    text = subscripts.partition("\0")[0]
+    counts, terms, pos, dots = set(), [], 0, {}
+    for k, op in enumerate(ops):
+        end = pos
+        while end < len(text) and text[end] not in ",-":
+            end += 1
+        if k == len(ops) - 1 and text[end:end + 1] == ",":
+            raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
+        if k < len(ops) - 1 and text[end:end + 1] != ",":
+            raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
+        spec, dotted = _einsum_labels(text[pos:end], "operand %d" % k, op.ndim, k)
+        if len(spec) != op.ndim:
+            if not dotted:
+                raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
+                                 "ellipsis provided to broadcast the extra dimensions.")
+            dots[k] = True
+        counts.update(spec)
+        terms.append(spec)
+        pos = end + 1 if k < len(ops) - 1 else end
+    rest = text[pos:]
+    if rest == "":
+        letters = "".join(terms)
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    else:
+        if rest[:2] != "->":
+            raise ValueError("einstein sum subscript string does not contain proper '->' output specified")
+        out = _einsum_labels(rest[2:], "the output", None, counts)[0]
+    if dots:
+        raise NotImplementedError("einsum with '...' standing for axes is not supported yet")
+    return ",".join(terms), out
+
+
+def _einsum_labels(text, where, ndim, info):
+    # (one operand's or the output's letters, its spaces dropped, and whether it has an ellipsis)
+    spec, dotted, i = "", False, 0
+    while i < len(text):
+        c = text[i]
+        if c.isascii() and c.isalpha():
+            if ndim is None:
+                if c in text[i + 1:]:
+                    raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+                if c not in info:
+                    raise ValueError("einstein sum subscripts string included output subscript '%s' which never "
+                                     "appeared in an input" % c)
+            elif len(spec) >= ndim:
+                raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % info)
+            spec += c
+        elif c == ".":
+            if dotted or text[i:i + 3] != "...":
+                raise ValueError("einstein sum subscripts string contains a '.' that is not part of an ellipsis "
+                                 "('...') in %s" % where)
+            dotted = True
+            i += 2
+        elif c != " ":
+            if not c.isascii():  # (a byte past ASCII: CPython's own error for the message's character)
+                raise OverflowError("character argument not in range(0x110000)")
+            raise ValueError("invalid subscript '%s' in einstein sum subscripts string, subscripts must be letters" % c)
+        i += 1
+    return spec, dotted
+
+
+def einsum(subscripts, *operands, optimize=False):
+    if optimize:
+        if not isinstance(subscripts, str):
+            raise TypeError("For this input type lists must contain either int or Ellipsis")
+        subscripts = subscripts.replace(" ", "")
+        ops = [np.asarray(o) for o in operands]
+        for c in subscripts:
+            if c not in ".,->" and not (c.isascii() and c.isalpha()):
+                raise ValueError("Character %s is not a valid symbol." % c)
+        if ("-" in subscripts or ">" in subscripts) and not (
+                subscripts.count("-") == subscripts.count(">") == subscripts.count("->") == 1):
+            raise ValueError("Subscripts can only contain one '->'.")
+        ins, arrow, out = subscripts.partition("->")
+        if "." in ins:
+            terms = ins.split(",")
+            for k, spec in enumerate(terms):
+                if "." in spec:
+                    if spec.count(".") != 3 or "..." not in spec:
+                        raise ValueError("Invalid Ellipses.")
+                    extra = ops[k].ndim - (len(spec) - 3) if ops[k].ndim else 0
+                    if extra < 0:
+                        raise ValueError("Ellipses lengths do not match.")
+                    if extra:
+                        raise NotImplementedError("einsum with '...' standing for axes is not supported yet")
+                    terms[k] = spec.replace("...", "")
+            ins = ",".join(terms)
+        if "." in subscripts:
+            out = out.replace("...", "")
+        if not arrow:
+            letters = ins.replace(",", "")
+            out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    else:
+        # (a str's own characters, whatever its class's methods say, or bytes)
+        if isinstance(subscripts, str):
+            text = str.encode(subscripts, "ascii").decode("ascii")
+        elif isinstance(subscripts, bytes):
+            text = bytes.decode(subscripts, "latin-1")
+        else:
+            raise TypeError("einsum's subscripts must be a str or bytes: its form with lists of axes is not supported "
+                            "yet")
+        ops = [np.asarray(o) for o in operands]
+        if not ops:
+            raise ValueError("must specify the einstein sum subscripts string and at least one operand")
+        ins, out = _einsum_plain(text, ops)
     if optimize:
         # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
         # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
@@ -145,24 +244,6 @@ def einsum(subscripts, *operands, optimize=False):
             # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
             return pending[0]
     ins = ins.split(",")
-    # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
-    # operand's subscripts against its dimensions, then the output's letters)
-    if len(ops) < len(ins):
-        raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
-    if len(ops) > len(ins):
-        raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
-    for k, (spec, op) in enumerate(zip(ins, ops)):
-        if len(spec) > op.ndim:
-            raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % k)
-        if len(spec) < op.ndim:
-            raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
-                             "ellipsis provided to broadcast the extra dimensions.")
-    for i, c in enumerate(out):
-        if c in out[i + 1:]:
-            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
-        if not np._builtins.any(c in spec for spec in ins):
-            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
-                             "an input" % c)
     # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
     # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
     # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
@@ -442,7 +523,7 @@ class _StrArray(list):
         return "[%s]" % " ".join(repr(x) for x in self)
 
 
-_NPY_TYPES = {"f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
+_NPY_TYPES = {"c8": "complex64", "c16": "complex128", "f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
               "u8": "uint64", "u4": "uint32", "u2": "uint16", "u1": "uint8", "b1": "bool"}
 
 
@@ -493,23 +574,24 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     # frombuffer's of bytes is read-only)
     a = a.copy()
     if fortran:
-        return a.reshape(tuple(reversed(shape))).T.copy() if len(shape) > 1 else a.reshape(shape)
+        return a.reshape(tuple(reversed(shape))).T
     return a.reshape(shape)
 
 
 def save(file, arr, allow_pickle=True, fix_imports=True):
-    """Write an array in the .npy format (version 1.0, little-endian, C order)."""
+    """Write an array in the .npy format (version 1.0)."""
     a = np.asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
-    kind = kinds.get(str(a.dtype))
+    kind = kinds.get(a.dtype.name)
     if kind is None:
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
-    descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
+    descr = a.dtype.str
     shape = tuple(a.shape)
-    header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
+    fortran = a.flags.fnc
+    header = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64
     header = header + " " * pad + "\n"
-    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes()
+    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes(order="A")
     if hasattr(file, "write"):
         file.write(out)
         return
@@ -659,6 +741,18 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
             f.write(text)
 
 
+def _loadtxt_int(dtype):
+    """The reader of an integer field: one the dtype can't hold is a ValueError, as in NumPy's C reader (bool: an int64)"""
+    lo, hi = (-2 ** 63, 2 ** 63 - 1) if dtype.kind == "b" else (int(np.iinfo(dtype).min), int(np.iinfo(dtype).max))
+
+    def conv(t):
+        v = int(t)
+        if lo <= v <= hi:
+            return v
+        raise ValueError
+    return conv
+
+
 def _loadtxt_field(t, conv, dtype, row, col):
     """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
     one by its own grammar, which may have such whitespace inside its parentheses)"""
@@ -746,8 +840,16 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
 
 def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols):
     import numpy as _self
+    if comment is not None:
+        # (the checks of NumPy's C reader, whose delimiter None is any whitespace)
+        if comment in "\r\n":
+            raise TypeError("control character 'comment' cannot be a newline (`\\r` or `\\n`).")
+        if comment == delimiter:
+            raise TypeError("The values for control characters 'comment' and 'delimiter' are incompatible")
+        if delimiter is None and comment.isspace():
+            raise TypeError("The values for control characters 'delimiter' and 'comment' are incompatible")
     kind = _self.dtype(dtype).kind
-    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else int if kind in "iub" else float
+    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else _loadtxt_int(_self.dtype(dtype)) if kind in "iub" else float
     rows, ncols = [], None
     # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
     # line of blanks is a row, and a field's blanks are its own)
@@ -1132,3 +1234,59 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
     _f.__module__ = "numpy"
 del _f
+
+
+# NumPy 2.5.1, lib/_function_base_impl.py (BSD-3-Clause, see NOTICE.md): the signature of a vectorize, and its call.
+def _gufunc_signature(signature):
+    import re
+    text = re.sub(r"\s+", "", signature)
+    argument = r"\((?:\w+(?:,\w+)*)?\)"
+    if not re.match(f"^{argument}(?:,{argument})*->{argument}(?:,{argument})*$", text):
+        raise ValueError(f"not a valid gufunc signature: {text}")
+    return [[tuple(re.findall(r"\w+", a)) for a in re.findall(argument, side)] for side in text.split("->")]
+
+
+def _core_sizes(sizes, arg, dims):
+    if arg.ndim < len(dims):
+        raise ValueError(f"{arg.ndim}-dimensional argument does not have enough dimensions for all core dimensions {dims!r}")
+    for dim, size in zip(dims, arg.shape[arg.ndim - len(dims):]):
+        if sizes.setdefault(dim, size) != size:
+            raise ValueError(f"inconsistent size for core dimension {dim!r}: {size!r} vs {sizes[dim]!r}")
+
+
+def _vectorize_signature(func, dims, otypes, args):
+    ins, outs = dims
+    if len(args) != len(ins):
+        raise TypeError(f"wrong number of positional arguments: expected {len(ins)!r}, got {len(args)!r}")
+    args = [np.asarray(a) for a in args]
+    sizes = {}
+    for a, d in zip(args, ins):
+        _core_sizes(sizes, a, d)
+    shape = np.broadcast_shapes(*[a.shape[:a.ndim - len(d)] for a, d in zip(args, ins)])
+    args = [np.broadcast_to(a, shape + tuple(sizes[n] for n in d)) for a, d in zip(args, ins)]
+    nout = len(outs)
+    outputs = None
+
+    def arrays(dtypes):
+        return tuple(np.empty(shape + tuple(sizes[n] for n in d), dtype=t) for d, t in zip(outs, dtypes))
+    for index in np.ndindex(*shape):
+        results = func(*[a[index] for a in args])
+        count = len(results) if isinstance(results, tuple) else 1
+        if count != nout:
+            raise ValueError(f"wrong number of outputs from pyfunc: expected {nout!r}, got {count!r}")
+        if nout == 1:
+            results = (results,)
+        if outputs is None:
+            for r, d in zip(results, outs):
+                if d:
+                    _core_sizes(sizes, r, d)
+            outputs = arrays(otypes or [np.asarray(r).dtype for r in results])
+        for o, r in zip(outputs, results):
+            o[index] = r
+    if outputs is None:  # (not one call)
+        if otypes is None:
+            raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
+        if not all(n in sizes for d in outs for n in d):
+            raise ValueError("cannot call `vectorize` with a signature including new output dimensions on size 0 inputs")
+        outputs = arrays(otypes)
+    return outputs[0] if nout == 1 else outputs

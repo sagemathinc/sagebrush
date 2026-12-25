@@ -48,8 +48,10 @@ export type OpenModel = {
   writeHosts?: boolean;
 };
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
- *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead). */
-export type OMSession = { model: string; clears: number; messages: AgentMessage[] };
+ *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead).
+ *  `turns`: the chat's answered turns it follows on from, and its own: one answered in another tab meanwhile isn't in it,
+ *  so the chat's words are given instead. */
+export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[] };
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */

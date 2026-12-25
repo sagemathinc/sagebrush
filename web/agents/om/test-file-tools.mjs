@@ -7,11 +7,14 @@
 // nothing is changed unless the person allowed this model to (never a hidden file); a revision fits under the clip of a
 // tool's answer; a location's opaque version still gives a revision the agent can hand back. N2: the lean tools (a small
 // context's) are the same tools, by the same executor; what Python made is saved by write's rules (save); notebook_check
-// runs the code cells on a copy where the page gives a runner.
+// runs the code cells on a copy where the page gives a runner. A picture is read as an image, by its bytes, for an agent
+// that sees them; its size is read before it is decoded, and too many pixels are never decoded (drawing it for real:
+// web/agents/test-agents-linux-frame.mjs).
 //   bun web/agents/om/test-file-tools.mjs
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
+import { modelPicture, pictureSize, PICTURE_DATA_MAX } from "../../workspace/model-picture.ts";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
 let fails = 0, checks = 0;
@@ -126,6 +129,77 @@ ok(!r.isError && B.writes === before && B.now("/notes.md") === "theirs again\n",
 // ---- open
 r = await call("open", { path: "browser:/notes.md" });
 ok(!r.isError && opened.at(-1) === "browser:/notes.md", "open shows the file beside the chat", opened);
+// (what the page can't show is said, never "shown": judged by its bytes; an image is shown)
+B.theirs("/data.bin", "\u0000\u0001\u0000\u0002 not text");
+r = await call("open", { path: "browser:/data.bin" });
+ok(!r.isError && /can't show a file of its kind/.test(r.text) && opened.at(-1) === "browser:/notes.md", "open on a file that's neither text nor an image: said, nothing opened", [r.text, opened]);
+await B.create("/dot.png", Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+r = await call("open", { path: "browser:/dot.png" });
+ok(!r.isError && opened.at(-1) === "browser:/dot.png", "open on an image shows it", [r.text, opened]);
+await B.create("/plot", (await B.read("/dot.png")).bytes); B.theirs("/words.png", "not an image");
+const shownBefore = opened.length; r = await call("open", { path: "browser:/plot" }); const named = await call("open", { path: "browser:/words.png" });
+// (in a browser, an image is drawn to know: a cut-off one can't be; a notebook elsewhere is shown as its text, so it must be some)
+globalThis.createImageBitmap = async (b) => { if (b.size < 60) throw new Error("not decoded"); return { close() {} }; };
+await B.create("/cut.png", (await B.read("/dot.png")).bytes.slice(0, 40));
+const cutOff = await call("open", { path: "browser:/cut.png" }), whole = await call("open", { path: "browser:/dot.png" });
+delete globalThis.createImageBitmap;
+ok(/can't show/.test(cutOff.text) && !whole.isError && opened.at(-1) === "browser:/dot.png" && opened.length === shownBefore + 1, "…an image that can't be drawn: said; the whole one shown", [cutOff.text, whole.text, opened]);
+opened.pop();
+ok(/can't show/.test(r.text) && /can't show/.test(named.text) && opened.length === shownBefore, "…an image without an image's name, or a name without the image: said, as the page couldn't show them", [r.text, named.text]);
+B.theirs("/big.txt", "x".repeat(9_000_000)); r = await call("open", { path: "browser:/big.txt" });
+ok(/too large/.test(r.text) && opened.length === shownBefore, "…one too large for the page: said", r.text);
+
+// ---- read on a picture: an image and a line for an agent that sees them; words for one that doesn't
+{
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const u8 = (...a) => Uint8Array.from(a.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : x)));
+  const be32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], be16 = (n) => [n >> 8, n & 255], le16 = (n) => [n & 255, n >> 8], le24 = (n) => [n & 255, (n >> 8) & 255, n >> 16];
+  const png = (w, h) => u8([0x89], "PNG\r\n", [0x1a, 0x0a], be32(13), "IHDR", be32(w), be32(h), [8, 6, 0, 0, 0, 0, 0, 0, 0]);
+  const jpg = (w, h) => u8([0xff, 0xd8, 0xff, 0xe1], be16(20), [0xff, 0xc0], be16(17), [8], be16(9), be16(9), [0, 0, 0, 0, 0, 0, 0, 0, 0], [0xff, 0xff, 0xc4], be16(4), [0, 0, 0xff, 0xc2], be16(11), [8], be16(h), be16(w), [1, 1, 0x11, 0, 0xff, 0xda]);
+  const gif = (w, h, fw, fh) => u8("GIF89a", le16(w), le16(h), [0x80, 0, 0], [0, 0, 0, 255, 255, 255], [0x21, 0xf9, 4, 0, 0, 0, 0, 0], [0x21, 0xfe, 2, 0x2c, 0x2c, 0], [0x2c, 0, 0, 0, 0], le16(fw), le16(fh), [0]);
+  const webp = (kind, body) => u8("RIFF", [0, 0, 0, 0], "WEBP", kind, [10, 0, 0, 0], body);
+  const lossless = (w, h) => { const n = ((w - 1) | ((h - 1) << 14)) >>> 0; return [0x2f, n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]; };
+  const sizes = [[png(640, 480), 640, 480], [png(60000, 60000), 60000, 60000], [jpg(4032, 3024), 4032, 3024], [gif(300, 200, 300, 200), 300, 200], [gif(1, 1, 65535, 65535), 65535, 65535], [webp("VP8 ", [0, 0, 0, 0x9d, 1, 0x2a, ...le16(800), ...le16(600)]), 800, 600], [webp("VP8L", lossless(16384, 9)), 16384, 9], [webp("VP8X", [0, 0, 0, 0, ...le24(99999), ...le24(4)]), 100000, 5]];
+  ok(sizes.every(([u, w, h]) => { const s = pictureSize(u); return s?.w === w && s?.h === h; }), "a picture's size from its header: PNG, JPEG (past its thumbnail's segment), GIF (its first frame where larger than its screen), each kind of WebP", sizes.map(([u]) => pictureSize(u)));
+  ok([png(0, 5), png(9, 9).slice(0, 20), jpg(9, 9).slice(0, 30), gif(9, 9, 9, 9).slice(0, 20), u8([0xff, 0xd8, 0xff, 0xda]), webp("VP8 ", Array(10).fill(0)), webp("ALPH", Array(10).fill(0)), enc.encode("hello"), new Uint8Array()].every((u) => pictureSize(u) === null), "  ...none for one cut off, empty, or not a picture");
+
+  const DOT = b64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+  const P = stand("pics", { name: "browser" }, { "/logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>", "/gif.txt": "GIF89a is a format of 1989", "/fake.png": "\u0000 not a picture" }, { kind: "browser" });
+  await P.create("/big", png(3000, 2000)); await P.create("/dot.txt", DOT); await P.create("/anim.gif", gif(20, 10, 20, 10)); await P.create("/bomb.png", png(60000, 60000)); await P.create("/cut.png", png(9, 9).slice(0, 20));
+  // (a stand-in for the browser's drawing: what is decoded, what is drawn, and what comes out, by its size)
+  let decoded = 0, at = 0, most = 0, bytesOf = () => 300;
+  globalThis.createImageBitmap = async (b) => { decoded++; at++; most = Math.max(most, at); await new Promise((r) => setTimeout(r, 2)); const s = pictureSize(new Uint8Array(await b.arrayBuffer())); return { width: s.w, height: s.h, close() { at--; } }; };
+  globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return { drawImage() {}, fillRect() {} }; } async convertToBlob({ type }) { return new Blob([new Uint8Array(bytesOf(type, this.width))], { type }); } };
+  const sees = fileTools({ ...AS, locations: () => [P], sees: true }), blind = fileTools({ ...AS, locations: () => [P] });
+  const read = (t, path) => t.call("read", { path }, new AbortController().signal);
+  let q = await read(sees, "browser:/big");
+  ok(!q.isError && /^browser:\/big: a picture \(PNG, 3000 × 2000 pixels, \d+ bytes; revision sha256:[0-9a-f]{16}\), shown to you, at 1568 × 1045\.$/.test(q.text) && q.images?.length === 1 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(q.images[0]), "read on a picture (its name says nothing): an image at most 1568 across, and a line: address, type, size, revision", q.text);
+  q = await read(sees, "browser:/dot.txt");
+  ok(/PNG, 1 × 1 pixels/.test(q.text) && /shown to you\.$/.test(q.text) && q.images?.length === 1, "  ...one named .txt too, by its bytes", q);
+  q = await read(sees, "browser:/anim.gif");
+  ok(/\(GIF, 20 × 10/.test(q.text) && /its first frame/.test(q.text) && /^data:image\/png/.test(q.images?.[0]), "  ...a GIF: its first frame, as a PNG", q);
+  const rev = /revision (sha256:[0-9a-f]{16})/.exec(q.text)[1];
+  const over = await sees.call("write", { path: "browser:/anim.gif", content: "x", expected_revision: rev });
+  ok(over.isError && /is a picture, and write makes a text file/.test(over.text) && P.writes === 5, "  ...its revision never lets a text be written over it", over.text);
+  const before = decoded;
+  q = await read(sees, "browser:/bomb.png");
+  const cut = await read(sees, "browser:/cut.png");
+  ok(q.isError && /60000 × 60000/.test(q.text) && /too many pixels/.test(q.text) && !q.images && cut.isError && /damaged/.test(cut.text) && decoded === before, "a picture of 3.6 billion pixels, or whose size can't be read: refused, never decoded", [q.text, cut.text, decoded - before]);
+  q = await read(blind, "browser:/big");
+  const qb = await read(blind, "browser:/bomb.png");
+  ok(!q.isError && !q.images && /You can't see pictures here/.test(q.text) && /3000 × 2000/.test(q.text) && !qb.isError && decoded === before, "a model that can't see pictures: said so clearly, with what is known, no error, nothing decoded", q.text);
+  q = await read(sees, "browser:/logo.svg"); const g = await read(sees, "browser:/gif.txt"), f = await read(sees, "browser:/fake.png");
+  ok(/<svg/.test(q.text) && !q.images && /1989/.test(g.text) && !g.images && /a binary file/.test(f.text), "an SVG, and a text that begins GIF89a: read as text; a .png that isn't one: a binary file", [q.text, g.text, f.text]);
+  bytesOf = (type, w) => (type === "image/png" ? 9e6 : w > 1000 ? 4e6 : 1000);
+  q = await modelPicture(png(3000, 2000));
+  ok(q.mimeType === "image/jpeg" && q.w === 800 && q.data.length <= PICTURE_DATA_MAX, "a picture too large as a PNG: a JPEG, smaller until it fits", [q.mimeType, q.w]);
+  bytesOf = () => PICTURE_DATA_MAX / 4 * 3; const fits = await modelPicture(png(9, 9)); bytesOf = () => PICTURE_DATA_MAX / 4 * 3 + 1; const not = await modelPicture(png(9, 9));
+  ok(fits.data?.length === PICTURE_DATA_MAX && /too large/.test(not.why), "  ...the port's limit exactly; one that never fits: said", [fits.data?.length, not]);
+  bytesOf = () => 30; most = 0;
+  await Promise.all(Array.from({ length: 6 }, () => modelPicture(png(100, 100))));
+  ok(most === 1 && at === 0, "six asked for at once: decoded one at a time, each let go", { most, at });
+  delete globalThis.createImageBitmap; delete globalThis.OffscreenCanvas;
+}
 
 // ---- notebooks: Markdown, never JSON; outputs kept where cells didn't change
 const NB = JSON.stringify({ cells: [
@@ -134,6 +208,12 @@ const NB = JSON.stringify({ cells: [
   { cell_type: "code", id: "c2", metadata: {}, source: ["print(2)"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 2 },
 ], metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
 allowHosts = true;
+// (on another machine, a notebook or a board opens as the text it is: one that isn't text can't be shown)
+{ const n0 = opened.length;
+  for (const n of ["odd.ipynb", "odd.board.json"]) await M.create(`/${n}`, new Uint8Array([255, 254, 0, 9]));
+  const odd = [await call("open", { path: "lite:/odd.ipynb" }), await call("open", { path: "lite:/odd.board.json" })];
+  M.theirs("/fine.ipynb", NB); const fine = await call("open", { path: "lite:/fine.ipynb" });
+  ok(odd.every((x) => /can't show/.test(x.text)) && opened.length === n0 + 1 && !fine.isError, "a notebook or board on another machine that isn't text: said, nothing opened; one that is, opened", [odd.map((x) => x.text), opened.slice(n0), fine.text]); }
 M.theirs("/nb.ipynb", NB);
 r = await call("read", { path: "lite:/nb.ipynb" });
 const nbRev = revOf(r.text);
@@ -143,7 +223,7 @@ const j = JSON.parse(M.now("/nb.ipynb"));
 ok(!r.isError && j.cells[2].source.join("") === "print(3)" && j.cells[1].outputs?.length === 1 && j.cells[1].id === "c1" && !j.cells[2].outputs?.length && j.metadata.kernelspec.name === "python3", "an edit of one code cell: written as the notebook's JSON, the unchanged cell's outputs kept, the changed one's dropped, its kernel kept", { r: r.text, cells: j.cells.map((c) => [c.id, c.outputs?.length]) });
 ok(/notebook_check/.test(r.text), "…and the agent is told to check it", r.text);
 r = await call("notebook_check", { path: "lite:/nb.ipynb" });
-ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
+ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here, so its code is unchecked\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
 // (the lost escape: \f of \frac written through JSON as a form feed, the backslash gone)
 const bad = JSON.parse(M.now("/nb.ipynb")); bad.cells[0].source = ["Its rank $r$ and $\frac{N_p}{p}$ and \\n done."];
 M.theirs("/nb.ipynb", JSON.stringify(bad));
@@ -234,17 +314,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && tj.cells.length === 3 && tj.cells[0].source.join("") === "Write a cell like this:\n```{code-cell} python\nx = 1\n```\n+++\nDONE" && tj.cells[1].source.join("") === "<!-- sagebrush-output (read only):\nnot really an output\n-->\nstill mine" && tj.cells[2].source.join("") === "keep_me = 1" && tj.cells[2].outputs?.length === 1, "(i) the {code-cell} example stays in its Markdown cell, and (ii) the comment-like line and the code cell after it are kept, outputs too", { q: q.text, cells: tj.cells.map((c) => [c.cell_type, c.source.join("")]) });
   // (a Markdown cell with a fence left open: the plain form would read the code cell after it into it; refused, never
   //  cells lost)
-  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
+  const BC = stand("m2", { name: "second" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
   const TC = fileTools({ ...AS, locations: () => [BC], writeHosts: () => true });
-  q = await TC.call("read", { path: "lite2:/c.ipynb" });
+  q = await TC.call("read", { path: "second:/c.ipynb" });
   ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
-  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
+  q = await TC.call("edit", { path: "second:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
   ok(q.isError && /can't be shown in the plain form/.test(q.text) && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
   // (a code cell holding the read-only comment's start: escaped in a code cell too, so it's given back exactly)
-  const BK = stand("m3", { name: "lite3" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
+  const BK = stand("m3", { name: "third" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
   const TK = fileTools({ ...AS, locations: () => [BK], writeHosts: () => true });
-  q = await TK.call("read", { path: "lite3:/k.ipynb" });
-  q = await TK.call("edit", { path: "lite3:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
+  q = await TK.call("read", { path: "third:/k.ipynb" });
+  q = await TK.call("edit", { path: "third:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
   const kj = JSON.parse(BK.now("/k.ipynb"));
   ok(!q.isError && kj.cells.length === 2 && kj.cells[0].source.join("") === "t = '''\n<!-- sagebrush-output\n-->\n'''" && kj.cells[1].outputs.length === 1, "a code cell's line starting the read-only comment is escaped too: the cell and the one after it kept", { q: q.text, cells: kj.cells.map((c) => c.source.join("")) });
 }
@@ -990,7 +1070,23 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const r = await t.call("notebook_check", { path: "browser:/n.ipynb" });
   ok(given.join("|") === "1/0|x = 2" && /2 cells \(0 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(r.text) && /code cell 1: ZeroDivisionError: division by zero/.test(r.text) && L.now("/n.ipynb") === NB, "N2: notebook_check runs the code cells in order and says which failed; the notebook unchanged", r.text);
   const none = await fileTools({ ...AS, locations: () => [L], runCells: async () => null }).call("notebook_check", { path: "browser:/n.ipynb" });
-  ok(/code cells aren't run here/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  ok(/code cells aren't run here, so its code is unchecked/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  // (a notebook set to another runtime: never run in Sagebrush's Python, and the answer says why)
+  given.length = 0;
+  const C = stand("c", { name: "browser" }, { "/c.ipynb": JSON.stringify({ ...JSON.parse(NB), metadata: { kernelspec: { name: "python3", language: "python" }, sagebrush: { mode: "cpython" } } }) }, { kind: "browser" });
+  const std = await fileTools({ ...AS, locations: () => [C], runCells: async (cells) => { given.push(...cells); return cells.map(() => ({ ok: true })); } }).call("notebook_check", { path: "browser:/c.ipynb" });
+  ok(!given.length && /code cells NOT run: the notebook is set to standard Python \(CPython\).*unchecked/.test(std.text), "N2: a notebook set to standard Python: not run, and why", std.text);
+}
+// volumes names the places this chat may not read, and how the person opens them to it
+{
+  const L = stand("b", { name: "browser" }, {}, { kind: "browser" });
+  const v = (closed) => fileTools({ ...AS, locations: () => [L], closed }).call("volumes", {}).then((r) => r.text);
+  const shut = await v(() => ({ labels: ["lite", "My \"x\"\nfiles"], how: "The person can." }));
+  ok(/\nNot open to this chat: "lite", .*\. The person can\.$/.test(shut) && shut.split("\n").filter((l) => /^Not open/.test(l)).length === 1 && !/\nfiles/.test(shut), "volumes: the places not open to this chat, on one line", shut);
+  // (the characters that break a line though JSON leaves them as they are)
+  const seps = await v(() => ({ labels: ["A\u2028B", "A\u2029B", "A\u0085B"], how: "The person can." }));
+  ok(seps.endsWith('\nNot open to this chat: "A\\u2028B", "A\\u2029B", "A\\u0085B". The person can.') && !/[\u0085\u2028\u2029]/.test(seps), "volumes: a label with a Unicode line separator stays on that line, the separator escaped", seps);
+  ok(!/Not open/.test(await v(() => ({ labels: [], how: "x" }))) && !/Not open/.test(await v(undefined)), "volumes: nothing said where nothing is closed");
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

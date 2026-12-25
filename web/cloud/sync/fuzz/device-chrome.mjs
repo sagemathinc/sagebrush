@@ -74,7 +74,7 @@ export async function launchChrome({ chrome = process.env.CHROME ?? "google-chro
       cdp.close();
       p.kill("SIGKILL");
       await new Promise((r) => (p.exitCode != null ? r() : p.once("exit", r)));
-      rmSync(profile, { recursive: true, force: true });
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 }

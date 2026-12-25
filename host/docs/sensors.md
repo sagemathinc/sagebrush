@@ -51,7 +51,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - 50 wakes a day plus 25 for each conversation with something live, or the person's own number, or +50 for 24 hours;
   - a conversation may use 3× its share while the host's budget has room;
   - past either limit, wakes are held, with the reason shown, and sent once there's room;
-  - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count);
+  - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count, for 24 hours after the last of them, so no 24 hours ever have more than the budget);
   - never dropped.
 - **Ending:** the person can end any watch (`sensor.end`). An agent can end only its own conversation's (`unwatch`).
 - **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.
@@ -89,12 +89,12 @@ A sensor is the agent on a schedule. Things that execute are written only throug
   - a run that can't be set up (its folder or files can't be written) is a failed run like any other;
   - its wake carries the title of the version that ran, even if a new one was approved meanwhile;
   - it wakes its agent by printing `{"wake": true, "summary": "...", "data": {...}}` (the last such line wins). The summary and data are quoted to the agent as untrusted data.
-- **A prompt** is sent whole (8,000 characters at most, each line kept).
+- **A prompt** is sent whole (8,000 characters at most, each line kept). Its wake is held on disk before its run stops being owed, so a host killed at any point still sends it, once.
 - **Schedules:** `{kind: "interval", minutes}`, `{kind: "daily", times, timezone}`, `{kind: "monthly", dates, times, timezone}`, optionally with days and a window. The next run is the day's earliest slot after now; a time clocks skip when they spring forward runs as the gap ends, and a time they repeat runs the first time. A prompt never runs less than 5 minutes after its last slot, and a script 1 minute, even where a day's end or a clock change puts two slots closer.
 - **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
 - **Owed runs:** a run whose time came is marked owed, with its next time, on disk before it waits for a slot (if that can't be written, it waits for the next tick: a run never happens twice). Nothing starts while the person pauses; owed runs start on resume, and after a restart. A run owed under a version since replaced is dropped: the new version runs on its own schedule.
 - **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
-- **The person** resumes it (`sensor.resume`), runs it now (`sensor.run`), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
+- **The person** pauses one of them (`sensor.suspend`: its schedule stops, and a run owed is let go, one waiting for a slot too; one under way ends as it would, and one they asked for still runs) and resumes it (`sensor.resume`; approving a new version of a paused one starts it too), its next run as far from its last as any other, reads its last runs (`sensor.runs`) and what they approved (`sensor.approved`: from the copy that runs, checked as before a run, so one that changed is never shown as theirs), runs it now (`sensor.run`: `started`, or `queued` when it waits for the sensor's run under way, a free slot or the end of a pause; it then runs the version approved by then, never two runs of one sensor at once), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
 - **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count; kept with the sensors, so a restart doesn't reset it). Ended sensors are kept a week from when they ended, at most 200, still named.
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
 - **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.

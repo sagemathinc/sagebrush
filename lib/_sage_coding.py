@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import operator as _operator
 import random as _random
 
 
@@ -639,6 +640,12 @@ def _number_range(x, name):
     return x, x
 
 
+def _random_number(ends):
+    """A random integer from ends[0] to ends[1]; a TypeError if one is no
+    integer (random.randint has a ValueError before Python 3.12)."""
+    return _random.randint(*map(_operator.index, ends))
+
+
 class StaticErrorRateChannel(Channel):
     """A channel adding a fixed number of errors (or a number in a range).
 
@@ -681,7 +688,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random_number(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -742,8 +749,8 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        ne = _random.randint(*self._ne)
-        pos = _random.sample(range(n), ne + _random.randint(*self._nr))
+        ne = _random_number(self._ne)
+        pos = _random.sample(range(n), ne + _random_number(self._nr))
         nonzero = [x for x in _elements(F) if x != 0]
         for i in pos[:ne]:
             w[i] = w[i] + _random.choice(nonzero)

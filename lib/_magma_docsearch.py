@@ -37,7 +37,7 @@ TABLE = {
     "MatrixRing": (["matrices"], "The full algebra of n by n matrices over R. Coercing a scalar gives a scalar matrix."),
     "MatrixAlgebra": (["matrices"], "The full algebra of n by n matrices over R, also called MatrixRing."),
     "IsSymmetric": (["matrices"], "Whether A equals its transpose."),
-    "Minors": (["matrices"], "The determinants of square submatrices of order k, choosing rows then columns."),
+    "Minors": (["matrices"], "The determinants of square submatrices of order k, the last columns first, and for the same columns the last rows first."),
     "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
     "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
     "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
@@ -215,6 +215,8 @@ TABLE = {
     "aInvariants": (["elliptic curves"], "The a-invariants [a1, a2, a3, a4, a6] of an elliptic curve."),
     "jInvariant": (["elliptic curves"], "The j-invariant of an elliptic curve."),
     "CremonaReference": (["elliptic curves"], "The Cremona label of an elliptic curve over Q."),
+    "HyperellipticCurve": (["elliptic curves"], "The curve y^2 = f(x) for a polynomial f over Q."),
+    "FourDescent": (["elliptic curves"], "The everywhere locally soluble 4-coverings above a 2-covering y^2 = quartic."),
     "TorsionSubgroup": (["elliptic curves"], "The torsion subgroup of the rational points of an elliptic curve."),
     "Rank": (["elliptic curves", "matrices", "polynomials"], "The rank of an elliptic curve or a matrix, or the number of variables in a multivariate polynomial ring."),
     # finite fields
@@ -1120,6 +1122,14 @@ true""",
     "Conductor": """\
 > Conductor(EllipticCurve([1, 0, 0, 0, 1]));
 433""",
+    "HyperellipticCurve": """\
+> P<x> := PolynomialRing(Rationals());
+> HyperellipticCurve(x^4 + 4*x + 4);
+Hyperelliptic Curve defined by y^2 = x^4 + 4*x + 4 over Rational Field""",
+    "FourDescent": """\
+> P<x> := PolynomialRing(Rationals());
+> #FourDescent(HyperellipticCurve(x^4 + 4*x + 4));
+1""",
     "aInvariants": """\
 > aInvariants(EllipticCurve([3, 5]));
 [ 0, 0, 0, 3, 5 ]""",
